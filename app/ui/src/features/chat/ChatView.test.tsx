@@ -5,11 +5,12 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", model: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z" },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z" },
   entries: [
     { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which runs ended?" },
     { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two runs ended." },
@@ -17,6 +18,16 @@ const DETAIL: SessionDetail = {
   ],
   pending: [{ requestId: "r1", tool: "Write", input: { file_path: "note.txt" }, questions: null }],
 };
+
+const OVERVIEW = overviewOf(["claude", "codex"], { titles: { claude: "Claude Code", codex: "Codex" } });
+
+const CLAUDE = agentOf("claude", ["opus", "fable[1m]"], {
+  title: "Claude Code",
+  connections: [
+    connectionOf("sign-in", { provider: "Anthropic", models: [modelOf("opus", { efforts: ["low", "high"] }), modelOf("fable[1m]")] }),
+    connectionOf("work", { label: "Work", keyVariable: "WORK_TOKEN", hasKey: true, origin: "configured", models: [modelOf("bedrock-only")] }),
+  ],
+});
 
 let calls: { method: string; url: string; body: unknown }[];
 let failSend = false;
@@ -41,7 +52,9 @@ describe("a conversation", () => {
         return method === "PATCH" ? json({ ...DETAIL.session, host: "codex" }) : new Response(null, { status: 204 });
       }
       if (url === "/api/chat/sessions") return json({ hosts: ["claude", "codex"], sessions: [DETAIL.session] });
-      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
+      if (url === "/api/agents") return json(OVERVIEW);
+      if (url === "/api/agents/claude") return json(CLAUDE);
+      if (url === "/api/agents/codex") return json({ ...CLAUDE, host: "codex", title: "Codex" });
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE }, hasOwnBackground: false });
       return json(DETAIL);
     });
@@ -77,7 +90,36 @@ describe("a conversation", () => {
     const [picker] = screen.getAllByLabelText("Agent");
     if (picker === undefined) throw new Error("the agent picker is missing");
     await userEvent.click(picker);
-    await userEvent.click(await screen.findByRole("option", { name: "codex" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Codex" }));
     await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }); });
+  });
+
+  it("lists the agent's models and starts a new conversation on the model and effort chosen", async () => {
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId={null} place="page" />
+      </MemoryRouter>,
+    );
+    const pick = async (label: string, option: string) => {
+      const [picker] = await screen.findAllByLabelText(label);
+      if (picker === undefined) throw new Error(`the ${label} picker is missing`);
+      await userEvent.click(picker);
+      await userEvent.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick("Model", "fable[1m]");
+    await pick("Model", "opus");
+    await pick("Effort", "high");
+    await userEvent.type(await screen.findByLabelText("Write a message"), "hello{Enter}");
+    await waitFor(() => { expect(calls[0]).toEqual({ method: "POST", url: "/api/chat/sessions", body: { host: "claude", purpose: "assistant", model: "opus", effort: "high" } }); });
+  });
+
+  it("offers another connection's own models, and moves a running conversation to it", async () => {
+    start();
+    await screen.findByText("Two runs ended.");
+    const [picker] = await screen.findAllByLabelText("Connection");
+    if (picker === undefined) throw new Error("the connection picker is missing");
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
+    await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { connection: "work" } }); });
   });
 });

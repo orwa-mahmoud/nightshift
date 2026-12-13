@@ -151,7 +151,7 @@ pub fn read(site: &Site) -> Reading {
             .filter(|c| !c.is_whitespace())
             .collect();
         if host.is_empty() {
-            "claude".clone_into(&mut host);
+            hosts::legacy_default().clone_into(&mut host);
         }
         if !hosts::known(&host) || sid.is_empty() {
             return Reading::unavailable();

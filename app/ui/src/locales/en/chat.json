@@ -18,6 +18,11 @@
   "host": "Agent",
   "model": "Model",
   "defaultModel": "Its default",
+  "connection": "Connection",
+  "defaultConnection": "Its default",
+  "effort": "Effort",
+  "defaultEffort": "The model's own",
+  "effortInModel": "Named by the model",
   "moveFailed": "The conversation could not move to that agent.",
   "actions": {
     "popOut": "Open in its own window",

@@ -1,0 +1,654 @@
+//! Codex over its experimental `codex app-server`: newline JSON-RPC on stdio. The requests the app
+//! sends, and what each line Codex prints means: events for the screen, replies to the app's
+//! requests, and asks the person answers.
+
+use serde_json::{json, Map, Value};
+
+use nightshift_domain::chat::{Answer, Event, State, QUESTION_TOOL};
+
+/// Codex reads the session's token from this variable; the name travels in the protocol, the
+/// token does not.
+pub const TOKEN_ENV: &str = "NIGHTSHIFT_MCP_TOKEN";
+
+const CLIENT_NAME: &str = "nightshift";
+const CLIENT_VERSION: &str = "0.1.0";
+/// Every command asks, and the person, not a reviewer model, answers.
+const APPROVAL_POLICY: &str = "untrusted";
+const SANDBOX: &str = "workspace-write";
+const REVIEWER: &str = "user";
+const TEXT_LIMIT: usize = 2_000;
+const MCP_TOOL_CALL: &str = "mcp_tool_call";
+
+/// `codex app-server` over stdio.
+#[must_use]
+pub fn arguments() -> Vec<String> {
+    vec!["app-server".to_owned()]
+}
+
+#[must_use]
+pub fn initialize(id: u64) -> Value {
+    // Questions (`item/tool/requestUserInput`) are an experimental method.
+    json!({ "id": id, "method": "initialize", "params": {
+        "clientInfo": { "name": CLIENT_NAME, "version": CLIENT_VERSION }, "capabilities": { "experimentalApi": true },
+    } })
+}
+
+#[must_use]
+pub fn initialized() -> Value {
+    json!({ "method": "initialized" })
+}
+
+/// What a conversation starts with.
+pub struct Thread<'a> {
+    pub cwd: &'a str,
+    pub model: Option<&'a str>,
+    pub resume: Option<&'a str>,
+    pub mcp_url: &'a str,
+    pub server: &'a str,
+    pub instructions: &'a str,
+}
+
+/// Start a thread, or resume the session's own. The MCP block is Codex config, in snake case.
+#[must_use]
+pub fn thread(id: u64, t: &Thread) -> Value {
+    let mut params = json!({
+        "cwd": t.cwd,
+        "approvalPolicy": APPROVAL_POLICY,
+        "sandbox": SANDBOX,
+        "approvalsReviewer": REVIEWER,
+        "developerInstructions": t.instructions,
+        "config": { "mcp_servers": { t.server: { "url": t.mcp_url, "bearer_token_env_var": TOKEN_ENV } } },
+    });
+    if let Some(m) = t.model {
+        params["model"] = json!(m);
+    }
+    match t.resume {
+        None => json!({ "id": id, "method": "thread/start", "params": params }),
+        Some(thread_id) => {
+            params["threadId"] = json!(thread_id);
+            params["excludeTurns"] = json!(true);
+            json!({ "id": id, "method": "thread/resume", "params": params })
+        }
+    }
+}
+
+/// Start a turn; an effort is the turn's own, so a conversation keeps the level the person chose.
+#[must_use]
+pub fn turn(id: u64, thread_id: &str, text: &str, effort: Option<&str>) -> Value {
+    let mut params = json!({ "threadId": thread_id, "input": [{ "type": "text", "text": text }] });
+    if let Some(e) = effort {
+        params["effort"] = json!(e);
+    }
+    json!({ "id": id, "method": "turn/start", "params": params })
+}
+
+/// How an ask's answer goes back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reply {
+    /// A decision from the ones the request offers.
+    Decision { allow: String, deny: String },
+    /// The older approval: approved, or denied with the person's reason.
+    Legacy,
+    /// The permissions asked for, granted for the turn, or none.
+    Permissions(Value),
+    /// Each question's chosen answer, by the question's id.
+    Questions(Vec<(String, String)>),
+    /// Accept or decline the form.
+    Elicitation,
+}
+
+/// A request the person answers before Codex continues.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ask {
+    pub id: Value,
+    pub tool: String,
+    pub input: Value,
+    /// A call to the app's own catalog: the catalog holds every write for the person itself, so
+    /// the app answers and the person is not asked twice.
+    pub own_catalog_call: bool,
+    pub reply: Reply,
+}
+
+impl Ask {
+    /// The JSON-RPC reply that carries `answer`.
+    #[must_use]
+    pub fn reply_for(&self, answer: &Answer) -> Value {
+        let allowed = matches!(answer, Answer::Allow(_));
+        let declined = || match answer {
+            Answer::Deny(m) => m.clone(),
+            Answer::Allow(_) => "The person declined.".to_owned(),
+        };
+        let result = match &self.reply {
+            Reply::Decision { allow, deny } => {
+                json!({ "decision": if allowed { allow } else { deny } })
+            }
+            Reply::Legacy if allowed => json!({ "decision": "approved" }),
+            Reply::Legacy => json!({ "decision": { "denied": { "rejection": declined() } } }),
+            Reply::Permissions(asked) if allowed => {
+                json!({ "permissions": asked, "scope": "turn" })
+            }
+            Reply::Permissions(_) => json!({ "permissions": {} }),
+            Reply::Questions(questions) => {
+                let chosen = answer.chosen().unwrap_or_default();
+                let mut answers = Map::new();
+                for (id, question) in questions {
+                    let pick = if allowed {
+                        chosen
+                            .iter()
+                            .find(|(q, _)| q == question)
+                            .map(|(_, a)| a.clone())
+                    } else {
+                        Some(declined())
+                    };
+                    if let Some(p) = pick.filter(|p| !p.is_empty()) {
+                        answers.insert(id.clone(), json!({ "answers": [p] }));
+                    }
+                }
+                json!({ "answers": answers })
+            }
+            Reply::Elicitation => json!({ "action": if allowed { "accept" } else { "decline" } }),
+        };
+        json!({ "id": self.id, "result": result })
+    }
+}
+
+/// What one line means.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Line {
+    pub events: Vec<Event>,
+    pub host_session_id: Option<String>,
+    /// A reply to one of the app's requests: its id, and the thread it names or why it failed.
+    pub response: Option<(u64, Result<Option<String>, String>)>,
+    pub ask: Option<Ask>,
+    /// A request the app does not handle; it is answered so Codex does not wait.
+    pub unsupported: Option<Value>,
+}
+
+fn clip(text: &str) -> String {
+    if text.chars().count() > TEXT_LIMIT {
+        format!("{}...", text.chars().take(TEXT_LIMIT).collect::<String>())
+    } else {
+        text.to_owned()
+    }
+}
+
+fn describe(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other
+            .get("message")
+            .and_then(Value::as_str)
+            .map_or_else(|| other.to_string(), str::to_owned),
+    }
+}
+
+fn command_text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) if parts.iter().all(Value::is_string) => parts
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    }
+}
+
+fn status_of(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => s.clone(),
+        Some(o) => o
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        None => String::new(),
+    }
+}
+
+fn string_field(params: &Value, key: &str) -> Option<String> {
+    params.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn decision_names(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .flat_map(|i| match i {
+                Value::String(s) => vec![s.clone()],
+                Value::Object(o) => o.keys().cloned().collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    })
+}
+
+fn command_ask(id: Value, params: &Value, legacy: bool) -> Ask {
+    let names = decision_names(params.get("availableDecisions"));
+    let has = |n: &str| names.iter().any(|x| x == n);
+    let allow = if names.is_empty() || has("accept") {
+        "accept"
+    } else if has("acceptForSession") {
+        "acceptForSession"
+    } else {
+        "accept"
+    };
+    let deny = if names.is_empty() || has("decline") {
+        "decline"
+    } else if has("cancel") {
+        "cancel"
+    } else {
+        "decline"
+    };
+    let mut input = json!({ "command": command_text(params.get("command")) });
+    for k in ["cwd", "reason"] {
+        if let Some(v) = string_field(params, k) {
+            input[k] = json!(v);
+        }
+    }
+    Ask {
+        id,
+        tool: string_field(params, "kind")
+            .filter(|k| !k.is_empty())
+            .unwrap_or_else(|| "command".to_owned()),
+        input,
+        own_catalog_call: false,
+        reply: if legacy {
+            Reply::Legacy
+        } else {
+            Reply::Decision {
+                allow: allow.to_owned(),
+                deny: deny.to_owned(),
+            }
+        },
+    }
+}
+
+fn file_ask(id: Value, params: &Value, legacy: bool) -> Ask {
+    let mut input = json!({});
+    if let Some(c) = params.get("fileChanges") {
+        input["fileChanges"] = c.clone();
+    }
+    for k in ["reason", "grantRoot"] {
+        if let Some(v) = string_field(params, k) {
+            input[k] = json!(v);
+        }
+    }
+    Ask {
+        id,
+        tool: "file change".to_owned(),
+        input,
+        own_catalog_call: false,
+        reply: if legacy {
+            Reply::Legacy
+        } else {
+            Reply::Decision {
+                allow: "accept".to_owned(),
+                deny: "decline".to_owned(),
+            }
+        },
+    }
+}
+
+fn permission_ask(id: Value, params: &Value) -> Ask {
+    let asked = params
+        .get("permissions")
+        .filter(|p| p.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let mut input = json!({ "permissions": asked });
+    if let Some(r) = string_field(params, "reason") {
+        input["reason"] = json!(r);
+    }
+    Ask {
+        id,
+        tool: "permissions".to_owned(),
+        input,
+        own_catalog_call: false,
+        reply: Reply::Permissions(asked),
+    }
+}
+
+fn question_ask(id: Value, params: &Value) -> Ask {
+    let questions: Vec<(String, String, Vec<String>)> = params
+        .get("questions")
+        .and_then(Value::as_array)
+        .map_or_default(|qs| {
+            qs.iter()
+                .filter_map(|q| {
+                    let options = q
+                        .get("options")
+                        .and_then(Value::as_array)
+                        .map_or_default(|o| {
+                            o.iter()
+                                .filter_map(|x| x.get("label")?.as_str().map(str::to_owned))
+                                .collect()
+                        });
+                    Some((
+                        q.get("id")?.as_str()?.to_owned(),
+                        q.get("question")?.as_str()?.to_owned(),
+                        options,
+                    ))
+                })
+                .collect()
+        });
+    let input = json!({ "questions": questions.iter().map(|(_, q, o)| json!({ "question": q, "options": o.iter().map(|l| json!({ "label": l })).collect::<Vec<_>>() })).collect::<Vec<_>>() });
+    Ask {
+        id,
+        tool: QUESTION_TOOL.to_owned(),
+        input,
+        own_catalog_call: false,
+        reply: Reply::Questions(questions.into_iter().map(|(id, q, _)| (id, q)).collect()),
+    }
+}
+
+fn elicitation_ask(id: Value, params: &Value, server: &str) -> Ask {
+    let own = params.get("serverName").and_then(Value::as_str) == Some(server)
+        && params
+            .pointer("/_meta/codex_approval_kind")
+            .and_then(Value::as_str)
+            == Some(MCP_TOOL_CALL);
+    Ask {
+        id,
+        tool: "elicitation".to_owned(),
+        input: params.clone(),
+        own_catalog_call: own,
+        reply: Reply::Elicitation,
+    }
+}
+
+fn tool_name(item: &Value, fallback: &str) -> String {
+    let tool = item
+        .get("tool")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+        .unwrap_or(fallback);
+    match item
+        .get("server")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
+        Some(server) => format!("{server}/{tool}"),
+        None => tool.to_owned(),
+    }
+}
+
+fn item_events(item: &Value, completed: bool) -> Vec<Event> {
+    let Some(id) = item.get("id").and_then(Value::as_str).map(str::to_owned) else {
+        return Vec::new();
+    };
+    let kind = item.get("type").and_then(Value::as_str).unwrap_or("");
+    let tool_like = matches!(
+        kind,
+        "commandExecution" | "fileChange" | "mcpToolCall" | "dynamicToolCall"
+    );
+    if !completed {
+        return match kind {
+            "commandExecution" => vec![Event::ToolCall {
+                id,
+                name: "command".into(),
+                input: json!({ "command": command_text(item.get("command")) }),
+            }],
+            "fileChange" => vec![Event::ToolCall {
+                id,
+                name: "file change".into(),
+                input: json!({ "changes": item.get("changes").cloned().unwrap_or(Value::Null) }),
+            }],
+            "mcpToolCall" | "dynamicToolCall" => vec![Event::ToolCall {
+                id,
+                name: tool_name(item, "tool"),
+                input: item.get("arguments").cloned().unwrap_or(Value::Null),
+            }],
+            _ => Vec::new(),
+        };
+    }
+    if kind == "agentMessage" {
+        return item
+            .get("text")
+            .and_then(Value::as_str)
+            .filter(|t| !t.is_empty())
+            .map_or_default(|t| {
+                vec![Event::Message {
+                    assistant: true,
+                    text: t.to_owned(),
+                }]
+            });
+    }
+    if !tool_like {
+        return Vec::new();
+    }
+    let status = status_of(item.get("status"));
+    let text = if kind == "commandExecution" {
+        describe(item.get("aggregatedOutput").unwrap_or(&json!("")))
+    } else {
+        describe(
+            item.get("error")
+                .filter(|e| !e.is_null())
+                .or_else(|| item.get("result").filter(|r| !r.is_null()))
+                .or_else(|| item.get("status"))
+                .unwrap_or(&json!("")),
+        )
+    };
+    vec![Event::ToolResult {
+        id,
+        is_error: status == "failed" || status == "declined",
+        text: clip(&text),
+    }]
+}
+
+fn notification(method: &str, params: &Value, server: &str) -> Line {
+    let mut line = Line::default();
+    match method {
+        "thread/started" => {
+            line.host_session_id = params
+                .pointer("/thread/id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+        }
+        "turn/started" => line.events.push(Event::State(State::Working)),
+        "turn/completed" => {
+            let status = status_of(params.pointer("/turn/status"));
+            let message = params
+                .pointer("/turn/error/message")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            line.events.push(Event::TurnEnd {
+                is_error: !status.is_empty() && status != "completed",
+                text: message,
+            });
+            line.events.push(Event::State(State::Idle));
+        }
+        "item/agentMessage/delta" => {
+            if let Some(d) = params
+                .get("delta")
+                .and_then(Value::as_str)
+                .filter(|d| !d.is_empty())
+            {
+                line.events.push(Event::TextDelta(d.to_owned()));
+            }
+        }
+        "item/started" | "item/completed" => {
+            if let Some(item) = params.get("item").filter(|i| i.is_object()) {
+                line.events = item_events(item, method == "item/completed");
+            }
+        }
+        "mcpServer/startupStatus/updated" => {
+            // Only the session's own tool server failing to start is the person's concern.
+            if params.get("name").and_then(Value::as_str) == Some(server)
+                && params.get("status").and_then(Value::as_str) == Some("failed")
+            {
+                line.events.push(Event::Error(
+                    params
+                        .get("error")
+                        .and_then(Value::as_str)
+                        .unwrap_or("the session's tools could not start")
+                        .to_owned(),
+                ));
+            }
+        }
+        "error" => line.events.push(Event::Error(
+            params
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .unwrap_or("Codex reported an error")
+                .to_owned(),
+        )),
+        _ => {}
+    }
+    line
+}
+
+fn request(id: Value, method: &str, params: &Value, server: &str) -> Line {
+    let ask = match method {
+        "item/commandExecution/requestApproval" => command_ask(id, params, false),
+        "item/fileChange/requestApproval" => file_ask(id, params, false),
+        "item/permissions/requestApproval" => permission_ask(id, params),
+        "item/tool/requestUserInput" => question_ask(id, params),
+        "execCommandApproval" => command_ask(id, params, true),
+        "applyPatchApproval" => file_ask(id, params, true),
+        "mcpServer/elicitation/request" => elicitation_ask(id, params, server),
+        _ => {
+            return Line {
+                unsupported: Some(id),
+                ..Line::default()
+            }
+        }
+    };
+    Line {
+        ask: Some(ask),
+        ..Line::default()
+    }
+}
+
+/// What one line of `codex app-server` means; `server` is the session's own MCP server's name. A
+/// line that is not JSON is an error event, never dropped.
+#[must_use]
+pub fn parse_line(line: &str, server: &str) -> Line {
+    if line.trim().is_empty() {
+        return Line::default();
+    }
+    let Ok(data) = serde_json::from_str::<Value>(line) else {
+        return Line {
+            events: vec![Event::Error(format!(
+                "the agent printed a line that is not JSON: {}",
+                line.chars().take(200).collect::<String>()
+            ))],
+            ..Line::default()
+        };
+    };
+    if !data.is_object() {
+        return Line::default();
+    }
+    let id = data
+        .get("id")
+        .filter(|i| i.is_number() || i.is_string())
+        .cloned();
+    let empty = json!({});
+    let params = data
+        .get("params")
+        .filter(|p| p.is_object())
+        .unwrap_or(&empty);
+    match (data.get("method").and_then(Value::as_str), id) {
+        (Some(method), Some(id)) => request(id, method, params, server),
+        (Some(method), None) => notification(method, params, server),
+        (None, Some(id)) if data.get("result").is_some() || data.get("error").is_some() => {
+            let number = id
+                .as_u64()
+                .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
+            let Some(number) = number else {
+                return Line::default();
+            };
+            let outcome = if data.get("error").is_some() && data.get("result").is_none() {
+                Err(data
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Codex rejected the request")
+                    .to_owned())
+            } else {
+                Ok(data
+                    .pointer("/result/thread/id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned))
+            };
+            Line {
+                response: Some((number, outcome)),
+                ..Line::default()
+            }
+        }
+        _ => Line::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{parse_line, thread, Thread};
+    use nightshift_domain::chat::Answer;
+
+    #[test]
+    fn a_turn_carries_the_effort_chosen_for_the_conversation_and_none_when_none_was() {
+        let with = super::turn(4, "thread-1", "hello", Some("high"));
+        assert_eq!(with["params"]["effort"], "high");
+        assert_eq!(with["params"]["threadId"], "thread-1");
+        let without = super::turn(5, "thread-1", "hello", None);
+        assert!(without["params"].get("effort").is_none());
+    }
+
+    #[test]
+    fn a_resume_names_the_thread_and_a_new_one_names_the_model() {
+        let base = Thread {
+            cwd: "/w",
+            model: Some("gpt-test"),
+            resume: None,
+            mcp_url: "http://x",
+            server: "nightshift",
+            instructions: "Be helpful.",
+        };
+        let started = thread(2, &base);
+        assert_eq!(started["method"], "thread/start");
+        assert_eq!(
+            started["params"]["config"]["mcp_servers"]["nightshift"]["bearer_token_env_var"],
+            super::TOKEN_ENV
+        );
+        let resumed = thread(
+            2,
+            &Thread {
+                resume: Some("thread-9"),
+                model: None,
+                ..base
+            },
+        );
+        assert_eq!(
+            (
+                resumed["method"].as_str(),
+                resumed["params"]["threadId"].as_str()
+            ),
+            (Some("thread/resume"), Some("thread-9"))
+        );
+        assert!(resumed["params"].get("model").is_none());
+    }
+
+    #[test]
+    fn a_command_approval_asks_the_person_and_answers_with_an_offered_decision() {
+        let line = json!({ "id": 4, "method": "item/commandExecution/requestApproval", "params": { "command": "printf ping > ping.txt", "cwd": "/work/project" } }).to_string();
+        let ask = parse_line(&line, "nightshift").ask.unwrap();
+        assert_eq!(
+            (ask.tool.as_str(), &ask.input),
+            (
+                "command",
+                &json!({ "command": "printf ping > ping.txt", "cwd": "/work/project" })
+            )
+        );
+        assert_eq!(
+            ask.reply_for(&Answer::Allow(None)),
+            json!({ "id": 4, "result": { "decision": "accept" } })
+        );
+        assert_eq!(
+            ask.reply_for(&Answer::Deny("no".into())),
+            json!({ "id": 4, "result": { "decision": "decline" } })
+        );
+    }
+}

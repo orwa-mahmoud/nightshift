@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(number_in("DEFAULT_ASSISTANT_PLACE", "blockOffset"), 20);
         assert!(list("NAMED_COLORS").iter().any(|c| c == "indigo"));
         assert!(super::pattern("HEX_COLOR").is_match("#a0b1c2"));
-        assert_eq!(value("AGENT_GUIDES", "codex.keyVariable"), "CODEX_API_KEY");
+        assert_eq!(value("CONNECTION_IDS", "apiKey"), "api-key");
         assert_eq!(
             super::text("TIMELINE_PATH"),
             "/api/projects/:projectId/runs/:runId/timeline"

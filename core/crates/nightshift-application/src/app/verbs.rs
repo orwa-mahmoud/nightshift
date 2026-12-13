@@ -14,16 +14,6 @@ const VERB_TIMEOUT: Duration = Duration::from_secs(60);
 const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 /// The most of a refused verb's error output the log keeps.
 const LOGGED_STDERR: usize = 2_000;
-/// Bindings of a conversation that would steer a verb at another project or run; every call names
-/// its project itself.
-const SESSION_BINDINGS: [&str; 5] = [
-    "NIGHTSHIFT_WORKSPACE",
-    "NIGHTSHIFT_RUN",
-    "CLAUDE_PROJECT_DIR",
-    "CODEX_PROJECT_DIR",
-    "CURSOR_PROJECT_DIR",
-];
-
 /// Why a verb did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerbError {
@@ -47,11 +37,17 @@ pub struct Ran {
 /// No plugin copy is installed, or the verb could not start or ran past its time.
 pub fn run(project: &Path, args: &[String], env: &[(String, String)]) -> Result<Ran, VerbError> {
     let installed = plugin::locate().ok_or(VerbError::PluginMissing)?;
-    let core =
-        nightshift_infra::plugin::core_exe(&installed.root).ok_or(VerbError::PluginMissing)?;
-    let mut cmd = Command::new(core);
+    if let Some(why) = installed.unsupported() {
+        eprintln!("ns ui: {why}");
+        return Err(VerbError::Refused {
+            code: None,
+            stderr: why,
+        });
+    }
+    let mut cmd = Command::new(&installed.core);
     cmd.arg("dispatch").args(args).current_dir(project);
-    for name in SESSION_BINDINGS {
+    // No conversation's project, session or run rides into a verb: every call names its own.
+    for name in nightshift_infra::hosts::conversation_bindings() {
         cmd.env_remove(name);
     }
     cmd.env("NIGHTSHIFT_PLUGIN_ROOT", &installed.root);

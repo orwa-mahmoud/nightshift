@@ -133,19 +133,13 @@ pub fn find(name: &str) -> Option<Verb> {
 /// The project a verb acts on when no `--project` is given: the host's project folder, else the
 /// working folder.
 pub fn default_project() -> std::path::PathBuf {
-    project_from(&["CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR"])
+    host_project()
 }
 
-/// The project from the first of the host variables `names` that is set, else the working
-/// folder. Verbs a Cursor hook calls read Cursor's as well.
-pub fn project_from(names: &[&str]) -> std::path::PathBuf {
-    names
-        .iter()
-        .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
-        .map_or_else(
-            || std::env::current_dir().unwrap_or_default(),
-            std::path::PathBuf::from,
-        )
+/// The project a registered host's environment names, else the working folder.
+pub fn host_project() -> std::path::PathBuf {
+    nightshift_infra::hosts::bound_project()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
 }
 
 /// The run the caller names, as `NIGHTSHIFT_RUN`.

@@ -122,6 +122,17 @@ pub struct Schedule {
     pub file: String,
 }
 
+/// The kind of a schedule that starts a plan's shift.
+pub const KIND_PLAN: &str = "plan";
+
+impl Schedule {
+    /// Whether the schedule starts a plan's shift rather than a prompt's conversation.
+    #[must_use]
+    pub fn starts_plan(&self) -> bool {
+        self.kind == KIND_PLAN
+    }
+}
+
 /// A record's `key: value` lines, or its sections by lowercase heading, in order.
 pub type Fields = Vec<(String, String)>;
 
@@ -231,7 +242,7 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
     let created_text = required("created")?;
     let created_at = parse_stamp(&created_text).ok_or_else(|| bad("created", &created_text))?;
     let kind = required("kind")?;
-    if kind != "prompt" && kind != "plan" {
+    if kind != "prompt" && kind != KIND_PLAN {
         return Err(bad("kind", &kind));
     }
     let scope = required("scope")?;

@@ -1,15 +1,22 @@
-//! The agents on the person's computer: what `ns hosts` reports about each CLI, the Nightshift
-//! plugin in each, and the API keys the person gives them. A key lives in the system keychain and
-//! leaves it only as the environment of that agent's own CLI.
+//! The agents on the person's computer: each host's CLI, the connections it reaches a provider
+//! through, the models of each connection, what the host can do, and the Nightshift copy in it.
+//! Each fact is found on its own. A connection's key lives in the system keychain and leaves it
+//! only as the environment of that connection's own launches.
 
 use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use nightshift_domain::agent_facts::{self, Facts};
+use nightshift_domain::agent_facts::version_at_least;
+use nightshift_domain::agent_identity::{
+    self as identity, Config, Connection, ConnectionNote, ModelNote, Seat, API_KEY, SIGN_IN,
+};
+use nightshift_infra::host_adapter::HooksState;
+use nightshift_infra::installs::Integration;
+use nightshift_infra::{agents_config, hosts, keychain};
 
-use super::contract::{text, value, values};
-use super::verbs;
+use super::contract::{text, value};
+use crate::host_registry::{self, connections, report};
 
 /// Where every agent installs the plugin from.
 const MARKETPLACE_SOURCE: &str = "orwa-mahmoud/nightshift";
@@ -17,44 +24,19 @@ const MARKETPLACE_SOURCE: &str = "orwa-mahmoud/nightshift";
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 /// The most of a plugin command's output the app reads.
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
-/// How a plugin whose `ns hosts` prints only the whole table refuses a host name.
-const REFUSED_ARGUMENT: &str = "hosts: unknown argument";
 /// The shortest and longest key, which is one line of printable text with no spaces.
 const KEY_LENGTH: std::ops::RangeInclusive<usize> = 8..=512;
 
-/// The agents the app knows.
+/// The agents the app knows: every registered host.
 #[must_use]
 pub fn hosts() -> Vec<&'static str> {
-    values("CHAT_HOSTS")
+    hosts::names()
 }
 
-/// The variable `host`'s CLI reads its API key from, as its own documentation names it.
+/// The variable `host`'s CLI reads its API key from, as its descriptor names it.
 #[must_use]
-pub fn key_variable(host: &str) -> Option<&'static str> {
-    hosts()
-        .contains(&host)
-        .then(|| value("AGENT_GUIDES", &format!("{host}.keyVariable")))
-        .filter(|v| !v.is_empty())
-}
-
-/// The environment `host`'s CLI starts with: its own key, when one is saved, and nothing else. A
-/// keychain that cannot be read is reported and gives no key.
-#[must_use]
-pub fn environment_for(host: &str) -> Vec<(String, String)> {
-    let Some(variable) = key_variable(host) else {
-        return Vec::new();
-    };
-    if nightshift_infra::keychain::available().is_err() {
-        return Vec::new();
-    }
-    match nightshift_infra::keychain::read(host) {
-        Ok(Some(key)) => vec![(variable.to_owned(), key)],
-        Ok(None) => Vec::new(),
-        Err(e) => {
-            eprintln!("ns ui: {e}; {host} starts without a saved key");
-            Vec::new()
-        }
-    }
+pub fn key_variable(host: &str) -> Option<String> {
+    hosts::field(host, "KEY_ENV").filter(|v| !v.is_empty())
 }
 
 /// Why an agents request did not do what was asked.
@@ -73,123 +55,212 @@ fn known(host: &str) -> Result<&'static str, AgentError> {
         .ok_or_else(|| AgentError::Invalid(format!("no agent called {host}")))
 }
 
-/// Which agents there are, and whether a keychain answers.
+fn config() -> Result<Config, AgentError> {
+    agents_config::read().map_err(AgentError::Invalid)
+}
+
+/// The connection a seat on `host` that names none runs on: the one the person chose, else the
+/// API-key connection when a key is saved for it, else the host's sign-in.
+#[must_use]
+pub fn default_connection(host: &str) -> String {
+    let config = agents_config::read_or_empty();
+    if let Some(chosen) = config.host(host).and_then(|n| n.default_connection.clone()) {
+        return chosen;
+    }
+    let saved = key_variable(host).is_some()
+        && keychain::available().is_ok()
+        && matches!(keychain::read(host), Ok(Some(_)));
+    if saved { API_KEY } else { SIGN_IN }.to_owned()
+}
+
+/// The environment a launch on `host` through `connection` starts with: that connection's
+/// settings and its key, and nothing of another connection. `None` is the host's default
+/// connection.
+///
+/// # Errors
+/// No such connection, or one that names a key variable and has no key saved, and what to do.
+pub fn environment_for(
+    host: &str,
+    connection: Option<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    let config = agents_config::read()?;
+    let id = connection.map_or_else(|| default_connection(host), str::to_owned);
+    let all = connections(host, &config);
+    let Some(found) = all.iter().find(|c| c.id == id) else {
+        return Err(format!(
+            "{} has no connection called {id}: its connections are {}",
+            host_registry::title(host),
+            all.iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    };
+    let mut env = found.environment.clone();
+    if let Some(variable) = &found.key_variable {
+        let missing = || {
+            format!(
+                "the {id} connection of {} reads its key from {variable} and no key is saved for it: save one on the Agents page, or choose another connection",
+                host_registry::title(host)
+            )
+        };
+        keychain::available().map_err(|e| format!("{e}; {}", missing()))?;
+        match keychain::read(&agents_config::key_account(host, &id))? {
+            Some(key) => env.push((variable.clone(), key)),
+            None => return Err(missing()),
+        }
+    }
+    Ok(env)
+}
+
+/// The runtime the app runs verbs through, found whatever each agent has installed.
+fn runtime_json() -> Value {
+    match super::plugin::runtime() {
+        super::plugin::Runtime::Usable(found) => {
+            let unsupported = found.unsupported();
+            json!({
+                "state": if unsupported.is_some() { "incompatible" } else { "usable" },
+                "source": found.source.word(), "root": found.root.display().to_string(),
+                "version": found.version, "detail": unsupported,
+            })
+        }
+        super::plugin::Runtime::Unusable { source, root, why } => json!({
+            "state": "unusable", "source": source.word(), "root": root.display().to_string(),
+            "version": null, "detail": why,
+        }),
+        super::plugin::Runtime::Missing => json!({
+            "state": "missing", "source": null, "root": null, "version": null, "detail": null,
+        }),
+    }
+}
+
+/// Which agents there are, whether a keychain answers, the app's own runtime, and what a
+/// schedule that names no agent runs on.
 #[must_use]
 pub fn overview() -> Value {
-    json!({ "hosts": hosts(), "keychainAvailable": nightshift_infra::keychain::available().is_ok() })
-}
-
-/// `ns hosts <host>`, read; `None` without the plugin, whose `ns hosts` is not there yet.
-fn facts(host: &str) -> Result<Option<Facts>, AgentError> {
-    let home = nightshift_infra::paths::home().unwrap_or_default();
-    let find = |stdout: &str| {
-        agent_facts::parse(stdout)
-            .into_iter()
-            .find(|f| f.host == host)
+    let (config, problem) = match agents_config::read() {
+        Ok(c) => (c, None),
+        Err(e) => (Config::default(), Some(e)),
     };
-    match verbs::run(&home, &["hosts".to_owned(), host.to_owned()], &[]) {
-        Err(verbs::VerbError::PluginMissing) => Ok(None),
-        Err(e) => Err(AgentError::Failed(format!("{e:?}"))),
-        Ok(ran) if ran.code == Some(0) => Ok(find(&ran.stdout)),
-        Ok(ran) if ran.stderr.contains(REFUSED_ARGUMENT) => {
-            let whole = verbs::run_accepted(&home, &["hosts".to_owned()], &[], |c| c == 0)
-                .map_err(|e| AgentError::Failed(format!("{e:?}")))?;
-            Ok(find(&whole))
-        }
-        Ok(ran) => Err(AgentError::Failed(format!(
-            "ns hosts {host} refused: {}",
-            ran.stderr.trim()
-        ))),
-    }
+    json!({
+        "hosts": hosts(),
+        "titles": hosts().into_iter().map(|h| (h.to_owned(), json!(host_registry::title(h)))).collect::<serde_json::Map<String, Value>>(),
+        "keychainAvailable": keychain::available().is_ok(),
+        "runtime": runtime_json(),
+        "scheduleDefault": config.schedule_default.as_ref().map(Seat::text),
+        "configProblem": problem,
+    })
 }
 
-/// The plugin copy `host` has installed, and its version.
-fn plugin_of(host: &str) -> (bool, Option<String>) {
-    match nightshift_infra::installs::current(host) {
-        Some(root) => {
-            let v = nightshift_infra::plugin::version(&root, Some(host));
-            (true, (v != "unknown").then_some(v))
-        }
-        None => (false, None),
-    }
-}
-
-fn plugin_id() -> String {
-    format!(
+/// The lines of a descriptor's plugin commands: each command's arguments, with the marketplace
+/// source and the plugin's id filled in.
+fn plugin_commands(host: &str, update: bool) -> Vec<Vec<String>> {
+    let id = format!(
         "{}@{}",
         value("NIGHTSHIFT_PLUGIN", "name"),
         value("NIGHTSHIFT_PLUGIN", "marketplace")
-    )
-}
-
-/// Each agent's own commands for installing and updating the plugin; none where only its app can.
-fn plugin_commands(host: &str, update: bool) -> Option<(&'static str, Vec<Vec<String>>)> {
-    let id = plugin_id();
-    let words = |parts: &[&str]| parts.iter().map(|&p| p.to_owned()).collect::<Vec<_>>();
-    match (host, update) {
-        ("claude", false) => Some((
-            "claude",
-            vec![
-                words(&["plugin", "marketplace", "add", MARKETPLACE_SOURCE]),
-                words(&["plugin", "install", &id]),
-            ],
-        )),
-        ("claude", true) => Some(("claude", vec![words(&["plugin", "update", &id])])),
-        ("codex", false) => Some((
-            "codex",
-            vec![
-                words(&["plugin", "marketplace", "add", MARKETPLACE_SOURCE]),
-                words(&["plugin", "add", &id]),
-            ],
-        )),
-        ("codex", true) => Some((
-            "codex",
-            vec![
-                words(&["plugin", "marketplace", "upgrade"]),
-                words(&["plugin", "add", &id]),
-            ],
-        )),
-        _ => None,
-    }
-}
-
-/// One agent: its CLI, how it is connected, its models, and its plugin.
-///
-/// # Errors
-/// No such agent, or `ns hosts` fails.
-pub fn agent(host: &str) -> Result<Value, AgentError> {
-    let host = known(host)?;
-    let fact = facts(host)?;
-    let (installed, version) = plugin_of(host);
-    let keychain = nightshift_infra::keychain::available().is_ok();
-    let has_key = keychain && matches!(nightshift_infra::keychain::read(host), Ok(Some(_)));
-    let signed_in = fact.as_ref().map_or_else(
-        || value("SIGN_IN_STATES", "unknown").to_owned(),
-        |f| f.signed_in.clone(),
     );
-    let connection = if has_key {
-        value("CONNECTIONS", "apiKey")
-    } else if signed_in == value("SIGN_IN_STATES", "yes") {
-        value("CONNECTIONS", "subscription")
+    let field = if update {
+        "PLUGIN_UPDATE"
     } else {
-        value("CONNECTIONS", "none")
+        "PLUGIN_INSTALL"
     };
+    hosts::field(host, field)
+        .unwrap_or_default()
+        .split(" ; ")
+        .map(|command| {
+            command
+                .split_whitespace()
+                .map(|word| {
+                    word.replace("@SOURCE@", MARKETPLACE_SOURCE)
+                        .replace("@ID@", &id)
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|words| !words.is_empty())
+        .collect()
+}
+
+/// What `host` has of Nightshift: the copy, whether its runtime can run, and its hooks.
+fn plugin_json(host: &str) -> Value {
+    let found = nightshift_infra::installs::integration(host);
+    let version = found
+        .root()
+        .map(|root| nightshift_infra::plugin::version(root, Some(host)))
+        .filter(|v| v != "unknown");
+    let installed = matches!(found, Integration::Installed { .. });
     let compatible = installed
         && version
             .as_deref()
-            .is_some_and(|v| agent_facts::version_at_least(v, text("PLUGIN_COMPATIBLE_FROM")));
-    Ok(json!({
-        "host": host,
-        "cli": fact.as_ref().map_or(host, |f| f.cli.as_str()),
-        "installed": fact.as_ref().is_some_and(|f| f.installed),
-        "version": fact.as_ref().and_then(|f| f.version.clone()),
-        "signedIn": signed_in,
-        "connection": connection,
-        "models": fact.as_ref().map_or_default(|f| f.models.clone()),
-        "plugin": { "installed": installed, "version": version, "compatible": compatible, "installable": plugin_commands(host, false).is_some() },
-        "takesApiKey": key_variable(host).is_some(),
-        "guideUrl": value("AGENT_GUIDES", &format!("{host}.guideUrl")),
-    }))
+            .is_some_and(|v| version_at_least(v, text("PLUGIN_COMPATIBLE_FROM")));
+    let (detail, verify) = match &found {
+        Integration::Unusable { why, .. } => (Some(why.clone()), None),
+        Integration::Unknown { verify } => (None, Some(verify.clone()).filter(|v| !v.is_empty())),
+        _ => (None, None),
+    };
+    let hooks = match (
+        &found,
+        hosts::adapter(host),
+        nightshift_infra::paths::home(),
+    ) {
+        (Integration::Installed { root }, Some(adapter), Some(home)) => adapter.hooks(&home, root),
+        (
+            Integration::SkillsOnly { .. } | Integration::Unusable { .. } | Integration::Absent,
+            ..,
+        ) => HooksState::Off,
+        _ => HooksState::Unknown,
+    };
+    json!({
+        "state": found.key(),
+        "installed": installed,
+        "version": version,
+        "compatible": compatible,
+        "installable": !plugin_commands(host, false).is_empty(),
+        "root": found.root().map(|r| r.display().to_string()),
+        "detail": detail,
+        "verify": verify,
+        "hooks": hooks.key(),
+        "hooksHint": hosts::field(host, "HOOKS_TRUST").filter(|h| !h.is_empty()),
+    })
+}
+
+/// One agent: its CLI, its connections and their models, what it offers, and its plugin.
+///
+/// # Errors
+/// No such agent, or a configuration that cannot be read.
+pub fn agent(host: &str) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let config = config()?;
+    let mut agent = report(host, &config, true)
+        .ok_or_else(|| AgentError::Invalid(format!("no agent called {host}")))?;
+    let default = agent["defaultConnection"]
+        .as_str()
+        .unwrap_or(SIGN_IN)
+        .to_owned();
+    let default_has_key = agent["connections"]
+        .as_array()
+        .and_then(|all| all.iter().find(|c| c["id"] == json!(default)))
+        .is_some_and(|c| c["hasKey"] == json!(true));
+    let connection = if default == SIGN_IN {
+        if agent["signedIn"] == json!(value("SIGN_IN_STATES", "yes")) {
+            value("CONNECTIONS", "subscription")
+        } else {
+            value("CONNECTIONS", "none")
+        }
+    } else if default == API_KEY {
+        if default_has_key {
+            value("CONNECTIONS", "apiKey")
+        } else {
+            value("CONNECTIONS", "none")
+        }
+    } else {
+        value("CONNECTIONS", "custom")
+    };
+    agent["connection"] = json!(connection);
+    agent["plugin"] = plugin_json(host);
+    agent["takesApiKey"] = json!(key_variable(host).is_some());
+    agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
+    Ok(agent)
 }
 
 /// Install the plugin into `host` with its own commands, or update the copy it has.
@@ -198,14 +269,17 @@ pub fn agent(host: &str) -> Result<Value, AgentError> {
 /// No such agent, one the app cannot install into, or a command that fails.
 pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
-    let (installed, _) = plugin_of(host);
-    let (cli, commands) = plugin_commands(host, installed).ok_or_else(|| {
-        AgentError::Invalid(format!(
-            "the app cannot install the plugin into {host}; follow its guide"
-        ))
-    })?;
+    let installed = nightshift_infra::installs::current(host).is_some();
+    let commands = plugin_commands(host, installed);
+    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    if commands.is_empty() || cli.is_empty() {
+        return Err(AgentError::Invalid(format!(
+            "the app cannot install the plugin into {}; follow its guide",
+            host_registry::title(host)
+        )));
+    }
     for args in commands {
-        let mut cmd = std::process::Command::new(cli);
+        let mut cmd = std::process::Command::new(hosts::invocable(&cli));
         cmd.args(&args);
         let done = nightshift_infra::process::run_bounded(cmd, COMMAND_TIMEOUT, OUTPUT_LIMIT)
             .map_err(|e| {
@@ -222,19 +296,35 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
     agent(host)
 }
 
-/// Keep `key` as `host`'s API key.
-///
-/// # Errors
-/// No such agent, one that takes no key, no keychain, a key that is not one line of printable
-/// text, or a keychain that refuses it.
-pub fn save_key(host: &str, key: &str) -> Result<Value, AgentError> {
-    let host = known(host)?;
-    if key_variable(host).is_none() {
+/// The connection `id` of `host`, when it takes a key.
+fn keyed(host: &str, id: &str) -> Result<Connection, AgentError> {
+    let found = connections(host, &config()?)
+        .into_iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| {
+            AgentError::Invalid(format!(
+                "{} has no connection called {id}",
+                host_registry::title(host)
+            ))
+        })?;
+    if found.key_variable.is_none() {
         return Err(AgentError::Invalid(format!(
-            "{host} does not take an API key through the app"
+            "the {id} connection of {} takes no key: name the variable its key travels in first",
+            host_registry::title(host)
         )));
     }
-    if nightshift_infra::keychain::available().is_err() {
+    Ok(found)
+}
+
+/// Keep `key` as the key of `connection` on `host`.
+///
+/// # Errors
+/// No such agent or connection, one that takes no key, no keychain, a key that is not one line
+/// of printable text, or a keychain that refuses it.
+pub fn save_key(host: &str, connection: &str, key: &str) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let found = keyed(host, connection)?;
+    if keychain::available().is_err() {
         return Err(AgentError::Invalid(
             "the computer the app runs on has no keychain it can use, so it cannot keep an API key"
                 .into(),
@@ -246,18 +336,188 @@ pub fn save_key(host: &str, key: &str) -> Result<Value, AgentError> {
             "an API key is one line of 8 to 512 characters with no spaces".into(),
         ));
     }
-    nightshift_infra::keychain::save(host, key).map_err(AgentError::Failed)?;
+    keychain::save(&agents_config::key_account(host, &found.id), key)
+        .map_err(AgentError::Failed)?;
     agent(host)
 }
 
-/// Remove `host`'s saved API key.
+/// Remove the saved key of `connection` on `host`.
 ///
 /// # Errors
 /// No such agent, or a keychain that refuses.
-pub fn remove_key(host: &str) -> Result<Value, AgentError> {
+pub fn remove_key(host: &str, connection: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
-    if nightshift_infra::keychain::available().is_ok() {
-        nightshift_infra::keychain::remove(host).map_err(AgentError::Failed)?;
+    if keychain::available().is_ok() {
+        keychain::remove(&agents_config::key_account(host, connection))
+            .map_err(AgentError::Failed)?;
     }
     agent(host)
+}
+
+fn change(
+    host: &str,
+    edit: impl FnOnce(&mut Config) -> Result<(), AgentError>,
+) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let mut config = config()?;
+    edit(&mut config)?;
+    agents_config::write(&config).map_err(AgentError::Failed)?;
+    agent(host)
+}
+
+/// Write what a person says about `connection` on `host`: a connection of their own, or a label,
+/// a provider and settings on one the host has. The models written for it stay.
+///
+/// # Errors
+/// No such agent, an id or a field that is not one, or a setting that carries a credential.
+pub fn put_connection(host: &str, connection: &str, body: &Value) -> Result<Value, AgentError> {
+    if !identity::connection_id_ok(connection) {
+        return Err(AgentError::Invalid(format!(
+            "{connection} is not a connection id: lower-case letters, digits, - _ and ."
+        )));
+    }
+    let mut note = ConnectionNote::from_json(body).map_err(AgentError::Invalid)?;
+    change(host, |config| {
+        let kept = config.host_mut(host).connection_mut(connection);
+        if body.get("models").is_none() {
+            note.models = std::mem::take(&mut kept.models);
+        }
+        *kept = note;
+        Ok(())
+    })
+}
+
+/// Forget what a person wrote about `connection` on `host`, and its key. A connection the host
+/// has goes back to what the host says about it.
+///
+/// # Errors
+/// No such agent, or a keychain or a file that refuses.
+pub fn remove_connection(host: &str, connection: &str) -> Result<Value, AgentError> {
+    let own = connection != API_KEY;
+    if own && keychain::available().is_ok() {
+        keychain::remove(&agents_config::key_account(host, connection))
+            .map_err(AgentError::Failed)?;
+    }
+    change(host, |config| {
+        let note = config.host_mut(host);
+        note.connections.retain(|(id, _)| id != connection);
+        if note.default_connection.as_deref() == Some(connection) {
+            note.default_connection = None;
+        }
+        Ok(())
+    })
+}
+
+/// Write what a person says about `model` within `connection` on `host`: a model added by hand,
+/// or an alias, a window, capabilities and effort levels for one the host lists.
+///
+/// # Errors
+/// No such agent or connection, or a field that is not one.
+pub fn put_model(
+    host: &str,
+    connection: &str,
+    model: &str,
+    body: &Value,
+) -> Result<Value, AgentError> {
+    if !nightshift_domain::worker_choice::name_ok(model) {
+        return Err(AgentError::Invalid(format!(
+            "{model} is not a model id: one word, no spaces"
+        )));
+    }
+    let note = ModelNote::from_json(body).map_err(AgentError::Invalid)?;
+    change(host, |config| {
+        if !connections(host, config).iter().any(|c| c.id == connection) {
+            return Err(AgentError::Invalid(format!(
+                "{} has no connection called {connection}",
+                host_registry::title(host)
+            )));
+        }
+        let models = &mut config.host_mut(host).connection_mut(connection).models;
+        match models.iter_mut().find(|(id, _)| id == model) {
+            Some((_, kept)) => *kept = note,
+            None => models.push((model.to_owned(), note)),
+        }
+        Ok(())
+    })
+}
+
+/// Forget what a person wrote about `model`; a model the host lists stays listed.
+///
+/// # Errors
+/// No such agent, or a file that refuses.
+pub fn remove_model(host: &str, connection: &str, model: &str) -> Result<Value, AgentError> {
+    change(host, |config| {
+        config
+            .host_mut(host)
+            .connection_mut(connection)
+            .models
+            .retain(|(id, _)| id != model);
+        Ok(())
+    })
+}
+
+/// Choose the connection a seat on `host` that names none runs on; `None` goes back to the
+/// host's own default.
+///
+/// # Errors
+/// No such agent or connection.
+pub fn set_default_connection(host: &str, connection: Option<&str>) -> Result<Value, AgentError> {
+    change(host, |config| {
+        if let Some(id) = connection {
+            if !connections(host, config).iter().any(|c| c.id == id) {
+                return Err(AgentError::Invalid(format!(
+                    "{} has no connection called {id}",
+                    host_registry::title(host)
+                )));
+            }
+        }
+        config.host_mut(host).default_connection = connection.map(str::to_owned);
+        Ok(())
+    })
+}
+
+/// Choose what a schedule that names no agent runs on; `None` leaves it to the agents installed.
+///
+/// # Errors
+/// A seat that is not one, an agent that is not registered, or a file that refuses.
+pub fn set_schedule_default(seat: Option<&str>) -> Result<Value, AgentError> {
+    let parsed = match seat.map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(text) => {
+            let seat = Seat::parse(text).ok_or_else(|| {
+                AgentError::Invalid(format!(
+                    "`{text}` is not `host`, `host/connection`, or one of them with `model <id>` and `effort <level>`"
+                ))
+            })?;
+            known(&seat.host)?;
+            Some(seat)
+        }
+    };
+    let mut config = config()?;
+    config.schedule_default = parsed;
+    agents_config::write(&config).map_err(AgentError::Failed)?;
+    Ok(overview())
+}
+
+/// What a schedule that names no agent runs on: the seat the person configured, else the first
+/// registered host whose CLI is installed and that offers what the schedule needs (`fits`).
+///
+/// # Errors
+/// Nothing is configured and no installed agent fits, and what to do.
+pub fn schedule_default(fits: impl Fn(&str) -> bool, need: &str) -> Result<Seat, String> {
+    if let Some(seat) = agents_config::read()?.schedule_default {
+        return Ok(seat);
+    }
+    hosts()
+        .into_iter()
+        .find(|host| {
+            fits(host)
+                && hosts::field(host, "BIN").is_some_and(|bin| hosts::on_path(&bin).is_some())
+        })
+        .map(|host| Seat::legacy(host, None, None))
+        .ok_or_else(|| {
+            format!(
+                "the schedule names no agent, no default is configured, and no installed agent can {need}: name an agent on the schedule, or set the schedule default on the Agents page"
+            )
+        })
 }

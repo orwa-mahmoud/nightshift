@@ -2,28 +2,148 @@
 
 use std::fmt::Write as _;
 
+use nightshift_domain::agent_identity::Config;
 use nightshift_infra::decisions::ParkNotice;
-use nightshift_infra::hosts::{known, names, on_path, report};
+use nightshift_infra::hosts::{names, on_path};
+use serde_json::{json, Value};
+
+use crate::host_registry::report;
 use nightshift_infra::rules_loader::{load, Strictness};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/hosts.txt");
 
+/// One host's facts as `ns hosts --json` prints them: the probes, the connections with their
+/// models, what the host offers and the Nightshift copy in it.
+fn facts(host: &str, config: &Config) -> Option<Value> {
+    let mut facts = report(host, config, false)?;
+    let found = nightshift_infra::installs::integration(host);
+    facts["plugin"] = json!({
+        "state": found.key(),
+        "root": found.root().map(|r| r.display().to_string()),
+        "version": found
+            .root()
+            .map(|r| nightshift_infra::plugin::version(r, Some(host)))
+            .filter(|v| v != "unknown"),
+    });
+    Some(facts)
+}
+
+/// One host's block, as `ns hosts` prints it.
+fn block(facts: &Value) -> String {
+    let text = |key: &str| facts[key].as_str().unwrap_or_default();
+    let installed = facts["installed"] == json!(true);
+    let mut out = format!("host {}\ncli {}\n", text("host"), text("cli"));
+    if installed {
+        out.push_str("installed yes\n");
+        match facts["version"].as_str() {
+            Some(version) => put!(out, "version {version}\n"),
+            None => out.push_str("version\n"),
+        }
+        put!(out, "signed-in {}\n", text("signedIn"));
+    } else {
+        out.push_str("installed not installed\nversion\nsigned-in\n");
+    }
+    let empty = Vec::new();
+    let connections = facts["connections"].as_array().unwrap_or(&empty);
+    for connection in connections {
+        let default = if connection["id"] == facts["defaultConnection"] {
+            " default"
+        } else {
+            ""
+        };
+        put!(
+            out,
+            "connection {} {}{default}\n",
+            connection["id"].as_str().unwrap_or_default(),
+            connection["kind"].as_str().unwrap_or_default()
+        );
+    }
+    let plugin = &facts["plugin"];
+    match plugin["version"].as_str() {
+        Some(version) => put!(
+            out,
+            "plugin {} {version}\n",
+            plugin["state"].as_str().unwrap_or_default()
+        ),
+        None => put!(
+            out,
+            "plugin {}\n",
+            plugin["state"].as_str().unwrap_or_default()
+        ),
+    }
+    let offered: Vec<&str> = OFFERS
+        .iter()
+        .filter(|(key, _)| facts["capabilities"][key] == json!(true))
+        .map(|(_, word)| *word)
+        .collect();
+    put!(out, "offers {}\n", offered.join(" ").trim());
+    let models = connections
+        .iter()
+        .find(|c| c["id"] == facts["defaultConnection"])
+        .and_then(|c| c["models"].as_array())
+        .unwrap_or(&empty);
+    for model in models {
+        let default = if model["default"] == json!(true) {
+            " default"
+        } else {
+            ""
+        };
+        put!(
+            out,
+            "model {}{default}\n",
+            model["id"].as_str().unwrap_or_default()
+        );
+    }
+    if models.is_empty() {
+        out.push_str(if installed {
+            "model default\n"
+        } else {
+            "model\n"
+        });
+    }
+    out
+}
+
+/// The capabilities an `offers` line names, by their key in the facts.
+const OFFERS: [(&str, &str); 3] = [
+    ("chat", "chat"),
+    ("worker", "worker"),
+    ("schedule", "schedule"),
+];
+
 pub fn run(args: &[String]) -> u8 {
-    if let Some(first) = args.first() {
+    let json = args.iter().any(|a| a == "--json");
+    let named: Vec<&String> = args.iter().filter(|a| *a != "--json").collect();
+    let config = nightshift_infra::agents_config::read_or_empty();
+    if let Some(first) = named.first() {
         if matches!(first.as_str(), "-h" | "--help") {
             print!("{USAGE}");
             return 1;
         }
-        if args.len() == 1 && known(first) {
-            print!("{}", report(first));
-            return 0;
+        if named.len() == 1 {
+            if let Some(facts) = facts(first, &config) {
+                if json {
+                    println!("{facts}");
+                } else {
+                    print!("{}", block(&facts));
+                }
+                return 0;
+            }
         }
         eprintln!("hosts: unknown argument: {first}");
         return 1;
     }
-    let blocks: Vec<String> = names().iter().map(|host| report(host)).collect();
+    let all: Vec<Value> = names()
+        .iter()
+        .filter_map(|host| facts(host, &config))
+        .collect();
+    if json {
+        println!("{}", Value::Array(all));
+        return 0;
+    }
+    let blocks: Vec<String> = all.iter().map(block).collect();
     print!("{}", blocks.join("\n"));
     print!("{}", custom_report());
     0
@@ -31,17 +151,7 @@ pub fn run(args: &[String]) -> u8 {
 
 /// One block per custom worker the workspace's rules name, after the host blocks.
 fn custom_report() -> String {
-    let project = [
-        "CLAUDE_PROJECT_DIR",
-        "CODEX_PROJECT_DIR",
-        "CURSOR_PROJECT_DIR",
-    ]
-    .iter()
-    .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
-    .map_or_else(
-        || std::env::current_dir().unwrap_or_default(),
-        std::path::PathBuf::from,
-    );
+    let project = super::host_project();
     let Ok(workspace) = workspace_root(&project) else {
         return String::new();
     };

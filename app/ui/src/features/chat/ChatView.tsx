@@ -1,8 +1,9 @@
-import type { ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import { EFFORT_SUPPORT } from "@contracts/agents";
+import type { ChangeSessionRequest, ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { useAgents } from "@shared/agents/use-agents";
+import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
@@ -103,28 +104,76 @@ const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: P
   );
 };
 
-/** The agent and model a conversation runs on; changing either moves the conversation, keeping it. */
-const HostModelPicker = ({ host, model, onChange }: Readonly<{ host: ChatHost; model: string | null; onChange: (change: { host?: ChatHost; model?: string | null }) => void }>) => {
+/** What a conversation runs on: its agent, the connection it reaches a provider through, its model and its effort. */
+interface ChatSeat {
+  readonly host: ChatHost;
+  readonly connection: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
+
+/**
+ * The agent, connection, model and effort a conversation runs on; changing one moves the conversation,
+ * keeping it. A connection or a model left empty is the agent's own default. The effort is offered as
+ * the model takes it, and where an agent has no way to apply one the picker says so instead.
+ */
+const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (change: ChangeSessionRequest) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const sessions = useSessions();
   const { agents } = useAgents();
+  const title = useAgentTitle();
   const hosts = sessions.data?.hosts ?? [];
   const usable = hosts.filter((candidate) => agents.find((agent) => agent.host === candidate)?.installed ?? true);
-  const models = agents.find((agent) => agent.host === host)?.models ?? [];
+  const agent = agents.find((candidate) => candidate.host === seat.host);
+  const connection = agent?.connections.find((candidate) => candidate.id === (seat.connection ?? agent.defaultConnection));
+  const models = connection?.models ?? [];
+  const efforts = models.find((model) => model.id === seat.model)?.efforts ?? [];
+  const known = [...new Set([...(efforts.length > 0 ? efforts : models.flatMap((model) => model.efforts)), ...(seat.effort === null ? [] : [seat.effort])])];
+  const effortSupport = agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native;
   return (
-    <Group gap="xs" grow>
-      <Select size="xs" aria-label={t("host")} data={usable.map((value) => ({ value, label: value }))} value={host} onChange={(value) => { if (value !== null && value !== host) onChange({ host: value }); }} allowDeselect={false} />
-      <Select
-        size="xs"
-        aria-label={t("model")}
-        placeholder={t("defaultModel")}
-        data={[...models]}
-        value={model}
-        onChange={(value) => { if (value !== model) onChange({ model: value }); }}
-        searchable
-        clearable
-      />
-    </Group>
+    <Stack gap={4}>
+      <Group gap="xs" grow>
+        <Select
+          size="xs"
+          aria-label={t("host")}
+          data={usable.map((value) => ({ value, label: title(value) }))}
+          value={seat.host}
+          onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
+          allowDeselect={false}
+        />
+        <Select
+          size="xs"
+          aria-label={t("connection")}
+          placeholder={t("defaultConnection")}
+          data={(agent?.connections ?? []).map((candidate) => ({ value: candidate.id, label: connectionLabel(candidate) }))}
+          value={seat.connection}
+          onChange={(value) => { if (value !== seat.connection) onChange({ connection: value }); }}
+          clearable
+        />
+      </Group>
+      <Group gap="xs" grow>
+        <Select
+          size="xs"
+          aria-label={t("model")}
+          placeholder={t("defaultModel")}
+          data={models.map((model) => ({ value: model.id, label: modelLabel(model) }))}
+          value={seat.model}
+          onChange={(value) => { if (value !== seat.model) onChange({ model: value }); }}
+          searchable
+          clearable
+        />
+        <Select
+          size="xs"
+          aria-label={t("effort")}
+          placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
+          data={known}
+          value={seat.effort}
+          onChange={(value) => { if (value !== seat.effort) onChange({ effort: value }); }}
+          disabled={effortSupport === EFFORT_SUPPORT.none}
+          clearable
+        />
+      </Group>
+    </Stack>
   );
 };
 
@@ -182,13 +231,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const queryClient = useQueryClient();
   const sessions = useSessions();
   const { detail, streaming } = useLiveSession(sessionId);
-  const [newHost, setNewHost] = useState<ChatHost | null>(null);
-  const [newModel, setNewModel] = useState<string | null>(null);
+  /** What a conversation not started yet will start on. */
+  const [chosen, setChosen] = useState<{ host: ChatHost | null; connection: string | null; model: string | null; effort: string | null }>({ host: null, connection: null, model: null, effort: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
-  const host = session?.host ?? newHost ?? sessions.data?.hosts[0] ?? null;
+  const host = session?.host ?? chosen.host ?? sessions.data?.hosts[0] ?? null;
   const entries = withKeys(detail.data?.entries ?? [], entryText);
   const pending = detail.data?.pending ?? [];
   const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
@@ -219,7 +268,14 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       let id = sessionId;
       if (id === null) {
         if (host === null) throw new Error("no agent can chat yet");
-        const started = await startSession({ host, purpose, ...(projectId === undefined ? {} : { projectId }), ...(newModel === null ? {} : { model: newModel }) });
+        const started = await startSession({
+          host,
+          purpose,
+          ...(projectId === undefined ? {} : { projectId }),
+          ...(chosen.connection === null ? {} : { connection: chosen.connection }),
+          ...(chosen.model === null ? {} : { model: chosen.model }),
+          ...(chosen.effort === null ? {} : { effort: chosen.effort }),
+        });
         id = started.id;
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
         onStarted?.(id);
@@ -228,13 +284,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
     });
 
-  const change = (update: { host?: ChatHost; model?: string | null }) => {
+  const change = (update: ChangeSessionRequest) => {
     if (sessionId === null) {
-      if (update.host !== undefined) {
-        setNewHost(update.host);
-        setNewModel(null);
-      }
-      if (update.model !== undefined) setNewModel(update.model);
+      // Another agent starts on its own default connection, model and effort; another connection on its own models.
+      if (update.host !== undefined) setChosen({ host: update.host, connection: null, model: null, effort: null });
+      else if (update.connection !== undefined) setChosen({ ...chosen, connection: update.connection, model: null, effort: null });
+      else setChosen({ ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) });
       return;
     }
     void run(() => changeSession(sessionId, update)).then((changed) => {
@@ -291,7 +346,12 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         )}
       </Group>
       )}
-      {host !== null && <HostModelPicker host={host} model={session?.model ?? newModel} onChange={change} />}
+      {host !== null && (
+        <SeatPicker
+          seat={session === null ? { host, connection: chosen.connection, model: chosen.model, effort: chosen.effort } : { host, connection: session.connection, model: session.model, effort: session.effort }}
+          onChange={change}
+        />
+      )}
       <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
         <Stack gap="xs" pr="xs">
           {entries.length === 0 && streaming === "" && (

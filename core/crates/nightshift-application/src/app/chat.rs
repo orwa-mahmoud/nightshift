@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 
 use super::catalog::{session_tools, Bridge, Sink, Tool};
@@ -41,12 +42,37 @@ pub enum ChatError {
     Store(String),
 }
 
+/// One part of a change to a conversation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Part {
+    /// It stays as it is, unless the conversation moves to another host.
+    #[default]
+    Keep,
+    /// Back to the host's own default.
+    HostDefault,
+    Set(String),
+}
+
+/// What a change to a conversation names.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Change {
+    /// Another host; `None` when the conversation stays on its host.
+    pub host: Option<String>,
+    pub connection: Part,
+    pub model: Part,
+    pub effort: Part,
+}
+
 /// A session as the screens list it and its record keeps it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     pub id: String,
     pub host: String,
+    /// The provider connection; `None` is the host's default one, as a record written before
+    /// connections were named reads.
+    pub connection: Option<String>,
     pub model: Option<String>,
+    pub effort: Option<String>,
     pub purpose: Purpose,
     pub project_id: Option<String>,
     pub title: String,
@@ -59,7 +85,8 @@ impl Summary {
     #[must_use]
     pub fn to_json(&self) -> Value {
         json!({
-            "id": self.id, "host": self.host, "model": self.model, "purpose": self.purpose.key(),
+            "id": self.id, "host": self.host, "connection": self.connection, "model": self.model,
+            "effort": self.effort, "purpose": self.purpose.key(),
             "projectId": self.project_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
         })
     }
@@ -69,7 +96,9 @@ impl Summary {
         Some(Self {
             id: s("id")?,
             host: s("host")?,
+            connection: s("connection"),
             model: s("model"),
+            effort: s("effort"),
             purpose: Purpose::from_key(&s("purpose")?)?,
             project_id: s("projectId"),
             title: s("title")?,
@@ -337,7 +366,30 @@ impl Chat {
     /// The agents a chat can run on.
     #[must_use]
     pub fn hosts() -> Vec<&'static str> {
-        values("CHAT_HOSTS")
+        nightshift_infra::hosts::names()
+            .into_iter()
+            .filter(|host| crate::host_registry::chat(host).is_some())
+            .collect()
+    }
+
+    /// Why a conversation cannot run on `seat`, in words a person reads: an agent that holds no
+    /// conversation, a connection the agent does not have, or an effort it cannot apply.
+    ///
+    /// # Errors
+    /// The reason.
+    pub fn check_seat(seat: &Seat) -> Result<(), String> {
+        if let Some(why) = crate::host_registry::chat_unavailable(&seat.host) {
+            return Err(why);
+        }
+        crate::host_registry::chat_choice(
+            &seat.host,
+            seat.model.as_deref(),
+            seat.effort.as_deref(),
+        )?;
+        if seat.connection.is_some() {
+            super::agents::environment_for(&seat.host, seat.connection.as_deref())?;
+        }
+        Ok(())
     }
 
     /// Every session, newest first.
@@ -359,16 +411,11 @@ impl Chat {
     /// cannot be written.
     pub fn start(
         &self,
-        host: &str,
-        model: Option<String>,
+        seat: &Seat,
         purpose: Purpose,
         project: Option<String>,
     ) -> Result<Summary, ChatError> {
-        if !Self::hosts().contains(&host) {
-            return Err(ChatError::Invalid(format!(
-                "chat on {host} is not available yet"
-            )));
-        }
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
         let project = if purpose == Purpose::Assistant {
             None
         } else {
@@ -388,8 +435,10 @@ impl Chat {
         })?;
         let summary = Summary {
             id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
-            host: host.to_owned(),
-            model,
+            host: seat.host.clone(),
+            connection: seat.connection.clone(),
+            model: seat.model.clone(),
+            effort: seat.effort.clone(),
             purpose,
             project_id: project,
             title: starting_title(purpose, name.as_deref()),
@@ -514,9 +563,24 @@ impl Chat {
         .flatten()
         .collect::<Vec<_>>()
         .join("\n\n");
+        let fail = |e: String| {
+            self.record(id, &Event::Error(e.clone()));
+            self.set_state(id, State::Ended);
+            ChatError::Invalid(e)
+        };
+        let (model, effort) = crate::host_registry::chat_choice(
+            &summary.host,
+            summary.model.as_deref(),
+            summary.effort.as_deref(),
+        )
+        .map_err(fail)?;
+        let env = super::agents::environment_for(&summary.host, summary.connection.as_deref())
+            .map_err(fail)?;
         let launch = Launch {
+            command: nightshift_infra::hosts::field(&summary.host, "BIN").unwrap_or_default(),
             cwd: PathBuf::from(&cwd),
-            model: summary.model.clone(),
+            model,
+            effort,
             resume,
             mcp_url: format!(
                 "{}{}",
@@ -533,15 +597,11 @@ impl Chat {
                 .collect(),
             wait_ms: number("PERSON_WAIT_MS"),
             instructions,
-            env: super::agents::environment_for(&summary.host),
+            env,
         };
         let hooks = self.hooks(id);
         let agent =
-            connectors::launch(&summary.host, &self.spawner, launch, &hooks).map_err(|e| {
-                self.record(id, &Event::Error(e.clone()));
-                self.set_state(id, State::Ended);
-                ChatError::Invalid(e)
-            })?;
+            connectors::launch(&summary.host, &self.spawner, launch, &hooks).map_err(fail)?;
         if let Some(l) = self.lock().get_mut(id) {
             l.agent = Some(Arc::clone(&agent));
         }
@@ -725,43 +785,58 @@ impl Chat {
         Ok(json!({ "session": summary.to_json(), "entries": entries, "pending": pending }))
     }
 
-    /// Move the conversation to another host or model. The running agent stops; another host is
-    /// handed the transcript instead of resuming, and the transcript notes the move.
+    /// Move the conversation to another host, connection, model or effort. The running agent
+    /// stops; another host is handed the transcript instead of resuming, and the transcript notes
+    /// the move. A move to another host starts on that host's default connection, its own default
+    /// model and no effort unless the change names them.
     ///
     /// # Errors
-    /// No such session, a host chat does not run on, or a record that cannot be written.
-    pub fn change(
-        &self,
-        id: &str,
-        host: Option<String>,
-        model: Option<Option<String>>,
-    ) -> Result<Summary, ChatError> {
+    /// No such session, a seat the conversation cannot run on, or a record that cannot be written.
+    pub fn change(&self, id: &str, to: Change) -> Result<Summary, ChatError> {
         let current = self.session(id)?;
-        let host = host.unwrap_or_else(|| current.host.clone());
-        if !Self::hosts().contains(&host.as_str()) {
-            return Err(ChatError::Invalid(format!(
-                "chat on {host} is not available yet"
-            )));
-        }
+        let host = to.host.unwrap_or_else(|| current.host.clone());
         let moved = host != current.host;
-        let model = model.unwrap_or_else(|| if moved { None } else { current.model.clone() });
-        if !moved && model == current.model {
+        let kept = |named: Part, now: &Option<String>| match named {
+            Part::Set(value) => Some(value),
+            Part::HostDefault => None,
+            Part::Keep if moved => None,
+            Part::Keep => now.clone(),
+        };
+        let seat = Seat {
+            host,
+            connection: kept(to.connection, &current.connection),
+            model: kept(to.model, &current.model),
+            effort: kept(to.effort, &current.effort),
+        };
+        let same = !moved
+            && seat.connection == current.connection
+            && seat.model == current.model
+            && seat.effort == current.effort;
+        if same {
             return Ok(current);
         }
+        Self::check_seat(&seat).map_err(ChatError::Invalid)?;
         self.stop_session(id)?;
         if moved {
-            self.append(id, &domain::host_change_line(&current.host, &host, &now()))?;
+            self.append(
+                id,
+                &domain::host_change_line(&current.host, &seat.host, &now()),
+            )?;
         }
+        let another_provider = moved || seat.connection != current.connection;
         let stored = {
             let mut s = self.lock();
             let l = s
                 .get_mut(id)
                 .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
-            if moved {
+            if another_provider {
+                // The host's own conversation belongs to the connection it was held on.
                 l.stored.host_session = None;
             }
-            l.stored.summary.host = host;
-            l.stored.summary.model = model;
+            l.stored.summary.host = seat.host;
+            l.stored.summary.connection = seat.connection;
+            l.stored.summary.model = seat.model;
+            l.stored.summary.effort = seat.effort;
             l.stored.summary.state = State::Idle;
             l.stored.clone()
         };
@@ -1015,16 +1090,7 @@ impl super::schedules::Launcher for ChatPrompts {
         &self,
         s: &nightshift_domain::scheduled::Schedule,
     ) -> Result<super::schedules::PromptRun, String> {
-        let host = s
-            .host
-            .clone()
-            .unwrap_or_else(|| value("CHAT_HOSTS", super::schedules::DEFAULT_HOST).to_owned());
-        if !Chat::hosts().contains(&host.as_str()) {
-            return Err(format!(
-                "the schedule {} names an agent the app cannot run: {host}",
-                s.id
-            ));
-        }
+        let seat = super::schedules::check(&super::schedules::Wanted::of(s))?;
         let project = s
             .project_path
             .as_deref()
@@ -1034,10 +1100,10 @@ impl super::schedules::Launcher for ChatPrompts {
         } else {
             Purpose::Assistant
         };
-        let session = self
-            .0
-            .start(&host, s.model.clone(), purpose, project)
-            .map_err(|e| format!("{e:?}"))?;
+        let session = self.0.start(&seat, purpose, project).map_err(|e| match e {
+            ChatError::Invalid(why) => why,
+            other => format!("{other:?}"),
+        })?;
         let finished = self.0.watch(&session.id);
         self.0
             .send(&session.id, &scheduled_message(s))

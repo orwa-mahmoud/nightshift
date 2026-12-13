@@ -9,7 +9,7 @@ import { API_PATHS, AUTH } from "../../contracts/api.js";
 import type { AppEvent } from "../../contracts/events.js";
 
 /** The core build these tests run: `NIGHTSHIFT_CORE_BIN`, else the workspace's debug build. */
-const coreBinary = (): string => {
+export const coreBinary = (): string => {
   const named = process.env.NIGHTSHIFT_CORE_BIN;
   if (named !== undefined && named !== "") return named;
   const built = fileURLToPath(new URL(`../../../core/target/debug/ns${process.platform === "win32" ? ".exe" : ""}`, import.meta.url));

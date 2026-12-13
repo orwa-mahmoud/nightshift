@@ -5,7 +5,7 @@
     "cursor"
   ],
   "stdout": {
-    "text": "host cursor\ncli agent\ninstalled yes\nversion 2026.12.10\nsigned-in yes\nmodel auto\nmodel gpt-5 default\nmodel sonnet\n"
+    "text": "host cursor\ncli agent\ninstalled yes\nversion 2026.12.10\nsigned-in yes\nconnection sign-in sign-in default\nconnection api-key api-key\nplugin unknown\noffers chat worker\nmodel auto\nmodel gpt-5 default\nmodel sonnet\n"
   },
   "stderr": {
     "text": ""

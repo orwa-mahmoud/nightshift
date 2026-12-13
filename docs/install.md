@@ -68,7 +68,8 @@ before it writes anything.
 npx skills add https://github.com/orwa-mahmoud/nightshift --skill install-nightshift
 ```
 
-This adds one small skill that installs the full plugin into Claude Code, Codex, or Cursor.
+This adds one small skill that installs the full plugin into Claude Code, Codex, Cursor, or
+Antigravity.
 
 ## Requirements
 

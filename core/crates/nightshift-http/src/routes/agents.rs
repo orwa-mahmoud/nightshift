@@ -1,5 +1,6 @@
-//! The agents page: which agents there are, each one's facts, its key and its plugin. A key
-//! travels only in its request's body, into the keychain; no answer or log line carries it.
+//! The agents page: which agents there are, each one's facts, its connections and their models,
+//! its keys and its plugin. A key travels only in its request's body, into the keychain; no answer
+//! or log line carries it.
 
 use serde_json::Value;
 
@@ -19,6 +20,96 @@ fn answered(what: &str, result: Result<Value, AgentError>) -> Answer {
     }
 }
 
+fn body(call: &Call) -> Value {
+    serde_json::from_slice(call.body).unwrap_or(Value::Null)
+}
+
+fn missing(what: &str) -> Answer {
+    Answer::error(status("badRequest"), error("invalidRequest"), Some(what))
+}
+
+/// Save or remove the key of `connection` on `host`.
+fn key(call: &Call, host: &str, connection: &str) -> Option<Answer> {
+    match call.method {
+        "PUT" => Some(match body(call).get("key").and_then(Value::as_str) {
+            Some(key) => answered(
+                "saving an agent's key",
+                agents::save_key(host, connection, key),
+            ),
+            None => missing("key is required"),
+        }),
+        "DELETE" => Some(answered(
+            "removing an agent's key",
+            agents::remove_key(host, connection),
+        )),
+        _ => None,
+    }
+}
+
+/// A setting that is text, or null to clear it; `Err` when it is neither.
+fn text_or_null(body: &Value, key: &str) -> Result<Option<String>, Answer> {
+    match body.get(key) {
+        Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        _ => Err(missing(&format!("{key} must be text, or null to clear it"))),
+    }
+}
+
+/// What a person writes about an agent: its connections, their models, and its defaults.
+fn configured(call: &Call, path: &str) -> Option<Answer> {
+    if path == value("AGENT_PATHS", "scheduleDefault") && call.method == "PUT" {
+        return Some(match text_or_null(&body(call), "seat") {
+            Ok(seat) => answered(
+                "setting the schedule default",
+                agents::set_schedule_default(seat.as_deref()),
+            ),
+            Err(answer) => answer,
+        });
+    }
+    if let (true, Some(h)) = (
+        call.method == "PUT",
+        path_match(value("AGENT_PATHS", "defaultConnection"), path),
+    ) {
+        return Some(match text_or_null(&body(call), "connection") {
+            Ok(connection) => answered(
+                "choosing an agent's default connection",
+                agents::set_default_connection(&h[0], connection.as_deref()),
+            ),
+            Err(answer) => answer,
+        });
+    }
+    if let Some(h) = path_match(value("AGENT_PATHS", "connectionKey"), path) {
+        return key(call, &h[0], &h[1]);
+    }
+    if let Some(h) = path_match(value("AGENT_PATHS", "model"), path) {
+        return match call.method {
+            "PUT" => Some(answered(
+                "writing a model's settings",
+                agents::put_model(&h[0], &h[1], &h[2], &body(call)),
+            )),
+            "DELETE" => Some(answered(
+                "removing a model's settings",
+                agents::remove_model(&h[0], &h[1], &h[2]),
+            )),
+            _ => None,
+        };
+    }
+    if let Some(h) = path_match(value("AGENT_PATHS", "connection"), path) {
+        return match call.method {
+            "PUT" => Some(answered(
+                "writing a connection",
+                agents::put_connection(&h[0], &h[1], &body(call)),
+            )),
+            "DELETE" => Some(answered(
+                "removing a connection",
+                agents::remove_connection(&h[0], &h[1]),
+            )),
+            _ => None,
+        };
+    }
+    None
+}
+
 /// The answer when `call` is an agents route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
@@ -26,25 +117,12 @@ pub fn route(call: &Call) -> Option<Answer> {
     if path == value("AGENT_PATHS", "agents") && call.method == "GET" {
         return Some(Answer::json(status("ok"), &agents::overview()));
     }
+    if let Some(answer) = configured(call, path) {
+        return Some(answer);
+    }
     if let Some(h) = path_match(value("AGENT_PATHS", "key"), path) {
-        return match call.method {
-            "PUT" => {
-                let body: Value = serde_json::from_slice(call.body).unwrap_or(Value::Null);
-                Some(match body.get("key").and_then(Value::as_str) {
-                    Some(key) => answered("saving an agent's key", agents::save_key(&h[0], key)),
-                    None => Answer::error(
-                        status("badRequest"),
-                        error("invalidRequest"),
-                        Some("key is required"),
-                    ),
-                })
-            }
-            "DELETE" => Some(answered(
-                "removing an agent's key",
-                agents::remove_key(&h[0]),
-            )),
-            _ => None,
-        };
+        // An agent's own key is the key of its API-key connection.
+        return key(call, &h[0], value("CONNECTION_IDS", "apiKey"));
     }
     if let (true, Some(h)) = (
         call.method == "POST",

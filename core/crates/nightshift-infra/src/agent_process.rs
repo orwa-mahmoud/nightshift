@@ -75,22 +75,28 @@ impl Control for Process {
     }
 }
 
-/// Start `command` with `args` in `cwd`, with `env` added to this process's environment.
+/// Start `command` with `args` in `cwd`, with `env` added to this process's environment and the
+/// variables `unset` names left out of it. `command` is started as the entry point the discovery
+/// found for it.
 ///
 /// # Errors
-/// The command cannot be started, in words that name it.
+/// The command cannot be started, or starts without its pipes.
 pub fn spawn(
     command: &str,
     args: &[String],
     cwd: &Path,
     env: &[(String, String)],
+    unset: &[String],
 ) -> Result<Pipes, String> {
-    let mut cmd = Command::new(command);
+    let mut cmd = Command::new(crate::hosts::invocable(command));
     cmd.args(args)
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for name in unset {
+        cmd.env_remove(name);
+    }
     for (k, v) in env {
         cmd.env(k, v);
     }

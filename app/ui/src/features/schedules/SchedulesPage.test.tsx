@@ -17,6 +17,8 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   cadence: "weekly",
   kind: "prompt",
   host: null,
+  model: null,
+  effort: null,
   nextDue: "2026-12-07T03:00:00.000Z",
   running: false,
   file: `${overrides.id}.md`,

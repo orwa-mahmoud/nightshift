@@ -10,15 +10,13 @@ macro_rules! put {
 }
 
 pub mod agent_facts;
+pub mod agent_identity;
 pub mod archive;
 pub mod base64;
 pub mod budget;
 pub mod calendar;
 pub mod catalog;
 pub mod chat;
-pub mod chat_acp;
-pub mod chat_claude;
-pub mod chat_codex;
 pub mod cksum;
 pub mod database;
 pub mod decision;

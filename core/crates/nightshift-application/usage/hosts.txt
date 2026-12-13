@@ -1,11 +1,17 @@
-ns hosts — which host CLIs are installed, and the models they offer.
+ns hosts — which host CLIs are installed, how each reaches a provider, and the models they offer.
 
-  ns hosts [<host>]
+  ns hosts [--json] [<host>]
 
 One block per supported host, or only the named host's block. installed is yes or
-"not installed". signed-in is yes, no, or unknown where the CLI cannot say. A model
-line is an id the CLI lists; a CLI with no list, or an empty list, is one line:
-model default.
+"not installed". signed-in is yes, no, or unknown where the CLI cannot say. A
+connection line is one way the host reaches a provider: its id, its kind (sign-in,
+api-key or custom), and default on the one a launch that names none uses. plugin is
+what the host has of Nightshift: installed, skills-only, unusable, absent or unknown.
+offers lists what the host can do: chat, worker (an unattended shift a watchman
+supervises), schedule. A model line is an id of the default connection: one the CLI
+lists or one added by hand; with none, it is one line: model default.
+--json prints every connection with its models, and each model's alias, window,
+effort levels and where it came from.
 The probes are a version, a sign-in status, and a model list. No prompt is passed.
 
 Exit: 0 printed · 1 usage

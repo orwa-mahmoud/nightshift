@@ -16,11 +16,7 @@ fn fail(message: &str, code: u8) -> u8 {
 }
 
 pub fn run(args: &[String]) -> u8 {
-    let mut project = super::project_from(&[
-        "CLAUDE_PROJECT_DIR",
-        "CODEX_PROJECT_DIR",
-        "CURSOR_PROJECT_DIR",
-    ]);
+    let mut project = super::host_project();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {

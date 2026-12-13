@@ -4,9 +4,10 @@
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::chat::{ChatError, OpenDoor};
+use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part};
 use nightshift_application::app::contract::{error, path_match, status, text, value, values};
 use nightshift_application::app::mcp;
+use nightshift_domain::agent_identity::Seat;
 use nightshift_domain::chat::Purpose;
 
 use super::{internal, Call};
@@ -38,10 +39,19 @@ fn one_of(table: &str, v: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// A field that is text when given; `Err` names it.
+fn optional_text(b: &Value, key: &str) -> Result<Option<String>, Answer> {
+    match b.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone()).filter(|s| !s.is_empty())),
+        Some(_) => Err(invalid(&format!("{key} must be text"))),
+    }
+}
+
 fn start(shared: &Shared, call: &Call) -> Answer {
     let b = body(call);
-    let Some(host) = one_of("CHAT_HOSTS", b.get("host")) else {
-        return invalid("host must be one of the chat agents");
+    let Some(host) = b.get("host").and_then(Value::as_str) else {
+        return invalid("host is required");
     };
     let Some(purpose) = b
         .get("purpose")
@@ -53,18 +63,39 @@ fn start(shared: &Shared, call: &Call) -> Answer {
             values("SESSION_PURPOSES").join(", ")
         ));
     };
-    let text_field = |k: &str| match b.get(k) {
-        None => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(invalid(&format!("{k} must be text"))),
+    let fields = (|| {
+        Ok((
+            optional_text(&b, "connection")?,
+            optional_text(&b, "model")?,
+            optional_text(&b, "effort")?,
+            optional_text(&b, "projectId")?,
+        ))
+    })();
+    let (connection, model, effort, project) = match fields {
+        Ok(f) => f,
+        Err(a) => return a,
     };
-    let (model, project) = match (text_field("model"), text_field("projectId")) {
-        (Ok(m), Ok(p)) => (m, p),
-        (Err(a), _) | (_, Err(a)) => return a,
+    let seat = Seat {
+        host: host.to_owned(),
+        connection,
+        model,
+        effort,
     };
-    match shared.chat.start(&host, model, purpose, project) {
+    match shared.chat.start(&seat, purpose, project) {
         Ok(s) => Answer::json(status("ok"), &s.to_json()),
         Err(e) => failed(e),
+    }
+}
+
+/// A part of a change: absent when it stays, null for the host's own default, else text.
+fn changed(b: &Value, key: &str) -> Result<Part, Answer> {
+    match b.get(key) {
+        None => Ok(Part::Keep),
+        Some(Value::String(v)) if !v.is_empty() => Ok(Part::Set(v.clone())),
+        Some(Value::Null | Value::String(_)) => Ok(Part::HostDefault),
+        Some(_) => Err(invalid(&format!(
+            "{key} must be text, or null for the host's default"
+        ))),
     }
 }
 
@@ -72,21 +103,30 @@ fn change(shared: &Shared, id: &str, call: &Call) -> Answer {
     let b = body(call);
     let host = match b.get("host") {
         None => None,
-        h => match one_of("CHAT_HOSTS", h) {
-            Some(h) => Some(h),
-            None => return invalid("host must be one of the chat agents"),
-        },
+        Some(Value::String(h)) => Some(h.clone()),
+        Some(_) => return invalid("host must be text"),
     };
-    let model = match b.get("model") {
-        None => None,
-        Some(Value::Null) => Some(None),
-        Some(Value::String(m)) => Some(Some(m.clone()).filter(|m| !m.is_empty())),
-        Some(_) => return invalid("model must be text, or null for the host's default"),
+    let parts = (|| {
+        Ok((
+            changed(&b, "connection")?,
+            changed(&b, "model")?,
+            changed(&b, "effort")?,
+        ))
+    })();
+    let (connection, model, effort) = match parts {
+        Ok(p) => p,
+        Err(a) => return a,
     };
-    if host.is_none() && model.is_none() {
-        return invalid("name a host, a model or both");
+    let to = Change {
+        host,
+        connection,
+        model,
+        effort,
+    };
+    if to == Change::default() {
+        return invalid("name a host, a connection, a model or an effort");
     }
-    match shared.chat.change(id, host, model) {
+    match shared.chat.change(id, to) {
         Ok(s) => Answer::json(status("ok"), &s.to_json()),
         Err(e) => failed(e),
     }

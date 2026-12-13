@@ -1,53 +1,54 @@
 //! The hosts Nightshift runs under, from the descriptors the plugin ships in `hosts/<host>.conf`,
 //! compiled in. A descriptor's data fields are read as text, never run.
 
-use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant};
 
-/// Every descriptor the plugin ships, by host name, in name order.
-const DESCRIPTORS: &[(&str, &str)] = &[
-    (
-        "antigravity",
-        include_str!("../../../../plugins/nightshift/hosts/antigravity.conf"),
-    ),
-    (
-        "claude",
-        include_str!("../../../../plugins/nightshift/hosts/claude.conf"),
-    ),
-    (
-        "codex",
-        include_str!("../../../../plugins/nightshift/hosts/codex.conf"),
-    ),
-    (
-        "cursor",
-        include_str!("../../../../plugins/nightshift/hosts/cursor.conf"),
-    ),
-];
+use nightshift_domain::agent_identity::Model;
+use nightshift_domain::worker_choice::{EffortSpelling, Spelling};
 
-/// Every host with a descriptor, in name order.
-#[must_use]
-pub fn names() -> Vec<&'static str> {
-    DESCRIPTORS.iter().map(|(name, _)| *name).collect()
+use crate::host_adapter::HostAdapter;
+
+/// One registered host: its name, its descriptor's text, and the adapter that holds its behaviour.
+struct Entry {
+    name: &'static str,
+    descriptor: &'static str,
+    adapter: &'static (dyn HostAdapter + Sync),
 }
 
-/// Whether the plugin ships a descriptor for `name`.
-#[must_use]
-pub fn known(name: &str) -> bool {
-    DESCRIPTORS.iter().any(|(n, _)| *n == name)
+/// What a host registers: the text of its descriptor and its adapter.
+#[derive(Clone, Copy)]
+pub struct Registration {
+    pub descriptor: &'static str,
+    pub adapter: &'static (dyn HostAdapter + Sync),
 }
 
-/// A descriptor's `NS_HOST_<FIELD>` value: the first assignment, single-quoted or one plain word;
-/// empty when the descriptor does not set it; `None` for a host with no descriptor.
-#[must_use]
-pub fn field(host: &str, name: &str) -> Option<String> {
-    let (_, source) = DESCRIPTORS.iter().find(|(n, _)| *n == host)?;
-    let prefix = format!("NS_HOST_{name}=");
+/// Every registered host, in name order. The hosts the plugin ships are registered when the
+/// registry is first read; [`register`] adds another.
+static REGISTRY: LazyLock<RwLock<Vec<Entry>>> = LazyLock::new(|| {
+    let mut entries = Vec::new();
+    for registration in crate::host_adapter::shipped() {
+        if let Err(e) = add(&mut entries, registration) {
+            eprintln!("ns: a shipped host was not registered: {e}");
+        }
+    }
+    RwLock::new(entries)
+});
+
+fn entries() -> std::sync::RwLockReadGuard<'static, Vec<Entry>> {
+    REGISTRY
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The first assignment of `key=` in a descriptor: single-quoted or one plain word.
+fn assigned(source: &str, key: &str) -> Option<String> {
     for line in source.lines() {
         let line = line.strip_suffix('\r').unwrap_or(line);
-        let Some(value) = line.strip_prefix(&prefix) else {
+        let Some(value) = line.strip_prefix(key) else {
             continue;
         };
         if let Some(quoted) = value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')) {
@@ -58,7 +59,211 @@ pub fn field(host: &str, name: &str) -> Option<String> {
         }
         return Some(value.to_owned());
     }
-    Some(String::new())
+    None
+}
+
+fn add(entries: &mut Vec<Entry>, registration: Registration) -> Result<(), String> {
+    let name = assigned(registration.descriptor, "NS_HOST=").unwrap_or_default();
+    let plain = !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !plain {
+        return Err(format!(
+            "a host descriptor needs NS_HOST=<name> in lower-case letters, digits and hyphens, and this one names `{name}`"
+        ));
+    }
+    if entries.iter().any(|e| e.name == name) {
+        return Err(format!("the host {name} is already registered"));
+    }
+    entries.push(Entry {
+        name: Box::leak(name.into_boxed_str()),
+        descriptor: registration.descriptor,
+        adapter: registration.adapter,
+    });
+    entries.sort_by_key(|e| e.name);
+    Ok(())
+}
+
+/// Register another host beside the shipped ones. Everything that lists hosts or asks one for a
+/// capability reads the registry, so the host needs nothing else.
+///
+/// # Errors
+/// The descriptor names no host, or the host is registered already.
+pub fn register(registration: Registration) -> Result<(), String> {
+    let mut entries = REGISTRY
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    add(&mut entries, registration)
+}
+
+/// Every registered host, in name order.
+#[must_use]
+pub fn names() -> Vec<&'static str> {
+    entries().iter().map(|e| e.name).collect()
+}
+
+/// Whether `name` is a registered host.
+#[must_use]
+pub fn known(name: &str) -> bool {
+    entries().iter().any(|e| e.name == name)
+}
+
+/// The adapter `host` registered.
+#[must_use]
+pub fn adapter(host: &str) -> Option<&'static (dyn HostAdapter + Sync)> {
+    entries().iter().find(|e| e.name == host).map(|e| e.adapter)
+}
+
+/// A descriptor's `NS_HOST_<FIELD>` value: the first assignment, single-quoted or one plain word;
+/// empty when the descriptor does not set it; `None` for a host that is not registered.
+#[must_use]
+pub fn field(host: &str, name: &str) -> Option<String> {
+    let source = entries().iter().find(|e| e.name == host)?.descriptor;
+    Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
+}
+
+/// The host a record written before hosts were named belongs to: the one whose descriptor says
+/// so, else the first registered.
+#[must_use]
+pub fn legacy_default() -> &'static str {
+    let all = names();
+    all.iter()
+        .find(|h| field(h, "LEGACY_DEFAULT").as_deref() == Some("1"))
+        .or(all.first())
+        .copied()
+        .unwrap_or_default()
+}
+
+/// The conversation a registered host's environment names: the first set variable among the
+/// hosts' `SESSION_ENV`; empty when none is.
+#[must_use]
+pub fn bound_session() -> String {
+    names()
+        .into_iter()
+        .flat_map(|h| {
+            field(h, "SESSION_ENV")
+                .unwrap_or_default()
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default()
+}
+
+/// The headless command a scheduled entry runs when the owner names none: the configured
+/// schedule default's when that host has one, else the first installed host's that has one, else
+/// the first registered host's that has one.
+#[must_use]
+pub fn default_schedule_agent() -> String {
+    let agent = |host: &str| field(host, "SCHEDULE_AGENT").filter(|a| !a.is_empty());
+    let configured = crate::agents_config::read_or_empty()
+        .schedule_default
+        .map(|seat| seat.host);
+    if let Some(host) = &configured {
+        if let Some(found) = agent(host) {
+            return found;
+        }
+        eprintln!(
+            "ns: the configured schedule default {host} has no scheduled entry of its own; the entry uses an installed host that has one, or name another with --agent"
+        );
+    }
+    let with_entry: Vec<&str> = names().into_iter().filter(|h| agent(h).is_some()).collect();
+    with_entry
+        .iter()
+        .find(|h| field(h, "BIN").is_some_and(|bin| on_path(&bin).is_some()))
+        .or(with_entry.first())
+        .and_then(|h| agent(h))
+        .unwrap_or_default()
+}
+
+/// The variables that name a project under any registered host, each once, in host order: the
+/// bindings a conversation carries, which a command aimed at another project must not inherit.
+#[must_use]
+pub fn project_bindings() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for host in names() {
+        for name in field(host, "PROJECT_ENV")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
+            if !out.iter().any(|n| n == name) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// What ties a command to the conversation it runs in, under any registered host: the variables
+/// that name its project and its session, and Nightshift's own for its workspace and run. An
+/// agent the app starts for another conversation is started without them.
+#[must_use]
+pub fn conversation_bindings() -> Vec<String> {
+    let mut out = project_bindings();
+    for host in names() {
+        for name in field(host, "SESSION_ENV")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
+            if !out.iter().any(|n| n == name) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out.extend(["NIGHTSHIFT_WORKSPACE", "NIGHTSHIFT_RUN"].map(str::to_owned));
+    out
+}
+
+/// The project a registered host's environment names: the first of [`project_bindings`] that is set.
+#[must_use]
+pub fn bound_project() -> Option<PathBuf> {
+    project_bindings()
+        .iter()
+        .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
+/// How `host`'s CLI spells a model and an effort on its command line, from its descriptor.
+#[must_use]
+pub fn spelling(host: &str) -> Spelling {
+    let get = |name| field(host, name).unwrap_or_default();
+    let or = |value: String, default: &str| {
+        if value.is_empty() {
+            default.to_owned()
+        } else {
+            value
+        }
+    };
+    let effort = get("EFFORT_FLAG");
+    Spelling {
+        host: host.to_owned(),
+        model_flag: or(get("MODEL_FLAG"), "--model"),
+        effort: if get("EFFORT_IN_MODEL") == "1" {
+            EffortSpelling::InModel
+        } else if let Some((flag, prefix)) = effort.split_once(' ') {
+            EffortSpelling::Config {
+                flag: flag.to_owned(),
+                prefix: prefix.to_owned(),
+            }
+        } else {
+            EffortSpelling::Flag(or(effort, "--effort"))
+        },
+    }
+}
+
+/// The program to start for `program`: on Windows a bare name is spelled as the file `PATH` and
+/// `PATHEXT` find (`codex.cmd`, `claude.exe`), which is what the discovery found; elsewhere, and
+/// for a path, the program as given.
+#[must_use]
+pub fn invocable(program: &str) -> String {
+    if cfg!(windows) && !program.contains(['/', '\\']) {
+        if let Some(found) = on_path(program) {
+            return found.display().to_string();
+        }
+    }
+    program.to_owned()
 }
 
 /// The full path of `bin` on `PATH`, as `command -v` finds it; on Windows also as `bin` with each
@@ -127,6 +332,12 @@ fn probe_limit() -> Duration {
 /// when `merge` is set.
 #[must_use]
 pub fn probe(bin: &str, args: &str, merge: bool) -> String {
+    probe_with(bin, args, merge, &[])
+}
+
+/// [`probe`] with `env` added to the CLI's environment: a connection's own settings and key.
+#[must_use]
+pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) -> String {
     let file = std::env::temp_dir().join(format!(
         "ns-hosts-{}-{}",
         std::process::id(),
@@ -140,9 +351,10 @@ pub fn probe(bin: &str, args: &str, merge: bool) -> String {
     } else {
         Stdio::null()
     };
-    let mut command = Command::new(bin);
+    let mut command = Command::new(invocable(bin));
     command
         .args(args.split_whitespace())
+        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
         .stderr(err);
@@ -185,6 +397,74 @@ pub fn probe(bin: &str, args: &str, merge: bool) -> String {
         );
     }
     String::from_utf8_lossy(&text).into_owned()
+}
+
+/// Start the CLI at `cli` with `args` and `env`, write `input` to it, and read what it prints a
+/// line at a time until `done` takes a line or the probe's time is up; then end it. For a CLI
+/// that answers a request on its input rather than an argument.
+#[must_use]
+pub fn exchange(
+    cli: &Path,
+    args: &[&str],
+    env: &[(String, String)],
+    input: &str,
+    done: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    use std::io::{BufRead as _, Write as _};
+    let mut command = Command::new(cli);
+    command
+        .args(args)
+        .envs(env.iter().map(|(k, v)| (k, v)))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let Ok(mut child) = command.spawn() else {
+        return Vec::new();
+    };
+    let mut stdin = child.stdin.take();
+    if let Some(pipe) = stdin.as_mut() {
+        // A CLI that exits before reading has closed the pipe; it then prints nothing to read.
+        if let Err(e) = pipe.write_all(input.as_bytes()).and_then(|()| pipe.flush()) {
+            if e.kind() != std::io::ErrorKind::BrokenPipe {
+                eprintln!("ns: writing to {} failed: {e}", cli.display());
+            }
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    if let Some(stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(stdout)
+                .lines()
+                .map_while(Result::ok)
+            {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+    let (started, limit) = (Instant::now(), probe_limit());
+    let mut lines = Vec::new();
+    while let Some(left) = limit.checked_sub(started.elapsed()) {
+        let Ok(line) = rx.recv_timeout(left) else {
+            break;
+        };
+        let last = done(&line);
+        lines.push(line);
+        if last {
+            break;
+        }
+    }
+    drop(stdin);
+    if let Err(e) = child.kill() {
+        if e.kind() != std::io::ErrorKind::InvalidInput {
+            eprintln!("ns: the probe {} was not stopped: {e}", cli.display());
+        }
+    }
+    if let Err(e) = child.wait() {
+        eprintln!("ns: the probe {} was not reaped: {e}", cli.display());
+    }
+    lines
 }
 
 static PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -242,73 +522,84 @@ pub fn worker_name_ok(name: &str) -> bool {
 }
 
 /// The models a model-list probe printed, one per line as `<id>\t<label>` or `<id> - <label>`,
-/// each once, with `default` after the one the CLI marks so. `model default` when there is none.
+/// each once, the one the CLI marks `(default)` as the default.
 #[must_use]
-pub fn models(text: &str) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
-    let mut out = Vec::new();
+pub fn listed_models(text: &str) -> Vec<Model> {
+    let mut out: Vec<Model> = Vec::new();
     for line in text.lines() {
         let line = line.trim();
         let pair = line.split_once('\t').or_else(|| line.split_once(" - "));
         let Some((id, label)) = pair else { continue };
-        if !worker_name_ok(id) || seen.iter().any(|s| s == id) {
+        if !worker_name_ok(id) || out.iter().any(|m| m.id == id) {
             continue;
         }
-        seen.push(id.to_owned());
-        out.push(if label.contains("(default)") {
-            format!("model {id} default")
-        } else {
-            format!("model {id}")
+        let default = label.contains("(default)");
+        let label = label.replace("(default)", "");
+        out.push(Model {
+            label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
+            default,
+            ..Model::discovered(id)
         });
-    }
-    if out.is_empty() {
-        out.push("model default".to_owned());
     }
     out
 }
 
-/// One host's block, as `ns hosts` prints it.
+/// What a host's model list says: its models, and the provider when the list names one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listing {
+    pub models: Vec<Model>,
+    pub provider: Option<String>,
+}
+
+/// What the probes say about one host's CLI. Each fact stands on its own: a CLI that is installed
+/// stays installed whatever else is missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Facts {
+    pub host: String,
+    pub title: String,
+    /// The CLI's name, as the descriptor gives it.
+    pub cli: String,
+    /// The entry point found on `PATH`; `None` when the CLI is not installed.
+    pub path: Option<PathBuf>,
+    pub version: Option<String>,
+    /// `yes`, `no` or `unknown`.
+    pub signed_in: &'static str,
+    /// `None` when the host has no way to list models; an empty list when it listed none.
+    pub listing: Option<Listing>,
+}
+
+/// Probe `host`'s CLI: its entry point, version, sign-in and models, with `env` added to the
+/// CLI's environment. `None` for a host that is not registered.
 #[must_use]
-pub fn report(host: &str) -> String {
+pub fn facts(host: &str, env: &[(String, String)]) -> Option<Facts> {
+    let adapter = adapter(host)?;
     let get = |name| field(host, name).unwrap_or_default();
-    let (bin, version_args, auth_args, model_args) = (
-        get("BIN"),
-        get("VERSION_ARGS"),
-        get("AUTH_ARGS"),
-        get("MODELS_ARGS"),
-    );
-    let mut out = format!("host {host}\ncli {bin}\n");
-    if on_path(&bin).is_none() {
-        out.push_str("installed not installed\nversion\nsigned-in\nmodel\n");
-        return out;
-    }
-    out.push_str("installed yes\n");
-    let version = version_token(&probe(&bin, &version_args, true));
-    if version.is_empty() {
-        out.push_str(
-            "version
-",
-        );
-    } else {
-        put!(out, "version {version}\n");
-    }
+    let (bin, version_args, auth_args) = (get("BIN"), get("VERSION_ARGS"), get("AUTH_ARGS"));
+    let title = Some(get("TITLE")).filter(|t| !t.is_empty());
+    let mut facts = Facts {
+        host: host.to_owned(),
+        title: title.unwrap_or_else(|| host.to_owned()),
+        cli: bin.clone(),
+        path: on_path(&bin),
+        version: None,
+        signed_in: "unknown",
+        listing: None,
+    };
+    let Some(path) = facts.path.clone() else {
+        return Some(facts);
+    };
+    let program = path.display().to_string();
+    let version = version_token(&probe_with(&program, &version_args, true, env));
+    facts.version = Some(version).filter(|v| !v.is_empty());
     let probed = !auth_args.is_empty();
     let auth = if probed {
-        probe(&bin, &auth_args, true)
+        probe_with(&program, &auth_args, true, env)
     } else {
         String::new()
     };
-    put!(out, "signed-in {}\n", signed_in(&auth, probed));
-    let listed = if model_args.is_empty() {
-        vec!["model default".to_owned()]
-    } else {
-        models(&probe(&bin, &model_args, false))
-    };
-    for line in listed {
-        out.push_str(&line);
-        out.push('\n');
-    }
-    out
+    facts.signed_in = signed_in(&auth, probed);
+    facts.listing = adapter.list_models(&path, env);
+    Some(facts)
 }
 
 fn env_set(host: &str) -> bool {

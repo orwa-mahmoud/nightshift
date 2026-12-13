@@ -1,3 +1,4 @@
+import { agentOf, overviewOf } from "../../../test/agents";
 import type { Plan, PlanItem, WorkerDefaults } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -9,7 +10,6 @@ import { renderWithProviders } from "../../../test/render";
 import { PlanPage } from "./PlanPage";
 
 const SEAT = { host: "", model: "", effort: "" };
-const AGENT = { installed: true, version: "1.0.0", signedIn: "yes", connection: "subscription", plugin: { installed: true, version: "0.53.0", compatible: true, installable: true }, takesApiKey: true, guideUrl: "https://example.com" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
 const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, state: ITEM_STATES.open, worker: null, review: null, fallback: [], ...over });
@@ -65,9 +65,9 @@ describe("a plan's view", () => {
         return json({ plan: planOf(items) });
       }
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
-      if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
-      if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });
+      if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
+      if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/workers")) return json({ workers });
       if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator });
       return json({ plan: planOf(items) });

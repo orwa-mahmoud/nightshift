@@ -41,7 +41,7 @@ pub enum Clocked {
 }
 
 /// What a host's watchman does differently.
-pub trait WatchHost {
+pub(crate) trait WatchHost {
     /// What the clock-out is, in the shift log's words.
     fn clock_out_how(&self) -> &'static str {
         "spawning the clock-out (attempt 1/1)"
@@ -402,14 +402,20 @@ fn parse(args: &[String]) -> Result<Args, ExitCode> {
     Ok(a)
 }
 
+/// The watchman adapters of the hosts the plugin ships, by host name.
+pub(crate) fn shipped() -> Vec<(&'static str, crate::host_registry::WatchmanFactory)> {
+    vec![
+        ("claude", || Box::new(claude::Claude)),
+        ("codex", || Box::new(codex::Codex::default())),
+        ("cursor", || Box::new(cursor::Cursor::default())),
+        ("antigravity", || {
+            Box::new(antigravity::Antigravity::default())
+        }),
+    ]
+}
+
 fn host_for(name: &str) -> Option<Box<dyn WatchHost>> {
-    match name {
-        "claude" => Some(Box::new(claude::Claude)),
-        "codex" => Some(Box::new(codex::Codex::default())),
-        "cursor" => Some(Box::new(cursor::Cursor::default())),
-        "antigravity" => Some(Box::new(antigravity::Antigravity::default())),
-        _ => None,
-    }
+    crate::host_registry::watchman(name)
 }
 
 /// `ns watchman --host <host> [--project DIR] [--run NAME] [--interval MIN] [--agent CMD]

@@ -1,0 +1,1083 @@
+//! Hosts, provider connections and models, exercised through the same operations the command line
+//! and the app call, against CLIs that print known text. Every registered host is asked for what
+//! it offers, and a host registered only here, with a subset of capabilities, must do what it
+//! registered and refuse the rest without disturbing the others.
+#![cfg(unix)]
+
+use std::fmt::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::time::Duration;
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::catalog::{Bridge, Sink};
+use nightshift_application::app::chat::{Chat, ChatPrompts};
+use nightshift_application::app::connectors::{
+    self, Agent, Control, Hooks, Launch, Pipes, Spawner,
+};
+use nightshift_application::app::schedules::{self, Launcher as _, Wanted};
+use nightshift_application::app::{agents, plugin};
+use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
+use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::chat::{Answer, Purpose};
+use nightshift_infra::host_adapter::HostAdapter;
+use nightshift_infra::hosts::{self, Registration};
+use nightshift_infra::installs::{self, Integration};
+use nightshift_infra::site::Site;
+use nightshift_infra::worker;
+
+/// The host registered by these tests alone. It holds conversations; it has no watchman, no
+/// headless launch, no scheduled entry and no plugin commands.
+const PROBE: &str = "probe-host";
+const PROBE_DESCRIPTOR: &str = "NS_HOST=probe-host
+NS_HOST_TITLE='Probe Host'
+NS_HOST_BIN='probe-cli'
+NS_HOST_VERSION_ARGS='--version'
+NS_HOST_AUTH_ARGS='whoami'
+NS_HOST_MODELS_ARGS='models'
+NS_HOST_KEY_ENV='PROBE_API_KEY'
+NS_HOST_PROVIDER='Probe Labs'
+NS_HOST_CHAT_EFFORT='native'
+NS_HOST_PLUGIN_DIR='.probe/plugins'
+NS_HOST_MANIFEST_DIR='.probe-plugin'
+";
+
+struct ProbeAdapter;
+
+impl HostAdapter for ProbeAdapter {
+    fn name(&self) -> &'static str {
+        PROBE
+    }
+}
+
+/// What the probe host's connector was last started with.
+static PROBE_LAUNCHES: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
+
+struct Quiet;
+
+impl Agent for Quiet {
+    fn send(&self, _: &str) {}
+    fn stop(&self) {}
+}
+
+fn register_probe() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let chat = Arc::new(|_: &Spawner, launch: Launch, _: &Arc<Hooks>| {
+            PROBE_LAUNCHES.lock().unwrap().push(launch);
+            Ok(Arc::new(Quiet) as Arc<dyn Agent>)
+        });
+        host_registry::register(
+            Registration {
+                descriptor: PROBE_DESCRIPTOR,
+                adapter: &ProbeAdapter,
+            },
+            Capabilities::default().with_chat(chat),
+        )
+        .expect("the probe host registers");
+    });
+}
+
+/// One test at a time changes the environment the probes read.
+static ENVIRONMENT: Mutex<()> = Mutex::new(());
+
+/// A computer of its own: a home, a folder of CLIs first on the path, and a keychain in memory.
+struct Computer {
+    root: PathBuf,
+    _held: MutexGuard<'static, ()>,
+}
+
+impl Computer {
+    fn new(name: &str) -> Self {
+        let held = ENVIRONMENT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        register_probe();
+        let root = std::env::temp_dir().join(format!("ns-hosts-{name}-{}", std::process::id()));
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("an earlier folder is removed");
+        }
+        std::fs::create_dir_all(root.join("bin")).expect("the folders are made");
+        std::fs::create_dir_all(root.join("home")).expect("the folders are made");
+        std::env::set_var("HOME", root.join("home"));
+        std::env::set_var(
+            "PATH",
+            format!("{}:/usr/bin:/bin", root.join("bin").display()),
+        );
+        std::env::set_var("NIGHTSHIFT_KEYCHAIN", "memory");
+        std::env::set_var("NS_HOSTS_PROBE_SECONDS", "5");
+        for name in [
+            "XDG_CONFIG_HOME",
+            "NIGHTSHIFT_PLUGIN_ROOT",
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_PLUGIN_CACHE_DIR",
+            "CODEX_HOME",
+        ] {
+            std::env::remove_var(name);
+        }
+        for host in hosts::names() {
+            for id in ["api-key", "work"] {
+                agents::remove_key(host, id).expect("a key left by another test is removed");
+            }
+        }
+        PROBE_LAUNCHES.lock().unwrap().clear();
+        Self { root, _held: held }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.root.join("home")
+    }
+
+    /// Install a CLI that answers each first argument with the text beside it.
+    fn cli(&self, name: &str, answers: &[(&str, &str)]) {
+        let mut script = String::from("#!/bin/sh\ncase \"$1\" in\n");
+        for (arg, body) in answers {
+            writeln!(script, "  {arg}) {body} ;;").expect("a String takes every write");
+        }
+        script.push_str("esac\n");
+        let file = self.root.join("bin").join(name);
+        std::fs::write(&file, script).expect("the CLI is written");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))
+            .expect("the CLI is made executable");
+    }
+
+    fn install_all(&self) {
+        self.cli(
+            "claude",
+            &[
+                ("--version", "echo '2.1.3 (Claude Code)'"),
+                ("auth", r#"echo '{"loggedIn": true}'"#),
+                // Print mode answers the initialize request it reads, before any prompt.
+                ("-p", CLAUDE_INITIALIZE_ANSWER),
+            ],
+        );
+        self.cli(
+            "codex",
+            &[
+                ("--version", "echo 'codex-cli 0.9.1'"),
+                ("login", "echo 'Logged in using ChatGPT'"),
+                (
+                    "debug",
+                    r#"echo '{"models":[{"slug":"gpt-listed","display_name":"GPT Listed","visibility":"list","context_window":272000,"supported_reasoning_levels":[{"effort":"low"},{"effort":"high"}]},{"slug":"gpt-hidden","visibility":"hide"}]}'"#,
+                ),
+            ],
+        );
+        self.cli(
+            "agent",
+            &[
+                ("--version", "echo '2026.12.10'"),
+                ("status", "echo 'Logged in as someone'"),
+                (
+                    "--list-models",
+                    "printf 'auto - Auto (default)\\ngpt-5 - GPT 5\\n'",
+                ),
+            ],
+        );
+        self.cli(
+            "agy",
+            &[
+                ("--version", "echo '1.5.20'"),
+                ("models", "printf 'gemini-high\\tGemini (High)\\n'"),
+            ],
+        );
+        self.cli(
+            "probe-cli",
+            &[
+                ("--version", "echo 'probe 9.9.9'"),
+                ("whoami", "echo 'Logged in as someone'"),
+                (
+                    "models",
+                    "printf 'alpha - Alpha (default)\\nbeta - Beta\\n'",
+                ),
+            ],
+        );
+    }
+
+    /// A Nightshift copy at `root` for `manifest`'s host: skills alone, a launcher without a
+    /// core, or a whole runtime.
+    fn plugin_copy(root: &Path, manifest: &str, pieces: Pieces) {
+        std::fs::create_dir_all(root.join("skills/nightshift")).expect("skills");
+        std::fs::create_dir_all(root.join(manifest)).expect("a manifest folder");
+        std::fs::write(
+            root.join(manifest).join("plugin.json"),
+            r#"{ "name": "nightshift", "version": "9.9.9" }"#,
+        )
+        .expect("a manifest");
+        if pieces == Pieces::SkillsOnly {
+            return;
+        }
+        std::fs::create_dir_all(root.join("runtime")).expect("a runtime folder");
+        std::fs::write(root.join("runtime/ns"), "#!/bin/sh\n").expect("a launcher");
+        std::fs::write(root.join("runtime/install-core"), "#!/bin/sh\n").expect("an installer");
+        std::fs::write(root.join("runtime/core-locations"), "bin/ns\n").expect("a core list");
+        if pieces == Pieces::Whole {
+            std::fs::create_dir_all(root.join("bin")).expect("a core folder");
+            std::fs::write(root.join("bin/ns"), "").expect("a core");
+        }
+    }
+}
+
+impl Drop for Computer {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.root) {
+            eprintln!("{} was not removed: {e}", self.root.display());
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pieces {
+    SkillsOnly,
+    LauncherOnly,
+    Whole,
+}
+
+/// A Claude Code that lists other models when its environment selects another provider.
+const CLAUDE_INITIALIZE_ANSWER: &str = r#"read request
+    if [ -n "$CLAUDE_CODE_USE_BEDROCK" ]; then
+      echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"default","resolvedModel":"bedrock-opus"},{"value":"opus","resolvedModel":"bedrock-opus","displayName":"Opus on Bedrock"},{"value":"bedrock-only","resolvedModel":"bedrock-only"}],"account":{"apiProvider":"bedrock"}}}}'
+    else
+      echo '{"type":"control_response","response":{"subtype":"success","response":{"models":[{"value":"default","resolvedModel":"claude-opus-9"},{"value":"opus","resolvedModel":"claude-opus-9","displayName":"Opus 9","supportedEffortLevels":["low","high"]},{"value":"fable[1m]","resolvedModel":"claude-fable-9"},{"value":"bad id","resolvedModel":"x"}],"account":{"apiProvider":"firstParty"}}}}'
+    fi
+    cat >/dev/null"#;
+
+fn models_of<'a>(agent: &'a Value, connection: &str) -> Vec<&'a Value> {
+    agent["connections"]
+        .as_array()
+        .expect("connections")
+        .iter()
+        .find(|c| c["id"] == json!(connection))
+        .and_then(|c| c["models"].as_array())
+        .map_or_else(Vec::new, |m| m.iter().collect())
+}
+
+fn ids(models: &[&Value]) -> Vec<String> {
+    models
+        .iter()
+        .map(|m| m["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// What a started agent was started with.
+type Started = Arc<Mutex<Vec<(String, Vec<String>, Vec<(String, String)>)>>>;
+
+/// An agent process that prints nothing and exits once its input closes.
+struct Ended;
+
+impl Control for Ended {
+    fn terminate(&self) {}
+    fn kill(&self) {}
+    fn wait(&self) -> Option<i32> {
+        Some(0)
+    }
+}
+
+/// A spawner that records what it was asked to start, and starts an agent that only listens.
+fn recording_spawner() -> (Spawner, Started) {
+    let started: Started = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&started);
+    let spawner: Spawner = Arc::new(move |command, args, _cwd, env| {
+        seen.lock()
+            .unwrap()
+            .push((command.to_owned(), args.to_vec(), env.to_vec()));
+        let (agent_out, printed) = std::io::pipe().map_err(|e| e.to_string())?;
+        let (heard, agent_in) = std::io::pipe().map_err(|e| e.to_string())?;
+        // What the agent prints ends when what it hears does.
+        std::thread::spawn(move || {
+            let mut heard = heard;
+            let mut sink = std::io::sink();
+            if let Err(e) = std::io::copy(&mut heard, &mut sink) {
+                eprintln!("the fake agent's input was not read: {e}");
+            }
+            drop(printed);
+        });
+        Ok(Pipes {
+            stdin: Box::new(agent_in),
+            stdout: Box::new(agent_out),
+            stderr: Box::new(std::io::empty()),
+            control: Box::new(Ended),
+        })
+    });
+    (spawner, started)
+}
+
+fn quiet_hooks() -> Arc<Hooks> {
+    Arc::new(Hooks {
+        event: Box::new(|_| {}),
+        host_session: Box::new(|_| {}),
+        exit: Box::new(|_, _| {}),
+        ask: Box::new(|_, _| Answer::Deny(String::new())),
+    })
+}
+
+fn launch_options(host: &str) -> Launch {
+    Launch {
+        command: hosts::field(host, "BIN").unwrap_or_default(),
+        cwd: std::env::temp_dir(),
+        model: None,
+        effort: None,
+        resume: None,
+        mcp_url: "http://127.0.0.1:1/api/mcp/sessions/s".into(),
+        token: "session-token".into(),
+        server: "nightshift".into(),
+        permission_tool: "permission".into(),
+        catalog_tools: Vec::new(),
+        wait_ms: 1_000,
+        instructions: String::new(),
+        env: Vec::new(),
+    }
+}
+
+struct NoScreens;
+
+impl Sink for NoScreens {
+    fn publish(&self, _: &Value) {}
+    fn listeners(&self) -> usize {
+        0
+    }
+}
+
+fn chat_with(spawner: Spawner, computer: &Computer) -> Arc<Chat> {
+    let sink: Arc<dyn Sink> = Arc::new(NoScreens);
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    Chat::new(
+        sink,
+        bridge,
+        spawner,
+        computer.root.join("app"),
+        "http://127.0.0.1:1".into(),
+    )
+}
+
+fn flag_value(args: &[String], flag: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|at| args.get(at + 1).cloned())
+}
+
+/// A schedule as the app reads its record back.
+fn schedule(kind: &str, extra: &str) -> nightshift_domain::scheduled::Schedule {
+    let body = if kind == "plan" {
+        "plan: tidy-up\n"
+    } else {
+        ""
+    };
+    let text = format!(
+        "---\nid: ab12\nscope: person\nname: Morning\nkind: {kind}\ncadence: daily\ntime: 07:30\ncreated: 2026-12-01 07:00 (UTC+04:00)\n{body}{extra}---\n## Prompt\n\nCheck the open pull requests.\n"
+    );
+    nightshift_domain::scheduled::parse(&text, "ab12.md", None).expect("the record reads")
+}
+
+#[test]
+fn every_registered_host_does_what_it_offers_and_refuses_the_rest() {
+    let computer = Computer::new("offers");
+    computer.install_all();
+    let all = hosts::names();
+    assert!(all.contains(&PROBE) && all.contains(&"claude"), "{all:?}");
+    for host in all {
+        let offers = host_registry::offers(host).expect("a registered host has offers");
+        let agent = agents::agent(host).expect("every host answers");
+        assert_eq!(agent["installed"], json!(true), "{host}");
+        assert!(agent["version"].is_string(), "{host}: {agent}");
+        assert!(
+            !models_of(&agent, "sign-in").is_empty(),
+            "{host} lists the models its CLI printed: {agent}"
+        );
+        let (spawner, started) = recording_spawner();
+        let launched = connectors::launch(host, &spawner, launch_options(host), &quiet_hooks());
+        if offers.chat {
+            launched
+                .unwrap_or_else(|e| panic!("{host} offers chat and did not start: {e}"))
+                .stop();
+            if host != PROBE {
+                let started = started.lock().unwrap();
+                assert_eq!(
+                    started.first().map(|s| s.0.clone()),
+                    hosts::field(host, "BIN"),
+                    "{host} starts the CLI its descriptor names"
+                );
+            }
+        } else {
+            assert!(launched.is_err(), "{host} offers no chat and started one");
+        }
+        let site = Site::open(&computer.root, None).expect("a site");
+        let planned = worker::command(
+            &site,
+            &worker::Ask {
+                host,
+                scope: "host-default",
+                project: &computer.root,
+                prompt: "go",
+                plan: true,
+                model: "",
+                effort: "",
+            },
+        );
+        let plan = Wanted {
+            id: "ab12".into(),
+            plan: true,
+            host: Some(host.to_owned()),
+            ..Wanted::default()
+        };
+        if offers.worker {
+            let launch = planned.unwrap_or_else(|e| panic!("{host} offers a worker: {e:?}"));
+            assert_eq!(
+                launch.argv.first().cloned(),
+                hosts::field(host, "BIN"),
+                "{host}"
+            );
+            schedules::check(&plan).unwrap_or_else(|e| panic!("{host} can work a plan: {e}"));
+        } else {
+            let why = schedules::check(&plan).expect_err("no unattended worker is offered");
+            assert!(why.contains("unattended"), "{host}: {why}");
+        }
+    }
+}
+
+#[test]
+fn a_host_registered_alone_works_for_what_it_registered_and_nothing_else_breaks() {
+    let computer = Computer::new("probe");
+    computer.install_all();
+    let agent = agents::agent(PROBE).expect("the probe host answers");
+    assert_eq!(
+        (
+            &agent["title"],
+            &agent["cli"],
+            &agent["version"],
+            &agent["signedIn"]
+        ),
+        (
+            &json!("Probe Host"),
+            &json!("probe-cli"),
+            &json!("9.9.9"),
+            &json!("yes")
+        )
+    );
+    let listed = models_of(&agent, "sign-in");
+    assert_eq!(ids(&listed), ["alpha", "beta"]);
+    assert_eq!(
+        (&listed[0]["default"], &listed[0]["label"]),
+        (&json!(true), &json!("Alpha"))
+    );
+    let connections: Vec<(&str, &str)> = agent["connections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["id"].as_str().unwrap(),
+                c["provider"].as_str().unwrap_or("?"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        connections,
+        [("sign-in", "Probe Labs"), ("api-key", "Probe Labs")]
+    );
+    assert_eq!(agent["capabilities"]["chat"], json!(true));
+    assert_eq!(agent["capabilities"]["worker"], json!(false));
+    assert_eq!(agent["capabilities"]["schedule"], json!(false));
+    assert_eq!(agent["plugin"]["installable"], json!(false));
+
+    // A conversation starts through the connector it registered, on the model and effort chosen.
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host model beta effort high").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    chat.send(&session.id, "hello")
+        .expect("the message is sent");
+    let launches = PROBE_LAUNCHES.lock().unwrap().clone();
+    let launch = launches.last().expect("the probe connector was started");
+    assert_eq!(
+        (
+            launch.command.as_str(),
+            launch.model.as_deref(),
+            launch.effort.as_deref()
+        ),
+        ("probe-cli", Some("beta"), Some("high"))
+    );
+
+    // What it did not register stays unavailable, in words, and says what to do.
+    let why = host_registry::worker_unavailable(PROBE).expect("no unattended worker");
+    assert!(
+        why.contains("Probe Host") && why.contains("unattended"),
+        "{why}"
+    );
+    let refused = agents::install_plugin(PROBE).expect_err("no plugin commands");
+    assert!(
+        format!("{refused:?}").contains("cannot install"),
+        "{refused:?}"
+    );
+    let plan = Wanted {
+        id: "ab12".into(),
+        plan: true,
+        host: Some(PROBE.into()),
+        ..Wanted::default()
+    };
+    assert!(schedules::check(&plan).is_err());
+    let prompt = Wanted {
+        plan: false,
+        ..plan
+    };
+    assert_eq!(
+        schedules::check(&prompt).expect("a prompt runs on it").host,
+        PROBE
+    );
+
+    // The shipped hosts are as they were.
+    let claude = host_registry::offers("claude").expect("claude");
+    assert!(claude.chat && claude.worker && claude.schedule);
+    assert_eq!(claude.chat_effort, EffortSupport::Native);
+    assert!(agents::agent("nobody").is_err());
+}
+
+#[test]
+fn claude_lists_the_models_its_cli_reports_with_aliases_first() {
+    let computer = Computer::new("claude-models");
+    computer.install_all();
+    let agent = agents::agent("claude").expect("claude answers");
+    let listed = models_of(&agent, "sign-in");
+    // The entry that stands for the CLI's default names no model; an id that is not one word is left out.
+    assert_eq!(ids(&listed), ["opus", "fable[1m]"]);
+    assert_eq!(listed[0]["default"], json!(true));
+    assert_eq!(listed[0]["efforts"], json!(["low", "high"]));
+    assert_eq!(agent["models"], json!(["opus", "fable[1m]"]));
+    assert_eq!(agent["listsModels"], json!(true));
+    // A model chosen there is the model the session's command line names.
+    let (spawner, started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("claude model fable[1m]").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    chat.send(&session.id, "hello").expect("sent");
+    let started = started.lock().unwrap();
+    let (command, args, _) = started.first().expect("claude was started");
+    assert_eq!(command, "claude");
+    assert_eq!(flag_value(args, "--model").as_deref(), Some("fable[1m]"));
+    assert_eq!(flag_value(args, "--effort"), None);
+}
+
+#[test]
+fn two_connections_on_one_host_keep_their_models_and_their_keys_apart() {
+    let computer = Computer::new("connections");
+    computer.install_all();
+    let (anthropic_key, work_key) = ("sk-ant-first-secret", "work-second-secret");
+    agents::put_connection(
+        "claude",
+        "work",
+        &json!({ "provider": "Bedrock", "keyVariable": "WORK_TOKEN",
+                 "environment": { "CLAUDE_CODE_USE_BEDROCK": "1" } }),
+    )
+    .expect("the connection is written");
+    agents::put_model(
+        "claude",
+        "work",
+        "opus",
+        &json!({ "contextWindow": 200_000 }),
+    )
+    .expect("a window is written");
+    agents::put_model("claude", "sign-in", "opus", &json!({ "alias": "Big" })).expect("an alias");
+    agents::put_model("claude", "sign-in", "by-hand", &json!({})).expect("a model by hand");
+    agents::save_key("claude", "api-key", anthropic_key).expect("the first key is saved");
+    let agent = agents::save_key("claude", "work", work_key).expect("the second key is saved");
+
+    // The same model name under two connections is two entries, each with its own facts.
+    let (signed, work) = (models_of(&agent, "sign-in"), models_of(&agent, "work"));
+    assert_eq!(ids(&signed), ["opus", "fable[1m]", "by-hand"]);
+    assert_eq!(ids(&work), ["opus", "bedrock-only"]);
+    assert_eq!(
+        (&signed[0]["alias"], &signed[0]["contextWindow"]),
+        (&json!("Big"), &Value::Null)
+    );
+    assert_eq!(
+        (&work[0]["alias"], &work[0]["contextWindow"]),
+        (&Value::Null, &json!(200_000))
+    );
+    // A model nobody discovered is listed as written, with nothing made up about it.
+    assert_eq!(
+        (
+            &signed[2]["origin"],
+            &signed[2]["contextWindow"],
+            &signed[2]["efforts"]
+        ),
+        (&json!("configured"), &Value::Null, &json!([]))
+    );
+    let provider = |id: &str| {
+        agent["connections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == json!(id))
+            .map(|c| c["provider"].clone())
+    };
+    assert_eq!(provider("work"), Some(json!("Bedrock")));
+    assert_eq!(provider("sign-in"), Some(json!("Anthropic")));
+
+    // Each launch carries its own connection's key and settings, and nothing of the other's.
+    let env =
+        |connection| agents::environment_for("claude", Some(connection)).expect("an environment");
+    assert_eq!(env("sign-in"), Vec::<(String, String)>::new());
+    assert_eq!(
+        env("api-key"),
+        [("ANTHROPIC_API_KEY".to_owned(), anthropic_key.to_owned())]
+    );
+    assert_eq!(
+        env("work"),
+        [
+            ("CLAUDE_CODE_USE_BEDROCK".to_owned(), "1".to_owned()),
+            ("WORK_TOKEN".to_owned(), work_key.to_owned())
+        ]
+    );
+    let (spawner, started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("claude/work model opus").expect("a seat");
+    let session = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session");
+    chat.send(&session.id, "hello").expect("sent");
+    let launched_env = started.lock().unwrap()[0].2.clone();
+    assert!(launched_env.contains(&("WORK_TOKEN".to_owned(), work_key.to_owned())));
+    assert!(!launched_env
+        .iter()
+        .any(|(name, value)| name == "ANTHROPIC_API_KEY" || value == anthropic_key));
+
+    // No key is in what the app answers or in what it keeps on disk.
+    let kept = std::fs::read_to_string(computer.home().join(".config/nightshift/agents.json"))
+        .expect("the configuration is kept");
+    for secret in [anthropic_key, work_key] {
+        assert!(!agent.to_string().contains(secret) && !kept.contains(secret));
+    }
+    let record = std::fs::read_to_string(
+        computer
+            .root
+            .join("app/sessions")
+            .join(format!("{}.json", session.id)),
+    )
+    .expect("the session's record");
+    assert!(!record.contains(work_key), "{record}");
+}
+
+#[test]
+fn a_seat_that_names_no_connection_runs_on_the_hosts_default_one() {
+    let computer = Computer::new("default-connection");
+    computer.install_all();
+    let (anthropic_key, work_key) = ("sk-ant-first-secret", "work-second-secret");
+    agents::put_connection("claude", "work", &json!({ "keyVariable": "WORK_TOKEN" }))
+        .expect("the connection is written");
+    agents::save_key("claude", "work", work_key).expect("saved");
+    let agent = agents::save_key("claude", "api-key", anthropic_key).expect("saved");
+    // A record from before connections were named runs on the host's default connection: the
+    // saved API key, as it always did, until the person chooses another.
+    assert_eq!(agent["defaultConnection"], json!("api-key"));
+    assert_eq!(
+        agents::environment_for("claude", None).expect("the default"),
+        [("ANTHROPIC_API_KEY".to_owned(), anthropic_key.to_owned())]
+    );
+    let chosen = agents::set_default_connection("claude", Some("sign-in")).expect("chosen");
+    assert_eq!(chosen["defaultConnection"], json!("sign-in"));
+    assert_eq!(
+        agents::environment_for("claude", None).expect("the default"),
+        []
+    );
+
+    // A connection that names a key variable and has no key says so instead of starting bare.
+    agents::remove_key("claude", "work").expect("removed");
+    let why = agents::environment_for("claude", Some("work")).expect_err("no key");
+    assert!(
+        why.contains("WORK_TOKEN") && why.contains("Agents page"),
+        "{why}"
+    );
+    let unknown =
+        agents::environment_for("claude", Some("nowhere")).expect_err("no such connection");
+    assert!(unknown.contains("sign-in, api-key, work"), "{unknown}");
+}
+
+#[test]
+fn a_session_recorded_before_connections_were_named_still_opens_and_starts() {
+    let computer = Computer::new("legacy-session");
+    computer.install_all();
+    let id = "0b0e6f3c-1111-4222-8333-444455556666";
+    let sessions = computer.root.join("app/sessions");
+    std::fs::create_dir_all(&sessions).expect("the sessions folder");
+    std::fs::write(
+        sessions.join(format!("{id}.json")),
+        json!({ "summary": { "id": id, "host": "claude", "model": "opus", "purpose": "assistant",
+                              "projectId": null, "title": "Old", "state": "idle",
+                              "createdAt": "2026-11-01T08:00:00Z" },
+                "hostSessionId": "host-123", "cwd": computer.home() })
+        .to_string(),
+    )
+    .expect("an old record");
+    let (spawner, started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    chat.load().expect("old records load");
+    let old = chat.session(id).expect("the old session is listed");
+    assert_eq!(
+        (old.connection, old.effort, old.model.as_deref()),
+        (None, None, Some("opus"))
+    );
+    chat.send(id, "hello again").expect("it starts");
+    let started = started.lock().unwrap();
+    let (_, args, env) = &started[0];
+    assert_eq!(flag_value(args, "--resume").as_deref(), Some("host-123"));
+    assert_eq!(flag_value(args, "--model").as_deref(), Some("opus"));
+    assert!(!env.iter().any(|(name, _)| name == "ANTHROPIC_API_KEY"));
+}
+
+#[test]
+fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
+    let computer = Computer::new("schedule-effort");
+    computer.install_all();
+    let launched = |record: &nightshift_domain::scheduled::Schedule| {
+        let (spawner, started) = recording_spawner();
+        let chat = chat_with(spawner, &computer);
+        let run = ChatPrompts(Arc::clone(&chat))
+            .start_prompt(record)
+            .expect("the prompt starts");
+        (run.stop)();
+        let started = started.lock().unwrap();
+        started[0].1.clone()
+    };
+    // A prompt: the effort and the model reach the agent's command line as they were saved.
+    let both = launched(&schedule(
+        "prompt",
+        "host: claude\nmodel: opus\neffort: high\n",
+    ));
+    assert_eq!(
+        (
+            flag_value(&both, "--model").as_deref(),
+            flag_value(&both, "--effort").as_deref()
+        ),
+        (Some("opus"), Some("high"))
+    );
+    let no_effort = launched(&schedule("prompt", "host: claude\nmodel: opus\n"));
+    assert_eq!(
+        (
+            flag_value(&no_effort, "--model").as_deref(),
+            flag_value(&no_effort, "--effort")
+        ),
+        (Some("opus"), None)
+    );
+    let effort_alone = launched(&schedule("prompt", "host: claude\neffort: high\n"));
+    assert_eq!(
+        (
+            flag_value(&effort_alone, "--model"),
+            flag_value(&effort_alone, "--effort").as_deref()
+        ),
+        (None, Some("high"))
+    );
+}
+
+#[test]
+fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
+    let computer = Computer::new("schedule-plan");
+    computer.install_all();
+    let site = Site::open(&computer.root, None).expect("a site");
+    let planned = |extra: &str| {
+        let seat =
+            schedules::check(&Wanted::of(&schedule("plan", extra))).expect("the plan can run");
+        worker::command(
+            &site,
+            &worker::Ask {
+                host: &seat.host,
+                scope: "host-default",
+                project: &computer.root,
+                prompt: "go",
+                plan: true,
+                model: seat.model.as_deref().unwrap_or_default(),
+                effort: seat.effort.as_deref().unwrap_or_default(),
+            },
+        )
+        .expect("a command line")
+        .argv
+    };
+    let claude = planned("host: claude\nmodel: opus\neffort: high\n");
+    assert_eq!(
+        (
+            flag_value(&claude, "--model").as_deref(),
+            flag_value(&claude, "--effort").as_deref()
+        ),
+        (Some("opus"), Some("high"))
+    );
+    assert_eq!(claude.last().map(String::as_str), Some("go"));
+    let codex = planned("host: codex\nmodel: gpt-listed\neffort: high\n");
+    assert_eq!(flag_value(&codex, "-m").as_deref(), Some("gpt-listed"));
+    assert_eq!(
+        flag_value(&codex, "-c").as_deref(),
+        Some("model_reasoning_effort=high")
+    );
+    let codex_effort_alone = planned("host: codex\neffort: low\n");
+    assert_eq!(
+        (
+            flag_value(&codex_effort_alone, "-m"),
+            flag_value(&codex_effort_alone, "-c").as_deref()
+        ),
+        (None, Some("model_reasoning_effort=low"))
+    );
+    let cursor = planned("host: cursor\nmodel: gpt-5\neffort: high\n");
+    assert_eq!(
+        flag_value(&cursor, "--model").as_deref(),
+        Some("gpt-5-high")
+    );
+
+    // A destination that cannot apply the effort says why before the schedule is saved or run.
+    let cursor_alone = schedules::check(&Wanted::of(&schedule(
+        "plan",
+        "host: cursor\neffort: high\n",
+    )))
+    .expect_err("cursor carries an effort in its model id");
+    assert!(cursor_alone.contains("needs a model"), "{cursor_alone}");
+    let antigravity = schedules::check(&Wanted::of(&schedule(
+        "prompt",
+        "host: antigravity\nmodel: gemini-high\neffort: high\n",
+    )))
+    .expect_err("a conversation with Antigravity takes no separate effort");
+    assert!(
+        antigravity.contains("model whose id names the level"),
+        "{antigravity}"
+    );
+    let joined = host_registry::chat_choice("cursor", Some("gpt-5"), Some("high")).expect("joined");
+    assert_eq!(joined, (Some("gpt-5-high".to_owned()), None));
+}
+
+#[test]
+fn a_schedule_that_names_no_agent_runs_on_the_configured_default_or_the_agent_installed() {
+    let computer = Computer::new("schedule-default");
+    // Only Cursor's CLI is on this computer.
+    computer.cli("agent", &[("--version", "echo '2026.12.10'")]);
+    let unnamed = |plan: bool, effort: Option<&str>| Wanted {
+        id: "ab12".into(),
+        plan,
+        host: None,
+        model: None,
+        effort: effort.map(str::to_owned),
+    };
+    assert_eq!(
+        schedules::seat_of(&unnamed(false, None))
+            .expect("a prompt")
+            .host,
+        "cursor"
+    );
+    assert_eq!(
+        schedules::seat_of(&unnamed(true, None))
+            .expect("a plan")
+            .host,
+        "cursor"
+    );
+
+    // A configured default is used as written, and the schedule's own choices stay on top of it.
+    agents::set_schedule_default(Some("codex/api-key model gpt-listed effort low")).expect("set");
+    let seat = schedules::seat_of(&unnamed(true, None)).expect("the default");
+    assert_eq!(seat.text(), "codex/api-key model gpt-listed effort low");
+    let seat = schedules::seat_of(&unnamed(true, Some("high"))).expect("the default");
+    assert_eq!(seat.text(), "codex/api-key model gpt-listed effort high");
+    assert!(agents::set_schedule_default(Some("nobody")).is_err());
+
+    // With nothing configured and no agent installed, the run says what to do.
+    agents::set_schedule_default(None).expect("cleared");
+    std::fs::remove_file(computer.root.join("bin/agent")).expect("the CLI is removed");
+    let why = schedules::seat_of(&unnamed(false, None)).expect_err("no agent");
+    assert!(why.contains("schedule default"), "{why}");
+}
+
+#[test]
+fn each_host_reports_its_cli_its_runtime_and_its_hooks_on_their_own() {
+    let computer = Computer::new("installs");
+    computer.install_all();
+    let home = computer.home();
+    let state = |host: &str| agents::agent(host).expect("the host answers")["plugin"].clone();
+
+    // Nothing installed anywhere: every CLI is still installed, and the app says it has no runtime.
+    for host in ["claude", "codex"] {
+        let agent = agents::agent(host).expect("answers");
+        assert_eq!(
+            (&agent["installed"], &agent["plugin"]["state"]),
+            (&json!(true), &json!("absent"))
+        );
+    }
+    assert_eq!(plugin::runtime(), plugin::Runtime::Missing);
+    assert_eq!(agents::overview()["runtime"]["state"], json!("missing"));
+
+    // Cursor keeps no record its CLI can list: with no plugin folders nothing is known, and the
+    // screen is told how a person checks.
+    let cursor = state("cursor");
+    assert_eq!(
+        (&cursor["state"], &cursor["hooks"]),
+        (&json!("unknown"), &json!("unknown"))
+    );
+    assert!(
+        cursor["verify"]
+            .as_str()
+            .is_some_and(|v| v.contains("Plugins")),
+        "{cursor}"
+    );
+    std::fs::create_dir_all(home.join(".cursor/plugins/cache")).expect("a cache");
+    assert_eq!(state("cursor")["state"], json!("absent"));
+    let cursor_copy = home.join(".cursor/plugins/cache/market/nightshift");
+    Computer::plugin_copy(&cursor_copy, ".cursor-plugin", Pieces::Whole);
+    let cursor = state("cursor");
+    assert_eq!(
+        (&cursor["state"], &cursor["version"]),
+        (&json!("installed"), &json!("9.9.9"))
+    );
+    // A copy in Cursor's cache says nothing about whether Cursor runs its hooks.
+    assert_eq!(cursor["hooks"], json!("unknown"));
+    std::fs::remove_dir_all(&cursor_copy).expect("removed");
+    assert_eq!(state("cursor")["state"], json!("absent"));
+}
+
+#[test]
+fn a_copy_that_cannot_run_is_told_apart_from_no_copy_and_from_skills_alone() {
+    let computer = Computer::new("runtime-states");
+    computer.install_all();
+    let home = computer.home();
+    let state = |host: &str| agents::agent(host).expect("the host answers")["plugin"].clone();
+    let claude_copy = home.join(".claude/plugins/cache/nightshift/nightshift/9.9.9");
+    std::fs::create_dir_all(home.join(".claude/plugins")).expect("the plugins folder");
+    std::fs::write(
+        home.join(".claude/plugins/installed_plugins.json"),
+        json!({ "plugins": { "nightshift@nightshift": [{ "installPath": claude_copy }] } })
+            .to_string(),
+    )
+    .expect("the record");
+    Computer::plugin_copy(&claude_copy, ".claude-plugin", Pieces::SkillsOnly);
+    let skills = state("claude");
+    assert_eq!(
+        (&skills["state"], &skills["installed"], &skills["hooks"]),
+        (&json!("skills-only"), &json!(false), &json!("off"))
+    );
+    Computer::plugin_copy(&claude_copy, ".claude-plugin", Pieces::LauncherOnly);
+    let broken = state("claude");
+    assert_eq!(broken["state"], json!("unusable"));
+    assert!(
+        broken["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("install-core")),
+        "{broken}"
+    );
+    assert!(matches!(
+        plugin::runtime(),
+        plugin::Runtime::Unusable { .. }
+    ));
+    // The CLI is installed whatever its copy of Nightshift is.
+    assert_eq!(
+        agents::agent("claude").expect("answers")["installed"],
+        json!(true)
+    );
+    Computer::plugin_copy(&claude_copy, ".claude-plugin", Pieces::Whole);
+    let whole = state("claude");
+    assert_eq!(
+        (&whole["state"], &whole["hooks"]),
+        (&json!("installed"), &json!("on"))
+    );
+    assert!(matches!(
+        installs::integration("claude"),
+        Integration::Installed { .. }
+    ));
+    assert!(
+        matches!(plugin::runtime(), plugin::Runtime::Usable(found) if found.source == plugin::Source::Host("claude"))
+    );
+    std::fs::create_dir_all(home.join(".claude")).expect("the settings folder");
+    std::fs::write(
+        home.join(".claude/settings.json"),
+        r#"{ "enabledPlugins": { "nightshift@nightshift": false } }"#,
+    )
+    .expect("settings");
+    assert_eq!(state("claude")["hooks"], json!("off"));
+}
+
+#[test]
+fn hooks_count_only_for_the_copy_and_the_host_that_recorded_them() {
+    let computer = Computer::new("hooks");
+    computer.install_all();
+    let home = computer.home();
+    let state = |host: &str| agents::agent(host).expect("the host answers")["plugin"].clone();
+    let claude_copy = home.join(".claude/plugins/cache/nightshift/nightshift/9.9.9");
+    std::fs::create_dir_all(home.join(".claude/plugins")).expect("the plugins folder");
+    std::fs::write(
+        home.join(".claude/plugins/installed_plugins.json"),
+        json!({ "plugins": { "nightshift@nightshift": [{ "installPath": claude_copy }] } })
+            .to_string(),
+    )
+    .expect("the record");
+    Computer::plugin_copy(&claude_copy, ".claude-plugin", Pieces::Whole);
+    assert_eq!(state("claude")["hooks"], json!("on"));
+    // Another host's copy establishes nothing for Codex.
+    let codex = state("codex");
+    assert_eq!(
+        (&codex["state"], &codex["hooks"]),
+        (&json!("absent"), &json!("off"))
+    );
+    // Codex: a copy from one marketplace, and hooks trusted only for another, are not active hooks.
+    let codex_copy = home.join(".codex/plugins/cache/market-a/nightshift/9.9.9");
+    Computer::plugin_copy(&codex_copy, ".codex-plugin", Pieces::Whole);
+    let config = home.join(".codex/config.toml");
+    std::fs::write(
+        &config,
+        "[plugins.\"nightshift@market-a\"]\nenabled = true\n\n[hooks.state.\"nightshift@market-b:hooks/codex/hooks.json:stop:0:0\"]\ntrusted_hash = \"x\"\n",
+    )
+    .expect("config");
+    let codex = state("codex");
+    assert_eq!(
+        (&codex["state"], &codex["hooks"]),
+        (&json!("installed"), &json!("unknown"))
+    );
+    assert!(
+        codex["hooksHint"]
+            .as_str()
+            .is_some_and(|h| h.contains("/hooks")),
+        "{codex}"
+    );
+    std::fs::write(
+        &config,
+        "[plugins.\"nightshift@market-a\"]\nenabled = true\n\n[hooks.state.\"nightshift@market-a:hooks/codex/hooks.json:stop:0:0\"]\ntrusted_hash = \"x\"\n",
+    )
+    .expect("config");
+    assert_eq!(state("codex")["hooks"], json!("on"));
+
+    // An explicit root is the person's choice, and the only one looked at.
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", computer.root.join("nowhere"));
+    assert!(matches!(
+        plugin::runtime(),
+        plugin::Runtime::Unusable {
+            source: plugin::Source::Environment,
+            ..
+        }
+    ));
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}
+
+#[test]
+fn a_probe_that_fails_leaves_the_other_hosts_answering() {
+    let computer = Computer::new("failed-probe");
+    computer.install_all();
+    // Codex's CLI hangs on every probe; the probe's own limit ends it.
+    std::env::set_var("NS_HOSTS_PROBE_SECONDS", "1");
+    computer.cli("codex", &[("*", "sleep 30")]);
+    let started = std::time::Instant::now();
+    let codex = agents::agent("codex").expect("codex still answers");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert_eq!(
+        (&codex["installed"], &codex["version"], &codex["signedIn"]),
+        (&json!(true), &Value::Null, &json!("unknown"))
+    );
+    assert_eq!(ids(&models_of(&codex, "sign-in")), [] as [String; 0]);
+    let claude = agents::agent("claude").expect("claude answers");
+    assert_eq!(ids(&models_of(&claude, "sign-in")), ["opus", "fable[1m]"]);
+    // A host with no CLI on this computer is not installed, and can still be configured.
+    std::fs::remove_file(computer.root.join("bin/agy")).expect("removed");
+    let added = agents::put_model(
+        "antigravity",
+        "sign-in",
+        "by-hand",
+        &json!({ "alias": "Mine" }),
+    )
+    .expect("a model is written for a host that is not installed");
+    assert_eq!(added["installed"], json!(false));
+    assert_eq!(ids(&models_of(&added, "sign-in")), ["by-hand"]);
+}

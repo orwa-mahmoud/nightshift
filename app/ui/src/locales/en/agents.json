@@ -22,7 +22,8 @@
     "subscription": "Subscription",
     "api-key": "API key",
     "none": "Not connected",
-    "unknown": "Can't tell"
+    "unknown": "Can't tell",
+    "custom": "Own connection"
   },
   "plugin": {
     "current": "{{version}}",
@@ -37,7 +38,13 @@
     "manual": "The app cannot install Nightshift into {{agent}}. Follow its own steps.",
     "confirmTitle": "Install Nightshift into {{agent}}?",
     "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
-    "confirm": "Install"
+    "confirm": "Install",
+    "skillsOnly": "Skills only",
+    "unusable": "Cannot run",
+    "unknown": "Can't tell",
+    "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
+    "unusableLine": "Nightshift is installed in {{agent}} and its runtime cannot run.",
+    "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}."
   },
   "steps": {
     "title": "Steps",
@@ -60,7 +67,95 @@
     "count_one": "{{count}} model",
     "count_other": "{{count}} models",
     "none": "No models listed",
-    "ownDefault": "Uses its own default model"
+    "ownDefault": "Uses its own default model",
+    "of": "Models of {{connection}}",
+    "cannotList": "{{agent}} has no way to list its models. Add the ones you use.",
+    "add": "Add a model",
+    "addHint": "A model {{agent}} does not list stays usable wherever {{agent}} accepts it.",
+    "id": "Model id",
+    "alias": "Your name for it",
+    "window": "Context window, in tokens",
+    "capabilities": "Capabilities",
+    "efforts": "Effort levels",
+    "listHint": "Separate with commas.",
+    "save": "Save the model",
+    "edit": "Edit",
+    "forget": "Forget your settings",
+    "configured": "Added by hand",
+    "windowOf": "{{tokens}} tokens",
+    "isDefault": "Default"
   },
+  "status": {
+    "title": "On this computer",
+    "cli": "Command line",
+    "signIn": "Sign-in",
+    "signedIn": {
+      "yes": "Signed in",
+      "no": "Not signed in",
+      "unknown": "Can't tell"
+    },
+    "runtime": "Nightshift in it",
+    "hooks": "Hooks",
+    "hooksState": {
+      "on": "Running",
+      "off": "Not running",
+      "unknown": "Can't tell"
+    }
+  },
+  "offers": {
+    "title": "What it can do",
+    "chat": "Conversations in the app",
+    "worker": "Unattended shifts",
+    "schedule": "Started by a system schedule",
+    "yes": "Yes",
+    "no": "Not offered",
+    "why": {
+      "chat": "{{agent}} holds no conversation with the app.",
+      "worker": "Nothing supervises or revives a shift on {{agent}}, so a plan that runs unattended is not started on it.",
+      "schedule": "{{agent}} has no command a system schedule can start. The app's own schedules still run on it where it holds a conversation."
+    }
+  },
+  "connections": {
+    "title": "Connections",
+    "default": "Default connection",
+    "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
+    "defaultOwn": "Its own choice",
+    "isDefault": "Default",
+    "kind": {
+      "sign-in": "Its own sign-in",
+      "api-key": "API key",
+      "custom": "Own connection"
+    },
+    "provider": "Provider: {{provider}}",
+    "providerUnknown": "Provider not stated",
+    "keyVariable": "Its key travels in {{variable}}",
+    "settings": "Settings: {{names}}",
+    "add": "Add a connection",
+    "addTitle": "A connection of your own",
+    "id": "Id",
+    "idHint": "Lower-case letters, digits and hyphens.",
+    "label": "Name",
+    "providerLabel": "Provider",
+    "keyVariableLabel": "Variable its key travels in",
+    "keyVariableHint": "Leave empty when the connection needs no key.",
+    "settingsLabel": "Settings",
+    "settingsHint": "One NAME=value a line. A key or a token never goes here: save it as the connection's key, which is kept in the keychain.",
+    "save": "Save the connection",
+    "remove": "Remove the connection",
+    "keySaved": "A key is saved for this connection.",
+    "keyLabel": "Key for {{connection}}"
+  },
+  "runtime": {
+    "missing": "The app found no Nightshift runtime, so it can read no record and steer no run. Each agent's command line, sign-in and models are still shown.",
+    "unusable": "The Nightshift runtime the app found cannot run.",
+    "incompatible": "The Nightshift runtime the app found is older than this app needs."
+  },
+  "scheduleDefault": {
+    "title": "Schedule default",
+    "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
+    "save": "Save",
+    "saved": "Saved"
+  },
+  "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
   "done": "Done"
 }

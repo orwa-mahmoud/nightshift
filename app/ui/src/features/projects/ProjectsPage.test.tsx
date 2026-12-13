@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { stubFetch } from "../../../test/fetch-stub";
 import { ProjectsPage } from "./ProjectsPage";
+import { overviewOf } from "../../../test/agents";
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/home/ana/.config/nightshift/projects.md",
@@ -27,7 +28,7 @@ const FOLDERS: FolderListing = {
   ],
   cut: false,
 };
-const NO_PLUGIN: AgentsOverview = { keychainAvailable: true, hosts: [] };
+const NO_PLUGIN: AgentsOverview = overviewOf([], { runtime: { state: "missing", source: null, root: null, version: null, detail: null } });
 const FOUND = {
   projects: [
     { name: "harbor", path: "/work/harbor" },

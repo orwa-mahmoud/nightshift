@@ -53,9 +53,14 @@ These rules decide where code lives, never whether an approved change is built.
 ## Where things plug in
 
 - **A host**: its data in `plugins/nightshift/hosts/<host>.conf`, its behaviour in a host adapter
-  (`nightshift-infra/src/host_adapter.rs`) and a watchman adapter
-  (`nightshift-application/src/watchman/<host>.rs`), its hook manifest and its plugin manifest.
-  Nothing else names a host.
+  (`nightshift-infra/src/host_adapter.rs`), both registered in that file's `shipped()`; its
+  conversations with the app in a connector (`nightshift-application/src/app/connectors.rs`, on
+  the wire formats in `nightshift-infra/src/chat_wire/`) and its supervision in a watchman adapter
+  (`nightshift-application/src/watchman/<host>.rs`), registered in `host_registry.rs`; its hook
+  manifest and its plugin manifest. Shared code asks the registry for a capability and never names
+  a host; a capability a host did not register is not offered, and the rest of it still works.
+  A host, a provider connection, a model and an effort are four separate things, with one identity
+  each in `nightshift-domain/src/agent_identity.rs`.
 - **A tool, connector or MCP server**: one `Tool` in `nightshift-application/src/ports.rs`,
   registered in `tools()`, offered the same to every model under every host adapter. Use what a
   host already has (its own connectors) before adding one.

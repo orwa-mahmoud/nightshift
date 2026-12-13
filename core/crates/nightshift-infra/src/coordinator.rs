@@ -167,7 +167,7 @@ pub fn clear(site: &Site) {
 
 /// The latest reset a record names: `resetsAt`/`resets_at` seconds, else a Codex-style "try
 /// again at" line read against when the record last changed.
-fn reported_reset(record: &Path) -> i64 {
+pub(crate) fn reported_reset(record: &Path) -> i64 {
     let Some(text) = limits::tail(record, 1_048_576) else {
         return 0;
     };
@@ -203,12 +203,7 @@ fn reported_reset(record: &Path) -> i64 {
 /// When the limit on `host` resets, from its record; 0 when unknown.
 #[must_use]
 pub fn limit_reset(host: &str, record: &Path) -> i64 {
-    match host {
-        "codex" => limits::codex_limit_reset(record),
-        "claude" => limits::claude_limit_reset(record),
-        "cursor" | "antigravity" => reported_reset(record),
-        _ => 0,
-    }
+    crate::hosts::adapter(host).map_or(0, |adapter| adapter.limit_reset(record))
 }
 
 /// What to do about the coordinator for this wake's verdict.

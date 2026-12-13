@@ -116,13 +116,7 @@ pub fn run(args: &[String]) -> u8 {
 }
 
 fn dispatch(a: &Args) -> Result<String, Die> {
-    let project = a.project.clone().unwrap_or_else(|| {
-        super::project_from(&[
-            "CLAUDE_PROJECT_DIR",
-            "CODEX_PROJECT_DIR",
-            "CURSOR_PROJECT_DIR",
-        ])
-    });
+    let project = a.project.clone().unwrap_or_else(super::host_project);
     let workspace = workspace_root(&project)
         .map_err(|_| die(1, format!("no workspace at {}", project.display())))?;
     let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);

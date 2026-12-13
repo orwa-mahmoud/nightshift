@@ -326,7 +326,7 @@ fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
     } else {
         r.warn("work mode is malformed; treating the site as unusable until Setup rewrites it");
     }
-    for host in ["claude", "codex", "cursor"] {
+    for host in crate::hosts::names() {
         let copies = shift_records::hook_copies(site, host, 86400);
         if copies.len() > 1 {
             let named: Vec<String> = copies
@@ -1081,14 +1081,16 @@ fn session(r: &mut Report, site: &Site, seen: &mut Seen) {
         );
     } else {
         r.fact("session id is present (not printed)");
-        if seen.host_rec == "codex" {
-            let kind = nightshift_domain::session_words::codex_identity_kind(&seen.sid);
-            r.fact(format!("Codex identity kind {kind}"));
+        let identity = crate::hosts::adapter(&seen.host_rec)
+            .and_then(|adapter| adapter.identity_kind(&seen.sid));
+        if let Some(kind) = identity {
+            let title = crate::hosts::field(&seen.host_rec, "TITLE").unwrap_or_default();
+            r.fact(format!("{title} identity kind {kind}"));
             if kind != "resumable" {
-                r.warn(format!("recorded Codex identity is {kind} — watchman must not claim it resumed that thread"));
+                r.warn(format!("recorded {title} identity is {kind} — watchman must not claim it resumed that thread"));
                 r.act(
                     Act::Blocked,
-                    "capture a resumable Codex session id before relying on overnight revival",
+                    format!("capture a resumable {title} session id before relying on overnight revival"),
                 );
             }
         }

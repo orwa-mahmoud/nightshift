@@ -57,7 +57,12 @@ fn launch_choices_match_the_shell() {
     for (host, model, effort, extra) in cases {
         let theirs = shell(host, model, effort, &extra);
         let extra_owned: Vec<String> = extra.iter().map(|s| (*s).to_owned()).collect();
-        let ours = match launch_choice(host, model, effort, &extra_owned) {
+        let ours = match launch_choice(
+            &nightshift_infra::hosts::spelling(host),
+            model,
+            effort,
+            &extra_owned,
+        ) {
             Ok(c) => format!(
                 "ok|{}|{}|{}",
                 c.model,

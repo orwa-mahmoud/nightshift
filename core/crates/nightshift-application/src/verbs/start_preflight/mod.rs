@@ -135,10 +135,8 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
 }
 
 fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
-    let Some(opened) = ["CLAUDE_PROJECT_DIR", "CODEX_PROJECT_DIR"]
-        .iter()
-        .find_map(|n| std::env::var_os(n).filter(|x| !x.is_empty()))
-        .and_then(|p| std::fs::canonicalize(p).ok())
+    let Some(opened) =
+        nightshift_infra::hosts::bound_project().and_then(|p| std::fs::canonicalize(p).ok())
     else {
         return Ok(());
     };

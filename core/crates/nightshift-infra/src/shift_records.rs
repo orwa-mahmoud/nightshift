@@ -176,7 +176,7 @@ pub fn session_host(site: &Site) -> String {
     crate::lease::load(site)
         .map(|l| l.host)
         .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| "claude".to_owned())
+        .unwrap_or_else(|| crate::hosts::legacy_default().to_owned())
 }
 
 /// The effort the session was launched with, as its launch record says.

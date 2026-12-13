@@ -1,38 +1,58 @@
-import type { AgentInfo } from "@contracts/agents";
+import type { AgentInfo, AgentsOverview } from "@contracts/agents";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
+import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { AgentsPage } from "./AgentsPage";
 
-const agent = (overrides: Partial<AgentInfo> & Pick<AgentInfo, "host">): AgentInfo => ({
-  cli: overrides.host,
-  installed: true,
-  version: "1.0.0",
-  signedIn: "yes",
-  connection: "subscription",
-  models: [],
-  plugin: { installed: true, version: "0.53.0", compatible: true, installable: true },
-  takesApiKey: true,
-  guideUrl: `https://example.test/${overrides.host}`,
-  ...overrides,
-});
+const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
 
-const AGENTS: readonly AgentInfo[] = [
-  agent({ host: "claude", plugin: { installed: false, version: null, compatible: false, installable: true } }),
-  agent({ host: "codex", connection: "api-key" }),
-  agent({ host: "cursor", signedIn: "no", connection: "none" }),
-  agent({ host: "antigravity", installed: false, version: null, signedIn: "unknown", connection: "none" }),
+const NO_PLUGIN = plugin({ state: "absent", installed: false, version: null, compatible: false, root: null, hooks: "off" });
+
+const agent = (overrides: Partial<AgentInfo> & Pick<AgentInfo, "host">): AgentInfo =>
+  agentOf(overrides.host, [], {
+    title: TITLES[overrides.host] ?? overrides.host,
+    defaultConnection: overrides.connection === "api-key" ? "api-key" : "sign-in",
+    connections: [connection("sign-in"), connection("api-key", { keyVariable: "AGENT_API_KEY", hasKey: overrides.connection === "api-key" })],
+    ...overrides,
+  });
+
+const SEEDED: readonly AgentInfo[] = [
+  agent({
+    host: "claude",
+    plugin: NO_PLUGIN,
+    connections: [
+      connection("sign-in", {
+        provider: "Anthropic",
+        models: [model("opus", { default: true, efforts: ["low", "high"] }), model("fable[1m]"), model("by-hand", { origin: "configured", alias: "Mine", contextWindow: 200000 })],
+      }),
+      connection("api-key", { provider: "Anthropic", keyVariable: "ANTHROPIC_API_KEY", hasKey: false }),
+      connection("work", { label: "Work Bedrock", keyVariable: "WORK_TOKEN", hasKey: false, origin: "configured", models: [model("opus", { contextWindow: 1000000 })] }),
+    ],
+    models: ["opus", "fable[1m]", "by-hand"],
+  }),
+  agent({ host: "codex", connection: "api-key", plugin: plugin({ state: "skills-only", installed: false, compatible: false, hooks: "off" }) }),
+  agent({
+    host: "cursor",
+    signedIn: "no",
+    connection: "none",
+    plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
+  }),
+  agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none" }),
+  agent({ host: "chatty", capabilities: { chat: true, worker: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", workerEffort: "none" }, plugin: NO_PLUGIN }),
 ];
-const OVERVIEW = { hosts: AGENTS.map((entry) => entry.host), keychainAvailable: true };
+
+let agents: AgentInfo[];
+let overview: AgentsOverview;
 
 /** The agent a request names, or the overview; a held host answers only when the test lets it. */
 const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
   const host = /^\/api\/agents\/([a-z]+)/.exec(url)?.[1];
-  const body = host === undefined ? OVERVIEW : AGENTS.find((entry) => entry.host === host);
+  const body = host === undefined ? overview : agents.find((entry) => entry.host === host);
   const wait = host === undefined ? undefined : held.get(host);
   const reply = () => new Response(JSON.stringify(body), { status: 200 });
   return wait === undefined ? reply() : wait.then(reply);
@@ -64,6 +84,8 @@ describe("the agents screen", () => {
   beforeEach(() => {
     calls = [];
     held = new Map();
+    agents = [...SEEDED];
+    overview = overviewOf(agents.map((entry) => entry.host), { titles: TITLES });
     stubFetch(({ url, method, body }) => {
       if (method !== "GET") calls.push({ method, url, body });
       return answer(url, held);
@@ -131,5 +153,74 @@ describe("the agents screen", () => {
     expect(calls).toEqual([]);
     await userEvent.click(await screen.findByRole("button", { name: "Install" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: undefined }]); });
+  });
+
+  it("lists an agent's models under the connection they belong to, the ones added by hand among them", async () => {
+    start();
+    expect(await within(await rowOf("Claude Code")).findByText("3 models")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const cards = await screen.findAllByTestId("agent-connection-card");
+    const [signIn, , work] = cards;
+    if (signIn === undefined || work === undefined) throw new Error("the connections are missing");
+    const listed = within(signIn).getAllByTestId("agent-model");
+    expect(listed.map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["opus", "fable[1m]", "by-hand"]);
+    expect(within(signIn).getByText("Provider: Anthropic")).toBeInTheDocument();
+    const byHand = listed[2];
+    if (byHand === undefined) throw new Error("the model added by hand is missing");
+    expect(within(byHand).getByText("Mine")).toBeInTheDocument();
+    expect(within(byHand).getByText("Added by hand")).toBeInTheDocument();
+    expect(within(byHand).getByText("200,000 tokens")).toBeInTheDocument();
+    // The same model under another connection keeps that connection's own facts, and an unstated provider is said so.
+    expect(within(work).getByText("Work Bedrock")).toBeInTheDocument();
+    expect(within(work).getByText("1,000,000 tokens")).toBeInTheDocument();
+    expect(within(work).getByText(/Provider not stated/)).toBeInTheDocument();
+  });
+
+  it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const [signIn] = await screen.findAllByTestId("agent-connection-card");
+    if (signIn === undefined) throw new Error("the connection is missing");
+    expect(within(signIn).getByText("No models listed")).toBeInTheDocument();
+    await userEvent.click(within(signIn).getByRole("button", { name: "Add a model" }));
+    await userEvent.type(within(signIn).getByLabelText("Model id"), "gpt-private");
+    await userEvent.type(within(signIn).getByLabelText("Your name for it"), "Private");
+    agents = agents.map((entry) =>
+      entry.host === "codex" ? { ...entry, connections: [connection("sign-in", { models: [model("gpt-private", { alias: "Private", origin: "configured" })] }), ...entry.connections.slice(1)] } : entry,
+    );
+    await userEvent.click(within(signIn).getByRole("button", { name: "Save the model" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/codex/connections/sign-in/models/gpt-private", body: { alias: "Private" } }]); });
+    expect(await screen.findByText("Private")).toBeInTheDocument();
+  });
+
+  it("tells a copy it cannot inspect, skills alone and no copy apart, and says how to check", async () => {
+    start();
+    expect(await within(await rowOf("Cursor")).findByText("Can't tell")).toBeInTheDocument();
+    expect(await within(await rowOf("Codex")).findByText("Skills only")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText("Not installed")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Cursor"));
+    expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
+    expect(screen.getByText("Open Cursor, then Settings and Plugins, and look for Nightshift.")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-hooks")).toHaveTextContent("Can't tell");
+  });
+
+  it("keeps an installed agent installed and signed in when the app itself has no runtime", async () => {
+    overview = { ...overview, runtime: { state: "missing", source: null, root: null, version: null, detail: null } };
+    start();
+    expect(await screen.findByTestId("runtime-notice")).toHaveTextContent("The app found no Nightshift runtime");
+    expect(await within(await rowOf("Claude Code")).findByText("Version 1.0.0")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    expect(await screen.findByTestId("agent-sign-in")).toHaveTextContent("Signed in");
+    expect(within(await screen.findByTestId("agent-status")).getByText("/usr/local/bin/claude")).toBeInTheDocument();
+  });
+
+  it("says what an agent that only chats does not offer, and still shows the rest of it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Chatty"));
+    const offers = await screen.findByTestId("agent-offers");
+    expect(within(offers).getAllByText("Not offered")).toHaveLength(2);
+    expect(within(offers).getByText(/Nothing supervises or revives a shift on Chatty/)).toBeInTheDocument();
+    expect(within(offers).getByText("Yes")).toBeInTheDocument();
+    expect(screen.getAllByTestId("agent-connection-card")).toHaveLength(2);
   });
 });

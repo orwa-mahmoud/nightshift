@@ -102,11 +102,7 @@ const TAKE_PROJECT: [&str; 45] = [
 
 /// The project a host names for this conversation, else the working folder.
 fn task_root() -> PathBuf {
-    let named = verbs::project_from(&[
-        "CLAUDE_PROJECT_DIR",
-        "CODEX_PROJECT_DIR",
-        "CURSOR_PROJECT_DIR",
-    ]);
+    let named = verbs::host_project();
     state_dir_owner(&named)
 }
 
@@ -242,7 +238,7 @@ fn select_run(ws: &Path) {
     if verbs::named_run().is_some_and(|r| !r.is_empty()) {
         return;
     }
-    let session = std::env::var("CLAUDE_CODE_SESSION_ID").unwrap_or_default();
+    let session = nightshift_infra::hosts::bound_session();
     let Ok(site) = Site::open(ws, None) else {
         return;
     };

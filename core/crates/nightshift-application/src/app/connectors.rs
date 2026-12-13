@@ -2,6 +2,7 @@
 //! the Agent Client Protocol of Cursor and Antigravity. A connector starts the person's own CLI,
 //! turns what it prints into the session's events, asks the person what it asks, and stops it.
 //! It reaches the process only through [`Pipes`], so a test plays a recorded agent the same way.
+//! Each host registers its connector in [`shipped`]; the session asks the host registry for it.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,9 +14,9 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use nightshift_domain::chat::{Answer, Event, State};
-use nightshift_domain::chat_acp::{self as acp, Host};
-use nightshift_domain::{chat_claude as claude, chat_codex as codex};
 pub use nightshift_infra::agent_process::{Control, Pipes};
+use nightshift_infra::chat_wire::acp::{self, Host};
+use nightshift_infra::chat_wire::{claude, codex};
 
 /// How long a stopping agent gets after its input closes, and again after it is asked to stop.
 const STOP_GRACE: Duration = Duration::from_secs(3);
@@ -29,8 +30,12 @@ const METHOD_NOT_FOUND: i64 = -32601;
 /// What a session's agent starts with.
 #[derive(Debug, Clone)]
 pub struct Launch {
+    /// The host's CLI, as its descriptor names it.
+    pub command: String,
     pub cwd: PathBuf,
     pub model: Option<String>,
+    /// The effort, for a host whose conversations take one on its own.
+    pub effort: Option<String>,
     /// The host's own conversation to resume.
     pub resume: Option<String>,
     pub mcp_url: String,
@@ -43,7 +48,8 @@ pub struct Launch {
     /// How long a person may take to answer, in milliseconds.
     pub wait_ms: u64,
     pub instructions: String,
-    /// The agent's own environment, such as its saved key.
+    /// The environment of the session's connection: its settings and its key, and nothing of
+    /// another connection.
     pub env: Vec<(String, String)>,
 }
 
@@ -68,11 +74,16 @@ pub trait Agent: Send + Sync {
 pub type Spawner =
     Arc<dyn Fn(&str, &[String], &Path, &[(String, String)]) -> Result<Pipes, String> + Send + Sync>;
 
-/// The person's own CLIs, from the computer's path.
+/// The person's own CLIs, from the computer's path. An agent starts without the bindings of the
+/// conversation the app itself was started from, so it works in the folder its session names.
 #[must_use]
 pub fn system_spawner() -> Spawner {
     Arc::new(|command, args, cwd, env| {
-        nightshift_infra::agent_process::spawn(command, args, cwd, env)
+        let unset: Vec<String> = nightshift_infra::hosts::conversation_bindings()
+            .into_iter()
+            .filter(|name| !env.iter().any(|(k, _)| k == name))
+            .collect();
+        nightshift_infra::agent_process::spawn(command, args, cwd, env, &unset)
     })
 }
 
@@ -219,23 +230,44 @@ impl Proc {
     }
 }
 
-/// Start `host`'s agent for a session.
+/// Start `host`'s agent for a session, through the connector the host registered.
 ///
 /// # Errors
-/// The host is not one the app runs, or its CLI cannot start.
+/// The host holds no conversation with the app, or its CLI cannot start.
 pub fn launch(
     host: &str,
     spawner: &Spawner,
     l: Launch,
     hooks: &Arc<Hooks>,
 ) -> Result<Arc<dyn Agent>, String> {
-    match host {
-        "claude" => Claude::launch(spawner, &l, hooks),
-        "codex" => Codex::launch(spawner, l, hooks),
-        "cursor" => Ok(AcpAgent::launch(Host::Cursor, spawner, l, hooks)?),
-        "antigravity" => Ok(AcpAgent::launch(Host::Antigravity, spawner, l, hooks)?),
-        other => Err(format!("chat on {other} is not available")),
-    }
+    let Some(connector) = crate::host_registry::chat(host) else {
+        return Err(crate::host_registry::chat_unavailable(host)
+            .unwrap_or_else(|| format!("chat on {host} is not available")));
+    };
+    connector(spawner, l, hooks)
+}
+
+/// The connectors of the hosts the plugin ships, by host name.
+#[must_use]
+pub fn shipped() -> Vec<(&'static str, crate::host_registry::ChatLauncher)> {
+    vec![
+        (
+            "claude",
+            Arc::new(|spawner, l, hooks| Claude::launch(spawner, &l, hooks)),
+        ),
+        (
+            "codex",
+            Arc::new(|spawner, l, hooks| Codex::launch(spawner, l, hooks)),
+        ),
+        (
+            "cursor",
+            Arc::new(|spawner, l, hooks| AcpAgent::launch(Host::Cursor, spawner, l, hooks)),
+        ),
+        (
+            "antigravity",
+            Arc::new(|spawner, l, hooks| AcpAgent::launch(Host::Antigravity, spawner, l, hooks)),
+        ),
+    ]
 }
 
 fn with_env(l: &Launch, extra: &[(String, String)]) -> Vec<(String, String)> {
@@ -256,13 +288,14 @@ impl Claude {
             wait_ms: l.wait_ms,
             instructions: &l.instructions,
             model: l.model.as_deref(),
+            effort: l.effort.as_deref(),
             resume: l.resume.as_deref(),
         });
         let env = with_env(
             l,
             &[(claude::TOOL_IDLE_ENV.to_owned(), l.wait_ms.to_string())],
         );
-        let (proc, stdout) = Proc::new(spawner(claude::COMMAND, &args, &l.cwd, &env)?);
+        let (proc, stdout) = Proc::new(spawner(&l.command, &args, &l.cwd, &env)?);
         let h = Arc::clone(hooks);
         proc.run(
             stdout,
@@ -311,12 +344,14 @@ struct CodexState {
 struct Codex {
     proc: Arc<Proc>,
     state: Arc<Mutex<CodexState>>,
+    /// The effort each turn carries.
+    effort: Option<String>,
 }
 
 impl Codex {
     fn launch(spawner: &Spawner, l: Launch, hooks: &Arc<Hooks>) -> Result<Arc<dyn Agent>, String> {
         let env = with_env(&l, &[(codex::TOKEN_ENV.to_owned(), l.token.clone())]);
-        let (proc, stdout) = Proc::new(spawner(codex::COMMAND, &codex::arguments(), &l.cwd, &env)?);
+        let (proc, stdout) = Proc::new(spawner(&l.command, &codex::arguments(), &l.cwd, &env)?);
         let state = Arc::new(Mutex::new(CodexState {
             next: 1,
             ..CodexState::default()
@@ -324,6 +359,7 @@ impl Codex {
         let me = Arc::new(Self {
             proc: Arc::clone(&proc),
             state: Arc::clone(&state),
+            effort: l.effort.clone(),
         });
         // The first request is on its way before anything Codex says is read.
         let id = me.next_id(Asked::Initialize);
@@ -361,7 +397,8 @@ impl Codex {
             s.pending.insert(id, Some(Asked::Turn));
             (id, s.thread.clone().unwrap_or_default(), text)
         };
-        self.proc.write(&codex::turn(id, &thread, &text));
+        self.proc
+            .write(&codex::turn(id, &thread, &text, self.effort.as_deref()));
     }
 
     fn on_line(self: &Arc<Self>, line: &str, l: &Launch, hooks: &Arc<Hooks>) {
@@ -489,13 +526,8 @@ impl AcpAgent {
             .env
             .iter()
             .any(|(k, v)| k == acp::GEMINI_KEY_ENV && !v.is_empty());
-        let command = if host == Host::Cursor {
-            acp::CURSOR_COMMAND
-        } else {
-            acp::ANTIGRAVITY_COMMAND
-        };
         let (proc, stdout) = Proc::new(spawner(
-            command,
+            &l.command,
             &acp::arguments(host, key),
             &l.cwd,
             &l.env,
@@ -966,6 +998,8 @@ mod tests {
             wait_ms: 86_400_000,
             instructions: "Be helpful.".into(),
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
+            command: "agent-cli".into(),
+            effort: None,
         }
     }
 
@@ -1057,8 +1091,9 @@ mod tests {
             p.sent.lock().unwrap()[0],
             json!({ "type": "user", "message": { "role": "user", "content": "Reply with exactly: hello from the recording" } })
         );
+        // The connector starts the CLI the session names, which is the host descriptor's.
         let (command, _, env) = p.started.lock().unwrap().clone().unwrap();
-        assert_eq!(command, "claude");
+        assert_eq!(command, "agent-cli");
         assert!(env
             .iter()
             .any(|(k, v)| k == "CODEX_API_KEY" && v == "saved-key"));

@@ -83,7 +83,7 @@ fn claude_setting(file: &Path, key: &str) -> Option<bool> {
 }
 
 /// Where a Claude Code worker of this shift reads its grant, and whether it has one.
-fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
+pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
     let user = claude_user_settings();
     let mut reads = format!("{}/.claude", target.display());
     let mut grant: Option<String> = None;
@@ -137,20 +137,13 @@ fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
 
 /// The host's note on what a headless worker or revival may do. `false` when the host has none.
 pub fn check_permissions(site: &Site, host: &str, target: &Path, v: &mut Verdicts) -> bool {
-    match host {
-        "claude" => claude_permissions(site, target, v),
-        "codex" => v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access, and the workspace-write sandbox blocks git commit; a contract that only ticks needs only workspace-write"),
-        "cursor" => v.warn("permissions arm the Cursor watchman only; revival mints or resumes a CLI worker in .shift-worker and never passes the IDE conversation id to agent --resume"),
-        "antigravity" => v.warn("permissions Antigravity asks before tools its policy does not allow; a prompt mid-shift waits for the owner, and a headless revival (agy -p) answers none - allow the commands the shift needs in Antigravity's settings"),
-        _ => return false,
-    }
-    true
+    crate::hosts::adapter(host).is_some_and(|adapter| adapter.permissions(site, target, v))
 }
 
 /// Whether `host` has phone settings an owner ping depends on.
 #[must_use]
 pub fn reads_owner_ping(host: &str) -> bool {
-    host == "claude"
+    crate::hosts::field(host, "OWNER_PING").is_some_and(|tool| !tool.is_empty())
 }
 
 /// What keeps an owner ping from reaching the phone, read where the host opened the project.

@@ -54,14 +54,15 @@ fn summary_json(p: &projects::Summary) -> Value {
 }
 
 fn plugin_status() -> Value {
-    match plugin::locate() {
-        Some(p) => json!({
+    match plugin::runtime() {
+        plugin::Runtime::Usable(p) => json!({
             "installed": true,
             "source": p.source.word(),
             "root": p.root.display().to_string(),
             "version": p.version,
         }),
-        None => json!({ "installed": false }),
+        plugin::Runtime::Unusable { why, .. } => json!({ "installed": false, "detail": why }),
+        plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
     }
 }
 

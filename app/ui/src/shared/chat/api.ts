@@ -1,4 +1,4 @@
-import type { AnswerRequest, ChangeSessionRequest, ChatHost, ChatSessionSummary, SessionDetail, SessionPurpose } from "@contracts/chat";
+import type { AnswerRequest, ChangeSessionRequest, ChatHost, ChatSessionSummary, SessionDetail, StartSessionRequest } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "../api/client";
@@ -18,7 +18,7 @@ export const useSessionDetail = (sessionId: string | null) =>
     enabled: sessionId !== null,
   });
 
-export const startSession = (request: { host: ChatHost; purpose: SessionPurpose; projectId?: string; model?: string }) =>
+export const startSession = (request: StartSessionRequest) =>
   sendJson<ChatSessionSummary>(CHAT_PATHS.sessions, "POST", request);
 
 export const sendMessage = (sessionId: string, text: string) => sendJson<undefined>(CHAT_PATHS.messages(sessionId), "POST", { text });

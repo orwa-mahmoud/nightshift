@@ -9,6 +9,9 @@ use crate::support::{fake_program, system_path, Answer};
 fn run(mut command: Command, path: &str, project: &Path) -> (String, String, i32) {
     command
         .env("PATH", path)
+        // Each host's plugin folders and the person's own configuration are read under the home.
+        .env("HOME", project.parent().expect("the test's folder"))
+        .env_remove("XDG_CONFIG_HOME")
         .env_remove("NIGHTSHIFT_RUN")
         .env("CLAUDE_PROJECT_DIR", project)
         .current_dir(project);

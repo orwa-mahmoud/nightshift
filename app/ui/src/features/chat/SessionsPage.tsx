@@ -24,7 +24,7 @@ import { SESSION_STATE_COLORS } from "./session-state";
 /** The sessions table's columns. */
 const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>): ColumnInput<ChatSessionSummary>[] => [
   { key: "title", header: t("columns.title"), sortable: true },
-  { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => (session.model === null ? session.host : `${session.host} · ${session.model}`) },
+  { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => [session.connection === null ? session.host : `${session.host}/${session.connection}`, session.model, session.effort].filter((part) => part !== null).join(" · ") },
   {
     key: "state",
     header: t("columns.state"),

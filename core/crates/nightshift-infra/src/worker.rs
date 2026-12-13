@@ -1,5 +1,5 @@
-//! Starting a headless worker on a run nobody works yet, the way a revival starts one: each host's
-//! command line at the launch scope, the lease taken first and the process attached, detached so it
+//! Starting a headless worker on a run nobody works yet, the way a revival starts one: the host
+//! adapter's command line at the launch scope, the lease taken first and the process attached, detached so it
 //! outlives the conversation that asked, and its result recorded when it ends.
 
 use std::fmt::Write as _;
@@ -83,8 +83,9 @@ pub fn cursor_record(site: &Site, id: &str) -> std::io::Result<()> {
     crate::write::replace_private(&rec, &format!("{id}\n"))
 }
 
-fn mint_cursor_chat() -> Option<String> {
-    let out = Command::new("agent")
+/// A new, empty chat of the Cursor CLI `program`, by id.
+pub(crate) fn mint_cursor_chat(program: &str) -> Option<String> {
+    let out = Command::new(crate::hosts::invocable(program))
         .arg("create-chat")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -119,66 +120,15 @@ pub struct Ask<'a> {
 pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
     let Ask {
         host,
-        scope,
-        project,
-        prompt,
         plan,
         model,
         effort,
+        ..
     } = *ask;
-    let project = project.display().to_string();
-    let choice = |h: &str| launch_choice(h, model, effort, &[]).map_err(Refused::NoCommand);
-    let (mut argv, session, choice) = match host {
-        "claude" if scope == "host-default" => {
-            let session = if plan { String::new() } else { new_uuid() };
-            let mut argv = vec!["claude".to_owned(), "--add-dir".to_owned(), project];
-            if !session.is_empty() {
-                argv.extend(["--session-id".to_owned(), session.clone()]);
-            }
-            argv.extend(["-p".to_owned(), prompt.to_owned()]);
-            (argv, session, choice("claude")?)
-        }
-        "codex" if scope == "host-default" || scope.starts_with("recorded:") => {
-            let mut argv = vec!["codex".to_owned(), "exec".to_owned()];
-            if let Some(s) = scope.strip_prefix("recorded:") {
-                argv.extend(["-s".to_owned(), s.to_owned()]);
-            }
-            argv.extend(["--add-dir".to_owned(), project, prompt.to_owned()]);
-            (argv, String::new(), choice("codex")?)
-        }
-        "cursor" if scope == "host-default" => {
-            let c = choice("cursor")?;
-            let minted = if plan {
-                "chat".to_owned()
-            } else {
-                let id = mint_cursor_chat().ok_or_else(|| Refused::NoCommand(String::new()))?;
-                cursor_record(site, &id).map_err(|_| Refused::NoCommand(String::new()))?;
-                id
-            };
-            let session = if plan { String::new() } else { minted.clone() };
-            let argv = vec![
-                "agent".to_owned(),
-                format!("--resume={minted}"),
-                "-p".to_owned(),
-                "--workspace".to_owned(),
-                project,
-                "--output-format".to_owned(),
-                "stream-json".to_owned(),
-                prompt.to_owned(),
-            ];
-            (argv, session, c)
-        }
-        "antigravity" if scope == "host-default" => {
-            let argv = vec![
-                "agy".to_owned(),
-                "--add-dir".to_owned(),
-                project,
-                format!("-p={prompt}"),
-            ];
-            (argv, String::new(), choice("antigravity")?)
-        }
-        _ => return Err(Refused::NoCommand(String::new())),
-    };
+    let choice = launch_choice(&crate::hosts::spelling(host), model, effort, &[])
+        .map_err(Refused::NoCommand)?;
+    let adapter = crate::hosts::adapter(host).ok_or_else(|| Refused::NoCommand(String::new()))?;
+    let (mut argv, session) = adapter.worker_command(site, ask)?;
     if !plan {
         load_plugin(host, &mut argv)?;
     }
@@ -188,6 +138,24 @@ pub fn command(site: &Site, ask: &Ask) -> Result<Launch, Refused> {
         session,
         choice,
     })
+}
+
+/// Whether `adapter`'s host has a headless launch at its default scope, asked without starting or
+/// minting anything.
+#[must_use]
+pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
+    let nowhere = Path::new("");
+    let ask = Ask {
+        host: adapter.name(),
+        scope: "host-default",
+        project: nowhere,
+        prompt: "",
+        plan: true,
+        model: "",
+        effort: "",
+    };
+    // A plan reads no run, so any site serves.
+    Site::open(nowhere, None).is_ok_and(|site| adapter.worker_command(&site, &ask).is_ok())
 }
 
 /// A host with its own Nightshift copy runs that copy's hooks, so the launch is left as it is. A
@@ -271,13 +239,14 @@ pub struct Spec<'a> {
 
 /// The model and effort to record: the passthrough's when it set them.
 fn noted(host: &str, extra: &[String], mut choice: Choice) -> Choice {
-    if let Some(v) = extra_value(Kind::Model, host, extra) {
+    let spelling = crate::hosts::spelling(host);
+    if let Some(v) = extra_value(Kind::Model, &spelling, extra) {
         choice.model = v;
-        if host == "cursor" {
+        if spelling.effort_in_model() {
             choice.effort.clear();
         }
     }
-    if let Some(v) = extra_value(Kind::Effort, host, extra) {
+    if let Some(v) = extra_value(Kind::Effort, &spelling, extra) {
         choice.effort = v;
     }
     choice
@@ -286,11 +255,12 @@ fn noted(host: &str, extra: &[String], mut choice: Choice) -> Choice {
 /// The command line for the worker: the owner's watch agent word-split, or the host's own; the
 /// passthrough arguments just before the prompt.
 fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refused> {
+    let spelling = crate::hosts::spelling(spec.host);
     let pass = |kind: Kind, v: &str| {
-        if extra_value(kind, spec.host, spec.extra).is_some()
+        if extra_value(kind, &spelling, spec.extra).is_some()
             || (kind == Kind::Effort
-                && spec.host == "cursor"
-                && extra_value(Kind::Model, "cursor", spec.extra).is_some())
+                && spelling.effort_in_model()
+                && extra_value(Kind::Model, &spelling, spec.extra).is_some())
         {
             String::new()
         } else {
@@ -322,7 +292,7 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
         )?;
         (l.argv, l.session, l.choice)
     } else {
-        let choice = launch_choice(spec.host, &model, &effort, &[]).map_err(Refused::NoCommand)?;
+        let choice = launch_choice(&spelling, &model, &effort, &[]).map_err(Refused::NoCommand)?;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         argv.push(spec.prompt.to_owned());
         insert(&mut argv, &choice.flags);

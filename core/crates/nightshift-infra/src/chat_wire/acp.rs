@@ -1,0 +1,628 @@
+//! The Agent Client Protocol, version 1, as newline JSON-RPC: Cursor's `agent acp` and
+//! Antigravity's `agy acp`. The requests the app sends, what a session update means for the
+//! screen, and how the person's answers go back.
+
+use serde_json::{json, Map, Value};
+
+use nightshift_domain::chat::{question_ask, Answer, Event, Question, State};
+
+pub const PROTOCOL_VERSION: u64 = 1;
+/// Cursor's own method for putting questions to the person.
+pub const ASK_QUESTION_METHOD: &str = "cursor/ask_question";
+/// The variable a saved Gemini key travels in, which tells Antigravity to use the Gemini API.
+pub const GEMINI_KEY_ENV: &str = "GEMINI_API_KEY";
+const CLIENT_NAME: &str = "nightshift";
+const CLIENT_VERSION: &str = "0.1.0";
+
+/// Which ACP host a session runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Host {
+    Cursor,
+    Antigravity,
+}
+
+/// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API.
+#[must_use]
+pub fn arguments(host: Host, gemini_key: bool) -> Vec<String> {
+    match host {
+        Host::Cursor => vec!["acp".to_owned()],
+        Host::Antigravity if gemini_key => vec![
+            "--settings".to_owned(),
+            json!({ "modelProvider": "gemini" }).to_string(),
+            "acp".to_owned(),
+            "--stdio".to_owned(),
+        ],
+        Host::Antigravity => vec!["acp".to_owned(), "--stdio".to_owned()],
+    }
+}
+
+/// A JSON-RPC request.
+#[must_use]
+pub fn request(id: u64, method: &str, params: &Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+}
+
+/// A JSON-RPC notification.
+#[must_use]
+pub fn notification(method: &str, params: &Value) -> Value {
+    json!({ "jsonrpc": "2.0", "method": method, "params": params })
+}
+
+/// The handshake's parameters: no file system and no terminal; Antigravity also takes forms.
+#[must_use]
+pub fn initialize_params(host: Host) -> Value {
+    let mut caps =
+        json!({ "fs": { "readTextFile": false, "writeTextFile": false }, "terminal": false });
+    if host == Host::Antigravity {
+        caps["elicitation"] = json!({ "form": {} });
+    }
+    json!({ "protocolVersion": PROTOCOL_VERSION, "clientCapabilities": caps, "clientInfo": { "name": CLIENT_NAME, "version": CLIENT_VERSION } })
+}
+
+/// A new or resumed session's parameters: the session's own MCP server, and for Antigravity the
+/// instructions, which it appends to its system prompt.
+#[must_use]
+pub fn session_params(
+    host: Host,
+    cwd: &str,
+    server: &str,
+    url: &str,
+    token: &str,
+    resume: Option<&str>,
+    instructions: &str,
+) -> Value {
+    let mut params = json!({
+        "cwd": cwd,
+        "mcpServers": [{ "name": server, "type": "http", "url": url, "headers": [{ "name": "Authorization", "value": format!("Bearer {token}") }] }],
+    });
+    if host == Host::Antigravity {
+        params["_meta"] = json!({ "antigravity": { "systemPrompt": { "append": instructions } } });
+    }
+    if let Some(id) = resume {
+        params["sessionId"] = json!(id);
+    }
+    params
+}
+
+/// The method that opens a session: new, or the host's way to take an old one up.
+#[must_use]
+pub fn open_method(host: Host, resume: bool) -> &'static str {
+    match (host, resume) {
+        (_, false) => "session/new",
+        (Host::Cursor, true) => "session/load",
+        (Host::Antigravity, true) => "session/resume",
+    }
+}
+
+#[must_use]
+pub fn prompt_params(session: &str, text: &str) -> Value {
+    json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] })
+}
+
+/// ACP has no system-prompt field; Cursor hears a new session's purpose as its first prompt's lead.
+#[must_use]
+pub fn with_instructions(text: &str, instructions: &str) -> String {
+    if instructions.is_empty() {
+        text.to_owned()
+    } else {
+        format!("{instructions}\n\n{text}")
+    }
+}
+
+/// The session id a reply names.
+#[must_use]
+pub fn session_id(result: &Value) -> Option<String> {
+    result
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
+
+fn text_block(content: Option<&Value>) -> String {
+    content
+        .filter(|c| c.get("type").and_then(Value::as_str) == Some("text"))
+        .and_then(|c| c.get("text"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+/// A tool's name: Cursor's title or kind; Antigravity's name.
+fn tool_name(host: Host, call: &Value) -> Option<String> {
+    let field = |k: &str| {
+        call.get(k)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+    };
+    match host {
+        Host::Cursor => Some(
+            field("title")
+                .or_else(|| field("kind"))
+                .unwrap_or_else(|| "tool".to_owned()),
+        ),
+        Host::Antigravity => field("name"),
+    }
+}
+
+fn tool_input(call: &Value) -> Value {
+    call.get("rawInput")
+        .or_else(|| call.get("args"))
+        .cloned()
+        .unwrap_or_else(|| json!({}))
+}
+
+fn tool_text(host: Host, content: Option<&Value>) -> String {
+    let Some(items) = content.and_then(Value::as_array) else {
+        return String::new();
+    };
+    items
+        .iter()
+        .map(|i| match host {
+            Host::Cursor if i.get("type").and_then(Value::as_str) == Some("content") => {
+                text_block(i.get("content"))
+            }
+            Host::Antigravity if i.get("type").and_then(Value::as_str) == Some("text") => i
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
+/// What one `session/update` means for the screen. Thoughts, plans and command lists show nothing.
+#[must_use]
+pub fn update_events(host: Host, params: &Value) -> Vec<Event> {
+    let Some(update) = params.get("update").filter(|u| u.is_object()) else {
+        return Vec::new();
+    };
+    let kind = update
+        .get("sessionUpdate")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if kind == "agent_message_chunk" {
+        let text = text_block(update.get("content"));
+        return if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![Event::TextDelta(text)]
+        };
+    }
+    let Some(id) = update
+        .get("toolCallId")
+        .and_then(Value::as_str)
+        .filter(|i| !i.is_empty())
+        .map(str::to_owned)
+    else {
+        return Vec::new();
+    };
+    let status = update.get("status").and_then(Value::as_str).unwrap_or("");
+    match kind {
+        "tool_call" => match tool_name(host, update) {
+            Some(name) => vec![Event::ToolCall {
+                id,
+                name,
+                input: match host {
+                    Host::Cursor => update.get("rawInput").cloned().unwrap_or_else(|| json!({})),
+                    Host::Antigravity => tool_input(update),
+                },
+            }],
+            None => Vec::new(),
+        },
+        "tool_call_update" => {
+            let finished = match host {
+                Host::Cursor => matches!(status, "completed" | "failed"),
+                Host::Antigravity => {
+                    matches!(status, "completed" | "failed" | "error" | "cancelled")
+                        && tool_name(host, update).is_some()
+                }
+            };
+            if !finished {
+                return Vec::new();
+            }
+            let text = tool_text(host, update.get("content"));
+            let text = if host == Host::Antigravity && text.is_empty() {
+                status.to_owned()
+            } else {
+                text
+            };
+            vec![Event::ToolResult {
+                id,
+                is_error: status != "completed",
+                text,
+            }]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// How a prompt's reply ends the turn, by its stop reason.
+#[must_use]
+pub fn turn_failed(host: Host, stop_reason: &str) -> bool {
+    match host {
+        Host::Cursor => stop_reason != "end_turn" && stop_reason != "cancelled",
+        Host::Antigravity => stop_reason == "refusal" || stop_reason == "cancelled",
+    }
+}
+
+/// A permission request: the tool, the arguments the person sees, and the options offered.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Permission {
+    pub tool: String,
+    pub input: Value,
+    /// `(optionId, kind)`.
+    pub options: Vec<(String, String)>,
+}
+
+/// The permission a `session/request_permission` asks for.
+#[must_use]
+pub fn permission(host: Host, params: &Value) -> Option<Permission> {
+    let call = params.get("toolCall").filter(|c| c.is_object());
+    let options = params
+        .get("options")
+        .and_then(Value::as_array)
+        .map_or_default(|o| {
+            o.iter()
+                .filter_map(|x| {
+                    Some((
+                        x.get("optionId")?.as_str()?.to_owned(),
+                        x.get("kind")?.as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        });
+    match host {
+        Host::Cursor => {
+            let call = call?;
+            let tool = tool_name(host, call).unwrap_or_else(|| "tool".to_owned());
+            let input = call
+                .get("rawInput")
+                .cloned()
+                .unwrap_or_else(|| json!({ "title": tool }));
+            Some(Permission {
+                tool,
+                input,
+                options,
+            })
+        }
+        Host::Antigravity => {
+            let tool = call
+                .and_then(|c| tool_name(host, c))
+                .unwrap_or_else(|| "tool".to_owned());
+            Some(Permission {
+                tool,
+                input: call.map_or_else(|| json!({}), tool_input),
+                options,
+            })
+        }
+    }
+}
+
+/// Whether Cursor asks to use one of the app's own catalog tools, which it titles
+/// `<server>-<tool>: <tool>`: the catalog holds every write for the person itself.
+#[must_use]
+pub fn own_catalog_tool(tool: &str, server: &str, catalog_tools: &[&str]) -> bool {
+    catalog_tools
+        .iter()
+        .any(|t| tool == format!("{server}-{t}: {t}"))
+}
+
+/// The reply to a permission request: a one-time grant or refusal before a standing one; cancelled
+/// when the request offers neither.
+#[must_use]
+pub fn permission_reply(host: Host, options: &[(String, String)], allow: bool) -> Value {
+    let (once, always, prefix) = if allow {
+        ("allow_once", "allow_always", "allow")
+    } else {
+        ("reject_once", "reject_always", "reject")
+    };
+    let pick = options
+        .iter()
+        .find(|(_, k)| k == once)
+        .or_else(|| options.iter().find(|(_, k)| k == always))
+        .or_else(|| {
+            (host == Host::Antigravity)
+                .then(|| options.iter().find(|(_, k)| k.starts_with(prefix)))
+                .flatten()
+        });
+    match pick {
+        Some((id, _)) => json!({ "outcome": { "outcome": "selected", "optionId": id } }),
+        None => json!({ "outcome": { "outcome": "cancelled" } }),
+    }
+}
+
+/// Cursor's questions: each one's id, prompt and options by id and label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CursorQuestion {
+    pub id: String,
+    pub prompt: String,
+    pub options: Vec<(String, String)>,
+}
+
+/// The questions a `cursor/ask_question` puts.
+#[must_use]
+pub fn cursor_questions(params: &Value) -> Option<Vec<CursorQuestion>> {
+    let qs: Vec<CursorQuestion> = params
+        .get("questions")?
+        .as_array()?
+        .iter()
+        .filter_map(|q| {
+            let options: Vec<(String, String)> = q
+                .get("options")?
+                .as_array()?
+                .iter()
+                .filter_map(|o| {
+                    Some((
+                        o.get("id")?.as_str()?.to_owned(),
+                        o.get("label")?.as_str()?.to_owned(),
+                    ))
+                })
+                .collect();
+            (!options.is_empty()).then(|| {
+                Some(CursorQuestion {
+                    id: q.get("id")?.as_str()?.to_owned(),
+                    prompt: q.get("prompt")?.as_str()?.to_owned(),
+                    options,
+                })
+            })?
+        })
+        .collect();
+    (!qs.is_empty()).then_some(qs)
+}
+
+/// Cursor's questions as the one ask a session records.
+#[must_use]
+pub fn cursor_ask(questions: &[CursorQuestion]) -> (String, Value) {
+    question_ask(
+        &questions
+            .iter()
+            .map(|q| Question {
+                question: q.prompt.clone(),
+                options: q.options.iter().map(|(_, l)| l.clone()).collect(),
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The reply to Cursor's questions: each chosen option by id, or cancelled.
+#[must_use]
+pub fn cursor_answers(questions: &[CursorQuestion], answer: &Answer) -> Value {
+    let chosen = answer.chosen().unwrap_or_default();
+    let picked: Vec<Value> = questions
+        .iter()
+        .filter_map(|q| {
+            let label = chosen
+                .iter()
+                .find(|(p, _)| *p == q.prompt)
+                .map(|(_, a)| a)?;
+            let (id, _) = q.options.iter().find(|(_, l)| l == label)?;
+            Some(json!({ "questionId": q.id, "selectedOptionIds": [id] }))
+        })
+        .collect();
+    if matches!(answer, Answer::Deny(_)) || picked.is_empty() {
+        json!({ "outcome": { "outcome": "cancelled" } })
+    } else {
+        json!({ "outcome": { "outcome": "answered", "answers": picked } })
+    }
+}
+
+/// One question in an Antigravity form, with its choices by label and value, and the free-text
+/// field beside them when the form has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormQuestion {
+    pub key: String,
+    pub other_key: Option<String>,
+    pub question: String,
+    pub choices: Vec<(String, String)>,
+}
+
+/// The questions an `elicitation/create` form asks; a `<key>_other` field stays with its question.
+#[must_use]
+pub fn form_questions(params: &Value) -> Vec<FormQuestion> {
+    let Some(props) = params
+        .pointer("/requestedSchema/properties")
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    props
+        .iter()
+        .filter(|(k, _)| !k.ends_with("_other"))
+        .filter_map(|(key, p)| {
+            let title = p.get("title")?.as_str().filter(|t| !t.is_empty())?;
+            let choices: Vec<(String, String)> = p
+                .get("oneOf")?
+                .as_array()?
+                .iter()
+                .filter_map(|c| {
+                    Some((
+                        c.get("title")?.as_str()?.to_owned(),
+                        c.get("const")?.as_str()?.to_owned(),
+                    ))
+                })
+                .collect();
+            if choices.is_empty() {
+                return None;
+            }
+            let other = format!("{key}_other");
+            Some(FormQuestion {
+                key: key.clone(),
+                other_key: props.get(&other).filter(|o| o.is_object()).map(|_| other),
+                question: title.to_owned(),
+                choices,
+            })
+        })
+        .collect()
+}
+
+/// A form's questions as the one ask a session records.
+#[must_use]
+pub fn form_ask(params: &Value) -> (String, Value) {
+    question_ask(
+        &form_questions(params)
+            .into_iter()
+            .map(|q| Question {
+                question: q.question,
+                options: q.choices.into_iter().map(|(l, _)| l).collect(),
+            })
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The form's result: a listed choice as its value, anything else in the free-text field.
+#[must_use]
+pub fn form_reply(params: &Value, answer: &Answer) -> Value {
+    let Some(chosen) = answer.chosen() else {
+        return json!({ "action": "decline" });
+    };
+    let mut content = Map::new();
+    for q in form_questions(params) {
+        let Some((_, pick)) = chosen.iter().find(|(text, _)| *text == q.question) else {
+            continue;
+        };
+        match q.choices.iter().find(|(label, _)| label == pick) {
+            Some((_, v)) => {
+                content.insert(q.key, json!(v));
+            }
+            None => {
+                if let Some(other) = q.other_key {
+                    content.insert(other, json!(pick));
+                }
+            }
+        }
+    }
+    if content.is_empty() {
+        json!({ "action": "decline" })
+    } else {
+        json!({ "action": "accept", "content": content })
+    }
+}
+
+/// The turn's close as events, from a prompt reply's stop reason.
+#[must_use]
+pub fn turn_end(host: Host, stop_reason: &str, text: &str) -> Vec<Event> {
+    let mut out = Vec::new();
+    if !text.is_empty() {
+        out.push(Event::Message {
+            assistant: true,
+            text: text.to_owned(),
+        });
+    }
+    out.push(Event::TurnEnd {
+        is_error: turn_failed(host, stop_reason),
+        text: text.to_owned(),
+    });
+    out.push(Event::State(State::Idle));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    use super::{form_questions, form_reply, permission, permission_reply, update_events, Host};
+    use nightshift_domain::chat::{Answer, Event};
+
+    fn lines(recording: &str) -> Vec<Value> {
+        recording
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn cursors_recorded_search_reads_its_text_tools_and_permission() {
+        let all = lines(include_str!(
+            "../../../../../app/fixtures/chat/cursor-pear.jsonl"
+        ));
+        let events: Vec<Event> = all
+            .iter()
+            .filter(|l| l["method"] == "session/update")
+            .flat_map(|l| update_events(Host::Cursor, &l["params"]))
+            .collect();
+        assert_eq!(
+            events.first(),
+            Some(&Event::TextDelta(
+                "I'll search for that exact term now.".into()
+            ))
+        );
+        assert!(
+            matches!(&events[1], Event::ToolCall { id, name, .. } if id == "call-1" && name == "Web Search")
+        );
+        assert!(
+            matches!(&events[2], Event::ToolResult { id, is_error: false, .. } if id == "call-1")
+        );
+        assert_eq!(events.last(), Some(&Event::TextDelta("pear".into())));
+        let asked = all
+            .iter()
+            .find(|l| l["method"] == "session/request_permission")
+            .unwrap();
+        let p = permission(Host::Cursor, &asked["params"]).unwrap();
+        assert_eq!(p.tool, "Web search: nightshift-cursor-pear-probe");
+        assert_eq!(
+            permission_reply(Host::Cursor, &p.options, true)["outcome"]["optionId"],
+            "allow-once"
+        );
+    }
+
+    #[test]
+    fn antigravitys_recorded_form_takes_a_choice_by_value_and_free_text_beside_it() {
+        let form = &lines(include_str!(
+            "../../../../../app/fixtures/chat/antigravity-question.jsonl"
+        ))[0]["params"];
+        let q = &form_questions(form)[0];
+        assert_eq!(q.question, "Which color do you prefer?");
+        let pick = |a: &str| {
+            Answer::Allow(Some(
+                json!({ "answers": { "Which color do you prefer?": a } }),
+            ))
+        };
+        assert_eq!(
+            form_reply(form, &pick("Blue")),
+            json!({ "action": "accept", "content": { "q1": "2" } })
+        );
+        assert_eq!(
+            form_reply(form, &pick("Green")),
+            json!({ "action": "accept", "content": { "q1_other": "Green" } })
+        );
+        assert_eq!(
+            form_reply(form, &Answer::Deny("no".into())),
+            json!({ "action": "decline" })
+        );
+    }
+
+    #[test]
+    fn antigravitys_recorded_hello_and_permission_read_into_events() {
+        let hello = lines(include_str!(
+            "../../../../../app/fixtures/chat/antigravity-hello.jsonl"
+        ));
+        let text: String = hello
+            .iter()
+            .flat_map(|l| update_events(Host::Antigravity, &l["params"]))
+            .filter_map(|e| {
+                if let Event::TextDelta(t) = e {
+                    Some(t)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(text, "hello from the recording");
+        let asked = lines(include_str!(
+            "../../../../../app/fixtures/chat/antigravity-permission.jsonl"
+        ));
+        let request = asked
+            .iter()
+            .find(|l| l["method"] == "session/request_permission")
+            .unwrap();
+        assert_eq!(
+            permission(Host::Antigravity, &request["params"])
+                .unwrap()
+                .tool,
+            "write_file"
+        );
+    }
+}

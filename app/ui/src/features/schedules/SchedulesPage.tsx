@@ -1,9 +1,11 @@
 import type { Cadence, ScheduleFields, ScheduleRunSummary, ScheduleSummary, ScheduleTarget } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, SCHEDULE_SCOPES, WEEKDAYS } from "@contracts/schedules";
+import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { PROJECT_STATES } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Chip, Collapse, Drawer, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { Alert, Anchor, Autocomplete, Badge, Button, Chip, Collapse, Drawer, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
@@ -116,6 +118,41 @@ const PlanChoice = ({ plans, plan, onChange }: Readonly<{ plans: readonly string
   return <Select label={t("form.planLabel")} data={[...plans]} value={plan} onChange={onChange} searchable />;
 };
 
+/**
+ * The agent a schedule runs on, with its model and effort. Each takes what the agents list and
+ * anything typed: an agent as `host` or `host/connection`, a model the agent did not list, a level
+ * of its own. Left empty, the schedule runs on the schedule default. What the agent cannot apply to
+ * this kind of schedule is said under the field, before the schedule is saved.
+ */
+const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { host: string; model: string; effort: string }; onChange: (change: Partial<{ host: string; model: string; effort: string }>) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  const { agents, overview } = useAgents();
+  const fits = agents.filter((agent) => (plan ? agent.capabilities.worker : agent.capabilities.chat));
+  const named = seatOf(seat.host);
+  const agent = agents.find((candidate) => candidate.host === named?.host);
+  const connection = agent?.connections.find((candidate) => candidate.id === (named?.connection ?? agent.defaultConnection));
+  const models = connection?.models ?? [];
+  const efforts = [...new Set((models.find((model) => model.id === seat.model)?.efforts ?? models.flatMap((model) => model.efforts)))];
+  const support = agent === undefined ? null : plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort;
+  const cannot = agent !== undefined && !(plan ? agent.capabilities.worker : agent.capabilities.chat);
+  const effortNote = support === EFFORT_SUPPORT.none ? t("form.effortNone", { agent: agent?.title ?? "" }) : support === EFFORT_SUPPORT.model ? t("form.effortInModel", { agent: agent?.title ?? "" }) : undefined;
+  return (
+    <>
+      <Autocomplete
+        label={t("form.host")}
+        description={overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault })}
+        error={cannot ? t(plan ? "form.hostNoWorker" : "form.hostNoChat", { agent: agent.title }) : undefined}
+        data={fits.flatMap((candidate) => candidate.connections.map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
+        value={seat.host}
+        onChange={(host) => { onChange({ host }); }}
+        dir="ltr"
+      />
+      <Autocomplete label={t("form.model")} data={models.map((model) => model.id)} value={seat.model} onChange={(model) => { onChange({ model }); }} dir="ltr" />
+      <Autocomplete label={t("form.effort")} description={effortNote} data={efforts} value={seat.effort} onChange={(effort) => { onChange({ effort }); }} dir="ltr" />
+    </>
+  );
+};
+
 const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const projects = useProjects();
@@ -218,9 +255,9 @@ const AddScheduleDrawer = ({ opened, onClose }: Readonly<{ opened: boolean; onCl
         </Anchor>
         <Collapse expanded={more}>
           <Stack gap="sm">
-            {(["skill", "host", "model", "effort", "timezone"] as const).map((field) => (
-              <TextInput key={field} label={t(`form.${field}`)} value={extra[field]} onChange={(event) => { setExtra({ ...extra, [field]: event.currentTarget.value }); }} dir="ltr" />
-            ))}
+            <TextInput label={t("form.skill")} value={extra.skill} onChange={(event) => { setExtra({ ...extra, skill: event.currentTarget.value }); }} dir="ltr" />
+            <SeatFields plan={kind === "plan"} seat={extra} onChange={(change) => { setExtra({ ...extra, ...change }); }} />
+            <TextInput label={t("form.timezone")} value={extra.timezone} onChange={(event) => { setExtra({ ...extra, timezone: event.currentTarget.value }); }} dir="ltr" />
             <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />
             <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable />
             <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable />

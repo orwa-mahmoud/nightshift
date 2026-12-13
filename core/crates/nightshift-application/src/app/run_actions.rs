@@ -36,6 +36,8 @@ pub struct Invalid(pub String);
 pub struct Start {
     pub plan: String,
     pub host: String,
+    /// The provider connection the worker starts on; `None` is the host's default one.
+    pub connection: Option<String>,
     pub background: bool,
     pub model: Option<String>,
     pub effort: Option<String>,
@@ -77,6 +79,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         &[
             "plan",
             "host",
+            "connection",
             "background",
             "model",
             "effort",
@@ -96,8 +99,21 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
     Ok(Start {
         plan: text("plan", &NAME)?,
         host: text("host", &HOST)?,
+        connection: match f.get("connection") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(c)) if nightshift_domain::agent_identity::connection_id_ok(c) => {
+                Some(c.clone())
+            }
+            Some(_) => return Err(Invalid("connection".into())),
+        },
         background,
-        model: optional_name(&f, "model", &NAME)?,
+        model: match f.get("model") {
+            None => None,
+            Some(Value::String(m)) if nightshift_domain::worker_choice::name_ok(m) => {
+                Some(m.clone())
+            }
+            Some(_) => return Err(Invalid("model".into())),
+        },
         effort: optional_name(&f, "effort", &NAME)?,
         settings: optional_name(&f, "settings", &NAME)?,
         branch: optional_name(&f, "branch", &BRANCH)?,

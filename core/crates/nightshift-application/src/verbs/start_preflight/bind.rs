@@ -2,10 +2,9 @@
 //! the session, and a host whose recorded identity decides how a revival resumes checks it. A
 //! refused bind takes back what this start armed.
 
-use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
-use nightshift_infra::{control, shift_log, shift_records};
+use nightshift_infra::{control, hosts, shift_log, shift_records};
 
 use super::Opts;
 
@@ -49,15 +48,15 @@ fn undo_start(site: &Site, o: &Opts, v: &mut Verdicts, topic: &str) {
 
 /// The host's own identity check; `false` when the host has none.
 fn check_identity(host: &str, sid: &str, v: &mut Verdicts) -> bool {
-    if host != "codex" {
+    let Some(kind) = hosts::adapter(host).and_then(|adapter| adapter.identity_kind(sid)) else {
         return false;
-    }
-    match codex_identity_kind(sid) {
-        "resumable" => v.ok("codex-identity resumable"),
-        "missing" => v.warn("codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list"),
+    };
+    match kind {
+        "resumable" => v.ok(&format!("{host}-identity resumable")),
+        "missing" => v.warn(&format!("{host}-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list")),
         kind => {
             v.refuse(&format!(
-                "codex-identity {kind} - the watchman must not claim it resumed that thread"
+                "{host}-identity {kind} - the watchman must not claim it resumed that thread"
             ));
             v.repair("stop before the watchman or item work; the bind phase has taken this start back and nothing is armed");
         }

@@ -80,6 +80,25 @@ copy for that session on a host that can load one (`NS_HOST_SESSION_LOADER` in
 and one with neither is asked to install the plugin. The app's start says when no agent has the
 plugin installed.
 
+## Agents, connections and models
+
+The Agents page shows each agent's facts on their own: its command line, its sign-in, the
+Nightshift copy in it and whether its hooks run. The app finds its own runtime apart from them: a
+root `NIGHTSHIFT_PLUGIN_ROOT` names, else the copy its core was packaged with, else the newest
+copy an agent installed. A missing runtime leaves every agent's command line, sign-in, models and
+conversations as they are, and the page says what the runtime is needed for.
+
+An agent (a host) reaches a provider through a connection, and a model is chosen within a
+connection; the effort is a fourth, separate choice. Every agent has its own sign-in as a
+connection, and its API key as another where it takes one. A person adds connections and models by
+hand, names them, and states a model's window, capabilities and effort levels; what the agent
+reports fills in the rest and never removes what was written. This is kept in `agents.json` in the
+person's Nightshift folder (`$XDG_CONFIG_HOME/nightshift`, `~/.config/nightshift`, or
+`%APPDATA%\nightshift`), which `ns hosts` reads too. A connection's key is kept in the system
+keychain, by agent and connection, and reaches only that connection's own launches; it is never
+written to a record. `NIGHTSHIFT_KEYCHAIN=memory` keeps keys for the run only, on a computer with
+no keychain service.
+
 ## Check a packaged release
 
 ```bash

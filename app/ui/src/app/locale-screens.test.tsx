@@ -20,6 +20,7 @@ import { Frame } from "./frame/Frame";
 import { Preferences } from "./Preferences";
 import { ProjectPage } from "./project/ProjectPage";
 import { DEFAULT_VOICE } from "@contracts/settings";
+import { agentOf, overviewOf } from "../../test/agents";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 const LANGUAGES = ["ar", "zh", "ja", "hi", "ru"] as const;
@@ -80,21 +81,8 @@ const payload = (url: string, language: string): unknown => {
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
-  if (path === "/api/agents") return { keychainAvailable: true, hosts: ["claude"] };
-  if (path === "/api/agents/claude") {
-    return {
-      host: "claude",
-      cli: "claude",
-      installed: true,
-      version: "1.0.0",
-      signedIn: "yes",
-      connection: "subscription",
-      models: ["opus"],
-      plugin: { installed: true, version: "0.53.0", compatible: true, installable: true },
-      takesApiKey: true,
-      guideUrl: "https://code.claude.com/docs/en/setup",
-    };
-  }
+  if (path === "/api/agents") return overviewOf(["claude"]);
+  if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);
   if (path === "/api/usage") return USAGE;
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
   if (path.endsWith("/runs/tidy-logs")) return RUN;
@@ -107,7 +95,7 @@ const payload = (url: string, language: string): unknown => {
   if (path === "/api/schedules") return { schedules: [], problems: [], runsOnlyWhileAppIsOpen: true };
   if (path.endsWith("/chat/sessions/s1")) {
     return {
-      session: { id: "s1", host: "claude", model: null, purpose: "assistant", projectId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
+      session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, title: "Hello", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
       entries: [{ kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Hello" }],
       pending: [],
     };

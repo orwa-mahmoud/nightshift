@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanPage } from "./PlanPage";
+import { agentOf, overviewOf } from "../../../test/agents";
 
 const PLAN: Plan = {
   key: "alpha",
@@ -21,8 +22,6 @@ const PLAN: Plan = {
 };
 const SEAT = { host: "", model: "", effort: "" };
 const WORKERS: WorkerDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, helper: SEAT, reviewer: SEAT };
-const AGENT = { installed: true, version: "1.0.0", signedIn: "yes", connection: "subscription", plugin: { installed: true, version: "0.53.0", compatible: true, installable: true }, takesApiKey: true, guideUrl: "https://example.com" };
-
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 let posts: { url: string; body: unknown }[];
@@ -56,9 +55,9 @@ describe("the plan screen", () => {
         return json({ assignment: {} });
       }
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
-      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
-      if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
-      if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });
+      if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
+      if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator });
       if (url.endsWith("/workers")) {
         return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);

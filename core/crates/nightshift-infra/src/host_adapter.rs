@@ -7,10 +7,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::fence::lease_pid_live;
+use crate::hosts::{Listing, Registration};
 use crate::lease;
 use crate::shift_records::session_line;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use crate::verdicts::Verdicts;
+use crate::worker::{Ask, Refused};
 use crate::{gate_usage, usage};
 
 /// Hook-time behaviour that differs between hosts. Every method has the behaviour most hosts
@@ -96,7 +99,102 @@ pub trait HostAdapter {
     fn schedule_check(&self, _project: &Path, _home: &Path, _agent: &str) -> Vec<String> {
         Vec::new()
     }
+
+    /// Where this host keeps the Nightshift copies it installed for the person whose home is
+    /// `home`, best first, and whether those places could be looked at. A host that says nothing
+    /// cannot be inspected.
+    fn install_places(&self, _home: &Path) -> Places {
+        Places::default()
+    }
+
+    /// Whether this host runs the hooks of the copy at `root`, from the host's own record for
+    /// that copy; another host's copy and a cache the host no longer uses say nothing.
+    fn hooks(&self, _home: &Path, _root: &Path) -> HooksState {
+        HooksState::Unknown
+    }
+
+    /// The models the CLI at `cli` lists with `env` added to its environment, without spending
+    /// tokens; `None` when the host has no list. The descriptor's `MODELS_ARGS` is the list most
+    /// hosts have.
+    fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
+        let args = crate::hosts::field(self.name(), "MODELS_ARGS").filter(|a| !a.is_empty())?;
+        let text = crate::hosts::probe_with(&cli.display().to_string(), &args, false, env);
+        Some(Listing {
+            models: crate::hosts::listed_models(&text),
+            provider: None,
+        })
+    }
+
+    /// The command line of a headless worker for `ask`, and the session it names when the host
+    /// lets one be named. With `ask.plan` nothing is started or minted.
+    ///
+    /// # Errors
+    /// The host has no headless launch at that scope.
+    fn worker_command(&self, _site: &Site, _ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        Err(Refused::NoCommand(String::new()))
+    }
+
+    /// When the usage limit `record` shows resets, in epoch seconds; 0 when unknown. Most hosts
+    /// write the reset into the record itself.
+    fn limit_reset(&self, record: &Path) -> i64 {
+        crate::coordinator::reported_reset(record)
+    }
+
+    /// What kind of id `session` is, for a host whose watchman may resume only some of its ids:
+    /// `resumable`, `missing`, or the kind that must not be resumed. `None` when the host resumes
+    /// any recorded session.
+    fn identity_kind(&self, _session: &str) -> Option<&'static str> {
+        None
+    }
+
+    /// Start's note on what a headless worker or revival of this host may do. `false` when the
+    /// host has none.
+    fn permissions(&self, _site: &Site, _target: &Path, _v: &mut Verdicts) -> bool {
+        false
+    }
 }
+
+/// Where a host keeps its Nightshift copies.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Places {
+    /// Folders that may hold a copy, the one the host would use first.
+    pub candidates: Vec<PathBuf>,
+    /// Whether the host's record of its plugins could be read. When it could not, no copy found
+    /// means nothing is known, not that none is installed.
+    pub inspected: bool,
+    /// How a person checks for themselves when the record cannot be read.
+    pub verify: String,
+}
+
+/// Whether a host runs a copy's hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HooksState {
+    /// The host's record says the copy is enabled and its hooks allowed.
+    On,
+    /// The host's record says the copy is disabled.
+    Off,
+    /// The host keeps no record this can read.
+    Unknown,
+}
+
+impl HooksState {
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Off => "off",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+/// The CLI a host's descriptor names, as the first word of a command line.
+fn cli(host: &str) -> String {
+    crate::hosts::field(host, "BIN").unwrap_or_default()
+}
+
+/// The plugin id a host's own records file Nightshift under, before the marketplace.
+const PLUGIN_KEY: &str = "nightshift@";
 
 /// Record the usage of the run's headless worker once it has ended: its host and log from the
 /// worker-result record, else the session record's host and the run's worker output. A failure is
@@ -198,6 +296,93 @@ impl HostAdapter for Claude {
         "claude"
     }
 
+    /// The install paths `installed_plugins.json` records, the last recorded first.
+    fn install_places(&self, home: &Path) -> Places {
+        let root = claude_plugins(home);
+        let file = root.join("installed_plugins.json");
+        let mut candidates = crate::installs::claude_paths(&file);
+        candidates.reverse();
+        Places {
+            candidates,
+            inspected: file.is_file() || !root.exists(),
+            verify: "Run `claude plugin list` and look for nightshift.".to_owned(),
+        }
+    }
+
+    /// Claude Code runs the hooks of every enabled plugin; `enabledPlugins` in the person's
+    /// settings turns one off.
+    fn hooks(&self, home: &Path, _root: &Path) -> HooksState {
+        let settings = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| home.join(".claude"), PathBuf::from)
+            .join("settings.json");
+        let Ok(text) = fs::read_to_string(&settings) else {
+            return HooksState::On;
+        };
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return HooksState::Unknown;
+        };
+        let off = doc
+            .get("enabledPlugins")
+            .and_then(serde_json::Value::as_object)
+            .is_some_and(|plugins| {
+                let mut ours = plugins
+                    .iter()
+                    .filter(|(k, _)| k.starts_with(PLUGIN_KEY))
+                    .peekable();
+                ours.peek().is_some() && ours.all(|(_, on)| on == &serde_json::Value::Bool(false))
+            });
+        if off {
+            HooksState::Off
+        } else {
+            HooksState::On
+        }
+    }
+
+    /// The CLI has no command that lists models. Its print mode answers an `initialize` control
+    /// request with the models the signed-in account may pick, aliases first, before any prompt
+    /// is sent; nothing is asked of a model.
+    fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
+        let lines = crate::hosts::exchange(
+            cli,
+            &CLAUDE_CONTROL_ARGS,
+            env,
+            &format!("{CLAUDE_INITIALIZE}\n"),
+            |line| line.contains("\"control_response\""),
+        );
+        Some(claude_listing(&lines))
+    }
+
+    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        if ask.scope != "host-default" {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let session = if ask.plan {
+            String::new()
+        } else {
+            crate::worker::new_uuid()
+        };
+        let mut argv = vec![
+            cli(self.name()),
+            "--add-dir".to_owned(),
+            ask.project.display().to_string(),
+        ];
+        if !session.is_empty() {
+            argv.extend(["--session-id".to_owned(), session.clone()]);
+        }
+        argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
+        Ok((argv, session))
+    }
+
+    fn limit_reset(&self, record: &Path) -> i64 {
+        crate::limits::claude_limit_reset(record)
+    }
+
+    fn permissions(&self, site: &Site, target: &Path, v: &mut Verdicts) -> bool {
+        crate::host_checks::claude_permissions(site, target, v);
+        true
+    }
+
     /// Cursor IDE also runs the Claude marketplace hooks: inside a Cursor conversation (a
     /// transcript under `.cursor`, or a session recorded as Cursor's) the Cursor copy owns the
     /// shift.
@@ -267,6 +452,90 @@ impl HostAdapter for Codex {
         "codex"
     }
 
+    /// The newest version under `plugins/cache` of each marketplace `config.toml` enables, the
+    /// last enabled marketplace first.
+    fn install_places(&self, home: &Path) -> Places {
+        let root = codex_home(home);
+        let config = root.join("config.toml");
+        let mut candidates = Vec::new();
+        for market in crate::installs::codex_markets(&config).iter().rev() {
+            let parent = root.join("plugins/cache").join(market).join("nightshift");
+            candidates.extend(crate::installs::newest_first(crate::installs::children(
+                &parent,
+            )));
+        }
+        Places {
+            candidates,
+            inspected: config.is_file() || !root.exists(),
+            verify: "Open Codex and run /plugins, and look for nightshift.".to_owned(),
+        }
+    }
+
+    /// Codex records each hook a person trusted under `hooks.state` in `config.toml`, by plugin
+    /// and marketplace. A copy whose marketplace has no such record has hooks nobody allowed yet.
+    fn hooks(&self, home: &Path, root: &Path) -> HooksState {
+        let Some(market) = root
+            .parent()
+            .and_then(Path::parent)
+            .and_then(Path::file_name)
+            .and_then(|m| m.to_str())
+        else {
+            return HooksState::Unknown;
+        };
+        let Ok(config) = fs::read_to_string(codex_home(home).join("config.toml")) else {
+            return HooksState::Unknown;
+        };
+        let trusted = format!("[hooks.state.\"{PLUGIN_KEY}{market}:");
+        if config.lines().any(|l| l.starts_with(&trusted)) {
+            HooksState::On
+        } else {
+            HooksState::Unknown
+        }
+    }
+
+    /// `codex debug models` prints the model catalog as JSON; the models its own picker lists are
+    /// the ones kept, in the catalog's order.
+    fn list_models(&self, cli: &Path, env: &[(String, String)]) -> Option<Listing> {
+        let text = crate::hosts::probe_with(&cli.display().to_string(), "debug models", false, env);
+        Some(Listing {
+            models: codex_models(&text),
+            provider: None,
+        })
+    }
+
+    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        let recorded = ask.scope.strip_prefix("recorded:");
+        if ask.scope != "host-default" && recorded.is_none() {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let mut argv = vec![cli(self.name()), "exec".to_owned()];
+        if let Some(sandbox) = recorded {
+            argv.extend(["-s".to_owned(), sandbox.to_owned()]);
+        }
+        argv.extend([
+            "--add-dir".to_owned(),
+            ask.project.display().to_string(),
+            ask.prompt.to_owned(),
+        ]);
+        Ok((argv, String::new()))
+    }
+
+    fn limit_reset(&self, record: &Path) -> i64 {
+        crate::limits::codex_limit_reset(record)
+    }
+
+    /// Only a thread id is resumable; the watchman must not claim it resumed anything else.
+    fn identity_kind(&self, session: &str) -> Option<&'static str> {
+        Some(nightshift_domain::session_words::codex_identity_kind(
+            session,
+        ))
+    }
+
+    fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
+        v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access, and the workspace-write sandbox blocks git commit; a contract that only ticks needs only workspace-write");
+        true
+    }
+
     /// The rollout's last completed turn failed with the usage-limit error.
     fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
         crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
@@ -287,6 +556,34 @@ impl HostAdapter for Antigravity {
         "antigravity"
     }
 
+    /// The one folder Antigravity installs a plugin into, under its plugins folder.
+    fn install_places(&self, home: &Path) -> Places {
+        let base = home.join(crate::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
+        Places {
+            candidates: vec![base.join("nightshift")],
+            inspected: base.is_dir() || crate::hosts::on_path(&cli(self.name())).is_none(),
+            verify: "Run `agy plugin list` and look for nightshift.".to_owned(),
+        }
+    }
+
+    fn worker_command(&self, _site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        if ask.scope != "host-default" {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let argv = vec![
+            cli(self.name()),
+            "--add-dir".to_owned(),
+            ask.project.display().to_string(),
+            format!("-p={}", ask.prompt),
+        ];
+        Ok((argv, String::new()))
+    }
+
+    fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
+        v.warn("permissions Antigravity asks before tools its policy does not allow; a prompt mid-shift waits for the owner, and a headless revival (agy -p) answers none - allow the commands the shift needs in Antigravity's settings");
+        true
+    }
+
     /// Cancelling the turn in the agent panel sends `USER_CANCELED`.
     fn stop_released(&self, stop_status: &str) -> bool {
         stop_status == "USER_CANCELED"
@@ -296,6 +593,64 @@ impl HostAdapter for Antigravity {
 impl HostAdapter for Cursor {
     fn name(&self) -> &'static str {
         "cursor"
+    }
+
+    /// The copies under Cursor's plugin cache, then its local plugin folder, the newest of each
+    /// first. Cursor's CLI lists no installed plugins, so these folders are the only record: when
+    /// neither is there, nothing is known.
+    fn install_places(&self, home: &Path) -> Places {
+        let base = home.join(crate::hosts::field(self.name(), "PLUGIN_DIR").unwrap_or_default());
+        let kinds = [base.join("cache"), base.join("local")];
+        let mut candidates = Vec::new();
+        for kind in kinds.iter().filter(|k| k.is_dir()) {
+            candidates.extend(crate::installs::newest_first(
+                crate::installs::plugin_roots(kind),
+            ));
+        }
+        Places {
+            candidates,
+            inspected: kinds.iter().any(|k| fs::read_dir(k).is_ok()),
+            verify: "Open Cursor, then Settings and Plugins, and look for Nightshift; a copy for one workspace is under that workspace's .cursor/plugins.".to_owned(),
+        }
+    }
+
+    /// A model is `--model`; the worker runs in a CLI chat minted for it and recorded where the
+    /// watchman resumes it.
+    fn worker_command(&self, site: &Site, ask: &Ask) -> Result<(Vec<String>, String), Refused> {
+        if ask.scope != "host-default" {
+            return Err(Refused::NoCommand(String::new()));
+        }
+        let program = cli(self.name());
+        let minted = if ask.plan {
+            "chat".to_owned()
+        } else {
+            let id = crate::worker::mint_cursor_chat(&program)
+                .ok_or_else(|| Refused::NoCommand(String::new()))?;
+            crate::worker::cursor_record(site, &id)
+                .map_err(|_| Refused::NoCommand(String::new()))?;
+            id
+        };
+        let session = if ask.plan {
+            String::new()
+        } else {
+            minted.clone()
+        };
+        let argv = vec![
+            program,
+            format!("--resume={minted}"),
+            "-p".to_owned(),
+            "--workspace".to_owned(),
+            ask.project.display().to_string(),
+            "--output-format".to_owned(),
+            "stream-json".to_owned(),
+            ask.prompt.to_owned(),
+        ];
+        Ok((argv, session))
+    }
+
+    fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
+        v.warn("permissions arm the Cursor watchman only; revival mints or resumes a CLI worker in .shift-worker and never passes the IDE conversation id to agent --resume");
+        true
     }
 
     /// The live Stop button sends `aborted`; `error` is not the owner.
@@ -811,14 +1166,166 @@ pub fn cursor_resume_command(site: &Site, workspace: &Path) -> Option<String> {
         .then(|| format!("agent --resume=\"{worker}\" --workspace \"{workspace}\""))
 }
 
-/// The adapter for `host`, when it is one this plugin ships.
+/// Where Claude Code keeps its plugins.
+fn claude_plugins(home: &Path) -> PathBuf {
+    std::env::var_os("CLAUDE_CODE_PLUGIN_CACHE_DIR")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| home.join(".claude/plugins"), PathBuf::from)
+}
+
+/// Where Codex keeps its configuration and plugins.
+fn codex_home(home: &Path) -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| home.join(".codex"), PathBuf::from)
+}
+
+/// The arguments that open Claude Code's print mode for control requests, keeping no session.
+const CLAUDE_CONTROL_ARGS: [&str; 7] = [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+];
+/// The control request Claude Code answers with what a session may use.
+const CLAUDE_INITIALIZE: &str = r#"{"type":"control_request","request_id":"nightshift-models","request":{"subtype":"initialize"}}"#;
+/// The model entry that stands for the CLI's own default rather than naming a model.
+const CLAUDE_DEFAULT_ENTRY: &str = "default";
+
+/// The models and the provider in Claude Code's answer to `initialize`.
+fn claude_listing(lines: &[String]) -> Listing {
+    use nightshift_domain::agent_identity::Model;
+    let answer = lines
+        .iter()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find_map(|v| v.pointer("/response/response").cloned());
+    let Some(answer) = answer else {
+        return Listing::default();
+    };
+    let text = |v: &serde_json::Value, key: &str| {
+        v.get(key)
+            .and_then(serde_json::Value::as_str)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    let listed = answer.get("models").and_then(serde_json::Value::as_array);
+    let default_resolves_to = listed
+        .and_then(|all| {
+            all.iter()
+                .find(|m| text(m, "value").as_deref() == Some(CLAUDE_DEFAULT_ENTRY))
+        })
+        .and_then(|m| text(m, "resolvedModel"));
+    let mut models: Vec<Model> = Vec::new();
+    for entry in listed.into_iter().flatten() {
+        let Some(id) = text(entry, "value") else {
+            continue;
+        };
+        if id == CLAUDE_DEFAULT_ENTRY
+            || !crate::hosts::worker_name_ok(&id)
+            || models.iter().any(|m| m.id == id)
+        {
+            continue;
+        }
+        let efforts = entry
+            .get("supportedEffortLevels")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|levels| {
+                levels
+                    .iter()
+                    .filter_map(|l| l.as_str().map(str::to_owned))
+                    .collect()
+            });
+        // The first entry that resolves to what the default resolves to is the default by name.
+        let default = default_resolves_to.is_some()
+            && text(entry, "resolvedModel") == default_resolves_to
+            && !models.iter().any(|m| m.default);
+        models.push(Model {
+            label: text(entry, "displayName"),
+            efforts,
+            default,
+            ..Model::discovered(&id)
+        });
+    }
+    Listing {
+        models,
+        // `firstParty` is the CLI's own provider, which the descriptor names.
+        provider: answer
+            .get("account")
+            .and_then(|a| text(a, "apiProvider"))
+            .filter(|p| p != "firstParty"),
+    }
+}
+
+/// The models Codex's own picker lists, from its catalog.
+fn codex_models(text: &str) -> Vec<nightshift_domain::agent_identity::Model> {
+    use nightshift_domain::agent_identity::Model;
+    let Ok(doc) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Model> = Vec::new();
+    for entry in doc
+        .get("models")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let field = |key: &str| entry.get(key).and_then(serde_json::Value::as_str);
+        let Some(id) = field("slug").filter(|id| crate::hosts::worker_name_ok(id)) else {
+            continue;
+        };
+        if field("visibility").is_some_and(|v| v != "list") || out.iter().any(|m| m.id == id) {
+            continue;
+        }
+        out.push(Model {
+            label: field("display_name").map(str::to_owned),
+            context_window: entry
+                .get("context_window")
+                .and_then(serde_json::Value::as_u64),
+            efforts: entry
+                .get("supported_reasoning_levels")
+                .and_then(serde_json::Value::as_array)
+                .map_or_default(|levels| {
+                    levels
+                        .iter()
+                        .filter_map(|l| l.get("effort").and_then(serde_json::Value::as_str))
+                        .map(str::to_owned)
+                        .collect()
+                }),
+            ..Model::discovered(id)
+        });
+    }
+    out
+}
+
+/// The hosts the plugin ships: each one's descriptor and its adapter. A host added to the plugin
+/// is one more line.
+#[must_use]
+pub fn shipped() -> Vec<Registration> {
+    vec![
+        Registration {
+            descriptor: include_str!("../../../../plugins/nightshift/hosts/antigravity.conf"),
+            adapter: &Antigravity,
+        },
+        Registration {
+            descriptor: include_str!("../../../../plugins/nightshift/hosts/claude.conf"),
+            adapter: &Claude,
+        },
+        Registration {
+            descriptor: include_str!("../../../../plugins/nightshift/hosts/codex.conf"),
+            adapter: &Codex,
+        },
+        Registration {
+            descriptor: include_str!("../../../../plugins/nightshift/hosts/cursor.conf"),
+            adapter: &Cursor,
+        },
+    ]
+}
+
+/// The adapter of a registered host.
 #[must_use]
 pub fn for_host(host: &str) -> Option<&'static dyn HostAdapter> {
-    match host {
-        "claude" => Some(&Claude),
-        "codex" => Some(&Codex),
-        "cursor" => Some(&Cursor),
-        "antigravity" => Some(&Antigravity),
-        _ => None,
-    }
+    crate::hosts::adapter(host).map(|a| a as &dyn HostAdapter)
 }

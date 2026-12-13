@@ -18,11 +18,7 @@ fn fail(message: &str) -> u8 {
 
 /// `ns send-message --project DIR [--run NAME] [--text TEXT]`.
 pub fn run(args: &[String]) -> u8 {
-    let mut project: PathBuf = super::project_from(&[
-        "CLAUDE_PROJECT_DIR",
-        "CODEX_PROJECT_DIR",
-        "CURSOR_PROJECT_DIR",
-    ]);
+    let mut project: PathBuf = super::host_project();
     let (mut run, mut text) = (String::new(), None);
     let mut i = 0;
     while i < args.len() {

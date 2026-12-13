@@ -6,12 +6,14 @@ extern crate nightshift_domain;
 
 pub mod active;
 pub mod agent_process;
+pub mod agents_config;
 pub mod architecture;
 pub mod archive;
 pub mod archive_files;
 pub mod archive_filing;
 pub mod ask_owner;
 pub mod catalog;
+pub mod chat_wire;
 pub mod clock;
 pub mod control;
 pub mod coordinator;

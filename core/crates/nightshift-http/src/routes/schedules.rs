@@ -36,6 +36,8 @@ fn summary_json(s: &Summary) -> Value {
         "cadence": k.cadence.word(),
         "kind": k.kind,
         "host": k.host,
+        "model": k.model,
+        "effort": k.effort,
         "nextDue": s.next_due,
         "running": s.running,
         "file": k.file,

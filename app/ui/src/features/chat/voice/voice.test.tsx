@@ -1,3 +1,4 @@
+import { overviewOf } from "../../../../test/agents";
 import type { SessionDetail, TranscriptEntry } from "@contracts/chat";
 import { DEFAULT_VOICE, type AppSettings, type VoicePatch, type VoiceSettings } from "@contracts/settings";
 import { i18n } from "@core/i18n";
@@ -27,7 +28,7 @@ let refuseSave: boolean;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 const detail = (): SessionDetail => ({
-  session: { id: "s1", host: "claude", model: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, title: "Which runs ended?", state: "idle", createdAt: "2026-12-06T05:00:00Z" },
   entries,
   pending: [],
 });
@@ -64,7 +65,7 @@ describe("speaking a message and hearing the answer", () => {
       }
       if (url === "/api/settings") return json({ settings: { voice } as AppSettings, hasOwnBackground: false });
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [detail().session] });
-      if (url === "/api/agents") return json({ keychainAvailable: true, hosts: [] });
+      if (url === "/api/agents") return json(overviewOf([]));
       if (method === "POST" && url.endsWith("/messages")) {
         entries = [...entries, { kind: "message", role: "person", host: null, at: "2026-12-06T05:01:00Z", text: "And the rest?" }, ANSWER];
         return new Response(null, { status: 204 });

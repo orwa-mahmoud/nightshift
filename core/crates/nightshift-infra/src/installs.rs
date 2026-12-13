@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::hosts;
 
@@ -34,23 +33,22 @@ fn mtime(path: &Path) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// The newest of `candidates` that is usable, the later one winning a tie.
-fn newest(candidates: impl Iterator<Item = PathBuf>, host: &str) -> Option<PathBuf> {
-    let mut best: Option<(u64, PathBuf)> = None;
-    for dir in candidates {
-        if !dir.is_dir() || !usable(&dir, host) {
-            continue;
-        }
-        let m = mtime(&dir);
-        if best.as_ref().is_none_or(|(b, _)| m >= *b) {
-            best = Some((m, dir));
-        }
-    }
-    best.map(|(_, d)| canonical(&d))
+/// `candidates` that are folders, the newest first, the later one first in a tie.
+#[must_use]
+pub fn newest_first(candidates: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut dated: Vec<(u64, usize, PathBuf)> = candidates
+        .into_iter()
+        .filter(|d| d.is_dir())
+        .enumerate()
+        .map(|(at, dir)| (mtime(&dir), at, dir))
+        .collect();
+    dated.sort_by_key(|a| std::cmp::Reverse((a.0, a.1)));
+    dated.into_iter().map(|(_, _, dir)| dir).collect()
 }
 
 /// The children of `dir`, in name order.
-fn children(dir: &Path) -> Vec<PathBuf> {
+#[must_use]
+pub fn children(dir: &Path) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> =
         fs::read_dir(dir).map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
     out.sort();
@@ -58,7 +56,8 @@ fn children(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The install paths Claude Code records for Nightshift, in file order.
-fn claude_paths(file: &Path) -> Vec<PathBuf> {
+#[must_use]
+pub fn claude_paths(file: &Path) -> Vec<PathBuf> {
     let Some(doc) = fs::read_to_string(file)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
@@ -85,7 +84,8 @@ fn claude_paths(file: &Path) -> Vec<PathBuf> {
 }
 
 /// The marketplaces Codex has Nightshift enabled from, in file order.
-fn codex_markets(config: &Path) -> Vec<String> {
+#[must_use]
+pub fn codex_markets(config: &Path) -> Vec<String> {
     let Ok(text) = fs::read_to_string(config) else {
         return Vec::new();
     };
@@ -122,86 +122,141 @@ fn codex_markets(config: &Path) -> Vec<String> {
     out
 }
 
-/// Every Nightshift manifest under `base`: the plugin roots that hold one.
-fn cursor_roots(base: &Path) -> Vec<PathBuf> {
-    let Ok(out) = Command::new("find")
-        .arg(base)
-        .args([
-            "-name",
-            "plugin.json",
-            "(",
-            "-path",
-            "*/.claude-plugin/plugin.json",
-            "-o",
-        ])
-        .args(["-path", "*/.cursor-plugin/plugin.json", "-o"])
-        .args(["-path", "*/.codex-plugin/plugin.json", ")"])
-        .output()
-    else {
-        return Vec::new();
-    };
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|m| !m.is_empty())
-        .filter(|m| {
-            let name = fs::read_to_string(m).ok().and_then(|t| {
-                t.lines().find_map(|line| {
-                    let rest = line
-                        .trim_start()
-                        .strip_prefix("\"name\"")?
-                        .trim_start()
-                        .strip_prefix(':')?
-                        .trim_start()
-                        .strip_prefix('"')?;
-                    Some(rest[..rest.find('"')?].to_owned())
-                })
-            });
-            name.as_deref() == Some("nightshift")
-        })
-        .filter_map(|m| Path::new(m).parent()?.parent().map(Path::to_path_buf))
-        .collect()
+/// How deep under a plugins folder a manifest is looked for: marketplace, plugin, version and a
+/// nested checkout, then the manifest's own folder.
+const MANIFEST_DEPTH: usize = 8;
+
+/// The name a manifest gives its plugin.
+fn manifest_name(file: &Path) -> Option<String> {
+    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(file).ok()?).ok()?;
+    doc.get("name")?.as_str().map(str::to_owned)
 }
 
-/// The copy `host` has installed now, under the user's home; `None` when there is none.
+/// Every Nightshift plugin root under `base`: a folder that holds a registered host's manifest
+/// folder whose `plugin.json` names Nightshift.
+#[must_use]
+pub fn plugin_roots(base: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, manifests: &[String], out: &mut Vec<PathBuf>) {
+        let ours = manifests.iter().any(|m| {
+            manifest_name(&dir.join(m).join("plugin.json")).as_deref() == Some("nightshift")
+        });
+        if ours {
+            out.push(dir.to_path_buf());
+        }
+        if depth == 0 {
+            return;
+        }
+        for child in children(dir) {
+            let link = fs::symlink_metadata(&child).is_ok_and(|m| m.file_type().is_symlink());
+            if child.is_dir() && !link {
+                walk(&child, depth - 1, manifests, out);
+            }
+        }
+    }
+    let manifests: Vec<String> = hosts::names()
+        .into_iter()
+        .filter_map(|h| hosts::field(h, "MANIFEST_DIR").filter(|d| !d.is_empty()))
+        .collect();
+    let mut out = Vec::new();
+    walk(base, MANIFEST_DEPTH, &manifests, &mut out);
+    out
+}
+
+/// What a host has of Nightshift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Integration {
+    /// A copy with its launcher and its core: hooks and the runtime can run.
+    Installed { root: PathBuf },
+    /// A copy with skills and no runtime: the skills answer, and nothing supervises a shift.
+    SkillsOnly { root: PathBuf },
+    /// A copy whose runtime cannot run, and why.
+    Unusable { root: PathBuf, why: String },
+    /// The host's own record was read and holds no copy.
+    Absent,
+    /// The host's record could not be read; `verify` says how a person checks.
+    Unknown { verify: String },
+}
+
+impl Integration {
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Installed { .. } => "installed",
+            Self::SkillsOnly { .. } => "skills-only",
+            Self::Unusable { .. } => "unusable",
+            Self::Absent => "absent",
+            Self::Unknown { .. } => "unknown",
+        }
+    }
+
+    /// The copy's folder, when one was found.
+    #[must_use]
+    pub fn root(&self) -> Option<&Path> {
+        match self {
+            Self::Installed { root } | Self::SkillsOnly { root } | Self::Unusable { root, .. } => {
+                Some(root)
+            }
+            Self::Absent | Self::Unknown { .. } => None,
+        }
+    }
+}
+
+/// What a copy that cannot run is: skills alone, or a runtime with a piece missing.
+fn broken(root: &Path) -> Option<Integration> {
+    if !root.is_dir() {
+        return None;
+    }
+    let root = canonical(root);
+    if !root.join("runtime/ns").is_file() {
+        return root
+            .join("skills")
+            .is_dir()
+            .then_some(Integration::SkillsOnly { root });
+    }
+    let installer = root.join("runtime/install-core");
+    let why = if installer.is_file() {
+        format!(
+            "its launcher is there and its core is not: run {}",
+            installer.display()
+        )
+    } else {
+        "it has no native core, as copies from before the native core do not: update Nightshift in this agent".to_owned()
+    };
+    Some(Integration::Unusable { root, why })
+}
+
+/// What `host` has of Nightshift, from where its adapter says it keeps its copies: the first
+/// usable copy, else the first copy that cannot run, else nothing or unknown.
+#[must_use]
+pub fn integration(host: &str) -> Integration {
+    let (Some(adapter), Some(home)) = (hosts::adapter(host), crate::paths::home()) else {
+        return Integration::Unknown {
+            verify: String::new(),
+        };
+    };
+    let places = adapter.install_places(&home);
+    if let Some(root) = places.candidates.iter().find(|p| usable(p, host)) {
+        return Integration::Installed {
+            root: canonical(root),
+        };
+    }
+    if let Some(found) = places.candidates.iter().find_map(|p| broken(p)) {
+        return found;
+    }
+    if places.inspected {
+        Integration::Absent
+    } else {
+        Integration::Unknown {
+            verify: places.verify,
+        }
+    }
+}
+
+/// The usable copy `host` has installed now, under the user's home; `None` when there is none.
 #[must_use]
 pub fn current(host: &str) -> Option<PathBuf> {
-    let home = crate::paths::home()?;
-    let home = home.as_path();
-    let env_dir = |name: &str| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    match host {
-        "claude" => {
-            let root = env_dir("CLAUDE_CODE_PLUGIN_CACHE_DIR")
-                .unwrap_or_else(|| home.join(".claude/plugins"));
-            claude_paths(&root.join("installed_plugins.json"))
-                .into_iter()
-                .rfind(|p| usable(p, host))
-                .map(|p| canonical(&p))
-        }
-        "codex" => {
-            let root = env_dir("CODEX_HOME").unwrap_or_else(|| home.join(".codex"));
-            codex_markets(&root.join("config.toml"))
-                .iter()
-                .filter_map(|market| {
-                    let parent = root.join("plugins/cache").join(market).join("nightshift");
-                    newest(children(&parent).into_iter(), host)
-                })
-                .next_back()
-        }
-        "cursor" => ["cache", "local"].iter().find_map(|kind| {
-            let base = home.join(".cursor/plugins").join(kind);
-            base.is_dir()
-                .then(|| newest(cursor_roots(&base).into_iter(), host))
-                .flatten()
-        }),
-        "antigravity" => {
-            let dir = hosts::field(host, "PLUGIN_DIR")?;
-            let p = home.join(dir).join("nightshift");
-            (p.is_dir() && usable(&p, host)).then(|| canonical(&p))
-        }
+    match integration(host) {
+        Integration::Installed { root } => Some(root),
         _ => None,
     }
 }

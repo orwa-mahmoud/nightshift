@@ -1,6 +1,5 @@
-/** Agents a chat can run on. Each has one connector. */
-export const CHAT_HOSTS = { claude: "claude", codex: "codex", cursor: "cursor", antigravity: "antigravity" } as const;
-export type ChatHost = (typeof CHAT_HOSTS)[keyof typeof CHAT_HOSTS];
+/** An agent a chat runs on, by its name. The server says which agents there are. */
+export type ChatHost = string;
 
 /** What a session is for: the assistant is about the app; the rest are about one project. */
 export const SESSION_PURPOSES = { assistant: "assistant", plan: "plan", run: "run", review: "review", setup: "setup" } as const;
@@ -12,7 +11,10 @@ export type SessionState = (typeof SESSION_STATES)[keyof typeof SESSION_STATES];
 export interface ChatSessionSummary {
   readonly id: string;
   readonly host: ChatHost;
+  /** The provider connection; null is the host's default one. */
+  readonly connection: string | null;
   readonly model: string | null;
+  readonly effort: string | null;
   readonly purpose: SessionPurpose;
   /** The project a project session belongs to; null for the assistant. */
   readonly projectId: string | null;
@@ -23,16 +25,22 @@ export interface ChatSessionSummary {
 
 export interface StartSessionRequest {
   readonly host: ChatHost;
+  readonly connection?: string;
   readonly model?: string;
+  readonly effort?: string;
   readonly purpose: SessionPurpose;
   readonly projectId?: string;
 }
 
-/** A change to a running conversation: another host, another model, or both. */
+/** A change to a running conversation: another host, connection, model or effort. A part left out stays. */
 export interface ChangeSessionRequest {
   readonly host?: ChatHost;
-  /** A model of the session's host; null goes back to the host's own default. */
+  /** A connection of the session's host; null goes back to the host's default one. */
+  readonly connection?: string | null;
+  /** A model of the session's connection; null goes back to the host's own default. */
   readonly model?: string | null;
+  /** An effort the host takes; null goes back to the model's own. */
+  readonly effort?: string | null;
 }
 
 /** One turn or note of a session's transcript, as the screen shows it when the session reopens. */

@@ -45,11 +45,7 @@ struct Call {
 
 fn parse(args: &[String]) -> Result<Call, u8> {
     let mut c = Call {
-        project: super::project_from(&[
-            "CLAUDE_PROJECT_DIR",
-            "CODEX_PROJECT_DIR",
-            "CURSOR_PROJECT_DIR",
-        ]),
+        project: super::host_project(),
         id: String::new(),
         answer: String::new(),
         by: String::new(),

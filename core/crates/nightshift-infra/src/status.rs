@@ -202,7 +202,7 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
         .unwrap_or_else(|| "unknown".to_owned());
     let mut host = shift_records::session_host(site);
     if !crate::hosts::known(&host) {
-        "claude".clone_into(&mut host);
+        crate::hosts::legacy_default().clone_into(&mut host);
     }
     let ws = site.workspace();
     Some(match installs::current(&host) {

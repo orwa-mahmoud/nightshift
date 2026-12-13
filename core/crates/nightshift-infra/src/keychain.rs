@@ -1,6 +1,10 @@
 //! The operating system's keychain, where the app keeps the API keys a person gives their agents:
 //! the macOS Keychain, the Windows Credential Manager, the secret service on Linux. Every key is
-//! filed under one service, by the agent's name.
+//! filed under one service, by the agent's name, and by the agent and the connection for a
+//! connection the person added.
+//!
+//! `NIGHTSHIFT_KEYCHAIN=memory` keeps keys in the process's memory instead, gone when it exits:
+//! for a computer with no keychain service, and for a run that must not touch a person's keychain.
 
 use std::sync::LazyLock;
 
@@ -11,8 +15,17 @@ pub const SERVICE: &str = "nightshift-agents";
 /// The account a first look reads to learn whether a keychain answers at all.
 const PROBE_ACCOUNT: &str = "keychain-check";
 
+/// The variable that names another store than the platform's, and the store it can name.
+const STORE_ENV: &str = "NIGHTSHIFT_KEYCHAIN";
+const MEMORY_STORE: &str = "memory";
+
 /// The platform's store set as the default, once; why not, when there is none.
 static STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
+    if std::env::var(STORE_ENV).is_ok_and(|kind| kind == MEMORY_STORE) {
+        let store = keyring_core::mock::Store::new().map_err(|e| e.to_string())?;
+        keyring_core::set_default_store(store);
+        return Ok(());
+    }
     #[cfg(target_os = "macos")]
     let store = apple_native_keyring_store::keychain::Store::new();
     #[cfg(windows)]

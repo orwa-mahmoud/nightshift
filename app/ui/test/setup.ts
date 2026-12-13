@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 // jsdom has no layout engine; Mantine reads these.
@@ -32,6 +32,11 @@ Element.prototype.hasPointerCapture = () => false;
 Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
 
 afterEach(() => { cleanup(); });
+
+// How long a screen has to show what a test waits for. A page's first render imports its whole
+// module graph, which takes seconds when every test file runs at once; the test's own time limit
+// (vitest's testTimeout) stays the bound on a test that never gets there.
+configure({ asyncUtilTimeout: 5000 });
 
 /** jsdom has no EventSource; screens under test open the live stream and get a quiet one. */
 class QuietEventSource extends EventTarget {

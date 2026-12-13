@@ -21,7 +21,10 @@ export interface ScheduleSummary {
   readonly active: boolean;
   readonly cadence: Cadence;
   readonly kind: "prompt" | "plan";
+  /** The agent it runs on, as `host` or `host/connection`; null runs on the schedule default. */
   readonly host: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
   /** The next time it runs, while the app is open; null when paused or never again. */
   readonly nextDue: string | null;
   readonly running: boolean;

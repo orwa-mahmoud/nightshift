@@ -1,0 +1,375 @@
+//! What each registered host can do above its hook-time adapter: hold a conversation with the app
+//! and keep a watchman over an unattended shift. Shared code asks this registry for a capability
+//! and never names a host; a host that did not register a capability does not offer it, and
+//! everything else about it still works.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock, RwLock};
+
+use serde_json::{json, Value};
+
+use nightshift_domain::agent_identity::{
+    self as identity, Config, Connection, Kind, API_KEY, SIGN_IN,
+};
+use nightshift_infra::hosts::{self, Registration};
+use nightshift_infra::{agents_config, keychain};
+
+use crate::app::connectors::{self, Agent, Hooks, Launch, Spawner};
+use crate::watchman::WatchHost;
+
+/// Starts a host's agent for a conversation.
+pub type ChatLauncher =
+    Arc<dyn Fn(&Spawner, Launch, &Arc<Hooks>) -> Result<Arc<dyn Agent>, String> + Send + Sync>;
+
+/// Makes a host's watchman adapter.
+pub(crate) type WatchmanFactory = fn() -> Box<dyn WatchHost>;
+
+/// The capabilities a host registers above its descriptor and hook adapter.
+#[derive(Clone, Default)]
+pub struct Capabilities {
+    chat: Option<ChatLauncher>,
+    watchman: Option<WatchmanFactory>,
+}
+
+impl Capabilities {
+    /// A host that holds conversations through `launcher`.
+    #[must_use]
+    pub fn with_chat(mut self, launcher: ChatLauncher) -> Self {
+        self.chat = Some(launcher);
+        self
+    }
+
+    /// A host whose unattended shifts `factory`'s watchman supervises.
+    #[must_use]
+    pub(crate) fn with_watchman(mut self, factory: WatchmanFactory) -> Self {
+        self.watchman = Some(factory);
+        self
+    }
+}
+
+static REGISTRY: LazyLock<RwLock<BTreeMap<String, Capabilities>>> = LazyLock::new(|| {
+    let mut all = BTreeMap::new();
+    for (host, capabilities) in connectors::shipped()
+        .into_iter()
+        .map(|(host, chat)| (host, Capabilities::default().with_chat(chat)))
+    {
+        all.insert(host.to_owned(), capabilities);
+    }
+    for (host, factory) in crate::watchman::shipped() {
+        let entry: &mut Capabilities = all.entry(host.to_owned()).or_default();
+        *entry = entry.clone().with_watchman(factory);
+    }
+    RwLock::new(all)
+});
+
+/// Register a host beside the shipped ones: its descriptor and hook adapter, and what it can do
+/// above them. Nothing else needs to change for its registered operations to work.
+///
+/// # Errors
+/// The descriptor names no host, or the host is registered already.
+pub fn register(registration: Registration, capabilities: Capabilities) -> Result<(), String> {
+    let name = registration
+        .descriptor
+        .lines()
+        .find_map(|l| l.strip_prefix("NS_HOST="))
+        .unwrap_or_default()
+        .trim_matches('\'')
+        .to_owned();
+    hosts::register(registration)?;
+    REGISTRY
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(name, capabilities);
+    Ok(())
+}
+
+fn of(host: &str) -> Capabilities {
+    REGISTRY
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(host)
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The launcher of `host`'s conversations; `None` when the host holds none with the app.
+#[must_use]
+pub fn chat(host: &str) -> Option<ChatLauncher> {
+    of(host).chat
+}
+
+/// `host`'s watchman adapter; `None` when nothing supervises an unattended shift on it.
+#[must_use]
+pub(crate) fn watchman(host: &str) -> Option<Box<dyn WatchHost>> {
+    of(host).watchman.map(|factory| factory())
+}
+
+/// How a host takes an effort in one kind of launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffortSupport {
+    /// The launch passes the level on its own.
+    Native,
+    /// The level is part of the model id, so it needs a model.
+    InModel,
+    /// The launch has no way to pass a level.
+    Unavailable,
+}
+
+impl EffortSupport {
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::InModel => "model",
+            Self::Unavailable => "none",
+        }
+    }
+}
+
+/// What a host offers, each capability on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Offers {
+    /// A conversation with the app.
+    pub chat: bool,
+    /// An unattended worker a watchman supervises and revives.
+    pub worker: bool,
+    /// A scheduled entry the plugin registers with the operating system.
+    pub schedule: bool,
+    pub chat_effort: EffortSupport,
+    pub worker_effort: EffortSupport,
+}
+
+/// How `host`'s conversations take an effort, from its descriptor's `CHAT_EFFORT`.
+#[must_use]
+pub fn chat_effort(host: &str) -> EffortSupport {
+    match hosts::field(host, "CHAT_EFFORT").as_deref() {
+        Some("native") => EffortSupport::Native,
+        Some("model") => EffortSupport::InModel,
+        _ => EffortSupport::Unavailable,
+    }
+}
+
+/// What `host` offers; `None` for a host that is not registered.
+#[must_use]
+pub fn offers(host: &str) -> Option<Offers> {
+    let adapter = hosts::adapter(host)?;
+    let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
+    let capabilities = of(host);
+    let headless = nightshift_infra::worker::plannable(adapter);
+    Some(Offers {
+        chat: capabilities.chat.is_some(),
+        worker: capabilities.watchman.is_some() && headless,
+        schedule: set("SCHEDULE_AGENT"),
+        chat_effort: if capabilities.chat.is_some() {
+            chat_effort(host)
+        } else {
+            EffortSupport::Unavailable
+        },
+        worker_effort: if !headless {
+            EffortSupport::Unavailable
+        } else if hosts::spelling(host).effort_in_model() {
+            EffortSupport::InModel
+        } else {
+            EffortSupport::Native
+        },
+    })
+}
+
+/// A host's name as a person reads it.
+#[must_use]
+pub fn title(host: &str) -> String {
+    hosts::field(host, "TITLE")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| host.to_owned())
+}
+
+/// Why `host` cannot hold a conversation, in words a person reads; `None` when it can.
+#[must_use]
+pub fn chat_unavailable(host: &str) -> Option<String> {
+    if !hosts::known(host) {
+        return Some(format!(
+            "no agent called {host}: the agents are {}",
+            hosts::names().join(", ")
+        ));
+    }
+    chat(host).is_none().then(|| {
+        format!(
+            "{} holds no conversation with the app; pick an agent that does",
+            title(host)
+        )
+    })
+}
+
+/// Why `host` cannot work a plan unattended, in words a person reads; `None` when it can.
+#[must_use]
+pub fn worker_unavailable(host: &str) -> Option<String> {
+    let Some(offers) = offers(host) else {
+        return Some(format!(
+            "no agent called {host}: the agents are {}",
+            hosts::names().join(", ")
+        ));
+    };
+    (!offers.worker).then(|| {
+        format!(
+            "{} cannot work a plan unattended: nothing supervises or revives a shift on it. Start the plan on an agent that can, or work it in {}'s own window",
+            title(host),
+            title(host)
+        )
+    })
+}
+
+/// The model and effort a conversation on `host` starts with, as the host takes them: an effort
+/// that rides in the model id is joined into it.
+///
+/// # Errors
+/// The host cannot apply the effort as asked, and what to do instead.
+pub fn chat_choice(
+    host: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(Option<String>, Option<String>), String> {
+    let model = model.filter(|m| !m.is_empty());
+    let Some(effort) = effort.filter(|e| !e.is_empty()) else {
+        return Ok((model.map(str::to_owned), None));
+    };
+    match chat_effort(host) {
+        EffortSupport::Native => Ok((model.map(str::to_owned), Some(effort.to_owned()))),
+        EffortSupport::InModel => {
+            let choice = nightshift_domain::worker_choice::launch_choice(
+                &hosts::spelling(host),
+                model.unwrap_or_default(),
+                effort,
+                &[],
+            )?;
+            Ok((Some(choice.model), None))
+        }
+        EffortSupport::Unavailable => Err(format!(
+            "{} takes no separate effort in a conversation: choose a model whose id names the level, or leave the effort empty",
+            title(host)
+        )),
+    }
+}
+
+/// The connections `host` has before anything is discovered: its sign-in, its API key when it
+/// takes one, and the person's own, with what the person wrote laid over.
+#[must_use]
+pub fn connections(host: &str, config: &Config) -> Vec<Connection> {
+    let provider = hosts::field(host, "PROVIDER").filter(|p| !p.is_empty());
+    let mut built_in = vec![Connection::sign_in(None)];
+    if let Some(variable) = hosts::field(host, "KEY_ENV").filter(|v| !v.is_empty()) {
+        built_in.push(Connection::api_key(&variable, provider.as_deref()));
+    }
+    identity::merged(built_in, config.host(host))
+}
+
+/// Whether the keychain holds a key for `connection`; `None` when no keychain answers or the
+/// connection takes no key.
+fn has_key(host: &str, connection: &Connection, keychain_ok: bool) -> Option<bool> {
+    connection.key_variable.as_ref()?;
+    if !keychain_ok {
+        return None;
+    }
+    match keychain::read(&agents_config::key_account(host, &connection.id)) {
+        Ok(found) => Some(found.is_some()),
+        Err(e) => {
+            eprintln!("ns ui: {e}");
+            None
+        }
+    }
+}
+
+fn offers_json(host: &str) -> Value {
+    let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
+    offers(host).map_or(Value::Null, |o| {
+        json!({
+            "chat": o.chat, "worker": o.worker, "schedule": o.schedule,
+            "signInProbe": set("AUTH_ARGS"), "apiKey": set("KEY_ENV"),
+            "pluginInstall": set("PLUGIN_INSTALL"),
+            "chatEffort": o.chat_effort.key(), "workerEffort": o.worker_effort.key(),
+        })
+    })
+}
+
+/// What the probes and the configuration say about one host: its CLI, its connections with their
+/// models, and what it offers. `keys` reads the keychain for each connection's key state; the
+/// command line leaves it alone. `None` for a host that is not registered.
+#[must_use]
+pub fn report(host: &str, config: &Config, keys: bool) -> Option<Value> {
+    let adapter = hosts::adapter(host)?;
+    let keychain_ok = keys && keychain::available().is_ok();
+    let mut all = connections(host, config);
+    let environment = |c: &Connection| {
+        let mut env = c.environment.clone();
+        if let (true, Some(variable)) = (keychain_ok, &c.key_variable) {
+            if let Ok(Some(key)) = keychain::read(&agents_config::key_account(host, &c.id)) {
+                env.push((variable.clone(), key));
+            }
+        }
+        env
+    };
+    let sign_in_env = all
+        .iter()
+        .find(|c| c.id == SIGN_IN)
+        .map_or_default(&environment);
+    let facts = hosts::facts(host, &sign_in_env)?;
+    let own_provider = hosts::field(host, "PROVIDER").filter(|p| !p.is_empty());
+    let mut key_states = Vec::new();
+    for connection in &mut all {
+        key_states.push(has_key(host, connection, keychain_ok));
+        let listing = match (&facts.path, connection.id == SIGN_IN) {
+            (Some(_), true) => facts.listing.clone(),
+            // A connection with settings or a key of its own may list other models.
+            (Some(cli), false) => {
+                let env = environment(connection);
+                (!env.is_empty())
+                    .then(|| adapter.list_models(cli, &env))
+                    .flatten()
+            }
+            (None, _) => None,
+        };
+        let listing = listing.unwrap_or_default();
+        let provider = listing.provider.or_else(|| {
+            (connection.kind != Kind::Custom)
+                .then(|| own_provider.clone())
+                .flatten()
+        });
+        connection.discover(listing.models, provider);
+    }
+    let default = config
+        .host(host)
+        .and_then(|n| n.default_connection.clone())
+        .unwrap_or_else(|| {
+            let saved = all
+                .iter()
+                .zip(&key_states)
+                .any(|(c, key)| c.id == API_KEY && *key == Some(true));
+            if saved { API_KEY } else { SIGN_IN }.to_owned()
+        });
+    let models: Vec<&str> = all
+        .iter()
+        .find(|c| c.id == default)
+        .map_or_default(|c| c.models.iter().map(|m| m.id.as_str()).collect());
+    let connections: Vec<Value> = all
+        .iter()
+        .zip(&key_states)
+        .map(|(c, key)| {
+            let mut v = c.to_json();
+            v["hasKey"] = json!(key);
+            v
+        })
+        .collect();
+    Some(json!({
+        "host": host,
+        "title": facts.title,
+        "cli": facts.cli,
+        "path": facts.path.as_ref().map(|p| p.display().to_string()),
+        "installed": facts.path.is_some(),
+        "version": facts.version,
+        "signedIn": facts.signed_in,
+        "listsModels": facts.listing.is_some(),
+        "defaultConnection": default,
+        "connections": connections,
+        "models": models,
+        "capabilities": offers_json(host),
+    }))
+}

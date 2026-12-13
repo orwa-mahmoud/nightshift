@@ -5,9 +5,11 @@ Every hook runs as `hooks/run.sh <host> <hook>` (on native Windows, `runtime/win
 The hook programs and the watchman loop are the same for every host. `hosts/<host>.conf` holds the
 data that differs by host, and the core's host adapters
 (`core/crates/nightshift-infra/src/host_adapter.rs`, and the watchman's in
-`core/crates/ns/src/watchman/`) hold the behaviour that differs. The core compiles every descriptor
-in, so a watchman whose install was removed under it still knows its hosts. Adding a host is one
-descriptor here, its host and watchman adapters, its hook manifest, and its plugin manifest.
+`core/crates/nightshift-application/src/watchman/`) hold the behaviour that differs. The core
+compiles every descriptor in and registers it with its adapter, so a watchman whose install was
+removed under it still knows its hosts. Adding a host is one descriptor here, its host and watchman
+adapters, their registration, its hook manifest, and its plugin manifest; the contributor guide
+has the steps and the checks.
 
 ## Data
 
@@ -24,7 +26,17 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
 | `NS_HOST_MODELS_ARGS` | Arguments that list model ids and exit, without spending tokens. Empty means the CLI has no such list, and `ns hosts` reports the CLI's own default only. |
+| `NS_HOST_BIN_ALIASES` | Other names the same CLI is installed under. A command that starts with one takes the worker's model and effort flags too. |
+| `NS_HOST_MODEL_FLAG`, `NS_HOST_EFFORT_FLAG` | How the CLI spells a model and an effort: `--model` and `--effort` when unset. An effort flag in two words is a flag and the prefix its value is joined to (`-c model_reasoning_effort=`). |
+| `NS_HOST_EFFORT_IN_MODEL` | `1` when the CLI has no effort flag and a level is part of the model id it lists. |
+| `NS_HOST_PROVIDER` | Who the CLI's own sign-in reaches. Empty means nothing says, and the provider is reported as unknown. |
+| `NS_HOST_KEY_ENV` | The variable the CLI reads an API key from. Empty means the host takes no key. |
+| `NS_HOST_GUIDE_URL` | The host's own install and sign-in steps. |
+| `NS_HOST_PLUGIN_INSTALL`, `NS_HOST_PLUGIN_UPDATE` | The CLI's own arguments that install and update the plugin, each command separated by ` ; `, with `@SOURCE@` for the marketplace source and `@ID@` for the plugin's id. Empty means only the host's own app can. |
+| `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
+| `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
+| `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
@@ -70,6 +82,12 @@ does nothing.
 | `read_usage` | pulse | Take the session's token reading from the transcript or payload and record it. |
 | `worker_usage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
 | `schedule_check` | schedule preflight | What a headless scheduled run of this host needs, checked. |
+| `install_places` | `ns hosts`, the app, a worker launch | Where the host keeps its Nightshift copies, best first, and whether its record of them could be read. |
+| `hooks` | the app | Whether the host runs a copy's hooks, from the host's own record for that copy. |
+| `list_models` | `ns hosts`, the app | The models the CLI lists for a connection's environment, without spending tokens. The descriptor's `MODELS_ARGS` is the default. |
+| `worker_command` | Start, a helper, a revival | The command line of a headless worker at a launch scope. None means the host has no headless launch there. |
+| `limit_reset` | the watchman | When the usage limit a record shows resets. |
+| `permissions` | Start, Doctor | The note on what a headless worker or revival may do. |
 
 What Start and Doctor check per host, what a headless worker or a revival will be allowed to do and
 whether the owner's phone channel can carry a reply back, is in
@@ -77,5 +95,5 @@ whether the owner's phone channel can carry a reply back, is in
 
 ## Watchman adapter
 
-`core/crates/ns/src/watchman/<host>.rs` defines what the watchman loop needs from the host: how the
+`core/crates/nightshift-application/src/watchman/<host>.rs` defines what the watchman loop needs from the host: how the
 host shows life, how a revival and a clock-out are spawned, and what the owner is told.

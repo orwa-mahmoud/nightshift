@@ -13,15 +13,15 @@ use crate::shift_records::session_line;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
-/// Programs whose command line takes the worker's model and effort flags.
-const WORKER_PROGRAMS: &[&str] = &[
-    "claude",
-    "codex",
-    "agent",
-    "cursor-agent",
-    "agy",
-    "antigravity",
-];
+/// Whether `program` is a registered host's CLI, whose command line takes the worker's model and
+/// effort flags: the name its descriptor gives, or another name the descriptor lists for it.
+fn worker_program(program: &str) -> bool {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or("");
+    crate::hosts::names().into_iter().any(|host| {
+        let field = |key| crate::hosts::field(host, key).unwrap_or_default();
+        field("BIN") == name || field("BIN_ALIASES").split_whitespace().any(|a| a == name)
+    })
+}
 
 /// The model and effort a revival carries from the run's worker-result record, with the flags
 /// that pass them; nothing when the command already names a model, or for another program.
@@ -29,7 +29,7 @@ fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, Str
     let Some(program) = argv.first() else {
         return (Vec::new(), String::new(), String::new());
     };
-    if !WORKER_PROGRAMS.contains(&program.rsplit('/').next().unwrap_or("")) {
+    if !worker_program(program) {
         return (Vec::new(), String::new(), String::new());
     }
     let Some(record) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
@@ -44,13 +44,16 @@ fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, Str
             .to_owned()
     };
     let (model, effort) = (field("model"), field("effort"));
-    if (model.is_empty() && effort.is_empty()) || extra_value(Kind::Model, host, argv).is_some() {
+    let spelling = crate::hosts::spelling(host);
+    if (model.is_empty() && effort.is_empty())
+        || extra_value(Kind::Model, &spelling, argv).is_some()
+    {
         return (Vec::new(), model, effort);
     }
-    if host == "cursor" && cursor_model_recorded(site) {
+    if spelling.effort_in_model() && cursor_model_recorded(site) {
         return (Vec::new(), model, effort);
     }
-    match launch_choice(host, &model, &effort, &[]) {
+    match launch_choice(&spelling, &model, &effort, &[]) {
         Ok(choice) => (choice.flags, choice.model, choice.effort),
         Err(_) => (Vec::new(), model, effort),
     }
@@ -124,7 +127,7 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     let Some((program, rest)) = argv.split_first() else {
         return Child::NotStarted;
     };
-    let spawned = Command::new(program)
+    let spawned = Command::new(crate::hosts::invocable(program))
         .args(rest)
         .current_dir(r.work_target)
         .env(r.project_env, r.project)

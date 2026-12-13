@@ -60,7 +60,7 @@ fn parse(args: &[String]) -> Result<Args, u8> {
     let mut a = Args {
         project: std::env::current_dir().unwrap_or_default(),
         at: String::new(),
-        agent: hosts::field("claude", "SCHEDULE_AGENT").unwrap_or_default(),
+        agent: hosts::default_schedule_agent(),
         target: String::new(),
         mode: Mode::Generate,
     };
@@ -219,7 +219,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         shell_quote("/nightshift:start"),
         shell_quote(&log),
     );
-    let default_agent = hosts::field("claude", "SCHEDULE_AGENT").unwrap_or_default();
+    let default_agent = hosts::default_schedule_agent();
     let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
     let systemd_dir = std::env::var_os("XDG_CONFIG_HOME")

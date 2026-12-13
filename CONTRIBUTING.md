@@ -117,6 +117,33 @@ completion receipts and owner STOP. A recovery claim needs an interrupted worker
 the same conversation and a check that owner STOP ends recovery. Include the host version and
 installation method so another contributor can repeat the run.
 
+### Adding or changing a host
+
+A host is registered, never named in shared code. Shared code asks the registry for a capability
+and gets it or learns it is not offered; it holds no host name and no host's wire format.
+
+| To add | Put it in | Registered by |
+| --- | --- | --- |
+| What differs as data: the CLI and its probe arguments, payload fields, tool names, reply templates, how a model and an effort are spelled, the API key variable, the plugin's install commands | `plugins/nightshift/hosts/<host>.conf`; `hosts/README.md` lists every field | one line in `shipped()` in `core/crates/nightshift-infra/src/host_adapter.rs` |
+| What differs as behaviour at hook time and on the command line: where the host keeps its Nightshift copies, whether it runs their hooks, how it lists models, a headless worker's command line, usage readings, limit resets | a `HostAdapter` beside the others in `host_adapter.rs`; every method has a default, so implement only what the host does differently | the same line |
+| A conversation with the app | a connector in `core/crates/nightshift-application/src/app/connectors.rs`, on the wire format in `core/crates/nightshift-infra/src/chat_wire/`; reuse a protocol module another host already speaks | `connectors::shipped()` |
+| Supervision of an unattended shift | a watchman adapter in `core/crates/nightshift-application/src/watchman/<host>.rs` | `watchman::shipped()` |
+| The host's own plugin and hook manifests | `plugins/nightshift/` | the host's marketplace |
+
+A capability a host does not register is not offered: `ns hosts` leaves it out of the `offers`
+line, the app says why beside the agent, and a request for it is refused in words, while
+everything else about the host keeps working. Never offer a host that only holds conversations as
+an unattended worker. A new kind of capability gets a new method on the adapter, or a new entry
+in the application registry (`host_registry.rs`), with a default that says it is not offered; a
+new implementation of an existing one needs only the rows above and its tests.
+
+Exercise it with `cargo test -p nightshift-application --test hosts`. That suite asks every
+registered host for what it offers against CLIs that print known text, and registers a host of
+its own with a subset of capabilities, which must work for what it registered and be refused the
+rest without a change to shared code. Add the new host's CLI to the suite's fake CLIs so the same
+checks cover it, then verify against the real CLI and its official documentation: `ns hosts
+<host>` and `ns hosts --json <host>` on a computer that has it, signed in.
+
 CI selects jobs from the paths changed ([`tests/ci-paths.sh`](tests/ci-paths.sh)), and one check,
 `all-checks`, passes once every selected job has. Documentation runs the docs contract and skill
 prose the skills contract. Core and plugin code run the core's tests on Ubuntu, macOS and native
@@ -216,8 +243,9 @@ request that does will conflict with the release it is trying to describe.
 
 ## Project fit
 
-Nightshift integrates through the native plugins, skills, and hooks of Claude Code, Codex, and
-Cursor. Keep implementations in those extension points, with shared behavior aligned across hosts.
+Nightshift integrates through the native plugins, skills, and hooks of Claude Code, Codex, Cursor,
+and Antigravity. Keep implementations in those extension points, with shared behavior aligned
+across hosts.
 OS scheduling and recovery run outside the session so a shift can start or resume when the agent
 is absent.
 

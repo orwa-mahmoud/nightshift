@@ -18,7 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, usePlan, useStartOptions, useWorkers } from "./api";
+import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useStartOptions, useWorkers } from "./api";
 import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { textArgument } from "@shared/catalog/catalog";
@@ -181,6 +181,8 @@ export const PlanPage = () => {
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
   const choices = useModelChoices();
+  /** A plan starts only on an agent that works unattended, on any of its connections. */
+  const startChoices = useModelChoices({ connections: true, needs: "worker" });
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
@@ -189,6 +191,7 @@ export const PlanPage = () => {
   const [fullView, setFullView] = useState(false);
   const items = plan.data?.plan.items ?? [];
   const choiceValues = choices.map((choice) => choice.value);
+  const startValues = startChoices.map((choice) => choice.value);
   const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
 
   useAction(
@@ -270,7 +273,7 @@ export const PlanPage = () => {
         arguments: {
           type: "object",
           properties: {
-            seat: { type: "string", enum: choiceValues.length === 0 ? [""] : choiceValues, description: "`host` or `host model <id>`." },
+            seat: { type: "string", enum: startValues.length === 0 ? [""] : startValues, description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
             branch: { type: "string", description: "The branch the shift works on." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
           },
@@ -283,13 +286,13 @@ export const PlanPage = () => {
         const named = textArgument(args.seat);
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
-        const seat = coordinator ?? seatOfChoice(named);
+        const seat = coordinator ?? startSeatOfChoice(named);
         const result = await startPlan(projectId, plan.data?.plan.name ?? planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },
     }),
-    [projectId, planKey, plan.data?.plan.name, choiceValues.join("|")],
+    [projectId, planKey, plan.data?.plan.name, startValues.join("|")],
   );
 
   const shown = plan.data?.plan;
@@ -306,7 +309,7 @@ export const PlanPage = () => {
             projectId={projectId}
             opened={starting}
             onClose={() => { setStarting(false); }}
-            choices={choices}
+            choices={startChoices}
             error={start.error}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
           />

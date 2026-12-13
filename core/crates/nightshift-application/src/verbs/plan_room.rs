@@ -130,7 +130,7 @@ pub fn run_enter(args: &[String]) -> u8 {
                 .ok()
                 .filter(|h| !h.is_empty())
         })
-        .unwrap_or_else(|| "claude".to_owned());
+        .unwrap_or_else(|| hosts::legacy_default().to_owned());
     if !hosts::known(&host) {
         return fail("plan-enter", &format!("unknown host: {host}"), 1);
     }
@@ -220,16 +220,8 @@ pub fn run_record(args: &[String]) -> u8 {
             2,
         );
     }
-    let project: PathBuf = value(&pairs, "--project").map_or_else(
-        || {
-            super::project_from(&[
-                "CLAUDE_PROJECT_DIR",
-                "CODEX_PROJECT_DIR",
-                "CURSOR_PROJECT_DIR",
-            ])
-        },
-        PathBuf::from,
-    );
+    let project: PathBuf =
+        value(&pairs, "--project").map_or_else(super::host_project, PathBuf::from);
     let Ok(ws) = workspace_root(&project) else {
         return refuse(
             &format!("workspace no workspace at {}", project.display()),

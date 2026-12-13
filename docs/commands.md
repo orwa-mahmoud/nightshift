@@ -62,7 +62,7 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns workers [--role coordinator\|helper\|reviewer] [--host <host>] [--model <name>] [--effort <level>]` | Prints the coordinator, helper and reviewer defaults, and with `--role` sets the host, model or effort you name. A flag you leave out keeps its value, including that role's fallback and wait. An empty value clears the field. A host is one this plugin knows, and an effort needs a model. Refused while a shift is armed. |
 | `ns workers (--plan <name>\|--run <name>) --item <id> [--worker <spec>] [--review <spec>] [--fallback <spec>]` | Prints one item's Worker, Review and Fallback lines, and with a spec writes that line. A spec is `none` for Review, or `<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`. Fallback entries are separated by `;`. An empty spec removes the line. These are the lines a shift reads. |
 | `ns start-run --plan <name> --host <host> [--background] [--settings <name>] [--branch <name>] [--model <name>] [--effort <level>]` | Starts a waiting plan as a run of its own, in its own folder and git worktree. With `--background`, a headless worker and the run's watchman work it while your conversation stays free. `--model` and `--effort` are that headless worker's model and effort. Without `--background`, Start continues in the conversation already open, on the model that conversation already has. With `--settings <name>`, the run reads your settings file of that name in `.nightshift/settings/` over the team's rules, for that run alone. `--branch` names the branch the run works on: your current one, an existing work branch, or a new one from the remote's default branch. Running it again finishes a run that stopped part way and never starts a second worker. |
-| `ns hosts [<host>]` | Prints every supported host, in name order, or only the one named: whether its CLI is installed, its version, whether it is signed in where the CLI can say so, and the model ids it offers. Custom workers follow the hosts. Writes nothing. A probe that has not finished in ten seconds is ended. |
+| `ns hosts [--json] [<host>]` | Prints every supported host, in name order, or only the one named: whether its CLI is installed, its version, whether it is signed in where the CLI can say so, its provider connections, what it has of Nightshift, what it offers, and the model ids of its default connection. `--json` prints every connection with its models. Custom workers follow the hosts. Writes nothing and reads no key. A probe that has not finished in ten seconds is ended. |
 | `ns projects` | Lists the person's Nightshift projects, one absolute path per line, from the per-user folder (`$XDG_CONFIG_HOME/nightshift/projects.md`, or `$HOME/.config/nightshift/projects.md`; `$env:APPDATA\nightshift\projects.md` on Windows). |
 | `ns projects add [folder]` | Adds a folder. With no folder, adds the project this command runs in. Setup and a shift already add their project once; a second add changes nothing. |
 | `ns projects remove <folder>` | Removes one path. A path whose folder is gone stays listed as missing until this removes it. |
@@ -104,9 +104,27 @@ Cursor, a model in those arguments also drops the effort, so the id you pass is 
 receives.
 
 `ns hosts` prints one block per host. `installed` is `yes` or `not installed`. `signed-in` is
-`yes`, `no`, or `unknown` where the CLI cannot say. Each model the CLI lists is a `model <id>`
-line, and `model <id> default` marks the CLI's own default. A CLI with no model list, or an empty
-one, is a single `model default` line, and a launch then passes no model flag. A host that is not
+`yes`, `no`, or `unknown` where the CLI cannot say. Each fact is found on its own: a CLI stays
+installed whatever Nightshift copy the host holds.
+
+A `connection <id> <kind>` line is one way the host reaches a provider. Every host has `sign-in`,
+its own sign-in; a host that reads an API key has `api-key`; a connection you added is `custom`.
+`default` marks the connection a launch that names none runs on. A host, a connection, a model and
+an effort are four separate choices, written `<host>` or `<host>/<connection>`, then
+`model <id>` and `effort <level>`; a record that names only a host and a model runs on the host's
+default connection.
+
+`plugin` is what the host has of Nightshift: `installed` with the version, `skills-only` for
+skills without hooks or runtime, `unusable` for a copy whose runtime cannot run, `absent` when the
+host's own record holds none, and `unknown` when that record cannot be read. `offers` lists what
+the host can do: `chat` for a conversation with the app, `worker` for an unattended shift a
+watchman supervises, `schedule` for a scheduled entry of the operating system.
+
+Each model of the default connection is a `model <id>` line, the ones the CLI lists first and the
+ones you added by hand after them, and `model <id> default` marks the CLI's own default. Claude
+Code's CLI has no command that lists models, so its models are read from the CLI's answer to an
+initialize request, aliases first, without sending a prompt. A host with no models, listed or
+added, is a single `model default` line, and a launch then passes no model flag. A host that is not
 installed leaves `version`, `signed-in` and `model` empty. Custom workers come after the hosts:
 
 ```text

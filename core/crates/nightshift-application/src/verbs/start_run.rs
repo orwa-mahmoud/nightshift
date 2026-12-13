@@ -42,11 +42,7 @@ fn usage_error(message: &str) -> u8 {
 
 fn parse(args: &[String]) -> Result<Opts, u8> {
     let mut o = Opts {
-        project: super::project_from(&[
-            "CLAUDE_PROJECT_DIR",
-            "CODEX_PROJECT_DIR",
-            "CURSOR_PROJECT_DIR",
-        ]),
+        project: super::host_project(),
         ..Opts::default()
     };
     let mut i = 0;
@@ -350,7 +346,12 @@ fn live_worker(site: &Site) -> Option<String> {
 
 fn opening(o: &Opts) -> Result<Site, u8> {
     if !o.model.is_empty() || !o.effort.is_empty() {
-        if let Err(e) = launch_choice(&o.host, &o.model, &o.effort, &o.extra) {
+        if let Err(e) = launch_choice(
+            &nightshift_infra::hosts::spelling(&o.host),
+            &o.model,
+            &o.effort,
+            &o.extra,
+        ) {
             return Err(refuse(
                 &format!("worker {e}"),
                 Some("change the model or the effort, then run this again"),
