@@ -1,7 +1,7 @@
 import type { ProjectHealth } from "@contracts/health";
 import { HEALTH_LEVELS } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Code, Group, Paper, Spoiler, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
@@ -9,11 +9,15 @@ import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf } from "./health";
 import { InlineText } from "@shared/markdown/InlineText";
 
+/** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
+const LONG_TEXT_HEIGHT = 66;
+
 const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
 const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const { t: tCommon } = useTranslation(NAMESPACES.common);
   const { finding, run } = placed;
   return (
     <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
@@ -35,9 +39,11 @@ const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding;
           <InlineText text={finding.text} />
         </Text>
         {finding.action !== null && (
-          <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-            {t("whatToDo")}: {finding.action}
-          </Text>
+          <Spoiler maxHeight={LONG_TEXT_HEIGHT} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")} styles={{ control: { fontSize: "var(--mantine-font-size-xs)" } }}>
+            <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+              {t("whatToDo")}: {finding.action}
+            </Text>
+          </Spoiler>
         )}
         {finding.fix !== null && (
           <Group gap="xs" wrap="wrap" align="center">
