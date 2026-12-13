@@ -1,11 +1,13 @@
 import { EFFORT_SUPPORT } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
+import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
@@ -182,13 +184,13 @@ const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (ch
 };
 
 /** Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the text, to edit before sending. */
-const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean }>) => {
+const Composer = ({ onSend, busy, blocked = false }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean; blocked?: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
   const send = () => {
     const message = text.trim();
-    if (message === "") return;
+    if (message === "" || blocked) return;
     void onSend(message).then((sent) => {
       if (sent) setText("");
     });
@@ -206,7 +208,7 @@ const Composer = ({ onSend, busy }: Readonly<{ onSend: (text: string) => Promise
       <Group align="flex-end" gap="xs" wrap="nowrap">
         <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
         <DictationButton dictation={dictation} />
-        <Button onClick={send} loading={busy} disabled={text.trim() === ""}>
+        <Button onClick={send} loading={busy} disabled={text.trim() === "" || blocked}>
           {t("send")}
         </Button>
       </Group>
@@ -221,6 +223,8 @@ interface Props {
   /** What a new conversation is for, and its project. */
   readonly purpose?: SessionPurpose;
   readonly projectId?: string;
+  /** For a run session: the run it is for, when the place that opened it knows. */
+  readonly runId?: string;
   readonly onStarted?: (sessionId: string) => void;
   readonly onMove?: (place: ChatPlace, sessionId: string) => void;
 }
@@ -229,7 +233,7 @@ interface Props {
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
-export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, onStarted, onMove }: Readonly<Props>) => {
+export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, runId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const failure = useFailure();
   const queryClient = useQueryClient();
@@ -245,6 +249,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [chosen, setChosen] = useState<{ host: ChatHost | null; connection: string | null; model: string | null; effort: string | null }>({ host: null, connection: null, model: null, effort: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A run session is about one run. A project alone does not say which, so with several going the person picks.
+  const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.run && runId === undefined;
+  const projectRuns = useProjectRuns(choosesRun ? (projectId ?? "") : "");
+  const going = (projectRuns.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
+  const [pickedRun, setPickedRun] = useState<string | null>(null);
+  const forRun = runId ?? (going.some((run) => run.id === pickedRun) ? pickedRun : going.length === 1 ? (going[0]?.id ?? null) : null);
+  const needsRun = choosesRun && going.length > 1 && forRun === null;
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const host = session?.host ?? chosen.host ?? sessions.data?.hosts[0] ?? null;
@@ -292,6 +303,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           host,
           purpose,
           ...(projectId === undefined ? {} : { projectId }),
+          ...(purpose === SESSION_PURPOSES.run && forRun !== null ? { runId: forRun } : {}),
           ...(chosen.connection === null ? {} : { connection: chosen.connection }),
           ...(chosen.model === null ? {} : { model: chosen.model }),
           ...(chosen.effort === null ? {} : { effort: chosen.effort }),
@@ -329,6 +341,11 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           {session !== null && (
             <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
               {t(`state.${session.state}`)}
+            </Badge>
+          )}
+          {session?.runId != null && (
+            <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
+              {t("run.bound", { run: session.runId })}
             </Badge>
           )}
         </Group>
@@ -406,8 +423,19 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           <div ref={bottom} />
         </Stack>
       </ScrollArea>
+      {choosesRun && going.length > 1 && (
+        <Select
+          size="xs"
+          label={t("run.pick")}
+          data={going.map((run) => ({ value: run.id, label: run.title === "" ? run.id : run.title }))}
+          value={forRun}
+          onChange={setPickedRun}
+          allowDeselect={false}
+          data-testid="chat-run-pick"
+        />
+      )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      <Composer onSend={send} busy={busy} />
+      <Composer onSend={send} busy={busy} blocked={needsRun} />
     </Stack>
   );
 };

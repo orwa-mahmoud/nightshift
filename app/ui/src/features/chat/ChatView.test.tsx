@@ -129,3 +129,41 @@ describe("a conversation", () => {
     await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { connection: "work" } }); });
   });
 });
+
+describe("a session about a run", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks which run when several are going, and starts bound to the one picked", async () => {
+    const started: unknown[] = [];
+    const run = (id: string, title: string) => ({ id, title, role: "shift", archive: null, state: "armed" });
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST" && url === "/api/chat/sessions") {
+        started.push(body);
+        return json({ ...DETAIL.session, id: "s9", purpose: "run", projectId: "p1", runId: (body as { runId: string }).runId });
+      }
+      if (method !== "GET") return new Response(null, { status: 204 });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [] });
+      if (url === "/api/agents") return json(OVERVIEW);
+      if (url === "/api/agents/claude") return json(CLAUDE);
+      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, toolDensity: "list" }, hasOwnBackground: false });
+      if (url === "/api/projects/p1/runs") return json({ runs: [run("export-notes", "Export notes"), run("tidy-logs", "Tidy logs"), { ...run("old", "Old"), state: "ended" }] });
+      return json(DETAIL);
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <ChatView sessionId={null} place="panel" purpose="run" projectId="p1" />
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Write a message" }), "How is it going?");
+    // A project alone does not say which run: nothing is sent until one is picked.
+    await screen.findByTestId("chat-run-pick");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Which run is this about?" }));
+    await user.click(await screen.findByRole("option", { name: "Tidy logs" }));
+    expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => { expect(started).toHaveLength(1); });
+    expect(started[0]).toMatchObject({ purpose: "run", projectId: "p1", runId: "tidy-logs" });
+  });
+});

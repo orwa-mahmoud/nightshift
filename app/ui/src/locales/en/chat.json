@@ -176,5 +176,9 @@
       "list": "List",
       "open": "Open"
     }
+  },
+  "run": {
+    "bound": "Run {{run}}",
+    "pick": "Which run is this about?"
   }
 }
