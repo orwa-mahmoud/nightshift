@@ -7,13 +7,30 @@ BEGIN {
   cls = "-"; nm = "-"
   SQ = sprintf("%c", 39)
 }
-function att(tag, key,   q, v, i) {
-  if (!match(tag, "[ \t\r\n]" key "[ \t\r\n]*=[ \t\r\n]*[\"" SQ "]")) return ""
-  q = substr(tag, RSTART + RLENGTH - 1, 1)
-  v = substr(tag, RSTART + RLENGTH)
-  i = index(v, q)
-  if (i == 0) return ""
-  return unent(substr(v, 1, i - 1))
+# Attributes are read in order, name, equals sign, quoted value, so a quoted value
+# that looks like another attribute is never taken for one.
+function att(tag, key,   n, i, j, nm, q, v) {
+  n = length(tag)
+  i = 1
+  while (i <= n && substr(tag, i, 1) !~ /[ \t\r\n]/) i++
+  while (i <= n) {
+    if (substr(tag, i, 1) ~ /[ \t\r\n\/]/) { i++; continue }
+    j = i
+    while (i <= n && substr(tag, i, 1) !~ /[ \t\r\n=\/]/) i++
+    nm = substr(tag, j, i - j)
+    while (i <= n && substr(tag, i, 1) ~ /[ \t\r\n]/) i++
+    if (substr(tag, i, 1) != "=") continue
+    i++
+    while (i <= n && substr(tag, i, 1) ~ /[ \t\r\n]/) i++
+    q = substr(tag, i, 1)
+    if (q != "\"" && q != SQ) continue
+    v = substr(tag, i + 1)
+    j = index(v, q)
+    if (j == 0) return ""
+    if (nm == key) return unent(substr(v, 1, j - 1))
+    i += j + 1
+  }
+  return ""
 }
 function unent(s) {
   gsub(/&lt;/, "<", s)
@@ -89,7 +106,7 @@ END {
     if (substr(body, i, 1) == "<") { lt = i; break }
   }
   if (lt > 0 && index(substr(body, lt), ">") == 0) bad = "a tag that never closes"
-  n = split(body, rec, "<")
+  n = split(body, rec, /</)
   for (r = 1; r <= n; r++) {
     if (rec[r] == "") continue
     tag = tagtext(rec[r])

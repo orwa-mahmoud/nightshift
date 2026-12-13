@@ -22,7 +22,7 @@ $extraCases = @{
     'tsc' = @('continuation')
     'coverage-summary' = @('unmeasured')
     'sarif' = @('wide')
-    'junit' = @('nested', 'cdata', 'spaced-attributes')
+    'junit' = @('nested', 'cdata', 'spaced-attributes', 'quoted-lookalike')
     'lcov' = @('unmeasured')
 }
 

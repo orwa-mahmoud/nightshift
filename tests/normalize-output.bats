@@ -25,7 +25,7 @@ all_cases() {
     coverage-summary) printf '%s unmeasured notjson' "$CASES" ;;
     sarif) printf '%s wide notjson' "$CASES" ;;
     npm-audit) printf '%s notjson' "$CASES" ;;
-    junit) printf '%s nested cdata truncated cut mismatched torn-cdata torn-comment empty-suite no-counts spaced-attributes' "$CASES" ;;
+    junit) printf '%s nested cdata truncated cut mismatched torn-cdata torn-comment empty-suite no-counts spaced-attributes quoted-lookalike' "$CASES" ;;
     lcov) printf '%s unmeasured' "$CASES" ;;
     *) printf '%s' "$CASES" ;;
   esac
