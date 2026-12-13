@@ -7,7 +7,6 @@ tests/doc-refs.bats	3
 tests/environment-compatibility.bats	1
 tests/evals.bats	2
 tests/github-templates.bats	1
-tests/history-cleanup.bats	1
 tests/hooks-json.bats	2
 tests/install-core.bats	14
 tests/morning-receipt-docs.bats	1

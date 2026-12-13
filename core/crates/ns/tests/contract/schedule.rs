@@ -293,3 +293,35 @@ fn a_cleanup_schedule_starts_no_agent_and_belongs_to_a_project() {
         assert!(out.contains(why), "{out}");
     }
 }
+
+#[test]
+fn an_organize_schedule_and_a_cleanup_schedule_each_set_up_only_themselves() {
+    let f = Fixture::new("schedule-apart");
+    site(&f);
+    let records = || -> Vec<String> {
+        std::fs::read_dir(f.project.join(".nightshift/schedules"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| std::fs::read_to_string(e.path()).unwrap())
+            .collect()
+    };
+    let before = records().len();
+    let (out, code) = schedule_in(
+        &f,
+        &["add", "--id", "orgz", "--name", "Organize", "--cadence", "weekly", "--time", "06:00", "--weekdays", "sunday", "--prompt", "Organize the filed history.", "--skill", "organize-history"],
+    );
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(records().len(), before + 1, "organizing schedules no cleanup");
+    let (out, code) = schedule_in(&f, &["add", "--id", "clnz", "--name", "Sweep", "--cadence", "daily", "--time", "03:00", "--clean", "preview"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(records().len(), before + 2, "a cleanup schedules no organizing");
+    let parsed: Vec<nightshift_domain::scheduled::Schedule> = records()
+        .iter()
+        .filter_map(|t| nightshift_domain::scheduled::parse(t, "x.md", Some(&f.project.display().to_string())).ok())
+        .collect();
+    let organize = parsed.iter().find(|s| s.id == "orgz").unwrap();
+    assert_eq!((organize.kind.as_str(), organize.skill.as_deref(), organize.clean.as_deref()), ("prompt", Some("organize-history"), None));
+    let sweep = parsed.iter().find(|s| s.id == "clnz").unwrap();
+    assert_eq!((sweep.kind.as_str(), sweep.skill.as_deref(), sweep.clean.as_deref()), ("clean", None, Some("preview")));
+}

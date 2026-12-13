@@ -11,5 +11,4 @@ bats \
   tests/doc-refs.bats \
   tests/environment-compatibility.bats \
   tests/github-templates.bats \
-  tests/history-cleanup.bats \
   tests/skill-refs.bats

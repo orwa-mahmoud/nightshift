@@ -16,6 +16,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconArchive, IconArrowUpRight, IconClock, IconListCheck, IconPlayerPause, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useProjectHistory } from "./api";
+import { OrganizeHistory } from "./OrganizeHistory";
 import { UsageBoard } from "./UsageBoard";
 import { byWorkingTime, modelEntries } from "./usage-views";
 
@@ -78,6 +79,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
             <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(data.usage.total.input)} />
             <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(data.usage.total.output)} />
           </StatTiles>
+          <OrganizeHistory projectId={projectId} />
           <ViewSwitch label={t("filed")} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
           {view === VIEWS.shifts &&
             (data.entries.length === 0 ? (

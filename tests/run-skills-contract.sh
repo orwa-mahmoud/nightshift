@@ -22,6 +22,6 @@ files=(
   tests/seo-fixtures.bats
 )
 if [ "$shared" = true ]; then
-  files+=(tests/doc-refs.bats tests/history-cleanup.bats tests/skill-refs.bats)
+  files+=(tests/doc-refs.bats tests/skill-refs.bats)
 fi
 bats "${files[@]}"

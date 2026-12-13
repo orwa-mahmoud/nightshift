@@ -91,5 +91,16 @@
       "earlier": "Earlier",
       "recordGaps": "Record gaps"
     }
+  },
+  "organize": {
+    "title": "Organize history",
+    "differences": "Organize History reads the filed records and writes a short summary and detail files that link every decision, rejection and open question to the record it came from; it keeps every original. History Cleanup does the same, then deletes the originals it condensed, only when you say yes. Archive files a finished run, Cleaner removes leftovers of temporary files and never touches records, and Doctor only diagnoses.",
+    "organize": "Organize history",
+    "cleanup": "History cleanup",
+    "needsAgent": "Install an agent with the Nightshift plugin to organize history.",
+    "message": {
+      "organize-history": "Organize this project's filed history with the organize-history skill. Keep every original.",
+      "history-cleanup": "Clean up this project's filed history with the history-cleanup skill: organize it, then propose the originals that can go and wait for my yes."
+    }
   }
 }
