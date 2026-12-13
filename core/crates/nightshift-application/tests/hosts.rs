@@ -652,14 +652,19 @@ fn two_connections_on_one_host_keep_their_models_and_their_keys_apart() {
     for secret in [anthropic_key, work_key] {
         assert!(!agent.to_string().contains(secret) && !kept.contains(secret));
     }
-    let record = std::fs::read_to_string(
-        computer
-            .root
-            .join("app/sessions")
-            .join(format!("{}.json", session.id)),
-    )
-    .expect("the session's record");
-    assert!(!record.contains(work_key), "{record}");
+    // The session is kept in the app's store; no file of the store holds the key.
+    for file in nightshift_infra::sqlite::files(&computer.root.join("app/app.db")) {
+        let Ok(bytes) = std::fs::read(&file) else {
+            continue;
+        };
+        let held = String::from_utf8_lossy(&bytes);
+        assert!(
+            !held.contains(work_key) && !held.contains(anthropic_key),
+            "{} holds a key",
+            file.display()
+        );
+    }
+    assert!(computer.root.join("app/app.db").is_file());
 }
 
 #[test]
