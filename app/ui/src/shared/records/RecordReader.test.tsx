@@ -99,4 +99,22 @@ describe("the record reader", () => {
     expect(screen.queryByTestId("record-full")).toBeNull();
     expect(await screen.findByRole("dialog", { name: "Third" })).toBeInTheDocument();
   });
+
+  it("gives the focus back to what opened it on Escape, after the record moved to full view and back", async () => {
+    renderWithProviders(<Page surface={READER_SURFACES.drawer} first={null} />);
+    const opener = await screen.findByRole("button", { name: "Open the second" });
+    opener.focus();
+    await userEvent.keyboard("{Enter}");
+    const drawer = await screen.findByRole("dialog", { name: "Second" });
+    within(drawer).getByRole("button", { name: "Full view" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByTestId("record-full");
+    screen.getByRole("button", { name: "Back beside the page" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Second" });
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
+  });
 });

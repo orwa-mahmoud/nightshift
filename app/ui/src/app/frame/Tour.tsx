@@ -8,7 +8,7 @@ import { useAction } from "@shared/catalog/context";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { TOUR_ASSISTANT, TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
 import { IconFolderOpen, IconSparkles, type Icon } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./tour.module.css";
 
@@ -104,6 +104,7 @@ export const Tour = () => {
   const stop = STOPS[at] ?? STOPS[0];
   const last = at === STOPS.length - 1;
   const place = useTargetPlace(opened ? stop?.target : undefined);
+  const forward = useRef<HTMLButtonElement>(null);
 
   const close = (): void => {
     setAt(0);
@@ -170,11 +171,18 @@ export const Tour = () => {
                 </Button>
               )}
               {at > 0 && (
-                <Button variant="default" onClick={() => { setAt(at - 1); }}>
+                <Button
+                  variant="default"
+                  onClick={() => {
+                    setAt(at - 1);
+                    // The first stop has no Back, so the focus moves on to the button that stays.
+                    if (at - 1 === 0) forward.current?.focus();
+                  }}
+                >
                   {t("tour.back")}
                 </Button>
               )}
-              <Button data-autofocus onClick={() => { if (last) close(); else setAt(at + 1); }}>{last ? t("tour.done") : t("tour.next")}</Button>
+              <Button ref={forward} data-autofocus onClick={() => { if (last) close(); else setAt(at + 1); }}>{last ? t("tour.done") : t("tour.next")}</Button>
             </Group>
           </Group>
         </Stack>

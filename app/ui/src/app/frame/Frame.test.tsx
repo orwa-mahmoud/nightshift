@@ -1,6 +1,6 @@
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,4 +53,30 @@ describe("the frame", () => {
     expect(router.state.location.pathname).toBe("/settings");
   });
 
+  it("takes Tab from the assistant's button into its panel, and gives the focus back to the button on Escape", async () => {
+    renderFrame("/");
+    const launcher = await screen.findByRole("button", { name: "Open the assistant" });
+    launcher.focus();
+    await userEvent.keyboard("{Enter}");
+    const panel = await screen.findByTestId("chat-panel");
+    await userEvent.tab();
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByTestId("chat-panel")).toBeNull();
+    await waitFor(() => { expect(screen.getByRole("button", { name: "Open the assistant" })).toHaveFocus(); });
+  });
+
+  it("keeps the focus inside the panel while it fills the window", async () => {
+    renderFrame("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Open the assistant" }));
+    const panel = await screen.findByTestId("chat-panel");
+    screen.getByRole("button", { name: "Full screen" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toHaveFocus();
+    for (let step = 0; step < 30; step += 1) {
+      await userEvent.tab();
+      expect(panel).toContainElement(document.activeElement as HTMLElement);
+    }
+  });
 });

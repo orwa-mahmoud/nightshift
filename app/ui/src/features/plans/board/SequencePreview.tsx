@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useCouncilCall } from "../council/use-council-call";
 import { BoardProblem } from "./BoardProblem";
 import type { BoardChanger } from "./use-board";
+import { InlineText } from "@shared/markdown/InlineText";
 
 /**
  * The plan's open items in the order they are written, each moved by hand one place at a time. A
@@ -31,7 +32,7 @@ const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonl
           <ActionIcon size="sm" variant="subtle" aria-label={t("board.sequence.later", { title: item.title })} disabled={place === open.length - 1 || move.pending} onClick={() => { to(item.id, place + 1); }}>
             <IconArrowDown size={14} />
           </ActionIcon>
-          <Text size="sm">{item.title}</Text>
+          <Text size="sm"><InlineText text={item.title} /></Text>
           <Badge size="xs" variant="outline" color="gray">{item.id}</Badge>
         </Group>
       ))}
@@ -52,9 +53,9 @@ export const SequencePreview = ({ sequence, items, planRevision, change }: Reado
           {sequence.order.map((entry) => (
             <List.Item key={entry.itemId} data-testid="board-sequence-item" data-item={entry.itemId}>
               <Group gap="xs" wrap="wrap">
-                <Text size="sm" fw={600}>{entry.title}</Text>
+                <Text size="sm" fw={600}><InlineText text={entry.title} /></Text>
                 <Badge size="xs" variant="outline" color="gray">{entry.itemId}</Badge>
-                <Text size="xs" c="dimmed">{entry.reason}</Text>
+                <Text size="xs" c="dimmed"><InlineText text={entry.reason} /></Text>
               </Group>
             </List.Item>
           ))}

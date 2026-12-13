@@ -9,6 +9,7 @@ import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -564,11 +565,11 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const title = useAgentTitle();
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="agent-card">
+    <Stack gap="xs" data-testid="agent-card">
       <Group justify="space-between" wrap="nowrap">
         <Group gap={8} wrap="nowrap">
           <IconRobot size={18} color="var(--mantine-primary-color-filled)" />
-          <Text fw={600}>{title(entry.host)}</Text>
+          <CardTitle fw={600}>{title(entry.host)}</CardTitle>
         </Group>
         <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell>
       </Group>

@@ -27,6 +27,7 @@ import { textArgument } from "@shared/catalog/catalog";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const NO_REVIEW = "none";
 
@@ -76,7 +77,7 @@ const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; 
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-            {item.title}
+            <InlineText text={item.title} />
           </Text>
           <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
             {tRuns(`item.${item.state}`)}

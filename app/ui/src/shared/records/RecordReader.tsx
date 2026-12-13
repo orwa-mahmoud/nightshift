@@ -2,6 +2,7 @@ import { ActionIcon, Anchor, Box, Drawer, Group, Modal, Text, Title, Tooltip, us
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { recordFileUrl } from "./paths";
 
 /** One record of the list a reader moves through. */
@@ -55,6 +56,8 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     setWidened(false);
     onOpen(null);
   };
+  // The reader swaps a drawer or a dialog for the full view while it stays open, so it returns the focus itself.
+  useReturnFocus(opened);
 
   const previousKey = previous?.key;
   const nextKey = next?.key;
@@ -126,7 +129,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 
   if (full) {
     return (
-      <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }}>
+      <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false}>
         <Modal.Content data-testid="record-full">
           <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
             <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">
@@ -156,7 +159,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   }
   if (surface === READER_SURFACES.dialog) {
     return (
-      <Modal.Root opened={opened} onClose={close} size="lg">
+      <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false}>
         <Modal.Overlay />
         <Modal.Content radius="lg">
           <Modal.Header>
@@ -171,7 +174,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     );
   }
   return (
-    <Drawer.Root opened={opened} onClose={close} position="right" size="xl">
+    <Drawer.Root opened={opened} onClose={close} position="right" size="xl" returnFocus={false}>
       <Drawer.Overlay />
       <Drawer.Content>
         <Drawer.Header>

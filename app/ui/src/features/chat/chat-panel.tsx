@@ -1,9 +1,10 @@
 import type { AssistantPlace } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
-import { ActionIcon, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, FocusTrap, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconMapSearch, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { type ChatPlace, ChatView } from "./ChatView";
@@ -33,73 +34,89 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
   const panel = useChatPanel();
   const navigate = useNavigate();
   const [finding, setFinding] = useState(false);
+  useReturnFocus(panel.opened);
   if (!panel.opened) return null;
+  /** Escape closes the panel from anywhere inside it; a menu or list open on the control that has focus closes first. */
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // A dialog or menu drawn from the panel sits outside it on the page, and handles its own Escape.
+    if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+    if (event.target.getAttribute("aria-expanded") === "true") return;
+    event.preventDefault();
+    panel.close();
+  };
   const move = (place: ChatPlace, sessionId: string) => {
     if (place === "page") void navigate(sessionPath(sessionId));
     if (place === "window") openSessionWindow(sessionId);
     if (place !== "panel") panel.close();
   };
   return (
-    <aside
-      aria-label={t("assistant")}
-      className={classes.panel}
-      data-expanded={panel.expanded}
-      style={panel.expanded ? undefined : panelStyle(place, PANEL_WIDTH)}
-      data-testid="chat-panel"
-    >
-      <header className={classes.header}>
-        <Group gap="xs" wrap="nowrap">
-          <ThemeIcon variant="light" radius="xl" size="md">
-            <IconSparkles size={16} />
-          </ThemeIcon>
-          <Text fw={600}>{t("assistant")}</Text>
-        </Group>
-        <Group gap={4} wrap="nowrap">
-          <Tooltip label={tDelegation("find.toggle")}>
-            <ActionIcon variant="subtle" color="gray" aria-label={tDelegation("find.toggle")} aria-pressed={finding} onClick={() => { setFinding((open) => !open); }}>
-              <IconMapSearch size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={t("newAssistant")}>
-            <ActionIcon variant="subtle" color="gray" aria-label={t("newAssistant")} onClick={() => { panel.open({ ...ASSISTANT }); }}>
-              <IconPlus size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={t("allSessions")}>
-            <ActionIcon component={Link} to={SESSIONS_PAGE_PATHS.all} variant="subtle" color="gray" aria-label={t("allSessions")} onClick={panel.close}>
-              <IconListDetails size={18} />
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              aria-label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}
-              aria-pressed={panel.expanded}
-              onClick={panel.toggleExpanded}
-            >
-              {panel.expanded ? <IconArrowsMinimize size={18} /> : <IconArrowsMaximize size={18} />}
-            </ActionIcon>
-          </Tooltip>
-          <Tooltip label={t("closePanel")}>
-            <ActionIcon variant="subtle" color="gray" aria-label={t("closePanel")} onClick={panel.close}>
-              <IconX size={18} />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-      </header>
-      {finding && <GuidanceSearch />}
-      <div className={classes.body}>
-        <ChatView
-          key={panel.target.key}
-          sessionId={panel.target.sessionId}
-          place="panel"
-          purpose={panel.target.purpose}
-          {...(panel.target.projectId === undefined ? {} : { projectId: panel.target.projectId })}
-          onStarted={panel.show}
-          onMove={move}
-        />
-      </div>
-    </aside>
+    // Across the whole window the panel covers the page, so the focus stays inside it until it shrinks or closes.
+    <FocusTrap active={panel.expanded}>
+      <aside
+        aria-label={t("assistant")}
+        className={classes.panel}
+        data-expanded={panel.expanded}
+        style={panel.expanded ? undefined : panelStyle(place, PANEL_WIDTH)}
+        onKeyDown={onKeyDown}
+        data-testid="chat-panel"
+      >
+        <header className={classes.header}>
+          <Group gap="xs" wrap="nowrap">
+            <ThemeIcon variant="light" radius="xl" size="md">
+              <IconSparkles size={16} />
+            </ThemeIcon>
+            <Text fw={600}>{t("assistant")}</Text>
+          </Group>
+          <Group gap={4} wrap="nowrap">
+            <Tooltip label={tDelegation("find.toggle")}>
+              <ActionIcon variant="subtle" color="gray" aria-label={tDelegation("find.toggle")} aria-pressed={finding} onClick={() => { setFinding((open) => !open); }}>
+                <IconMapSearch size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={t("newAssistant")}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t("newAssistant")} onClick={() => { panel.open({ ...ASSISTANT }); }}>
+                <IconPlus size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={t("allSessions")}>
+              <ActionIcon component={Link} to={SESSIONS_PAGE_PATHS.all} variant="subtle" color="gray" aria-label={t("allSessions")} onClick={panel.close}>
+                <IconListDetails size={18} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label={panel.expanded ? t("exitFullScreen") : t("fullScreen")}
+                aria-pressed={panel.expanded}
+                // The trap that full screen starts leaves the focus on this button, where the person pressed.
+                data-autofocus
+                onClick={panel.toggleExpanded}
+              >
+                {panel.expanded ? <IconArrowsMinimize size={18} /> : <IconArrowsMaximize size={18} />}
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label={t("closePanel")}>
+              <ActionIcon variant="subtle" color="gray" aria-label={t("closePanel")} onClick={panel.close}>
+                <IconX size={18} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        </header>
+        {finding && <GuidanceSearch />}
+        <div className={classes.body}>
+          <ChatView
+            key={panel.target.key}
+            sessionId={panel.target.sessionId}
+            place="panel"
+            purpose={panel.target.purpose}
+            {...(panel.target.projectId === undefined ? {} : { projectId: panel.target.projectId })}
+            onStarted={panel.show}
+            onMove={move}
+          />
+        </div>
+      </aside>
+    </FocusTrap>
   );
 };

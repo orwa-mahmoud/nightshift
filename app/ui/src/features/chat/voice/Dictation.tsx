@@ -1,5 +1,6 @@
 import { VOICE_CONSENTS, VOICE_MODES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { useLanguageName } from "@shared/voice/language-name";
 import { ActionIcon, Button, Group, Paper, Stack, Text, Tooltip, VisuallyHidden } from "@mantine/core";
 import { IconMicrophone, IconMicrophoneOff } from "@tabler/icons-react";
@@ -133,6 +134,8 @@ const useStatus = (dictation: Dictation): string => {
 export const DictationStatus = ({ dictation }: Readonly<{ dictation: Dictation }>) => {
   const status = useStatus(dictation);
   const failed = dictation.saveFailed || dictation.problem !== null;
+  // The question takes the focus and leaves with the answer, so the focus goes back to the microphone that asked.
+  useReturnFocus(dictation.asking);
   return (
     <>
       {dictation.asking && <ConsentQuestion dictation={dictation} />}

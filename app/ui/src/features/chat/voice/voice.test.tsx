@@ -179,6 +179,21 @@ describe("speaking a message and hearing the answer", () => {
     expect(fake.isListening()).toBe(true);
   });
 
+  it("gives the focus back to the microphone once the question is answered from the keyboard", async () => {
+    voice = DEFAULT_VOICE;
+    start(fakeVoiceEngine());
+    await composer();
+    microphone().focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => { expect(screen.getByTestId("dictate-consent")).toHaveFocus(); });
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: i18n.t("voice.dictate.consent.allow", { ns: "chat" }) })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => { expect(saved).toEqual([{ consent: { browser: "granted" } }]); });
+    await waitFor(() => { expect(microphone()).toHaveFocus(); });
+  });
+
   it("keeps the microphone off and says so when the answer cannot be saved", async () => {
     voice = DEFAULT_VOICE;
     refuseSave = true;

@@ -6,9 +6,10 @@ import { useAgentTitle } from "@shared/agents/use-agents";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
@@ -78,8 +79,8 @@ const MessageActions = ({ children }: Readonly<{ children: ReactNode }>) => (
   </Group>
 );
 
-const act = (label: string, icon: ReactNode, onClick: () => void, testId: string) => (
-  <Button key={testId} size="compact-xs" variant="subtle" color="gray" leftSection={icon} onClick={onClick} data-testid={testId}>
+const act = (label: string, icon: ReactNode, onClick: () => void, testId: string, ref?: Ref<HTMLButtonElement>) => (
+  <Button key={testId} ref={ref} size="compact-xs" variant="subtle" color="gray" leftSection={icon} onClick={onClick} data-testid={testId}>
     {label}
   </Button>
 );
@@ -144,6 +145,9 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
   const parts = parseMessage(item.text);
   const [draft, setDraft] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  // Edit gives way to the form while it is open, so a cancelled or sent edit hands the focus to the Edit that comes back.
+  const editButton = useRef<HTMLButtonElement>(null);
+  useReturnFocus(draft !== null, () => editButton.current);
   const sendEdit = (): void => {
     if (draft === null || draft.trim() === "" || actions.onEdit === undefined) return;
     setSending(true);
@@ -194,7 +198,7 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
         {draft === null && (actions.onReply !== undefined || actions.onQuote !== undefined || actions.onEdit !== undefined) && (
           <MessageActions>
             {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq: item.seq, excerpt: excerptOf(parts.body) }), "chat-reply")}
-            {actions.onEdit !== undefined && act(t("thread.edit"), <IconPencil size={ICON} />, () => { setDraft(parts.body); }, "chat-edit-open")}
+            {actions.onEdit !== undefined && act(t("thread.edit"), <IconPencil size={ICON} />, () => { setDraft(parts.body); }, "chat-edit-open", editButton)}
             {actions.onQuote !== undefined && selected?.seq === item.seq && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
           </MessageActions>
         )}

@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { crewOf, type RunPace } from "./run-insights";
 import moments from "./moments.module.css";
 import classes from "./run.module.css";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.open]: "var(--mantine-color-gray-5)",
@@ -183,14 +184,9 @@ const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; ite
   const helpers = run.helpers.filter((helper) => helper.itemId === item.id);
   const coordinator = crewOf(run)[0];
   const coordinatorModel = run.models.find((model) => coordinator?.hosts.includes(model.host));
-  const card = (
-    <Paper
-      className={classNames(classes.card, surfaces.solid)}
-      style={{ "--state-colour": ITEM_COLOURS[item.state] }}
-      data-receipt={item.receiptId === null ? "none" : "some"}
-      onClick={() => { if (item.receiptId !== null) onOpen(item.receiptId); }}
-      data-testid="run-item"
-    >
+  const { receiptId } = item;
+  const body = (
+    <>
       <Group justify="space-between">
         <Text size="xs" c="dimmed">
           {item.number}
@@ -200,7 +196,7 @@ const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; ite
         </Text>
       </Group>
       <Text size="sm" fw={500} lineClamp={2}>
-        {item.title}
+        <InlineText text={item.title} />
       </Text>
       <Group gap={6} wrap="wrap">
         {helpers.flatMap((helper) => helper.models.map((model) => <Chip key={`${helper.id}-${model.model}`} model={model.model} host={model.host} />))}
@@ -209,9 +205,24 @@ const ItemCard = ({ run, item, seconds, onOpen }: Readonly<{ run: RunDetail; ite
           {seconds === undefined ? "—" : format.duration(seconds)}
         </Text>
       </Group>
-    </Paper>
+    </>
   );
-  return item.receiptId === null ? card : <Tooltip label={t("actions.openReceipt")}>{card}</Tooltip>;
+  const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": ITEM_COLOURS[item.state] }, "data-testid": "run-item" };
+  if (receiptId === null) {
+    return (
+      <Paper {...look} data-receipt="none">
+        {body}
+      </Paper>
+    );
+  }
+  // An item with a receipt is a button, so the keyboard reaches it and Enter or Space opens the receipt.
+  return (
+    <Tooltip label={t("actions.openReceipt")}>
+      <Paper component="button" type="button" {...look} data-receipt="some" onClick={() => { onOpen(receiptId); }}>
+        {body}
+      </Paper>
+    </Tooltip>
+  );
 };
 
 export const ItemCards = ({ run, pace, onOpen }: Readonly<{ run: RunDetail; pace: RunPace; onOpen: (receiptId: string) => void }>) => (

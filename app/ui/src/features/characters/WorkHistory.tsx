@@ -4,6 +4,7 @@ import { useCharacterWork } from "@shared/characters/api";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
 import { useTranslation } from "react-i18next";
+import { InlineText } from "@shared/markdown/InlineText";
 
 /** What a character did, each piece as it was recorded then: where, on which agent and model, and under which name. */
 export const WorkHistory = ({ characterId, agentTitle }: Readonly<{ characterId: string; agentTitle: (host: string) => string }>) => {
@@ -32,7 +33,7 @@ export const WorkHistory = ({ characterId, agentTitle }: Readonly<{ characterId:
             {rows.map((row) => (
               <Table.Tr key={`${row.kind}-${row.council ?? ""}-${row.id}-${row.at}`} data-testid="character-work-row">
                 <Table.Td>{t(`work.${row.kind}`)}</Table.Td>
-                <Table.Td style={{ overflowWrap: "anywhere" }}>{row.title}</Table.Td>
+                <Table.Td style={{ overflowWrap: "anywhere" }}><InlineText text={row.title} /></Table.Td>
                 <Table.Td>{[agentTitle(row.host), row.model].filter((part): part is string => part !== null && part !== "").join(" · ")}</Table.Td>
                 <Table.Td>{row.nameThen}</Table.Td>
                 <Table.Td>{format.dateTime(row.at)}</Table.Td>

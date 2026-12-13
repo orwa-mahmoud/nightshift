@@ -59,6 +59,16 @@ describe("the tour of the app", () => {
     expect(saves).toEqual([{ tourSeen: true }, { tourSeen: false }, { tourSeen: true }]);
   });
 
+  it("keeps the focus in the tour when Back returns to the first stop, where Back is gone", async () => {
+    renderWithProviders(<Tour />);
+    await screen.findByTestId("tour");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    screen.getByRole("button", { name: "Back" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("tour")).toHaveAttribute("data-stop", "projects");
+    expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+  });
+
   it("shows no tour when the core does not send the setting", async () => {
     kept = {};
     renderWithProviders(

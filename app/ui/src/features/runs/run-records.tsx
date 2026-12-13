@@ -17,7 +17,7 @@ import { withKeys } from "@shared/ui/keys";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconAlertTriangle, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers } from "@tabler/icons-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import review from "./review.module.css";
 
@@ -182,10 +182,11 @@ const FindingLine = ({ run, finding, onOpenReceipt, onOpenDecision }: Readonly<R
 };
 
 /** One group of the summary as a tile: its kind, how many it holds, and a press that lists them. */
-const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
+const FindingTile = ({ kind, count, onOpen, ref }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void; ref: Ref<HTMLButtonElement> }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   return (
     <UnstyledButton
+      ref={ref}
       className={review.tile}
       onClick={onOpen}
       disabled={count === 0}
@@ -245,9 +246,18 @@ export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<R
   const groups = FINDING_ORDER.map((kind) => [kind, run.review.findings.filter((finding) => finding.kind === kind)] as const);
   const shown = groups.find(([kind]) => kind === listed)?.[1] ?? [];
   const first = run.review.first.map((id) => run.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
-  // A finding opens its record in the page's own reader, so the list gives way to it.
-  const openReceipt = (receiptId: string): void => { setListed(null); onOpenReceipt(receiptId); };
-  const openDecision = onOpenDecision === undefined ? undefined : (decisionId: string): void => { setListed(null); onOpenDecision(decisionId); };
+  const tiles = useRef(new Map<FindingKind, HTMLButtonElement>());
+  /**
+   * A finding opens its record in the page's own reader, so the list gives way to it. The focus goes
+   * back to the list's tile first: the reader returns it there when it closes, as the finding it was
+   * opened from leaves with the list.
+   */
+  const giveWay = (): void => {
+    if (listed !== null) tiles.current.get(listed)?.focus({ preventScroll: true });
+    setListed(null);
+  };
+  const openReceipt = (receiptId: string): void => { giveWay(); onOpenReceipt(receiptId); };
+  const openDecision = onOpenDecision === undefined ? undefined : (decisionId: string): void => { giveWay(); onOpenDecision(decisionId); };
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
       <div data-testid="run-review" data-mode={running ? "progress" : "morning"}>
@@ -255,7 +265,16 @@ export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<R
         <Stack gap="md">
           <div className={review.tiles}>
             {groups.map(([kind, findings]) => (
-              <FindingTile key={kind} kind={kind} count={findings.length} onOpen={() => { setListed(kind); }} />
+              <FindingTile
+                key={kind}
+                ref={(tile) => {
+                  if (tile === null) tiles.current.delete(kind);
+                  else tiles.current.set(kind, tile);
+                }}
+                kind={kind}
+                count={findings.length}
+                onOpen={() => { setListed(kind); }}
+              />
             ))}
           </div>
           <Stack gap="xs" data-testid="review-first">

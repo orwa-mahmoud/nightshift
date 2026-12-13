@@ -6,6 +6,7 @@ import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import { IconArrowsMaximize, IconCheck, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -100,19 +101,27 @@ const DecisionCard = ({
   const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
   const open = decision.state === DECISION_STATES.open;
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card" data-state={decision.state}>
+    <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
       <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
-        <Group gap={8} wrap="nowrap" align="flex-start">
+        <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
           <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
-          <Text fw={600} lineClamp={3}>
+          {/* A long question shows its first lines; the whole of it is one press away, in the decision. */}
+          <CardTitle fw={600} lineClamp={3}>
             <Inlines inline={parseInline(decision.title)} />
-          </Text>
+          </CardTitle>
         </Group>
-        <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }} data-testid="decision-state">
-          {t(`state.${decision.state}`)}
-        </Badge>
+        <Group gap={2} wrap="nowrap" style={{ flex: "none" }}>
+          <Badge variant="light" color={STATE_COLOURS[decision.state]} data-testid="decision-state">
+            {t(`state.${decision.state}`)}
+          </Badge>
+          <Tooltip label={tCommon("record.full")}>
+            <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decisionTitle(decision)}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
+              <IconArrowsMaximize size={14} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
       </Group>
-      <Text size="xs" c="dimmed">
+      <Text size="xs" c="dimmed" lineClamp={2}>
         {[showProject ? decision.projectName : null, decision.run === "" ? null : decision.run, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
       </Text>
       <Text size="xs" c="dimmed">
@@ -125,11 +134,12 @@ const DecisionCard = ({
           {decision.answer}
         </Text>
       )}
-      <Group justify="space-between" gap={6} wrap="nowrap">
+      <Group gap={6} wrap="nowrap">
         {open ? (
           <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
             <Button
               size="xs"
+              px="xs"
               color={ANSWER_COLOURS.approve}
               leftSection={<IconCheck size={14} />}
               loading={answering.isPending && answering.variables === "approve"}
@@ -139,7 +149,7 @@ const DecisionCard = ({
               {t("quick.approve")}
             </Button>
             <Tooltip label={t("quick.rejectHint")} openDelay={300}>
-              <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
+              <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
                 {t("quick.reject")}
               </Button>
             </Tooltip>
@@ -163,14 +173,7 @@ const DecisionCard = ({
               </Menu.Dropdown>
             </Menu>
           </Group>
-        ) : (
-          <span />
-        )}
-        <Tooltip label={tCommon("record.full")}>
-          <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decisionTitle(decision)}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
-            <IconArrowsMaximize size={14} />
-          </ActionIcon>
-        </Tooltip>
+        ) : null}
       </Group>
       {problem !== null && <Text size="xs" c="red" role="alert">{problem}</Text>}
     </Stack>

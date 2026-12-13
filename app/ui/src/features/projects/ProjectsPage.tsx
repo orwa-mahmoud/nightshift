@@ -12,6 +12,7 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { useCallback, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
@@ -191,15 +192,15 @@ const ProjectCard = ({ project, click, onSetUp }: Readonly<{ project: ProjectSum
   const { t } = useTranslation(NAMESPACES.projects);
   const ready = project.state === PROJECT_STATES.ready;
   return (
-    <Stack gap="xs" data-testid="project-card" style={{ cursor: ready ? "pointer" : "default" }}>
+    <Stack gap="xs" data-testid="project-card">
       <Group justify="space-between" wrap="nowrap">
-        <Group gap={8} wrap="nowrap">
-          <IconFolder size={18} color="var(--mantine-primary-color-filled)" />
-          <Text fw={600} truncate>
+        <Group gap={8} wrap="nowrap" style={{ flex: 1, minWidth: 0 }}>
+          <IconFolder size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
+          <CardTitle opens={ready} fw={600} truncate>
             {project.name}
-          </Text>
+          </CardTitle>
         </Group>
-        <Badge color={STATE_COLORS[project.state]} variant="light" data-testid="project-state">
+        <Badge color={STATE_COLORS[project.state]} variant="light" style={{ flex: "none" }} data-testid="project-state">
           {t(`state.${project.state}`)}
         </Badge>
       </Group>

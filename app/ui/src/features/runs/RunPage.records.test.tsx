@@ -251,6 +251,9 @@ describe("a run's records, opened organised", () => {
     await userEvent.click(within(unverified).getByRole("button", { name: "2. Check it for Harbor export." }));
     expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
+    // The finding left with its list, so the focus comes back to the tile the list was opened from.
+    const unverifiedTile = tiles.find((tile) => tile.getAttribute("data-kind") === FINDING_KINDS.unverified);
+    await waitFor(() => { expect(unverifiedTile).toHaveFocus(); });
     const waiting = await listOf(FINDING_KINDS.needsDecision);
     expect(recordsIn(waiting)).toEqual(["dp1"]);
     await userEvent.click(within(waiting).getByRole("button", { name: "Keep the name in Harbor export" }));

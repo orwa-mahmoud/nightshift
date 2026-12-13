@@ -47,14 +47,24 @@
   gap: var(--mantine-spacing-sm);
 }
 
+/* An item with a receipt is a button: it takes the card's type and colour, not the browser's button look. */
 .card {
   border-radius: var(--mantine-radius-md);
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: start;
   border-inline-start: 3px solid var(--state-colour);
   cursor: pointer;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
 }
 
 .card[data-receipt="none"] { cursor: default; }

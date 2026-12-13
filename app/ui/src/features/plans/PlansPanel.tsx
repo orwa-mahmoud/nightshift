@@ -9,6 +9,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import type { Plan } from "@contracts/plans";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
 import { IconClipboardList, IconLayoutSidebarRightExpand } from "@tabler/icons-react";
@@ -30,12 +31,12 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
   const open = plan.items.filter((item) => item.state === ITEM_STATES.open).length;
   const total = plan.items.length;
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="plan-card">
+    <Stack gap="xs" data-testid="plan-card">
       <Group gap={8} wrap="nowrap">
         <IconClipboardList size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
-        <Text fw={600} lineClamp={2}>
+        <CardTitle fw={600} lineClamp={2}>
           {plan.name}
-        </Text>
+        </CardTitle>
       </Group>
       <Progress value={total === 0 ? 0 : ((total - open) / total) * PERCENT} color="teal" size="sm" radius="xl" />
       <Group justify="space-between" wrap="nowrap">

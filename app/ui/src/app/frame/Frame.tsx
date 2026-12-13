@@ -108,9 +108,9 @@ export const Frame = () => {
           </PageMenuProvider>
         </main>
       </div>
-      <ChatPanel place={assistantPlace} />
       {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}
       <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} />
+      {/* The panel follows its button, so Tab goes from the button straight into the panel it opened. */}
       <AssistantLauncher
         place={assistantPlace}
         opened={panel.opened}
@@ -118,6 +118,7 @@ export const Frame = () => {
         onToggle={panel.toggle}
         onMove={(place) => { call("assistant.move", { ...place }); }}
       />
+      <ChatPanel place={assistantPlace} />
     </>
   );
 };

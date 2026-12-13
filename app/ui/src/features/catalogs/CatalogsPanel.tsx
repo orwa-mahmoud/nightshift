@@ -26,6 +26,7 @@ import { Refusal } from "./Refusal";
 import type { FolderNode, TreeFilter } from "./tree";
 import { buildTree, entriesUnder, parentOf, readingList } from "./tree";
 import { CATALOG_NAMES, isCatalogName } from "./words";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const ICON = 16;
 
@@ -46,7 +47,7 @@ const EntryCard = ({ entry, onOpen }: Readonly<{ entry: CatalogEntry; onOpen: (k
         <Stack gap={6}>
           <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
             <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-              {entry.title}
+              <InlineText text={entry.title} />
             </Text>
             <SourceBadge entry={entry} />
           </Group>

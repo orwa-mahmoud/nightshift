@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
 import type { PlacedFinding } from "./health";
 import { commandOf, countsOf, findingsOf } from "./health";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
 
@@ -31,7 +32,7 @@ const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding;
           )}
         </Group>
         <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          {finding.text}
+          <InlineText text={finding.text} />
         </Text>
         {finding.action !== null && (
           <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>

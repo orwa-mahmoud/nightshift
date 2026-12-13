@@ -60,11 +60,39 @@
   background: var(--surface-card);
   border: var(--surface-border);
   box-shadow: var(--surface-shadow);
-  padding: var(--mantine-spacing-md);
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .root :global([data-adapttable-part="card"]):hover {
   transform: translateY(-1px);
   box-shadow: var(--surface-shadow-lifted);
+}
+
+/* The card's own content fills it edge to edge, so a press anywhere on the card lands on it. */
+.cardBody {
+  height: 100%;
+  padding: var(--mantine-spacing-md);
+}
+
+.cardBody[data-opens="true"] {
+  cursor: pointer;
+}
+
+/* The title takes the width its row leaves, and gives it back to a badge beside it. */
+.cardTitle {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
+
+/* The title is the card's button: the ring goes round the whole card it opens, inside its edge so a scrolling list never clips it. */
+.root .cardTitle:focus-visible {
+  outline: none;
+}
+
+.root :global([data-adapttable-part="card"]):has(.cardTitle:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
 }

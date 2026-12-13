@@ -18,6 +18,7 @@ import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
 import { useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -497,11 +498,11 @@ const ScheduleCard = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary;
   const { t } = useTranslation(NAMESPACES.schedules);
   const format = useFormat();
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="schedule-card">
+    <Stack gap="xs" data-testid="schedule-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Text fw={600} lineClamp={2}>
+        <CardTitle fw={600} lineClamp={2}>
           {schedule.name}
-        </Text>
+        </CardTitle>
         <ScheduleState schedule={schedule} />
       </Group>
       <Group gap={6} c="dimmed" wrap="nowrap">

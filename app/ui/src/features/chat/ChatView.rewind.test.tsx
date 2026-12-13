@@ -157,6 +157,17 @@ describe("quoting, replying to and rewinding messages", () => {
     expect(screen.getAllByTestId("chat-person")).toHaveLength(4);
   });
 
+  it("gives the focus back to Edit when an edit is cancelled from the keyboard", async () => {
+    start();
+    await screen.findByText("Fourth answer.");
+    within(message(4)).getByRole("button", { name: "Edit" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(within(message(4)).getByRole("textbox", { name: "Your message, written again" })).toHaveFocus();
+    within(message(4)).getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => { expect(within(message(4)).getByRole("button", { name: "Edit" })).toHaveFocus(); });
+  });
+
   it("offers no edit in a conversation with a run's agent", async () => {
     session = { ...SESSION, purpose: "run", projectId: "p1", runId: "night" };
     start();

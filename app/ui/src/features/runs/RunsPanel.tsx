@@ -5,6 +5,7 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Progress, Stack, Text } from "@mantine/core";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
@@ -18,6 +19,7 @@ import { useNavigate } from "react-router";
 import { useRuns } from "./api";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { withHelpers } from "./run-insights";
+import { InlineText } from "@shared/markdown/InlineText";
 
 export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
   [RUN_STATES.armed]: "teal",
@@ -57,11 +59,11 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
   const total = run.open + run.ticked + run.stopped;
   const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="run-card">
+    <Stack gap="xs" data-testid="run-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Text fw={600} lineClamp={2}>
-          {run.title}
-        </Text>
+        <CardTitle fw={600} lineClamp={2}>
+          <InlineText text={run.title} />
+        </CardTitle>
         <Badge variant="light" color={RUN_STATE_COLORS[run.state]} style={{ flex: "none" }}>
           {t(`state.${run.state}`)}
         </Badge>

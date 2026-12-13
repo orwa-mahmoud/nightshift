@@ -87,7 +87,8 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
   return router;
 };
 
-const titles = (): string[] => screen.queryAllByTestId("decision-card").map((card) => card.querySelector("p")?.textContent ?? "");
+/** Each card's title: the button that opens the card, the first of its buttons. */
+const titles = (): string[] => screen.queryAllByTestId("decision-card").map((card) => within(card).queryAllByRole("button")[0]?.textContent ?? "");
 
 /** The open decision's dialog, once it shows the decision titled `title`; the dialog's own heading is short. */
 const decisionDialog = async (title: string): Promise<HTMLElement> => {
@@ -247,6 +248,24 @@ describe("the decisions list", () => {
     await userEvent.click(screen.getByText(SECOND.title));
     const secondDrawer = await decisionDialog(SECOND.title);
     expect(within(secondDrawer).getByLabelText("Note (optional)")).toHaveValue("");
+  });
+
+  it("reaches every card by Tab, past the buttons of the card before it, opens it with Enter and comes back to it on Escape", async () => {
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions?order=asc&sort=title", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toHaveLength(2); });
+    const second = screen.getAllByTestId("decision-card")[1];
+    if (second === undefined) throw new Error("the second card is missing");
+    const opener = within(second).getAllByRole("button")[0];
+    if (opener === undefined) throw new Error("the second card has no button");
+    for (let step = 0; step < 100 && document.activeElement !== opener; step += 1) await userEvent.tab();
+    expect(opener).toHaveFocus();
+
+    await userEvent.keyboard("{Enter}");
+    await decisionDialog(opener.textContent);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
   });
 
   it("leaves a newer drawer open when a previous decision finishes saving", async () => {

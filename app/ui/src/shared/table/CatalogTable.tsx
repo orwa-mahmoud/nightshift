@@ -8,6 +8,7 @@ import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
 import { InPageBar } from "../ui/PageActions";
 import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
+import { OpenableCard } from "./CardTitle";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { Group, Stack, useDirection } from "@mantine/core";
@@ -169,6 +170,10 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     </Group>
   );
   useTableInCatalog(tableId, session);
+  // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
+  const cardsShown = card !== undefined && layouts.mode === CARDS;
+  const rowPress = onRowClick === undefined || cardsShown ? {} : { onRowClick };
+  const renderCard = card === undefined ? undefined : (row: TRow) => <OpenableCard onOpen={onRowClick === undefined ? undefined : () => { onRowClick(row); }}>{card(row)}</OpenableCard>;
   return (
     <Stack gap="sm">
       {toolsIn === "bar" && (
@@ -198,9 +203,9 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       searchable={false}
       sortByOptions={[]}
       classNames={TABLE_CLASSES}
-      {...(card === undefined ? {} : { renderCard: (row: TRow) => card(row) })}
+      {...(renderCard === undefined ? {} : { renderCard })}
       {...(labels === undefined ? {} : { labels })}
-      {...(onRowClick === undefined ? {} : { onRowClick })}
+      {...rowPress}
       />
     </Stack>
   );

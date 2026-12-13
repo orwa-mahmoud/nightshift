@@ -2,6 +2,7 @@ import type { FiledShift } from "@contracts/history";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
 import type { RecordEntry } from "@shared/records/RecordReader";
@@ -19,6 +20,7 @@ import { useProjectHistory } from "./api";
 import { OrganizeHistory } from "./OrganizeHistory";
 import { UsageBoard } from "./UsageBoard";
 import { byWorkingTime, modelEntries } from "./usage-views";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const VIEWS = { shifts: "shifts", runs: "runs", models: "models" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
@@ -30,13 +32,13 @@ const ShiftCard = ({ shift }: Readonly<{ shift: FiledShift }>) => {
     <Stack gap="xs" data-testid="filed-shift">
       <Group gap={8} wrap="nowrap">
         <IconArchive size={16} color="var(--mantine-primary-color-filled)" style={{ flex: "none" }} />
-        <Text fw={600} lineClamp={2}>
-          {shift.title}
-        </Text>
+        <CardTitle fw={600} lineClamp={2}>
+          <InlineText text={shift.title} />
+        </CardTitle>
       </Group>
       {shift.outcome !== null && (
         <Text size="sm" lineClamp={3}>
-          {shift.outcome}
+          <InlineText text={shift.outcome} />
         </Text>
       )}
       <Text size="xs" c="dimmed">

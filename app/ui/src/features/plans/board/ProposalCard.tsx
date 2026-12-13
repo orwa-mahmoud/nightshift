@@ -15,6 +15,7 @@ import { CompareRevisions } from "./CompareRevisions";
 import { authorIn, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
 import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
+import { InlineText } from "@shared/markdown/InlineText";
 
 const STATE_COLOURS = { open: "blue", accepted: "teal", "set-aside": "gray", later: "yellow" } as const;
 const PANELS = { revise: "revise", route: "route", compare: "compare", workflow: "workflow" } as const;
@@ -132,7 +133,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
             {onSelect !== undefined && <Checkbox aria-label={t("board.combine.pick", place)} checked={selected === true} onChange={(event) => { onSelect(event.currentTarget.checked); }} mt={2} />}
             <Stack gap={2} style={{ minInlineSize: 0 }}>
               <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-                {proposal.title}
+                <InlineText text={proposal.title} />
               </Text>
               <Text size="xs" c="dimmed">
                 {t("board.proposal.by", { by: authorIn(participants, proposal.by, t("council.entries.owner")) })}
@@ -159,7 +160,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
         </Group>
         {latest !== null && (
           <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }} data-testid="board-proposal-text">
-            {latest.text}
+            <InlineText text={latest.text} />
           </Text>
         )}
         {inFlight.map((route, index) => (

@@ -104,6 +104,15 @@ describe("the run page", () => {
     expect(screen.queryByText(/nightshift:nav/)).toBeNull();
   });
 
+  it("reaches an item with a receipt by Tab and opens the receipt with Enter", async () => {
+    start();
+    const card = await screen.findByRole("button", { name: /Drop empty log lines\./ });
+    for (let step = 0; step < 100 && document.activeElement !== card; step += 1) await userEvent.tab();
+    expect(card).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
+  });
+
   it("lets an agent read the whole patch a part at a time, none of it cut off", async () => {
     const catalog = start();
     await screen.findByTestId("run-messages");

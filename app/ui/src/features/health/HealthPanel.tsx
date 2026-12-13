@@ -29,7 +29,8 @@ export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
             <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("notSetUp") } : { kind: "failed", message: t("unread") }} />
           ))}
       </QueryState>
-      {health.data !== undefined && health.data.state !== HEALTH_STATES.notSetUp && (
+      {/* Each part loads on its own, at once, so a slow one never holds the others back. */}
+      {health.data?.state !== HEALTH_STATES.notSetUp && (
         <>
           <Maintenance projectId={projectId} />
           <Sharing projectId={projectId} />
