@@ -97,6 +97,35 @@ pub fn files_under(roots: &[PathBuf], keep: &dyn Fn(&Path) -> bool) -> Vec<PathB
     out
 }
 
+/// The folders a walk of sample records never enters: shift worktrees, Git's own folder and
+/// installed packages.
+const UNWALKED: [&str; 3] = ["worktrees", ".git", "node_modules"];
+
+/// Every file under `roots` whose path `keep` accepts, outside the folders in `UNWALKED`,
+/// sorted.
+#[must_use]
+pub fn record_files(roots: &[PathBuf], keep: &dyn Fn(&Path) -> bool) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = roots.to_vec();
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                if keep(&path) {
+                    out.push(path);
+                }
+            } else if !UNWALKED.iter().any(|name| path.ends_with(name)) {
+                stack.push(path);
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// Set a file's or a folder's modification time.
 pub fn set_modified(path: &Path, when: std::time::SystemTime) {
     let mut options = fs::File::options();
@@ -186,27 +215,44 @@ pub struct Answer<'a> {
 /// Write a program `name` into `dir` that prints the answer for its first argument and exits 0:
 /// a shell script on Unix, a `.cmd` on Windows.
 pub fn fake_program(dir: &Path, name: &str, answers: &[Answer]) {
-    use std::fmt::Write as _;
     if cfg!(windows) {
-        let mut body = String::from("@echo off\r\n");
-        for (i, a) in answers.iter().enumerate() {
-            write!(body, "if \"%~1\"==\"{}\" goto a{i}\r\n", a.arg)
-                .expect("a String takes any text");
-        }
-        body.push_str("exit /b 0\r\n");
-        for (i, a) in answers.iter().enumerate() {
-            write!(body, ":a{i}\r\n").expect("a String takes any text");
-            for line in a.err {
-                write!(body, "echo({line}1>&2\r\n").expect("a String takes any text");
-            }
-            for line in a.out {
-                write!(body, "echo({line}\r\n").expect("a String takes any text");
-            }
-            body.push_str("exit /b 0\r\n");
-        }
-        fs::write(dir.join(format!("{name}.cmd")), body).expect("the fake is written");
+        fs::write(dir.join(format!("{name}.cmd")), fake_cmd(answers)).expect("the fake is written");
         return;
     }
+    let path = dir.join(name);
+    fs::write(&path, fake_script(answers)).expect("the fake is written");
+    let status = Command::new("chmod")
+        .arg("+x")
+        .arg(&path)
+        .status()
+        .expect("chmod runs");
+    assert!(status.success(), "{} is made runnable", path.display());
+}
+
+/// The `.cmd` of a fake program: a jump to each answer by its argument.
+fn fake_cmd(answers: &[Answer]) -> String {
+    use std::fmt::Write as _;
+    let mut body = String::from("@echo off\r\n");
+    for (i, a) in answers.iter().enumerate() {
+        write!(body, "if \"%~1\"==\"{}\" goto a{i}\r\n", a.arg).expect("a String takes any text");
+    }
+    body.push_str("exit /b 0\r\n");
+    for (i, a) in answers.iter().enumerate() {
+        write!(body, ":a{i}\r\n").expect("a String takes any text");
+        for line in a.err {
+            write!(body, "echo({line}1>&2\r\n").expect("a String takes any text");
+        }
+        for line in a.out {
+            write!(body, "echo({line}\r\n").expect("a String takes any text");
+        }
+        body.push_str("exit /b 0\r\n");
+    }
+    body
+}
+
+/// The shell script of a fake program: a `case` arm for each answer by its argument.
+fn fake_script(answers: &[Answer]) -> String {
+    use std::fmt::Write as _;
     let quote = |t: &str| format!("'{}'", t.replace('\'', "'\\''"));
     let mut body = String::from("#!/bin/sh\ncase \"$1\" in\n");
     for a in answers {
@@ -220,14 +266,7 @@ pub fn fake_program(dir: &Path, name: &str, answers: &[Answer]) {
         body.push_str(";\n");
     }
     body.push_str("esac\nexit 0\n");
-    let path = dir.join(name);
-    fs::write(&path, body).expect("the fake is written");
-    let status = Command::new("chmod")
-        .arg("+x")
-        .arg(&path)
-        .status()
-        .expect("chmod runs");
-    assert!(status.success(), "{} is made runnable", path.display());
+    body
 }
 
 /// A `PATH` with `dir` first, then the system's own program folders only.

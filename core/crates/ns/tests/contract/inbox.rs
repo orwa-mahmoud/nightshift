@@ -34,30 +34,11 @@ fn awk(op: &str, file: &Path, filed: &Path) -> String {
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    for root in crate::support::sample_states() {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees") && !path.ends_with(".git") {
-                        stack.push(path);
-                    }
-                } else if path
-                    .file_name()
-                    .is_some_and(|n| n == "parking-lot.md" || n == "snag-log.md")
-                {
-                    files.push(path);
-                }
-            }
-        }
-    }
     // The samples in order, then the edge case: an order no folder's name can change.
-    files.sort();
+    let mut files = crate::support::record_files(&crate::support::sample_states(), &|path| {
+        path.file_name()
+            .is_some_and(|n| n == "parking-lot.md" || n == "snag-log.md")
+    });
     let dir = std::env::temp_dir().join(format!("ns-inbox-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the folder is created");
     let edge = dir.join("edge.md");

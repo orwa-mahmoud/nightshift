@@ -47,28 +47,20 @@ fn bullets_parse_as_the_shell_parses_them() {
         "-  spaced   title  ·  rest  ".into(),
         "- T · ANSWERED BY Bo".into(),
     ];
-    for root in crate::support::sample_states() {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees") && !path.ends_with(".git") {
-                        stack.push(path);
-                    }
-                } else if path.file_name().is_some_and(|n| n == "parking-lot.md") {
-                    let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    for piece in read(&text).pieces {
-                        if let Piece::Entry { text, .. } = piece {
-                            bullets.push(text);
-                        }
-                    }
-                }
-            }
-        }
+    let lots = crate::support::record_files(&crate::support::sample_states(), &|p| {
+        p.file_name().is_some_and(|n| n == "parking-lot.md")
+    });
+    for lot in lots {
+        let text = std::fs::read_to_string(&lot).unwrap_or_default();
+        bullets.extend(
+            read(&text)
+                .pieces
+                .into_iter()
+                .filter_map(|piece| match piece {
+                    Piece::Entry { text, .. } => Some(text),
+                    Piece::Kept(_) => None,
+                }),
+        );
     }
     for bullet in &bullets {
         assert_eq!(native(bullet), shell(bullet), "the bullet {bullet:?}");
@@ -79,28 +71,11 @@ fn bullets_parse_as_the_shell_parses_them() {
 fn decision_files_render_as_the_shell_renders_them() {
     use nightshift_domain::decision::bullet;
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let mut files = Vec::new();
-    for root in crate::support::sample_states() {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees") && !path.ends_with(".git") {
-                        stack.push(path);
-                    }
-                } else if path.parent().is_some_and(|p| p.ends_with("decisions")) {
-                    files.push(path);
-                }
-            }
-        }
-    }
-    assert!(!files.is_empty(), "decision files to compare");
     // The recorded answers are numbered in path order, which no file system's own order is.
-    files.sort();
+    let files = crate::support::record_files(&crate::support::sample_states(), &|p| {
+        p.parent().is_some_and(|p| p.ends_with("decisions"))
+    });
+    assert!(!files.is_empty(), "decision files to compare");
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
         let out = {

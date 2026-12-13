@@ -74,7 +74,7 @@ describe("files, images and records in a message", () => {
     const log = new Uint8Array(3 * 1024 * 1024).fill(65);
     const dropped = (await (await upload(session.id, "build.log", "text/plain", log)).json()) as ChatAttachment;
     expect(dropped).toMatchObject({ bytes: log.length, delivery: "path" });
-    expect((await readFile(dropped.path)).length).toBe(log.length);
+    expect(await readFile(dropped.path)).toHaveLength(log.length);
 
     expect((await post(CHAT_PATHS.messages(session.id), { text: "What is this?", attachments: [image.id, dropped.id] })).status).toBe(202);
     const [heard] = await until(async () => {

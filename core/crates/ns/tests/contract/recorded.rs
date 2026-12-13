@@ -95,6 +95,20 @@ fn throwaway_bases() -> [PathBuf; 4] {
     ]
 }
 
+/// Each folder right under `temp` that `text` names, with where in the text it is named.
+fn mentions(text: &str, temp: &str) -> Vec<(usize, PathBuf)> {
+    let base = format!("{}/", temp.trim_end_matches('/'));
+    text.match_indices(&base)
+        .filter_map(|(at, _)| {
+            let name: String = text[at + base.len()..]
+                .chars()
+                .take_while(|c| !matches!(c, '/' | '\'' | '"' | ' ' | '\n' | ';' | ')'))
+                .collect();
+            (!name.is_empty()).then(|| (at, Path::new(temp).join(name)))
+        })
+        .collect()
+}
+
 /// The throwaway folders a call names: each first path component under the temporary folder
 /// that any argument, variable or the working folder mentions, in order of first mention.
 fn roots(cmd: &Command) -> Vec<PathBuf> {
@@ -117,17 +131,11 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
     let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
     for (t, text) in texts.iter().enumerate() {
         for temp in &temps {
-            let base = format!("{}/", temp.trim_end_matches('/'));
-            for (at, _) in text.match_indices(&base) {
-                let rest = &text[at + base.len()..];
-                let name: String = rest
-                    .chars()
-                    .take_while(|c| !matches!(c, '/' | '\'' | '"' | ' ' | '\n' | ';' | ')'))
-                    .collect();
-                if !name.is_empty() {
-                    found.push((t, at, Path::new(temp).join(name)));
-                }
-            }
+            found.extend(
+                mentions(text, temp)
+                    .into_iter()
+                    .map(|(at, folder)| (t, at, folder)),
+            );
         }
     }
     found.sort_by_key(|(t, at, _)| (*t, *at));

@@ -41,38 +41,20 @@ fn shell_assign(file: &Path, ids: &str) -> String {
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let mut files = Vec::new();
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     // The repository's own fixtures, and on a maintainer's computer their real workspaces too.
-    for root in [
+    let roots: Vec<PathBuf> = [
         repo.join("app/fixtures"),
         repo.join("examples"),
         repo.join("tests"),
     ]
     .into_iter()
     .chain(crate::support::sample_states())
-    {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    let skip = ["worktrees", ".git", "node_modules"];
-                    if !skip.iter().any(|name| path.ends_with(name)) {
-                        stack.push(path);
-                    }
-                } else if path.file_name().is_some_and(|n| n == "punch-list.md")
-                    || path.parent().is_some_and(|p| p.ends_with("plans"))
-                {
-                    files.push(path);
-                }
-            }
-        }
-    }
-    files.sort();
+    .collect();
+    let mut files = crate::support::record_files(&roots, &|path| {
+        path.file_name().is_some_and(|n| n == "punch-list.md")
+            || path.parent().is_some_and(|p| p.ends_with("plans"))
+    });
     let dir = std::env::temp_dir().join(format!("ns-punch-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the folder is created");
     let cases = [

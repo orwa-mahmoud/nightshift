@@ -114,7 +114,7 @@ describe("decisions in every state over HTTP", () => {
     expect(ids(real).sort()).toEqual(["apr1", "apr2", "apr3", "apr4", "apr5", "dat1", "ign1", "own1"]);
     expect(await decisions({ kind: "decision", state: DECISION_STATES.open })).toEqual([]);
     expect(ids(await decisions({ kind: "decision", state: DECISION_STATES.approved })).sort()).toEqual(["apr1", "apr2", "apr3", "apr4", "apr5"]);
-    expect(real.filter((decision) => decision.archived).length).toBe(7);
+    expect(real.filter((decision) => decision.archived)).toHaveLength(7);
     // An approval whose record gives no time is still approved, with no time invented for it.
     expect(real.find((decision) => decision.id === "apr5")).toMatchObject({ state: DECISION_STATES.approved, answeredAt: "", answered: "" });
     // A decision ignored on purpose is a decision; a notice of either form is not.

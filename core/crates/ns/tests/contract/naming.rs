@@ -47,24 +47,12 @@ fn naming_matches_the_shell_runtime() {
         "Fix: the (big) thing".into(),
         "2) Two".into(),
     ];
-    for root in crate::support::sample_states() {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees") && !path.ends_with(".git") {
-                        stack.push(path);
-                    }
-                } else if path.file_name().is_some_and(|n| n == "punch-list.md") {
-                    let text = std::fs::read_to_string(&path).unwrap_or_default();
-                    labels.extend(items(&text).into_iter().map(|i| i.label));
-                }
-            }
-        }
+    let lists = crate::support::record_files(&crate::support::sample_states(), &|p| {
+        p.file_name().is_some_and(|n| n == "punch-list.md")
+    });
+    for list in lists {
+        let text = std::fs::read_to_string(&list).unwrap_or_default();
+        labels.extend(items(&text).into_iter().map(|i| i.label));
     }
     labels.sort();
     labels.dedup();

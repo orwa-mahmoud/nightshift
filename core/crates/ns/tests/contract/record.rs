@@ -27,33 +27,14 @@ fn shell(call: &str, file: &Path, args: &[&str]) -> Vec<u8> {
 }
 
 fn corpus() -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    for root in [Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/fixtures")]
+    let roots: Vec<PathBuf> = [Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/fixtures")]
         .into_iter()
         .chain(crate::support::sample_states())
-    {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.filter_map(Result::ok) {
-                let path = entry.path();
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    if !path.ends_with("worktrees")
-                        && !path.ends_with(".git")
-                        && !path.ends_with("node_modules")
-                    {
-                        stack.push(path);
-                    }
-                } else if path.parent().is_some_and(|p| p.ends_with("decisions")) {
-                    files.push(path);
-                }
-            }
-        }
-    }
+        .collect();
     // The samples in order, then the edge cases: an order no folder's name can change.
-    files.sort();
+    let mut files = crate::support::record_files(&roots, &|path| {
+        path.parent().is_some_and(|p| p.ends_with("decisions"))
+    });
     let dir = std::env::temp_dir().join(format!("ns-record-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the folder is created");
     for (i, text) in [

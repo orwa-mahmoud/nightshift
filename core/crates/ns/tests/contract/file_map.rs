@@ -160,61 +160,61 @@ fn file_maps_match_the_shell() {
     }
 }
 
+/// The `i`th row of a sample listing: a file at one of four depths, each status in turn, and a
+/// rename with no line counts every fourth row.
+fn sample_row(i: usize) -> nightshift_domain::file_map::Row {
+    let renamed = i % 4 == 3;
+    let (old, add, del) = if renamed {
+        (format!("old/{i}"), "-".to_owned(), "-".to_owned())
+    } else {
+        (String::new(), (i * 3).to_string(), i.to_string())
+    };
+    nightshift_domain::file_map::Row {
+        path: match i % 4 {
+            0 => format!("top{i}.txt"),
+            1 => format!("a/b/c/deep{i}.rs"),
+            2 => format!("a/b{}/f{i}.md", i % 7),
+            _ => format!("z/{}/g{i}.bin", i % 3),
+        },
+        status: ["M", "A", "D", "R"][i % 4].to_owned(),
+        old,
+        add,
+        del,
+    }
+}
+
+/// The shell runtime's listing of the rows in `file`, as `word` names its kind.
+fn shell_render(file: &Path, word: &str) -> String {
+    let lib = repo().join("plugins/nightshift/lib/lib.sh");
+    let mut command = Command::new("bash");
+    command
+        .arg("-c")
+        .arg(format!(
+            ". '{}'; ns_filemap_render \"$1\" \"$2\"",
+            lib.display()
+        ))
+        .arg("bash")
+        .arg(file)
+        .arg(word);
+    String::from_utf8_lossy(&crate::recorded::shell(&mut command).stdout).into_owned()
+}
+
 #[test]
 fn file_map_listings_match_the_shell_at_every_size() {
     use nightshift_domain::file_map::{render, Kind, Row};
     let temp = std::env::temp_dir().join(format!("ns-map-render-{}", std::process::id()));
     std::fs::create_dir_all(&temp).expect("the temp folder");
     for n in [1, 3, 40, 41, 90] {
-        let rows: Vec<Row> = (0..n)
-            .map(|i| Row {
-                path: match i % 4 {
-                    0 => format!("top{i}.txt"),
-                    1 => format!("a/b/c/deep{i}.rs"),
-                    2 => format!("a/b{}/f{i}.md", i % 7),
-                    _ => format!("z/{}/g{i}.bin", i % 3),
-                },
-                status: ["M", "A", "D", "R"][i % 4].to_owned(),
-                old: if i % 4 == 3 {
-                    format!("old/{i}")
-                } else {
-                    String::new()
-                },
-                add: if i % 4 == 3 {
-                    "-".to_owned()
-                } else {
-                    (i * 3).to_string()
-                },
-                del: if i % 4 == 3 {
-                    "-".to_owned()
-                } else {
-                    i.to_string()
-                },
-            })
-            .collect();
+        let rows: Vec<Row> = (0..n).map(sample_row).collect();
         for (kind, word) in [(Kind::Git, "git"), (Kind::Artifact, "artifact")] {
             let file = temp.join("rows.tsv");
             let text = rows.iter().fold(String::new(), |out, r| {
                 out + &[r.path.as_str(), &r.status, &r.old, &r.add, &r.del].join("\t") + "\n"
             });
             std::fs::write(&file, text).expect("the rows");
-            let lib = repo().join("plugins/nightshift/lib/lib.sh");
-            let out = {
-                let mut command = Command::new("bash");
-                command
-                    .arg("-c")
-                    .arg(format!(
-                        ". '{}'; ns_filemap_render \"$1\" \"$2\"",
-                        lib.display()
-                    ))
-                    .arg("bash")
-                    .arg(&file)
-                    .arg(word);
-                crate::recorded::shell(&mut command)
-            };
             assert_eq!(
                 render(&rows, kind),
-                String::from_utf8_lossy(&out.stdout),
+                shell_render(&file, word),
                 "{n} rows, {word}"
             );
         }
