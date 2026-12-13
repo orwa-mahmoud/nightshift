@@ -88,6 +88,62 @@ export interface SessionDetail {
   /** The reply and the thinking of the turn in hand, as far as they have arrived. */
   readonly partial: string;
   readonly thinking: string;
+  /** The messages written while the agent was busy, waiting their turn. */
+  readonly queue: MessageQueue;
+}
+
+/** How a waiting message stands: it waits, it is being handed to the agent, or the app cannot tell whether the agent received it. */
+export const QUEUED_STATES = { waiting: "waiting", sending: "sending", uncertain: "uncertain" } as const;
+export type QueuedState = (typeof QUEUED_STATES)[keyof typeof QUEUED_STATES];
+
+/** How the line goes out: one message at the end of each turn, or all that wait together as one turn. */
+export const QUEUE_MODES = { each: "each", together: "together" } as const;
+export type QueueMode = (typeof QUEUE_MODES)[keyof typeof QUEUE_MODES];
+
+export interface QueuedMessage {
+  readonly id: string;
+  readonly text: string;
+  readonly state: QueuedState;
+}
+
+/** A conversation's line of waiting messages, in the order they go. It is kept with the conversation, so every window and a restart show the same line. */
+export interface MessageQueue {
+  /** Goes up with every change. A change names the revision it was made from, and one made from an older revision is refused. */
+  readonly revision: number;
+  readonly mode: QueueMode;
+  readonly messages: readonly QueuedMessage[];
+}
+
+/** The changes a line takes. */
+export const QUEUE_OPS = { add: "add", edit: "edit", remove: "remove", move: "move", clear: "clear", mode: "mode", sendNow: "send-now", settle: "settle" } as const;
+
+/** One change to a line. Every change but `add` carries the `revision` it was made from. */
+export type QueueChange =
+  | { readonly op: "add"; readonly text: string }
+  | { readonly op: "edit"; readonly id: string; readonly text: string; readonly revision: number }
+  | { readonly op: "remove"; readonly id: string; readonly revision: number }
+  /** Put the message at `to`, counted from 0. */
+  | { readonly op: "move"; readonly id: string; readonly to: number; readonly revision: number }
+  | { readonly op: "clear"; readonly revision: number }
+  | { readonly op: "mode"; readonly mode: QueueMode; readonly revision: number }
+  /** Send it now: into the running turn where the agent can take it, else next. */
+  | { readonly op: "send-now"; readonly id: string; readonly revision: number }
+  /** Settle a message the app cannot vouch for: `again` sends it once more in its turn, otherwise it is taken as delivered. */
+  | { readonly op: "settle"; readonly id: string; readonly again: boolean; readonly revision: number };
+
+/** How a message asked to go now went: into the conversation at once, or to the front of the line because this agent cannot be redirected mid-turn. */
+export const SEND_NOW_RESULTS = { now: "now", next: "next" } as const;
+export type SendNowResult = (typeof SEND_NOW_RESULTS)[keyof typeof SEND_NOW_RESULTS];
+
+export interface QueueResponse {
+  readonly queue: MessageQueue;
+  readonly went: SendNowResult | null;
+}
+
+/** The answer to a message: taken, and whether it went into the line because the agent was busy. */
+export interface MessageAccepted {
+  readonly accepted: true;
+  readonly queued: boolean;
 }
 
 /** What moved when a conversation changed where it runs. */
@@ -131,12 +187,16 @@ export type ChatEvent =
   /** The conversation moved; an empty `from` or `to` is the host's own default. */
   | { readonly kind: "switch"; readonly what: SwitchPart; readonly from: string; readonly to: string }
   /** The agent stopped in the middle of a turn; `text` is the reply as far as it got. */
-  | { readonly kind: "interrupted"; readonly text: string };
+  | { readonly kind: "interrupted"; readonly text: string }
+  /** The conversation's line of waiting messages changed; a screen reads it again. */
+  | { readonly kind: "line" };
 
 export const CHAT_PATHS = {
   sessions: "/api/chat/sessions",
   session: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}`,
   messages: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
+  /** A session's line of waiting messages: each POST is one change to it. */
+  queue: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/queue`,
   answers: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/answers`,
   transcript: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/transcript`,
   stop: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/stop`,

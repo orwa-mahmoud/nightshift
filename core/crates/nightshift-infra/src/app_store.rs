@@ -30,6 +30,28 @@ pub struct KeptEvent {
     pub json: String,
 }
 
+/// One message waiting in a conversation's line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Queued {
+    pub id: String,
+    pub text: String,
+    /// `waiting`, `sending` while it is being handed to the agent, or `uncertain` when the app
+    /// cannot tell whether the agent received it.
+    pub state: String,
+    /// The turn it was sent as, while it is being sent or after; zero while it waits.
+    pub turn: i64,
+}
+
+/// A conversation's line of waiting messages, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Line {
+    /// Goes up with every change, so a change made from an older view can be told.
+    pub revision: i64,
+    /// `each` sends one message a turn; `together` sends all that wait as one turn.
+    pub mode: String,
+    pub messages: Vec<Queued>,
+}
+
 /// The app's store, open.
 pub struct AppStore {
     conn: Connection,
@@ -65,6 +87,14 @@ impl AppStore {
              CREATE TABLE IF NOT EXISTS chat_events (
                  session TEXT NOT NULL, seq INTEGER NOT NULL, turn INTEGER NOT NULL,
                  at TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (session, seq)
+             );
+             CREATE TABLE IF NOT EXISTS chat_queue (
+                 session TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+                 text TEXT NOT NULL, state TEXT NOT NULL, turn INTEGER NOT NULL,
+                 PRIMARY KEY (session, id)
+             );
+             CREATE TABLE IF NOT EXISTS chat_queue_meta (
+                 session TEXT PRIMARY KEY, revision INTEGER NOT NULL, mode TEXT NOT NULL
              );",
         )
         .map_err(failed(&file, "create its tables"))?;
@@ -234,6 +264,71 @@ impl AppStore {
             .optional()
             .map(Option::unwrap_or_default)
             .map_err(failed(&self.file, "read a conversation's last event"))
+    }
+
+    /// A conversation's line of waiting messages; empty, at revision zero, for one with none.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn line(&self, session: &str) -> Result<Line, String> {
+        let read = failed(&self.file, "read a conversation's waiting messages");
+        let (revision, mode) = self
+            .conn
+            .query_row(
+                "SELECT revision, mode FROM chat_queue_meta WHERE session = ?1",
+                [session],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()
+            .map_err(&read)?
+            .unwrap_or((0, "each".to_owned()));
+        let mut rows = self
+            .conn
+            .prepare("SELECT id, text, state, turn FROM chat_queue WHERE session = ?1 ORDER BY position, id")
+            .map_err(&read)?;
+        let messages = rows
+            .query_map([session], |r| {
+                Ok(Queued {
+                    id: r.get(0)?,
+                    text: r.get(1)?,
+                    state: r.get(2)?,
+                    turn: r.get(3)?,
+                })
+            })
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read)?;
+        Ok(Line {
+            revision,
+            mode,
+            messages,
+        })
+    }
+
+    /// Replace a conversation's line with `line`, as one change: all of it is kept or none.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_line(&self, session: &str, line: &Line) -> Result<(), String> {
+        self.back_up()?;
+        let write = failed(&self.file, "keep a conversation's waiting messages");
+        let tx = self.conn.unchecked_transaction().map_err(&write)?;
+        tx.execute("DELETE FROM chat_queue WHERE session = ?1", [session])
+            .map_err(&write)?;
+        for (position, m) in line.messages.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO chat_queue (session, id, position, text, state, turn) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![session, m.id, i64::try_from(position).unwrap_or(i64::MAX), m.text, m.state, m.turn],
+            )
+            .map_err(&write)?;
+        }
+        tx.execute(
+            "INSERT INTO chat_queue_meta (session, revision, mode) VALUES (?1, ?2, ?3)
+             ON CONFLICT(session) DO UPDATE SET revision = excluded.revision, mode = excluded.mode",
+            params![session, line.revision, line.mode],
+        )
+        .map_err(&write)?;
+        tx.commit().map_err(&write)
     }
 
     /// A conversation's whole history, in the order it was written; empty for one with none.

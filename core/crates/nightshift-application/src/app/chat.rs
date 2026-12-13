@@ -21,6 +21,8 @@ use super::contract::{number, text, value, values};
 use super::mcp::Door;
 use super::projects::{self, State as ProjectState};
 
+pub mod line;
+
 /// How much of the first message becomes the conversation's title.
 const TITLE_CHARS: usize = 60;
 /// The size of a session's MCP token.
@@ -39,6 +41,8 @@ pub enum ChatError {
     Invalid(String),
     /// A record cannot be read or written.
     Store(String),
+    /// The change was made from an older view of the line; the line as it stands is carried.
+    Stale(Value),
 }
 
 /// One part of a change to a conversation.
@@ -175,6 +179,8 @@ pub struct Chat {
     origin: String,
     /// Who waits to hear how a session's turn ends, by session: a scheduled prompt run.
     watchers: Mutex<BTreeMap<String, Sender<&'static str>>>,
+    /// Held while a conversation's line is read and written, so two changes never cross.
+    lines: Mutex<()>,
 }
 
 fn now() -> String {
@@ -249,6 +255,7 @@ impl Chat {
             store: Mutex::new(None),
             origin,
             watchers: Mutex::new(BTreeMap::new()),
+            lines: Mutex::new(()),
         });
         let idle = Arc::downgrade(&chat);
         std::thread::spawn(move || loop {
@@ -349,6 +356,8 @@ impl Chat {
                 l.thread.turn = turn;
             }
         }
+        // A message that was going out when the app last stopped is settled before anything else.
+        self.settle_lines()?;
         Ok(())
     }
 
@@ -876,6 +885,7 @@ impl Chat {
             "turn": thread.turn,
             "partial": thread.partial,
             "thinking": thread.thinking,
+            "queue": line::line_json(&self.with_store(|store| store.line(id))?),
         }))
     }
 
@@ -1100,7 +1110,13 @@ impl Chat {
             _ => {}
         }
         if let Event::State(s) = event {
-            self.set_state(id, *s);
+            // An agent says it is idle after its turn ends; by then the next message of the line
+            // may already have begun the next turn, which that late word must not end.
+            let began_again =
+                *s == State::Idle && self.lock().get(id).is_some_and(|l| l.thread.in_turn);
+            if !began_again {
+                self.set_state(id, *s);
+            }
             return;
         }
         let at = now();
@@ -1148,6 +1164,10 @@ impl Chat {
             if let Err(e) = self.append(id, &lines) {
                 eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
             }
+        }
+        // The turn is over: what waits in the line goes next.
+        if matches!(event, Event::TurnEnd { .. }) {
+            self.send_waiting(id);
         }
     }
 

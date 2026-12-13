@@ -2,9 +2,9 @@
 # change to the core. Rewrite with:
 #   NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
 ea7bad30dc8f74df6483b7b65c02dd87aa5bf472e80308a8f101736a03399352  app/contracts/agents.ts
-3ee4d2232dd2b9a7d9dffe3d48ed37fafdb6f0c8db5b7f719c644847ed1e954a  app/contracts/api.ts
+671d1e53475438ac6d4c07061f2151ad3bc4c11119a08a83cad30ff43c684039  app/contracts/api.ts
 6ed2bc2e64ed0e38c6e2c01918bcdd1f39e93c7dc4f610c0ac0030ec1731c76c  app/contracts/catalog.ts
-0f466ede35b2604a4827a7990d7f437e1db262b4ede84e49a59525a56c66821f  app/contracts/chat.ts
+3a4e9db07655b9e9b1ef54e817997428a3c5355c2b7fd573d432ed1f96bc2e55  app/contracts/chat.ts
 ddc20cb6a7c64a3f0f467a94151510720aa086a5eea79909e59fdd44f3b79fc0  app/contracts/events.ts
 482278bff34346fbd293c218c4ad6d54623929f80a44621f00d28752da372a9f  app/contracts/history.ts
 d89491ef10c7bfa7dbbb8bf765cbe1ecd96d84e0ec5b3e0fe82b82d81847c468  app/contracts/model-windows.ts

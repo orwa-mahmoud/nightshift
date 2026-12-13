@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { QueueLine, useQueueActions } from "./QueueLine";
 import { Thread } from "./Thread";
 import { threadOf } from "./chat-thread";
 import { useLiveSession } from "./use-live-session";
@@ -271,6 +272,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   );
   const entries = fromEvents ? spoken : legacy;
   const pending = detail.data?.pending ?? [];
+  const queue = detail.data?.queue ?? null;
+  useQueueActions(sessionId, queue);
   const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
 
   useAutoRead(sessionId, entries, detail.data !== undefined);
@@ -435,6 +438,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         />
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
       <Composer onSend={send} busy={busy} blocked={needsRun} />
     </Stack>
   );

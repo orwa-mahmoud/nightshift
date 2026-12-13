@@ -36,6 +36,7 @@ const detail = (): SessionDetail => ({
   turn: 0,
   partial: "",
   thinking: "",
+  queue: { revision: 0, mode: "each", messages: [] },
 });
 
 type Fake = ReturnType<typeof fakeVoiceEngine>;

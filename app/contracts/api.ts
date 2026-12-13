@@ -49,6 +49,8 @@ export const ERROR_CODES = {
   nsRefused: "ns-refused",
   /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
   decisionAnswered: "decision-answered",
+  /** A conversation's line of waiting messages changed since the window last read it; the body carries the line as it stands. */
+  lineChanged: "line-changed",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

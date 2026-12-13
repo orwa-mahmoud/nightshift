@@ -139,7 +139,7 @@ describe("a conversation that loses its connection", () => {
     window.EventSource = SpokenEventSource as unknown as typeof EventSource;
     const session: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Fix it", state: "working", createdAt: AT };
     const first = TURN.slice(0, 6);
-    let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "" };
+    let detail: SessionDetail = { session, entries: [], pending: [], events: first, lastSeq: 6, turn: 1, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
     let asked = 0;
     stubFetch(({ url }) => {
       if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [session] });

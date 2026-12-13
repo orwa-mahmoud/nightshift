@@ -127,6 +127,7 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "state":
       case "text-delta":
       case "thinking-delta":
+      case "line":
         return;
     }
   };

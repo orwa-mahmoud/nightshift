@@ -66,6 +66,15 @@ pub struct Hooks {
 /// A running agent.
 pub trait Agent: Send + Sync {
     fn send(&self, text: &str);
+    /// Whether a message can go into the turn that is running now. An agent that cannot take one
+    /// gets it when the turn ends.
+    fn redirects(&self) -> bool {
+        false
+    }
+    /// Put a message into the running turn. Only for an agent whose [`Agent::redirects`] says so.
+    fn redirect(&self, text: &str) {
+        self.send(text);
+    }
     /// End it, as closing the app would; returns once it has exited.
     fn stop(&self);
 }
@@ -330,6 +339,11 @@ impl Agent for Claude {
         self.proc.write_text(&claude::user_message(text));
     }
 
+    /// Claude Code reads its input as a stream: a message written while a turn runs joins it.
+    fn redirects(&self) -> bool {
+        true
+    }
+
     fn stop(&self) {
         self.proc.stop();
     }
@@ -340,12 +354,15 @@ enum Asked {
     Initialize,
     Thread,
     Turn,
+    Interrupt,
 }
 
 #[derive(Default)]
 struct CodexState {
     next: u64,
     thread: Option<String>,
+    /// The turn that is running, once Codex has named it.
+    turn: Option<String>,
     turn_open: bool,
     queue: VecDeque<String>,
     pending: BTreeMap<u64, Option<Asked>>,
@@ -416,11 +433,20 @@ impl Codex {
         if let Some(id) = parsed.host_session_id {
             (hooks.host_session)(id);
         }
+        if let Some(turn) = parsed.turn_id {
+            lock(&self.state).turn = Some(turn);
+        }
         for e in parsed.events {
             let ended = matches!(e, Event::TurnEnd { .. });
+            if ended {
+                // The turn is over before anyone hears it: a message sent on hearing it starts
+                // the next turn, and is not held behind this one.
+                let mut s = lock(&self.state);
+                s.turn_open = false;
+                s.turn = None;
+            }
             (hooks.event)(e);
             if ended {
-                lock(&self.state).turn_open = false;
                 self.flush();
             }
         }
@@ -462,6 +488,10 @@ impl Codex {
                 lock(&self.state).turn_open = false;
                 self.flush();
             }
+            // The message that asked for the interrupt is first in line: it goes when the turn ends.
+            (Asked::Interrupt, Err(e)) => (hooks.event)(Event::Error(format!(
+                "Codex could not interrupt the turn ({e}); the message goes when the turn ends"
+            ))),
             (_, Err(e)) => (hooks.event)(Event::Error(e)),
             (Asked::Initialize, Ok(_)) => {
                 self.proc.write(&codex::initialized());
@@ -487,7 +517,7 @@ impl Codex {
             (Asked::Thread, Ok(None)) => (hooks.event)(Event::Error(
                 "Codex started a conversation without an id".into(),
             )),
-            (Asked::Turn, Ok(_)) => {}
+            (Asked::Turn | Asked::Interrupt, Ok(_)) => {}
         }
     }
 }
@@ -496,6 +526,34 @@ impl Agent for Codex {
     fn send(&self, text: &str) {
         lock(&self.state).queue.push_back(text.to_owned());
         self.flush();
+    }
+
+    /// A running turn can be interrupted once Codex has named it.
+    fn redirects(&self) -> bool {
+        let s = lock(&self.state);
+        s.turn_open && s.turn.is_some() && s.thread.is_some()
+    }
+
+    /// Ask Codex to interrupt the running turn; the message is first in line for the next one,
+    /// whether the interrupt works or not.
+    fn redirect(&self, text: &str) {
+        let asked = {
+            let mut s = lock(&self.state);
+            s.queue.push_front(text.to_owned());
+            match (s.turn_open, s.thread.clone(), s.turn.clone()) {
+                (true, Some(thread), Some(turn)) => {
+                    let id = s.next;
+                    s.next += 1;
+                    s.pending.insert(id, Some(Asked::Interrupt));
+                    Some(codex::interrupt(id, &thread, &turn))
+                }
+                _ => None,
+            }
+        };
+        match asked {
+            Some(request) => self.proc.write(&request),
+            None => self.flush(),
+        }
     }
 
     fn stop(&self) {

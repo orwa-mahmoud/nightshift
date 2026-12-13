@@ -4,6 +4,7 @@
 
 use serde_json::{json, Value};
 
+use nightshift_application::app::chat::line::{line_json, LineChange, Went};
 use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part};
 use nightshift_application::app::contract::{error, path_match, status, text, value, values};
 use nightshift_application::app::mcp;
@@ -22,6 +23,71 @@ fn failed(e: ChatError) -> Answer {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
         ChatError::Store(why) => internal("keeping a chat session", &why),
+        // The window that asked is shown the line as it stands, to make its change again.
+        ChatError::Stale(line) => Answer::json(
+            status("conflict"),
+            &json!({ "error": error("lineChanged"), "queue": line }),
+        ),
+    }
+}
+
+/// One change to a conversation's line, from a request's body: `op` names it.
+fn line_change(b: &Value) -> Result<LineChange, Answer> {
+    let text = |key: &str| {
+        b.get(key)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| invalid(&format!("{key} is required")))
+    };
+    Ok(match b.get("op").and_then(Value::as_str).unwrap_or("") {
+        "add" => LineChange::Add {
+            text: text("text")?,
+        },
+        "edit" => LineChange::Edit {
+            id: text("id")?,
+            text: text("text")?,
+        },
+        "remove" => LineChange::Remove { id: text("id")? },
+        "move" => LineChange::Move {
+            id: text("id")?,
+            to: b
+                .get("to")
+                .and_then(Value::as_u64)
+                .and_then(|to| usize::try_from(to).ok())
+                .ok_or_else(|| invalid("to is a place in the line, counted from 0"))?,
+        },
+        "clear" => LineChange::Clear,
+        "mode" => LineChange::Mode(text("mode")?),
+        "send-now" => LineChange::SendNow { id: text("id")? },
+        "settle" => LineChange::Settle {
+            id: text("id")?,
+            again: b.get("again").and_then(Value::as_bool) == Some(true),
+        },
+        other => {
+            return Err(invalid(&format!(
+                "op {other} is not one of {}",
+                values("QUEUE_OPS").join(", ")
+            )))
+        }
+    })
+}
+
+fn queue(shared: &Shared, id: &str, call: &Call) -> Answer {
+    let b = body(call);
+    let change = match line_change(&b) {
+        Ok(change) => change,
+        Err(a) => return a,
+    };
+    let based_on = b.get("revision").and_then(Value::as_i64);
+    match shared.chat.change_line(id, change, based_on) {
+        Ok((line, went)) => Answer::json(
+            status("ok"),
+            &json!({
+                "queue": line_json(&line),
+                "went": went.map(|w| match w { Went::Now => "now", Went::Next => "next" }),
+            }),
+        ),
+        Err(e) => failed(e),
     }
 }
 
@@ -169,10 +235,17 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
         let Some(text) = b.get("text").and_then(Value::as_str) else {
             return Some(invalid("text is required"));
         };
-        return Some(match shared.chat.send(&id, text) {
-            Ok(()) => Answer::json(status("accepted"), &json!({ "accepted": true })),
+        // While the agent is busy the message waits in the line, whoever sent it.
+        return Some(match shared.chat.say(&id, text) {
+            Ok(queued) => Answer::json(
+                status("accepted"),
+                &json!({ "accepted": true, "queued": queued }),
+            ),
             Err(e) => failed(e),
         });
+    }
+    if let Some(id) = at("queue").filter(|_| post) {
+        return Some(queue(shared, &id, call));
     }
     if let Some(id) = at("answers").filter(|_| post) {
         return Some(answer(shared, &id, call));

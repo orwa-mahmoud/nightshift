@@ -54,13 +54,55 @@ impl HostAdapter for ProbeAdapter {
 
 /// What the probe host's connector was last started with.
 static PROBE_LAUNCHES: Mutex<Vec<Launch>> = Mutex::new(Vec::new());
-/// The hooks each start of the probe host's connector was given, so a test can speak as the agent.
-static PROBE_HOOKS: Mutex<Vec<Arc<Hooks>>> = Mutex::new(Vec::new());
+/// Each start of the probe host's connector: the session's own address and the hooks it was
+/// given, so a test can speak as that session's agent whatever other tests are doing.
+static PROBE_STARTS: Mutex<Vec<(String, Arc<Hooks>)>> = Mutex::new(Vec::new());
+/// What each session's agent was handed: its address, `send` or `redirect`, and the text.
+static PROBE_RECEIVED: Mutex<Vec<(String, &'static str, String)>> = Mutex::new(Vec::new());
+/// Whether the probe host's agents take a message into a running turn.
+static PROBE_REDIRECTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-struct Quiet;
+/// The hooks of every start of a session's agent, oldest first.
+fn hooks_of(session: &str) -> Vec<Arc<Hooks>> {
+    PROBE_STARTS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(address, _)| address.contains(session))
+        .map(|(_, hooks)| Arc::clone(hooks))
+        .collect()
+}
+
+/// What a session's agents were handed, in order.
+fn received(session: &str) -> Vec<(&'static str, String)> {
+    PROBE_RECEIVED
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(address, _, _)| address.contains(session))
+        .map(|(_, how, text)| (*how, text.clone()))
+        .collect()
+}
+
+/// An agent that says nothing by itself and remembers what it was handed.
+struct Quiet(String);
 
 impl Agent for Quiet {
-    fn send(&self, _: &str) {}
+    fn send(&self, text: &str) {
+        PROBE_RECEIVED
+            .lock()
+            .unwrap()
+            .push((self.0.clone(), "send", text.to_owned()));
+    }
+    fn redirects(&self) -> bool {
+        PROBE_REDIRECTS.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn redirect(&self, text: &str) {
+        PROBE_RECEIVED
+            .lock()
+            .unwrap()
+            .push((self.0.clone(), "redirect", text.to_owned()));
+    }
     fn stop(&self) {}
 }
 
@@ -68,9 +110,13 @@ fn register_probe() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let chat = Arc::new(|_: &Spawner, launch: Launch, hooks: &Arc<Hooks>| {
+            let address = launch.mcp_url.clone();
             PROBE_LAUNCHES.lock().unwrap().push(launch);
-            PROBE_HOOKS.lock().unwrap().push(Arc::clone(hooks));
-            Ok(Arc::new(Quiet) as Arc<dyn Agent>)
+            PROBE_STARTS
+                .lock()
+                .unwrap()
+                .push((address.clone(), Arc::clone(hooks)));
+            Ok(Arc::new(Quiet(address)) as Arc<dyn Agent>)
         });
         host_registry::register(
             Registration {
@@ -1116,9 +1162,8 @@ fn a_late_event_from_an_agent_that_ended_cannot_finish_a_later_turn() {
     let session = chat
         .start(&seat, Purpose::Assistant, None)
         .expect("a session");
-    let from = PROBE_HOOKS.lock().unwrap().len();
     chat.send(&session.id, "one").expect("the message is sent");
-    let first = Arc::clone(&PROBE_HOOKS.lock().unwrap()[from]);
+    let first = Arc::clone(&hooks_of(&session.id)[0]);
     (first.event)(Event::TextDelta("Half an ".into()));
     (first.event)(Event::TextDelta("answ".into()));
     assert_eq!(
@@ -1134,7 +1179,7 @@ fn a_late_event_from_an_agent_that_ended_cannot_finish_a_later_turn() {
     );
 
     chat.send(&session.id, "two").expect("the message is sent");
-    let second = Arc::clone(PROBE_HOOKS.lock().unwrap().last().expect("a second start"));
+    let second = Arc::clone(&hooks_of(&session.id)[1]);
     // What the dead agent still had to say arrives now. It belongs to no turn.
     (first.event)(Event::Message {
         assistant: true,
@@ -1192,4 +1237,329 @@ fn a_late_event_from_an_agent_that_ended_cannot_finish_a_later_turn() {
     assert_eq!(reloaded["events"], detail["events"]);
     assert_eq!(reloaded["lastSeq"], *numbers.last().expect("a last number"));
     assert_eq!(reloaded["turn"], 2);
+}
+
+fn turn_ends(hooks: &Arc<Hooks>) {
+    use nightshift_domain::chat::Event;
+    (hooks.event)(Event::TurnEnd {
+        is_error: false,
+        text: String::new(),
+    });
+}
+
+/// The texts waiting in a session's line, with each one's state.
+fn waiting(chat: &Chat, id: &str) -> Vec<(String, String)> {
+    chat.line(id)
+        .expect("the line reads")
+        .messages
+        .iter()
+        .map(|m| (m.text.clone(), m.state.clone()))
+        .collect()
+}
+
+fn probe_session(chat: &Chat) -> String {
+    let seat = Seat::parse("probe-host").expect("a seat");
+    chat.start(&seat, Purpose::Assistant, None)
+        .expect("a session")
+        .id
+}
+
+#[test]
+fn messages_written_during_a_turn_go_one_a_turn_in_order_and_an_edit_goes_edited() {
+    use nightshift_application::app::chat::line::LineChange;
+    let computer = Computer::new("line-order");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    assert!(
+        !chat.say(&id, "one").expect("it is sent"),
+        "a free agent takes it at once"
+    );
+    for text in ["two", "three", "four"] {
+        assert!(
+            chat.say(&id, text).expect("it waits"),
+            "{text} waits in the line"
+        );
+    }
+    let line = chat.line(&id).expect("the line reads");
+    let third = line.messages[1].id.clone();
+    chat.change_line(
+        &id,
+        LineChange::Edit {
+            id: third.clone(),
+            text: "three, edited".into(),
+        },
+        Some(line.revision),
+    )
+    .expect("the edit is kept");
+    // A change made from the view before that edit is refused, and changes nothing.
+    let refused = chat.change_line(&id, LineChange::Remove { id: third }, Some(line.revision));
+    assert!(
+        matches!(
+            refused,
+            Err(nightshift_application::app::chat::ChatError::Stale(_))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(waiting(&chat, &id).len(), 3);
+
+    let agent = Arc::clone(&hooks_of(&id)[0]);
+    for (round, left) in [(1, 2), (2, 1), (3, 0)] {
+        turn_ends(&agent);
+        assert_eq!(waiting(&chat, &id).len(), left, "after turn {round}");
+    }
+    turn_ends(&agent);
+    assert_eq!(
+        received(&id),
+        [
+            ("send", "one"),
+            ("send", "two"),
+            ("send", "three, edited"),
+            ("send", "four")
+        ]
+        .map(|(how, text)| (how, text.to_owned()))
+    );
+    // Each went as a turn of its own.
+    let turns: Vec<i64> = kept(&chat, &id)
+        .into_iter()
+        .filter(|(_, kind)| kind == "message")
+        .map(|(turn, _)| turn)
+        .collect();
+    assert_eq!(turns, [1, 2, 3, 4]);
+}
+
+#[test]
+fn together_sends_all_that_wait_as_one_turn_and_a_host_change_keeps_the_line() {
+    use nightshift_application::app::chat::line::LineChange;
+    use nightshift_application::app::chat::{Change, Part};
+    let computer = Computer::new("line-together");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    for text in ["two", "three", "four"] {
+        chat.say(&id, text).expect("it waits");
+    }
+    let revision = chat.line(&id).expect("the line reads").revision;
+    chat.change_line(&id, LineChange::Mode("together".into()), Some(revision))
+        .expect("the mode is kept");
+    // The conversation moves to another model with messages waiting: the line stays as it is.
+    chat.change(
+        &id,
+        Change {
+            host: None,
+            connection: Part::Keep,
+            model: Part::Set("beta".into()),
+            effort: Part::Keep,
+        },
+    )
+    .expect("the conversation moves");
+    assert_eq!(
+        waiting(&chat, &id),
+        ["two", "three", "four"].map(|text| (text.to_owned(), "waiting".to_owned()))
+    );
+    assert_eq!(received(&id).len(), 1, "a move sends nothing");
+    // The person sends the first one; the agent that now runs gets all three as one turn.
+    let line = chat.line(&id).expect("the line reads");
+    chat.change_line(
+        &id,
+        LineChange::SendNow {
+            id: line.messages[0].id.clone(),
+        },
+        Some(line.revision),
+    )
+    .expect("it is sent");
+    turn_ends(hooks_of(&id).last().expect("the agent started again"));
+    assert_eq!(
+        received(&id),
+        [("send", "one"), ("send", "two"), ("send", "three\n\nfour")]
+            .map(|(how, text)| (how, text.to_owned()))
+    );
+    assert_eq!(waiting(&chat, &id), []);
+}
+
+#[test]
+fn send_now_goes_into_a_running_turn_where_the_agent_takes_it_and_next_where_it_cannot() {
+    use nightshift_application::app::chat::line::{LineChange, Went};
+    let computer = Computer::new("line-now");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    chat.say(&id, "two").expect("it waits");
+    chat.say(&id, "stop, do this instead").expect("it waits");
+    let line = chat.line(&id).expect("the line reads");
+    let urgent = line.messages[1].id.clone();
+
+    // This agent cannot be redirected: the message goes to the front, and the answer says so.
+    let (after, went) = chat
+        .change_line(
+            &id,
+            LineChange::SendNow { id: urgent.clone() },
+            Some(line.revision),
+        )
+        .expect("it is moved");
+    assert_eq!(went, Some(Went::Next));
+    assert_eq!(after.messages[0].text, "stop, do this instead");
+    assert_eq!(received(&id).len(), 1);
+
+    // One that can: the message goes into the running turn, and leaves the line.
+    PROBE_REDIRECTS.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (after, went) = chat
+        .change_line(
+            &id,
+            LineChange::SendNow { id: urgent },
+            Some(after.revision),
+        )
+        .expect("it is sent");
+    PROBE_REDIRECTS.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(went, Some(Went::Now));
+    assert_eq!(
+        received(&id).last(),
+        Some(&("redirect", "stop, do this instead".to_owned()))
+    );
+    assert_eq!(
+        after
+            .messages
+            .iter()
+            .map(|m| m.text.as_str())
+            .collect::<Vec<_>>(),
+        ["two"]
+    );
+    // The conversation holds it as the person's message, once.
+    let said: Vec<String> = chat.detail(&id).expect("the session reads")["events"]
+        .as_array()
+        .expect("its events")
+        .iter()
+        .filter(|e| e["event"]["kind"] == "message")
+        .map(|e| e["event"]["text"].as_str().unwrap_or("").to_owned())
+        .collect();
+    assert_eq!(said, ["one", "stop, do this instead"]);
+}
+
+/// The app's store as a stop in the middle of handing messages over leaves it: of a session's
+/// first three waiting messages, one the conversation never took, one it took with nothing
+/// after, and one the agent answered.
+fn stopped_while_handing_over(computer: &Computer, id: &str) {
+    use nightshift_infra::app_store::{AppStore, KeptEvent, Line, Queued};
+    let store = AppStore::open(&computer.root.join("app")).expect("the store opens");
+    let line = store.line(id).expect("the line reads");
+    let going = |m: &Queued, turn: i64| Queued {
+        state: "sending".into(),
+        turn,
+        ..m.clone()
+    };
+    store
+        .put_line(
+            id,
+            &Line {
+                revision: line.revision + 1,
+                mode: line.mode.clone(),
+                messages: vec![
+                    going(&line.messages[0], 9),
+                    going(&line.messages[1], 2),
+                    going(&line.messages[2], 3),
+                    line.messages[3].clone(),
+                ],
+            },
+        )
+        .expect("the line is kept");
+    let said = |seq: i64, turn: i64, role: &str, text: &str| KeptEvent {
+        seq,
+        turn,
+        at: "2026-12-13T02:00:00Z".into(),
+        json: json!({ "kind": "message", "role": role, "text": text }).to_string(),
+    };
+    for event in [
+        said(10, 2, "user", "left, then silence"),
+        said(11, 3, "user", "left and was answered"),
+        said(12, 3, "assistant", "Done."),
+    ] {
+        store.append_event(id, &event).expect("the event is kept");
+    }
+    drop(store);
+}
+
+#[test]
+fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
+    use nightshift_application::app::chat::line::LineChange;
+    let computer = Computer::new("line-restart");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    for text in [
+        "never left",
+        "left, then silence",
+        "left and was answered",
+        "still waiting",
+    ] {
+        chat.say(&id, text).expect("it waits");
+    }
+    // The app stops in the middle of handing messages over. Three were marked as going out:
+    // one the conversation never took, one it took with nothing after, one the agent answered.
+    drop(chat);
+    stopped_while_handing_over(&computer, &id);
+
+    let (again_spawner, _) = recording_spawner();
+    let again = chat_with(again_spawner, &computer);
+    again.load().expect("the sessions load");
+    assert_eq!(
+        waiting(&again, &id),
+        [
+            ("never left", "waiting"),
+            ("left, then silence", "uncertain"),
+            ("still waiting", "waiting")
+        ]
+        .map(|(text, state)| (text.to_owned(), state.to_owned()))
+    );
+    // Nothing was sent by the restart itself.
+    assert_eq!(received(&id), [("send", "one".to_owned())]);
+
+    // Turns go by: the waiting ones go, the uncertain one stays until the person settles it.
+    again.send(&id, "back again").expect("it is sent");
+    let agent = Arc::clone(hooks_of(&id).last().expect("the agent started again"));
+    turn_ends(&agent);
+    turn_ends(&agent);
+    turn_ends(&agent);
+    assert_eq!(
+        received(&id)[1..],
+        [
+            ("send", "back again"),
+            ("send", "never left"),
+            ("send", "still waiting")
+        ]
+        .map(|(how, text)| (how, text.to_owned()))
+    );
+    assert_eq!(
+        waiting(&again, &id),
+        [("left, then silence".to_owned(), "uncertain".to_owned())]
+    );
+    // The person says it never arrived: it goes once more, in its turn.
+    let line = again.line(&id).expect("the line reads");
+    again
+        .change_line(
+            &id,
+            LineChange::Settle {
+                id: line.messages[0].id.clone(),
+                again: true,
+            },
+            Some(line.revision),
+        )
+        .expect("it is settled");
+    assert_eq!(
+        waiting(&again, &id),
+        [("left, then silence".to_owned(), "waiting".to_owned())],
+        "it waits for the turn that is running"
+    );
+    turn_ends(&agent);
+    assert_eq!(
+        received(&id).last(),
+        Some(&("send", "left, then silence".to_owned()))
+    );
+    assert_eq!(waiting(&again, &id), []);
 }

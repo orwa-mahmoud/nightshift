@@ -80,6 +80,11 @@ export const useLiveSession = (sessionId: string | null) => {
         reload();
         return;
       }
+      // The line of waiting messages changed, here or in another window.
+      if (message.event.kind === "line") {
+        reload();
+        return;
+      }
       // An ask opens or closes what the agent waits on, which the server's answer lists.
       if (message.event.kind === "permission-request" || message.event.kind === "question" || message.event.kind === "ask-closed") reload();
       setLive((before) => {

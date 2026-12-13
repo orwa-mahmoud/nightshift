@@ -103,6 +103,7 @@ const payload = (url: string, language: string): unknown => {
       turn: 0,
       partial: "",
       thinking: "",
+  queue: { revision: 0, mode: "each", messages: [] },
     };
   }
   if (path === "/api/chat/sessions") return { hosts: ["claude"], sessions: [] };

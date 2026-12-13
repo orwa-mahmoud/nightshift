@@ -82,6 +82,12 @@ pub fn turn(id: u64, thread_id: &str, text: &str, effort: Option<&str>) -> Value
     json!({ "id": id, "method": "turn/start", "params": params })
 }
 
+/// The request that stops a running turn.
+#[must_use]
+pub fn interrupt(id: u64, thread_id: &str, turn_id: &str) -> Value {
+    json!({ "id": id, "method": "turn/interrupt", "params": { "threadId": thread_id, "turnId": turn_id } })
+}
+
 /// How an ask's answer goes back.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
@@ -157,6 +163,8 @@ impl Ask {
 pub struct Line {
     pub events: Vec<Event>,
     pub host_session_id: Option<String>,
+    /// The turn Codex says has started.
+    pub turn_id: Option<String>,
     /// A reply to one of the app's requests: its id, and the thread it names or why it failed.
     pub response: Option<(u64, Result<Option<String>, String>)>,
     pub ask: Option<Ask>,
@@ -477,7 +485,13 @@ fn notification(method: &str, params: &Value, server: &str) -> Line {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
         }
-        "turn/started" => line.events.push(Event::State(State::Working)),
+        "turn/started" => {
+            line.turn_id = params
+                .pointer("/turn/id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            line.events.push(Event::State(State::Working));
+        }
         "turn/completed" => {
             let status = status_of(params.pointer("/turn/status"));
             let message = params
@@ -618,6 +632,21 @@ mod tests {
 
     use super::{parse_line, thread, Thread};
     use nightshift_domain::chat::Answer;
+
+    #[test]
+    fn a_started_turn_is_named_so_it_can_be_interrupted() {
+        let started = parse_line(
+            r#"{"method":"turn/started","params":{"threadId":"thread-1","turn":{"id":"turn-7"}}}"#,
+            "nightshift",
+        );
+        assert_eq!(started.turn_id.as_deref(), Some("turn-7"));
+        let request = super::interrupt(9, "thread-1", "turn-7");
+        assert_eq!(request["method"], "turn/interrupt");
+        assert_eq!(
+            request["params"],
+            json!({ "threadId": "thread-1", "turnId": "turn-7" })
+        );
+    }
 
     #[test]
     fn reasoning_and_a_compaction_are_events_of_their_own() {

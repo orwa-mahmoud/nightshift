@@ -108,7 +108,7 @@ folders and never in a workspace or in Git:
 | File | Holds | If it is lost |
 | --- | --- | --- |
 | `<data folder>/nightshift/index/<project>.db` | An index of the project's decision records: what the Decisions pages filter, search and sort. | Nothing: it is built again from the records the next time it is asked, and a record that changed is read again. |
-| `<app folder>/app.db` | What no record can rebuild: the app's settings and the conversations with agents, each with every event it kept (messages, thinking, tool calls and results, compactions, changes of agent or model). | It is the only copy. `app.db.backup` beside it is the store as it stood before the day's first write. |
+| `<app folder>/app.db` | What no record can rebuild: the app's settings and the conversations with agents, each with every event it kept (messages, thinking, tool calls and results, compactions, changes of agent or model) and the messages still waiting in its line. | It is the only copy. `app.db.backup` beside it is the store as it stood before the day's first write. |
 
 The data folder is `$XDG_DATA_HOME` (`~/.local/share`), `%LOCALAPPDATA%` on Windows; the app folder
 is `nightshift/app` in the person's configuration folder. Settings and conversations an earlier

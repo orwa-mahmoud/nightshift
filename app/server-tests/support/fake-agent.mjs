@@ -16,10 +16,11 @@ process.stdin.on("end", () => process.exit(0));
 // one list of steps for each message it is sent, in order, counted across restarts in a file
 // beside the script. A step is a line to print as the agent would, or one of two directions:
 // {"fake":"wait","file":PATH} holds the turn until that file exists, and {"fake":"exit","code":N}
-// ends the process there, in the middle of the turn.
+// ends the process there, in the middle of the turn. Every message it is sent is also written,
+// as it arrived, to a file beside the script named `<script>.received`.
 const script = process.env.NIGHTSHIFT_FAKE_AGENT_SCRIPT;
 if (script !== undefined) {
-  const { existsSync, readFileSync } = await import("node:fs");
+  const { appendFileSync, existsSync, readFileSync } = await import("node:fs");
   const turns = JSON.parse(readFileSync(script, "utf8"));
   const counter = `${script}.count`;
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -42,6 +43,11 @@ if (script !== undefined) {
     buffered += chunk;
     const lines = buffered.split("\n");
     buffered = lines.pop() ?? "";
-    for (const line of lines) if (line.trim() !== "") queue = queue.then(play);
+    for (const line of lines) {
+      if (line.trim() === "") continue;
+      // What the agent was handed, as it arrived, for a test to read back.
+      appendFileSync(`${script}.received`, `${line}\n`);
+      queue = queue.then(play);
+    }
   });
 }

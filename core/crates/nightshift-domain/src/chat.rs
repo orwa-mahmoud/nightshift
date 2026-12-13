@@ -94,6 +94,8 @@ pub enum Event {
     Interrupted {
         text: String,
     },
+    /// The conversation's line of waiting messages changed; the screens read it again.
+    Line,
 }
 
 fn questions_json(questions: &[Question]) -> Value {
@@ -148,6 +150,7 @@ impl Event {
                 json!({ "kind": "switch", "what": what, "from": from, "to": to })
             }
             Self::Interrupted { text } => json!({ "kind": "interrupted", "text": text }),
+            Self::Line => json!({ "kind": "line" }),
         }
     }
 
@@ -157,7 +160,7 @@ impl Event {
     pub fn passes_by(&self) -> bool {
         matches!(
             self,
-            Self::TextDelta(_) | Self::ThinkingDelta(_) | Self::State(_)
+            Self::TextDelta(_) | Self::ThinkingDelta(_) | Self::State(_) | Self::Line
         )
     }
 }

@@ -1,10 +1,10 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
-import type { ChatEvent, ChatSessionSummary, SessionDetail } from "../contracts/chat.js";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import type { ChatEvent, ChatSessionSummary, MessageAccepted, MessageQueue, QueueResponse, SessionDetail } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AppEvent } from "../contracts/events.js";
 import { SETTINGS_PATHS, type SettingsResponse } from "../contracts/settings.js";
@@ -161,6 +161,46 @@ describe("a conversation's events", () => {
     const third = await settled(session.id, 3);
     expect(third.events.filter((kept) => kept.turn === 3).map((kept) => kept.event.kind)).toEqual(["message", "message", "turn-end"]);
     expect(third.events.filter((kept) => kept.event.kind === "turn-end")).toHaveLength(2);
+  });
+
+  it("keeps messages written during a turn in line, sends one a turn in order, and refuses a change made from an older view", async () => {
+    // One turn that waits, then a plain answer to whatever comes next.
+    const plain = [{ type: "system", subtype: "init", session_id: "host-1" }, assistant({ type: "text", text: "Done." }), END];
+    await writeFile(join(root, "script.json"), JSON.stringify([[{ type: "system", subtype: "init", session_id: "host-1" }, { fake: "wait", file: gate }, assistant({ type: "text", text: "First done." }), END], plain, plain, plain]));
+    const session = (await (await post(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    expect((await (await post(CHAT_PATHS.messages(session.id), { text: "one" })).json()) as MessageAccepted).toEqual({ accepted: true, queued: false });
+    await until(async () => ((await detailOf(session.id)).session.state === "working" ? true : undefined));
+    for (const text of ["two", "three", "four"]) {
+      expect((await (await post(CHAT_PATHS.messages(session.id), { text })).json()) as MessageAccepted).toEqual({ accepted: true, queued: true });
+    }
+    const line = (await detailOf(session.id)).queue;
+    expect(line.messages.map((message) => [message.text, message.state])).toEqual([["two", "waiting"], ["three", "waiting"], ["four", "waiting"]]);
+    // Nothing of the line is in the conversation yet.
+    expect((await detailOf(session.id)).events.filter((kept) => kept.event.kind === "message")).toHaveLength(1);
+
+    // One window edits; another, still on the older view, tries to remove: it is refused and shown the line as it stands.
+    const third = line.messages[1]?.id ?? "";
+    const edited = (await (await post(CHAT_PATHS.queue(session.id), { op: "edit", id: third, text: "three, edited", revision: line.revision })).json()) as QueueResponse;
+    expect(edited.queue.revision).toBeGreaterThan(line.revision);
+    const stale = await post(CHAT_PATHS.queue(session.id), { op: "remove", id: third, revision: line.revision });
+    expect(stale.status).toBe(409);
+    const refused = (await stale.json()) as { error: string; queue: MessageQueue };
+    expect(refused.error).toBe(ERROR_CODES.lineChanged);
+    expect(refused.queue.messages.map((message) => message.text)).toEqual(["two", "three, edited", "four"]);
+    expect((await post(CHAT_PATHS.queue(session.id), { op: "shuffle", revision: edited.queue.revision })).status).toBe(400);
+
+    // The first turn ends, and each waiting message goes as a turn of its own, in order.
+    await writeFile(gate, "");
+    const done = await until(async () => {
+      const detail = await detailOf(session.id);
+      return detail.events.filter((kept) => kept.event.kind === "turn-end").length === 4 && detail.session.state === "idle" ? detail : undefined;
+    });
+    expect(done.queue.messages).toEqual([]);
+    const said = done.events.filter((kept) => kept.event.kind === "message" && kept.event.role === "user").map((kept) => [kept.turn, (kept.event as Extract<ChatEvent, { kind: "message" }>).text]);
+    expect(said).toEqual([[1, "one"], [2, "two"], [3, "three, edited"], [4, "four"]]);
+    // What the agent itself was handed: each once, in that order.
+    const received = (await readFile(join(root, "script.json.received"), "utf8")).trim().split("\n").map((handed) => (JSON.parse(handed) as { message: { content: string } }).message.content);
+    expect(received).toEqual(["one", "two", "three, edited", "four"]);
   });
 
   it("binds a run session to one run, and remembers how much of each tool call to show", async () => {

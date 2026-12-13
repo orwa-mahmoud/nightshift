@@ -180,5 +180,31 @@
   "run": {
     "bound": "Run {{run}}",
     "pick": "Which run is this about?"
+  },
+  "queue": {
+    "title_one": "{{count}} message waiting",
+    "title_other": "{{count}} messages waiting",
+    "mode": {
+      "label": "How waiting messages are sent",
+      "each": "One a turn",
+      "together": "All together"
+    },
+    "edit": "Edit",
+    "editing": "Edit the waiting message",
+    "save": "Save",
+    "cancel": "Cancel",
+    "up": "Move up",
+    "down": "Move down",
+    "sendNow": "Send now",
+    "remove": "Remove",
+    "clear": "Clear all",
+    "clearConfirm_one": "Remove {{count}} message",
+    "clearConfirm_other": "Remove all {{count}} messages",
+    "going": "Being sent…",
+    "uncertain": "The app stopped while this message was being sent, so it cannot tell whether the agent received it. It will not be sent again unless you say so.",
+    "sendAgain": "Send it again",
+    "arrived": "It arrived",
+    "goesNext": "This agent cannot be redirected in the middle of a turn. The message is first in line and goes when the turn ends.",
+    "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again."
   }
 }

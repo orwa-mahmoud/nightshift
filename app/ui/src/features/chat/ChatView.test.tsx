@@ -23,6 +23,7 @@ const DETAIL: SessionDetail = {
   turn: 0,
   partial: "",
   thinking: "",
+  queue: { revision: 0, mode: "each", messages: [] },
 };
 
 const OVERVIEW = overviewOf(["claude", "codex"], { titles: { claude: "Claude Code", codex: "Codex" } });
