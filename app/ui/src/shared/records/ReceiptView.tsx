@@ -2,6 +2,7 @@ import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contrac
 import { CRITERION_ANSWERS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Code, Group, List, Paper, SimpleGrid, Spoiler, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { RecordSignatures } from "@shared/attestation/RecordSignatures";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
@@ -86,7 +87,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 };
 
 /** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
-const Header = ({ parts, receipt, run, previous, next, onOpenReceipt }: Readonly<{ parts: ReceiptParts } & Pick<Props, "receipt" | "run" | "previous" | "next" | "onOpenReceipt">>) => {
+const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "run" | "previous" | "next" | "onOpenReceipt">>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -118,6 +119,7 @@ const Header = ({ parts, receipt, run, previous, next, onOpenReceipt }: Readonly
             </Badge>
           )}
         </Group>
+        <RecordSignatures projectId={projectId} targets={[receipt.id, ...(receipt.itemId === null ? [] : [receipt.itemId])]} />
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
           <Stack gap="xs">
             {start !== null && end !== null && (
@@ -540,7 +542,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
 
   return (
     <Stack gap="md" data-testid="receipt-view">
-      <Header parts={parts} receipt={receipt} run={run} previous={previous} next={next} onOpenReceipt={onOpenReceipt} />
+      <Header parts={parts} projectId={projectId} receipt={receipt} run={run} previous={previous} next={next} onOpenReceipt={onOpenReceipt} />
       {answered.length > 0 && (
         <RecordPart title={t("receipt.parts.criteria")} part="criteria">
           <Criteria criteria={answered} context={context} />

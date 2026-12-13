@@ -254,3 +254,8 @@ policy-receipts	0	shift-policy#report	field
 policy-receipts	1	shift-policy#receipts	field
 legacy-item-receipts	0	rules#receipts.legacyItemReceipts	retired
 policy-legacy-item-receipts	0	shift-policy#receipts.legacyItemReceipts	retired
+# The key roster: one append-only stream per writer and machine, every key a person registered,
+# endorsed or revoked, each entry signed. Shared by every run and every clone.
+roster	3	roster	dir
+# Actions taken on the workspace as a whole, outside any run: one stream per writer and machine.
+workspace-events	3	events	dir

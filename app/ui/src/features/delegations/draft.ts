@@ -1,5 +1,6 @@
 import type { Delegation, DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
+import { isoTimeOf } from "@shared/local-time";
 
 /** A delegation as the form holds it while the person writes it. */
 export interface DelegationDraft {
@@ -25,14 +26,6 @@ export const localTimeOf = (iso: string | null): string => {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) throw new Error(`the delegation's end ${iso} is not a time`);
   return `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
-};
-
-/** A local date-and-time field's value as an ISO time; empty is null, until revoked. */
-export const isoTimeOf = (local: string): string | null => {
-  if (local === "") return null;
-  const at = new Date(local);
-  if (Number.isNaN(at.getTime())) throw new Error(`${local} is not a date and time`);
-  return at.toISOString();
 };
 
 export const draftOf = (delegation: Delegation): DelegationDraft => ({

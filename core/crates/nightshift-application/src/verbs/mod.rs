@@ -4,6 +4,7 @@
 mod archive_receipts;
 mod ask_owner;
 mod attempts;
+mod attest;
 mod catalog;
 mod catalog_index;
 pub mod clean;
@@ -79,6 +80,10 @@ fn version(args: &[String]) -> u8 {
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
     ("attempts", attempts::run),
+    ("dispute", attest::run_dispute),
+    ("keys", attest::run_keys),
+    ("sign", attest::run_sign),
+    ("verify", attest::run_verify),
     ("catalog", catalog::run),
     ("catalog-index", catalog_index::run),
     ("clean", clean::run),

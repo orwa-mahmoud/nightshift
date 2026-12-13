@@ -1,0 +1,8 @@
+ns dispute — dispute an action as a new action signed with your key; the original stays.
+
+  ns dispute <actionId> --reason TEXT [--project DIR]
+
+Asks you to type yes in a terminal before your key signs.
+
+Prints: disputed <actionId> <the dispute's actionId>
+Exit: 0 recorded · 1 usage or a failure · 2 refused

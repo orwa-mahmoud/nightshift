@@ -1,0 +1,147 @@
+{
+  "title": "Signatures",
+  "intro": "Who did what in a project, checked against the keys in its roster and the fingerprints you compared yourself. Every check runs again when you open this page or press Check again.",
+  "project": "Project",
+  "noProjects": "No project is ready yet. Set one up to see its signatures.",
+  "checkAgain": "Check again",
+  "limits": "A signature says who signed an action, not that the work is complete or correct. This copy of the project knows only the revocations it has seen, so a key revoked elsewhere can still read as verified here until that change arrives.",
+  "onRecord": "Signed actions on this record:",
+  "onRecordCount": "{{name}} {{count}}",
+  "verifications": {
+    "unsigned": {
+      "name": "Unsigned",
+      "hint": "No signature. Nothing says who did this beyond the record itself."
+    },
+    "unknown": {
+      "name": "Unknown key",
+      "hint": "Signed by a key the roster does not hold, or one nobody you trust has authorized."
+    },
+    "invalid": {
+      "name": "Invalid",
+      "hint": "The signature does not match what it claims to cover: the content, the target or the revision changed after signing."
+    },
+    "revoked": {
+      "name": "Revoked key",
+      "hint": "Signed after its key was revoked, so it does not count."
+    },
+    "verified": {
+      "name": "Verified",
+      "hint": "The signature checks against a key you trust. It shows who signed, not that the work is complete."
+    },
+    "disputed": {
+      "name": "Disputed",
+      "hint": "Someone disputed this action. The original stays as it was, with the dispute beside it."
+    },
+    "stale": {
+      "name": "Stale",
+      "hint": "Signed for a revision of the record that is no longer its current one."
+    }
+  },
+  "roles": {
+    "proposed": "Proposed",
+    "executed": "Executed",
+    "escalated": "Escalated",
+    "approved": "Approved"
+  },
+  "action": {
+    "signedBy": "Signed by",
+    "actor": "{{actor}} · {{role}}",
+    "key": "Key {{keyId}}",
+    "noKey": "No key",
+    "character": "As {{name}}, controlled by {{controlledBy}}",
+    "agent": "Agent {{host}} · {{model}} · session {{sessionId}}",
+    "agentNoModel": "Agent {{host}} · session {{sessionId}}",
+    "delegation": "Under delegation {{id}}",
+    "outcome": "{{action}}: {{outcome}}",
+    "at": "At {{at}}",
+    "revision": "Revision {{revision}}",
+    "targets": "On {{list}}",
+    "introducedBy": "Introduced in Git",
+    "introduced": "Commit {{commit}} by {{author}}",
+    "pullRequest": "Pull request {{pullRequest}}",
+    "notIntroduced": "Git does not say which commit brought this line in.",
+    "introducedApart": "The commit author is who committed the file, which need not be who signed.",
+    "uncertainTiming": "Signed in a window the roster marks uncertain after a key was compromised: this may or may not be genuine.",
+    "conflicts": "Conflicts with other approvals of the same record and revision: {{list}}",
+    "reason": "Why: {{reason}}",
+    "inspect": "Inspect",
+    "hide": "Hide details",
+    "payload": "What the signature covers",
+    "dispute": "Dispute",
+    "disputeOf": "Dispute action {{actionId}}",
+    "required": "The rules require this action signed, and it does not verify.",
+    "authorityNotHeld": "Signed, but the signer did not hold the authority: {{reason}}"
+  },
+  "records": {
+    "label": "Actions on records",
+    "empty": "No action is recorded in this project yet."
+  },
+  "alerts": {
+    "label": "Claims in your name",
+    "empty": "Nothing in your name fails to verify.",
+    "intro": "These actions name you but do not verify. Inspect each one; dispute it if you did not do it. A dispute is added as a new signed action and the original stays untouched."
+  },
+  "missing": {
+    "label": "Missing history",
+    "intro": "This copy cannot account for these streams or revisions. Actions that depend on them may be incomplete."
+  },
+  "disputeForm": {
+    "title": "Dispute this action",
+    "body": "Say why. The dispute is recorded as a new signed action; the original record is kept as it is.",
+    "reason": "Reason",
+    "send": "Record the dispute",
+    "sent": "Dispute recorded."
+  },
+  "keys": {
+    "label": "Keys",
+    "intro": "Every key the roster holds, its history kept. Only your own click here registers, rotates, revokes or trusts a key, or grants one to an agent; an agent can never change keys.",
+    "empty": "The roster holds no key yet.",
+    "kinds": {
+      "device": "Device key",
+      "agent": "Agent key"
+    },
+    "fingerprint": "Fingerprint",
+    "addedAt": "Added {{at}}",
+    "revokedAt": "Revoked {{at}}",
+    "replacedBy": "Replaced by {{keyId}}",
+    "authorizedBy": "Authorized by key {{keyId}}",
+    "recovery": "Added through recovery",
+    "unauthorized": "No trusted key authorized it",
+    "trusted": "You compared this fingerprint",
+    "untrusted": "Not compared by you",
+    "grant": "May sign {{list}}",
+    "grantUntil": "until {{at}}",
+    "grantUntilRevoked": "until revoked",
+    "register": "Register this device's key",
+    "rotate": "Rotate",
+    "rotateOf": "Rotate key {{keyId}}",
+    "revoke": "Revoke",
+    "revokeOf": "Revoke key {{keyId}}",
+    "trust": "Compare and trust",
+    "trustOf": "Compare and trust key {{keyId}}",
+    "grantNew": "Grant an agent a key",
+    "trustedThrough": "Trusted through a key you trust"
+  },
+  "forms": {
+    "label": "Name for this device",
+    "labelHint": "Such as the laptop's name. The key is made and kept on this device; it never enters the project.",
+    "registerSend": "Register",
+    "rotateBody": "A new key replaces {{keyId}} from now on. The old key stays in the history and still verifies what it signed before; the new key cannot sign for the past.",
+    "rotateSend": "Rotate",
+    "revokeBody": "Anything {{keyId}} signs from now on is invalid. If the device was lost or exposed earlier, say since when: signatures from that time on are reported as uncertain.",
+    "uncertainSince": "Uncertain since",
+    "uncertainHint": "Leave empty when you know the key was safe until now.",
+    "revokeSend": "Revoke",
+    "trustBody": "Read the fingerprint on the device that holds the key, in person or over a channel you trust, and type it here. Do not copy it from the project's files: an incoming change can put any key there.",
+    "roster": "In the roster",
+    "typed": "As read on the device",
+    "matches": "The fingerprints match.",
+    "differs": "These do not match. Do not trust this key.",
+    "trustSend": "Trust this key",
+    "agentSession": "Agent session",
+    "actions": "Actions it may sign",
+    "until": "Until",
+    "untilHint": "Leave empty to keep it until you revoke it.",
+    "grantSend": "Grant"
+  }
+}

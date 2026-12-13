@@ -255,6 +255,13 @@ and stands by for you, and it does not revive that limit even once the reset com
 that moves again ends the hold. `0` waits for any reset. Missing or not whole hours reads as 5;
 `NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS` overrides it for a session.
 
+**Signing** lives in the rules file under `signing`, and is opt-in: with nothing set every action is
+recorded unsigned, as before, and `ns verify` still classifies each one. `require` lists action keys
+that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits
+3 while one does not verify. `warn: true` reports every unsigned action as a warning. A signature
+says who signed, not that the work is complete; a copy of the project knows only the revocations it
+has seen.
+
 **Retention** lives in the same rules file under `retention`, and is not shift-scoped: it is
 read only by Nightshift Archive. Both `runtimeLogDays` and `archiveDays` default to `0`
 (keep forever). A positive integer is an opt-in age in days. Archive retention uses the current

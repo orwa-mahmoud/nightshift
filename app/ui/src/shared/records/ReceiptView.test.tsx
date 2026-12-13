@@ -153,6 +153,25 @@ describe("a receipt laid out by its parts", () => {
     expect(part("sessions").getAllByTestId("receipt-session")).toHaveLength(2);
   });
 
+  it("shows, beside the receipt, what verification says of the actions on its item, and nothing when none name it", async () => {
+    const action = (actionId: string, targets: readonly string[], verification: string) => ({
+      payload: { v: 1, action: "item.approve", actionId, workspace: "w", targets, revision: "r", outcome: "approved", at: "2026-11-18T08:00:00Z", actor: "ana", role: "approved", character: null, delegation: null, agent: null, keyId: "k1" },
+      verification,
+      reason: "",
+      uncertainTiming: false,
+      introduced: null,
+      conflicts: [],
+    });
+    stubFetch(({ url }) =>
+      url.endsWith("/attestation")
+        ? Response.json({ actions: [action("a1", ["n2co"], "verified"), action("a2", ["n2co"], "disputed"), action("a3", ["w1ex"], "invalid")], missingHistory: [], incomplete: true })
+        : new Response(null, { status: 404 }),
+    );
+    await show(shippedReceipt());
+    const signatures = await screen.findByTestId("record-signatures");
+    expect([...signatures.querySelectorAll("[data-verification]")].map((badge) => badge.getAttribute("data-verification"))).toEqual(["verified", "disputed"]);
+  });
+
   it("shows no database part for a receipt without that section, and an owner's section as readable text", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     const withoutDatabase = shippedReceipt("## Rollout notes\n\nShip it behind the flag.\n\n| Step | Owner |\n| --- | --- |\n| Flip the flag | Mina |").replace(/## Database changes[\s\S]*?(?=## Not verified)/, "");

@@ -80,6 +80,7 @@
     "agents": "Agents",
     "characters": "Characters",
     "delegations": "Delegations",
+    "attestation": "Signatures",
     "schedules": "Schedules",
     "health": "Health"
   },

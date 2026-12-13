@@ -73,6 +73,13 @@ owner is carried forward, as the next section says, or stays with the run when t
 When you cannot tell who owns a record, leave it live. Rejected work is filed with its rejection,
 never erased. A name the helper did not file is refused and told back to you.
 
+## Verify before filing
+
+Run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` once before anything is filed, and include its
+non-`verified` lines in the summary: the attribution a filed run carries is what this clone could
+check, never proof that nothing is missing. On exit 3, list the `enforced` lines and ask the owner
+once whether to file anyway; the action streams are filed unchanged either way.
+
 ## Where it goes
 
 Each shift has one folder under the archive root (`archive.root` in the resolved policy), named by

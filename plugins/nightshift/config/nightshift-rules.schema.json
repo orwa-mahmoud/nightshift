@@ -659,6 +659,24 @@
         }
       }
     },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional signed attribution. With nothing set every action is recorded unsigned, as before. `ns verify` classifies every action either way.",
+      "properties": {
+        "require": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Action keys that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits 3 while one does not verify."
+        },
+        "warn": {
+          "type": "boolean",
+          "description": "true reports every unsigned action as a warning; false, the default, records unsigned use silently."
+        }
+      }
+    },
     "retention": {
       "type": "object",
       "additionalProperties": false,

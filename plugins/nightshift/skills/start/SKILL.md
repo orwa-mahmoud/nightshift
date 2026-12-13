@@ -59,6 +59,13 @@ and all subsequent commands with `NIGHTSHIFT_RUN=<name>` set. On native Windows,
 `$env:NIGHTSHIFT_RUN` to the name. The usual preflight checks decide whether that run can arm.
 A run the caller already named stays the run this Start checks.
 
+Before relying on an approval the punch list or its plan carries, run
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify`. Relay each `enforced` line verbatim and do not arm
+while the command exits 3: an action the rules' `signing.require` names does not verify. Report
+`unknown`, `invalid`, `revoked`, `disputed` and `stale` lines once in plain English and arm
+anyway; an `unsigned` line is ordinary unless the rules require that action signed. Never read a
+verified line as proof that the clone holds every approval or revocation.
+
 Two rules are policy rather than mechanics, so they are yours to hold whatever a verdict says:
 never kill a live watchman and never start a second shift beside one; and never clear `STOP` or
 invent a time budget for a paused shift whose deadline has passed.

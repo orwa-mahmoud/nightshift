@@ -112,3 +112,5 @@ worker	operational	core	the worker's result is recorded	-	kept
 worker-blocked	operational	core	the worker works again or is released	-	kept
 worker-output	historical	host	filed with the run by Archive	-	kept
 worker-result	historical	core	filed with the run by Archive	-	kept
+roster	historical	core	kept with the project, never rewritten	-	kept
+workspace-events	historical	core	kept with the project, never rewritten	-	kept

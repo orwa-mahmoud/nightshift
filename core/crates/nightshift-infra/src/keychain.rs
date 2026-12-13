@@ -37,6 +37,13 @@ static STORE: LazyLock<Result<(), String>> = LazyLock::new(|| {
     Ok(())
 });
 
+/// Whether a saved key outlasts the process: false when `NIGHTSHIFT_KEYCHAIN=memory` keeps keys
+/// in memory alone.
+#[must_use]
+pub fn persists() -> bool {
+    std::env::var(STORE_ENV).map_or(true, |kind| kind != MEMORY_STORE)
+}
+
 fn entry(account: &str) -> Result<Entry, String> {
     STORE.clone()?;
     Entry::new(SERVICE, account).map_err(|e| e.to_string())

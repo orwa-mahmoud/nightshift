@@ -331,6 +331,10 @@ and every line, a line written without a name as `unknown`. A record gates nothi
   name of whoever approved it, so the record shows who did.
 - A plan changed after an approval shows a new revision in its record and its change in Git; tell
   the runner when the revision they are about to start is not the one approved.
+- Before relying on an approval (starting from it, or telling someone the plan is approved), run
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and report the approval's state as it prints it:
+  verified, unsigned, unknown, invalid, revoked, disputed or stale. A signature says who signed, not
+  that the plan is complete, and this copy knows only the revocations it has seen.
 - When someone needs proof of a name on a record, check the commit that wrote that line and whether
   its signature verifies, and report what you find: an unsigned line may not be who it says.
 

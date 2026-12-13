@@ -42,10 +42,29 @@ pub fn append_as(
     let Some(dir) = site.path("events") else {
         return Ok(None);
     };
-    fs::create_dir_all(&dir)?;
+    append_in(&dir, writer, note, id)
+}
+
+/// Append `note` to `writer`'s stream in the events folder `dir`, as [`append_as`] does. A line
+/// an interrupted write left without its newline is ended first, so it stays one unreadable line
+/// and never runs into the event after it.
+///
+/// # Errors
+/// The stream cannot be written, or is a link.
+pub fn append_in(
+    dir: &Path,
+    writer: &str,
+    note: Note<'_>,
+    id: Option<String>,
+) -> io::Result<Option<Event>> {
+    fs::create_dir_all(dir)?;
+    let file = dir.join(stream_name(writer));
+    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(io::Error::other(format!("{} is a link", file.display())));
+    }
     if let Some(named) = &id {
         // Already recorded under its own id: a second copy would differ only in its time.
-        let held = fs::read_to_string(dir.join(stream_name(writer))).unwrap_or_default();
+        let held = fs::read_to_string(&file).unwrap_or_default();
         if held.contains(&format!("\"id\":{}", Value::from(named.as_str()))) {
             return Ok(None);
         }
@@ -59,16 +78,26 @@ pub fn append_as(
         reason: note.reason.to_owned(),
         data: note.data,
     };
-    let file = dir.join(stream_name(writer));
-    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(io::Error::other(format!("{} is a link", file.display())));
-    }
     let mut stream = fs::OpenOptions::new()
         .create(true)
+        .read(true)
         .append(true)
         .open(&file)?;
-    stream.write_all(format!("{}\n", event.line()).as_bytes())?;
+    let torn = ends_torn(&mut stream)?;
+    stream.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, event.line()).as_bytes())?;
     Ok(Some(event))
+}
+
+/// Whether the stream's last line lacks its newline: an append an interruption cut short.
+fn ends_torn(stream: &mut fs::File) -> io::Result<bool> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    if stream.metadata()?.len() == 0 {
+        return Ok(false);
+    }
+    stream.seek(SeekFrom::End(-1))?;
+    let mut last = [0_u8; 1];
+    stream.read_exact(&mut last)?;
+    Ok(last[0] != b'\n')
 }
 
 /// Append `note`, and say on stderr when it could not be: an event a hook or the watchman failed

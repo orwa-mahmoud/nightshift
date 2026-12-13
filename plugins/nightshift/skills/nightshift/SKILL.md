@@ -286,7 +286,10 @@ Start says so, and you never open that tool while its entry denies questions.
 Choose the most sensible production-grade default, add it below the `---` line of
 `$NS/inbox/parking-lot.md` as one `- ` bullet in plain language (question · default · why), run
 `ns pages`, and keep working. That gives the decision its own file in `$NS/inbox/decisions/`, where
-any later change to it goes. The owner answers in that file or with `ns decide`.
+any later change to it goes. The owner answers in that file or with `ns decide`. Before acting on an
+answer that approves something, run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and act only on
+what it reports; an unsigned or unverified answer is recorded as such in the receipt, never treated
+as proof of who gave it.
 
 A bug found on the shift is not a decision either. Fix it on this shift and record it in
 `$NS/inbox/snag-log.md` with the fix as its disposition; never stage it for later and never leave

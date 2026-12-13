@@ -1,0 +1,20 @@
+ns keys — the workspace's key roster and your own trust in each key.
+
+  ns keys [--project DIR] [--json]
+  ns keys register [--person NAME] [--label LABEL] [--recovery CONFIRMATION]
+  ns keys endorse <keyId>
+  ns keys revoke <keyId> [--uncertain-since UTC]
+  ns keys rotate <keyId>
+  ns keys trust <keyId> <fingerprint>
+  ns keys grant --agent-session SESSION --actions KEY[,KEY...] [--until UTC] [--delegation ID]
+
+register makes a key on this device, signed by another trusted device of yours held here, by
+itself for your first key, or as a recovery naming its out-of-band confirmation. endorse vouches
+for another key of yours with a trusted device held here. revoke ends a key from now on, from the
+key itself or another of your devices; --uncertain-since marks when control came into doubt.
+rotate replaces a key held here. trust records that you compared a key's fingerprint with its
+holder out of band. grant gives an agent session a key of its own for the named actions only.
+Every change asks you to type yes in a terminal; no agent's call makes one.
+
+Prints, tab separated: <keyId> <person> <kind> <fingerprint> revoked|trusted-by-me|listed
+Exit: 0 done · 1 usage or a failure · 2 refused

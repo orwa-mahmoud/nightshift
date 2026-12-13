@@ -1,0 +1,20 @@
+ns verify — check every attributed action this clone holds against the key roster and your own trust store.
+
+  ns verify [--project DIR] [--json] [--alerts]
+
+Reads the workspace's and every run's event streams, the roster and the plan records. Each action
+is unsigned, unknown (a key nobody you trust vouched for, or none in the roster), invalid (changed
+after signing, another workspace, a time before its key existed, a name its key does not carry),
+revoked, verified, disputed, or stale (its record has moved to another revision). Authority, an
+agent's grant and its end, is weighed apart from the signature. A clone knows only the entries and
+revocations it has seen, so no answer claims completeness.
+
+  --alerts   only claims made in your name that do not verify as yours
+  --json     the app contract's VerifyResponse (with --alerts, its AlertsResponse)
+
+Prints, tab separated:
+  <verification> <actionId> <action> <actor> <targets> <reason>
+  missing <what this clone cannot account for>
+  enforced <actionId> <why>      an action the rules' signing.require names that does not verify
+  incomplete <note>
+Exit: 0 checked · 1 usage or a failure · 3 an action signing.require names does not verify

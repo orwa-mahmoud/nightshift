@@ -4,6 +4,8 @@
 
 use nightshift_domain::events::{Kind, Merged};
 use nightshift_domain::lifecycle::FileClass;
+use nightshift_domain::roster::KeyKind;
+use nightshift_infra::attestation::{HeldKey, Vault};
 use nightshift_infra::site::Site;
 use serde_json::{Map, Value};
 
@@ -13,6 +15,76 @@ pub trait Events {
     fn record(&self, writer: &str, kind: Kind, worker: &str, item: &str, reason: &str);
     /// Every stream of the run, merged: each event once, conflicting ids flagged.
     fn read(&self) -> Merged;
+}
+
+/// Ed25519 signatures: a person's or an agent's own keys, made, held and used where only they can
+/// reach them, and anyone's signature checked against the public key the roster holds.
+pub trait Signatures {
+    /// Make a new key for `person` and keep its private half.
+    ///
+    /// # Errors
+    /// The key cannot be made or kept.
+    fn generate(
+        &self,
+        person: &str,
+        kind: KeyKind,
+        label: &str,
+        session: Option<&str>,
+    ) -> Result<HeldKey, String>;
+    /// The keys whose private half is held.
+    ///
+    /// # Errors
+    /// The index of held keys cannot be read.
+    fn held(&self) -> Result<Vec<HeldKey>, String>;
+    /// Sign `data` under `namespace` with `key`.
+    ///
+    /// # Errors
+    /// The key cannot be read, or signing fails.
+    fn sign(&self, key: &HeldKey, namespace: &str, data: &[u8]) -> Result<String, String>;
+    /// Whether `signature` is `public_key`'s over exactly `data` under `namespace`.
+    ///
+    /// # Errors
+    /// No signature can be checked at all.
+    fn verify(
+        &self,
+        public_key: &str,
+        namespace: &str,
+        data: &[u8],
+        signature: &str,
+    ) -> Result<bool, String>;
+}
+
+/// Signatures through the system's own `ssh-keygen`, the keys in the person's vault.
+pub struct SshKeygen<'a>(pub &'a Vault);
+
+impl Signatures for SshKeygen<'_> {
+    fn generate(
+        &self,
+        person: &str,
+        kind: KeyKind,
+        label: &str,
+        session: Option<&str>,
+    ) -> Result<HeldKey, String> {
+        nightshift_infra::attestation::generate(self.0, person, kind, label, session)
+    }
+
+    fn held(&self) -> Result<Vec<HeldKey>, String> {
+        nightshift_infra::attestation::held(self.0)
+    }
+
+    fn sign(&self, key: &HeldKey, namespace: &str, data: &[u8]) -> Result<String, String> {
+        nightshift_infra::attestation::sign(self.0, key, namespace, data)
+    }
+
+    fn verify(
+        &self,
+        public_key: &str,
+        namespace: &str,
+        data: &[u8],
+        signature: &str,
+    ) -> Result<bool, String> {
+        nightshift_infra::attestation::verify(public_key, namespace, data, signature)
+    }
 }
 
 /// The lifecycle of the files the layout names.

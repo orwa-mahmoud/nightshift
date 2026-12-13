@@ -45,6 +45,10 @@ export const QUERY_KEYS = {
   characters: ["characters"],
   characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
   delegations: ["delegations"],
+  /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
+  attestation: (projectId: string) => ["attestation", projectId] as const,
+  attestationAlerts: (projectId: string) => ["attestation", projectId, "alerts"] as const,
+  attestationKeys: (projectId: string) => ["attestation", projectId, "keys"] as const,
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
@@ -64,6 +68,7 @@ export const NAMESPACES = {
   chat: "chat",
   characters: "characters",
   delegation: "delegation",
+  attestation: "attestation",
 } as const;
 
 export const LAYOUT = {
