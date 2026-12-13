@@ -435,10 +435,7 @@ fn from_decisions(decisions: &[(String, String)], idx: &Index, into: &mut Vec<Dr
         let title = heading(body);
         let when = stamp(field("created"));
         let item = idx.named_by(field("item")).map(|i| i.id.clone());
-        let notice = field("kind") == "notice"
-            || (title.starts_with("[notice]")
-                && (REVIVED.is_match(&title) || USAGE_LIMIT.is_match(&title)));
-        if notice {
+        if crate::decision::is_notice_record(field("kind"), &title) {
             let kind = if REVIVED.is_match(&title) {
                 Some(Kind::Revival)
             } else if USAGE_LIMIT.is_match(&title) {
@@ -463,7 +460,11 @@ fn from_decisions(decisions: &[(String, String)], idx: &Index, into: &mut Vec<Dr
         let shown = Some(title).filter(|t| !t.is_empty());
         for (kind, at) in [
             (Kind::DecisionParked, when),
-            (Kind::DecisionAnswered, stamp(field("answered"))),
+            // An answer whose record gives no time is still an answer; it has no moment to show.
+            (
+                Kind::DecisionAnswered,
+                stamp(&crate::decision::answered_parts(field("answered")).0),
+            ),
         ] {
             if let Some((epoch, offset)) = at {
                 let mut d = Draft::at(kind, epoch, Some(offset));
@@ -474,6 +475,19 @@ fn from_decisions(decisions: &[(String, String)], idx: &Index, into: &mut Vec<Dr
             }
         }
     }
+}
+
+/// How many decisions a shift parked and how many of them are answered, by what each record
+/// says: a notice is neither, and a decision ignored on purpose is answered.
+#[must_use]
+pub fn decision_counts(decisions: &[(String, String)]) -> (usize, usize) {
+    let real: Vec<crate::plan_records::Decision> = decisions
+        .iter()
+        .filter_map(|(name, markdown)| crate::plan_records::decision(name, markdown))
+        .filter(|d| !d.notice)
+        .collect();
+    let answered = real.iter().filter(|d| !d.state.is_open()).count();
+    (real.len(), answered)
 }
 
 fn from_workers(workers: &[(String, String)], idx: &Index, into: &mut Vec<Draft>) {

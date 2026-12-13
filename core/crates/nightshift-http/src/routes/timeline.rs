@@ -29,10 +29,15 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    match timeline::of(&project, run_id) {
-        Ok((id, moments)) => Answer::json(
+    match timeline::counted(&project, run_id) {
+        Ok((id, moments, decisions)) => Answer::json(
             status("ok"),
-            &json!({ "projectId": project_id, "runId": id, "events": moments.iter().map(moment_json).collect::<Vec<_>>() }),
+            &json!({
+                "projectId": project_id,
+                "runId": id,
+                "events": moments.iter().map(moment_json).collect::<Vec<_>>(),
+                "decisions": { "parked": decisions.parked, "answered": decisions.answered },
+            }),
         ),
         Err(e) => run_error("reading a timeline", e),
     }

@@ -3,6 +3,7 @@
 //! permission and question its agent raises, and resumes the host's own conversation after the
 //! app restarts. An agent left idle gives its process back; the next message resumes it.
 
+use nightshift_infra::app_store::AppStore;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Sender};
@@ -28,8 +29,6 @@ const TOKEN_BYTES: usize = 32;
 const IDLE_STOP: Duration = Duration::from_mins(10);
 /// How often idle agents are looked at.
 const IDLE_LOOK: Duration = Duration::from_secs(1);
-const SESSIONS_FOLDER: &str = "sessions";
-const TRANSCRIPTS_FOLDER: &str = "transcripts";
 
 /// Why a chat request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -147,6 +146,8 @@ pub struct Chat {
     bridge: Arc<Bridge>,
     spawner: Spawner,
     folder: PathBuf,
+    /// The app's own store, opened at its first use.
+    store: Mutex<Option<AppStore>>,
     /// `http://127.0.0.1:<port>`, where a session's MCP endpoint is.
     origin: String,
     /// Who waits to hear how a session's turn ends, by session: a scheduled prompt run.
@@ -222,6 +223,7 @@ impl Chat {
             bridge,
             spawner,
             folder: app_folder,
+            store: Mutex::new(None),
             origin,
             watchers: Mutex::new(BTreeMap::new()),
         });
@@ -240,52 +242,36 @@ impl Chat {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn sessions_dir(&self) -> PathBuf {
-        self.folder.join(SESSIONS_FOLDER)
-    }
-
-    fn transcript_file(&self, id: &str) -> PathBuf {
-        self.folder
-            .join(TRANSCRIPTS_FOLDER)
-            .join(format!("{id}.md"))
+    /// Do `work` with the app's store, opening it the first time.
+    fn with_store<T>(
+        &self,
+        work: impl FnOnce(&AppStore) -> Result<T, String>,
+    ) -> Result<T, ChatError> {
+        let mut store = self
+            .store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if store.is_none() {
+            *store = Some(AppStore::open(&self.folder).map_err(ChatError::Store)?);
+        }
+        let open = store
+            .as_ref()
+            .ok_or_else(|| ChatError::Store("the app's store did not open".to_owned()))?;
+        work(open).map_err(ChatError::Store)
     }
 
     fn save(&self, stored: &Stored) -> Result<(), ChatError> {
-        let dir = self.sessions_dir();
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| ChatError::Store(format!("creating {} failed: {e}", dir.display())))?;
-        let path = dir.join(format!("{}.json", stored.summary.id));
         let text = serde_json::to_string_pretty(&stored.to_json())
             .map_err(|e| ChatError::Store(e.to_string()))?;
-        nightshift_infra::write::replace(&path, &format!("{text}\n"))
-            .map_err(|e| ChatError::Store(format!("saving {} failed: {e}", path.display())))
+        self.with_store(|store| store.put_session(&stored.summary.id, &text))
     }
 
     fn append(&self, id: &str, markdown: &str) -> Result<(), ChatError> {
-        let path = self.transcript_file(id);
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| ChatError::Store(format!("creating {} failed: {e}", dir.display())))?;
-        }
-        let mut f = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)
-            .map_err(|e| ChatError::Store(format!("opening {} failed: {e}", path.display())))?;
-        std::io::Write::write_all(&mut f, markdown.as_bytes())
-            .map_err(|e| ChatError::Store(format!("writing {} failed: {e}", path.display())))
+        self.with_store(|store| store.append_transcript(id, markdown))
     }
 
     fn read_transcript(&self, id: &str) -> Result<String, ChatError> {
-        let path = self.transcript_file(id);
-        match std::fs::read_to_string(&path) {
-            Ok(t) => Ok(t),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-            Err(e) => Err(ChatError::Store(format!(
-                "reading {} failed: {e}",
-                path.display()
-            ))),
-        }
+        self.with_store(|store| store.transcript(id))
     }
 
     /// Load the sessions kept from earlier runs of the app; none has a running agent yet.
@@ -293,47 +279,16 @@ impl Chat {
     /// # Errors
     /// A session record cannot be read.
     pub fn load(&self) -> Result<(), ChatError> {
-        let dir = self.sessions_dir();
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(e) => e,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => {
-                return Err(ChatError::Store(format!(
-                    "reading chat sessions from {} failed: {e}",
-                    dir.display()
-                )))
-            }
-        };
+        let records = self.with_store(AppStore::sessions)?;
         let mut sessions = self.lock();
-        for entry in entries {
-            let path = entry.map_err(|e| ChatError::Store(e.to_string()))?.path();
-            let is_record = path.extension().is_some_and(|e| e == "json")
-                && path.file_stem().and_then(|n| n.to_str()).is_some_and(|n| {
-                    n.len() == 36 && n.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
-                });
-            if !is_record {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| {
-                ChatError::Store(format!(
-                    "reading the chat session {} failed: {e}",
-                    path.display()
-                ))
-            })?;
-            let v: Value = serde_json::from_str(&text).map_err(|e| {
-                ChatError::Store(format!(
-                    "the chat session {} is not JSON: {e}",
-                    path.display()
-                ))
-            })?;
+        for (id, text) in records {
+            let v: Value = serde_json::from_str(&text)
+                .map_err(|e| ChatError::Store(format!("the chat session {id} is not JSON: {e}")))?;
             let summary = v
                 .get("summary")
                 .and_then(Summary::from_json)
                 .ok_or_else(|| {
-                    ChatError::Store(format!(
-                        "the chat session {} lacks its summary",
-                        path.display()
-                    ))
+                    ChatError::Store(format!("the chat session {id} lacks its summary"))
                 })?;
             let stored = Stored {
                 host_session: v

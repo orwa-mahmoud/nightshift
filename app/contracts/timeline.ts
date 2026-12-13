@@ -34,4 +34,6 @@ export interface TimelineResponse {
   readonly projectId: string;
   readonly runId: string;
   readonly events: readonly TimelineEvent[];
+  /** The shift's decisions as their records stand: notices are neither, and an ignored decision is answered. */
+  readonly decisions: { readonly parked: number; readonly answered: number };
 }

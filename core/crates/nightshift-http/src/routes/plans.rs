@@ -1,4 +1,4 @@
-//! A project's waiting plans, its open decisions, the role defaults and the contract template.
+//! A project's waiting plans, its decisions, the role defaults and the contract template.
 
 use std::path::PathBuf;
 
@@ -9,6 +9,7 @@ use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::projects;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat};
 use nightshift_domain::punch::ItemState;
+use nightshift_infra::record_index::{Query, Sort};
 
 use super::{internal, Call};
 use crate::Answer;
@@ -85,8 +86,65 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
 fn decision_json(d: &Decision) -> Value {
     json!({
         "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "run": d.run, "item": d.item,
-        "by": d.by, "created": d.created, "answered": d.answered, "notice": d.notice, "text": d.text,
-        "path": d.path, "receipt": d.receipt,
+        "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
+        "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
+        "text": d.text, "path": d.path, "receipt": d.receipt,
+    })
+}
+
+/// The decisions a request's address asks for: `state` (several, comma-separated), `kind`
+/// (`decision` or `notice`), `run`, `item`, `by`, `parkedFrom`, `parkedTo`, `answeredFrom`,
+/// `answeredTo` (days), `q` (words), `sort` and `order` (`asc` or `desc`). `None` for a value no
+/// decision can have, so a mistyped filter is refused instead of answering with nothing.
+fn decision_query(url: &str) -> Option<Query> {
+    use nightshift_domain::decision::State;
+    use nightshift_domain::url_text::query_value;
+    let text = |name: &str| query_value(url, name).unwrap_or_default();
+    let day = |name: &str| {
+        let value = text(name);
+        let shaped = value.len() == 10
+            && value.char_indices().all(|(i, c)| match i {
+                4 | 7 => c == '-',
+                _ => c.is_ascii_digit(),
+            });
+        (value.is_empty() || shaped).then_some(value)
+    };
+    let states: Vec<String> = text("state")
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if states.iter().any(|s| State::of(s).word() != s) {
+        return None;
+    }
+    let notice = match text("kind").as_str() {
+        "" => None,
+        "decision" => Some(false),
+        "notice" => Some(true),
+        _ => return None,
+    };
+    let sort = match text("sort").as_str() {
+        "" => Sort::default(),
+        named => Sort::named(named)?,
+    };
+    let descending = match text("order").as_str() {
+        "" | "asc" => false,
+        "desc" => true,
+        _ => return None,
+    };
+    Some(Query {
+        states,
+        notice,
+        run: text("run"),
+        item: text("item"),
+        by: text("by"),
+        parked_from: day("parkedFrom")?,
+        parked_to: day("parkedTo")?,
+        answered_from: day("answeredFrom")?,
+        answered_to: day("answeredTo")?,
+        words: text("q"),
+        sort,
+        descending,
     })
 }
 
@@ -170,7 +228,10 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     }
     if let (true, Some(h)) = (get, at("decisions")) {
         return Some(with(&h[0], &|p| {
-            plans::decisions(&p).map_or_else(
+            let Some(query) = decision_query(call.url) else {
+                return failed("reading decisions", PlansError::Invalid);
+            };
+            plans::decisions(&p, &query).map_or_else(
                 |e| failed("reading decisions", e),
                 |all| {
                     ok(&json!({ "decisions": all.iter().map(decision_json).collect::<Vec<_>>() }))

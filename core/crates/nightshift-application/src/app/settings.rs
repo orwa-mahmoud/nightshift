@@ -2,6 +2,7 @@
 //! folder inside the person's Nightshift folder, never in a project. Every choice a setting may
 //! take is the app contract's.
 
+use nightshift_infra::app_store::{self, AppStore};
 use std::path::PathBuf;
 
 use serde_json::{json, Map, Value};
@@ -10,7 +11,6 @@ use super::contract::{list, number, number_in, pattern, value, values};
 
 /// The app's own folder inside the person's Nightshift folder.
 const APP_FOLDER: &str = "app";
-const SETTINGS_FILE: &str = "settings.json";
 const BACKGROUND_BASENAME: &str = "background";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
@@ -337,22 +337,20 @@ pub fn background() -> Result<Option<Image>, String> {
 /// The settings as stored, each invalid field reported to the log and replaced by its default.
 ///
 /// # Errors
-/// The settings file is there but cannot be read or is not JSON.
+/// The app's store cannot be read, or what it holds is not JSON.
 pub fn read() -> Result<Current, String> {
-    let path = folder()?.join(SETTINGS_FILE);
-    let stored = match std::fs::read_to_string(&path) {
-        Ok(text) => Some(
-            serde_json::from_str::<Value>(&text)
-                .map_err(|e| format!("the settings at {} are not JSON: {e}", path.display()))?,
-        ),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => {
-            return Err(format!(
-                "reading settings from {} failed: {e}",
-                path.display()
-            ))
-        }
-    };
+    let dir = folder()?;
+    let stored = AppStore::open(&dir)?
+        .preference(app_store::SETTINGS)?
+        .map(|text| {
+            serde_json::from_str::<Value>(&text).map_err(|e| {
+                format!(
+                    "the settings in {} are not JSON: {e}",
+                    dir.join(app_store::FILE).display()
+                )
+            })
+        })
+        .transpose()?;
     let (settings, dropped) = from_stored(stored.as_ref());
     if !dropped.is_empty() {
         eprintln!(
@@ -367,12 +365,8 @@ pub fn read() -> Result<Current, String> {
 }
 
 fn write(settings: &Value) -> Result<(), String> {
-    let dir = folder()?;
-    let path = dir.join(SETTINGS_FILE);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("creating {} failed: {e}", dir.display()))?;
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    nightshift_infra::write::replace(&path, &format!("{text}\n"))
-        .map_err(|e| format!("writing settings to {} failed: {e}", path.display()))
+    AppStore::open(&folder()?)?.set_preference(app_store::SETTINGS, &text)
 }
 
 /// Apply a checked change and keep it.

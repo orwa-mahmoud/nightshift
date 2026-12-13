@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
+use nightshift_infra::record_index::{self, Index, Query, Stamp};
 
 use super::records::{folder_names, has_extension, layout, text, RunError};
 use super::verbs::{self, VerbError};
@@ -171,15 +172,75 @@ pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
     Ok(decisions)
 }
 
-/// The open decisions a person answers; notices are not questions.
+/// The decisions of the project that `query` asks for, in its order: every state, live and filed,
+/// notices marked as notices, each linked to the receipt its shift filed for its item. They are
+/// found through the project's record index, brought in step with the files first, so only a
+/// record that changed is read again.
 ///
 /// # Errors
-/// The records cannot be read.
-pub fn decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
-    Ok(all_decisions(project)?
-        .into_iter()
-        .filter(|d| d.status == OPEN && !d.notice)
-        .collect())
+/// The records or the index cannot be read.
+pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansError> {
+    let root = project.join(STATE_FOLDER);
+    let mut paths = Vec::new();
+    walk(&root, "", &mut paths)?;
+    let (mut stamps, mut receipts) = (Vec::new(), Vec::new());
+    for path in paths {
+        let (dir, file) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+        if dir == DECISIONS_DIR || dir.ends_with(&format!("/{DECISIONS_DIR}")) {
+            let Ok(meta) = std::fs::metadata(root.join(&path)) else {
+                continue;
+            };
+            let modified_ns = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX));
+            stamps.push(Stamp {
+                path,
+                modified_ns,
+                size: i64::try_from(meta.len()).unwrap_or(i64::MAX),
+            });
+        } else if dir.ends_with(&format!("/{RECEIPTS_DIR}")) && file != "README.md" {
+            if let Some(id) = records::receipt_item_id(file) {
+                receipts.push((id, path));
+            }
+        }
+    }
+    let unreadable = |why: String| {
+        eprintln!("ns ui: the decisions of {}: {why}", project.display());
+        PlansError::Unreadable(why)
+    };
+    let file = record_index::path(project).ok_or_else(|| {
+        unreadable("no per-user data folder for the record index: set HOME".to_owned())
+    })?;
+    let read = |path: &str| -> Result<Option<Decision>, String> {
+        match text(&root.join(path)) {
+            Ok(markdown) => Ok(markdown.and_then(|m| records::decision(path, &m))),
+            Err(e) => Err(format!("{path} could not be read: {e:?}")),
+        }
+    };
+    let found = Index::open(&file)
+        .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
+        .and_then(|index| index.decisions(query));
+    let mut decisions = match found {
+        Ok(d) => d,
+        // An index that cannot be used is disposable: it is built again from the records, once.
+        Err(first) => {
+            eprintln!(
+                "ns ui: the record index at {} is rebuilt: {first}",
+                file.display()
+            );
+            record_index::remove(&file).map_err(&unreadable)?;
+            Index::open(&file)
+                .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
+                .and_then(|index| index.decisions(query))
+                .map_err(&unreadable)?
+        }
+    };
+    for d in &mut decisions {
+        d.receipt = records::linked_receipt(d, &receipts);
+    }
+    Ok(decisions)
 }
 
 /// The role defaults in the project's rules.

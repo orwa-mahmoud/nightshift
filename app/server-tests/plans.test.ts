@@ -142,8 +142,8 @@ describe("plans and decisions", () => {
     const one = (await (await call("GET", `/api/projects/${harborId}/plans/label-the-folders`)).json()) as { plan: Plan };
     expect(one.plan.contract.includes("## Items")).toBe(false);
     const decisions = (await (await call("GET", `/api/projects/${harborId}/decisions`)).json()) as { decisions: Decision[] };
-    expect(decisions.decisions.map((decision) => decision.id)).toEqual(["k7qm"]);
-    expect(decisions.decisions[0]?.receipt).toBe("archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md");
+    expect(decisions.decisions.filter((decision) => decision.state === "open" && !decision.notice).map((decision) => decision.id)).toEqual(["k7qm"]);
+    expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/workers`)).json()) as { workers: WorkerDefaults };
     expect(workers.workers.helper).toEqual({ host: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as { templates: { id: string; text: string }[] };

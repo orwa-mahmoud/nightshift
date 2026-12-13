@@ -1,0 +1,367 @@
+//! The app's own store: `app.db` in the person's app folder, holding what no record can rebuild,
+//! their preferences and their conversations with agents. It is the only copy, so it is never
+//! deleted to repair it, and a copy from before each day's first write is kept beside it.
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+/// The store's file inside the app folder.
+pub const FILE: &str = "app.db";
+/// The copy kept from before the day's first write.
+const BACKUP: &str = "app.db.backup";
+/// Where the files the store was first filled from are kept afterwards.
+const IMPORTED: &str = "before-app-db";
+/// The preference the app's settings are kept under.
+pub const SETTINGS: &str = "settings";
+
+/// The files earlier versions kept in the app folder.
+const SETTINGS_FILE: &str = "settings.json";
+const SESSIONS_FOLDER: &str = "sessions";
+const TRANSCRIPTS_FOLDER: &str = "transcripts";
+
+/// The app's store, open.
+pub struct AppStore {
+    conn: Connection,
+    file: PathBuf,
+}
+
+fn failed<'a>(file: &'a Path, what: &'a str) -> impl Fn(rusqlite::Error) -> String + 'a {
+    move |e| {
+        format!(
+            "the app's store at {} could not {what}: {e}",
+            file.display()
+        )
+    }
+}
+
+impl AppStore {
+    /// Open the store in `folder`, creating it, and bring in the settings and conversations an
+    /// earlier version kept there as files.
+    ///
+    /// # Errors
+    /// The store cannot be opened or written, or an earlier file cannot be read, with its path.
+    pub fn open(folder: &Path) -> Result<Self, String> {
+        let file = folder.join(FILE);
+        let conn = crate::sqlite::open(&file)?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS transcripts (
+                 seq INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT NOT NULL, text TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS transcripts_by_session ON transcripts (session, seq);",
+        )
+        .map_err(failed(&file, "create its tables"))?;
+        let mut store = Self { conn, file };
+        store.import_files(folder)?;
+        Ok(store)
+    }
+
+    fn meta(&self, key: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
+            .optional()
+            .map_err(failed(&self.file, "read its notes"))
+    }
+
+    /// Before the first write of a day, keep a copy of the store as it stood.
+    fn back_up(&self) -> Result<(), String> {
+        let today = crate::clock::today();
+        if self.meta("backed-up")?.as_deref() == Some(today.as_str()) {
+            return Ok(());
+        }
+        let copy = self.file.with_file_name(BACKUP);
+        match std::fs::remove_file(&copy) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("removing {} failed: {e}", copy.display())),
+        }
+        self.conn
+            .execute("VACUUM INTO ?1", [copy.display().to_string()])
+            .map_err(failed(&self.file, "keep its daily copy"))?;
+        self.conn
+            .execute(
+                "INSERT INTO meta (key, value) VALUES ('backed-up', ?1)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [&today],
+            )
+            .map_err(failed(&self.file, "note its daily copy"))?;
+        Ok(())
+    }
+
+    /// One preference as stored.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn preference(&self, key: &str) -> Result<Option<String>, String> {
+        self.conn
+            .query_row("SELECT value FROM preferences WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(failed(&self.file, "read a preference"))
+    }
+
+    /// Keep one preference.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn set_preference(&self, key: &str, value: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO preferences (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, value],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a preference"))
+    }
+
+    /// Every conversation's record, by id.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn sessions(&self) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, "read the conversations");
+        let mut rows = self
+            .conn
+            .prepare("SELECT id, record FROM sessions ORDER BY id")
+            .map_err(&read)?;
+        let found = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?;
+        found.collect::<Result<Vec<_>, _>>().map_err(&read)
+    }
+
+    /// Keep a conversation's record.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_session(&self, id: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO sessions (id, record) VALUES (?1, ?2)
+                 ON CONFLICT (id) DO UPDATE SET record = excluded.record",
+                params![id, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a conversation"))
+    }
+
+    /// Add `text` to the end of a conversation's history.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn append_transcript(&self, session: &str, text: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO transcripts (session, text) VALUES (?1, ?2)",
+                params![session, text],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep a conversation's history"))
+    }
+
+    /// A conversation's whole history, in the order it was written; empty for one with none.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn transcript(&self, session: &str) -> Result<String, String> {
+        let read = failed(&self.file, "read a conversation's history");
+        let mut rows = self
+            .conn
+            .prepare("SELECT text FROM transcripts WHERE session = ?1 ORDER BY seq")
+            .map_err(&read)?;
+        let parts = rows
+            .query_map([session], |r| r.get::<_, String>(0))
+            .map_err(&read)?;
+        parts.collect::<Result<String, _>>().map_err(&read)
+    }
+
+    /// Bring in what an earlier version kept as files in `folder`, once: the settings, each
+    /// conversation's record and its history. The files are then moved into a folder of their
+    /// own beside the store, so nothing is deleted and nothing is read twice.
+    fn import_files(&mut self, folder: &Path) -> Result<(), String> {
+        let settings = folder.join(SETTINGS_FILE);
+        let sessions = folder.join(SESSIONS_FOLDER);
+        let transcripts = folder.join(TRANSCRIPTS_FOLDER);
+        if !settings.is_file() && !sessions.is_dir() && !transcripts.is_dir() {
+            return Ok(());
+        }
+        let read = |path: &Path| {
+            std::fs::read_to_string(path)
+                .map_err(|e| format!("reading {} failed: {e}", path.display()))
+        };
+        let listed = |dir: &Path, extension: &str| -> Result<Vec<(String, PathBuf)>, String> {
+            let entries = match std::fs::read_dir(dir) {
+                Ok(e) => e,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+                Err(e) => return Err(format!("listing {} failed: {e}", dir.display())),
+            };
+            let mut found = Vec::new();
+            for entry in entries {
+                let path = entry
+                    .map_err(|e| format!("listing {} failed: {e}", dir.display()))?
+                    .path();
+                if path.extension().is_some_and(|x| x == extension) {
+                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                        found.push((stem.to_owned(), path));
+                    }
+                }
+            }
+            found.sort();
+            Ok(found)
+        };
+        let file = self.file.clone();
+        let tx = self
+            .conn
+            .transaction()
+            .map_err(failed(&file, "start bringing in earlier files"))?;
+        let write = failed(&file, "bring in an earlier file");
+        if settings.is_file() {
+            tx.execute(
+                "INSERT OR IGNORE INTO preferences (key, value) VALUES (?1, ?2)",
+                params![SETTINGS, read(&settings)?],
+            )
+            .map_err(&write)?;
+        }
+        for (id, path) in listed(&sessions, "json")? {
+            tx.execute(
+                "INSERT OR IGNORE INTO sessions (id, record) VALUES (?1, ?2)",
+                params![id, read(&path)?],
+            )
+            .map_err(&write)?;
+        }
+        for (id, path) in listed(&transcripts, "md")? {
+            let held: i64 = tx
+                .query_row(
+                    "SELECT count(*) FROM transcripts WHERE session = ?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .map_err(&write)?;
+            if held == 0 {
+                tx.execute(
+                    "INSERT INTO transcripts (session, text) VALUES (?1, ?2)",
+                    params![id, read(&path)?],
+                )
+                .map_err(&write)?;
+            }
+        }
+        tx.commit().map_err(&write)?;
+        let kept = folder.join(IMPORTED);
+        std::fs::create_dir_all(&kept)
+            .map_err(|e| format!("creating {} failed: {e}", kept.display()))?;
+        for (from, name) in [
+            (settings, SETTINGS_FILE),
+            (sessions, SESSIONS_FOLDER),
+            (transcripts, TRANSCRIPTS_FOLDER),
+        ] {
+            if from.exists() {
+                let to = kept.join(name);
+                std::fs::rename(&from, &to).map_err(|e| {
+                    format!("moving {} to {} failed: {e}", from.display(), to.display())
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ns-app-store-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("the folder is made");
+        dir
+    }
+
+    #[test]
+    fn what_is_kept_is_there_after_the_store_is_opened_again() {
+        let dir = folder("kept");
+        {
+            let store = AppStore::open(&dir).expect("it opens");
+            store
+                .set_preference(SETTINGS, "{\"theme\":\"dark\"}")
+                .expect("kept");
+            store.put_session("s1", "{\"summary\":1}").expect("kept");
+            store
+                .put_session("s1", "{\"summary\":2}")
+                .expect("kept again");
+            store
+                .append_transcript("s1", "## You\n\nhello\n")
+                .expect("kept");
+            store.append_transcript("s2", "other\n").expect("kept");
+            store
+                .append_transcript("s1", "## Agent\n\nhi\n")
+                .expect("kept");
+        }
+        let store = AppStore::open(&dir).expect("it opens again");
+        assert_eq!(
+            store.preference(SETTINGS).expect("read").as_deref(),
+            Some("{\"theme\":\"dark\"}")
+        );
+        assert_eq!(store.preference("missing").expect("read"), None);
+        assert_eq!(
+            store.sessions().expect("read"),
+            [("s1".to_owned(), "{\"summary\":2}".to_owned())]
+        );
+        assert_eq!(
+            store.transcript("s1").expect("read"),
+            "## You\n\nhello\n## Agent\n\nhi\n"
+        );
+        assert_eq!(store.transcript("none").expect("read"), "");
+        assert!(dir.join(BACKUP).is_file(), "the day's copy is kept");
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn earlier_files_are_brought_in_once_and_kept_beside_the_store() {
+        let dir = folder("import");
+        std::fs::write(dir.join(SETTINGS_FILE), "{\"theme\":\"light\"}\n").expect("written");
+        std::fs::create_dir_all(dir.join(SESSIONS_FOLDER)).expect("made");
+        std::fs::create_dir_all(dir.join(TRANSCRIPTS_FOLDER)).expect("made");
+        std::fs::write(
+            dir.join(SESSIONS_FOLDER).join("abc.json"),
+            "{\"summary\":{}}\n",
+        )
+        .expect("written");
+        std::fs::write(
+            dir.join(TRANSCRIPTS_FOLDER).join("abc.md"),
+            "## You\n\nearlier\n",
+        )
+        .expect("written");
+        {
+            let store = AppStore::open(&dir).expect("it opens");
+            assert_eq!(
+                store.preference(SETTINGS).expect("read").as_deref(),
+                Some("{\"theme\":\"light\"}\n")
+            );
+            assert_eq!(store.sessions().expect("read").len(), 1);
+            store
+                .append_transcript("abc", "## Agent\n\nlater\n")
+                .expect("kept");
+        }
+        assert!(!dir.join(SETTINGS_FILE).exists() && !dir.join(SESSIONS_FOLDER).exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join(IMPORTED).join(TRANSCRIPTS_FOLDER).join("abc.md"))
+                .expect("kept"),
+            "## You\n\nearlier\n"
+        );
+        let store = AppStore::open(&dir).expect("it opens again");
+        assert_eq!(
+            store.transcript("abc").expect("read"),
+            "## You\n\nearlier\n## Agent\n\nlater\n",
+            "nothing is brought in twice"
+        );
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+}

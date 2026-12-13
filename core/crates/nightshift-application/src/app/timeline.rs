@@ -153,10 +153,33 @@ pub fn kind_word(kind: run_timeline::Kind) -> String {
 /// # Errors
 /// No such run, or its records cannot be read.
 pub fn of(project: &Path, run_id: &str) -> Result<(String, Vec<Moment>), RunError> {
+    counted(project, run_id).map(|(id, moments, _)| (id, moments))
+}
+
+/// A shift's decisions as its records stand: how many it parked and how many are answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecisionCounts {
+    pub parked: usize,
+    pub answered: usize,
+}
+
+/// The shift `run_id` belongs to: its id, its moments and its decisions counted.
+///
+/// # Errors
+/// No such run, or its records cannot be read.
+pub fn counted(
+    project: &Path,
+    run_id: &str,
+) -> Result<(String, Vec<Moment>, DecisionCounts), RunError> {
     let table = layout()?;
     let (id, name, dir) = shift_of(project, &table, run_id)?.ok_or(RunError::NotFound)?;
     let records = read_shift(project, &table, id.clone(), &name, &dir)?;
-    Ok((id, run_timeline::build(&records, kind_word)))
+    let (parked, answered) = run_timeline::decision_counts(&records.decisions);
+    Ok((
+        id,
+        run_timeline::build(&records, kind_word),
+        DecisionCounts { parked, answered },
+    ))
 }
 
 /// The shifts whose timelines the project-relative `paths` may have changed, by id: a live or

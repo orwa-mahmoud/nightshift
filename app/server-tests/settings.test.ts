@@ -1,4 +1,5 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,12 +11,13 @@ import { type RunningServer, startServer } from "./support/server.js";
 describe("settings over HTTP", () => {
   let root: string;
   let app: RunningServer;
+  let env: Record<string, string>;
   const call = (path: string, init: RequestInit = {}) =>
     fetch(`${app.url}${path}`, { ...init, headers: { [AUTH.headerName]: app.key, ...Object.fromEntries(new Headers(init.headers)) } });
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-settings-"));
-    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
+    env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
     app = await startServer(env);
   });
 
@@ -33,8 +35,25 @@ describe("settings over HTTP", () => {
       body: JSON.stringify({ theme: "dark", dock: { side: "right" } }),
     });
     expect(saved.status).toBe(200);
-    const stored: unknown = JSON.parse(await readFile(join(root, "config", "nightshift", "app", "settings.json"), "utf8"));
-    expect(stored).toMatchObject({ theme: "dark", dock: { side: "right", visibility: "shown" } });
+    // The change is kept in the app's own store, so a server started again still has it.
+    await app.close();
+    app = await startServer(env);
+    const again = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(again.settings).toMatchObject({ theme: "dark", dock: { side: "right", visibility: "shown" } });
+    expect(existsSync(join(root, "config", "nightshift", "app", "app.db"))).toBe(true);
+  });
+
+  it("brings in the settings an earlier version kept as a file, and keeps that file beside the store", async () => {
+    await app.close();
+    const folder = join(root, "config", "nightshift", "app");
+    await rm(folder, { recursive: true, force: true });
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "settings.json"), `${JSON.stringify({ theme: "light" })}\n`);
+    app = await startServer(env);
+    const read = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(read.settings.theme).toBe("light");
+    expect(existsSync(join(folder, "settings.json"))).toBe(false);
+    expect(JSON.parse(await readFile(join(folder, "before-app-db", "settings.json"), "utf8"))).toEqual({ theme: "light" });
   });
 
   it("refuses an invalid change with a code", async () => {

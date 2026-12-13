@@ -1,0 +1,547 @@
+//! A project's record index: `index.db`, built from the decision records, safe to delete and
+//! rebuilt whenever it is missing or behind the files. It answers what reading every file each
+//! time would: which decisions match a state, a run, an item, a person, a date or some words, in
+//! what order. Nothing is kept only here.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::plan_records::Decision;
+use rusqlite::{params, params_from_iter, Connection};
+
+/// The version of the tables below; a file written by another version is rebuilt.
+const SCHEMA: i64 = 1;
+
+/// A decision record as the index is told about it: its path below the records folder, and when
+/// and how large the file was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    pub path: String,
+    pub modified_ns: i64,
+    pub size: i64,
+}
+
+/// How decisions are ordered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sort {
+    /// By when they were parked.
+    #[default]
+    Parked,
+    Answered,
+    Run,
+    Title,
+    State,
+}
+
+impl Sort {
+    /// The sort a request names.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        match word {
+            "parked" => Some(Self::Parked),
+            "answered" => Some(Self::Answered),
+            "run" => Some(Self::Run),
+            "title" => Some(Self::Title),
+            "state" => Some(Self::State),
+            _ => None,
+        }
+    }
+
+    fn column(self) -> &'static str {
+        match self {
+            Self::Parked => "created",
+            Self::Answered => "answered_at",
+            Self::Run => "run",
+            Self::Title => "title",
+            Self::State => "state",
+        }
+    }
+}
+
+/// Which decisions are wanted. An empty field asks for nothing in particular.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Query {
+    /// The states wanted, as `State::word` spells them; none means every state.
+    pub states: Vec<String>,
+    /// `Some(true)` only notices, `Some(false)` only decisions, `None` both.
+    pub notice: Option<bool>,
+    pub run: String,
+    pub item: String,
+    pub by: String,
+    /// The first and last day parked, `YYYY-MM-DD`.
+    pub parked_from: String,
+    pub parked_to: String,
+    pub answered_from: String,
+    pub answered_to: String,
+    /// Words to find in the title and the text.
+    pub words: String,
+    pub sort: Sort,
+    pub descending: bool,
+}
+
+/// A project's index, open.
+pub struct Index {
+    conn: Connection,
+}
+
+/// Where a project's index is kept: in the person's own data folder, named for the project.
+#[must_use]
+pub fn path(project: &Path) -> Option<PathBuf> {
+    let id = nightshift_domain::project::id(&project.display().to_string());
+    crate::core_release::user_data().map(|d| d.join("index").join(format!("{id}.db")))
+}
+
+/// Delete the index at `file` with the files SQLite keeps beside it; one that is not there is
+/// already gone.
+///
+/// # Errors
+/// A file is there and cannot be removed, with its path.
+pub fn remove(file: &Path) -> Result<(), String> {
+    for part in crate::sqlite::files(file) {
+        match std::fs::remove_file(&part) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("removing {} failed: {e}", part.display())),
+        }
+    }
+    Ok(())
+}
+
+fn failed(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
+    move |e| format!("the record index could not {what}: {e}")
+}
+
+/// The words of a search as an FTS5 query: every word must be found, each as a prefix, and
+/// nothing a person types is read as query syntax.
+fn match_query(words: &str) -> Option<String> {
+    let terms: Vec<String> = words
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| format!("\"{w}\"*"))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" AND "))
+}
+
+impl Index {
+    /// Open the index at `file`, creating its tables; one written by another version of them is
+    /// emptied, to be filled again from the records.
+    ///
+    /// # Errors
+    /// The file cannot be opened or written, with the path.
+    pub fn open(file: &Path) -> Result<Self, String> {
+        let conn = crate::sqlite::open(file)?;
+        let found: i64 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(failed("read its version"))?;
+        if found != SCHEMA {
+            conn.execute_batch(
+                "DROP TABLE IF EXISTS decisions; DROP TABLE IF EXISTS decisions_fts;",
+            )
+            .map_err(failed("drop its old tables"))?;
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS decisions (
+                path TEXT PRIMARY KEY, modified_ns INTEGER NOT NULL, size INTEGER NOT NULL,
+                id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+                state TEXT NOT NULL, run TEXT NOT NULL, item TEXT NOT NULL, by TEXT NOT NULL,
+                created TEXT NOT NULL, answered TEXT NOT NULL, answered_at TEXT NOT NULL,
+                answer TEXT NOT NULL, notice INTEGER NOT NULL, archived INTEGER NOT NULL,
+                text TEXT NOT NULL
+            );
+            CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(path UNINDEXED, title, text);",
+        )
+        .map_err(failed("create its tables"))?;
+        conn.pragma_update(None, "user_version", SCHEMA)
+            .map_err(failed("write its version"))?;
+        Ok(Self { conn })
+    }
+
+    /// Bring the index in step with the decision files that exist now: `stamps` names each, and
+    /// `read` gives the record of one whose file is new or changed (`None` for a file that is not
+    /// a decision). A record no longer on disk leaves the index. Answers how many records were
+    /// read again.
+    ///
+    /// # Errors
+    /// The index cannot be read or written.
+    pub fn refresh(
+        &mut self,
+        stamps: &[Stamp],
+        mut read: impl FnMut(&str) -> Result<Option<Decision>, String>,
+    ) -> Result<usize, String> {
+        let mut known: std::collections::BTreeMap<String, (i64, i64)> =
+            std::collections::BTreeMap::new();
+        {
+            let mut rows = self
+                .conn
+                .prepare("SELECT path, modified_ns, size FROM decisions")
+                .map_err(failed("list what it holds"))?;
+            let listed = rows
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, (r.get(1)?, r.get(2)?))))
+                .map_err(failed("list what it holds"))?;
+            for row in listed {
+                let (path, stamp) = row.map_err(failed("list what it holds"))?;
+                known.insert(path, stamp);
+            }
+        }
+        let mut fresh = Vec::new();
+        for stamp in stamps {
+            if known.remove(&stamp.path) != Some((stamp.modified_ns, stamp.size)) {
+                fresh.push((stamp, read(&stamp.path)?));
+            }
+        }
+        if fresh.is_empty() && known.is_empty() {
+            return Ok(0);
+        }
+        let tx = self.conn.transaction().map_err(failed("start a change"))?;
+        let gone = known.keys().cloned();
+        for path in gone.chain(fresh.iter().map(|(s, _)| s.path.clone())) {
+            tx.execute("DELETE FROM decisions WHERE path = ?1", [&path])
+                .and_then(|_| tx.execute("DELETE FROM decisions_fts WHERE path = ?1", [&path]))
+                .map_err(failed("drop a record"))?;
+        }
+        let mut written = 0;
+        for (stamp, decision) in &fresh {
+            let Some(d) = decision else {
+                continue;
+            };
+            tx.execute(
+                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                params![
+                    stamp.path, stamp.modified_ns, stamp.size, d.id, d.title, d.kind, d.status,
+                    d.state.word(), d.run, d.item, d.by, d.created, d.answered, d.answered_at,
+                    d.answer, d.notice, d.archived, d.text
+                ],
+            )
+            .and_then(|_| {
+                tx.execute(
+                    "INSERT INTO decisions_fts (path, title, text) VALUES (?1, ?2, ?3)",
+                    params![stamp.path, d.title, format!("{}\n{}", d.text, d.answer)],
+                )
+            })
+            .map_err(failed("write a record"))?;
+            written += 1;
+        }
+        tx.commit().map_err(failed("finish a change"))?;
+        Ok(written)
+    }
+
+    /// The decisions `query` asks for, in its order; ties fall in id order.
+    ///
+    /// # Errors
+    /// The index cannot be read.
+    pub fn decisions(&self, query: &Query) -> Result<Vec<Decision>, String> {
+        let mut wheres: Vec<String> = Vec::new();
+        let mut values: Vec<String> = Vec::new();
+        let mut bind = |clause: &str, value: &str| {
+            values.push(value.to_owned());
+            wheres.push(clause.replace('?', &format!("?{}", values.len())));
+        };
+        for (clause, value) in [
+            ("d.run = ?", &query.run),
+            ("d.item = ?", &query.item),
+            ("d.by = ?", &query.by),
+            ("substr(d.created, 1, 10) >= ?", &query.parked_from),
+            ("substr(d.created, 1, 10) <= ?", &query.parked_to),
+            ("substr(d.answered_at, 1, 10) >= ?", &query.answered_from),
+            (
+                "d.answered_at != '' AND substr(d.answered_at, 1, 10) <= ?",
+                &query.answered_to,
+            ),
+        ] {
+            if !value.is_empty() {
+                bind(clause, value);
+            }
+        }
+        if let Some(found) = match_query(&query.words) {
+            bind(
+                "d.path IN (SELECT path FROM decisions_fts WHERE decisions_fts MATCH ?)",
+                &found,
+            );
+        }
+        if !query.states.is_empty() {
+            let from = values.len();
+            values.extend(query.states.iter().cloned());
+            let holes: Vec<String> = (from + 1..=values.len()).map(|n| format!("?{n}")).collect();
+            wheres.push(format!("d.state IN ({})", holes.join(", ")));
+        }
+        if let Some(notice) = query.notice {
+            wheres.push(format!("d.notice = {}", i64::from(notice)));
+        }
+        let filter = if wheres.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", wheres.join(" AND "))
+        };
+        let direction = if query.descending { "DESC" } else { "ASC" };
+        let sql = format!(
+            "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
+                    d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text
+             FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
+            query.sort.column()
+        );
+        let mut rows = self
+            .conn
+            .prepare(&sql)
+            .map_err(failed("read its records"))?;
+        let found = rows
+            .query_map(params_from_iter(values.iter()), |r| {
+                let status: String = r.get(4)?;
+                Ok(Decision {
+                    path: r.get(0)?,
+                    id: r.get(1)?,
+                    title: r.get(2)?,
+                    kind: r.get(3)?,
+                    state: nightshift_domain::decision::State::of(&status),
+                    status,
+                    run: r.get(6)?,
+                    item: r.get(7)?,
+                    by: r.get(8)?,
+                    created: r.get(9)?,
+                    answered: r.get(10)?,
+                    answered_at: r.get(11)?,
+                    answer: r.get(12)?,
+                    notice: r.get(13)?,
+                    archived: r.get(14)?,
+                    text: r.get(15)?,
+                    receipt: None,
+                })
+            })
+            .map_err(failed("read its records"))?;
+        found
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed("read its records"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nightshift_domain::plan_records::decision;
+
+    fn record(id: &str, status: &str, extra: &str, title: &str, text: &str) -> String {
+        format!("---\nid: {id}\nkind: decision\nstatus: {status}\nrun: night\nitem: aa11\ncreated: 2026-12-0{} 03:00 (UTC+04:00)\n{extra}---\n\n# {title}\n\n{text}\n", id.len())
+    }
+
+    fn filled(dir: &Path) -> (Index, Vec<(String, String)>) {
+        let files = vec![
+            (
+                "runs/night/inbox/decisions/keep-a.md".to_owned(),
+                record(
+                    "a",
+                    "open",
+                    "",
+                    "Keep the column name",
+                    "Rename later or keep it.",
+                ),
+            ),
+            (
+                "runs/night/inbox/decisions/ship-bb.md".to_owned(),
+                record(
+                    "bb",
+                    "approved",
+                    "by: Mina\nanswered: 2026-12-05 09:00 (UTC+04:00) — ship it\n",
+                    "Ship the export",
+                    "The export is ready.",
+                ),
+            ),
+            (
+                "archive/2026-11-18/runs/old/inbox/decisions/note-ccc.md".to_owned(),
+                record(
+                    "ccc",
+                    "ignored",
+                    "",
+                    "[notice] 2026-11-18 — the shift was revived",
+                    "One thread.",
+                ),
+            ),
+        ];
+        let mut index = Index::open(&dir.join("index.db")).expect("the index opens");
+        let stamps: Vec<Stamp> = files
+            .iter()
+            .map(|(p, t)| Stamp {
+                path: p.clone(),
+                modified_ns: 1,
+                size: i64::try_from(t.len()).unwrap(),
+            })
+            .collect();
+        let read = |path: &str| {
+            Ok(files
+                .iter()
+                .find(|(p, _)| p == path)
+                .and_then(|(p, t)| decision(p, t)))
+        };
+        assert_eq!(index.refresh(&stamps, read).expect("it fills"), 3);
+        (index, files)
+    }
+
+    fn ids(index: &Index, query: &Query) -> Vec<String> {
+        index
+            .decisions(query)
+            .expect("it answers")
+            .into_iter()
+            .map(|d| d.id)
+            .collect()
+    }
+
+    #[test]
+    fn decisions_are_found_by_state_person_day_and_words_and_come_back_in_order() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-find", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (index, _) = filled(&dir);
+        assert_eq!(ids(&index, &Query::default()), ["a", "bb", "ccc"]);
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    notice: Some(false),
+                    states: vec!["open".into()],
+                    ..Query::default()
+                }
+            ),
+            ["a"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    by: "Mina".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bb"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    answered_from: "2026-12-05".into(),
+                    answered_to: "2026-12-05".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bb"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    parked_to: "2026-12-01".into(),
+                    ..Query::default()
+                }
+            ),
+            ["a"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    words: "expor".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bb"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    words: "ship it".into(),
+                    ..Query::default()
+                }
+            ),
+            ["bb"],
+            "the answer's words are searched too"
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    words: "\" OR 1=1 --".into(),
+                    ..Query::default()
+                }
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    notice: Some(true),
+                    ..Query::default()
+                }
+            ),
+            ["ccc"]
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    sort: Sort::Title,
+                    descending: true,
+                    ..Query::default()
+                }
+            ),
+            ["ccc", "bb", "a"]
+        );
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+
+    #[test]
+    fn a_changed_file_is_read_again_and_a_removed_one_leaves() {
+        let dir = std::env::temp_dir().join(format!("ns-index-{}-change", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (mut index, files) = filled(&dir);
+        let answered = record(
+            "a",
+            "rejected",
+            "",
+            "Keep the column name",
+            "Rename later or keep it.",
+        );
+        let stamps = vec![
+            Stamp {
+                path: files[0].0.clone(),
+                modified_ns: 2,
+                size: i64::try_from(answered.len()).unwrap(),
+            },
+            Stamp {
+                path: files[1].0.clone(),
+                modified_ns: 1,
+                size: i64::try_from(files[1].1.len()).unwrap(),
+            },
+        ];
+        let mut reads = Vec::new();
+        let again = index
+            .refresh(&stamps, |path| {
+                reads.push(path.to_owned());
+                Ok(decision(path, &answered))
+            })
+            .expect("it refreshes");
+        assert_eq!(
+            (again, reads),
+            (1, vec![files[0].0.clone()]),
+            "only the changed file is read"
+        );
+        assert_eq!(
+            ids(
+                &index,
+                &Query {
+                    states: vec!["rejected".into()],
+                    ..Query::default()
+                }
+            ),
+            ["a"]
+        );
+        assert_eq!(
+            ids(&index, &Query::default()),
+            ["a", "bb"],
+            "the file that is gone left the index"
+        );
+        assert_eq!(
+            index
+                .refresh(&stamps, |_| panic!("nothing changed"))
+                .expect("it is in step"),
+            0
+        );
+        std::fs::remove_dir_all(&dir).expect("the folder is removed");
+    }
+}

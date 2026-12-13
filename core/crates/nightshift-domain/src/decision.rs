@@ -24,6 +24,77 @@ static MARKER: LazyLock<Regex> =
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
 
+static ANSWERED_AT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^([0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?(?: ?(?:\(UTC[+-][0-9]{2}:[0-9]{2}\)|[+-][0-9]{2}:[0-9]{2}|Z))?)[ \t]*(?:[—–·:;,-]+[ \t]*)?(.*)$",
+    )
+    .expect("compiles")
+});
+
+/// How a decision stands, as the `status` of its record says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum State {
+    Open,
+    /// Answered with a status this version has no word for, or the older plain `answered`.
+    Answered,
+    Approved,
+    Rejected,
+    FollowUp,
+    Ignored,
+}
+
+impl State {
+    /// The state a `status` field names. No status is an open decision; a status this version
+    /// does not know is still an answer.
+    #[must_use]
+    pub fn of(status: &str) -> Self {
+        match status.trim() {
+            "" | "open" => Self::Open,
+            "approved" => Self::Approved,
+            "rejected" => Self::Rejected,
+            "follow-up" => Self::FollowUp,
+            "ignored" => Self::Ignored,
+            _ => Self::Answered,
+        }
+    }
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Answered => "answered",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::FollowUp => "follow-up",
+            Self::Ignored => "ignored",
+        }
+    }
+
+    #[must_use]
+    pub fn is_open(self) -> bool {
+        self == Self::Open
+    }
+}
+
+/// Whether a record with this `kind` and title is a notice, in either form it has been written:
+/// `kind: notice`, or the older `[notice]` title, whatever kind and status that record carries.
+/// A notice is information: it is never a question, open or answered.
+#[must_use]
+pub fn is_notice_record(kind: &str, title: &str) -> bool {
+    kind.trim() == "notice" || title.trim_start().starts_with("[notice]")
+}
+
+/// The `answered` field read: when the answer was given, as written, and what was said after it.
+/// A field with no time at its start gives no time and keeps all of its text as the answer.
+#[must_use]
+pub fn answered_parts(field: &str) -> (String, String) {
+    let field = field.trim();
+    ANSWERED_AT.captures(field).map_or_else(
+        || (String::new(), field.to_owned()),
+        |found| (found[1].to_owned(), found[2].trim().to_owned()),
+    )
+}
+
 /// A bullet read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bullet {
@@ -284,4 +355,61 @@ pub fn bullet(text: &str) -> String {
         out.push('\n');
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_status_names_one_state_and_an_unknown_one_is_still_an_answer() {
+        for (status, state) in [
+            ("", State::Open),
+            ("open", State::Open),
+            ("approved", State::Approved),
+            ("rejected", State::Rejected),
+            ("follow-up", State::FollowUp),
+            ("ignored", State::Ignored),
+            ("answered", State::Answered),
+            ("settled-elsewhere", State::Answered),
+        ] {
+            assert_eq!(State::of(status), state, "{status}");
+            assert_eq!(State::of(state.word()), state);
+        }
+    }
+
+    #[test]
+    fn a_notice_is_one_in_either_form_whatever_else_its_record_says() {
+        assert!(is_notice_record("notice", "The shift was revived"));
+        assert!(is_notice_record(
+            "decision",
+            "[notice] 2026-12-01 03:10 — stopped"
+        ));
+        assert!(!is_notice_record("decision", "Keep the column name"));
+        assert!(!is_notice_record("", "A note about [notice] titles"));
+    }
+
+    #[test]
+    fn an_answer_is_read_with_or_without_its_time_and_keeps_what_follows() {
+        assert_eq!(
+            answered_parts("2026-12-12 14:06 (UTC+04:00)"),
+            ("2026-12-12 14:06 (UTC+04:00)".into(), String::new())
+        );
+        assert_eq!(
+            answered_parts("2026-12-12 14:06 (UTC+04:00) — owner: do all eight in this run"),
+            (
+                "2026-12-12 14:06 (UTC+04:00)".into(),
+                "owner: do all eight in this run".into()
+            )
+        );
+        assert_eq!(
+            answered_parts("2026-12-12T14:06:30+04:00 · yes"),
+            ("2026-12-12T14:06:30+04:00".into(), "yes".into())
+        );
+        assert_eq!(
+            answered_parts("by the owner, in chat"),
+            (String::new(), "by the owner, in chat".into())
+        );
+        assert_eq!(answered_parts(""), (String::new(), String::new()));
+    }
 }

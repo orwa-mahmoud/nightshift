@@ -54,17 +54,64 @@ export interface TemplatesResponse {
   readonly templates: readonly ContractTemplate[];
 }
 
-/** One parked decision, and the receipt a shift filed for the item it names. */
+/** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */
+export const DECISION_STATES = {
+  open: "open",
+  answered: "answered",
+  approved: "approved",
+  rejected: "rejected",
+  followUp: "follow-up",
+  ignored: "ignored",
+} as const;
+
+export type DecisionState = (typeof DECISION_STATES)[keyof typeof DECISION_STATES];
+
+/** What a decisions request can sort by. */
+export const DECISION_SORTS = ["parked", "answered", "run", "title", "state"] as const;
+export type DecisionSort = (typeof DECISION_SORTS)[number];
+
+/** The query parameters of a decisions request; each is left out to ask for nothing in particular. */
+export const DECISION_QUERY = {
+  /** States wanted, comma-separated. */
+  state: "state",
+  /** `decision` or `notice`. */
+  kind: "kind",
+  run: "run",
+  item: "item",
+  by: "by",
+  /** Days as `YYYY-MM-DD`. */
+  parkedFrom: "parkedFrom",
+  parkedTo: "parkedTo",
+  answeredFrom: "answeredFrom",
+  answeredTo: "answeredTo",
+  /** Words to find in the title, the text and the answer. */
+  words: "q",
+  sort: "sort",
+  /** `asc` or `desc`. */
+  order: "order",
+} as const;
+
+/** One parked decision or notice, and the receipt a shift filed for the item it names. */
 export interface Decision {
   readonly id: string;
+  /** Its own title, or the first line of its text when the title is only a date. */
   readonly title: string;
   readonly kind: string;
   readonly status: string;
+  readonly state: DecisionState;
   readonly run: string;
   readonly item: string;
   readonly by: string;
   readonly created: string;
+  /** The answer field as written. */
   readonly answered: string;
+  /** When it was answered, as written; empty when the record gives no time. */
+  readonly answeredAt: string;
+  /** What was said with the answer. */
+  readonly answer: string;
+  /** Whether it sits with a filed shift's records. */
+  readonly archived: boolean;
+  /** Information, never a question: `kind: notice`, or the older `[notice]` title. */
   readonly notice: boolean;
   /** The record's Markdown below its title: the question, its default and how to undo it. */
   readonly text: string;

@@ -17,6 +17,7 @@ regex = "1.13.2"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 
 keyring-core = "1.1.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }

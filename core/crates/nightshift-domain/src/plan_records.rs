@@ -190,8 +190,17 @@ pub struct Decision {
     pub item: String,
     pub by: String,
     pub created: String,
+    /// The `answered` field as written.
     pub answered: String,
+    /// When it was answered, as written; empty when the record gives no time.
+    pub answered_at: String,
+    /// What was said with the answer, after its time.
+    pub answer: String,
+    /// How it stands, from its status.
+    pub state: crate::decision::State,
     pub notice: bool,
+    /// Whether it sits with a filed shift's records.
+    pub archived: bool,
     /// The Markdown below its title.
     pub text: String,
     /// Relative to the records folder.
@@ -199,9 +208,30 @@ pub struct Decision {
     pub receipt: Option<String>,
 }
 
-/// A decision whose kind is notice, or whose title uses the older `[notice]` form.
-fn is_notice(kind: &str, title: &str) -> bool {
-    kind == "notice" || title.starts_with("[notice]")
+static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\[?[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?(?: ?\(UTC[+-][0-9]{2}:[0-9]{2}\))?\]?[ \t]*[—–:·-]*[ \t]*$")
+        .expect("compiles")
+});
+
+/// The title a decision is shown under: its own, or the first line of its text when the title is
+/// only a date, as older parking-lot entries were written.
+fn shown_title(title: &str, text: &str) -> String {
+    if !DATE_ONLY.is_match(title.trim()) {
+        return title.to_owned();
+    }
+    // The first line as words: a list mark, a quote mark and emphasis marks are not the title.
+    text.lines()
+        .map(|l| {
+            l.trim()
+                .trim_start_matches(['-', '#', '>', ' '])
+                .replace("**", "")
+                .replace("__", "")
+                .replace('`', "")
+                .trim()
+                .to_owned()
+        })
+        .find(|l| !l.is_empty())
+        .unwrap_or_else(|| title.to_owned())
 }
 
 /// The id at the end of a decision's file name, `keep-the-name-k7qm.md` → `k7qm`.
@@ -255,9 +285,16 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         .filter(|k| !k.is_empty())
         .unwrap_or_else(|| "decision".to_owned());
     let after = heading.map_or(0, |at| at + 1);
+    let text = body[after.min(body.len())..].join("\n").trim().to_owned();
+    let (answered_at, answer) = crate::decision::answered_parts(&field("answered"));
     Some(Decision {
-        notice: is_notice(&kind, &title),
-        text: body[after.min(body.len())..].join("\n").trim().to_owned(),
+        notice: crate::decision::is_notice_record(&kind, &title),
+        state: crate::decision::State::of(&field("status")),
+        archived: path.starts_with(FILED_PREFIX) || path.contains(&format!("/{FILED_PREFIX}")),
+        title: shown_title(&title, &text),
+        answered_at,
+        answer,
+        text,
         status: field("status"),
         run: field("run"),
         item: field("item"),
@@ -267,7 +304,6 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         path: path.to_owned(),
         receipt: None,
         id,
-        title,
         kind,
     })
 }
