@@ -286,7 +286,7 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
 
 /// The folders under a records folder where records live, relative to it, `*` each subfolder.
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
-pub const RECORD_FOLDERS: [&str; 14] = [
+pub const RECORD_FOLDERS: [&str; 20] = [
     "",
     "runs",
     "runs/*",
@@ -299,6 +299,12 @@ pub const RECORD_FOLDERS: [&str; 14] = [
     "inbox",
     "inbox/decisions",
     "archive",
+    "archive/*",
+    "archive/*/runs",
+    "archive/*/runs/*",
+    "archive/*/runs/*/inbox",
+    "archive/*/runs/*/inbox/decisions",
+    "archive/*/runs/*/receipts",
     "schedules",
     "schedules/runs/*",
 ];

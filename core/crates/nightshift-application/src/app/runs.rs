@@ -21,8 +21,6 @@ use super::records::{
 
 use super::contract::{number, value};
 
-/// The most evidence files listed from one folder.
-const EVIDENCE_FILE_CAP: usize = 200;
 /// The longest patch the app reads; a longer one is cut and marked as cut.
 const DIFF_LIMIT_BYTES: usize = 512 * 1024;
 /// The receipts folder's own index, which is not a receipt.
@@ -159,7 +157,7 @@ impl Run {
     }
 }
 
-/// Every plain file under `folder`, sorted, up to the evidence cap.
+/// Every plain file under `folder`, sorted.
 fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
     fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), RunError> {
         let (folders, files) = record_files::entries(dir).map_err(|e| unreadable(dir, &e))?;
@@ -170,9 +168,6 @@ fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
             .collect();
         names.sort();
         for (name, is_dir) in names {
-            if found.len() >= EVIDENCE_FILE_CAP {
-                return Ok(());
-            }
             let path = dir.join(name);
             if is_dir {
                 walk(&path, found)?;
