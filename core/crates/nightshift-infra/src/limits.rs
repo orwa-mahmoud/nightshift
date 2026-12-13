@@ -17,6 +17,10 @@ fn re(pattern: &str) -> Regex {
 
 static USER: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"user""#));
+static ASSISTANT: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"[^\\]"type"[[:space:]]*:[[:space:]]*"assistant""#));
+static END_TURN: LazyLock<Regex> =
+    LazyLock::new(|| re(r#"[^\\]"stop_reason"[[:space:]]*:[[:space:]]*"end_turn""#));
 static META: LazyLock<Regex> =
     LazyLock::new(|| re(r#"[^\\]"isMeta"[[:space:]]*:[[:space:]]*true"#));
 static SYSTEM: LazyLock<Regex> =
@@ -152,6 +156,35 @@ pub fn claude_owner_paused(transcript: &Path) -> bool {
 #[must_use]
 pub fn claude_errored_tail(transcript: &Path) -> bool {
     claude_last_turn(transcript, CLAUDE_TAIL_LINES, &|l| API_ERROR.is_match(l))
+}
+
+/// The Claude subagents still at work for the session whose transcript is `transcript`: each
+/// subagent transcript beside it written since `since` whose last turn is not a finished reply.
+/// A subagent that ended, or stopped writing before `since`, is not counted.
+#[must_use]
+pub fn claude_live_subagents(transcript: &Path, since: std::time::SystemTime) -> usize {
+    crate::usage::subagents(transcript)
+        .iter()
+        .filter(|agent| {
+            fs::metadata(agent)
+                .and_then(|m| m.modified())
+                .is_ok_and(|at| at >= since)
+        })
+        .filter(|agent| !claude_subagent_finished(agent))
+        .count()
+}
+
+/// A subagent's transcript ends in its final reply: its last assistant turn stopped at the end of
+/// the turn, and nothing was handed to it after.
+fn claude_subagent_finished(agent: &Path) -> bool {
+    let Some(lines) = tail_lines(agent, CLAUDE_TAIL_LINES) else {
+        return false;
+    };
+    lines
+        .iter()
+        .rev()
+        .find(|l| ASSISTANT.is_match(l) || USER.is_match(l))
+        .is_some_and(|l| ASSISTANT.is_match(l) && END_TURN.is_match(l))
 }
 
 /// The last API error of a Claude transcript names a rate or usage limit, a 429 or 529, or the

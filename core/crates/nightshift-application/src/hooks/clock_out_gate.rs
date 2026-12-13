@@ -721,6 +721,22 @@ fn owned(
         gate.log(&format!("usage limit — stop released with {} open; the shift stays armed and the watchman resumes it after the reset", gate.open));
         return Answer::Release;
     }
+    // A coordinator waiting on its own subagents has not stopped: the host wakes it when they
+    // report, and the watchman counts their work as the session's. One that stopped writing for
+    // the idle window no longer counts, so a hung subagent falls back to the usual hold.
+    let window = u64::try_from(nightshift_infra::idle::window(&gate.site)).unwrap_or(0) * 60;
+    let since = std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(window))
+        .unwrap_or(std::time::UNIX_EPOCH);
+    let live = if hook.input.transcript.is_empty() {
+        0
+    } else {
+        hook.adapter.live_subagents(transcript, since)
+    };
+    if live > 0 {
+        gate.log(&format!("waiting on {live} subagent(s) still at work — stop released with {} open; the host wakes the session when they report", gate.open));
+        return Answer::Release;
+    }
     keep_working(gate)
 }
 

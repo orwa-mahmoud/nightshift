@@ -7,7 +7,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use crate::support::{compare_hook, Fixture, HookCall};
+use crate::support::{compare_hook, native_hook, set_modified, Fixture, HookCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9:]{5,8})?( \(UTC[+-][0-9:]+\))?")
@@ -173,5 +173,75 @@ fn a_turn_at_its_usage_limit_is_let_go() {
         limited,
         &gate("claude", p, &env),
         &normal,
+    );
+}
+
+/// An armed run whose conversation's transcript has one subagent beside it, its last line `last`.
+fn coordinating(f: &Fixture, last: &str) {
+    armed(f);
+    f.file(
+        "runs/night/run/.shift-session",
+        &format!(
+            "s1\n{}\n\n\nclaude\n",
+            f.project.join(".nightshift/t.jsonl").display()
+        ),
+    );
+    f.file(
+        "t.jsonl",
+        "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n",
+    );
+    f.file(
+        "t/subagents/agent-a1.jsonl",
+        &format!("{{\"type\":\"user\",\"isSidechain\":true,\"message\":{{\"content\":\"build it\"}}}}\n{last}\n"),
+    );
+}
+
+const WORKING: &str = r#"{"type":"assistant","isSidechain":true,"message":{"stop_reason":"tool_use","content":[{"type":"tool_use","name":"Bash"}]}}"#;
+const FINISHED: &str = r#"{"type":"assistant","isSidechain":true,"message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Built."}]}}"#;
+const TRANSCRIPT: &str = r#"{"session_id":"s1","transcript_path":"<project>/.nightshift/t.jsonl","stop_hook_active":true}"#;
+
+fn held(f: &Fixture) -> bool {
+    let (out, err, code) = native_hook(f, &gate("claude", TRANSCRIPT, &claude));
+    assert_eq!(code, 0, "{err}");
+    out.contains("DO NOT STOP")
+}
+
+#[test]
+fn a_coordinator_waiting_on_its_own_subagents_is_let_go() {
+    let f = Fixture::new("gate-subagent-working");
+    coordinating(&f, WORKING);
+    assert!(
+        !held(&f),
+        "a subagent still at work lets the coordinator's turn end"
+    );
+    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
+        .unwrap_or_default();
+    assert!(log.contains("waiting on 1 subagent"), "{log}");
+    assert!(
+        f.project
+            .join(".nightshift/runs/night/run/.shift-armed")
+            .is_file(),
+        "the shift stays armed"
+    );
+}
+
+#[test]
+fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
+    let done = Fixture::new("gate-subagent-finished");
+    coordinating(&done, FINISHED);
+    assert!(
+        held(&done),
+        "a subagent that replied leaves the coordinator held"
+    );
+
+    let hung = Fixture::new("gate-subagent-silent");
+    coordinating(&hung, WORKING);
+    set_modified(
+        &hung.project.join(".nightshift/t/subagents/agent-a1.jsonl"),
+        std::time::SystemTime::now() - std::time::Duration::from_hours(2),
+    );
+    assert!(
+        held(&hung),
+        "a subagent silent past the idle window no longer counts"
     );
 }

@@ -137,11 +137,25 @@ impl Claude {
         }
     }
 
+    /// The session's own subagents wrote since the last wake and are still at work: the session
+    /// is waiting on them, not idle. Without a last wake, the watch interval stands in for it.
+    fn subagents_working(w: &Watch, t: &Path) -> bool {
+        let since = fs::metadata(&w.tick)
+            .and_then(|m| m.modified())
+            .unwrap_or_else(|_| {
+                std::time::SystemTime::now()
+                    .checked_sub(std::time::Duration::from_secs(w.interval_min * 60))
+                    .unwrap_or(std::time::UNIX_EPOCH)
+            });
+        limits::claude_live_subagents(t, since) > 0
+    }
+
     fn site_verdict(w: &Watch, t: &str) -> String {
         if !t.is_empty() && limits::claude_owner_paused(Path::new(t)) {
             return "esc".into();
         }
-        let grew = !t.is_empty() && newer(Path::new(t), &w.tick);
+        let grew = !t.is_empty()
+            && (newer(Path::new(t), &w.tick) || Self::subagents_working(w, Path::new(t)));
         if grew || watch::pulse_fresh(&w.site, w.interval_min) {
             return "alive".into();
         }

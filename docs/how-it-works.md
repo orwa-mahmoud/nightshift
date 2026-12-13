@@ -277,11 +277,16 @@ limits around process evidence, login state, and filesystems are documented in
 [Native Windows](windows.md#native-windows).
 
 Claude Code provides additional transcript and session signals. Its liveness ladder checks the
-shift transcript for the owner's Escape first, then checks current transcript activity, the
-recorded process, the host's `claude agents --json` roster, and other Claude processes in the
+shift transcript for the owner's Escape first, then checks current transcript activity (the
+session's own transcript or a subagent of the session still at work), the recorded process, the host's `claude agents --json` roster, and other Claude processes in the
 project. Any positive evidence of live work—or unavailable process evidence—stands down rather
 than guessing. A live session whose latest conversation event is an API error can instead be
 classified as wedged and resumed. A clean `SessionEnd` also stands the watchman down.
+
+A session that waits on its own subagents is working, not stopping. While one of them is still at
+work, the clock-out gate lets the session's turn end with the shift armed, and Claude Code wakes the
+session when the subagent reports. A subagent silent for the idle window (`idleWindowMinutes`) no
+longer counts, so a hung one falls back to the usual hold and revival.
 
 Positive revival evidence is the inverse: a recorded process proved dead, a responsive host roster
 without the shift session, or an API-error event at the end of a live conversation with nobody

@@ -68,6 +68,13 @@ pub trait HostAdapter {
         false
     }
 
+    /// How many of the session's own subagents are still at work, by the host's own record of
+    /// them, counting only those that wrote since `since`. A coordinator waiting on them has not
+    /// stopped working: the host wakes it when they report.
+    fn live_subagents(&self, _transcript: &Path, _since: std::time::SystemTime) -> usize {
+        0
+    }
+
     /// Take one usage reading from wherever this host keeps its figures: the transcript the
     /// payload names, or the payload itself (`source`). A host that reports nothing reads nothing.
     ///
@@ -420,6 +427,11 @@ impl HostAdapter for Claude {
     fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
         crate::limits::claude_limit_turn(record, override_too)
             || crate::limits::claude_api_usage_limited(record)
+    }
+
+    /// Claude Code keeps each subagent's transcript beside the session's own.
+    fn live_subagents(&self, transcript: &Path, since: std::time::SystemTime) -> usize {
+        crate::limits::claude_live_subagents(transcript, since)
     }
 
     /// The transcript's appended bytes, and each subagent transcript beside it as a segment of

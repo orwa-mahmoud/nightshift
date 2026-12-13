@@ -7,7 +7,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use crate::support::{compare_watchman, Fixture, WatchCall};
+use crate::support::{compare_watchman, native_watchman, set_modified, Fixture, WatchCall};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -222,4 +222,54 @@ fn cursor_clocks_a_quiet_shift_out_itself() {
             &normal,
         );
     }
+}
+
+/// A Claude site whose recorded conversation names its transcript, with one subagent beside it
+/// still at work, last written `written`.
+fn waiting_on_a_subagent(f: &Fixture, written: std::time::SystemTime) {
+    site(f, "claude", OPEN);
+    let t = f.project.join(".nightshift/t.jsonl");
+    f.file(
+        ".shift-session",
+        &format!("s1\n{}\n\n\nclaude\n", t.display()),
+    );
+    f.file(
+        "t.jsonl",
+        "{\"type\":\"user\",\"message\":{\"content\":\"go\"}}\n",
+    );
+    f.file(
+        "t/subagents/agent-a1.jsonl",
+        "{\"type\":\"assistant\",\"isSidechain\":true,\"message\":{\"stop_reason\":\"tool_use\"}}\n",
+    );
+    set_modified(
+        &f.project.join(".nightshift/t/subagents/agent-a1.jsonl"),
+        written,
+    );
+}
+
+#[test]
+fn a_session_waiting_on_its_working_subagents_is_not_revived() {
+    let args = ["--agent", "bash <project>/tick.sh", "--max-wakes", "3"];
+    let punch = |f: &Fixture| {
+        std::fs::read_to_string(f.project.join(".nightshift/punch-list.md")).expect("reads")
+    };
+    let soon = std::time::SystemTime::now() + std::time::Duration::from_hours(1);
+    let waiting = Fixture::new("watch-subagent-working");
+    waiting_on_a_subagent(&waiting, soon);
+    let (_, err, _) = native_watchman(&waiting, &call("claude", &args));
+    assert_eq!(
+        punch(&waiting),
+        OPEN,
+        "no revival while a subagent works: {err}"
+    );
+
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(2);
+    let quiet = Fixture::new("watch-subagent-silent");
+    waiting_on_a_subagent(&quiet, long_ago);
+    let (_, err, _) = native_watchman(&quiet, &call("claude", &args));
+    assert_eq!(
+        punch(&quiet),
+        TICKED,
+        "a session whose subagent went silent is revived: {err}"
+    );
 }

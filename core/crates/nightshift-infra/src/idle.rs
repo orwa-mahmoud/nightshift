@@ -210,7 +210,9 @@ fn sample(pids: &[u32]) -> (i64, bool, bool) {
     (cpu, known, busy)
 }
 
-fn window(site: &Site) -> i64 {
+/// The idle window the site's rules set, in minutes.
+#[must_use]
+pub fn window(site: &Site) -> i64 {
     crate::shift_end::rule(site, "idleWindowMinutes", "NIGHTSHIFT_IDLE_WINDOW")
         .parse::<i64>()
         .ok()

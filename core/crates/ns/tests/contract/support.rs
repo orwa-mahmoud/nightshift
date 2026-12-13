@@ -600,6 +600,15 @@ fn hook_command(
     execute(command, Some(payload.as_bytes()))
 }
 
+/// Run `call` through `ns hook` alone in `fixture`: its reply, its errors and its exit code.
+pub fn native_hook(fixture: &Fixture, call: &HookCall<'_>) -> (String, String, i32) {
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["hook", call.host, call.hook])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"));
+    hook_command(native, fixture, call)
+}
+
 /// Build twin fixtures, run `call` through `hooks/run.sh` in one and through `ns hook` in the
 /// other, and require the same reply and the same files, each fixture's path read as
 /// `<project>` and every text passed through `normal`.
@@ -713,6 +722,15 @@ fn watch_command(
         .env_remove("CURSOR_PROJECT_DIR")
         .envs(call.env.iter().cloned());
     run(command, fixture, None)
+}
+
+/// Run `call` through `ns watchman` alone in `fixture`: its output, its errors and its exit code.
+pub fn native_watchman(fixture: &Fixture, call: &WatchCall<'_>) -> (String, String, i32) {
+    let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+    native
+        .args(["watchman", "--host", call.host])
+        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"));
+    watch_command(native, fixture, call)
 }
 
 /// Build twin fixtures, run the host's shell watchman in one and `ns watchman` in the other, and
