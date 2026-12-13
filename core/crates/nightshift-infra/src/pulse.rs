@@ -509,8 +509,49 @@ fn receipt_sections(site: &Site, label: &str) -> String {
     out
 }
 
+/// What an attempt or a judge of an item's several attempts is told in place of the receipt
+/// notice: the item's receipt is the coordinator's, so an attempt writes its own account and a
+/// judge records a verdict. `None` for every other run.
+fn lane_line(site: &Site, label: &str) -> Option<String> {
+    use nightshift_domain::run_records::HelperRole;
+    let (role, _, item) = crate::attempts::role_of(site)?;
+    match role {
+        HelperRole::Attempt(lane) => {
+            let base = receipt_paths::base(site, label, None);
+            Some(format!(
+                "attempts: you are attempt {lane} at item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
+                site.name("receipts"),
+                crate::attempts::account_name(lane)
+            ))
+        }
+        HelperRole::Judge(lane) => Some(format!(
+            "attempts: you are judge {lane} of the attempts at item {label}. Change no file of the work and write no receipt. List the attempts with `ns attempts show --item {item}`, compare them against the item's criteria, checks and evidence, and record your verdict with `ns attempts judge --item {item} --recommend --take <attempt> --by \"judge {lane}\" --why \"<reasons>\"`, then stop."
+        )),
+        HelperRole::Helper | HelperRole::Review => None,
+    }
+}
+
+/// What the coordinator is told about an item set for several attempts.
+fn attempts_notice(text: &str, label: &str) -> Option<String> {
+    let plan = nightshift_domain::attempts::of_label(text, label)?;
+    let id = punch::items(text)
+        .into_iter()
+        .find(|i| i.label == label)
+        .map(|i| i.id)
+        .filter(|id| !id.is_empty())?;
+    Some(format!(
+        "this item is set for {} attempts, {}, judged by {}: do not work it yourself; start them with `ns attempts start --item {id}`, carry on with other items while they work, and follow Several attempts in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        plan.count,
+        plan.pace.words(),
+        plan.judge.words()
+    ))
+}
+
 /// The notice for an item that has just started.
 fn start_line(site: &Site, label: &str) -> String {
+    if let Some(line) = lane_line(site, label) {
+        return line;
+    }
     let text = punch_text(site);
     let mut sections = receipt_sections(site, label);
     let diagram = architecture::notice(site);
@@ -547,6 +588,10 @@ fn start_line(site: &Site, label: &str) -> String {
     if !order.is_empty() {
         strip_dot(&mut sections);
         write!(sections, "; {order}").expect("a String takes any text");
+    }
+    if let Some(attempts) = attempts_notice(&text, label).filter(|_| !helper_run) {
+        strip_dot(&mut sections);
+        write!(sections, "; {attempts}.").expect("a String takes any text");
     }
     format!(
         "receipts: item {label} started — open {}/{}.md with one paragraph on the approach; {sections}",
@@ -791,7 +836,9 @@ fn receipts_notice(site: &Site) -> Option<String> {
         }
         lines.push(start_line(site, &active));
     }
-    if let Some(due) = report_due(site) {
+    // An attempt and a judge keep no receipt of their own to report progress in.
+    let lane = crate::attempts::role_of(site).is_some_and(|(role, _, _)| role.lane().is_some());
+    if let Some(due) = report_due(site).filter(|_| !lane) {
         lines.push(due);
     }
     if !dir.is_symlink() && fs::create_dir_all(&dir).is_ok() {
@@ -954,11 +1001,24 @@ fn notices(site: &Site) -> String {
     } else {
         String::new()
     };
-    [messages, ask, comments, receipts_part, budget_part]
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
+    // A person's choice among an item's attempts reaches the shift that merges it.
+    let verdicts = if armed(site) && !exists(site.path("stop")) {
+        crate::attempts::notice(site)
+    } else {
+        String::new()
+    };
+    [
+        messages,
+        ask,
+        comments,
+        verdicts,
+        receipts_part,
+        budget_part,
+    ]
+    .into_iter()
+    .filter(|p| !p.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n")
 }
 
 /// The notice for a stop-work order standing on a shift that has not ended, for the session that
@@ -1016,6 +1076,17 @@ mod tests {
             "order: this item says \"after items 1, 2 and 3\" — items 1 and 3 are still open."
         );
         assert_eq!(item_order_notice(LIST, "1. One."), "");
+    }
+
+    #[test]
+    fn an_item_set_for_several_attempts_is_named_with_the_command_that_starts_them() {
+        let list = "## Items\n\n- [ ] **1. Speed up.** <!-- id: aa11 -->\n  - Attempts: 3, one after the other\n  - Judge: person\n- [ ] **2. Tidy.** <!-- id: bb22 -->\n";
+        let said = attempts_notice(list, "1. Speed up.").expect("the item is set");
+        assert!(
+            said.starts_with("this item is set for 3 attempts, one after the other, judged by person: do not work it yourself; start them with `ns attempts start --item aa11`"),
+            "{said}"
+        );
+        assert_eq!(attempts_notice(list, "2. Tidy."), None);
     }
 
     #[test]

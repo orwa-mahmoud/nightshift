@@ -43,5 +43,9 @@
   },
   "contractEmpty": "This plan has no contract text.",
   "contractOpening": "Opening",
-  "read": "Read the plan here"
+  "read": "Read the plan here",
+  "attempts": "{{count}} attempts, {{pace}}",
+  "attemptLanes": "Lanes: {{lanes}}",
+  "attemptJudge": "Judge: {{judge}}",
+  "attemptOwn": "its own worker"
 }

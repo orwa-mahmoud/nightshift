@@ -68,40 +68,55 @@ fn worktree_field(run: &Site, field: &str) -> Option<String> {
     records::field(&run.path("shift-worktree")?, field)
 }
 
+/// The branch a helper works on, from its worktree record.
+#[must_use]
+pub fn branch(site: &Site, helper: &str) -> Option<String> {
+    worktree_field(&site.for_run(helper), "branch")
+}
+
+/// The commits a helper made on its branch since it left its parent's, and whether its worktree
+/// holds changes not committed; `None` when its worktree is gone or cannot be read.
+#[must_use]
+pub fn commits(site: &Site, helper: &str) -> Option<(String, bool)> {
+    let run = site.for_run(helper);
+    let wt = worktree_field(&run, "path").unwrap_or_default();
+    let base = worktree_field(&run, "base").unwrap_or_default();
+    let wt = std::path::Path::new(&wt);
+    if base.is_empty() || !wt.is_dir() {
+        return None;
+    }
+    let count = std::process::Command::new("git")
+        .arg("-C")
+        .arg(wt)
+        .args(["rev-list", "--count", &format!("{base}..HEAD")])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let n = String::from_utf8_lossy(&count.stdout).trim().to_owned();
+    let dirty = std::process::Command::new("git")
+        .arg("-C")
+        .arg(wt)
+        .args(["status", "--porcelain"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| !o.stdout.is_empty());
+    Some((n, dirty))
+}
+
 /// How far a running helper has got: commits on its branch, whether its worktree is clean, and
 /// how long ago it last called a tool.
 #[must_use]
 pub fn progress(site: &Site, helper: &str) -> String {
     let run = site.for_run(helper);
     let mut out = String::new();
-    let wt = worktree_field(&run, "path").unwrap_or_default();
-    let base = worktree_field(&run, "base").unwrap_or_default();
-    let wt = std::path::Path::new(&wt);
-    if !base.is_empty() && wt.is_dir() {
-        let count = std::process::Command::new("git")
-            .arg("-C")
-            .arg(wt)
-            .args(["rev-list", "--count", &format!("{base}..HEAD")])
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success());
-        if let Some(count) = count {
-            let n = String::from_utf8_lossy(&count.stdout).trim().to_owned();
-            let dirty = std::process::Command::new("git")
-                .arg("-C")
-                .arg(wt)
-                .args(["status", "--porcelain"])
-                .stderr(std::process::Stdio::null())
-                .output()
-                .is_ok_and(|o| !o.stdout.is_empty());
-            put!(out, ", {n} commit(s)");
-            out.push_str(if dirty {
-                ", uncommitted changes"
-            } else {
-                ", clean worktree"
-            });
-        }
+    if let Some((n, dirty)) = commits(site, helper) {
+        put!(out, ", {n} commit(s)");
+        out.push_str(if dirty {
+            ", uncommitted changes"
+        } else {
+            ", clean worktree"
+        });
     }
     let at = run
         .path("pulse")

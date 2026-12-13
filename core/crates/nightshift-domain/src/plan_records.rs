@@ -47,6 +47,8 @@ pub struct PlanItem {
     pub worker: Option<HostSeat>,
     pub review: Option<Review>,
     pub fallback: Vec<HostSeat>,
+    /// The several attempts it asks for; `None` for an item worked once.
+    pub attempts: Option<crate::attempts::Plan>,
 }
 
 /// One waiting plan.
@@ -138,9 +140,18 @@ fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
 fn plan_items(lines: &[String]) -> Vec<PlanItem> {
     let mut out = Vec::new();
     let mut current: Option<PlanItem> = None;
+    // The lines under the item being read, which hold its attempts when it asks for several.
+    let mut body: Vec<&str> = Vec::new();
+    let close = |current: &mut Option<PlanItem>, body: &mut Vec<&str>, out: &mut Vec<PlanItem>| {
+        if let Some(mut item) = current.take() {
+            item.attempts = crate::attempts::in_body(body);
+            out.push(item);
+        }
+        body.clear();
+    };
     for line in lines {
         if let Some((state, id, title)) = item_line(line) {
-            out.extend(current.take());
+            close(&mut current, &mut body, &mut out);
             current = Some(PlanItem {
                 id,
                 number: out.len() + 1,
@@ -149,14 +160,16 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 worker: None,
                 review: None,
                 fallback: Vec::new(),
+                attempts: None,
             });
         } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
-            out.extend(current.take());
+            close(&mut current, &mut body, &mut out);
         } else if let Some(item) = current.as_mut() {
             apply_field(item, line);
+            body.push(line);
         }
     }
-    out.extend(current);
+    close(&mut current, &mut body, &mut out);
     out
 }
 

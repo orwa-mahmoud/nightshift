@@ -87,6 +87,7 @@ fn summary(run: &Run) -> Value {
         "archive": run.archive,
         "filedOn": run.filed_on(),
         "role": run.role.word(),
+        "lane": run.role.lane(),
         "parentId": run.parent_id,
         "itemId": run.item_id,
         "state": run_state(run.state),
@@ -136,7 +137,76 @@ fn review_json(r: &Review) -> Value {
     })
 }
 
-fn detail(run: &Run, helpers: &[Run], checks: &[Check], review: &Review) -> Value {
+/// An item's attempts as the contract shapes them.
+fn item_attempts_json(a: &runs::ItemAttempts) -> Value {
+    let lane = |l: &runs::AttemptLane| {
+        json!({
+            "number": l.number, "seat": l.seat, "state": l.state, "run": l.run,
+            "branch": l.branch, "commits": l.commits, "account": l.account,
+        })
+    };
+    json!({
+        "itemId": a.item_id,
+        "count": a.plan.count,
+        "pace": a.plan.pace.word(),
+        "paceWords": a.plan.pace.words(),
+        "judge": {
+            "person": a.plan.judge.person,
+            "coordinator": a.plan.judge.coordinator,
+            "models": a.plan.judge.models,
+        },
+        "lanes": a.lanes.iter().map(lane).collect::<Vec<_>>(),
+        "judges": a.judges.iter().map(lane).collect::<Vec<_>>(),
+        "verdicts": a.verdicts.iter().map(|v| json!({
+            "take": v.take, "with": v.with, "by": v.by, "standing": v.standing.word(),
+            "at": v.at, "why": v.why,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// A person's choice among the attempts at one item of a run.
+fn choose_attempt(project_id: &str, run_id: &str, item: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(choice) = run_actions::parse_choice(&parsed) else {
+        return invalid_action();
+    };
+    let (run, _) = match runs::one(&project, run_id) {
+        Ok(found) => found,
+        Err(e) => return run_error("finding a run to judge", e),
+    };
+    if !run
+        .items
+        .iter()
+        .any(|i| i.id == item && i.attempts.is_some())
+    {
+        return not_found();
+    }
+    match run_actions::choose_attempt(&project, &run.run_name, item, &choice) {
+        Ok(()) => match runs::attempts(&project, &run) {
+            Ok(all) => Answer::json(
+                status("ok"),
+                &json!({ "attempts": all.iter().find(|a| a.item_id == item).map(item_attempts_json) }),
+            ),
+            Err(e) => run_error("reading the attempts", e),
+        },
+        Err(e) => verb_error(&e),
+    }
+}
+
+fn detail(
+    run: &Run,
+    helpers: &[Run],
+    checks: &[Check],
+    review: &Review,
+    attempts: &[runs::ItemAttempts],
+) -> Value {
     let mut out = summary(run);
     let sender = |s: Sender| {
         value(
@@ -156,6 +226,7 @@ fn detail(run: &Run, helpers: &[Run], checks: &[Check], review: &Review) -> Valu
         "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
         // A record that cannot be read leaves the run readable: its items then show no review.
         "reviews": runs::reviews(run).unwrap_or_default().iter().map(item_review_json).collect::<Vec<_>>(),
+        "attempts": attempts.iter().map(item_attempts_json).collect::<Vec<_>>(),
         "evidence": run.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
         })).collect::<Vec<_>>(),
@@ -200,7 +271,9 @@ fn one(project_id: &str, run_id: &str) -> Answer {
     };
     let read = runs::one(&project, run_id).and_then(|(run, helpers)| {
         let (checks, review) = runs::insight(&project, &run, &helpers)?;
-        Ok(detail(&run, &helpers, &checks, &review))
+        // Attempts that cannot be read leave the run readable: its items then show no lanes.
+        let attempts = runs::attempts(&project, &run).unwrap_or_default();
+        Ok(detail(&run, &helpers, &checks, &review, &attempts))
     });
     match read {
         Ok(body) => Answer::json(status("ok"), &body),
@@ -538,6 +611,9 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     if let (true, Some(h)) = (post, at("receiptReview")) {
         return Some(review(&h[0], &h[1], &h[2], call.body));
+    }
+    if let (true, Some(h)) = (post, at("itemAttempts")) {
+        return Some(choose_attempt(&h[0], &h[1], &h[2], call.body));
     }
     if let (true, Some(h)) = (get, at("receiptCommands")) {
         return Some(receipt_commands(&h[0], &h[1], &h[2]));

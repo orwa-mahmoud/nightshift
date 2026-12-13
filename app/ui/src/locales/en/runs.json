@@ -286,5 +286,55 @@
       "sentBack": "{{count}} sent back",
       "waiting": "{{count}} waiting for review"
     }
+  },
+  "attempts": {
+    "title": "Several attempts",
+    "asked": "{{count}} attempts, {{pace}}, judged by {{judge}}",
+    "pace": {
+      "together": "all at once",
+      "groups": "a few at a time",
+      "sequential": "one after the other"
+    },
+    "judge": {
+      "person": "you",
+      "coordinator": "the coordinator",
+      "personAfter": "you, after {{others}}"
+    },
+    "lane": "Attempt {{number}}",
+    "judgeLane": "Judge {{number}}",
+    "ownWorker": "the item's own worker",
+    "states": {
+      "waiting": "Not started",
+      "running": "Working",
+      "ended": "Ended",
+      "stopped": "Stopped"
+    },
+    "columns": {
+      "attempt": "Attempt",
+      "by": "Worked by",
+      "state": "State",
+      "branch": "Branch",
+      "commits": "Commits",
+      "account": "Its account"
+    },
+    "account": "Read its account",
+    "noAccount": "None written",
+    "taken": "Attempt {{take}} was taken",
+    "takenWith": "Attempt {{take}} was taken, with parts of {{with}}",
+    "recommended": "Attempt {{take}} is recommended",
+    "recommendedWith": "Attempt {{take}} is recommended, with parts of {{with}}",
+    "by": "By {{by}} · {{at}}",
+    "noVerdict": "No verdict yet.",
+    "waitsForYou": "This item waits for your choice.",
+    "earlier": "Other verdicts, in the order given",
+    "choose": "Choose an attempt",
+    "take": "Take",
+    "with": "Combine parts of",
+    "why": "Why",
+    "whyHelp": "The shift merges the attempt you take. Say what to bring over from the others.",
+    "confirm": "Record my choice",
+    "cancel": "Cancel",
+    "chosen": "Your choice is recorded. The shift is told and merges it.",
+    "failed": "The choice was not recorded."
   }
 }

@@ -225,6 +225,21 @@ pub fn run_name_ok(name: &str) -> bool {
         || name.contains('\n'))
 }
 
+/// Whether `role` is one a helper's folder is named for: `helper`, `review`, or one lane of an
+/// item's several attempts or of its judges, `attempt<n>` and `judge<n>`.
+#[must_use]
+pub fn helper_role_ok(role: &str) -> bool {
+    let lane = |word: &str| {
+        role.strip_prefix(word).is_some_and(|n| {
+            !n.is_empty()
+                && n.len() <= 3
+                && !n.starts_with('0')
+                && n.bytes().all(|b| b.is_ascii_digit())
+        })
+    };
+    role == "helper" || role == "review" || lane("attempt") || lane("judge")
+}
+
 fn item_id_ok(id: &str) -> bool {
     !id.is_empty()
         && id
@@ -245,7 +260,7 @@ pub fn runs(view: &dyn StateView) -> Vec<String> {
             let Some((role, item)) = helper.split_once('-') else {
                 continue;
             };
-            if (role == "helper" || role == "review") && item_id_ok(item) {
+            if helper_role_ok(role) && item_id_ok(item) {
                 names.insert(format!("{run}-{helper}"));
             }
         }
@@ -270,7 +285,7 @@ pub fn run_dir(view: &dyn StateView, name: &str) -> Option<String> {
         return None;
     }
     let (parent, role) = rest.rsplit_once('-')?;
-    if !(role == "helper" || role == "review") || !run_name_ok(parent) {
+    if !helper_role_ok(role) || !run_name_ok(parent) {
         return None;
     }
     let nested = format!("runs/{parent}/helpers/{role}-{item}");

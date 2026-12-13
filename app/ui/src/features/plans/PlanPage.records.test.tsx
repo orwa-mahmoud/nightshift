@@ -12,7 +12,7 @@ import { PlanPage } from "./PlanPage";
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, state: ITEM_STATES.open, worker: null, review: null, fallback: [], ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));

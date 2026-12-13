@@ -21,6 +21,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff, useTimeline } from "./api";
 import { paceOf } from "./run-insights";
+import { AttemptLanes } from "./AttemptLanes";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
@@ -233,6 +234,7 @@ export const RunPage = () => {
           <RunActions run={data} projectId={projectId} />
           <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
           {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
+          {section === SECTIONS.items && <AttemptLanes projectId={projectId} run={data} />}
           {section === SECTIONS.timeline && (
             <Stack gap="md">
               <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />

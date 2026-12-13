@@ -53,10 +53,10 @@ pub fn in_body(body: &[&str]) -> Vec<String> {
     out
 }
 
-/// The criteria of the item labelled `label` in a punch list; none for an item written as prose
-/// or a label the list does not hold.
+/// The lines under the item labelled `label` in a punch list, up to the next item or section;
+/// none for a label the list does not hold.
 #[must_use]
-pub fn of_label(punch: &str, label: &str) -> Vec<String> {
+pub fn body_of<'a>(punch: &'a str, label: &str) -> Vec<&'a str> {
     let lines: Vec<&str> = punch
         .lines()
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
@@ -68,12 +68,18 @@ pub fn of_label(punch: &str, label: &str) -> Vec<String> {
     else {
         return Vec::new();
     };
-    let body: Vec<&str> = lines[at + 1..]
+    lines[at + 1..]
         .iter()
         .take_while(|l| !ITEM_LINE.is_match(l) && !l.starts_with("## "))
         .copied()
-        .collect();
-    in_body(&body)
+        .collect()
+}
+
+/// The criteria of the item labelled `label` in a punch list; none for an item written as prose
+/// or a label the list does not hold.
+#[must_use]
+pub fn of_label(punch: &str, label: &str) -> Vec<String> {
+    in_body(&body_of(punch, label))
 }
 
 #[cfg(test)]

@@ -93,6 +93,74 @@ and appends what it finds to the snag log. You need no review line to work alone
 working the next item while it runs. When it ends, fix what you agree with, write in the item's
 receipt what you set aside and why, then tick. Its findings inform the tick; they never hold it.
 
+## Several attempts
+
+An item may ask to be attempted several times, each attempt apart from the others, and the best
+one taken. The item's own lines say so:
+
+```text
+  - Attempts: 3, one after the other
+    - claude model some-id
+    - codex
+    - cursor model some-id effort high
+  - Judge: person after claude model some-id
+```
+
+The number is how many. Each lane under the line names who works one attempt, as a `Worker:` line
+does; a lane left out is worked by the item's own worker. The pace is `all at once` (the default),
+`in groups of N`, or `one after the other`. The judge is `coordinator` (the default), `person`, one
+or more seats, or `person after` any of those. An item with no such line, or with fewer than two
+attempts, is worked once, as any item is. The owner set this in the plan: it stands whatever the
+contract says about the number of helpers, and it needs commits and a shift in its own worktree,
+as every helper does.
+
+**When you are the coordinator.** The item-start notice names the attempts. Do not work the item
+yourself:
+
+1. Start them: `ns attempts start --item <id>`. It starts every lane whose turn has come, each as
+   a helper run of its own, in its own worktree, on a branch from your current commit, and never
+   starts a lane twice. Open the item's receipt with its progress paragraph, then work other items.
+2. Between items, `ns attempts show --item <id>` says how each lane stands. With a pace of groups
+   or one after the other, run `ns attempts start --item <id>` again when a lane has ended, until
+   all have. A lane that never starts or stops early is handled as any helper is: read why, start
+   it again, or go on without it and say so in the receipt.
+3. Judge them once every attempt has ended. Each attempt has a branch and its own account, which
+   `show` lists. Compare them against the item's criteria, its checks and its evidence: run the
+   item's Verify on each branch that claims to pass, and read the changes.
+   - Judge `coordinator`: choose, and record it with
+     `ns attempts judge --item <id> --take <n> --why "<reason>"`.
+   - Judge names models: start them with `ns attempts start --item <id> --judges`. Each reads the
+     attempts, changes nothing and records a recommendation. When they have ended, record the
+     verdict that stands, with `--by` naming the judges and how they split; where they disagree,
+     your own comparison decides and the reason says so.
+   - Judge names the person: record your recommendation, or the models', with `--recommend`, park
+     the choice with the recommendation as its default, and carry on with other items. The person
+     chooses on the run's page, and you are told once when they have. If the list is otherwise
+     done and no choice has come, the default stands: record it with `--by "the default, no choice
+     from the person"`.
+   - To combine, name the attempt whose branch is the base with `--take` and the others with
+     `--with 1,3`, and say in `--why` which part comes from which.
+4. Apply the verdict: merge the branch taken into yours; for a combination, bring over the named
+   parts from the other branches (cherry-pick the commits, or apply the changes by hand) and
+   commit. Resolve any conflict, run the item's gates on the combined tree, and tick only when
+   they pass. The branches not taken stay where they are; delete nothing.
+5. The command writes the receipt's `## Attempts` section: the choice, the reason, and every
+   attempt linked to its own account. Keep that section as written when you finish the receipt,
+   and add what the merge and the gates showed.
+
+**When you are an attempt** (the prompt names you as one): work the item fully, as if you were the
+only one, in your worktree, and commit on your branch. The item's receipt is the coordinator's:
+do not write it. Write your own account to the file `ns attempts account --item <id> --lane <n>`
+prints: what you built, the checks you ran with their results, and what you did not verify. Do
+not look at the other attempts. Never tick, never merge. Then stop.
+
+**When you are a judge** (the prompt names you as one): you change no file of the work and make
+no commit. `ns attempts show --item <id>` lists the attempts; read the item, each branch's changes
+and each account, run the item's checks where you can, and compare against the criteria, the
+checks and the evidence, not against taste. Record one verdict with
+`ns attempts judge --item <id> --recommend --take <n> [--with <n,n>] --by "judge <your lane>"
+--why "<reasons>"`, then stop.
+
 ## One shift, three roles
 
 One filled example. `some-id` stands for a `model` line `ns hosts` printed under `host cursor`.

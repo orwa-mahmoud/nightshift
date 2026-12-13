@@ -17,7 +17,7 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [],
-  items: [{ id: "aa11", number: 1, title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] }],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null }],
   record: null,
 };
 const SEAT = { host: "", model: "", effort: "" };

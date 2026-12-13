@@ -31,6 +31,7 @@ const RUN = {
   archive: "2026-11-18",
   filedOn: "2026-11-18",
   role: "shift",
+  lane: null,
   parentId: null,
   itemId: null,
   state: "ended",
@@ -55,6 +56,7 @@ const RUN = {
   checks: [],
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  attempts: [],
 } satisfies RunDetail;
 
 const moment = (time: string, kind: string, itemId: string | null = null, decisionId: string | null = null) => ({

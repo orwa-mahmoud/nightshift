@@ -21,6 +21,21 @@ export interface PlanItem {
   readonly worker: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
+  /** The several attempts the item asks for; null for an item worked once. */
+  readonly attempts: PlanAttempts | null;
+}
+
+/** What an item asks for when it is to be attempted several times. */
+export interface PlanAttempts {
+  readonly count: number;
+  /** `together`, `groups` or `sequential`. */
+  readonly pace: string;
+  /** The pace as the item's own line writes it. */
+  readonly paceWords: string;
+  /** One seat for each attempt, as a worker line writes it; empty for the item's own worker. */
+  readonly lanes: readonly string[];
+  /** Who judges, as the item's own line writes it. */
+  readonly judge: string;
 }
 
 /** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */

@@ -141,9 +141,28 @@ leaving model and effort off when they named none; `Review: none`, or the same s
 <entry>; <entry>`. Write those lines only when the owner says yes. On a no, write no such line.
 An item's own lines, later, only when the owner asks for them on that item.
 
+The same question asks whether any item deserves several attempts: the ones where the best way is
+not clear ahead of time, or where a wrong result would cost the most. For each item the owner
+names, ask how many attempts, on which hosts and models (from `ns hosts`, as above), whether they
+run all at once, in groups or one after the other, and who judges: the coordinator, one or more
+models, the owner, or the owner after the others have given their verdict. Write it under that
+item, and under no other:
+
+```text
+  - Attempts: 3, all at once
+    - claude model <name>
+    - codex
+    - cursor model <name> effort high
+  - Judge: person after claude model <name>
+```
+
+A lane left out is worked by the item's own worker. With no item named, write no such line: every
+item is worked once.
+
 Take one answer and do not follow up. Record it in the plan record as
 `Decided: planning depth — none` or one `Decided:` line per option picked, and
-`Decided: workers — <the lines, or none>`. Skip the question when resuming an open plan whose
+`Decided: workers — <the lines, or none>` and `Decided: attempts — <the items and their lanes, or
+none>`. Skip the question when resuming an open plan whose
 record already holds the planning-depth line. Skip the workers part when the record already holds
 `Decided: workers`.
 

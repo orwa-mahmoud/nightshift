@@ -158,16 +158,21 @@ impl Phase<'_> {
                 "start the helper from a run that works in its own worktree",
             ));
         }
-        let review = layout.helper_field(run, "role").as_deref() == Some("review");
-        let (branch, wt) = if review {
-            (
-                format!("{parent_branch}-review-{item}"),
-                PathBuf::from(format!("{}-review-{item}", wt.display())),
-            )
-        } else {
+        // A helper keeps the short worktree name; every other role names itself in it, so the
+        // reviewer, each attempt and each judge of one item have a worktree and a branch apart.
+        let role = layout
+            .helper_field(run, "role")
+            .filter(|r| nightshift_domain::layout::helper_role_ok(r))
+            .unwrap_or_else(|| "helper".to_owned());
+        let (branch, wt) = if role == "helper" {
             (
                 format!("{parent_branch}-helper-{item}"),
                 PathBuf::from(format!("{}-{item}", wt.display())),
+            )
+        } else {
+            (
+                format!("{parent_branch}-{role}-{item}"),
+                PathBuf::from(format!("{}-{role}-{item}", wt.display())),
             )
         };
         let clash = |v: &mut Verdicts| {

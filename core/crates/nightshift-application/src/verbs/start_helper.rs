@@ -25,10 +25,47 @@ struct Opts {
     host: String,
     parent: String,
     review: bool,
+    /// The lane of the item's several attempts this helper works, from 1; 0 for none.
+    attempt: u32,
+    /// The lane this helper judges the item's attempts in, from 1; 0 for none.
+    judge: u32,
     model: String,
     effort: String,
     worker: String,
     extra: Vec<String>,
+}
+
+impl Opts {
+    /// The role this helper runs as, as its folder and run name spell it.
+    fn role(&self) -> String {
+        if self.review {
+            "review".to_owned()
+        } else if self.attempt > 0 {
+            format!("attempt{}", self.attempt)
+        } else if self.judge > 0 {
+            format!("judge{}", self.judge)
+        } else {
+            "helper".to_owned()
+        }
+    }
+
+    /// Whether the role reads and reports without changing the work: a reviewer or a judge.
+    fn reads_only(&self) -> bool {
+        self.review || self.judge > 0
+    }
+
+    /// The flag that names the role again on a retry.
+    fn role_flag(&self) -> String {
+        if self.review {
+            " --review".to_owned()
+        } else if self.attempt > 0 {
+            format!(" --attempt {}", self.attempt)
+        } else if self.judge > 0 {
+            format!(" --judge {}", self.judge)
+        } else {
+            String::new()
+        }
+    }
 }
 
 fn usage_error(message: &str) -> u8 {
@@ -45,6 +82,21 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     while i < args.len() {
         let a = args[i].as_str();
         match a {
+            "--attempt" | "--judge" => {
+                let lane = args
+                    .get(i + 1)
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .filter(|n| (1..=999).contains(n));
+                let Some(lane) = lane else {
+                    return Err(usage_error(&format!("{a} needs the lane's number, from 1")));
+                };
+                if a == "--attempt" {
+                    o.attempt = lane;
+                } else {
+                    o.judge = lane;
+                }
+                i += 2;
+            }
             "--project" | "--item" | "--host" | "--run" | "--model" | "--effort" | "--worker" => {
                 let Some(v) = args.get(i + 1).cloned() else {
                     return Err(usage_error(&format!("{a} needs a value")));
@@ -83,6 +135,11 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     {
         return Err(usage_error(
             "--item needs the item id, the letters and digits of its <!-- id: --> comment",
+        ));
+    }
+    if u8::from(o.review) + u8::from(o.attempt > 0) + u8::from(o.judge > 0) > 1 {
+        return Err(usage_error(
+            "--review, --attempt and --judge name three different roles; pass one",
         ));
     }
     if o.worker.is_empty() {
@@ -292,9 +349,7 @@ impl Helper<'_> {
                 quoted(&o.worker)
             )
         };
-        if o.review {
-            cmd.push_str(" --review");
-        }
+        cmd.push_str(&o.role_flag());
         for (flag, v) in [("--model", &self.model), ("--effort", &self.effort)] {
             if !v.is_empty() {
                 cmd.push(' ');
@@ -367,7 +422,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
 
 /// The model and effort this role runs with: the command's, else the role's in the rules.
 fn role_choice(site: &Site, o: &Opts) -> Result<(String, String), u8> {
-    let key = if o.review { "reviewer" } else { "helper" };
+    let key = if o.reads_only() { "reviewer" } else { "helper" };
     let role = |field: &str| {
         let v = prefs::pref(site, "workers", &format!("{key}.{field}"));
         if v == "null" {
@@ -493,8 +548,26 @@ fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
         h.parent.selected_run().unwrap_or_default(),
         h.o.item
     );
-    if h.o.review {
-        text.push_str("role=review\n");
+    let role = h.o.role();
+    if role != "helper" {
+        text.push_str("role=");
+        text.push_str(&role);
+        text.push('\n');
+    }
+    if h.o.attempt > 0 || h.o.judge > 0 {
+        // Who works the lane, for the record of the item's attempts.
+        let seat = if h.o.worker.is_empty() {
+            nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
+                host: h.o.host.clone(),
+                model: h.model.clone(),
+                effort: h.effort.clone(),
+            })
+        } else {
+            h.o.worker.clone()
+        };
+        text.push_str("seat=");
+        text.push_str(&seat);
+        text.push('\n');
     }
     if !h.o.worker.is_empty() {
         text.push_str("worker=");
@@ -575,6 +648,19 @@ fn worktree(h: &Helper) -> Result<PathBuf, u8> {
 fn prompt(h: &Helper) -> String {
     let (name, item) = (&h.name, &h.o.item);
     let parent = h.parent.selected_run().unwrap_or_default();
+    if h.o.attempt > 0 {
+        let lane = h.o.attempt;
+        let begin = if h.resume {
+            format!("resuming attempt {lane} at item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over")
+        } else {
+            format!("attempt {lane} at item {item}, one of several made apart from each other")
+        };
+        return format!("Nightshift attempt: you are run {name}, a helper of the shift {parent}, {begin}. As the Helpers section of the nightshift skill says under Several attempts: read the item with ns punch-list item {item}, work it fully in this worktree and commit on this branch. Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns attempts account --item {item} --lane {lane} prints. Then stop.");
+    }
+    if h.o.judge > 0 {
+        let lane = h.o.judge;
+        return format!("Nightshift judge: you are run {name}, judge {lane} of the attempts at item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Several attempts. Read the item with ns punch-list item {item} and list the attempts with ns attempts show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns attempts judge --item {item} --recommend --take <attempt> [--with <attempts>] --by \"judge {lane}\" --why \"<your reasons>\", then stop.");
+    }
     match (h.o.review, h.resume) {
         (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
         (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
@@ -784,7 +870,7 @@ fn start(o: &Opts) -> Result<(), u8> {
     } else {
         role_choice(&parent, o)?
     };
-    let role = if o.review { "review" } else { "helper" };
+    let role = o.role();
     let name = format!("{parent_run}-{role}-{}", o.item);
     if !nightshift_domain::layout::run_name_ok(&name) {
         return Err(refuse(

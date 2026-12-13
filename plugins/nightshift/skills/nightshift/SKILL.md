@@ -175,6 +175,11 @@ item, then the same lines in the contract, then the rules file's `workers` block
 choice from `ns hosts`. The helpers reference says how a stop, an error or a usage limit moves
 down `Fallback:`, and what the receipt records.
 
+An item with an `Attempts:` line is attempted several times, each attempt in a worktree of its
+own, and the best one is taken. Read Several attempts in that same reference when the item-start
+notice names attempts, and whenever the prompt names you as an attempt or a judge: it says how to
+start them with `ns attempts`, who judges, and how the verdict reaches the receipt.
+
 ## The receipts
 
 `$NS/receipts/<NN>-<slug>-<id>.md` is the narrative of each item, written as you go rather than

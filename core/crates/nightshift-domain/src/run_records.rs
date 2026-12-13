@@ -17,9 +17,9 @@ static FILED_ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z0-9][A-Za-z0-9._-]*)~([a-z0-9][a-z0-9-]*)$").expect("compiles")
 });
 static HELPER_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(.+)-(helper|review)-([a-z0-9]+)$").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^(.+)-([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
 static HELPER_DIR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(helper|review)-([a-z0-9]+)$").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
 static ARCHIVE_FOLDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("compiles"));
 static LEADING_DATE: LazyLock<Regex> =
@@ -108,22 +108,46 @@ pub fn shift_run_id(archive: Option<&str>, name: &str) -> String {
 pub enum HelperRole {
     Helper,
     Review,
+    /// One lane of an item's several attempts, counted from 1.
+    Attempt(u32),
+    /// One of the models that judge an item's attempts, counted from 1.
+    Judge(u32),
 }
 
 impl HelperRole {
+    /// The role as a helper's folder and run name spell it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub fn word(self) -> String {
         match self {
-            Self::Helper => "helper",
-            Self::Review => "review",
+            Self::Helper => "helper".to_owned(),
+            Self::Review => "review".to_owned(),
+            Self::Attempt(n) => format!("attempt{n}"),
+            Self::Judge(n) => format!("judge{n}"),
         }
     }
 
-    fn from_word(word: &str) -> Option<Self> {
+    /// The lane an attempt or a judge works; `None` for a helper and a reviewer.
+    #[must_use]
+    pub fn lane(self) -> Option<u32> {
+        match self {
+            Self::Attempt(n) | Self::Judge(n) => Some(n),
+            Self::Helper | Self::Review => None,
+        }
+    }
+
+    /// The role a folder or a helper's record names.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        if !crate::layout::helper_role_ok(word) {
+            return None;
+        }
+        let lane = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());
         match word {
             "helper" => Some(Self::Helper),
             "review" => Some(Self::Review),
-            _ => None,
+            _ => lane("attempt")
+                .map(Self::Attempt)
+                .or_else(|| lane("judge").map(Self::Judge)),
         }
     }
 }
@@ -254,6 +278,8 @@ pub struct RunItem {
     pub receipt_id: Option<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
+    /// The several attempts it asks for; `None` for an item worked once.
+    pub attempts: Option<crate::attempts::Plan>,
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -300,6 +326,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
     let close = |out: &mut Vec<RunItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
             last.criteria = crate::done_criteria::in_body(body);
+            last.attempts = crate::attempts::in_body(body);
         }
         body.clear();
     };
@@ -328,6 +355,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             state,
             receipt_id: None,
             criteria: Vec::new(),
+            attempts: None,
         });
     }
     close(&mut out, &mut body);

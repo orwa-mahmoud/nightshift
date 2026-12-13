@@ -17,6 +17,7 @@ const SHIFT: RunSummary = {
   archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
+  lane: null,
   parentId: null,
   itemId: null,
   state: RUN_STATES.ended,

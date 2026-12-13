@@ -3,6 +3,7 @@
 
 mod archive_receipts;
 mod ask_owner;
+mod attempts;
 mod catalog;
 mod catalog_index;
 mod continuity_handoff;
@@ -71,6 +72,7 @@ fn version(args: &[String]) -> u8 {
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
+    ("attempts", attempts::run),
     ("catalog", catalog::run),
     ("catalog-index", catalog_index::run),
     ("continuity-handoff", continuity_handoff::run),

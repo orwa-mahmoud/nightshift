@@ -1,6 +1,7 @@
 //! The native core against the shell runtime: every verb and library unit gives the same output
 //! and leaves the same files on the same workspace.
 
+mod attempts;
 mod support;
 
 mod active;

@@ -1,8 +1,10 @@
 ns start-helper — hand one item of a running shift to a helper worker.
 
-  ns start-helper --project DIR --item ID --host claude|codex|cursor [--run PARENT] [--review]
+  ns start-helper --project DIR --item ID --host claude|codex|cursor [--run PARENT]
+                   [--review | --attempt N | --judge N]
                    [--model NAME] [--effort LEVEL] [-- CLI-arg...]
-  ns start-helper --project DIR --item ID --worker NAME [--run PARENT] [--review]
+  ns start-helper --project DIR --item ID --worker NAME [--run PARENT]
+                   [--review | --attempt N | --judge N]
 
 The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 out. The helper is a run of its own, named <parent>-helper-<id>, living in
@@ -18,6 +20,13 @@ With --review the run is the item's reviewer instead, runs/<parent>/helpers/revi
 <parent>-review-<id>, with role=review in its record: it reads the item, its diff, its receipt and
 its evidence in a worktree of its own, changes nothing, and appends what it finds to the parent's
 snag log.
+
+With --attempt N the run is one lane of the item's several attempts,
+runs/<parent>/helpers/attempt<N>-<id>/, named <parent>-attempt<N>-<id>, with role=attempt<N> in
+its record: it works the item on a branch and in a worktree of its own, apart from the other
+lanes, and writes its own account in place of the item's receipt. With --judge N it is one of the
+models that judge those attempts, judge<N>-<id>: it reads them, changes nothing and records a
+verdict. `ns attempts start` starts both from the item's own lines.
 
 The record is written before the host starts, so a stop-work order written while the helper is
 being launched still finds it: Stop on the parent stops every helper its record names, and this

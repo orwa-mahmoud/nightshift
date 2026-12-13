@@ -305,6 +305,88 @@ pub fn parse_review(body: &Value) -> Result<Vec<String>, Invalid> {
     Ok(out)
 }
 
+/// A person's choice among an item's attempts: the attempt taken, the attempts whose parts go
+/// with it, and the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    pub take: u64,
+    pub with: Vec<u64>,
+    pub why: String,
+}
+
+/// The choice a request's body makes.
+///
+/// # Errors
+/// The field that is missing or not what it should be.
+pub fn parse_choice(body: &Value) -> Result<Choice, Invalid> {
+    let f = body.as_object().ok_or_else(|| Invalid("body".into()))?;
+    if let Some(other) = f
+        .keys()
+        .find(|k| !["take", "with", "why"].contains(&k.as_str()))
+    {
+        return Err(Invalid(other.clone()));
+    }
+    let lane = |v: &Value| v.as_u64().filter(|n| (1..=999).contains(n));
+    let take = f
+        .get("take")
+        .and_then(lane)
+        .ok_or_else(|| Invalid("take".into()))?;
+    let with = match f.get("with") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(all)) => all
+            .iter()
+            .map(|v| lane(v).filter(|n| *n != take))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| Invalid("with".into()))?,
+        Some(_) => return Err(Invalid("with".into())),
+    };
+    let why = f
+        .get("why")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .ok_or_else(|| Invalid("why".into()))?;
+    Ok(Choice {
+        take,
+        with,
+        why: why.to_owned(),
+    })
+}
+
+/// Record a person's choice among the attempts at the item `item` of the run `run`.
+///
+/// # Errors
+/// No plugin, or the verb refused.
+pub fn choose_attempt(
+    project: &Path,
+    run: &str,
+    item: &str,
+    choice: &Choice,
+) -> Result<(), VerbError> {
+    let path = project.to_string_lossy();
+    let mut a = args(&[
+        "attempts",
+        "judge",
+        "--project",
+        &path,
+        "--run",
+        run,
+        "--item",
+        item,
+        "--by",
+        "the person",
+        "--take",
+        &choice.take.to_string(),
+        "--why",
+        &choice.why,
+    ]);
+    if !choice.with.is_empty() {
+        let with: Vec<String> = choice.with.iter().map(u64::to_string).collect();
+        a.extend(["--with".to_owned(), with.join(",")]);
+    }
+    verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
+}
+
 /// Do one review action on the item `item` of the run `run`.
 ///
 /// # Errors

@@ -46,6 +46,7 @@ const RUN: RunDetail = {
   archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
+  lane: null,
   parentId: null,
   itemId: null,
   state: RUN_STATES.armed,
@@ -73,6 +74,7 @@ const RUN: RunDetail = {
   checks: [],
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  attempts: [],
 };
 
 const payload = (url: string, language: string): unknown => {

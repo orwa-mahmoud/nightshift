@@ -11,6 +11,8 @@ export const RUN_PATHS = {
   receiptCommands: "/api/projects/:projectId/runs/:runId/receipts/:receiptId/commands",
   /** One review action on the receipt's item: a comment, an acceptance, or sending it back. */
   receiptReview: "/api/projects/:projectId/runs/:runId/receipts/:receiptId/review",
+  /** POST an `AttemptChoice`: the person's choice among the attempts at one item. */
+  itemAttempts: "/api/projects/:projectId/runs/:runId/items/:itemId/attempts",
   /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
@@ -56,6 +58,10 @@ export const RUN_ROLES = {
   shift: "shift",
   helper: "helper",
   review: "review",
+  /** One lane of an item's several attempts. */
+  attempt: "attempt",
+  /** One of the models that judge an item's attempts. */
+  judge: "judge",
 } as const;
 
 export type RunRole = (typeof RUN_ROLES)[keyof typeof RUN_ROLES];
@@ -323,6 +329,8 @@ export interface RunSummary {
   /** The date that folder's name opens with; null for a live run or a folder named without one. */
   readonly filedOn: string | null;
   readonly role: RunRole;
+  /** The lane an attempt or a judge works, from 1; null for every other run. */
+  readonly lane: number | null;
   readonly parentId: string | null;
   readonly itemId: string | null;
   readonly state: RunState;
@@ -348,6 +356,8 @@ export interface RunDetail extends RunSummary {
   readonly review: RunReview;
   /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
   readonly reviews: readonly ItemReview[];
+  /** The attempts of each item that asks for several: its lanes and every verdict. */
+  readonly attempts: readonly ItemAttempts[];
 }
 
 export interface RunsResponse {
@@ -440,4 +450,67 @@ export interface RunDiffResponse {
 export interface RunActionReceipt {
   readonly outcome: RunOutcome;
   readonly runId: string;
+}
+
+/** How an item's several attempts are started. */
+export const ATTEMPT_PACES = { together: "together", groups: "groups", sequential: "sequential" } as const;
+export type AttemptPace = (typeof ATTEMPT_PACES)[keyof typeof ATTEMPT_PACES];
+
+/** How one lane stands: not started yet, working, ended, or stopped before it ended. */
+export const LANE_STATES = { waiting: "waiting", running: "running", ended: "ended", stopped: "stopped" } as const;
+export type LaneState = (typeof LANE_STATES)[keyof typeof LANE_STATES];
+
+/** Whether a verdict stands, or is a judge's word before the one who decides has chosen. */
+export const VERDICT_STANDINGS = { recommended: "recommended", chosen: "chosen" } as const;
+export type VerdictStanding = (typeof VERDICT_STANDINGS)[keyof typeof VERDICT_STANDINGS];
+
+/** One lane of an item's attempts, or one of the models that judge them. */
+export interface AttemptLane {
+  /** The lane's number, from 1. */
+  readonly number: number;
+  /** Who works it, as a worker line writes a seat; empty for the item's own worker before it starts. */
+  readonly seat: string;
+  readonly state: LaneState;
+  /** The name of the lane's own run, once it has one. */
+  readonly run: string | null;
+  readonly branch: string;
+  /** The commits on its branch; empty when they cannot be counted. */
+  readonly commits: string;
+  /** The attempt's own account, relative to the project, when it wrote one. */
+  readonly account: string | null;
+}
+
+/** One verdict on an item's attempts: the attempt taken, the attempts whose parts go with it, who gave it and why. */
+export interface AttemptVerdict {
+  readonly take: number;
+  readonly with: readonly number[];
+  readonly by: string;
+  readonly standing: VerdictStanding;
+  readonly at: string;
+  readonly why: string;
+}
+
+/** An item's several attempts: what it asks for, how each lane stands, and every verdict in the order given. */
+export interface ItemAttempts {
+  readonly itemId: string;
+  readonly count: number;
+  readonly pace: AttemptPace;
+  /** The pace as the item's own line writes it, such as `in groups of 2`. */
+  readonly paceWords: string;
+  readonly judge: { readonly person: boolean; readonly coordinator: boolean; readonly models: readonly string[] };
+  readonly lanes: readonly AttemptLane[];
+  readonly judges: readonly AttemptLane[];
+  readonly verdicts: readonly AttemptVerdict[];
+}
+
+/** The person's choice among an item's attempts. */
+export interface AttemptChoice {
+  readonly take: number;
+  /** The other attempts whose parts are combined into the one taken. */
+  readonly with?: readonly number[];
+  readonly why: string;
+}
+
+export interface AttemptChoiceResponse {
+  readonly attempts: ItemAttempts | null;
 }

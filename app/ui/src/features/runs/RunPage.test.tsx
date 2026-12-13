@@ -16,6 +16,7 @@ const RUN: RunDetail = {
   archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
+  lane: null,
   parentId: null,
   itemId: null,
   state: RUN_STATES.armed,
@@ -46,6 +47,7 @@ const RUN: RunDetail = {
   checks: [],
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
+  attempts: [],
 };
 
 const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nA blank line is no longer kept.\n\n<!-- session-data\nb22d 1 2 ticked\n-->\n";

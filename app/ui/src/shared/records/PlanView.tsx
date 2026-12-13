@@ -107,6 +107,9 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
                 item.worker === null ? null : `${t("worker")}: ${seatText(item.worker)}`,
                 item.review === null ? null : `${t("review")}: ${item.review === "none" ? t("reviewNone") : seatText(item.review)}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatText).join(", ")}`,
+                item.attempts === null ? null : t("attempts", { count: item.attempts.count, pace: item.attempts.paceWords }),
+                item.attempts === null ? null : t("attemptLanes", { lanes: item.attempts.lanes.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
+                item.attempts === null ? null : t("attemptJudge", { judge: item.attempts.judge }),
               ]
                 .filter((part) => part !== null)
                 .join(" · ")}

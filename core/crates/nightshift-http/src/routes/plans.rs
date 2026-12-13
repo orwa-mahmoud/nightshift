@@ -85,6 +85,13 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
                 Review::Seat(s) => seat_json(s),
             }),
             "fallback": i.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+            "attempts": i.attempts.as_ref().map(|a| json!({
+                "count": a.count,
+                "pace": a.pace.word(),
+                "paceWords": a.pace.words(),
+                "lanes": a.lanes,
+                "judge": a.judge.words(),
+            })),
         })).collect::<Vec<_>>(),
         "record": p.record,
     })

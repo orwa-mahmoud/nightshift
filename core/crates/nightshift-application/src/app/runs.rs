@@ -42,6 +42,17 @@ impl Role {
             Self::Shift => value("RUN_ROLES", "shift"),
             Self::Helper(HelperRole::Helper) => value("RUN_ROLES", "helper"),
             Self::Helper(HelperRole::Review) => value("RUN_ROLES", "review"),
+            Self::Helper(HelperRole::Attempt(_)) => value("RUN_ROLES", "attempt"),
+            Self::Helper(HelperRole::Judge(_)) => value("RUN_ROLES", "judge"),
+        }
+    }
+
+    /// The lane an attempt or a judge works; `None` for every other run.
+    #[must_use]
+    pub fn lane(self) -> Option<u32> {
+        match self {
+            Self::Shift => None,
+            Self::Helper(role) => role.lane(),
         }
     }
 }
@@ -692,6 +703,133 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
 pub fn action_name(project: &Path, run_id: &str) -> Result<String, RunError> {
     let (run, _) = one(project, run_id)?;
     Ok(run.run_name)
+}
+
+/// One lane of an item's attempts as the run page shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttemptLane {
+    pub number: usize,
+    /// Who works it: the seat its run recorded, else the one the item names.
+    pub seat: String,
+    /// `waiting` until its run exists, then `running`, `ended` or `stopped`.
+    pub state: String,
+    pub run: Option<String>,
+    pub branch: String,
+    pub commits: String,
+    /// Its own account, relative to the project, when it wrote one.
+    pub account: Option<String>,
+}
+
+/// An item's several attempts: what it asks for, how each lane stands, and every verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemAttempts {
+    pub item_id: String,
+    pub plan: nightshift_domain::attempts::Plan,
+    pub lanes: Vec<AttemptLane>,
+    pub judges: Vec<AttemptLane>,
+    pub verdicts: Vec<nightshift_domain::attempts::Verdict>,
+}
+
+/// The attempts of every item of the run that asks for several. A lane whose run is gone shows
+/// as the record kept it.
+///
+/// # Errors
+/// The layout keeps no receipts folder.
+pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError> {
+    use nightshift_infra::attempts as on_disk;
+    let folder = run.dir.join(in_run(&layout()?, "receipts")?);
+    // A filed run has no live helpers to read; its record says how each lane ended.
+    let site = run
+        .archive
+        .is_none()
+        .then(|| nightshift_infra::site::Site::open(project, Some(run.run_name.clone())).ok())
+        .flatten();
+    Ok(run
+        .items
+        .iter()
+        .filter_map(|item| {
+            let plan = item.attempts.clone()?;
+            let base = item.receipt_id.clone().or_else(|| {
+                site.as_ref().map(|s| {
+                    nightshift_infra::receipts::base(
+                        s,
+                        &format!("{}. {}", item.number, item.title),
+                        Some(&item.id),
+                    )
+                })
+            });
+            let record = base
+                .as_ref()
+                .map_or_default(|b| on_disk::load(&folder.join(b).join(on_disk::FILE)));
+            let live = |judges: bool| {
+                site.as_ref()
+                    .map_or_default(|s| on_disk::lanes(s, &run.run_name, &item.id, judges))
+            };
+            let now = live(false);
+            let lanes = (1..=plan.count)
+                .map(|n| {
+                    let kept = record.lanes.iter().find(|l| l.number == n);
+                    let account = base
+                        .as_ref()
+                        .map(|b| {
+                            folder
+                                .join(b)
+                                .join(on_disk::account_name(u32::try_from(n).unwrap_or(0)))
+                        })
+                        .filter(|f| f.is_file())
+                        .map(|f| relative(project, &f));
+                    match (now.iter().find(|l| l.number as usize == n), kept) {
+                        (Some(l), _) => AttemptLane {
+                            number: n,
+                            seat: l.seat.clone(),
+                            state: l.state.word().to_owned(),
+                            run: Some(l.run.clone()),
+                            branch: l.branch.clone(),
+                            commits: l.commits.clone(),
+                            account,
+                        },
+                        (None, Some(l)) => AttemptLane {
+                            number: n,
+                            seat: l.seat.clone(),
+                            state: l.state.clone(),
+                            run: Some(l.run.clone()).filter(|r| !r.is_empty()),
+                            branch: l.branch.clone(),
+                            commits: l.commits.clone(),
+                            account,
+                        },
+                        (None, None) => AttemptLane {
+                            number: n,
+                            seat: plan.lanes[n - 1].clone(),
+                            state: "waiting".to_owned(),
+                            run: None,
+                            branch: String::new(),
+                            commits: String::new(),
+                            account,
+                        },
+                    }
+                })
+                .collect();
+            let judges = live(true)
+                .into_iter()
+                .map(|l| AttemptLane {
+                    number: l.number as usize,
+                    seat: l.seat,
+                    state: l.state.word().to_owned(),
+                    run: Some(l.run),
+                    branch: String::new(),
+                    commits: String::new(),
+                    account: None,
+                })
+                .collect();
+            Some(ItemAttempts {
+                item_id: item.id.clone(),
+                plan,
+                lanes,
+                judges,
+                verdicts: record.verdicts,
+            })
+        })
+        .collect())
 }
 
 /// One item's review record, with the receipt it is about.

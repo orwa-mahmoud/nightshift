@@ -550,10 +550,10 @@ pub fn adopt_helpers(site: &Site, parent: &str) -> std::io::Result<()> {
         if rel != format!("runs/{h}") {
             continue;
         }
-        let role = match layout.helper_field(&h, "role").as_deref() {
-            Some("review") => "review",
-            _ => "helper",
-        };
+        let role = layout
+            .helper_field(&h, "role")
+            .filter(|r| nightshift_domain::layout::helper_role_ok(r))
+            .unwrap_or_else(|| "helper".to_owned());
         let Some(item) = layout.helper_field(&h, "item").filter(|i| {
             i.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())

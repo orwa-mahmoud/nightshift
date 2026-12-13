@@ -68,6 +68,26 @@ or drop.
 | **Ordering and risk check** | The item whose failure would break the most others, such as a shared contract, a data shape or a migration. The agent proposes moving it first or adding a checkpoint item right after it that proves the contract. |
 | **Research** | Cited research on the questions the plan actually has, from the sources you name. Every source the plan relies on is cited in its design notes. |
 
+The same question asks whether any item deserves several attempts: one where the best way is
+not clear ahead of time, or where a wrong result costs the most. For each item you name, you say
+how many attempts, on which hosts and models, whether they run all at once, in groups or one
+after the other, and who judges: the coordinator, one or more models, you, or you after the
+others have given their verdict. The plan marks the item:
+
+```text
+  - Attempts: 3, all at once
+    - claude model <name>
+    - codex
+    - cursor model <name> effort high
+  - Judge: person after claude model <name>
+```
+
+Each attempt runs in its own worktree, as a helper does. The run's page shows the lanes and the
+verdict, and when you are the judge you choose there; the shift merges your choice. The item's
+receipt says which attempt was taken and why, with every attempt linked. An item you do not mark
+is worked once. [Helpers](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#several-attempts)
+has the steps the shift follows.
+
 Your answer is recorded in the plan record, so the question is never repeated for the same plan.
 
 ## Size it from your own history
