@@ -399,7 +399,7 @@ export const ProjectsPage = () => {
           {projects.data?.projects.length === 0 ? (
             <Stack gap="md">
               <FoundProjects click={click} />
-              <StateView state={{ kind: "empty", message: t("empty") }} />
+              <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add.open"), onClick: () => { setAdding(true); } } }} />
             </Stack>
           ) : (
             <CatalogTable<ProjectSummary>

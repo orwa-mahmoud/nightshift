@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 
 export type ViewState =
   | { readonly kind: "loading"; readonly skeleton?: ReactNode }
-  | { readonly kind: "empty"; readonly message?: string }
+  | { readonly kind: "empty"; readonly message?: string; readonly action?: { readonly label: string; readonly onClick: () => void } }
   | { readonly kind: "no-access" }
   | { readonly kind: "failed"; readonly message: string; readonly onRetry?: () => void };
 
@@ -30,6 +30,11 @@ export const StateView = ({ state }: Readonly<{ state: ViewState }>) => {
         <Stack align="center" gap="xs" py="xl" c="dimmed">
           <IconMoodEmpty size={28} stroke={1.5} />
           <Text size="sm">{state.message ?? t("states.empty")}</Text>
+          {state.action !== undefined && (
+            <Button size="xs" variant="light" mt={4} onClick={state.action.onClick}>
+              {state.action.label}
+            </Button>
+          )}
         </Stack>
       );
     case "no-access":

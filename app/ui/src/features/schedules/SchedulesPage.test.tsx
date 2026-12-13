@@ -109,6 +109,15 @@ describe("the schedules screen", () => {
     );
   });
 
+  it("offers to add the first schedule where the empty list says there is none", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? json(PROJECTS) : json({ ...SCHEDULES, schedules: [] })));
+    start();
+    const empty = (await screen.findByText("No schedules yet.")).parentElement;
+    if (empty === null) throw new Error("the empty state is missing");
+    await userEvent.click(within(empty).getByRole("button", { name: "Add a schedule" }));
+    expect(await screen.findByLabelText(/^Name/)).toBeInTheDocument();
+  });
+
   it("opens a new schedule set to start a plan when a plan's board sends the person here", async () => {
     start("/schedules?project=p1&plan=inspection");
     await userEvent.type(await screen.findByLabelText(/^Name/), "Weekly inspection");

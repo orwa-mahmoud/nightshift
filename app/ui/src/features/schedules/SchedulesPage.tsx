@@ -686,7 +686,7 @@ export const SchedulesPage = () => {
       )}
       <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty") }} />
+          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
         ) : (
           <CatalogTable<ScheduleSummary>
             tableId="schedules"

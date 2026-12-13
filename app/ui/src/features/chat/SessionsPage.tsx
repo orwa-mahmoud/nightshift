@@ -73,7 +73,7 @@ export const SessionsPage = () => {
       <PageAction label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("noSessions") }} />
+          <StateView state={{ kind: "empty", message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
         ) : (
           <CatalogTable<ChatSessionSummary>
             tableId="sessions"
