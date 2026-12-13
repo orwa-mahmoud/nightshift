@@ -13,6 +13,7 @@ mod evidence;
 mod evidence_archive;
 mod evidence_compare;
 mod evidence_unavailable;
+pub mod experience;
 mod export_support;
 mod files;
 mod hosts;
@@ -31,6 +32,7 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod repair;
 mod retain_history;
 mod review;
 mod scaffold;
@@ -38,6 +40,7 @@ mod schedule;
 mod schedule_records;
 mod schedule_tasks;
 mod send_message;
+mod setup_project;
 mod shift_estimate;
 mod shift_policy;
 mod start_helper;
@@ -111,6 +114,9 @@ const VERBS: &[(&str, Verb)] = &[
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
     ("recall", recall::run),
+    ("repair", repair::run),
+    ("setup-project", setup_project::run),
+    ("experience", experience::run),
     ("review", review::run),
     ("send-message", send_message::run),
     ("shift-estimate", shift_estimate::run),

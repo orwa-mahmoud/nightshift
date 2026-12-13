@@ -313,7 +313,7 @@ fn apply_choices(args: &Args, d: &mut nightshift_domain::defaults::Defaults) -> 
         };
     if let Some(v) = choose(
         &args.profile,
-        &["fast", "balanced", "strict", "custom"],
+        &nightshift_domain::defaults::PROFILES,
         "verificationProfile must be fast, balanced, strict, or custom",
     )? {
         d.profile = v;
@@ -327,14 +327,14 @@ fn apply_choices(args: &Args, d: &mut nightshift_domain::defaults::Defaults) -> 
     }
     if let Some(v) = choose(
         &args.tooling,
-        &["existing-tools", "review-missing", "auto-add"],
+        &nightshift_domain::defaults::TOOLING,
         "toolingPolicy must be existing-tools, review-missing, or auto-add",
     )? {
         d.tooling = v;
     }
     if let Some(v) = choose(
         &args.execution,
-        &["review-first", "run-direct"],
+        &nightshift_domain::defaults::EXECUTIONS,
         "execution must be review-first or run-direct",
     )? {
         d.execution = v;

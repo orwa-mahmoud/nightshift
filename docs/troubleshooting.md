@@ -360,6 +360,39 @@ installed`, or `install-core:` followed by a reason.
 - `publishes no core for`: no core is built for this operating system and processor. Build one in a
   checkout with `cargo build --release --manifest-path core/Cargo.toml`.
 
+## 10. An archive was cut short
+
+Doctor reports `an archive of <run> to <folder> was started and did not finish`. Nothing is lost: every
+record is in the archive folder, still live, or both. Finish it with
+`ns repair archive --run <run>`; `--check` first shows what it would file. See
+[Finish an archive that was cut short](archive.md#finish-an-archive-that-was-cut-short).
+
+## 11. A record cannot be read
+
+A receipt, a decision or a plan that is not readable text, or is gone, is one damaged file: the
+other records, runs and projects still open. Run `ns repair record --file <path>`.
+
+- The bytes that are there are kept first, beside the file, as `<file>.damaged-<time>`.
+- When the last commit that touched the file and the version Git has staged agree, or only one
+  exists, that version is put back, and the command says where it came from. Anything written
+  after it is only in the kept bytes.
+- When they disagree, each is written beside the file as `<file>.candidate-1`, `-2`, nothing is
+  put back, and the command exits 3. Choose one, or merge them, and save it as the record.
+- With no surviving copy nothing is put back. Nightshift never makes up a decision, a test
+  result, a tick or a permission for what is missing.
+
+A page that is a view of the records (a receipts index, the decisions pages, the history table)
+is rebuilt with `ns pages`. Afterwards open the record where you read it, in the project or in
+the app, and check that it shows what you expect.
+
+## 12. A host's hooks are missing
+
+`ns doctor --json` and the app's Health page mark a host as broken when it has no Nightshift
+plugin, has the skills without the runtime, or has a copy whose runtime cannot run.
+`ns repair hooks --host <host>` installs or updates it with that host's own commands; start a new
+conversation in the host afterwards so the hooks load. A plugin turned off in the host's own
+settings is turned back on there: Nightshift changes no host's settings.
+
 ## Known limitations
 
 - **A tick is the agent's claim.** The clock-out gate checks that every box is ticked, not that

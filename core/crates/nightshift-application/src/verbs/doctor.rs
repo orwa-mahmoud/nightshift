@@ -6,7 +6,7 @@
 use std::fs;
 
 use nightshift_domain::layout::{run_dir, run_name_ok, runs};
-use nightshift_infra::doctor::{self, Origin};
+use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -17,9 +17,50 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns doctor [--project DIR] [--run NAME]`.
+/// The findings of one report as the Health page reads them, under the run they are about.
+fn findings_json(run: Option<&str>, findings: &[Finding]) -> serde_json::Value {
+    serde_json::json!({
+        "run": run,
+        "findings": findings.iter().map(|f| serde_json::json!({
+            "level": f.level.word(),
+            "area": f.area,
+            "text": f.text,
+            "action": f.action,
+            "fix": f.fix,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// One report, printed as text, or kept as its findings when `--json` asked for them.
+struct Output {
+    json: bool,
+    reports: Vec<serde_json::Value>,
+}
+
+impl Output {
+    fn one(&mut self, run: Option<&str>, (text, findings): (String, Vec<Finding>)) {
+        if self.json {
+            self.reports.push(findings_json(run, &findings));
+        } else {
+            print!("{text}");
+        }
+    }
+
+    fn done(self) -> u8 {
+        if self.json {
+            println!("{}", serde_json::Value::Array(self.reports));
+        }
+        0
+    }
+}
+
+/// `ns doctor [--project DIR] [--run NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut named) = (super::default_project(), String::new());
+    let mut out = Output {
+        json: false,
+        reports: Vec::new(),
+    };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -33,6 +74,10 @@ pub fn run(args: &[String]) -> u8 {
                     v.clone_into(&mut named);
                 }
                 i += 2;
+            }
+            "--json" => {
+                out.json = true;
+                i += 1;
             }
             "-h" | "--help" => {
                 print!("{USAGE}");
@@ -60,16 +105,16 @@ pub fn run(args: &[String]) -> u8 {
         .join(nightshift_domain::layout::STATE_FOLDER)
         .is_dir()
     {
-        print!("{}", doctor::missing(&origin));
-        return 0;
+        out.one(None, doctor::examine_missing(&origin));
+        return out.done();
     }
     let site = match Site::open(&origin.workspace, None) {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
     if !site.keeps_runs() {
-        print!("{}", doctor::report(&site, &origin));
-        return 0;
+        out.one(None, doctor::examine(&site, &origin));
+        return out.done();
     }
     if named.is_empty() {
         named = super::named_run().unwrap_or_default();
@@ -86,21 +131,28 @@ pub fn run(args: &[String]) -> u8 {
             };
             return fail(&format!("no run named {named}; runs: {list}"));
         }
-        print!("{}", doctor::report(&site.for_run(&named), &origin));
-        return 0;
+        out.one(
+            Some(&named),
+            doctor::examine(&site.for_run(&named), &origin),
+        );
+        return out.done();
     }
     if let Some(only) = site.selected_run() {
-        print!("{}", doctor::report(&site.for_run(&only), &origin));
-        return 0;
+        out.one(Some(&only), doctor::examine(&site.for_run(&only), &origin));
+        return out.done();
     }
     if all.len() > 1 {
-        println!("Nightshift Doctor: {} runs, one report each", all.len());
-        for r in &all {
-            println!("\n== run {r}");
-            print!("{}", doctor::report(&site.for_run(r), &origin));
+        if !out.json {
+            println!("Nightshift Doctor: {} runs, one report each", all.len());
         }
-        return 0;
+        for r in &all {
+            if !out.json {
+                println!("\n== run {r}");
+            }
+            out.one(Some(r), doctor::examine(&site.for_run(r), &origin));
+        }
+        return out.done();
     }
-    print!("{}", doctor::report(&site, &origin));
-    0
+    out.one(None, doctor::examine(&site, &origin));
+    out.done()
 }

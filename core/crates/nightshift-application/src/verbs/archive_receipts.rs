@@ -8,6 +8,7 @@ use nightshift_domain::punch::count_boxes;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
+use nightshift_infra::archive_journal;
 use nightshift_infra::plans::{start, Source};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
@@ -598,6 +599,43 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
+/// Whether this archive resumes one that already wrote the run's page. That page was written
+/// from all the run's records; by now some have left, and a page written again would list fewer.
+fn resumed_page(site: &Site, run: &str, t: &Target) -> bool {
+    archive_journal::of(site, run).is_some()
+        && site.path("run-page").is_some_and(|live| {
+            let filed = live
+                .strip_prefix(site.state().root())
+                .map_or_else(|_| t.group.clone(), |rel| t.group.join(rel));
+            is_plain_file(&live) || is_plain_file(&filed)
+        })
+}
+
+/// Note that the archive of an ended shift has started, before its first record moves, so one
+/// that is cut short can be told from one never asked for and resumed as the same archive.
+fn note_started(site: &Site, run: &str, t: &Target, date: &str, o: &Opts) {
+    let noted = archive_journal::open(
+        site,
+        &archive_journal::Journal {
+            run: run.to_owned(),
+            shift_id: t.shift_id.clone(),
+            dest: t
+                .group
+                .strip_prefix(site.state().root())
+                .unwrap_or(&t.group)
+                .to_string_lossy()
+                .replace('\\', "/"),
+            date: date.to_owned(),
+            retire: o.retire.clone(),
+            carry: o.carry,
+            started: nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Minute),
+        },
+    );
+    if let Err(e) = noted {
+        eprintln!("{VERB}: the archive was not noted as started, so it cannot be resumed if it is cut short: {e}");
+    }
+}
+
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_run().unwrap_or_default();
     if let Some(parent) = (!run.is_empty())
@@ -629,10 +667,13 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
             site.name("gitignore")
         );
     }
-    if rotate {
+    if rotate && !resumed_page(site, &run, &t) {
         if let Err(e) = run_page::write_page(site) {
             eprintln!("{VERB}: the run page was not written: {e}");
         }
+    }
+    if rotate {
+        note_started(site, &run, &t, &date, o);
     }
     let open = receipts::item_names(site, false);
     let mut f = filing(site, &t, rotate, &o.retire);
@@ -691,5 +732,11 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     repoint(&mut f, site, &prefiled, &repointed);
     redraw_live(site);
     report(&f, &o.retire, &lines);
+    // The archive has finished only when no record it meant to file was left behind: one kept
+    // live because it could not be written, or because a different record is filed under its
+    // name, leaves the note for a later resume.
+    if rotate && f.kept.is_empty() && !f.blocked {
+        archive_journal::close(site, &run);
+    }
     Ok(())
 }

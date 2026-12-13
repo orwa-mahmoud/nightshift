@@ -36,6 +36,7 @@ import { AskOwnerSection } from "./AskOwnerSection";
 import { ReviewSection } from "./ReviewSection";
 import { ContextSection } from "./ContextSection";
 import { ModelsSection } from "./ModelsSection";
+import { TourSection } from "./TourSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -172,6 +173,8 @@ export const SettingsPage = () => {
             <ContextSection />
 
             <ModelsSection />
+
+            <TourSection />
 
             <Section title={t("background.label")}>
               <SettingRow label={t("background.image")} hint={t("background.hint")} alignTop>

@@ -1,0 +1,104 @@
+import type { ProjectHealth } from "@contracts/health";
+import { HEALTH_LEVELS } from "@contracts/health";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useRepair } from "./api";
+import type { PlacedFinding } from "./health";
+import { commandOf, countsOf, findingsOf } from "./health";
+
+const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
+
+/** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
+const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const { finding, run } = placed;
+  return (
+    <Paper withBorder radius="md" p="sm" data-testid="health-finding" data-level={finding.level} data-area={finding.area}>
+      <Stack gap={6}>
+        <Group gap="xs" wrap="wrap">
+          <Badge size="sm" variant="light" color={LEVEL_COLOURS[finding.level]}>
+            {t(`levels.${finding.level}`)}
+          </Badge>
+          <Badge size="sm" variant="default" tt="none">
+            {t(`areas.${finding.area}`)}
+          </Badge>
+          {run !== null && (
+            <Text size="xs" c="dimmed">
+              {t("run", { run })}
+            </Text>
+          )}
+        </Group>
+        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+          {finding.text}
+        </Text>
+        {finding.action !== null && (
+          <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+            {t("whatToDo")}: {finding.action}
+          </Text>
+        )}
+        {finding.fix !== null && (
+          <Group gap="xs" wrap="wrap" align="center">
+            <Button size="compact-sm" loading={fixing} onClick={() => { if (finding.fix !== null) onFix(finding.fix); }}>
+              {t("fix")}
+            </Button>
+            <Text size="xs" c="dimmed">
+              {t("fixHint")}
+            </Text>
+            <Code dir="ltr" data-testid="health-command">
+              {commandOf(finding.fix)}
+            </Code>
+          </Group>
+        )}
+      </Stack>
+    </Paper>
+  );
+};
+
+/**
+ * One project's findings: what is broken first, then what needs attention; what works is counted
+ * and shown on request. A fix a finding names runs when its button is pressed, and the findings
+ * are then shown as they stand after it.
+ */
+export const Findings = ({ health }: Readonly<{ health: ProjectHealth }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const repair = useRepair(health.projectId);
+  const [showWorks, setShowWorks] = useState(false);
+  const all = findingsOf(health);
+  const counts = countsOf(health);
+  const shown = all.filter(({ finding }) => showWorks || finding.level !== HEALTH_LEVELS.works);
+  const calm = counts.broken === 0 && counts.attention === 0;
+  return (
+    <Stack gap="sm" data-testid="health-findings" data-project={health.projectId}>
+      <Group gap="sm" wrap="wrap" justify="space-between">
+        <Text size="sm" {...(calm ? { c: "teal" } : {})} data-testid="health-counts">
+          {calm ? t("allWorks") : t("counts", counts)}
+        </Text>
+        {counts.works > 0 && (
+          <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { setShowWorks(!showWorks); }}>
+            {showWorks ? t("hideWorks") : t("showWorks", { count: counts.works })}
+          </Button>
+        )}
+      </Group>
+      {repair.isError && (
+        <Alert color="red" variant="light" role="alert">
+          {t("failed")}
+        </Alert>
+      )}
+      {repair.data !== undefined && (
+        <Alert color={repair.data.done ? "teal" : "orange"} variant="light" role="status" data-testid="health-repair" data-done={repair.data.done}>
+          <Text size="sm">{repair.data.done ? t("fixed") : t("notFixed")}</Text>
+          {repair.data.said !== "" && (
+            <Code block dir="ltr" mt="xs" aria-label={t("said")}>
+              {repair.data.said}
+            </Code>
+          )}
+        </Alert>
+      )}
+      {shown.map((placed, index) => (
+        <FindingRow key={`${placed.run ?? ""}-${String(index)}-${placed.finding.text}`} placed={placed} onFix={(fix) => { repair.mutate(fix); }} fixing={repair.isPending && repair.variables === placed.finding.fix} />
+      ))}
+    </Stack>
+  );
+};

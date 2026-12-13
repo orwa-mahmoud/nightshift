@@ -19,7 +19,40 @@ export const PROJECT_PATHS = {
   add: "/api/projects/add",
   remove: "/api/projects/remove",
   found: "/api/projects/found",
+  /** POST a `SetupRequest`: set a listed project up by `ns setup-project`. */
+  setup: "/api/projects/setup",
 } as const;
+
+/** What a person chooses when a project is set up; the first of each is the shipped value. */
+export const SETUP_CHOICES = {
+  mode: ["repository", "artifact"],
+  verificationProfile: ["fast", "balanced", "strict"],
+  execution: ["run-direct", "review-first"],
+  toolingPolicy: ["auto-add", "review-missing", "existing-tools"],
+} as const;
+export type SetupChoice = keyof typeof SETUP_CHOICES;
+
+/** The choices that differ from the shipped ones; whatever is left out keeps its shipped value. */
+export interface SetupRequest {
+  readonly projectId: string;
+  /** Left out, the folder decides: a Git repository works as one, a folder of notes as artifacts. */
+  readonly mode?: (typeof SETUP_CHOICES.mode)[number];
+  readonly verificationProfile?: (typeof SETUP_CHOICES.verificationProfile)[number];
+  readonly execution?: (typeof SETUP_CHOICES.execution)[number];
+  readonly toolingPolicy?: (typeof SETUP_CHOICES.toolingPolicy)[number];
+  /** The hours a composed shift runs, or null for one that ends with its list. */
+  readonly hours?: number | null;
+  /** Each shift works in a Git worktree of its own. */
+  readonly worktree?: boolean;
+}
+
+export interface SetupResponse {
+  /** False when a step refused; `said` names it. */
+  readonly done: boolean;
+  /** The command's own lines. */
+  readonly said: string;
+  readonly project: ProjectSummary;
+}
 
 /** One folder a person can pick as a project. */
 export interface FolderEntry {

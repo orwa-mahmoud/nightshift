@@ -1108,6 +1108,67 @@ fn hooks_count_only_for_the_copy_and_the_host_that_recorded_them() {
 }
 
 #[test]
+fn a_host_with_no_hooks_is_broken_with_its_fix_and_the_fix_clears_it() {
+    use nightshift_infra::doctor::{host_hooks, Level};
+    let computer = Computer::new("health-hooks");
+    let home = computer.home();
+    let copy = home.join(".claude/plugins/cache/nightshift/nightshift/9.9.9");
+    // Claude Code's own install command puts a whole copy where it keeps its plugins, and
+    // records it, as the real CLI does.
+    let record = json!({ "plugins": { "nightshift@nightshift": [{ "installPath": copy }] } });
+    let installs = format!(
+        "mkdir -p {c}/skills/nightshift {c}/.claude-plugin {c}/runtime {c}/bin {h}/.claude/plugins; \
+         printf '%s' '{{\"name\":\"nightshift\",\"version\":\"9.9.9\"}}' > {c}/.claude-plugin/plugin.json; \
+         printf '#!/bin/sh\\n' > {c}/runtime/ns; printf '#!/bin/sh\\n' > {c}/runtime/install-core; \
+         printf 'bin/ns\\n' > {c}/runtime/core-locations; : > {c}/bin/ns; \
+         printf '%s' '{record}' > {h}/.claude/plugins/installed_plugins.json",
+        c = copy.display(),
+        h = home.display(),
+    );
+    computer.cli(
+        "claude",
+        &[
+            ("--version", "echo '2.1.3 (Claude Code)'"),
+            ("plugin", &installs),
+        ],
+    );
+    std::fs::create_dir_all(home.join(".claude/plugins")).expect("the plugins folder");
+    std::fs::write(
+        home.join(".claude/plugins/installed_plugins.json"),
+        json!({ "plugins": {} }).to_string(),
+    )
+    .expect("an empty record");
+    let claude = || {
+        host_hooks()
+            .into_iter()
+            .find(|f| f.text.starts_with("Claude Code"))
+            .expect("Claude Code's CLI is on this computer")
+    };
+    let before = claude();
+    assert_eq!(before.level, Level::Broken, "{before:?}");
+    assert_eq!(before.area, "hooks");
+    assert!(
+        before.text.contains("has no Nightshift plugin installed"),
+        "{before:?}"
+    );
+    let fix = before.fix.expect("an ns command makes the fix");
+    assert_eq!(fix, ["repair", "hooks", "--host", "claude"]);
+    assert!(
+        before
+            .action
+            .is_some_and(|a| a.contains("repair hooks --host claude")),
+        "the action names the command"
+    );
+    // The fix is that command, run as the terminal, the model or the Health page would.
+    assert_eq!(nightshift_application::run(&fix[0], &fix[1..]), Some(0));
+    let after = claude();
+    assert_eq!(after.level, Level::Works, "{after:?}");
+    assert!(after.fix.is_none() && after.action.is_none(), "{after:?}");
+    // A host whose CLI is not on this computer is not reported at all.
+    assert!(!host_hooks().iter().any(|f| f.text.starts_with("Codex")));
+}
+
+#[test]
 fn a_probe_that_fails_leaves_the_other_hosts_answering() {
     let computer = Computer::new("failed-probe");
     computer.install_all();

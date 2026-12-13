@@ -1,6 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { CatalogsPanel } from "@features/catalogs/CatalogsPanel";
+import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
 import { RunsPanel } from "@features/runs/RunsPanel";
@@ -12,7 +13,7 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
-import { IconBooks, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
+import { IconBooks, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -27,6 +28,7 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   decisions: <IconGavel size={16} />,
   history: <IconHistory size={16} />,
   catalogs: <IconBooks size={16} />,
+  health: <IconStethoscope size={16} />,
 };
 
 /** One project: its runs, plans, decisions, history and catalogs, one view at a time. */
@@ -68,7 +70,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its runs, plans, decisions, history or catalogs.",
+        description: "Show one part of the open project: its runs, plans, decisions, history, catalogs or health.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -109,6 +111,7 @@ export const ProjectPage = () => {
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "catalogs" && <CatalogsPanel projectId={projectId} />}
+          {tab === "health" && <HealthPanel projectId={projectId} />}
         </Stack>
       )}
     </QueryState>

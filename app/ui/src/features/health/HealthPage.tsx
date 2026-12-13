@@ -1,0 +1,66 @@
+import type { ProjectHealth } from "@contracts/health";
+import { HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
+import { NAMESPACES } from "@core/constants";
+import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { projectTabPath } from "@shared/project-tabs";
+import { PageHeading } from "@shared/ui/PageActions";
+import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { IconRefresh } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { useHealth } from "./api";
+import { Findings } from "./Findings";
+import { worstOf } from "./health";
+
+const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
+
+/** One project on the Health page: how it stands at a glance, then its findings. */
+const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const worst = worstOf(health);
+  return (
+    <Section title={health.name}>
+      <Stack gap="sm" data-testid="health-project" data-project={health.projectId} data-state={health.state}>
+        <Group gap="sm" wrap="wrap">
+          {health.state === HEALTH_STATES.read && (
+            <Badge variant="light" color={LEVEL_COLOURS[worst]} data-testid="health-worst">
+              {t(`levels.${worst}`)}
+            </Badge>
+          )}
+          <Anchor component={Link} size="sm" to={projectTabPath(health.projectId, health.state === HEALTH_STATES.notSetUp ? "runs" : "health")}>
+            {health.state === HEALTH_STATES.notSetUp ? t("setUp") : t("open")}
+          </Anchor>
+        </Group>
+        {health.state === HEALTH_STATES.read && <Findings health={health} />}
+        {health.state === HEALTH_STATES.notSetUp && (
+          <Text size="sm" c="dimmed">
+            {t("notSetUp")}
+          </Text>
+        )}
+        {health.state === HEALTH_STATES.failed && <StateView state={{ kind: "failed", message: t("unread") }} />}
+      </Stack>
+    </Section>
+  );
+};
+
+/** Every listed project's health. Doctor reads; a fix runs only when its button is pressed. */
+export const HealthPage = () => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const health = useHealth();
+  const projects = health.data?.projects ?? [];
+  return (
+    <Stack gap="lg">
+      <PageHeading name={t("title")} info={t("intro")} />
+      <Group justify="flex-end">
+        <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={health.isFetching} onClick={() => void health.refetch()}>
+          {t("refresh")}
+        </Button>
+      </Group>
+      <QueryState isPending={health.isPending} error={health.error} hasData={health.data !== undefined} onRetry={() => void health.refetch()}>
+        {projects.length === 0 ? <StateView state={{ kind: "empty", message: t("none") }} /> : projects.map((project) => <ProjectHealthSection key={project.projectId} health={project} />)}
+      </QueryState>
+    </Stack>
+  );
+};

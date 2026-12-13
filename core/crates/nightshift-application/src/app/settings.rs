@@ -56,6 +56,7 @@ pub fn defaults() -> Value {
         "motion": value("MOTIONS", "system"),
         "toolDensity": value("TOOL_DENSITIES", "list"),
         "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
+        "tourSeen": false,
         "contextThresholds": {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
@@ -217,6 +218,7 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
+        "tourSeen" => v.is_boolean().then(|| v.clone()).ok_or_else(fail),
         "contextThresholds" => nested("contextThresholds", v, |k, f| {
             matches!(k, "amber" | "red")
                 && whole(

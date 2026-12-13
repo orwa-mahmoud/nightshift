@@ -9,6 +9,7 @@ pub mod commands;
 pub mod connectors;
 pub mod contract;
 pub mod folders;
+pub mod health;
 pub mod history;
 pub mod mcp;
 pub mod plans;

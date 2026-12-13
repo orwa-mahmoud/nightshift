@@ -186,5 +186,11 @@
     "offerLabel": "Offer {{model}} for new choices",
     "unreported": "No longer listed by {{agent}}",
     "failed": "The change was not saved."
+  },
+  "tour": {
+    "title": "Tour",
+    "label": "The tour of the app",
+    "hint": "A short walk through the screens. It is offered once on the first visit.",
+    "open": "Take the tour"
   }
 }

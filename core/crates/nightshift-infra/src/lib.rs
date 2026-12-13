@@ -12,6 +12,7 @@ pub mod architecture;
 pub mod archive;
 pub mod archive_files;
 pub mod archive_filing;
+pub mod archive_journal;
 pub mod ask_owner;
 pub mod attempts;
 pub mod catalog;

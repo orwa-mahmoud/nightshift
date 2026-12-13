@@ -248,6 +248,8 @@ export interface AppSettings extends AppAppearance {
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
   readonly models: ModelPreferences;
+  /** The first visit's tour was shown and closed; false opens it. */
+  readonly tourSeen: boolean;
 }
 
 export interface SettingsResponse {
@@ -265,6 +267,7 @@ export interface SettingsPatch {
   readonly commentKind?: DefaultCommentKind;
   readonly contextThresholds?: Partial<ContextThresholds>;
   readonly models?: ModelPreferencesPatch;
+  readonly tourSeen?: boolean;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

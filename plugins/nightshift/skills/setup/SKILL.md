@@ -328,6 +328,26 @@ plain words works the same. The open-ended product-evolution shift keeps its evi
 work in `$NS/product/product-research.md` and `$NS/product/opportunity-map.md`, written the first
 time such an item is cut.
 
-End the reply with this one line, and mention the app nowhere else:
+## 8. How the person uses Nightshift — asked once
+
+This is about the person, not the project, so it is not one of the four questions and it is asked
+once for all their projects. Run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" experience`. Only
+`experience unset` is a reason to ask: after the summary, offer the three choices in one message
+and record the answer with `ns experience app`, `ns experience plugin` or `ns experience later`.
+
+- **The app** — the full interactive experience beside the plugin: the same records on screens,
+  with chat, plans, review and health. Nothing is installed or started without the person's yes.
+  The core this plugin runs already carries the app, so that yes needs nothing else: start it with
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui` and relay the address it prints. Mention Node.js only
+  when the person asks to install through npm.
+- **The plugin only** — everything still works through the agent, in this conversation.
+- **Decide later** — record `later` and do not raise it again.
+
+Whatever is chosen, receipts stay plain Markdown in the project and read the same everywhere. The
+person changes the choice at any time with `ns experience <choice>`; a Setup run again, or Doctor,
+does it when they ask, and never asks on its own once a choice is on record.
+
+When the choice on record is `app`, end the reply with this one line, and mention the app nowhere
+else:
 
 The same records open in the app with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui`.

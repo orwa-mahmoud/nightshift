@@ -67,6 +67,17 @@ describe("settings over HTTP", () => {
     expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.invalidSettings);
   });
 
+  it("keeps that the tour was seen, and opens it again when asked", async () => {
+    const put = (tourSeen: unknown) => call(SETTINGS_PATHS.settings, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tourSeen }) });
+    expect(((await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse).settings.tourSeen).toBe(false);
+    expect((await put(true)).status).toBe(200);
+    await app.close();
+    app = await startServer(env);
+    expect(((await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse).settings.tourSeen).toBe(true);
+    expect(((await (await put(false)).json()) as SettingsResponse).settings.tourSeen).toBe(false);
+    expect((await put("yes")).status).toBe(400);
+  });
+
   it("brings in the settings an earlier version kept as a file, and keeps that file beside the store", async () => {
     await app.close();
     const folder = join(root, "config", "nightshift", "app");

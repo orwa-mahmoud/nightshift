@@ -82,6 +82,25 @@ An unattended shift cannot answer permission prompts, so you set the host's perm
 before leaving a shift alone. Setup never changes them, and Nightshift adds no restriction beyond
 what the host allows unless you set one in `rules.json`.
 
+## Set up from the app
+
+A project on the app's list that is not set up opens a setup screen: what the folder is, how
+often the checks run, when a composed shift starts, what happens about missing tooling, the hours
+a shift runs and whether each shift gets its own worktree, each on its shipped value with a line
+saying what it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The
+screen does not detect the project's checks; a chat with an agent, one click away on the same
+screen, runs the full Setup and proposes them.
+
+## The app, the plugin, or later
+
+Setup asks once, for all your projects, how you want to use Nightshift: the app beside the plugin,
+the plugin only, or decide later. Choosing the app starts it only when you say yes, with
+`ns ui`; the core the plugin runs already carries it, so nothing else is installed. Choosing
+later is not asked again. `ns experience` prints the choice and `ns experience app|plugin|later`
+changes it at any time. Receipts are plain Markdown whichever you choose.
+
+The app's first visit offers a short tour, once. Settings opens it again.
+
 ## After setup
 
 Setup ends with a summary: where the state lives, the work target, the checks it wrote, and the

@@ -83,6 +83,12 @@ In a terminal outside the agent, set `NIGHTSHIFT_HOST` to the host that installe
 | `ns work-target --path <folder> [--mode repository\|artifact]` | Records the folder shifts work in and its mode (default `repository`), then prints `work-target <path> mode <mode>`. In repository mode the record is the top of the Git repository that holds the folder. Exits 2 on a disposable scratch path. |
 | `ns export-support` | Writes a local support bundle, with known sensitive fields left out. Never uploaded. |
 | `ns archive-receipts [--run <name>]` | Files one finished shift into its archive folder. With several runs, files the run you name and no other. A run with nothing open or stopped leaves nothing in `runs/`. |
+| `ns repair archive [--run <name>] [--check]` | Finishes an archive that was started and cut short. It compares the archive folder with what is still live, files only what was left, and keeps both sides of a record that differs. `--check` prints the comparison alone. It starts no archive, applies no retention, and is refused while the run is armed, a process holds its lease, or a stop-work order stands. |
+| `ns repair record --file <path>` | For a record that cannot be read, or is gone. Keeps the bytes that are there beside the file, then puts the record back from the last commit that touched it or the version Git has staged, when those leave no doubt. Copies that disagree are written beside the file as candidates and nothing is put back. Exits 3 when the choice is yours. |
+| `ns repair hooks --host <host>` | Installs the plugin into that host, or updates the copy it has, with the host's own commands, so its hooks load. |
+| `ns doctor [--json]` | Prints the diagnosis `/nightshift:doctor` shows, and writes nothing. `--json` prints it as findings: each is `works`, `attention` or `broken`, names its area, says what to do, and carries the `ns` command that makes the fix where one does. |
+| `ns setup-project --project <folder> [--mode repository\|artifact] [--verificationProfile fast\|balanced\|strict\|custom] [--hours <n>\|null] [--execution review-first\|run-direct] [--toolingPolicy existing-tools\|review-missing\|auto-add] [--worktree yes\|no]` | Sets a project up in one step with the shipped value for every choice not named: the state folder, the rules file from its template, the work target and mode, and the composition defaults. It never writes over a file that is there, and it leaves the checks for Setup or for you. A choice that is not one is refused before anything is written. |
+| `ns experience [app\|plugin\|later]` | Prints how you chose to use Nightshift, or records it: the app beside the plugin, the plugin only, or decide later. Setup asks once while nothing is recorded. It installs nothing. |
 | `ns time-states [--run <name>]` | Shows where a run's time went: every stretch of every item's workers as working, usage limit, owner stop, interrupted, blocked or no activity recorded, with the wall-clock and worker totals of each. Reads the run's event logs and, for earlier runs, their pauses, resumes and watchman lines. Writes nothing. |
 | `ns files [--json]` | Lists every file and folder the workspace's layout names with its lifecycle (temporary, operational, historical, derived or personal), its writer, its path, whether it is present and what proves it kept. Writes nothing. |
 | `ns pages` | Rebuilds the pages that are views of the records. The history index gets a table of one row per filed shift, newest first, and each filed shift's receipts index links to that page. A missing field reads unavailable. The history entries stay as written. Each run's parking lot becomes a table of its decision files: a bullet below the `---` line becomes a decision file, and any other text there stays. Notices, a watchman revival or a stop at a usage limit, are listed under Information on that page. `.nightshift/decisions.md` lists every decision of the project. |
@@ -95,7 +101,8 @@ agent's next stop attempt. Layout 3 uses `.nightshift/runs/<run>/STOP`, and olde
 an expired deadline, run Reset before Start to clear it.
 
 When a shift is not where you expect, run `/nightshift:doctor`, then follow
-[Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs.
+[Troubleshooting](troubleshooting.md#troubleshooting). Doctor reports; it never repairs. The
+repairs it names are the `ns repair` commands above, run when you ask for one.
 
 ### Models, effort and which hosts are installed
 

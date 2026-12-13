@@ -8,6 +8,7 @@ use crate::{Answer, Shared};
 mod agents;
 mod catalogs;
 mod chat;
+mod health;
 mod history;
 mod plans;
 mod runs;
@@ -115,6 +116,24 @@ fn remove_project(body: &[u8]) -> Answer {
     }
     match projects::remove(&id) {
         Ok(()) => Answer::no_content(),
+        Err(e) => refused(&e),
+    }
+}
+
+fn setup_project(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let choices = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+    match projects::setup(&id, &choices) {
+        Ok((done, said, p)) => Answer::json(
+            status("ok"),
+            &json!({ "done": done, "said": said, "project": summary_json(&p) }),
+        ),
         Err(e) => refused(&e),
     }
 }
@@ -238,6 +257,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| plans::route(call))
         .or_else(|| history::route(call))
         .or_else(|| catalogs::route(call))
+        .or_else(|| health::route(call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| agents::route(call))
@@ -255,6 +275,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         ("GET", p) if p == value("PROJECT_PATHS", "folders") => folder_listing(url),
         ("POST", p) if p == value("PROJECT_PATHS", "add") => add_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
         ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
             settings_answer("reading settings", settings::read())
         }

@@ -43,27 +43,126 @@ pub struct Origin {
     pub link: &'static str,
 }
 
+/// How one thing Doctor looked at stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Works,
+    /// It works, and something about it wants a look.
+    Attention,
+    /// Nightshift cannot do its work until it is fixed.
+    Broken,
+}
+
+impl Level {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Works => "works",
+            Self::Attention => "attention",
+            Self::Broken => "broken",
+        }
+    }
+}
+
+/// One thing Doctor found, for a page that lists them: how it stands, which part of the project
+/// it is about, what to do about it in words, and the `ns` command that does it where one does.
+/// Doctor runs none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub level: Level,
+    pub area: &'static str,
+    pub text: String,
+    pub action: Option<String>,
+    /// The arguments of the `ns` command that makes the fix, without the project.
+    pub fix: Option<Vec<String>>,
+}
+
 #[derive(Default)]
 struct Report {
     facts: Vec<String>,
     warns: Vec<String>,
     actions: Vec<String>,
+    /// The part of the project the lines being added are about.
+    area: &'static str,
+    findings: Vec<Finding>,
 }
 
 impl Report {
+    fn found(&mut self, level: Level, text: &str) {
+        self.findings.push(Finding {
+            level,
+            area: self.area,
+            text: text.to_owned(),
+            action: None,
+            fix: None,
+        });
+    }
     fn fact(&mut self, text: impl Into<String>) {
-        self.facts.push(text.into());
+        let text = text.into();
+        self.found(Level::Works, &text);
+        self.facts.push(text);
     }
     fn warn(&mut self, text: impl Into<String>) {
-        self.warns.push(text.into());
+        let text = text.into();
+        self.found(Level::Attention, &text);
+        self.warns.push(text);
+    }
+    /// A warning about something Nightshift cannot work without.
+    fn broken(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        self.found(Level::Broken, &text);
+        self.warns.push(text);
     }
     fn act(&mut self, how: Act, text: impl Into<String>) {
+        let text = text.into();
         let tag = match how {
             Act::Safe => "safe",
             Act::Confirm => "confirm",
             Act::Blocked => "blocked",
         };
-        self.actions.push(format!("[{tag}] {}", text.into()));
+        // What to do belongs to the warning it follows.
+        if let Some(last) = self
+            .findings
+            .last_mut()
+            .filter(|f| f.level != Level::Works && f.action.is_none())
+        {
+            last.action = Some(text.clone());
+        }
+        self.actions.push(format!("[{tag}] {text}"));
+    }
+    /// The `ns` command that makes the fix the last warning asks for.
+    fn fix(&mut self, command: &[&str]) {
+        if let Some(last) = self.findings.last_mut().filter(|f| f.level != Level::Works) {
+            last.fix = Some(command.iter().map(|w| (*w).to_owned()).collect());
+        }
+    }
+    /// The lines the link check gave, as findings.
+    fn from_link(facts: Vec<String>, warns: Vec<String>, actions: Vec<String>) -> Self {
+        let mut r = Self {
+            area: "project",
+            ..Self::default()
+        };
+        for fact in &facts {
+            r.found(Level::Works, fact);
+        }
+        for warn in &warns {
+            r.found(Level::Broken, warn);
+        }
+        if let (Some(last), Some(action)) = (r.findings.last_mut(), actions.first()) {
+            if last.level != Level::Works {
+                // The tag in front is the text report's own.
+                last.action = Some(
+                    action
+                        .split_once("] ")
+                        .map_or(action.as_str(), |(_, a)| a)
+                        .to_owned(),
+                );
+            }
+        }
+        r.facts = facts;
+        r.warns = warns;
+        r.actions = actions;
+        r
     }
 }
 
@@ -85,13 +184,15 @@ fn command(verb: &str) -> String {
 /// The report of a host folder whose workspace has no `.nightshift/`.
 #[must_use]
 pub fn missing(origin: &Origin) -> String {
+    examine_missing(origin).0
+}
+
+/// The report of a host folder whose workspace has no `.nightshift/`, with its findings.
+#[must_use]
+pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
     let (facts, warns, actions) = link_lines(origin);
-    let mut r = Report {
-        facts,
-        warns,
-        actions,
-    };
-    r.warn(format!("no .nightshift/ at {}", origin.workspace.display()));
+    let mut r = Report::from_link(facts, warns, actions);
+    r.broken(format!("no .nightshift/ at {}", origin.workspace.display()));
     r.act(
         Act::Confirm,
         "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)",
@@ -110,7 +211,7 @@ pub fn missing(origin: &Origin) -> String {
         "Actions (Doctor does not perform these)",
         &r.actions,
     );
-    out
+    (out, r.findings)
 }
 
 /// What the link check says before any report: its fact, or its warning and action.
@@ -124,7 +225,7 @@ pub fn link_lines(origin: &Origin) -> (Vec<String>, Vec<String>, Vec<String>) {
             origin.workspace.display()
         )),
         "invalid" => {
-            r.warn("invalid .nightshift-link — Nightshift will not guess a workspace");
+            r.broken("invalid .nightshift-link — Nightshift will not guess a workspace");
             r.act(
                 Act::Confirm,
                 format!("replace .nightshift-link with an absolute path to a directory that already contains .nightshift/, using {}", command("link-workspace")),
@@ -155,63 +256,8 @@ struct Seen {
     target: String,
 }
 
-/// The full report of `site`.
-#[must_use]
-pub fn report(site: &Site, origin: &Origin) -> String {
-    let (facts, warns, actions) = link_lines(origin);
-    let mut r = Report {
-        facts,
-        warns,
-        actions,
-    };
-    let ns = site.state().root().to_path_buf();
-    tracked(&mut r, &ns);
-    let state_kind = kind(site.workspace());
-    let mut seen = Seen {
-        armed: site.path("armed").is_some_and(|p| p.is_file()),
-        open: 0,
-        ticked: 0,
-        stop: site.path("stop").is_some_and(|p| p.is_file()),
-        ended: false,
-        host_rec: "none".to_owned(),
-        sid: String::new(),
-        transcript: String::new(),
-        lease_state: "absent",
-        generation: String::new(),
-        kind: state_kind,
-        version: version_text(site).unwrap_or_default(),
-        target: String::new(),
-    };
-    let unusable_receipts = work(&mut r, site, origin, &mut seen);
-    let policy_lines = policy(&mut r, site);
-    provisioning(&mut r, site);
-    let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
-    inbox_lines(&mut r, site);
-    let marks = markers(&mut r, site, &mut seen);
-    state(&mut r, site, &seen, &marks);
-    deadline(&mut r, site);
-    shift_state(&mut r, site, origin, &seen, staged);
-    rules(&mut r, site, origin);
-    session(&mut r, site, &mut seen);
-    lease_lines(&mut r, site, origin, &mut seen);
-    watchman(&mut r, site, &seen);
-    liveness(&mut r, site);
-    if !seen.transcript.is_empty() && !Path::new(&seen.transcript).is_file() {
-        r.warn("recorded transcript/rollout path is not a readable file");
-    }
-    let support = site.path("support").unwrap_or_default();
-    r.act(
-        Act::Confirm,
-        format!(
-            "export a local support bundle with {} — written under {}/, never uploaded",
-            command("export-support"),
-            support.display()
-        ),
-    );
-    r.act(
-        Act::Blocked,
-        "Doctor never repairs, arms, stops, revives, or deletes",
-    );
+/// The lines a report opens with: where it was asked from and how the shift stands.
+fn header(origin: &Origin, seen: &Seen) -> String {
     let mut out = String::new();
     put!(
         out,
@@ -243,6 +289,84 @@ pub fn report(site: &Site, origin: &Origin) -> String {
         u8::from(seen.stop),
         u8::from(seen.ended)
     );
+    out
+}
+
+/// The full report of `site`.
+#[must_use]
+pub fn report(site: &Site, origin: &Origin) -> String {
+    examine(site, origin).0
+}
+
+/// The full report of `site` with each thing it found, for a page that lists them. The findings
+/// also say how each installed host's hooks stand, which the text leaves to `ns hosts`.
+#[must_use]
+pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
+    let (facts, warns, actions) = link_lines(origin);
+    let mut r = Report::from_link(facts, warns, actions);
+    let ns = site.state().root().to_path_buf();
+    r.area = "records";
+    tracked(&mut r, &ns);
+    let state_kind = kind(site.workspace());
+    let mut seen = Seen {
+        armed: site.path("armed").is_some_and(|p| p.is_file()),
+        open: 0,
+        ticked: 0,
+        stop: site.path("stop").is_some_and(|p| p.is_file()),
+        ended: false,
+        host_rec: "none".to_owned(),
+        sid: String::new(),
+        transcript: String::new(),
+        lease_state: "absent",
+        generation: String::new(),
+        kind: state_kind,
+        version: version_text(site).unwrap_or_default(),
+        target: String::new(),
+    };
+    r.area = "project";
+    let unusable_receipts = work(&mut r, site, origin, &mut seen);
+    r.area = "rules";
+    let policy_lines = policy(&mut r, site);
+    r.area = "project";
+    provisioning(&mut r, site);
+    r.area = "runs";
+    let staged = punch(&mut r, site, origin.link, &mut seen, unusable_receipts);
+    r.area = "records";
+    inbox_lines(&mut r, site);
+    damaged(&mut r, site, origin);
+    r.area = "runs";
+    let marks = markers(&mut r, site, &mut seen);
+    state(&mut r, site, &seen, &marks);
+    r.area = "deadline";
+    deadline(&mut r, site);
+    r.area = "runs";
+    shift_state(&mut r, site, origin, &seen, staged);
+    r.area = "rules";
+    rules(&mut r, site, origin);
+    r.area = "hosts";
+    session(&mut r, site, &mut seen);
+    lease_lines(&mut r, site, origin, &mut seen);
+    r.area = "watchman";
+    watchman(&mut r, site, &seen);
+    liveness(&mut r, site);
+    if !seen.transcript.is_empty() && !Path::new(&seen.transcript).is_file() {
+        r.warn("recorded transcript/rollout path is not a readable file");
+    }
+    r.area = "project";
+    let support = site.path("support").unwrap_or_default();
+    r.act(
+        Act::Confirm,
+        format!(
+            "export a local support bundle with {} — written under {}/, never uploaded",
+            command("export-support"),
+            support.display()
+        ),
+    );
+    r.act(
+        Act::Blocked,
+        "Doctor never repairs, arms, stops, revives, or deletes",
+    );
+    let mut out = header(origin, &seen);
     block(&mut out, "Facts", &r.facts);
     block(&mut out, "resolved policy", &policy_lines);
     block(&mut out, "Warnings", &r.warns);
@@ -251,7 +375,169 @@ pub fn report(site: &Site, origin: &Origin) -> String {
         "Actions (Doctor does not perform these)",
         &r.actions,
     );
-    out
+    let mut findings = r.findings;
+    findings.extend(host_hooks());
+    (out, findings)
+}
+
+/// How Nightshift stands in each host whose CLI is on this computer: whether a copy with a
+/// runtime is installed and its hooks are loaded. A host without them runs a shift that nothing
+/// guards or records.
+#[must_use]
+pub fn host_hooks() -> Vec<Finding> {
+    let on_path = |bin: &str| {
+        !bin.is_empty()
+            && std::env::var_os("PATH")
+                .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(bin).is_file()))
+    };
+    hosts::names()
+        .into_iter()
+        .filter(|host| on_path(&hosts::field(host, "BIN").unwrap_or_default()))
+        .map(hooks_finding)
+        .collect()
+}
+
+fn hooks_finding(host: &str) -> Finding {
+    use crate::host_adapter::HooksState;
+    use crate::installs::Integration;
+    let title = hosts::field(host, "TITLE")
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| host.to_owned());
+    let works = |text: String| (Level::Works, text, None, false);
+    let install = |text: String| (Level::Broken, text, None, true);
+    let (level, text, action, installs) = match installs::integration(host) {
+        Integration::Installed { root } => {
+            let state = match (hosts::adapter(host), crate::paths::home()) {
+                (Some(adapter), Some(home)) => adapter.hooks(&home, &root),
+                _ => HooksState::Unknown,
+            };
+            match state {
+                HooksState::On => works(format!("{title}'s Nightshift hooks are loaded")),
+                HooksState::Off => (
+                    Level::Broken,
+                    format!("{title}'s Nightshift plugin is turned off in its own settings, so its hooks do not run"),
+                    Some(format!("turn the Nightshift plugin on in {title}'s plugin settings; Doctor changes no host's settings")),
+                    false,
+                ),
+                HooksState::Unknown => (
+                    Level::Attention,
+                    format!("{title} keeps no record this can read of whether its Nightshift hooks are loaded"),
+                    hosts::field(host, "HOOKS_TRUST").filter(|h| !h.is_empty()),
+                    false,
+                ),
+            }
+        }
+        Integration::SkillsOnly { .. } => install(format!(
+            "{title} has Nightshift's skills and no runtime, so its hooks cannot run and nothing supervises a shift there"
+        )),
+        Integration::Unusable { why, .. } => install(format!(
+            "{title} has a Nightshift copy whose runtime cannot run ({why}), so its hooks cannot run"
+        )),
+        Integration::Absent => install(format!(
+            "{title} has no Nightshift plugin installed, so nothing guards or records a shift it runs"
+        )),
+        Integration::Unknown { verify } => (
+            Level::Attention,
+            format!("{title}'s record of its plugins cannot be read, so nothing is known about its Nightshift hooks"),
+            Some(verify).filter(|v| !v.is_empty()),
+            false,
+        ),
+    };
+    let installable = hosts::field(host, "PLUGIN_INSTALL").is_some_and(|c| !c.is_empty());
+    let (action, fix) = match (installs, installable) {
+        (true, true) => (
+            Some(format!(
+                "install the Nightshift plugin into {title}, or update the copy it has, with {} --host {host}",
+                command("repair hooks")
+            )),
+            Some(vec![
+                "repair".to_owned(),
+                "hooks".to_owned(),
+                "--host".to_owned(),
+                host.to_owned(),
+            ]),
+        ),
+        (true, false) => (
+            Some(format!(
+                "install the Nightshift plugin into {title} from its own guide; Doctor does not install it"
+            )),
+            None,
+        ),
+        (false, _) => (action, None),
+    };
+    Finding {
+        level,
+        area: "hooks",
+        text,
+        action,
+        fix,
+    }
+}
+
+/// The archives that were cut short and the primary records of the run that cannot be read as
+/// text. Each line appears only when there is one to report.
+fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
+    for j in crate::archive_journal::all(site) {
+        let named = if j.run.is_empty() {
+            "the shift".to_owned()
+        } else {
+            j.run.clone()
+        };
+        r.warn(format!(
+            "an archive of {named} to {} was started and did not finish",
+            j.dest
+        ));
+        let run_flag = if j.run.is_empty() {
+            String::new()
+        } else {
+            format!(" --run {}", j.run)
+        };
+        r.act(
+            Act::Confirm,
+            format!(
+                "finish it as the same archive with {}{run_flag}; it compares both sides first, and deletes nothing an archive would not",
+                command("repair archive")
+            ),
+        );
+        let mut fix = vec!["repair", "archive"];
+        if !j.run.is_empty() {
+            fix.extend(["--run", j.run.as_str()]);
+        }
+        r.fix(&fix);
+    }
+    let unreadable = |file: &Path| {
+        is_plain_file(file)
+            && fs::read(file).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_err())
+    };
+    let mut records: Vec<PathBuf> = ["punch-list", "parking-lot", "snag-log", "drafting-table"]
+        .iter()
+        .filter_map(|key| site.path(key))
+        .collect();
+    if let Ok(entries) = fs::read_dir(receipts::dir(site)) {
+        let mut pages: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "md"))
+            .collect();
+        pages.sort();
+        records.extend(pages);
+    }
+    for file in records.iter().filter(|f| unreadable(f)) {
+        let shown = file
+            .strip_prefix(&origin.workspace)
+            .unwrap_or(file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        r.broken(format!("{shown} cannot be read as text"));
+        r.act(
+            Act::Confirm,
+            format!(
+                "keep its bytes and put it back from a surviving copy with {} --file {shown}; nothing is put back when the copies disagree",
+                command("repair record")
+            ),
+        );
+        r.fix(&["repair", "record", "--file", &shown]);
+    }
 }
 
 fn kind_name(k: StateKind) -> &'static str {
@@ -319,12 +605,12 @@ fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen) -> bool {
             }
             if fs::symlink_metadata(&dir).is_ok() && !usable {
                 unusable = true;
-                r.warn("artifact receipts path is not a usable directory");
+                r.broken("artifact receipts path is not a usable directory");
                 r.act(Act::Confirm, "replace the unusable receipts path with a real directory so receipts can land; Doctor does not rewrite it");
             }
         }
     } else {
-        r.warn("work mode is malformed; treating the site as unusable until Setup rewrites it");
+        r.broken("work mode is malformed; treating the site as unusable until Setup rewrites it");
     }
     for host in crate::hosts::names() {
         let copies = shift_records::hook_copies(site, host, 86400);
@@ -436,7 +722,7 @@ fn provisioning(r: &mut Report, site: &Site) {
             r.act(Act::Confirm, inspect);
         }
         None => {
-            r.warn("provision-transaction.json cannot be read; Start will refuse to arm");
+            r.broken("provision-transaction.json cannot be read; Start will refuse to arm");
             r.act(Act::Confirm, inspect);
         }
     }
@@ -473,7 +759,7 @@ fn punch(
             ));
         }
     } else {
-        r.warn("punch-list.md is missing");
+        r.broken("punch-list.md is missing");
     }
     if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
         let bound = first_line(&room).unwrap_or_default().replace('\r', "");
@@ -641,7 +927,7 @@ fn state(r: &mut Report, site: &Site, seen: &Seen, m: &Markers) {
             );
         }
         StateKind::Malformed => {
-            r.warn("state-version is malformed");
+            r.broken("state-version is malformed");
             r.act(
                 Act::Confirm,
                 format!(
@@ -830,7 +1116,7 @@ fn group_value(rows: &[Row], c: &str, rest: &str) -> Option<String> {
 fn rules(r: &mut Report, site: &Site, origin: &Origin) {
     let file = site.path("rules").unwrap_or_default();
     if !file.is_file() {
-        r.warn("rules.json is missing — watchman will refuse to arm");
+        r.broken("rules.json is missing — watchman will refuse to arm");
         r.act(
             Act::Confirm,
             "re-run setup and accept the shipped rules template",
@@ -841,7 +1127,7 @@ fn rules(r: &mut Report, site: &Site, origin: &Origin) {
         Ok(rows) => rows,
         Err(why) => {
             if why.is_empty() {
-                r.warn("rules.json is unreadable or not a JSON object");
+                r.broken("rules.json is unreadable or not a JSON object");
             } else {
                 r.warn(format!(
                     "rules.json is unreadable or not a JSON object ({why})"

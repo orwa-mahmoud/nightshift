@@ -1,0 +1,32 @@
+import { HEALTH_STATES } from "@contracts/health";
+import { NAMESPACES } from "@core/constants";
+import { Button, Group, Stack } from "@mantine/core";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { IconRefresh } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { useProjectHealth } from "./api";
+import { Findings } from "./Findings";
+
+/** One project's health, from its own page: its runs, rules, hooks, watchman, deadline and the agent that runs it. */
+export const HealthPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  const health = useProjectHealth(projectId);
+  return (
+    <Stack gap="md">
+      <Group justify="flex-end">
+        <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={health.isFetching} onClick={() => void health.refetch()}>
+          {t("refresh")}
+        </Button>
+      </Group>
+      <QueryState isPending={health.isPending} error={health.error} hasData={health.data !== undefined} onRetry={() => void health.refetch()}>
+        {health.data !== undefined &&
+          (health.data.state === HEALTH_STATES.read ? (
+            <Findings health={health.data} />
+          ) : (
+            <StateView state={health.data.state === HEALTH_STATES.notSetUp ? { kind: "empty", message: t("notSetUp") } : { kind: "failed", message: t("unread") }} />
+          ))}
+      </QueryState>
+    </Stack>
+  );
+};

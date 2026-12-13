@@ -128,6 +128,37 @@ Two repairs the report names are separate owner actions, never Doctor's own:
   `$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` and say what one would change; applying one is
   Customize's, and Doctor never writes `rules.json`.
 
+Three repairs are scoped commands of their own, `ns repair`, and the report names the one that
+fits. Doctor itself never runs one because it was invoked. Run one when the owner asks, or when
+the task you were given covers it, and then run Doctor again and read the record the repair
+touched, so what the owner sees is checked rather than assumed:
+
+- `ns repair archive [--run <name>]` finishes an archive the owner asked for that was cut short.
+  It compares the archive folder with what is still live, files only what was left, keeps both
+  sides of a record that differs, and deletes nothing an archive would not. `--check` prints the
+  comparison alone. It starts no archive and applies no retention: with nothing interrupted it
+  says so and changes nothing. It is refused while the run is armed, while a process holds its
+  lease, and under a stop-work order.
+- `ns repair record --file <path>` is for a record that cannot be read, or is gone. It first keeps
+  the bytes that are there beside the file, then puts the record back only from a surviving copy
+  that leaves no doubt. Copies that disagree are written beside the file and the choice is the
+  owner's; say which candidates exist and keep working on what does not depend on them. Never
+  fill a gap from memory: a missing decision, test result, tick or permission stays missing.
+- `ns repair hooks --host <host>` installs or updates that host's copy of the plugin so its hooks
+  load.
+
+A derived page that is missing or wrong (a receipts index, the decisions pages, the history table)
+is rebuilt from the records with `ns pages`, which never changes a record. When one file cannot be
+read, say which records, runs and projects are unaffected and still usable; one damaged file is
+never a reason to stop reading the rest.
+
+`ns doctor --json` prints the same diagnosis as findings a program reads: each is `works`,
+`attention` or `broken`, with what to do and, where one command makes the fix, that command. The
+app's Health page shows exactly these.
+
+When the owner wants to change how they use Nightshift, `ns experience` prints the choice on
+record and `ns experience app|plugin|later` changes it.
+
 A senior may ask for a project inventory after the report: read the work target's manifests and
 lockfiles and show one table per workspace package — package manager and lockfile, the scripts
 declared for test, lint, typecheck, build and format, the config files present, and each named

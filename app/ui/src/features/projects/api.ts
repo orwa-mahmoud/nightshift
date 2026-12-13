@@ -1,6 +1,6 @@
 import { API_PATHS } from "@contracts/api";
 import type { PluginStatus } from "@contracts/plugin";
-import type { AddProjectResponse, FolderListing, FoundProjectsResponse } from "@contracts/projects";
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse, SetupRequest, SetupResponse } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
@@ -27,3 +27,6 @@ export const useFoundProjects = (wanted: boolean) =>
 export const addProject = (path: string) => sendJson<AddProjectResponse>(PROJECT_PATHS.add, "POST", { path });
 
 export const removeProject = (projectId: string) => sendJson<undefined>(PROJECT_PATHS.remove, "POST", { projectId });
+
+/** Sets a listed project up by `ns setup-project`, with the choices named and the shipped value for the rest. */
+export const setUpProject = (request: SetupRequest) => sendJson<SetupResponse>(PROJECT_PATHS.setup, "POST", request);

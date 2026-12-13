@@ -1,7 +1,7 @@
 import type { AgentsOverview } from "@contracts/agents";
 import type { FolderListing, ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +39,7 @@ const FOUND = {
 let posts: { url: string; body: unknown }[];
 let listed: ProjectsResponse;
 let foundAnswer: () => Response | Promise<Response>;
+let setupAnswer: { done: boolean; said: string };
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
@@ -58,10 +59,15 @@ describe("the projects screen", () => {
     posts = [];
     listed = PROJECTS;
     foundAnswer = () => json(FOUND);
+    setupAnswer = { done: true, said: "ok setup /work/fresh" };
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         posts.push({ url, body });
         if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
+        if (url === "/api/projects/setup") {
+          const state = setupAnswer.done ? "ready" : "not-set-up";
+          return json({ ...setupAnswer, project: { id: "p2", name: "fresh", path: "/work/fresh", state } });
+        }
         return new Response(null, { status: 204 });
       }
       if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
@@ -89,8 +95,36 @@ describe("the projects screen", () => {
   it("sends a person to the agents screen when no agent can set a project up", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Set up in a chat with an agent instead" }));
     expect(await screen.findByText(/None of your agents has the Nightshift plugin yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the agents screen" })).toHaveAttribute("href", "/agents");
+  });
+
+  it("a project not set up completes setup from the screen", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    const dialog = await screen.findByRole("dialog");
+    // Every choice is on the one screen, each on its shipped value.
+    for (const label of ["What the folder is", "How often the checks run", "When a composed shift starts", "Missing tooling"]) {
+      expect(within(dialog).getAllByLabelText(label).length).toBeGreaterThan(0);
+    }
+    expect(within(dialog).getByLabelText("Hours a composed shift runs")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift its own worktree/ }));
+    await userEvent.type(within(dialog).getByLabelText("Hours a composed shift runs"), "4");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
+    // Only what was changed is sent; the command keeps its shipped value for the rest.
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true } }); });
+    expect(await screen.findByText("fresh is set up and ready.")).toBeInTheDocument();
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+  });
+
+  it("keeps the setup screen open with what the command said when a step refuses", async () => {
+    setupAnswer = { done: false, said: "refuse setup scaffold refused (exit 2)" };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    expect(await screen.findByTestId("project-setup-refused")).toHaveTextContent("refuse setup scaffold refused (exit 2)");
+    expect(screen.queryByText("fresh is set up and ready.")).not.toBeInTheDocument();
   });
 
   it("offers the projects the agents already worked in when the list is empty, and adds the ticked ones", async () => {

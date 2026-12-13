@@ -77,7 +77,8 @@
     "decisions": "Decisions",
     "history": "History",
     "agents": "Agents",
-    "schedules": "Schedules"
+    "schedules": "Schedules",
+    "health": "Health"
   },
   "approval": {
     "title": "Allow this change?",
@@ -91,7 +92,8 @@
       "plans": "Plans",
       "decisions": "Decisions",
       "history": "History",
-      "catalogs": "Catalogs"
+      "catalogs": "Catalogs",
+      "health": "Health"
     },
     "missing": "That project is not in your project list."
   },
@@ -113,5 +115,36 @@
   "models": {
     "flagDisabled": "{{model}} is turned off in Settings. Pick another model.",
     "flagUnreported": "{{agent}} no longer lists {{model}}. It is kept as you chose it and may not run."
+  },
+  "tour": {
+    "title": "A short tour",
+    "step": "{{at}} of {{of}}",
+    "next": "Next",
+    "back": "Back",
+    "done": "Done",
+    "skip": "Skip the tour",
+    "close": "Close the tour",
+    "stops": {
+      "projects": {
+        "name": "Projects",
+        "body": "Every folder Nightshift works in is listed here. Add one, set it up on one screen, and open it to see its work."
+      },
+      "project": {
+        "name": "A project's page",
+        "body": "Its runs with their receipts, the plans waiting to start, the decisions parked for you, its catalogs and its health. Everything is a Markdown file in the project; the app shows it and changes it only through Nightshift's own commands."
+      },
+      "assistant": {
+        "name": "The assistant",
+        "body": "Open a chat with one of your agents from any screen. It can plan work with you, start a shift, and do anything the screens can do, asking before a change when you want it to."
+      },
+      "health": {
+        "name": "Health",
+        "body": "What works, what needs attention and what is broken in each project, with a button for the fix where one command makes it. Looking never changes anything."
+      },
+      "settings": {
+        "name": "Settings",
+        "body": "Language, look, models and how the app behaves are all yours to change. This tour can be opened again from there."
+      }
+    }
   }
 }

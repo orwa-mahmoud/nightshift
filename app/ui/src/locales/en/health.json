@@ -1,0 +1,38 @@
+{
+  "title": "Health",
+  "intro": "What Nightshift's own check finds in each project. Looking changes nothing; a fix runs only when you press it.",
+  "levels": {
+    "works": "Works",
+    "attention": "Needs attention",
+    "broken": "Broken"
+  },
+  "areas": {
+    "project": "The project",
+    "runs": "Its runs",
+    "rules": "Its rules",
+    "hooks": "Hooks",
+    "watchman": "The watchman",
+    "deadline": "The deadline",
+    "hosts": "The agent that runs it",
+    "records": "Its records"
+  },
+  "counts": "{{broken}} broken · {{attention}} need attention · {{works}} work",
+  "allWorks": "Everything checked works.",
+  "run": "Run {{run}}",
+  "showWorks": "Show what works ({{count}})",
+  "hideWorks": "Hide what works",
+  "whatToDo": "What to do",
+  "fix": "Fix it",
+  "fixHint": "Runs this command for the project:",
+  "command": "No button makes this fix. The command to run, or the step to take:",
+  "fixed": "Done. The findings below are as they stand now.",
+  "notFixed": "The fix did not finish. What it said:",
+  "failed": "The fix could not be started.",
+  "said": "What the command said",
+  "notSetUp": "This project is not set up yet.",
+  "setUp": "Set it up",
+  "unread": "Its health could not be read. The other projects are not affected.",
+  "open": "Open the project",
+  "none": "No project is on your list yet.",
+  "refresh": "Check again"
+}

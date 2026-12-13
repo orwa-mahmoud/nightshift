@@ -4,6 +4,12 @@
 
 use serde_json::Value;
 
+/// The verification profiles a composed shift can run with.
+pub const PROFILES: [&str; 4] = ["fast", "balanced", "strict", "custom"];
+/// What a shift may do about tooling the project does not have.
+pub const TOOLING: [&str; 3] = ["existing-tools", "review-missing", "auto-add"];
+/// Whether a composed shift is reviewed before it starts.
+pub const EXECUTIONS: [&str; 2] = ["review-first", "run-direct"];
 use crate::json::canonical;
 
 /// The remembered choices, each as compact JSON.
@@ -51,9 +57,7 @@ pub fn read(legacy: Option<&str>, rules: Option<&dyn ShiftBlock>) -> (Defaults, 
                     let ok = match key.as_str() {
                         "schemaVersion" => value == &Value::from(1),
                         "verificationProfile" => {
-                            text_in(value, &["fast", "balanced", "strict", "custom"])
-                                .map(|v| d.profile = v)
-                                .is_some()
+                            text_in(value, &PROFILES).map(|v| d.profile = v).is_some()
                         }
                         "hours" => {
                             if value.is_null() {
@@ -64,11 +68,9 @@ pub fn read(legacy: Option<&str>, rules: Option<&dyn ShiftBlock>) -> (Defaults, 
                             }
                         }
                         "toolingPolicy" => {
-                            text_in(value, &["existing-tools", "review-missing", "auto-add"])
-                                .map(|v| d.tooling = v)
-                                .is_some()
+                            text_in(value, &TOOLING).map(|v| d.tooling = v).is_some()
                         }
-                        "execution" => text_in(value, &["review-first", "run-direct"])
+                        "execution" => text_in(value, &EXECUTIONS)
                             .map(|v| d.execution = v)
                             .is_some(),
                         "updatedAt" => value
@@ -93,10 +95,7 @@ pub fn read(legacy: Option<&str>, rules: Option<&dyn ShiftBlock>) -> (Defaults, 
                 .filter(|v| allowed.contains(&v.as_str()))
                 .map(|v| format!("\"{v}\""))
         };
-        if let Some(v) = pick(
-            "verificationProfile",
-            &["fast", "balanced", "strict", "custom"],
-        ) {
+        if let Some(v) = pick("verificationProfile", &PROFILES) {
             d.profile = v;
         }
         match rules.get("hours").as_deref() {
@@ -106,13 +105,10 @@ pub fn read(legacy: Option<&str>, rules: Option<&dyn ShiftBlock>) -> (Defaults, 
             }
             _ => {}
         }
-        if let Some(v) = pick(
-            "toolingPolicy",
-            &["existing-tools", "review-missing", "auto-add"],
-        ) {
+        if let Some(v) = pick("toolingPolicy", &TOOLING) {
             d.tooling = v;
         }
-        if let Some(v) = pick("execution", &["review-first", "run-direct"]) {
+        if let Some(v) = pick("execution", &EXECUTIONS) {
             d.execution = v;
         }
     }

@@ -21,6 +21,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
+import { Tour } from "./Tour";
 import classes from "./frame.module.css";
 import { StateView } from "@shared/ui/StateView";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
@@ -69,6 +70,7 @@ export const Frame = () => {
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
       <ApprovalPrompt />
+      <Tour />
       <Background choice={settings.data?.settings.background ?? BACKGROUND_CHOICES.shipped} version={settings.dataUpdatedAt} />
       <div className={classes.strip} data-dock={reserved ? side : "none"}>
         <div className={classes.stripColumn} data-dock={reserved ? side : "none"}>

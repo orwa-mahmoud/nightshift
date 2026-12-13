@@ -1,0 +1,73 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TourSection } from "@features/settings/TourSection";
+import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
+import { Tour } from "./Tour";
+
+/** What the core keeps: the tour's setting, changed by every save. */
+let kept: { tourSeen?: boolean };
+let saves: unknown[];
+
+describe("the tour of the app", () => {
+  beforeEach(() => {
+    kept = { tourSeen: false };
+    saves = [];
+    stubFetch(({ url, method, body }) => {
+      if (url === "/api/settings" && method === "PUT") {
+        saves.push(body);
+        kept = { ...kept, ...(body as { tourSeen?: boolean }) };
+      }
+      return Response.json({ settings: kept, hasOwnBackground: false });
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("the tour shows once: closing it at any stop records it, and Settings opens it again", async () => {
+    const first = renderWithProviders(
+      <>
+        <Tour />
+        <TourSection />
+      </>,
+    );
+    expect(await screen.findByTestId("tour")).toHaveAttribute("data-stop", "projects");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("tour")).toHaveAttribute("data-stop", "project");
+    await userEvent.click(screen.getByRole("button", { name: "Skip the tour" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+    expect(saves).toEqual([{ tourSeen: true }]);
+    first.unmount();
+
+    // The next visit reads the kept setting and shows no tour.
+    renderWithProviders(
+      <>
+        <Tour />
+        <TourSection />
+      </>,
+    );
+    const again = await screen.findByRole("button", { name: "Take the tour" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // Settings opens it again, from its first stop, and walking to the end closes it for good.
+    await userEvent.click(again);
+    expect(await screen.findByTestId("tour")).toHaveAttribute("data-stop", "projects");
+    for (let step = 0; step < 4; step += 1) await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+    expect(saves).toEqual([{ tourSeen: true }, { tourSeen: false }, { tourSeen: true }]);
+  });
+
+  it("shows no tour when the core does not send the setting", async () => {
+    kept = {};
+    renderWithProviders(
+      <>
+        <Tour />
+        <TourSection />
+      </>,
+    );
+    await screen.findByRole("button", { name: "Take the tour" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
