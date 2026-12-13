@@ -66,6 +66,12 @@ line of meaning. Nothing is asked line by line.
   each `templatePath`: the owner's own receipt, morning-page and archive templates, and
   `archive.historyTemplatePath`: the owner's keep and drop rules for History cleanup.
 - **Retention** — `retention.runtimeLogDays`, `retention.archiveDays`.
+- **Sharing** — what the project shares through Git and what stays in the person's room, as
+  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share` shows it: each category and path, its Git state,
+  links others cannot follow, sensitive paths, and pulled changes waiting for acceptance; and the
+  room as `ns room` names it. A change goes through `ns share --set <category|path>=shared|personal`,
+  previewed to the owner first and applied with `--apply` only on their word; Nightshift never
+  stages, commits or pushes.
 - **Template status** — each owner template a setting names (every `*templatePath` and each
   `catalogs.<catalog>.template` in `ns shift-policy resolve`), and whether the plugin file it was
   copied from has changed since. A copy opens with the marker

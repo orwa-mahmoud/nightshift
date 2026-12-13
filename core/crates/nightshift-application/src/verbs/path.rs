@@ -68,6 +68,14 @@ pub fn run(args: &[String]) -> u8 {
         named_run: named.as_deref(),
     };
     let absolute = |rel: String| format!("{}/{rel}", ns.display());
+    // A personal key the person's room moves is where the room keeps it.
+    let moved = nightshift_infra::room::moved(&workspace, &table);
+    let at = |key: &str, rel: String| {
+        moved
+            .iter()
+            .find(|(k, _)| k == key)
+            .map_or_else(|| absolute(rel), |(_, p)| p.display().to_string())
+    };
 
     if list {
         let mut seen = HashSet::new();
@@ -76,7 +84,7 @@ pub fn run(args: &[String]) -> u8 {
                 continue;
             }
             if let Some(rel) = layout.relative(&row.key, "*") {
-                println!("{}\t{}", row.key, absolute(rel));
+                println!("{}\t{}", row.key, at(&row.key, rel));
             } else {
                 seen.remove(row.key.as_str());
             }
@@ -93,7 +101,7 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("path: layout {} has no {key}", layout_version(&view));
             return 1;
         };
-        println!("{}", absolute(rel));
+        println!("{}", at(key, rel));
     }
     0
 }

@@ -25,5 +25,6 @@ pub mod run_actions;
 pub mod runs;
 pub mod schedules;
 pub mod settings;
+pub mod sharing;
 pub mod timeline;
 pub mod verbs;

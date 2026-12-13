@@ -1,0 +1,643 @@
+//! What a project shares through Git and what stays in the person's own room, as pure rules: the
+//! categories of records and the layout keys each covers, the block of `.nightshift/.gitignore`
+//! Nightshift writes for the person's choices (every other line is the person's and is kept), the
+//! names that mark a file as one that must not leave the person's machine, the links a record
+//! holds, and the revisions of pulled instructions the person accepted.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use sha2::{Digest, Sha256};
+
+/// The line that opens Nightshift's own block in `.nightshift/.gitignore`.
+pub const BEGIN: &str = "# nightshift sharing — begin";
+/// The line that closes it.
+pub const END: &str = "# nightshift sharing — end";
+/// How the block records one choice, ahead of the lines that carry it out.
+const CHOICE_LINE: &str = "# choice ";
+
+/// The kinds of records a project may share, in the order they are offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Category {
+    Plans,
+    Decisions,
+    Receipts,
+    Evidence,
+    Events,
+    Catalogs,
+    Rules,
+}
+
+impl Category {
+    pub const ALL: [Self; 7] = [
+        Self::Plans,
+        Self::Decisions,
+        Self::Receipts,
+        Self::Evidence,
+        Self::Events,
+        Self::Catalogs,
+        Self::Rules,
+    ];
+
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Plans => "plans",
+            Self::Decisions => "decisions",
+            Self::Receipts => "receipts",
+            Self::Evidence => "evidence",
+            Self::Events => "events",
+            Self::Catalogs => "catalogs",
+            Self::Rules => "rules",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.word() == word)
+    }
+
+    /// The layout keys the category covers; their paths come from the layout table.
+    #[must_use]
+    pub fn keys(self) -> &'static [&'static str] {
+        match self {
+            Self::Plans => &[
+                "plans",
+                "plan-records",
+                "plan-record",
+                "run-plan-record",
+                "drafting-table",
+                "work-orders",
+                "punch-list",
+            ],
+            Self::Decisions => &[
+                "decisions",
+                "decision-index",
+                "project-decisions",
+                "parked",
+                "parking-lot",
+            ],
+            Self::Receipts => &[
+                "receipts",
+                "run-page",
+                "snag-log",
+                "project-snag-log",
+                "archive",
+            ],
+            Self::Evidence => &["evidence"],
+            Self::Events => &["events", "shift-log"],
+            Self::Catalogs => &[
+                "catalog-shifts",
+                "catalog-evidence",
+                "catalog-gates",
+                "catalog-edge-cases",
+            ],
+            Self::Rules => &["rules", "settings", "shift-defaults"],
+        }
+    }
+
+    /// Whether a change of the category's shared files binds the person's next shift, so a pulled
+    /// change is data until they accept it.
+    #[must_use]
+    pub fn instructs(self) -> bool {
+        matches!(self, Self::Plans | Self::Catalogs | Self::Rules)
+    }
+
+    /// The category that covers `key`.
+    #[must_use]
+    pub fn of_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.keys().contains(&key))
+    }
+}
+
+/// Where a category or a path lives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    Shared,
+    Personal,
+}
+
+impl Choice {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Shared => "shared",
+            Self::Personal => "personal",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "shared" => Some(Self::Shared),
+            "personal" => Some(Self::Personal),
+            _ => None,
+        }
+    }
+}
+
+/// The word that clears a path's own choice, so it follows its category again.
+pub const FOLLOW_CATEGORY: &str = "category";
+
+/// The person's choices, as Nightshift's block records them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Choices {
+    pub categories: BTreeMap<Category, Choice>,
+    /// Paths relative to `.nightshift/`, named on their own.
+    pub paths: BTreeMap<String, Choice>,
+}
+
+impl Choices {
+    /// Whether nothing is chosen shared: the project shares only what the person's own lines do.
+    #[must_use]
+    pub fn solo(&self) -> bool {
+        !self
+            .categories
+            .values()
+            .chain(self.paths.values())
+            .any(|c| *c == Choice::Shared)
+    }
+
+    /// Apply one `target=choice` the person asked for.
+    ///
+    /// # Errors
+    /// The target is neither a category nor a path inside `.nightshift/`, or the choice is not
+    /// one the target takes.
+    pub fn set(&mut self, target: &str, choice: &str) -> Result<(), String> {
+        if let Some(category) = Category::parse(target) {
+            let chosen = Choice::parse(choice)
+                .ok_or_else(|| format!("{target} takes shared or personal, not {choice}"))?;
+            self.categories.insert(category, chosen);
+            return Ok(());
+        }
+        let path = inside_path(target)?;
+        if choice == FOLLOW_CATEGORY {
+            self.paths.remove(&path);
+            return Ok(());
+        }
+        let chosen = Choice::parse(choice).ok_or_else(|| {
+            format!("{target} takes shared, personal or {FOLLOW_CATEGORY}, not {choice}")
+        })?;
+        self.paths.insert(path, chosen);
+        Ok(())
+    }
+}
+
+/// A path the person named, relative to `.nightshift/`, with `./`, a leading `.nightshift/` and
+/// a trailing `/` dropped.
+///
+/// # Errors
+/// The path is empty, absolute or climbs out of `.nightshift/`.
+pub fn inside_path(raw: &str) -> Result<String, String> {
+    let text = raw.replace('\\', "/");
+    let text = text.strip_prefix("./").unwrap_or(&text);
+    let text = text
+        .strip_prefix(".nightshift/")
+        .unwrap_or(text)
+        .trim_end_matches('/');
+    let bad = text.is_empty()
+        || crate::path_text::is_absolute(text)
+        || text
+            .split('/')
+            .any(|s| s.is_empty() || s == "." || s == "..");
+    if bad {
+        return Err(format!(
+            "{raw} is not a category ({}) or a path inside .nightshift/",
+            Category::ALL.map(Category::word).join(", ")
+        ));
+    }
+    Ok(text.to_owned())
+}
+
+/// The ignore file split around Nightshift's block: the person's text with the block taken out
+/// (an empty line marks where it stood) and the block's own lines, between its markers.
+#[must_use]
+pub fn split(text: &str) -> (Vec<String>, Vec<String>) {
+    let (mut person, mut block, mut inside) = (Vec::new(), Vec::new(), false);
+    for line in text.lines() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if !inside && line == BEGIN {
+            inside = true;
+        } else if inside && line == END {
+            inside = false;
+        } else if inside {
+            block.push(line.to_owned());
+        } else {
+            person.push(line.to_owned());
+        }
+    }
+    (person, block)
+}
+
+/// The choices a block records.
+#[must_use]
+pub fn recorded(block: &[String]) -> Choices {
+    let mut out = Choices::default();
+    for line in block {
+        let Some((target, word)) = line
+            .strip_prefix(CHOICE_LINE)
+            .and_then(|rest| rest.rsplit_once(' '))
+        else {
+            continue;
+        };
+        let Some(choice) = Choice::parse(word) else {
+            continue;
+        };
+        match Category::parse(target) {
+            Some(c) => {
+                out.categories.insert(c, choice);
+            }
+            None => {
+                out.paths.insert(target.to_owned(), choice);
+            }
+        }
+    }
+    out
+}
+
+/// The ignore file with `block` as Nightshift's block, every line of the person's kept where it
+/// was: the block replaces the old one in place, or follows the person's lines. No block when
+/// nothing is chosen.
+#[must_use]
+pub fn with_block(text: &str, block: &[String]) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut placed = false;
+    let mut inside = false;
+    let push_block = |out: &mut Vec<String>| {
+        if !block.is_empty() {
+            out.push(BEGIN.to_owned());
+            out.extend(block.iter().cloned());
+            out.push(END.to_owned());
+        }
+    };
+    for line in text.lines() {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if !inside && line == BEGIN {
+            inside = true;
+            if !placed {
+                push_block(&mut out);
+                placed = true;
+            }
+        } else if inside && line == END {
+            inside = false;
+        } else if !inside {
+            out.push(line.to_owned());
+        }
+    }
+    if !placed && !block.is_empty() {
+        if out.last().is_some_and(|l| !l.is_empty()) {
+            out.push(String::new());
+        }
+        push_block(&mut out);
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    format!("{}\n", out.join("\n"))
+}
+
+/// One path a choice covers, relative to `.nightshift/`: a layout pattern, where `*` names one
+/// segment, or a literal path the person named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub path: String,
+    pub dir: bool,
+    pub literal: bool,
+    pub choice: Choice,
+}
+
+/// Whether `pattern` (segments, `*` matching any one) is `path` or one of its folders.
+#[must_use]
+pub fn covers(pattern: &str, path: &str) -> bool {
+    let pattern: Vec<&str> = pattern.split('/').collect();
+    let path: Vec<&str> = path.split('/').collect();
+    pattern.len() <= path.len() && pattern.iter().zip(&path).all(|(p, s)| *p == "*" || p == s)
+}
+
+fn escaped(path: &str, literal: bool) -> String {
+    if !literal {
+        return path.to_owned();
+    }
+    let mut out = String::new();
+    for c in path.chars() {
+        if matches!(c, '\\' | '*' | '?' | '[' | '!' | '#') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Nightshift's block for `choices`, carried out over `targets` in order: each choice recorded,
+/// then for a shared target every folder above it that is closed (`closed` says whether the
+/// person's own rules ignore a folder) opened with its other contents still ignored, then the
+/// target let in; a personal target is ignored. Git applies the last line that matches, so later
+/// targets, the more specific ones, win.
+#[must_use]
+pub fn block(choices: &Choices, targets: &[Target], closed: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for (category, choice) in &choices.categories {
+        lines.push(format!(
+            "{CHOICE_LINE}{} {}",
+            category.word(),
+            choice.word()
+        ));
+    }
+    for (path, choice) in &choices.paths {
+        lines.push(format!("{CHOICE_LINE}{path} {}", choice.word()));
+    }
+    let mut opened: BTreeSet<String> = BTreeSet::new();
+    let mut shared: Vec<&str> = Vec::new();
+    let mut personal: Vec<&str> = Vec::new();
+    for t in targets {
+        let slash = if t.dir { "/" } else { "" };
+        let name = escaped(&t.path, t.literal);
+        if t.choice == Choice::Personal {
+            lines.push(format!("/{name}{slash}"));
+            personal.push(&t.path);
+            continue;
+        }
+        let segments: Vec<&str> = t.path.split('/').collect();
+        let mut need = false;
+        for depth in 1..segments.len() {
+            let folder = segments[..depth].join("/");
+            let hidden = personal.iter().any(|p| covers(p, &folder));
+            if !hidden && shared.iter().any(|s| covers(s, &folder)) {
+                need = false;
+                continue;
+            }
+            if !hidden && opened.iter().any(|o| covers(o, &folder)) {
+                need = true;
+                continue;
+            }
+            if hidden || need || closed(&folder) {
+                let at = escaped(&folder, t.literal);
+                lines.push(format!("!/{at}/"));
+                lines.push(format!("/{at}/*"));
+                opened.insert(folder);
+                need = true;
+            }
+        }
+        lines.push(format!("!/{name}{slash}"));
+        shared.push(&t.path);
+    }
+    lines
+}
+
+/// Why a file should not leave the person's machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Sensitive {
+    Secret,
+    PrivateKey,
+    Environment,
+    Session,
+    Runtime,
+    Database,
+}
+
+impl Sensitive {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Secret => "secret",
+            Self::PrivateKey => "private-key",
+            Self::Environment => "environment",
+            Self::Session => "session",
+            Self::Runtime => "runtime",
+            Self::Database => "database",
+        }
+    }
+}
+
+/// Words in a file name that mark it as holding a secret.
+const SECRET_WORDS: [&str; 7] = [
+    "secret",
+    "token",
+    "credential",
+    "password",
+    "apikey",
+    "api-key",
+    "api_key",
+];
+/// Extensions of private keys and key stores.
+const KEY_EXTENSIONS: [&str; 5] = ["pem", "key", "p12", "pfx", "keystore"];
+/// How SSH names its private keys.
+const SSH_KEY_NAMES: [&str; 4] = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
+/// Extensions of databases and their journals.
+const DATABASE_EXTENSIONS: [&str; 6] =
+    ["db", "sqlite", "sqlite3", "db-wal", "db-shm", "db-journal"];
+/// Words in a file name that mark a raw session transcript.
+const SESSION_WORDS: [&str; 2] = ["transcript", "session"];
+
+/// Why the file called `name` must not be shared, by its name alone.
+#[must_use]
+pub fn by_name(name: &str) -> Option<Sensitive> {
+    let lower = name.to_ascii_lowercase();
+    let ext = lower.split_once('.').map_or("", |(_, e)| e);
+    let last_ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
+    if lower == ".env" || lower.starts_with(".env.") || last_ext == "env" {
+        return Some(Sensitive::Environment);
+    }
+    if KEY_EXTENSIONS.contains(&last_ext)
+        || SSH_KEY_NAMES
+            .iter()
+            .any(|k| lower == *k || (lower.starts_with(&format!("{k}.")) && last_ext != "pub"))
+    {
+        return Some(Sensitive::PrivateKey);
+    }
+    if DATABASE_EXTENSIONS.contains(&ext) || DATABASE_EXTENSIONS.contains(&last_ext) {
+        return Some(Sensitive::Database);
+    }
+    if SECRET_WORDS.iter().any(|w| lower.contains(w)) {
+        return Some(Sensitive::Secret);
+    }
+    if SESSION_WORDS.iter().any(|w| lower.contains(w)) && last_ext == "jsonl" {
+        return Some(Sensitive::Session);
+    }
+    None
+}
+
+/// Why a file the layout names as `key`, with `lifecycle`, must not be shared: runtime state, or
+/// a session's own record.
+#[must_use]
+pub fn by_key(key: &str, lifecycle: crate::lifecycle::Lifecycle) -> Option<Sensitive> {
+    use crate::lifecycle::Lifecycle;
+    if key.contains("session") {
+        return Some(Sensitive::Session);
+    }
+    // The layout marker every clone reads, and Git's own files, are what sharing is made of.
+    if SHARING_INFRASTRUCTURE.contains(&key) {
+        return None;
+    }
+    matches!(lifecycle, Lifecycle::Temporary | Lifecycle::Operational).then_some(Sensitive::Runtime)
+}
+
+/// The keys every shared tree holds whatever is chosen: the layout marker and Git's own files.
+pub const SHARING_INFRASTRUCTURE: [&str; 3] = ["state-version", "gitignore", "gitattributes"];
+
+/// The link targets a Markdown record holds, as written: inline links and images, without their
+/// title or fragment; web links and same-page anchors are left out.
+#[must_use]
+pub fn links(text: &str) -> Vec<String> {
+    let scheme = |t: &str| {
+        t.find(':').is_some_and(|at| {
+            at > 1
+                && t[..at]
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+        })
+    };
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let mut rest = line;
+        while let Some(at) = rest.find("](") {
+            let after = &rest[at + 2..];
+            let Some(end) = after.find(')') else { break };
+            let raw = after[..end].trim();
+            rest = &after[end + 1..];
+            let raw = raw
+                .strip_prefix('<')
+                .and_then(|r| r.split_once('>').map(|(t, _)| t))
+                .unwrap_or_else(|| raw.split([' ', '\t']).next().unwrap_or(""));
+            let target = raw.split(['#', '?']).next().unwrap_or("");
+            if target.is_empty() || scheme(target) {
+                continue;
+            }
+            let target =
+                crate::url_text::percent_decoded(target).unwrap_or_else(|| target.to_owned());
+            if !out.contains(&target) {
+                out.push(target);
+            }
+        }
+    }
+    out
+}
+
+/// The revision of a file's content: its SHA-256, in hex.
+#[must_use]
+pub fn revision(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut s, b| {
+            write!(s, "{b:02x}").expect("a String takes any text");
+            s
+        })
+}
+
+/// The revisions the person accepted, by path, from the room's record: `revision<TAB>path` lines.
+#[must_use]
+pub fn accepted(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(rev, path)| (path.to_owned(), rev.to_owned()))
+        .collect()
+}
+
+/// The room's record of accepted revisions.
+#[must_use]
+pub fn accepted_text(all: &BTreeMap<String, String>) -> String {
+    use std::fmt::Write as _;
+    all.iter().fold(String::new(), |mut out, (path, rev)| {
+        writeln!(out, "{rev}\t{path}").expect("a String takes any text");
+        out
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target(path: &str, dir: bool, choice: Choice) -> Target {
+        Target {
+            path: path.to_owned(),
+            dir,
+            literal: false,
+            choice,
+        }
+    }
+
+    #[test]
+    fn the_block_replaces_itself_in_place_and_keeps_every_line_of_the_persons() {
+        let text = format!(
+            "/*\n!/rules.json\n{BEGIN}\n# choice evidence shared\n{END}\n# mine\n/notes/\n"
+        );
+        let (person, block) = split(&text);
+        assert_eq!(person, ["/*", "!/rules.json", "# mine", "/notes/"]);
+        assert_eq!(
+            recorded(&block).categories[&Category::Evidence],
+            Choice::Shared
+        );
+        let out = with_block(&text, &["/x".to_owned()]);
+        assert_eq!(
+            out,
+            format!("/*\n!/rules.json\n{BEGIN}\n/x\n{END}\n# mine\n/notes/\n")
+        );
+        assert_eq!(with_block(&out, &[]), "/*\n!/rules.json\n# mine\n/notes/\n");
+        assert_eq!(
+            with_block("/*\n", &["/x".to_owned()]),
+            format!("/*\n\n{BEGIN}\n/x\n{END}\n")
+        );
+    }
+
+    #[test]
+    fn a_shared_target_under_a_closed_folder_opens_only_that_folder() {
+        let mut choices = Choices::default();
+        choices.set("evidence", "shared").unwrap();
+        let closed = |f: &str| f == "runs/*/run";
+        let lines = block(
+            &choices,
+            &[
+                target("runs/*/run/evidence", true, Choice::Shared),
+                target("runs/*/run/events", true, Choice::Shared),
+            ],
+            &closed,
+        );
+        assert_eq!(
+            lines,
+            [
+                "# choice evidence shared",
+                "!/runs/*/run/",
+                "/runs/*/run/*",
+                "!/runs/*/run/evidence/",
+                "!/runs/*/run/events/",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_path_follows_its_category_again_once_its_own_choice_is_cleared() {
+        let mut choices = Choices::default();
+        choices
+            .set(".nightshift/staging/plans/a.md", "personal")
+            .unwrap();
+        assert_eq!(choices.paths["staging/plans/a.md"], Choice::Personal);
+        choices.set("staging/plans/a.md", FOLLOW_CATEGORY).unwrap();
+        assert!(choices.paths.is_empty());
+        assert!(choices.set("plans", FOLLOW_CATEGORY).is_err());
+        assert!(choices.set("../outside", "shared").is_err());
+    }
+
+    #[test]
+    fn names_that_must_stay_home_are_known() {
+        assert_eq!(by_name(".env.local"), Some(Sensitive::Environment));
+        assert_eq!(by_name("id_ed25519"), Some(Sensitive::PrivateKey));
+        assert_eq!(by_name("id_ed25519.pub"), None);
+        assert_eq!(by_name("deploy.pem"), Some(Sensitive::PrivateKey));
+        assert_eq!(by_name("app.sqlite3"), Some(Sensitive::Database));
+        assert_eq!(by_name("github-token.txt"), Some(Sensitive::Secret));
+        assert_eq!(
+            by_name("session-1.transcript.jsonl"),
+            Some(Sensitive::Session)
+        );
+        assert_eq!(by_name("notes.md"), None);
+    }
+
+    #[test]
+    fn links_are_read_as_written_without_web_links_or_anchors() {
+        let text = "See [shot](../run/evidence/a%20b.png \"t\") and [web](https://x.y) [top](#a) ![i](<img x.png>) [r](notes.md#part)";
+        assert_eq!(
+            links(text),
+            ["../run/evidence/a b.png", "img x.png", "notes.md"]
+        );
+    }
+}

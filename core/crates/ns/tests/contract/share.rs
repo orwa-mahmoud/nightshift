@@ -1,0 +1,527 @@
+//! `ns share` and `ns room` across two clones of one repository with no database between them:
+//! a subset is shared by rewriting only Nightshift's block of the ignore file, Nightshift stages
+//! nothing, personal records keep their own history in each person's room, pulled instructions are
+//! data until accepted, a conflict is reconciled with plain Git without losing either side, and
+//! the same works offline with no repository at all.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
+
+use crate::support::{clean, git_identity};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+/// A throwaway folder for one test, removed when it ends.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        git_identity();
+        let at = std::env::temp_dir().join(format!("ns-share-{}-{name}", std::process::id()));
+        clean(&at);
+        fs::create_dir_all(&at).expect("the scratch folder is made");
+        Self(fs::canonicalize(&at).expect("the scratch folder resolves"))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        clean(&self.0);
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "git {args:?} in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// What Git has staged in `dir`.
+fn staged(dir: &Path) -> String {
+    git(dir, &["diff", "--cached", "--name-only"])
+}
+
+/// Run `ns <args>` for `project` with `home` as the person's home, and give its JSON answer.
+fn ns(project: &Path, home: &Path, args: &[&str]) -> Value {
+    let mut args = args.to_vec();
+    args.insert(1, "--json");
+    let (out, err, code) = ns_raw(project, home, &args);
+    assert_eq!(code, 0, "ns {args:?}: {out}{err}");
+    serde_json::from_str(out.trim())
+        .unwrap_or_else(|e| panic!("ns {args:?} printed no JSON: {e}: {out}"))
+}
+
+fn ns_raw(project: &Path, home: &Path, args: &[&str]) -> (String, String, i32) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(&args[..1])
+        .arg("--project")
+        .arg(project)
+        .args(&args[1..])
+        .current_dir(project)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"));
+    crate::support::execute(command, None)
+}
+
+fn write(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().expect("a file has a folder")).expect("the folder is made");
+    fs::write(path, text).expect("the file is written");
+}
+
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A project's records as Setup leaves them for a team: the shipped ignore file and a run with a
+/// receipt, evidence and the run's runtime scratch.
+fn records(project: &Path) {
+    let ns = project.join(".nightshift");
+    let template =
+        repo_root().join("plugins/nightshift/skills/nightshift/references/templates/gitignore.txt");
+    fs::create_dir_all(&ns).expect("the state folder is made");
+    fs::copy(template, ns.join(".gitignore")).expect("the shipped ignore file is copied");
+    write(&ns.join("state-version"), "3\n");
+    write(
+        &ns.join("staging/plans/harbor.md"),
+        "# Harbor\n\nBuild the pier.\n",
+    );
+    write(
+        &ns.join("runs/night/punch-list.md"),
+        "# Punch List — night\n\n## Items\n\n- [x] **1. Pier.** <!-- id: aa11 -->\n",
+    );
+    write(
+        &ns.join("runs/night/receipts/01-pier-aa11.md"),
+        "# 1. Pier\n\n[the shot](../run/evidence/pier.png) and [the log](../run/evidence/gone.txt) and [the host](../../../../../../etc/hosts)\n",
+    );
+    write(&ns.join("runs/night/run/evidence/pier.png"), "png\n");
+    write(&ns.join("runs/night/run/.shift-pulse"), "pulse\n");
+}
+
+fn category<'a>(state: &'a Value, name: &str) -> &'a Value {
+    state["categories"]
+        .as_array()
+        .and_then(|all| all.iter().find(|c| c["category"] == name))
+        .unwrap_or_else(|| panic!("no category {name}: {state}"))
+}
+
+fn path_entry<'a>(state: &'a Value, rel: &str) -> &'a Value {
+    state["categories"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|c| c["paths"].as_array().into_iter().flatten())
+        .find(|p| p["path"] == rel)
+        .unwrap_or_else(|| panic!("no path {rel}: {state}"))
+}
+
+/// Two clones of one bare repository, each with the home of its own person.
+struct Clones {
+    base: PathBuf,
+    origin: PathBuf,
+    a: PathBuf,
+    b: PathBuf,
+    home_a: PathBuf,
+    home_b: PathBuf,
+    _scratch: Scratch,
+}
+
+#[test]
+fn two_clones_share_a_subset_keep_personal_history_and_reconcile_a_conflict() {
+    let s = Scratch::new("clones");
+    let (origin, a, b) = (s.0.join("origin.git"), s.0.join("a"), s.0.join("b"));
+    let (home_a, home_b) = (s.0.join("home-a"), s.0.join("home-b"));
+    fs::create_dir_all(&home_a).unwrap();
+    fs::create_dir_all(&home_b).unwrap();
+    git(&s.0, &["init", "-q", "--bare", "origin.git"]);
+    git(&s.0, &["clone", "-q", &origin.display().to_string(), "a"]);
+    records(&a);
+    write(&a.join("README.md"), "# Harbor\n");
+    let c = Clones {
+        base: s.0.clone(),
+        origin,
+        a,
+        b,
+        home_a,
+        home_b,
+        _scratch: s,
+    };
+    solo_then_shared_evidence(&c);
+    let room_dir = room_with_history(&c);
+    publish_pull_and_accept(&c);
+    reconcile_a_conflict(&c, &room_dir);
+    still_tracked_then_follow(&c);
+    promote_from_the_room(&c, &room_dir);
+}
+
+fn solo_then_shared_evidence(c: &Clones) {
+    let Clones { a, home_a, .. } = c;
+    // Solo by default: nothing chosen, the evidence stays with the runner.
+    let solo = ns(a, home_a, &["share"]);
+    assert_eq!(solo["solo"], true, "{solo}");
+    assert_eq!(category(&solo, "evidence")["choice"], "personal");
+    let shipped = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
+
+    // Share the evidence: a preview changes nothing, an apply rewrites only Nightshift's block.
+    let preview = ns(a, home_a, &["share", "--set", "evidence=shared"]);
+    assert_eq!(
+        strings(&preview["sharing"]),
+        ["runs/night/run/evidence/pier.png"]
+    );
+    assert_eq!(
+        fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap(),
+        shipped
+    );
+    let applied = ns(a, home_a, &["share", "--set", "evidence=shared", "--apply"]);
+    assert_eq!(applied["applied"], true);
+    let ignore = fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap();
+    assert!(
+        ignore.starts_with(&shipped),
+        "the person's lines stay as written:\n{ignore}"
+    );
+    assert!(
+        ignore.contains(nightshift_domain::sharing::BEGIN),
+        "{ignore}"
+    );
+    assert_eq!(staged(a), "", "Nightshift stages nothing");
+    let visible = git(a, &["status", "--porcelain", "-uall"]);
+    assert!(
+        visible.contains(".nightshift/runs/night/run/evidence/pier.png"),
+        "{visible}"
+    );
+    assert!(
+        !visible.contains(".shift-pulse"),
+        "runtime state stays out: {visible}"
+    );
+
+    // The present evidence is followable now; the absent one is a missing link; the host file
+    // escapes the workspace.
+    let state = ns(a, home_a, &["share"]);
+    let links: Vec<(String, String)> = state["unfollowable"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["to"].as_str().unwrap().to_owned(),
+                l["why"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        links,
+        [
+            ("../run/evidence/gone.txt".to_owned(), "missing".to_owned()),
+            (
+                "../../../../../../etc/hosts".to_owned(),
+                "outside".to_owned()
+            ),
+        ]
+    );
+    assert!(strings(&state["reconstructable"]).contains(&"staging/plans/harbor.md".to_owned()));
+    assert!(!strings(&state["reconstructable"])
+        .contains(&"runs/night/receipts/01-pier-aa11.md".to_owned()));
+}
+
+fn room_with_history(c: &Clones) -> PathBuf {
+    let Clones { a, home_a, .. } = c;
+    // The person's own notes live in their room, with a history of its own and no remote.
+    let room_a = ns(a, home_a, &["room", "--init-git"]);
+    assert_eq!(room_a["history"], true);
+    let room_dir = PathBuf::from(room_a["path"].as_str().unwrap());
+    assert!(
+        !room_dir.starts_with(a),
+        "the room is outside the repository"
+    );
+    write(
+        &room_dir.join("notes/idea.md"),
+        "# Idea\n\nSee [the sketch](sketch.md).\n",
+    );
+    write(&room_dir.join("notes/sketch.md"), "# Sketch\n");
+    git(&room_dir, &["add", "-A"]);
+    git(&room_dir, &["commit", "-q", "-m", "a personal note"]);
+    assert_eq!(git(&room_dir, &["remote"]), "");
+    room_dir
+}
+
+fn publish_pull_and_accept(c: &Clones) {
+    let Clones {
+        base,
+        origin,
+        a,
+        b,
+        home_b,
+        ..
+    } = c;
+    // The person publishes with plain Git; the second clone pulls.
+    git(a, &["add", "-A"]);
+    git(a, &["commit", "-q", "-m", "share the plans and evidence"]);
+    git(a, &["push", "-q", "origin", "HEAD:main"]);
+    git(
+        base,
+        &[
+            "clone",
+            "-q",
+            "-b",
+            "main",
+            &origin.display().to_string(),
+            "b",
+        ],
+    );
+    assert!(b
+        .join(".nightshift/runs/night/run/evidence/pier.png")
+        .is_file());
+    assert!(!b.join(".nightshift/runs/night/run/.shift-pulse").exists());
+
+    // Pulled instructions are data until the person accepts them.
+    let pulled = ns(b, home_b, &["share"]);
+    let named: Vec<&str> = pulled["pulled"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["path"].as_str().unwrap())
+        .collect();
+    assert!(named.contains(&"staging/plans/harbor.md"), "{pulled}");
+    let (out, _, _) = ns_raw(b, home_b, &["start-preflight", "--dry-run"]);
+    assert!(
+        out.contains("refuse pulled"),
+        "a shift does not arm on them: {out}"
+    );
+    let accepted = ns(b, home_b, &["share", "--accept"]);
+    assert_eq!(accepted["pulled"], Value::Array(Vec::new()), "{accepted}");
+}
+
+fn reconcile_a_conflict(c: &Clones, room_dir: &Path) {
+    let Clones { a, b, home_b, .. } = c;
+    // Both edit the plan; the second reconciles with plain Git and keeps both sides' work.
+    write(
+        &a.join(".nightshift/staging/plans/harbor.md"),
+        "# Harbor\n\nBuild the pier.\nPaint it red.\n",
+    );
+    git(a, &["commit", "-q", "-am", "paint"]);
+    git(a, &["push", "-q", "origin", "HEAD:main"]);
+    write(
+        &b.join(".nightshift/staging/plans/harbor.md"),
+        "# Harbor\n\nBuild the pier.\nAdd a light.\n",
+    );
+    git(b, &["commit", "-q", "-am", "light"]);
+    let merged = Command::new("git")
+        .args(["pull", "-q", "--no-rebase", "origin", "main"])
+        .current_dir(b)
+        .output()
+        .unwrap();
+    assert!(!merged.status.success(), "the edits conflict");
+    write(
+        &b.join(".nightshift/staging/plans/harbor.md"),
+        "# Harbor\n\nBuild the pier.\nPaint it red.\nAdd a light.\n",
+    );
+    git(b, &["commit", "-q", "-am", "both"]);
+    let plan = fs::read_to_string(b.join(".nightshift/staging/plans/harbor.md")).unwrap();
+    assert!(
+        plan.contains("Paint it red.") && plan.contains("Add a light."),
+        "{plan}"
+    );
+    let changed = ns(b, home_b, &["share"]);
+    assert_eq!(
+        changed["pulled"][0]["path"], "staging/plans/harbor.md",
+        "{changed}"
+    );
+    assert!(
+        changed["pulled"][0]["accepted"].is_string(),
+        "a revision was accepted before: {changed}"
+    );
+    ns(b, home_b, &["share", "--accept", "staging/plans/harbor.md"]);
+    assert_eq!(
+        ns(b, home_b, &["share"])["pulled"],
+        Value::Array(Vec::new())
+    );
+    // The first person's room kept its history, untouched by the pull.
+    assert!(git(room_dir, &["log", "--oneline"]).contains("a personal note"));
+}
+
+fn still_tracked_then_follow(c: &Clones) {
+    let Clones { a, home_a, .. } = c;
+    // A tracked plan later kept personal is reported as still tracked: its copies stay in history.
+    let keep = ns(
+        a,
+        home_a,
+        &["share", "--set", "staging/plans/harbor.md=personal"],
+    );
+    assert_eq!(strings(&keep["stillTracked"]), ["staging/plans/harbor.md"]);
+    let kept = ns(
+        a,
+        home_a,
+        &[
+            "share",
+            "--set",
+            "staging/plans/harbor.md=personal",
+            "--apply",
+        ],
+    );
+    assert_eq!(
+        strings(&kept["unexpected"]),
+        ["staging/plans/harbor.md"],
+        "the index is checked again"
+    );
+    let now = ns(a, home_a, &["share"]);
+    let entry = path_entry(&now, "staging/plans/harbor.md");
+    assert_eq!(
+        (&entry["git"], &entry["choice"], &entry["ownChoice"]),
+        (
+            &Value::from("tracked"),
+            &Value::from("personal"),
+            &Value::from(true)
+        )
+    );
+    assert_eq!(staged(a), "", "Nightshift untracks nothing");
+
+    // Clearing the path's own choice drops its line, and it follows its category again.
+    let follow = ns(
+        a,
+        home_a,
+        &[
+            "share",
+            "--set",
+            "staging/plans/harbor.md=category",
+            "--apply",
+        ],
+    );
+    assert!(
+        !strings(&follow["managedAfter"])
+            .iter()
+            .any(|l| l.contains("harbor.md")),
+        "{follow}"
+    );
+    assert_eq!(
+        path_entry(&ns(a, home_a, &["share"]), "staging/plans").get("choice"),
+        Some(&Value::from("shared"))
+    );
+    let (_, err, code) = ns_raw(a, home_a, &["share", "--set", "plans=category"]);
+    assert_eq!(code, 1, "a category has no category to follow: {err}");
+}
+
+fn promote_from_the_room(c: &Clones, room_dir: &Path) {
+    let Clones { a, home_a, .. } = c;
+    // Promoting a room record previews its dependency, then copies it without staging.
+    let promote = ns(a, home_a, &["room", "--promote", "notes/idea.md"]);
+    assert_eq!(promote["applied"], false);
+    assert_eq!(
+        strings(&promote["dependencies"]),
+        [fs::canonicalize(room_dir.join("notes/sketch.md"))
+            .unwrap()
+            .display()
+            .to_string()]
+    );
+    assert!(
+        !a.join(".nightshift/notes/idea.md").exists(),
+        "a preview copies nothing"
+    );
+    ns(
+        a,
+        home_a,
+        &["room", "--promote", "notes/idea.md", "--apply"],
+    );
+    assert!(a.join(".nightshift/notes/idea.md").is_file());
+    assert_eq!(staged(a), "");
+    assert_eq!(git(a, &["remote"]), "origin\n", "no remote was changed");
+}
+
+#[test]
+fn sharing_works_offline_with_no_repository() {
+    let s = Scratch::new("offline");
+    let (project, home) = (s.0.join("solo"), s.0.join("home"));
+    fs::create_dir_all(&home).unwrap();
+    records(&project);
+    let state = ns(&project, &home, &["share"]);
+    assert_eq!(state["repository"], Value::Null);
+    assert_eq!(state["solo"], true);
+    let applied = ns(
+        &project,
+        &home,
+        &[
+            "share",
+            "--set",
+            "events=shared",
+            "--set",
+            "evidence=shared",
+            "--apply",
+        ],
+    );
+    assert_eq!(applied["applied"], true);
+    assert_eq!(
+        strings(&applied["sharing"]),
+        ["runs/night/run/evidence/pier.png"]
+    );
+    let after = ns(&project, &home, &["share"]);
+    assert_eq!(after["solo"], false);
+    assert_eq!(category(&after, "evidence")["choice"], "shared");
+    let room = ns(&project, &home, &["room", "--init-git"]);
+    assert_eq!(room["history"], true);
+}
+
+#[test]
+fn a_room_layout_moves_only_personal_keys_the_project_does_not_share() {
+    let s = Scratch::new("layout");
+    let (project, home) = (s.0.join("p"), s.0.join("home"));
+    fs::create_dir_all(&home).unwrap();
+    records(&project);
+    git(&project, &["init", "-q"]);
+    let room = PathBuf::from(
+        ns(&project, &home, &["room"])["path"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    );
+    write(
+        &room.join("layout.json"),
+        "{\"drafting-table\": \"drafts/table.md\", \"plans\": \"plans\", \"receipts\": \"r\"}\n",
+    );
+    let shown = ns(&project, &home, &["room"]);
+    let why = |key: &str| {
+        shown["overrides"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["key"] == key)
+            .unwrap()["refused"]
+            .clone()
+    };
+    assert_eq!(why("drafting-table"), Value::Null, "{shown}");
+    assert_eq!(why("plans"), "the project shares it");
+    assert!(
+        why("receipts").is_string(),
+        "a run's records are not the person's own"
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["path", "--project"])
+        .arg(&project)
+        .arg("drafting-table")
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"));
+    let (out, _, code) = crate::support::execute(command, None);
+    assert_eq!(code, 0);
+    assert_eq!(
+        PathBuf::from(out.trim()),
+        room.join("drafts/table.md"),
+        "the resolver reads the room"
+    );
+}

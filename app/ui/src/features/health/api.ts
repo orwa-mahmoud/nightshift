@@ -1,5 +1,8 @@
 import type { CleanHistoryEntry, CleanPass, CleanRequest, HealthResponse, ProjectHealth, RepairResponse } from "@contracts/health";
 import { HEALTH_PATHS } from "@contracts/health";
+import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import { SHARING_PATHS } from "@contracts/sharing";
+import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
@@ -42,3 +45,25 @@ export const applyClean = (projectId: string, run: string | null) =>
 /** Every Cleaner pass the project's runs recorded, newest first. */
 export const useCleanHistory = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.cleanHistory(projectId), queryFn: () => getJson<{ entries: CleanHistoryEntry[] }>(fillPath(HEALTH_PATHS.cleanHistory, { projectId })) });
+
+/** The project's sharing as `ns share` reads it. Reading changes nothing. */
+export const readSharing = (projectId: string) => getJson<SharingState>(fillPath(SHARING_PATHS.sharing, { projectId }));
+
+export const useSharing = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.sharing(projectId), queryFn: () => readSharing(projectId) });
+
+/** A change of sharing: its preview, or with `apply` the managed ignore block rewritten. Nothing is staged either way. */
+export const changeSharing = (projectId: string, change: SharingChange) =>
+  sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply ? PERSON_CLICK : {});
+
+/** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
+export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
+
+/** Where the person's room is, and whether it keeps its own history. */
+export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: () => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId })) });
+
+/** Promoting a personal record into the shared tree: its preview, or with `apply` the copy, never staged. */
+export const promoteRecord = (projectId: string, request: PromoteRequest) =>
+  sendJson<PromoteAnswer>(fillPath(SHARING_PATHS.promote, { projectId }), "POST", request, undefined, request.apply ? PERSON_CLICK : {});
+
+/** Makes the room its own Git repository, local only: the person's own click only. */
+export const keepRoomHistory = (projectId: string) => sendJson<Room>(fillPath(SHARING_PATHS.roomHistory, { projectId }), "POST", {}, undefined, PERSON_CLICK);

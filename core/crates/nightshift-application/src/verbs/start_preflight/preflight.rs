@@ -662,6 +662,27 @@ impl Main<'_> {
         }
     }
 
+    /// Shared rules, plans and catalogs that changed since the person accepted them: data until
+    /// they accept, so the shift does not arm on them.
+    fn pulled(&self, v: &mut Verdicts) {
+        match crate::verbs::share::unaccepted(self.site.workspace()) {
+            Ok(paths) if paths.is_empty() => {}
+            Ok(paths) => {
+                v.refuse(&format!(
+                    "pulled {} shared instruction(s) changed since you accepted them",
+                    paths.len()
+                ));
+                for path in paths {
+                    println!("explain pulled .nightshift/{path}");
+                }
+                v.repair("review them with ns share, then accept them with ns share --accept");
+            }
+            Err(e) => v.warn(&format!(
+                "pulled the shared instructions could not be checked: {e}"
+            )),
+        }
+    }
+
     /// The member settings the run selected, checked again: the file may have changed in Git.
     fn member_settings(&self, v: &mut Verdicts) {
         let Some(record) = self.site.path("member-settings").filter(|p| p.is_file()) else {
@@ -1145,6 +1166,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.rules(v);
+    m.pulled(v);
     m.provisioning(v);
     m.policy(v);
     m.work(v);

@@ -30,6 +30,8 @@ export const QUERY_KEYS = {
   projectHealth: (projectId: string) => ["health", projectId] as const,
   cleanPreview: (projectId: string, run: string | null) => ["health", projectId, "clean", run ?? ""] as const,
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
+  sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
+  room: (projectId: string) => ["health", projectId, "room"] as const,
   catalogs: (projectId: string) => ["catalogs", projectId] as const,
   catalogEntry: (projectId: string, catalog: string, key: string) => ["catalogs", projectId, catalog, key] as const,
   usage: ["usage"],

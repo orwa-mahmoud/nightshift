@@ -113,9 +113,26 @@ the shipped `$NS/.gitignore` and `$NS/.gitattributes` and keeps either file the 
 They let Git see
 the plans, decisions, rules, run receipts and filed shifts, and keep private what belongs to each
 runner: raw evidence, private messages, STOP, leases, watchman files and the runtime's own folders.
-They are the owner's files from then on; Nightshift reads what Git sees, so editing them is how the
-team shares more or less. Take out a `.nightshift/` line Setup wrote to the repository's
-`.gitignore`. The owner chooses when to stage, commit and push; Setup does neither.
+They are the owner's files from then on; Nightshift reads what Git sees. Take out a `.nightshift/`
+line Setup wrote to the repository's `.gitignore`. The owner chooses when to stage, commit and
+push; Setup does neither.
+
+To share more or less, use `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share`, the same operation the
+app's Sharing section and the CLI use. `ns share` shows each category (plans, decisions, receipts,
+evidence, events, catalogs, rules) and each path with its actual files, what Git tracks, ignores or
+does not know, links in shared records others cannot follow, and secrets, keys, raw sessions,
+runtime state or databases that would be shared. `ns share --set <category|path>=shared|personal`
+previews a change; show the owner that preview, including any tracked path it would ignore and that
+ignoring it does not withdraw copies already in Git history, and add `--apply` only on their yes.
+Apply rewrites only Nightshift's own block of `$NS/.gitignore` and keeps every line the owner wrote;
+it never stages, untracks, commits, pushes or changes a remote. A public and a private repository
+are treated the same.
+
+Each person also has a room outside the repository for what stays theirs: `ns room` names it,
+`ns room --init-git` gives it its own local Git history, and `ns room --promote <path>` previews
+copying one personal record into the shared tree, with what it links to and anything sensitive,
+before `--apply` copies it. When a pull changes shared rules, plans or catalogs, they stay data
+until the owner accepts them with `ns share --accept`.
 
 Without sharing (the shipped default), keep run state out of git. If `$NIGHTSHIFT_WORKSPACE` is
 itself a git repo, append a line `.nightshift/` to `$NIGHTSHIFT_WORKSPACE/.gitignore` (create the
@@ -173,7 +190,7 @@ that turn; do not ask a second round.
 
 | Line | Shipped value | Meaning |
 | --- | --- | --- |
-| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, run receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit |
+| Share through Git | no; with the site inside the repository, offer yes | the team sees the plans, decisions, rules, run receipts and filed shifts through Git, under the shipped `.nightshift/.gitignore` the owner can edit; `ns share` changes it by category or path, with a preview first |
 | Receipts repo | no | a local-only git repo inside `$NS/`, so every punch-list change has history; never pushed, never touches the project's history. Not offered when sharing through Git: the project's Git cannot see into a repository inside `.nightshift/` |
 | Shift worktree | no | each shift works in its own git worktree and branch, so the owner's checkout and uncommitted edits stay untouched; show the proposed `shift.prepare` command beside it |
 | Site inspection | hourly | the heavier batch (coverage, dead code, Sonar) every N items or H hours; only when gates were accepted or edited |

@@ -18,6 +18,7 @@ mod history;
 mod plans;
 mod runs;
 mod schedules;
+mod sharing;
 pub mod timeline;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::{folders, plugin, projects, settings};
@@ -265,6 +266,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| history::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))
+        .or_else(|| sharing::route(call))
         .or_else(|| schedules::route(shared, call))
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))

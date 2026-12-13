@@ -93,3 +93,50 @@ pub fn read(dir: &Path, args: &[&str], limit: usize) -> Result<(String, bool), S
     }
     Ok((String::from_utf8_lossy(&done.stdout).into_owned(), done.cut))
 }
+
+/// What `git -C <dir> <args>` printed in full, with `input` on its standard input, and its exit
+/// code; Git's own words when it could not answer.
+///
+/// # Errors
+/// Git cannot start, or exits with a code `accept` refuses; the message names the command, the
+/// folder and what Git said.
+pub fn exchange(
+    dir: &Path,
+    args: &[&str],
+    input: &[u8],
+    accept: impl Fn(i32) -> bool,
+) -> Result<(i32, Vec<u8>), String> {
+    use std::io::Write as _;
+    let shown = format!("git {}", args.join(" "));
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{shown} could not start in {}: {e}", dir.display()))?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| format!("{shown} took no input in {}", dir.display()))?;
+    let bytes = input.to_vec();
+    let writer = std::thread::spawn(move || stdin.write_all(&bytes));
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("{shown} did not finish in {}: {e}", dir.display()))?;
+    writer
+        .join()
+        .map_err(|_| format!("{shown} input writer stopped in {}", dir.display()))?
+        .map_err(|e| format!("{shown} did not take its input in {}: {e}", dir.display()))?;
+    let code = out.status.code().unwrap_or(-1);
+    if !accept(code) {
+        return Err(format!(
+            "{shown} failed in {} (exit {code}): {}",
+            dir.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok((code, out.stdout))
+}

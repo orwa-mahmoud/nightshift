@@ -16,6 +16,8 @@ pub struct Site {
     state: StateDir,
     table: LayoutTable,
     named_run: Option<String>,
+    /// The personal keys the person's room moves out of the shared tree.
+    moved: Vec<(String, PathBuf)>,
 }
 
 impl Site {
@@ -24,10 +26,12 @@ impl Site {
     /// # Errors
     /// A row of the shipped layout table that cannot be read.
     pub fn open(workspace: &Path, named_run: Option<String>) -> Result<Self, TableError> {
+        let table = crate::layout_table()?;
         Ok(Self {
             workspace: workspace.to_path_buf(),
             state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
-            table: crate::layout_table()?,
+            moved: crate::room::moved(workspace, &table),
+            table,
             named_run,
         })
     }
@@ -56,9 +60,13 @@ impl Site {
         }
     }
 
-    /// The absolute path of `key`, when this layout has it.
+    /// The absolute path of `key`, when this layout has it: where the person's room moves it, else
+    /// where the layout keeps it.
     #[must_use]
     pub fn path(&self, key: &str) -> Option<PathBuf> {
+        if let Some((_, moved)) = self.moved.iter().find(|(k, _)| k == key) {
+            return Some(moved.clone());
+        }
         self.layout()
             .relative(key, "")
             .map(|rel| self.state.root().join(rel))
@@ -126,6 +134,7 @@ impl Site {
             state: self.state.clone(),
             table: self.table.clone(),
             named_run: Some(run.to_owned()),
+            moved: self.moved.clone(),
         }
     }
 

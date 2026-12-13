@@ -36,12 +36,14 @@ mod recall;
 mod repair;
 mod retain_history;
 mod review;
+mod room;
 mod scaffold;
 mod schedule;
 mod schedule_records;
 mod schedule_tasks;
 mod send_message;
 mod setup_project;
+pub mod share;
 mod shift_estimate;
 mod shift_policy;
 mod start_helper;
@@ -121,7 +123,9 @@ const VERBS: &[(&str, Verb)] = &[
     ("setup-project", setup_project::run),
     ("experience", experience::run),
     ("review", review::run),
+    ("room", room::run),
     ("send-message", send_message::run),
+    ("share", share::run),
     ("shift-estimate", shift_estimate::run),
     ("shift-policy", shift_policy::run),
     ("start-helper", start_helper::run),
