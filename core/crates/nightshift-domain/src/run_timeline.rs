@@ -445,7 +445,10 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let Some(spend) = session_spend::parse(line) else {
             continue;
         };
-        // A session a helper's own run worked is that helper at the item, not the coordinator.
+        // A session a helper's own run worked is that helper at the item, not the coordinator. A
+        // helper's session starts and ends the item it works, as its end already does; the helper
+        // joining is the launch the shift log and its worker record name, so it is not counted
+        // twice. A reviewer's session is the reviewer joining.
         let role = spend
             .run
             .as_deref()
@@ -455,10 +458,12 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
         if let Some(start) = epoch(fields.get(1).copied()) {
             into.push(match role {
+                Some(HelperRole::Helper) | None => {
+                    Draft::at(Kind::ItemStarted, start, None).item(Some(item))
+                }
                 Some(r) => {
                     Draft::at(Kind::HelperJoined, start, None).helper(Some(item.id.clone()), r)
                 }
-                None => Draft::at(Kind::ItemStarted, start, None).item(Some(item)),
             });
         }
         let Some(end) = epoch(fields.get(2).copied()) else {
