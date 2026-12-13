@@ -8,3 +8,10 @@ condition = "AND"
 paths = ['''(^|/)plugins/nightshift/lib/policy\.sh$''']
 regexTarget = "secret"
 regexes = ['''^NS_POLICY_SHIFT_VALS=$''']
+
+# The command redaction's own test feeds it a made-up sign-in to check it is left out.
+[[allowlists]]
+condition = "AND"
+paths = ['''(^|/)core/crates/nightshift-domain/src/observed\.rs$''']
+regexTarget = "secret"
+regexes = ['''^admin:hunter2$''']
