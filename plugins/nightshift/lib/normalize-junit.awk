@@ -8,7 +8,7 @@ BEGIN {
   SQ = sprintf("%c", 39)
 }
 function att(tag, key,   q, v, i) {
-  if (!match(tag, "[ \t\r\n]" key "=[\"" SQ "]")) return ""
+  if (!match(tag, "[ \t\r\n]" key "[ \t\r\n]*=[ \t\r\n]*[\"" SQ "]")) return ""
   q = substr(tag, RSTART + RLENGTH - 1, 1)
   v = substr(tag, RSTART + RLENGTH)
   i = index(v, q)

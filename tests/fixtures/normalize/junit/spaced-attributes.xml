@@ -1,0 +1,11 @@
+<testsuite name="suite" tests = "4" failures= '1' errors = "1" skipped
+  = '1'>
+  <testcase classname = "examples.calc" name = 'divide'>
+    <failure type = "AssertionError"/>
+  </testcase>
+  <testcase classname = "examples.calc" name = "parse">
+    <error type = 'ValueError'/>
+  </testcase>
+  <testcase classname = "examples.calc" name = "add"/>
+  <testcase classname = "examples.calc" name = "subtract"><skipped/></testcase>
+</testsuite>

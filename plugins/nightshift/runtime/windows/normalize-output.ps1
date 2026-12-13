@@ -707,7 +707,7 @@ function Get-NOTagText {
 
 function Get-NOAttribute {
     param([string]$Record, [string]$Key)
-    $match = [regex]::Match($Record, "[ `t`r`n]" + [regex]::Escape($Key) + "=[""']")
+    $match = [regex]::Match($Record, "[ `t`r`n]" + [regex]::Escape($Key) + "[ `t`r`n]*=[ `t`r`n]*[""']")
     if (-not $match.Success) { return '' }
     $quote = $Record.Substring($match.Index + $match.Length - 1, 1)
     $tail = $Record.Substring($match.Index + $match.Length)
