@@ -454,7 +454,7 @@ fn pass_json(pass: &Pass) -> serde_json::Value {
                 "path": path, "key": f.key, "bytes": f.bytes, "reason": why, "depends": f.depends,
             })),
             Verdict::Skip(why) => {
-                skipped.push(serde_json::json!({ "path": path, "key": f.key, "reason": why }))
+                skipped.push(serde_json::json!({ "path": path, "key": f.key, "reason": why }));
             }
         }
     }
@@ -497,43 +497,61 @@ fn print(pass: &Pass) {
     );
 }
 
-/// `ns clean [--project DIR] [--run NAME] [--preview | --apply]`.
-pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut named, mut apply_it, mut as_json) =
-        (super::default_project(), super::named_run(), false, false);
+/// What `ns clean` was asked: the project, the run, whether to apply and whether to print JSON.
+struct Asked {
+    project: PathBuf,
+    named: Option<String>,
+    apply: bool,
+    json: bool,
+}
+
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        named: super::named_run(),
+        apply: false,
+        json: false,
+    };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             a @ ("--project" | "--run") => {
                 let Some(v) = args.get(i + 1) else {
-                    return fail(&format!("{a} needs a value"), 2);
+                    return Err(fail(&format!("{a} needs a value"), 2));
                 };
                 if a == "--project" {
-                    project = v.into();
+                    asked.project = v.into();
                 } else {
-                    named = Some(v.clone());
+                    asked.named = Some(v.clone());
                 }
                 i += 2;
+                continue;
             }
-            "--preview" => {
-                apply_it = false;
-                i += 1;
-            }
-            "--apply" => {
-                apply_it = true;
-                i += 1;
-            }
-            "--json" => {
-                as_json = true;
-                i += 1;
-            }
+            "--preview" => asked.apply = false,
+            "--apply" => asked.apply = true,
+            "--json" => asked.json = true,
             "-h" | "--help" => {
                 print!("{USAGE}");
-                return 2;
+                return Err(2);
             }
-            other => return fail(&format!("unknown argument: {other}"), 2),
+            other => return Err(fail(&format!("unknown argument: {other}"), 2)),
         }
+        i += 1;
     }
+    Ok(asked)
+}
+
+/// `ns clean [--project DIR] [--run NAME] [--preview | --apply] [--json]`.
+pub fn run(args: &[String]) -> u8 {
+    let Asked {
+        project,
+        named,
+        apply: apply_it,
+        json: as_json,
+    } = match parse(args) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
     let Ok(host) = fs::canonicalize(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };

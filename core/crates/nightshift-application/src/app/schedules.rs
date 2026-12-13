@@ -917,22 +917,21 @@ impl Scheduler {
     /// Run Cleaner on the schedule's project, previewing or applying as the schedule says: no
     /// agent starts, and the run is recorded done or failed.
     fn fire_clean(s: &Schedule, started: i64) {
-        let outcome = match &s.project_path {
-            Some(project) => {
-                let mut args = vec!["clean".to_owned(), "--project".to_owned(), project.clone()];
-                if s.clean.as_deref() == Some("apply") {
-                    args.push("--apply".to_owned());
-                }
-                match super::verbs::run_accepted(Path::new(project), &args, &[], |c| c == 0) {
-                    Ok(_) => "done",
-                    Err(e) => {
-                        eprintln!("ns ui: the scheduled cleanup {} failed: {e:?}", s.id);
-                        "failed"
-                    }
-                }
+        let Some(project) = &s.project_path else {
+            eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
+            if let Err(e) = add_run(s, started, Some("failed"), None, None) {
+                eprintln!("ns ui: recording the run of {} failed: {e:?}", s.id);
             }
-            None => {
-                eprintln!("ns ui: the cleanup schedule {} names no project", s.id);
+            return;
+        };
+        let mut args = vec!["clean".to_owned(), "--project".to_owned(), project.clone()];
+        if s.clean.as_deref() == Some("apply") {
+            args.push("--apply".to_owned());
+        }
+        let outcome = match super::verbs::run_accepted(Path::new(project), &args, &[], |c| c == 0) {
+            Ok(_) => "done",
+            Err(e) => {
+                eprintln!("ns ui: the scheduled cleanup {} failed: {e:?}", s.id);
                 "failed"
             }
         };
