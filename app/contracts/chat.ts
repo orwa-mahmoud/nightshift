@@ -189,7 +189,36 @@ export type ChatEvent =
   /** The agent stopped in the middle of a turn; `text` is the reply as far as it got. */
   | { readonly kind: "interrupted"; readonly text: string }
   /** The conversation's line of waiting messages changed; a screen reads it again. */
-  | { readonly kind: "line" };
+  | { readonly kind: "line" }
+  /** What the host reports about the room the conversation takes; a settled one closes a turn. */
+  | ({ readonly kind: "context"; readonly settled: boolean } & ContextReport);
+
+/** The parts of a conversation's room a host can report beside the room in use. */
+export const CONTEXT_PARTS = {
+  /** Of the room in use, what the host read from its cache. */
+  cache: "cache",
+  /** What the tools' definitions and results take. */
+  tools: "tools",
+  /** What the last turn wrote. */
+  lastTurn: "last-turn",
+  /** Every token the session has used so far, each request counted. */
+  sessionTotal: "session-total",
+} as const;
+export type ContextPart = (typeof CONTEXT_PARTS)[keyof typeof CONTEXT_PARTS];
+
+/**
+ * The room a conversation takes in its model's window, as far as the host says. A figure the
+ * host does not report is null or left out; nothing is worked out in its place.
+ */
+export interface ContextReport {
+  /** Tokens the conversation holds in the window now. */
+  readonly used: number | null;
+  /** The window the host says the model has. */
+  readonly window: number | null;
+  /** The model that answered, by the host's own id. */
+  readonly model: string | null;
+  readonly parts: Readonly<Partial<Record<ContextPart, number>>>;
+}
 
 export const CHAT_PATHS = {
   sessions: "/api/chat/sessions",
@@ -200,6 +229,8 @@ export const CHAT_PATHS = {
   answers: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/answers`,
   transcript: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/transcript`,
   stop: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/stop`,
+  /** POST: ask the session's host to compact the conversation now, where it has a way to. */
+  compact: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/compact`,
   /** Each session's own MCP endpoint, reachable only with that session's token. */
   mcp: (id: string) => `/api/mcp/sessions/${encodeURIComponent(id)}`,
   mcpPrefix: "/api/mcp/",

@@ -258,6 +258,14 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
                 .map_or_else(failed, |()| Answer::no_content()),
         );
     }
+    if let Some(id) = at("compact").filter(|_| post) {
+        return Some(
+            shared
+                .chat
+                .compact(&id)
+                .map_or_else(failed, |()| Answer::no_content()),
+        );
+    }
     if let Some(id) = at("transcript").filter(|_| get) {
         return Some(shared.chat.transcript(&id).map_or_else(failed, |t| {
             Answer::bytes(status("ok"), "text/markdown; charset=utf-8", t.into_bytes())

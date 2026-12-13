@@ -90,6 +90,16 @@ export const TOOL_DENSITIES = { icons: "icons", list: "list", open: "open" } as 
 export type ToolDensity = (typeof TOOL_DENSITIES)[keyof typeof TOOL_DENSITIES];
 export const DEFAULT_TOOL_DENSITY: ToolDensity = TOOL_DENSITIES.list;
 
+/**
+ * The share of a model's window, in percent, from which the ring by the composer turns amber
+ * and then red, with the range either may be set in.
+ */
+export const CONTEXT_THRESHOLDS = { amber: 60, red: 80, min: 1, max: 100 } as const;
+export interface ContextThresholds {
+  readonly amber: number;
+  readonly red: number;
+}
+
 /** The kind a new comment on a receipt starts as; the person can pick another for each comment. */
 export const DEFAULT_COMMENT_KINDS = { note: "note", question: "question", request: "request" } as const;
 export type DefaultCommentKind = (typeof DEFAULT_COMMENT_KINDS)[keyof typeof DEFAULT_COMMENT_KINDS];
@@ -193,6 +203,7 @@ export interface AppSettings extends AppAppearance {
   readonly voice: VoiceSettings;
   readonly toolDensity: ToolDensity;
   readonly commentKind: DefaultCommentKind;
+  readonly contextThresholds: ContextThresholds;
 }
 
 export interface SettingsResponse {
@@ -208,6 +219,7 @@ export interface SettingsPatch {
   readonly assistantPlace?: AssistantPlace;
   readonly toolDensity?: ToolDensity;
   readonly commentKind?: DefaultCommentKind;
+  readonly contextThresholds?: Partial<ContextThresholds>;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

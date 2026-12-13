@@ -149,6 +149,26 @@ pub fn chat_effort(host: &str) -> EffortSupport {
     }
 }
 
+/// How a host compacts a conversation when asked to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Compact {
+    /// A message the host reads as the request, such as a slash command.
+    Message(String),
+    /// A request of the host's own protocol.
+    Request,
+}
+
+/// How `host` compacts a conversation on request, from its descriptor's `CHAT_COMPACT`: the
+/// word `request`, or the message that asks for it. `None` for a host with no way to.
+#[must_use]
+pub fn chat_compact(host: &str) -> Option<Compact> {
+    match hosts::field(host, "CHAT_COMPACT").as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some("request") => Some(Compact::Request),
+        Some(message) => Some(Compact::Message(message.to_owned())),
+    }
+}
+
 /// What `host` offers; `None` for a host that is not registered.
 #[must_use]
 pub fn offers(host: &str) -> Option<Offers> {
@@ -286,6 +306,7 @@ fn offers_json(host: &str) -> Value {
             "signInProbe": set("AUTH_ARGS"), "apiKey": set("KEY_ENV"),
             "pluginInstall": set("PLUGIN_INSTALL"),
             "chatEffort": o.chat_effort.key(), "workerEffort": o.worker_effort.key(),
+            "chatCompact": o.chat && chat_compact(host).is_some(),
         })
     })
 }

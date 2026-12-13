@@ -206,5 +206,42 @@
     "arrived": "It arrived",
     "goesNext": "This agent cannot be redirected in the middle of a turn. The message is first in line and goes when the turn ends.",
     "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again."
+  },
+  "context": {
+    "open": "How much room the conversation has left",
+    "share": "{{percent}}% of {{window}} in use",
+    "unknownWindow": "Nobody names this model's window, so no share is shown.",
+    "unknownUse": "{{agent}} has not said how much of the window is in use yet.",
+    "unknown": "Room in use not known",
+    "title": "Room in the model's window",
+    "inUse": "In the window now",
+    "inUseOf": "{{used}} of {{window}} tokens ({{percent}}%)",
+    "inUseAlone": "{{used}} tokens",
+    "window": "The window",
+    "windowTokens": "{{tokens}} tokens",
+    "sources": {
+      "person": "your own figure for this model",
+      "host": "reported by {{agent}}",
+      "table": "from Nightshift's table of models"
+    },
+    "parts": {
+      "cache": "Of that, read from the cache",
+      "tools": "Tools",
+      "last-turn": "The last turn wrote",
+      "session-total": "Used by the session so far, every request counted"
+    },
+    "notReported": "Not reported by {{agent}}",
+    "compact": "Compact now",
+    "compactHint": "{{agent}} sums up the conversation so far and carries on from the summary.",
+    "compactAsked": "Asked {{agent}} to compact. The ring follows once it reports again.",
+    "noCompact": "{{agent}} has no way to compact a conversation on request.",
+    "switch": {
+      "overTitle": "This conversation is larger than that model's window",
+      "over": "The conversation holds about {{carried}} tokens, and the model you picked holds {{window}}. It may refuse the conversation or drop its oldest part.",
+      "compactFirst": "Compact first",
+      "anyway": "Switch anyway",
+      "cancel": "Stay where it is",
+      "fresh": "The new session starts from the run's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
+    }
   }
 }

@@ -56,7 +56,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   defaultConnection: "sign-in",
   connections: [connectionOf("sign-in", { models: models.map((id) => modelOf(id)) }), connectionOf("api-key", { keyVariable: "AGENT_API_KEY", hasKey: false })],
   models,
-  capabilities: { chat: true, worker: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", workerEffort: "native" },
+  capabilities: { chat: true, worker: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", workerEffort: "native", chatCompact: false },
   plugin: pluginOf(),
   takesApiKey: true,
   guideUrl: `https://example.test/${host}`,

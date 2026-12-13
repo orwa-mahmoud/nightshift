@@ -4,7 +4,7 @@ import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contrac
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Badge, Button, Code, Group, Loader, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Code, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
@@ -13,9 +13,16 @@ import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
+import { CHAT_PATHS } from "@contracts/chat";
+import { sendJson } from "@shared/api/client";
+import { ContextRing } from "./ContextRing";
+import { ACTION_KINDS } from "@contracts/catalog";
+import { useAction } from "@shared/catalog/context";
+import { shareOf } from "@shared/chat/context";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { Thread } from "./Thread";
 import { threadOf } from "./chat-thread";
@@ -185,7 +192,7 @@ const SeatPicker = ({ seat, onChange }: Readonly<{ seat: ChatSeat; onChange: (ch
 };
 
 /** Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the text, to edit before sending. */
-const Composer = ({ onSend, busy, blocked = false }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean; blocked?: boolean }>) => {
+const Composer = ({ onSend, busy, blocked = false, aside }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean; blocked?: boolean; aside?: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
@@ -209,6 +216,7 @@ const Composer = ({ onSend, busy, blocked = false }: Readonly<{ onSend: (text: s
       <Group align="flex-end" gap="xs" wrap="nowrap">
         <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
         <DictationButton dictation={dictation} />
+        {aside}
         <Button onClick={send} loading={busy} disabled={text.trim() === "" || blocked}>
           {t("send")}
         </Button>
@@ -260,6 +268,54 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const host = session?.host ?? chosen.host ?? sessions.data?.hosts[0] ?? null;
+  const { agents } = useAgents();
+  const agentTitle = useAgentTitle();
+  const format = useFormat();
+  // The room the conversation takes, from what its host reported, against the window that applies.
+  const context = useMemo(() => contextOf(events), [events]);
+  /** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
+  const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => {
+    const agent = agents.find((candidate) => candidate.host === agentHost);
+    const connection = agent?.connections.find((candidate) => candidate.id === (connectionId ?? agent.defaultConnection));
+    return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
+  };
+  const seat = { connection: session === null ? chosen.connection : session.connection, model: session === null ? chosen.model : session.model };
+  const modelInUse = seat.model ?? context.model;
+  const window = windowFor(ownWindow(host, seat.connection, modelInUse), context.hostWindow, modelInUse);
+  const canCompact = agents.find((agent) => agent.host === host)?.capabilities.chatCompact ?? false;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.context",
+        kind: ACTION_KINDS.read,
+        description: "How much room the open conversation has left: the tokens it holds in its model's window, the window and where its size comes from, the share in use, and the parts the agent reports. A figure nobody reported is null.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => sessionId !== null,
+      run: () => ({ used: context.used, window: window?.tokens ?? null, windowSource: window?.source ?? null, share: shareOf(context.used, window), model: modelInUse, parts: context.parts, canCompact }),
+    }),
+    [sessionId, context, window?.tokens, window?.source, modelInUse, canCompact],
+  );
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.compact",
+        kind: ACTION_KINDS.write,
+        description: "Ask the open conversation's agent to compact it now: it sums up the conversation so far and carries on from the summary. Only where the agent has a way to.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => sessionId !== null && canCompact,
+      run: async () => {
+        if (sessionId === null) throw new Error("no conversation is open");
+        await sendJson<undefined>(CHAT_PATHS.compact(sessionId), "POST");
+        return { asked: true };
+      },
+    }),
+    [sessionId, canCompact],
+  );
+  /** A switch held back because what it carries is more than its destination holds. */
+  const [heldSwitch, setHeldSwitch] = useState<{ readonly update: ChangeSessionRequest; readonly carried: number; readonly window: number } | null>(null);
+  const [startsFresh, setStartsFresh] = useState(false);
   // A conversation that keeps its events is drawn from them; one from before is drawn from its transcript.
   const fromEvents = events.length > 0 || streaming !== "";
   const legacy = withKeys(detail.data?.entries ?? [], entryText);
@@ -327,6 +383,25 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       else setChosen({ ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) });
       return;
     }
+    // Before a switch, only what is carried to the destination is weighed against its window.
+    const moves = update.host !== undefined || update.connection !== undefined;
+    if (moves || update.model !== undefined) {
+      const toHost = update.host ?? host;
+      const toConnection = update.host !== undefined ? null : update.connection !== undefined ? update.connection : (session?.connection ?? null);
+      const toModel = update.model !== undefined ? update.model : moves ? null : (session?.model ?? null);
+      const check = switchCheck({ purpose: session?.purpose ?? purpose, change: update, used: context.used, destinationWindow: windowFor(ownWindow(toHost, toConnection, toModel), null, toModel) });
+      if (check.kind === "over") {
+        setHeldSwitch({ update, carried: check.carried, window: check.window });
+        return;
+      }
+      setStartsFresh(check.kind === "fresh");
+    }
+    apply(update);
+  };
+
+  /** Moves the conversation as asked. */
+  const apply = (update: ChangeSessionRequest) => {
+    if (sessionId === null) return;
     void run(() => changeSession(sessionId, update)).then((changed) => {
       if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
     });
@@ -439,7 +514,50 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       )}
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
-      <Composer onSend={send} busy={busy} blocked={needsRun} />
+      {startsFresh && (
+        <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
+          {t("context.switch.fresh")}
+        </Alert>
+      )}
+      <Composer
+        onSend={send}
+        busy={busy}
+        blocked={needsRun}
+        aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
+      />
+      <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
+        {heldSwitch !== null && (
+          <Stack gap="md">
+            <Text size="sm">{t("context.switch.over", { carried: format.number(heldSwitch.carried), window: format.number(heldSwitch.window) })}</Text>
+            <Group justify="flex-end" gap="xs">
+              <Button variant="default" onClick={() => { setHeldSwitch(null); }}>
+                {t("context.switch.cancel")}
+              </Button>
+              {canCompact && sessionId !== null && (
+                <Button
+                  variant="light"
+                  onClick={() => {
+                    setHeldSwitch(null);
+                    void run(() => sendJson<undefined>(CHAT_PATHS.compact(sessionId), "POST"));
+                  }}
+                >
+                  {t("context.switch.compactFirst")}
+                </Button>
+              )}
+              <Button
+                color="orange"
+                onClick={() => {
+                  const { update } = heldSwitch;
+                  setHeldSwitch(null);
+                  apply(update);
+                }}
+              >
+                {t("context.switch.anyway")}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
     </Stack>
   );
 };

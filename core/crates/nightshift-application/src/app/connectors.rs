@@ -75,6 +75,11 @@ pub trait Agent: Send + Sync {
     fn redirect(&self, text: &str) {
         self.send(text);
     }
+    /// Ask the host, by its own request, to cut the conversation down to a summary now. False
+    /// when this agent has no such request, or no conversation to make it on yet.
+    fn compact(&self) -> bool {
+        false
+    }
     /// End it, as closing the app would; returns once it has exited.
     fn stop(&self);
 }
@@ -355,6 +360,7 @@ enum Asked {
     Thread,
     Turn,
     Interrupt,
+    Compact,
 }
 
 #[derive(Default)]
@@ -492,6 +498,9 @@ impl Codex {
             (Asked::Interrupt, Err(e)) => (hooks.event)(Event::Error(format!(
                 "Codex could not interrupt the turn ({e}); the message goes when the turn ends"
             ))),
+            (Asked::Compact, Err(e)) => (hooks.event)(Event::Error(format!(
+                "Codex could not compact the conversation ({e})"
+            ))),
             (_, Err(e)) => (hooks.event)(Event::Error(e)),
             (Asked::Initialize, Ok(_)) => {
                 self.proc.write(&codex::initialized());
@@ -517,7 +526,7 @@ impl Codex {
             (Asked::Thread, Ok(None)) => (hooks.event)(Event::Error(
                 "Codex started a conversation without an id".into(),
             )),
-            (Asked::Turn | Asked::Interrupt, Ok(_)) => {}
+            (Asked::Turn | Asked::Interrupt | Asked::Compact, Ok(_)) => {}
         }
     }
 }
@@ -553,6 +562,26 @@ impl Agent for Codex {
         match asked {
             Some(request) => self.proc.write(&request),
             None => self.flush(),
+        }
+    }
+
+    /// Codex compacts a conversation on its own request, once the conversation has an id.
+    fn compact(&self) -> bool {
+        let asked = {
+            let mut s = lock(&self.state);
+            s.thread.clone().map(|thread| {
+                let id = s.next;
+                s.next += 1;
+                s.pending.insert(id, Some(Asked::Compact));
+                codex::compact(id, &thread)
+            })
+        };
+        match asked {
+            Some(request) => {
+                self.proc.write(&request);
+                true
+            }
+            None => false,
         }
     }
 
@@ -986,7 +1015,7 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::{launch, Control, Hooks, Launch, Pipes, Spawner};
-    use nightshift_domain::chat::{Answer, Event, State};
+    use nightshift_domain::chat::{Answer, ContextReport, Event, State};
 
     /// A recorded agent: the test writes what it prints and reads what the connector sends it.
     struct Fake {
@@ -1147,6 +1176,16 @@ mod tests {
                     assistant: true,
                     text: hello.clone()
                 },
+                // The room the recorded turn took, as its result reports it.
+                Event::Context {
+                    report: ContextReport {
+                        used: Some(49_602),
+                        window: Some(1_000_000),
+                        model: Some("claude-sonnet-5-5".into()),
+                        parts: vec![("cache", 0), ("last-turn", 8), ("session-total", 49_602)],
+                    },
+                    settled: true,
+                },
                 Event::TurnEnd {
                     is_error: false,
                     text: hello
@@ -1219,6 +1258,47 @@ mod tests {
                 Event::State(State::Idle),
             ]
         );
+    }
+
+    #[test]
+    fn codex_compacts_on_its_own_request_once_the_conversation_has_an_id() {
+        let (p, agent) = play("codex", options(), Answer::Allow(None));
+        assert!(!agent.compact(), "there is no conversation to compact yet");
+        agent.send("hello");
+        p.print(&format!(
+            "{}\n{}\n",
+            json!({ "id": 1, "result": {} }),
+            json!({ "id": 2, "result": { "thread": { "id": "t" } } })
+        ));
+        p.wait_for(|p| {
+            p.sent
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m["method"] == "turn/start")
+        });
+        assert!(agent.compact());
+        let asked = |p: &Played| {
+            p.sent
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|m| m["method"] == "thread/compact/start")
+                .cloned()
+        };
+        p.wait_for(|p| asked(p).is_some());
+        let request = asked(&p).expect("the request");
+        assert_eq!(request["params"], json!({ "threadId": "t" }));
+        // A refusal is said in the conversation, in words.
+        p.print(&format!(
+            "{}\n",
+            json!({ "id": request["id"], "error": { "message": "nothing to compact" } })
+        ));
+        p.wait_for(|p| {
+            p.events.lock().unwrap().iter().any(|e| {
+                matches!(e, Event::Error(why) if why.contains("could not compact the conversation") && why.contains("nothing to compact"))
+            })
+        });
     }
 
     #[test]

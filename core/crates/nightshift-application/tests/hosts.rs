@@ -40,6 +40,7 @@ NS_HOST_MODELS_ARGS='models'
 NS_HOST_KEY_ENV='PROBE_API_KEY'
 NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
+NS_HOST_CHAT_COMPACT='/shrink'
 NS_HOST_PLUGIN_DIR='.probe/plugins'
 NS_HOST_MANIFEST_DIR='.probe-plugin'
 ";
@@ -1237,6 +1238,87 @@ fn a_late_event_from_an_agent_that_ended_cannot_finish_a_later_turn() {
     assert_eq!(reloaded["events"], detail["events"]);
     assert_eq!(reloaded["lastSeq"], *numbers.last().expect("a last number"));
     assert_eq!(reloaded["turn"], 2);
+}
+
+/// The context reports a session keeps, as its page reads them.
+fn reports(chat: &Chat, id: &str) -> Vec<Value> {
+    chat.detail(id).expect("the session reads")["events"]
+        .as_array()
+        .expect("its events")
+        .iter()
+        .map(|e| e["event"].clone())
+        .filter(|e| e["kind"] == "context")
+        .collect()
+}
+
+#[test]
+fn the_room_a_turn_took_is_kept_once_when_it_ends() {
+    use nightshift_domain::chat::{ContextReport, Event};
+    let computer = Computer::new("context-kept");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    let agent = Arc::clone(&hooks_of(&id)[0]);
+    let report = |used: u64, window: Option<u64>, settled: bool| Event::Context {
+        report: ContextReport {
+            used: Some(used),
+            window,
+            model: None,
+            parts: vec![("session-total", used * 2)],
+        },
+        settled,
+    };
+    // A host that reports while it works: each report passes by, and the last is kept at the end.
+    (agent.event)(report(10_000, Some(200_000), false));
+    (agent.event)(report(50_000, None, false));
+    assert_eq!(reports(&chat, &id), Vec::<Value>::new());
+    turn_ends(&agent);
+    assert_eq!(
+        reports(&chat, &id),
+        [
+            json!({ "kind": "context", "settled": true, "used": 50_000, "window": 200_000, "model": null, "parts": { "session-total": 100_000 } })
+        ]
+    );
+    let order: Vec<String> = kept(&chat, &id).into_iter().map(|(_, kind)| kind).collect();
+    assert_eq!(order, ["message", "context", "turn-end"]);
+
+    // A host that reports once, with its turn's result: kept as given, and not a second time.
+    chat.say(&id, "two").expect("it is sent");
+    (agent.event)(report(60_000, None, true));
+    turn_ends(&agent);
+    let all = reports(&chat, &id);
+    assert_eq!(all.len(), 2, "{all:?}");
+    // The window an earlier report gave is not said again by a report that leaves it out.
+    assert_eq!(
+        (&all[1]["used"], &all[1]["window"]),
+        (&json!(60_000), &Value::Null)
+    );
+}
+
+#[test]
+fn compact_now_goes_as_the_hosts_own_message_at_once_or_in_the_line() {
+    let computer = Computer::new("compact-now");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    // With nothing running, the host's message goes as a turn of its own.
+    chat.compact(&id).expect("the host takes the request");
+    assert_eq!(received(&id), [("send", "/shrink".to_owned())]);
+    // While that turn runs, the next request waits in the line like any message.
+    chat.compact(&id).expect("it waits");
+    assert_eq!(
+        waiting(&chat, &id),
+        [("/shrink".to_owned(), "waiting".to_owned())]
+    );
+    turn_ends(&Arc::clone(&hooks_of(&id)[0]));
+    assert_eq!(received(&id).len(), 2);
+    assert!(matches!(
+        chat.compact("no-such-session"),
+        Err(nightshift_application::app::chat::ChatError::Unknown(_))
+    ));
 }
 
 fn turn_ends(hooks: &Arc<Hooks>) {

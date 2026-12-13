@@ -145,5 +145,16 @@
       "question": "A question for the agent",
       "request": "A request: work on the item"
     }
+  },
+  "context": {
+    "title": "Room in a conversation",
+    "amber": {
+      "label": "The ring turns amber from",
+      "hint": "The share of the model's window in use, in percent."
+    },
+    "red": {
+      "label": "The ring turns red from",
+      "hint": "The share from which the conversation is close to full, in percent."
+    }
   }
 }

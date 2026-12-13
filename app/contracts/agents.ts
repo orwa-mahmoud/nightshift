@@ -97,6 +97,8 @@ export interface AgentCapabilities {
   readonly pluginInstall: boolean;
   readonly chatEffort: EffortSupport;
   readonly workerEffort: EffortSupport;
+  /** Whether a conversation with the app can be compacted on request. */
+  readonly chatCompact: boolean;
 }
 
 export interface AgentInfo {

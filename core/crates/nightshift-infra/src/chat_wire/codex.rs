@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::chat::{Answer, Event, State, QUESTION_TOOL};
+use nightshift_domain::chat::{Answer, ContextReport, Event, State, QUESTION_TOOL};
 
 /// Codex reads the session's token from this variable; the name travels in the protocol, the
 /// token does not.
@@ -80,6 +80,39 @@ pub fn turn(id: u64, thread_id: &str, text: &str, effort: Option<&str>) -> Value
         params["effort"] = json!(e);
     }
     json!({ "id": id, "method": "turn/start", "params": params })
+}
+
+/// The request that has the host cut the conversation down to a summary.
+#[must_use]
+pub fn compact(id: u64, thread_id: &str) -> Value {
+    json!({ "id": id, "method": "thread/compact/start", "params": { "threadId": thread_id } })
+}
+
+/// What a token usage notification says about the room the conversation takes: the last request
+/// is what the window holds now, and the window is the one the host names for the model.
+fn context_of(params: &Value) -> Option<Event> {
+    let usage = params.get("tokenUsage")?;
+    let count = |pointer: &str| usage.pointer(pointer).and_then(Value::as_u64);
+    let mut parts: Vec<(&'static str, u64)> = Vec::new();
+    for (name, pointer) in [
+        ("cache", "/last/cachedInputTokens"),
+        ("last-turn", "/last/outputTokens"),
+        ("session-total", "/total/totalTokens"),
+    ] {
+        if let Some(tokens) = count(pointer) {
+            parts.push((name, tokens));
+        }
+    }
+    let report = ContextReport {
+        used: count("/last/totalTokens"),
+        window: count("/modelContextWindow").filter(|w| *w > 0),
+        model: None,
+        parts,
+    };
+    (report != ContextReport::default()).then_some(Event::Context {
+        report,
+        settled: false,
+    })
 }
 
 /// The request that stops a running turn.
@@ -492,6 +525,7 @@ fn notification(method: &str, params: &Value, server: &str) -> Line {
                 .map(str::to_owned);
             line.events.push(Event::State(State::Working));
         }
+        "thread/tokenUsage/updated" => line.events.extend(context_of(params)),
         "turn/completed" => {
             let status = status_of(params.pointer("/turn/status"));
             let message = params
@@ -631,7 +665,53 @@ mod tests {
     use serde_json::json;
 
     use super::{parse_line, thread, Thread};
-    use nightshift_domain::chat::Answer;
+    use nightshift_domain::chat::{Answer, ContextReport, Event};
+
+    #[test]
+    fn a_token_usage_notice_says_the_room_the_conversation_takes() {
+        let line = parse_line(
+            &json!({ "method": "thread/tokenUsage/updated", "params": { "threadId": "t1", "turnId": "u1", "tokenUsage": {
+                "total": { "totalTokens": 180_000, "inputTokens": 170_000, "cachedInputTokens": 120_000, "cacheWriteInputTokens": 0, "outputTokens": 10_000, "reasoningOutputTokens": 4_000 },
+                "last": { "totalTokens": 50_000, "inputTokens": 48_500, "cachedInputTokens": 40_000, "cacheWriteInputTokens": 0, "outputTokens": 1_500, "reasoningOutputTokens": 600 },
+                "modelContextWindow": 400_000,
+            } } })
+            .to_string(),
+            "nightshift",
+        );
+        assert_eq!(
+            line.events,
+            [Event::Context {
+                report: ContextReport {
+                    used: Some(50_000),
+                    window: Some(400_000),
+                    model: None,
+                    parts: vec![
+                        ("cache", 40_000),
+                        ("last-turn", 1_500),
+                        ("session-total", 180_000)
+                    ],
+                },
+                settled: false,
+            }]
+        );
+        // A notice with no window leaves it unknown.
+        let bare = parse_line(
+            &json!({ "method": "thread/tokenUsage/updated", "params": { "tokenUsage": { "last": { "totalTokens": 9 }, "modelContextWindow": null } } }).to_string(),
+            "nightshift",
+        );
+        let Event::Context { report, .. } = &bare.events[0] else {
+            panic!("the notice reports the room in use");
+        };
+        assert_eq!((report.used, report.window), (Some(9), None));
+    }
+
+    #[test]
+    fn the_compact_request_names_the_conversation() {
+        assert_eq!(
+            super::compact(7, "t1"),
+            json!({ "id": 7, "method": "thread/compact/start", "params": { "threadId": "t1" } })
+        );
+    }
 
     #[test]
     fn a_started_turn_is_named_so_it_can_be_interrupted() {

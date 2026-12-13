@@ -203,6 +203,38 @@ describe("a conversation's events", () => {
     expect(received).toEqual(["one", "two", "three, edited", "four"]);
   });
 
+  it("keeps what the agent reports about the room a turn took, and compacts on request with the agent's own message", async () => {
+    // The turn's result as Claude Code writes it: the last request holds the window's contents, and the model names its window.
+    const reported = {
+      ...END,
+      usage: { input_tokens: 30, cache_read_input_tokens: 49_000, cache_creation_input_tokens: 500, output_tokens: 900, iterations: [{ input_tokens: 10, cache_read_input_tokens: 49_000, cache_creation_input_tokens: 490, output_tokens: 500 }] },
+      modelUsage: { "claude-4-sonnet": { inputTokens: 30, outputTokens: 900, cacheReadInputTokens: 49_000, cacheCreationInputTokens: 500, contextWindow: 200_000 } },
+    };
+    const init = { type: "system", subtype: "init", session_id: "host-1" };
+    await writeFile(join(root, "script.json"), JSON.stringify([[init, assistant({ type: "text", text: "Done." }), reported], [init, { type: "system", subtype: "compact_boundary" }, END]]));
+    const session = (await (await post(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
+    await post(CHAT_PATHS.messages(session.id), { text: "one" });
+    const first = await settled(session.id, 1);
+    expect(kinds(first)).toEqual(["message", "message", "context", "turn-end"]);
+    expect(first.events.find((kept) => kept.event.kind === "context")?.event).toEqual({
+      kind: "context",
+      settled: true,
+      used: 50_000,
+      window: 200_000,
+      model: "claude-4-sonnet",
+      parts: { cache: 49_000, "last-turn": 900, "session-total": 50_430 },
+    });
+    // The report reaches an open page as it happens, numbered like every other event.
+    expect(seen.some((event) => event.event.kind === "context")).toBe(true);
+
+    expect((await post(CHAT_PATHS.compact(session.id), {})).status).toBe(204);
+    const second = await settled(session.id, 2);
+    expect(kinds(second).slice(4)).toEqual(["message", "compaction", "turn-end"]);
+    const received = (await readFile(join(root, "script.json.received"), "utf8")).trim().split("\n").map((handed) => (JSON.parse(handed) as { message: { content: string } }).message.content);
+    expect(received).toEqual(["one", "/compact"]);
+    expect((await post(CHAT_PATHS.compact("no-such-session"), {})).status).toBe(404);
+  });
+
   it("binds a run session to one run, and remembers how much of each tool call to show", async () => {
     const projectId = projectIdOf(join(root, "harbor"));
     const named = await post(CHAT_PATHS.sessions, { host: "claude", purpose: "run", projectId, runId: "tidy-logs" });

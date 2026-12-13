@@ -96,6 +96,56 @@ pub enum Event {
     },
     /// The conversation's line of waiting messages changed; the screens read it again.
     Line,
+    /// What the host reports about the room the conversation takes in its model's window.
+    /// `settled` marks the report a turn ends with, which is kept; one that arrives while the
+    /// turn runs only passes by.
+    Context {
+        report: ContextReport,
+        settled: bool,
+    },
+}
+
+/// The room a conversation takes in its model's window, as far as the host says. A figure the
+/// host does not report stays unknown: nothing here is worked out from anything else.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ContextReport {
+    /// Tokens the conversation holds in the window now.
+    pub used: Option<u64>,
+    /// The window the host says the model has.
+    pub window: Option<u64>,
+    /// The model that answered, by the host's own id.
+    pub model: Option<String>,
+    /// The parts the host reports, by the contract's names: `cache`, `last-turn`,
+    /// `session-total`, `tools`.
+    pub parts: Vec<(&'static str, u64)>,
+}
+
+impl ContextReport {
+    /// This report with what a later one says laid over it: a figure the later one gives
+    /// replaces this one's, and one it leaves out stays.
+    #[must_use]
+    pub fn with(mut self, later: &Self) -> Self {
+        self.used = later.used.or(self.used);
+        self.window = later.window.or(self.window);
+        self.model = later.model.clone().or(self.model);
+        for (name, tokens) in &later.parts {
+            match self.parts.iter_mut().find(|(n, _)| n == name) {
+                Some(part) => part.1 = *tokens,
+                None => self.parts.push((name, *tokens)),
+            }
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let parts: serde_json::Map<String, Value> = self
+            .parts
+            .iter()
+            .map(|(name, tokens)| ((*name).to_owned(), json!(tokens)))
+            .collect();
+        json!({ "used": self.used, "window": self.window, "model": self.model, "parts": parts })
+    }
 }
 
 fn questions_json(questions: &[Question]) -> Value {
@@ -151,6 +201,12 @@ impl Event {
             }
             Self::Interrupted { text } => json!({ "kind": "interrupted", "text": text }),
             Self::Line => json!({ "kind": "line" }),
+            Self::Context { report, settled } => {
+                let mut out = report.to_json();
+                out["kind"] = json!("context");
+                out["settled"] = json!(settled);
+                out
+            }
         }
     }
 
@@ -160,7 +216,11 @@ impl Event {
     pub fn passes_by(&self) -> bool {
         matches!(
             self,
-            Self::TextDelta(_) | Self::ThinkingDelta(_) | Self::State(_) | Self::Line
+            Self::TextDelta(_)
+                | Self::ThinkingDelta(_)
+                | Self::State(_)
+                | Self::Line
+                | Self::Context { settled: false, .. }
         )
     }
 }
@@ -519,7 +579,47 @@ pub fn handoff(markdown: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{handoff, parse_transcript, transcript_lines, Entry, Event};
+    use super::{handoff, parse_transcript, transcript_lines, ContextReport, Entry, Event};
+
+    #[test]
+    fn a_later_report_lays_over_an_earlier_one_and_keeps_what_it_leaves_out() {
+        let first = ContextReport {
+            used: Some(10),
+            window: Some(200),
+            model: Some("m".into()),
+            parts: vec![("cache", 4), ("session-total", 10)],
+        };
+        let later = ContextReport {
+            used: Some(25),
+            window: None,
+            model: None,
+            parts: vec![("session-total", 35), ("last-turn", 3)],
+        };
+        let both = first.with(&later);
+        assert_eq!(
+            both,
+            ContextReport {
+                used: Some(25),
+                window: Some(200),
+                model: Some("m".into()),
+                parts: vec![("cache", 4), ("session-total", 35), ("last-turn", 3)],
+            }
+        );
+        let kept = Event::Context {
+            report: both.clone(),
+            settled: true,
+        };
+        assert!(!kept.passes_by());
+        assert!(Event::Context {
+            report: both,
+            settled: false
+        }
+        .passes_by());
+        assert_eq!(
+            kept.to_json(|_| String::new()),
+            serde_json::json!({ "kind": "context", "settled": true, "used": 25, "window": 200, "model": "m", "parts": { "cache": 4, "session-total": 35, "last-turn": 3 } })
+        );
+    }
 
     #[test]
     fn a_transcript_reads_back_into_the_turns_and_notes_it_was_written_from() {

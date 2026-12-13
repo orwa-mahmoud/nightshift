@@ -3,7 +3,7 @@
 
 use serde_json::{json, Value};
 
-use nightshift_domain::chat::{Event, State};
+use nightshift_domain::chat::{ContextReport, Event, State};
 
 /// The variable Claude Code reads for how long an MCP tool call may sit idle.
 pub const TOOL_IDLE_ENV: &str = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT";
@@ -154,6 +154,85 @@ fn assistant_events(data: &Value) -> Vec<Event> {
     out
 }
 
+fn count(v: Option<&Value>) -> Option<u64> {
+    v.and_then(Value::as_u64)
+}
+
+/// What a turn's result says about the room the conversation takes. The window holds what the
+/// last request to the model sent and got back, which the result lists as its last iteration;
+/// without that list the figure stays unknown, since the turn's totals count every request.
+fn context_of(result: &Value) -> Option<Event> {
+    let usage = result.get("usage");
+    let last = usage
+        .and_then(|u| u.get("iterations"))
+        .and_then(Value::as_array)
+        .and_then(|all| all.last());
+    let sum = |of: &Value, keys: &[&str]| -> Option<u64> {
+        let found: Vec<u64> = keys.iter().filter_map(|k| count(of.get(*k))).collect();
+        (!found.is_empty()).then(|| found.iter().sum())
+    };
+    let used = last.and_then(|l| {
+        sum(
+            l,
+            &[
+                "input_tokens",
+                "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+                "output_tokens",
+            ],
+        )
+    });
+    let models = result.get("modelUsage").and_then(Value::as_object);
+    // The model that did the most of the session is the one the window is read for.
+    let main = models.and_then(|all| {
+        all.iter().max_by_key(|(_, m)| {
+            count(m.get("inputTokens")).unwrap_or(0)
+                + count(m.get("cacheReadInputTokens")).unwrap_or(0)
+                + count(m.get("cacheCreationInputTokens")).unwrap_or(0)
+                + count(m.get("outputTokens")).unwrap_or(0)
+        })
+    });
+    let mut parts: Vec<(&'static str, u64)> = Vec::new();
+    if let Some(cached) = last.and_then(|l| count(l.get("cache_read_input_tokens"))) {
+        parts.push(("cache", cached));
+    }
+    if let Some(turn) = usage.and_then(|u| count(u.get("output_tokens"))) {
+        parts.push(("last-turn", turn));
+    }
+    let total = models.and_then(|all| {
+        let each: Vec<u64> = all
+            .values()
+            .filter_map(|m| {
+                sum(
+                    m,
+                    &[
+                        "inputTokens",
+                        "cacheReadInputTokens",
+                        "cacheCreationInputTokens",
+                        "outputTokens",
+                    ],
+                )
+            })
+            .collect();
+        (!each.is_empty()).then(|| each.iter().sum::<u64>())
+    });
+    if let Some(total) = total {
+        parts.push(("session-total", total));
+    }
+    let report = ContextReport {
+        used,
+        window: main
+            .and_then(|(_, m)| count(m.get("contextWindow")))
+            .filter(|w| *w > 0),
+        model: main.map(|(name, _)| name.clone()),
+        parts,
+    };
+    (report != ContextReport::default()).then_some(Event::Context {
+        report,
+        settled: true,
+    })
+}
+
 /// What one line means: the host's session id when it names one, and the events it gives. A line
 /// that is not JSON is an error event, never dropped.
 #[must_use]
@@ -207,18 +286,21 @@ pub fn parse_line(line: &str) -> (Option<String>, Vec<Event>) {
                 })
             })
             .collect(),
-        Some("result") => vec![
-            Event::TurnEnd {
-                is_error: data.get("is_error").and_then(Value::as_bool) == Some(true)
-                    || data.get("subtype").and_then(Value::as_str) != Some("success"),
-                text: data
-                    .get("result")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-            },
-            Event::State(State::Idle),
-        ],
+        Some("result") => context_of(&data)
+            .into_iter()
+            .chain([
+                Event::TurnEnd {
+                    is_error: data.get("is_error").and_then(Value::as_bool) == Some(true)
+                        || data.get("subtype").and_then(Value::as_str) != Some("success"),
+                    text: data
+                        .get("result")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                },
+                Event::State(State::Idle),
+            ])
+            .collect(),
         _ => Vec::new(),
     };
     (
@@ -232,7 +314,72 @@ pub fn parse_line(line: &str) -> (Option<String>, Vec<Event>) {
 #[cfg(test)]
 mod tests {
     use super::parse_line;
-    use nightshift_domain::chat::{Event, State};
+    use nightshift_domain::chat::{ContextReport, Event, State};
+
+    #[test]
+    fn a_turns_result_says_the_room_the_conversation_takes() {
+        // The turn made two requests; the window holds what the last one sent and got back.
+        let result = serde_json::json!({
+            "type": "result", "subtype": "success", "result": "done", "session_id": "s1",
+            "usage": {
+                "input_tokens": 30, "cache_read_input_tokens": 90_000, "cache_creation_input_tokens": 500, "output_tokens": 1_200,
+                "iterations": [
+                    { "input_tokens": 20, "cache_read_input_tokens": 40_000, "cache_creation_input_tokens": 300, "output_tokens": 700 },
+                    { "input_tokens": 10, "cache_read_input_tokens": 49_000, "cache_creation_input_tokens": 490, "output_tokens": 500 },
+                ],
+            },
+            "modelUsage": {
+                "claude-haiku-5-5": { "inputTokens": 5, "outputTokens": 5, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "contextWindow": 200_000 },
+                "claude-sonnet-5-5": { "inputTokens": 30, "outputTokens": 1_200, "cacheReadInputTokens": 90_000, "cacheCreationInputTokens": 500, "contextWindow": 1_000_000 },
+            },
+        })
+        .to_string();
+        let (_, events) = parse_line(&result);
+        assert_eq!(
+            events[0],
+            Event::Context {
+                report: ContextReport {
+                    used: Some(50_000),
+                    window: Some(1_000_000),
+                    model: Some("claude-sonnet-5-5".into()),
+                    parts: vec![
+                        ("cache", 49_000),
+                        ("last-turn", 1_200),
+                        ("session-total", 91_740)
+                    ],
+                },
+                settled: true,
+            }
+        );
+        assert!(matches!(
+            events[1],
+            Event::TurnEnd {
+                is_error: false,
+                ..
+            }
+        ));
+        assert_eq!(events[2], Event::State(State::Idle));
+    }
+
+    #[test]
+    fn a_result_that_lists_no_request_leaves_the_room_in_use_unknown() {
+        let result = serde_json::json!({
+            "type": "result", "subtype": "success", "result": "done",
+            "usage": { "input_tokens": 30, "cache_read_input_tokens": 90_000, "output_tokens": 1_200 },
+            "modelUsage": { "claude-sonnet-5-5": { "inputTokens": 30, "outputTokens": 1_200, "contextWindow": 1_000_000 } },
+        })
+        .to_string();
+        let (_, events) = parse_line(&result);
+        let Event::Context { report, .. } = &events[0] else {
+            panic!("the result reports its window: {events:?}");
+        };
+        // The turn's totals count every request, so they are never taken for the room in use.
+        assert_eq!((report.used, report.window), (None, Some(1_000_000)));
+        // A result with nothing about usage gives no report at all.
+        let bare = serde_json::json!({ "type": "result", "subtype": "success", "result": "done" })
+            .to_string();
+        assert!(matches!(parse_line(&bare).1[0], Event::TurnEnd { .. }));
+    }
 
     #[test]
     fn the_command_line_asks_through_the_apps_tool_and_names_the_resume_and_model() {
@@ -288,6 +435,17 @@ mod tests {
                 Event::Message {
                     assistant: true,
                     text: hello.clone()
+                },
+                // The recording's own figures: one request, written to the cache, on a model
+                // whose window the host names.
+                Event::Context {
+                    report: ContextReport {
+                        used: Some(49_602),
+                        window: Some(1_000_000),
+                        model: Some("claude-sonnet-5-5".into()),
+                        parts: vec![("cache", 0), ("last-turn", 8), ("session-total", 49_602)],
+                    },
+                    settled: true,
                 },
                 Event::TurnEnd {
                     is_error: false,

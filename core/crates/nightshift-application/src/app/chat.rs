@@ -163,6 +163,10 @@ struct Thread {
     /// Which launch of the agent is the current one. An event or an exit from an earlier launch
     /// is dropped, so nothing late can finish a later turn.
     launch: u64,
+    /// What the host last said about the room the conversation takes, each report laid over the
+    /// one before, and whether the turn's last word on it is still to be kept.
+    context: domain::ContextReport,
+    context_unsettled: bool,
 }
 
 /// Every chat session of the app.
@@ -1013,6 +1017,35 @@ impl Chat {
         Ok(())
     }
 
+    /// Ask the session's host to cut the conversation down to a summary now. A host that takes
+    /// the request as a message gets it as one, in the line while a turn runs; a host with a
+    /// request of its own gets that.
+    ///
+    /// # Errors
+    /// No such session, or its host has no way to compact on request, or cannot just now.
+    pub fn compact(&self, id: &str) -> Result<(), ChatError> {
+        let (host, agent) = {
+            let s = self.lock();
+            let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            (l.stored.summary.host.clone(), l.agent.clone())
+        };
+        match crate::host_registry::chat_compact(&host) {
+            None => Err(ChatError::Invalid(format!(
+                "{host} has no way to compact a conversation on request"
+            ))),
+            Some(crate::host_registry::Compact::Message(text)) => self.say(id, &text).map(drop),
+            Some(crate::host_registry::Compact::Request) => {
+                if agent.is_some_and(|a| a.compact()) {
+                    Ok(())
+                } else {
+                    Err(ChatError::Invalid(format!(
+                        "{host} is not running this conversation now; send a message, then compact"
+                    )))
+                }
+            }
+        }
+    }
+
     /// End every agent.
     pub fn stop_all(&self) {
         let ids: Vec<String> = self.lock().keys().cloned().collect();
@@ -1119,6 +1152,22 @@ impl Chat {
     }
 
     fn take(&self, id: &str, event: &Event) {
+        // A turn that ends keeps the last report of the room it took, when one arrived while it
+        // ran and was not kept yet.
+        if matches!(event, Event::TurnEnd { .. }) {
+            let pending = self.lock().get_mut(id).and_then(|l| {
+                std::mem::take(&mut l.thread.context_unsettled).then(|| l.thread.context.clone())
+            });
+            if let Some(report) = pending {
+                self.take(
+                    id,
+                    &Event::Context {
+                        report,
+                        settled: true,
+                    },
+                );
+            }
+        }
         match event {
             Event::State(State::Ended) => self.settle(id, "stopped"),
             Event::TurnEnd { is_error, .. } => {
@@ -1157,6 +1206,10 @@ impl Chat {
                 Event::TurnEnd { .. } | Event::Interrupted { .. } => {
                     thread.in_turn = false;
                     thread.partial.clear();
+                }
+                Event::Context { report, settled } => {
+                    thread.context = std::mem::take(&mut thread.context).with(report);
+                    thread.context_unsettled = !settled;
                 }
                 _ => {}
             }

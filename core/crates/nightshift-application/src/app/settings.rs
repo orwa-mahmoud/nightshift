@@ -53,6 +53,10 @@ pub fn defaults() -> Value {
         "motion": value("MOTIONS", "system"),
         "toolDensity": value("TOOL_DENSITIES", "list"),
         "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
+        "contextThresholds": {
+            "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
+            "red": number_in("CONTEXT_THRESHOLDS", "red"),
+        },
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -171,6 +175,15 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
+        "contextThresholds" => nested("contextThresholds", v, |k, f| {
+            matches!(k, "amber" | "red")
+                && whole(
+                    f,
+                    number_in("CONTEXT_THRESHOLDS", "min"),
+                    number_in("CONTEXT_THRESHOLDS", "max"),
+                )
+                .is_some()
+        }),
         "language" => {
             let code = regex::Regex::new(LANGUAGE_CODE).expect("compiles");
             (v.is_null() || v.as_str().is_some_and(|s| code.is_match(s)))
