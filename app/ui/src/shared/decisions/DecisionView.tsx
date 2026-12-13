@@ -9,7 +9,8 @@ import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { AnswerForm, DECISION_OPEN, decisionKey, type ProjectDecision } from "./answer";
+import { DECISION_STATES } from "@contracts/plans";
+import { AnswerForm, decisionKey, type ProjectDecision, STATE_COLOURS } from "./answer";
 
 /** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
 const OPTION = /^\*\*([^*:\n]+):\*\*\s*(.*)$/;
@@ -31,8 +32,6 @@ export const decisionParts = (text: string): DecisionParts => {
   return { question: parseBlocks(question.join("\n")), options };
 };
 
-const STATUS_COLOURS: Readonly<Record<string, string>> = { [DECISION_OPEN]: "blue", approved: "teal", rejected: "red", "follow-up": "grape", ignored: "gray" };
-
 /**
  * One decision as a card: where it was parked and when, its question, each option it names, and
  * its answer. An open one carries the controls that answer it.
@@ -41,7 +40,7 @@ export const DecisionView = ({ decision, onAnswered }: Readonly<{ decision: Proj
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const parts = useMemo(() => decisionParts(decision.text), [decision.text]);
-  const open = decision.status === DECISION_OPEN && !decision.notice;
+  const open = decision.state === DECISION_STATES.open && !decision.notice;
   return (
     <Stack gap="md" data-testid="decision-view">
       <Paper withBorder radius="md" p="md" component="header" data-part="header">
@@ -50,8 +49,8 @@ export const DecisionView = ({ decision, onAnswered }: Readonly<{ decision: Proj
             <Text fw={600} style={{ overflowWrap: "anywhere" }}>
               {decision.title}
             </Text>
-            <Badge variant="light" color={STATUS_COLOURS[decision.status] ?? "gray"} style={{ flex: "none" }} data-testid="decision-status">
-              {t(`status.${decision.status}`, { defaultValue: decision.status })}
+            <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }} data-testid="decision-status">
+              {t(`state.${decision.state}`)}
             </Badge>
           </Group>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
@@ -87,9 +86,10 @@ export const DecisionView = ({ decision, onAnswered }: Readonly<{ decision: Proj
           <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} />
         ) : (
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
-            <Fact label={t("columns.status")}>{t(`status.${decision.status}`, { defaultValue: decision.status })}</Fact>
+            <Fact label={t("columns.status")}>{t(`state.${decision.state}`)}</Fact>
             {decision.by !== "" && <Fact label={t("card.by")}>{decision.by}</Fact>}
-            {decision.answered !== "" && <Fact label={t("card.answered")}>{format.dateTime(decision.answered)}</Fact>}
+            <Fact label={t("card.answered")}>{decision.answeredAt === "" ? t("card.answeredUnknown") : format.dateTime(decision.answeredAt)}</Fact>
+            {decision.answer !== "" && <Fact label={t("card.said")}>{decision.answer}</Fact>}
           </SimpleGrid>
         )}
       </RecordPart>

@@ -99,6 +99,22 @@ keychain, by agent and connection, and reaches only that connection's own launch
 written to a record. `NIGHTSHIFT_KEYCHAIN=memory` keeps keys for the run only, on a computer with
 no keychain service.
 
+## What the app keeps, and where
+
+Records stay Markdown in each project's `.nightshift/`, and the app changes them only through `ns`
+commands. Beside them the core keeps two SQLite files, compiled into `ns`, in the person's own
+folders and never in a workspace or in Git:
+
+| File | Holds | If it is lost |
+| --- | --- | --- |
+| `<data folder>/nightshift/index/<project>.db` | An index of the project's decision records: what the Decisions pages filter, search and sort. | Nothing: it is built again from the records the next time it is asked, and a record that changed is read again. |
+| `<app folder>/app.db` | What no record can rebuild: the app's settings and the conversations with agents. | It is the only copy. `app.db.backup` beside it is the store as it stood before the day's first write. |
+
+The data folder is `$XDG_DATA_HOME` (`~/.local/share`), `%LOCALAPPDATA%` on Windows; the app folder
+is `nightshift/app` in the person's configuration folder. Settings and conversations an earlier
+version kept as files there are brought into `app.db` once and moved to `before-app-db/`. Both files
+use SQLite's write-ahead log, so keep them off network and synced folders.
+
 ## Check a packaged release
 
 ```bash

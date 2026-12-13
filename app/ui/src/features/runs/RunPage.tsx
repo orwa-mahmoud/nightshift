@@ -132,7 +132,8 @@ export const RunPage = () => {
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
-  const pace = useMemo(() => paceOf(events), [events]);
+  const decisionCounts = timeline.data?.decisions;
+  const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
   const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
   // What is open belongs to the run it was opened in: another run starts with nothing open.
   const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null; readonly decisionKey: string | null; readonly full: boolean }>({ runId, receiptId: null, log: null, decisionKey: null, full: false });

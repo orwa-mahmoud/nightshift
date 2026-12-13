@@ -6,7 +6,8 @@ import { useMemo } from "react";
 import { getJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { useProjects } from "../projects/use-projects";
-import { DECISION_OPEN, type ProjectDecision } from "./answer";
+import { DECISION_STATES } from "@contracts/plans";
+import type { ProjectDecision } from "./answer";
 
 /** One project's open decisions, each with the project it belongs to. */
 export const useOpenDecisions = (projectId: string): readonly ProjectDecision[] => {
@@ -17,7 +18,7 @@ export const useOpenDecisions = (projectId: string): readonly ProjectDecision[] 
     queryFn: () => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId })),
   });
   return useMemo(
-    () => (decisions.data?.decisions ?? []).filter((decision) => decision.status === DECISION_OPEN).map((decision) => ({ ...decision, projectId, projectName: name })),
+    () => (decisions.data?.decisions ?? []).filter((decision) => decision.state === DECISION_STATES.open && !decision.notice).map((decision) => ({ ...decision, projectId, projectName: name })),
     [decisions.data, projectId, name],
   );
 };

@@ -1,5 +1,5 @@
 import type { Decision, DecisionResponse } from "@contracts/plans";
-import { PLAN_PATHS } from "@contracts/plans";
+import { DECISION_STATES, type DecisionState, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Select, Stack, Textarea } from "@mantine/core";
@@ -18,8 +18,15 @@ import { usePlans } from "../plans/use-plans";
 
 export const ANSWERS = ["approve", "reject", "follow-up", "ignore"] as const;
 type Answer = (typeof ANSWERS)[number];
-/** The status of a decision still waiting for its answer. */
-export const DECISION_OPEN = "open";
+/** The colour each state is shown in, wherever a decision's state is a badge. */
+export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
+  [DECISION_STATES.open]: "blue",
+  [DECISION_STATES.answered]: "teal",
+  [DECISION_STATES.approved]: "teal",
+  [DECISION_STATES.rejected]: "red",
+  [DECISION_STATES.followUp]: "grape",
+  [DECISION_STATES.ignored]: "gray",
+};
 
 export interface ProjectDecision extends Decision {
   readonly projectId: string;

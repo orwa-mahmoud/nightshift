@@ -1,12 +1,6 @@
-import { QueryState } from "@shared/ui/QueryState";
-import { DecisionsList, useProjectDecisions } from "./DecisionsList";
+import { DecisionsList } from "./DecisionsList";
 
-/** One project's open decisions and notices. */
-export const DecisionsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
-  const decisions = useProjectDecisions(projectId);
-  return (
-    <QueryState isPending={decisions.isPending} error={decisions.error} hasData={decisions.hasData} onRetry={decisions.refetch}>
-      <DecisionsList tableId={`decisions-${projectId}`} decisions={decisions.decisions} showProject={false} />
-    </QueryState>
-  );
-};
+/** One project's decisions and notices. */
+export const DecisionsPanel = ({ projectId }: Readonly<{ projectId: string }>) => (
+  <DecisionsList tableId={`decisions-${projectId}`} projectId={projectId} showProject={false} />
+);

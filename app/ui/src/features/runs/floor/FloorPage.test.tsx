@@ -69,6 +69,7 @@ const TIMELINE = {
   projectId: "p1",
   runId: RUN.id,
   events: [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:10", "usage-limit"), moment("07:30", "revival", "n2co"), moment("08:30", "clock-out")],
+  decisions: { parked: 0, answered: 0 },
 } as TimelineResponse;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });

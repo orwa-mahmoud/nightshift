@@ -1,5 +1,5 @@
 import type { RunDetail, RunModel, RunSummary, TokenCount } from "@contracts/runs";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
@@ -47,16 +47,15 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
   return peak;
 };
 
-export const paceOf = (events: readonly TimelineEvent[]): RunPace => {
+/** The shift's decisions as the server counted them from its records; an answer with no recorded time has no event, so events cannot count them. */
+export type DecisionCounts = TimelineResponse["decisions"];
+
+export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts): RunPace => {
   const moments = momentsOf(events);
   const opened = new Map<string, number>();
   const intervals: (readonly [number, number])[] = [];
   const itemSeconds = new Map<string, number>();
-  let parked = 0;
-  let answered = 0;
   for (const { event, ms } of moments) {
-    if (event.kind === TIMELINE_KINDS.decisionParked) parked += 1;
-    if (event.kind === TIMELINE_KINDS.decisionAnswered) answered += 1;
     if (event.itemId === null) continue;
     if (STARTS.has(event.kind) && !opened.has(event.itemId)) opened.set(event.itemId, ms);
     const from = opened.get(event.itemId);
@@ -76,8 +75,8 @@ export const paceOf = (events: readonly TimelineEvent[]): RunPace => {
     oneAfterAnotherSeconds: intervals.length === 0 ? null : oneAfterAnother,
     peak: peakOf(intervals),
     itemSeconds,
-    decisionsParked: parked,
-    decisionsAnswered: answered,
+    decisionsParked: decisions.parked,
+    decisionsAnswered: decisions.answered,
   };
 };
 

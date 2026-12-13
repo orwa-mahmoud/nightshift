@@ -22,18 +22,71 @@
     "send": "Answer"
   },
   "openReceipt": "Open the receipt it came from",
-  "status": {
-    "open": "Open",
-    "approved": "Approved",
-    "rejected": "Rejected",
-    "follow-up": "Follow-up",
-    "ignored": "Ignored"
-  },
   "card": {
     "question": "The question",
     "options": "What it offers",
     "answer": "Answer",
     "by": "Answered by",
-    "answered": "Answered"
+    "answered": "Answered",
+    "parkedOn": "Parked {{when}}",
+    "answeredOn": "answered {{when}}",
+    "answeredBy": "by {{who}}",
+    "answeredUnknown": "answered, time not recorded",
+    "said": "What was said"
+  },
+  "emptyFound": "No decision matches what you chose.",
+  "state": {
+    "open": "Open",
+    "all": "All",
+    "answered": "Answered",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "follow-up": "Follow-up",
+    "ignored": "Ignored"
+  },
+  "filters": {
+    "state": "State",
+    "search": "Find in decisions",
+    "more": "Filters",
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "by": "Answered by",
+    "parkedFrom": "Parked from",
+    "parkedTo": "Parked until",
+    "answeredFrom": "Answered from",
+    "answeredTo": "Answered until",
+    "sort": "Sort by",
+    "group": "Group by",
+    "view": "Layout",
+    "clear": "Clear"
+  },
+  "sort": {
+    "parked": "When parked",
+    "answered": "When answered",
+    "run": "Run",
+    "title": "Title",
+    "state": "State"
+  },
+  "order": {
+    "asc": "Earliest first. Switch to latest first",
+    "desc": "Latest first. Switch to earliest first"
+  },
+  "group": {
+    "none": "One list",
+    "project": "By project",
+    "run": "By run",
+    "state": "By state",
+    "unnamed": "No run"
+  },
+  "view": {
+    "cards": "Cards",
+    "table": "Table"
+  },
+  "quick": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "ignore": "Ignore",
+    "follow-up": "Follow-up…"
   }
 }

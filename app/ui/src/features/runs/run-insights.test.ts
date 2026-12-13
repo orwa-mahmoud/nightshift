@@ -18,11 +18,12 @@ describe("a run's pace", () => {
       event(TIMELINE_KINDS.itemFinished, 30, "b"),
       event(TIMELINE_KINDS.itemFinished, 35, "c"),
       event(TIMELINE_KINDS.decisionParked, 12),
-    ]);
+    ], { parked: 2, answered: 1 });
     expect(pace.tookSeconds).toBe(40 * 60);
     expect(pace.oneAfterAnotherSeconds).toBe((20 + 25 + 25) * 60);
     expect(pace.peak).toBe(3);
     expect(pace.itemSeconds.get("b")).toBe(25 * 60);
-    expect([pace.decisionsParked, pace.decisionsAnswered]).toEqual([1, 0]);
+    // The counts are the records' own: an answer with no recorded time has no event to count.
+    expect([pace.decisionsParked, pace.decisionsAnswered]).toEqual([2, 1]);
   });
 });

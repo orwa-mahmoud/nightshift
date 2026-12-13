@@ -1,35 +1,44 @@
-import type { DecisionsResponse } from "@contracts/plans";
-import { PLAN_PATHS } from "@contracts/plans";
+import type { Decision, DecisionsResponse } from "@contracts/plans";
+import { DECISION_QUERY, DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { PROJECT_STATES } from "@contracts/projects";
-import { ACTION_KINDS } from "@contracts/catalog";
+import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { IconArrowsMaximize, IconGavel } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useAction } from "@shared/catalog/context";
+import { reportError } from "@shared/api/report-error";
+import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
+import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useProjects } from "@shared/projects/use-projects";
-import { DECISION_OPEN, decisionKey, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
+import { decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { READER_SURFACES } from "@shared/records/RecordReader";
-import { useQueries } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useMutation, useQueries } from "@tanstack/react-query";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
+import { type DecisionFilters, decisionQuery, type Group as Grouping, useDecisionFilters } from "./filters";
 
-/** The requested project's decisions, or all ready projects' decisions. */
-export const useProjectDecisions = (projectId?: string) => {
+/** The answers a card gives in one click; a follow-up names a plan, so it opens the decision. */
+const QUICK_ANSWERS = ["approve", "reject", "ignore"] as const;
+
+const NOTICES_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "notice" }).toString();
+const EVERY_DECISION_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" }).toString();
+
+/** One request per project for `query`, each answer's decisions given the project they belong to. */
+const useDecisionsOf = (projectId: string | undefined, query: string) => {
   const list = useProjects();
-  const projects = list.data?.projects.filter((project) =>
-    projectId === undefined ? project.state === PROJECT_STATES.ready : project.id === projectId,
-  ) ?? [];
+  const projects = list.data?.projects.filter((project) => (projectId === undefined ? project.state === PROJECT_STATES.ready : project.id === projectId)) ?? [];
   const results = useQueries({
     queries: projects.map((project) => ({
-      queryKey: QUERY_KEYS.decisions(project.id),
-      queryFn: () => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId: project.id })),
+      queryKey: [...QUERY_KEYS.decisions(project.id), query] as const,
+      queryFn: () => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId: project.id })}?${query}`),
     })),
   });
   const decisions: ProjectDecision[] = results.flatMap((result, index) => {
@@ -39,6 +48,7 @@ export const useProjectDecisions = (projectId?: string) => {
   });
   return {
     decisions,
+    projects,
     isPending: list.isPending || results.some((result) => result.isPending),
     error: list.error ?? results.find((result) => result.error !== null)?.error ?? null,
     hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
@@ -51,57 +61,145 @@ export const useProjectDecisions = (projectId?: string) => {
   };
 };
 
-/** One parked decision's card: the question, where it came from and when, and that a click answers it. */
-const DecisionCard = ({ decision, showProject, onFull }: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void }>) => {
+const OPEN_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.state]: DECISION_STATES.open }).toString();
+
+/** How many decisions wait for an answer across every ready project. */
+export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.length;
+
+/** The requested project's decisions that the filters ask for, or every ready project's. */
+export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => useDecisionsOf(projectId, decisionQuery(filters));
+
+const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
+
+/** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
+const DecisionCard = ({
+  decision,
+  showProject,
+  onFull,
+  onOpen,
+}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: (decision: ProjectDecision) => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const format = useFormat();
+  const catalog = useCatalog();
+  const problemOf = useReceiptProblem();
+  const answering = useMutation({
+    mutationFn: (answer: (typeof QUICK_ANSWERS)[number]) => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note: "", plan: "" })),
+    onError: (error) => { reportError(error, "decision.answer"); },
+  });
+  const problem = answering.error !== null
+    ? tCommon("errors.internal")
+    : answering.data !== undefined && answering.data.status !== RECEIPT_STATUSES.executed
+      ? problemOf(answering.data)
+      : null;
+  const open = decision.state === DECISION_STATES.open;
   return (
-    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card">
-      <Group gap={8} wrap="nowrap" align="flex-start">
-        <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
-        <Text fw={600} lineClamp={3}>
-          {decision.title}
-        </Text>
+    <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card" data-state={decision.state}>
+      <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
+        <Group gap={8} wrap="nowrap" align="flex-start">
+          <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
+          <Text fw={600} lineClamp={3}>
+            {decision.title}
+          </Text>
+        </Group>
+        <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }} data-testid="decision-state">
+          {t(`state.${decision.state}`)}
+        </Badge>
       </Group>
       <Text size="xs" c="dimmed">
         {[showProject ? decision.projectName : null, decision.run === "" ? null : decision.run, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
       </Text>
-      <Group justify="space-between">
-        <Text size="xs" c="dimmed">
-          {t("columns.created")} {format.dateTime(decision.created)}
+      <Text size="xs" c="dimmed">
+        {t("card.parkedOn", { when: format.dateTime(decision.created) })}
+        {!open && ` · ${decision.answeredAt === "" ? t("card.answeredUnknown") : t("card.answeredOn", { when: format.dateTime(decision.answeredAt) })}`}
+        {!open && decision.by !== "" && ` · ${t("card.answeredBy", { who: decision.by })}`}
+      </Text>
+      {decision.answer !== "" && (
+        <Text size="sm" lineClamp={2} data-testid="decision-answer-text">
+          {decision.answer}
         </Text>
-        <Group gap={6} wrap="nowrap">
-          <Text size="xs" fw={600} c="var(--mantine-primary-color-filled)">
-            {t("answer.label")}
-          </Text>
-          <Tooltip label={tCommon("record.full")}>
-            <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decision.title}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
-              <IconArrowsMaximize size={14} />
-            </ActionIcon>
-          </Tooltip>
+      )}
+      <Group justify="space-between" gap={6} wrap="nowrap">
+        <Group gap={6} wrap="wrap">
+          {open && QUICK_ANSWERS.map((answer) => (
+            <Button
+              key={answer}
+              size="compact-xs"
+              variant={answer === "approve" ? "filled" : "default"}
+              loading={answering.isPending && answering.variables === answer}
+              disabled={answering.isPending}
+              onClick={(event) => { event.stopPropagation(); answering.mutate(answer); }}
+            >
+              {t(`quick.${answer}`)}
+            </Button>
+          ))}
+          {open && (
+            <Button size="compact-xs" variant="default" onClick={(event) => { event.stopPropagation(); onOpen(decision); }}>
+              {t("quick.follow-up")}
+            </Button>
+          )}
         </Group>
+        <Tooltip label={tCommon("record.full")}>
+          <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decision.title}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
+            <IconArrowsMaximize size={14} />
+          </ActionIcon>
+        </Tooltip>
       </Group>
+      {problem !== null && <Text size="xs" c="red" role="alert">{problem}</Text>}
     </Stack>
   );
 };
 
-/** The open decisions, and the notices apart from them, with a drawer to answer each. */
-export const DecisionsList = ({
-  tableId,
-  decisions,
-  showProject,
-}: Readonly<{ tableId: string; decisions: readonly ProjectDecision[]; showProject: boolean }>) => {
+/** The decisions in the order they came, under the heading each belongs to; one unnamed group when the list is not grouped. */
+const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName: (decision: ProjectDecision) => string): readonly { readonly key: string; readonly title: string | null; readonly rows: readonly ProjectDecision[] }[] => {
+  if (by === "none") return [{ key: "all", title: null, rows: decisions }];
+  const titleOf = (decision: ProjectDecision): string => (by === "project" ? decision.projectName : by === "run" ? decision.run : stateName(decision));
+  const groups = new Map<string, ProjectDecision[]>();
+  for (const decision of decisions) {
+    const title = titleOf(decision);
+    groups.set(title, [...(groups.get(title) ?? []), decision]);
+  }
+  return [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([title, rows]) => ({ key: title, title, rows }));
+};
+
+/**
+ * A project's decisions, or every project's: every state, with the open ones shown first, found by
+ * state, project, run, item, who answered, the days parked and answered, and words; sorted,
+ * grouped, as cards or a table. Notices sit apart. An open decision is answered where it shows.
+ */
+export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ tableId: string; projectId?: string; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
+  const { filters, set, clear } = useDecisionFilters();
+  const found = useProjectDecisions(projectId, filters);
+  const every = useDecisionsOf(projectId, EVERY_DECISION_QUERY);
+  const noticed = useDecisionsOf(projectId, NOTICES_QUERY);
   const [opened, setOpened] = useState<{ readonly key: string; readonly full: boolean } | null>(null);
   const openKey = useCallback((key: string | null) => { setOpened((was) => (key === null ? null : { key, full: was?.full ?? false })); }, []);
   const openFull = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: true }); }, []);
   const openCard = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: false }); }, []);
-  const open = decisions.filter((decision) => !decision.notice && decision.status === DECISION_OPEN);
-  const notices = decisions.filter((decision) => decision.notice);
-  const ids = open.map((decision) => decision.id);
-  const decisionCard = useCallback((decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} onFull={openFull} />, [showProject, openFull]);
+
+  const shown = useMemo(
+    () => found.decisions.filter((decision) => filters.project === "" || decision.projectId === filters.project),
+    [found.decisions, filters.project],
+  );
+  const options = useMemo<FilterOptions>(
+    () => ({
+      projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
+      runs: sorted(every.decisions.map((decision) => decision.run)),
+      items: sorted(every.decisions.map((decision) => decision.item)),
+      people: sorted(every.decisions.map((decision) => decision.by)),
+    }),
+    [found.projects, every.decisions],
+  );
+  const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
+  const ids = shown.map((decision) => decision.id);
+  const decisionCard = useCallback(
+    (decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} onFull={openFull} onOpen={openCard} />,
+    [showProject, openFull, openCard],
+  );
+  const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
+  const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
   useDecisionAnswer(open);
 
@@ -110,7 +208,7 @@ export const DecisionsList = ({
       descriptor: {
         key: "decision.open",
         kind: ACTION_KINDS.navigate,
-        description: "Open a parked decision to read it and answer it.",
+        description: "Open a decision that is listed, to read it and, when it is open, answer it.",
         arguments: {
           type: "object",
           properties: { decisionId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The decision." } },
@@ -120,52 +218,99 @@ export const DecisionsList = ({
       },
       isAvailable: () => ids.length > 0,
       run: (args) => {
-        const decision = open.find((candidate) => candidate.id === args.decisionId) ?? null;
+        const decision = shown.find((candidate) => candidate.id === args.decisionId) ?? null;
         setOpened(decision === null ? null : { key: decisionKey(decision), full: false });
         // The agent gets what the person now sees: the question, its default and how to undo it.
-        return decision === null ? null : { title: decision.title, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text) };
+        return decision === null ? null : { title: decision.title, state: decision.state, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text), answer: decision.answer };
       },
     }),
     [ids.join("|")],
   );
 
+  useAction(
+    () => ({
+      descriptor: {
+        key: "decision.find",
+        kind: ACTION_KINDS.navigate,
+        description: "Choose which decisions the list shows: their state, the words to find, a run, an item, who answered, the order and the grouping. A field left out keeps its choice.",
+        arguments: {
+          type: "object",
+          properties: {
+            state: { type: "string", description: "open, all, answered, approved, rejected, follow-up or ignored." },
+            words: { type: "string", description: "Words to find in the title, the text and the answer." },
+            run: { type: "string", description: "A run's name." },
+            item: { type: "string", description: "An item's id." },
+            by: { type: "string", description: "Who answered." },
+            sort: { type: "string", description: "parked, answered, run, title or state." },
+            order: { type: "string", description: "asc or desc." },
+            group: { type: "string", description: "none, project, run or state." },
+          },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      run: (args) => {
+        set(Object.fromEntries(Object.entries(args).filter(([, value]) => typeof value === "string")));
+        return null;
+      },
+    }),
+    [set],
+  );
+
   return (
     <Stack gap="md">
-      {open.length === 0 ? (
-        <StateView state={{ kind: "empty", message: t("empty") }} />
+      <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
+      <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
+      {shown.length === 0 ? (
+        <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open ? t("empty") : t("emptyFound") }} />
       ) : (
-        <CatalogTable<ProjectDecision>
-          tableId={tableId}
-          label={t("table")}
-          rows={open}
-          rowKey={decisionKey}
-          onRowClick={openCard}
-          columns={[
-            { key: "title", header: t("columns.title"), sortable: true },
-            ...(showProject ? [{ key: "projectName", header: t("columns.project"), sortable: true }] : []),
-            { key: "run", header: t("columns.run"), sortable: true },
-            { key: "item", header: t("columns.item") },
-            { key: "created", header: t("columns.created"), sortable: true, accessor: (decision: ProjectDecision) => format.dateTime(decision.created) },
-          ]}
-          card={decisionCard}
-        />
+        groups.map((group) => (
+          <Stack key={group.key} gap="xs" data-testid="decision-group" data-group={group.title ?? ""}>
+            {group.title !== null && (
+              <Title order={3} size="h5">
+                {group.title === "" ? t("group.unnamed") : group.title} <Text span c="dimmed" size="sm">{group.rows.length}</Text>
+              </Title>
+            )}
+            <CatalogTable<ProjectDecision>
+              tableId={group.title === null ? tableId : `${tableId}-${group.key}`}
+              label={group.title ?? t("table")}
+              rows={group.rows}
+              rowKey={decisionKey}
+              onRowClick={openCard}
+              toolsIn="none"
+              layout={filters.view}
+              columns={[
+                { key: "title", header: t("columns.title") },
+                { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => t(`state.${decision.state}`) },
+                ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
+                { key: "run", header: t("columns.run") },
+                { key: "item", header: t("columns.item") },
+                { key: "created", header: t("columns.created"), accessor: (decision: ProjectDecision) => format.dateTime(decision.created) },
+                { key: "by", header: t("card.by") },
+                { key: "answeredAt", header: t("card.answered"), accessor: (decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt)) },
+              ]}
+              card={decisionCard}
+            />
+          </Stack>
+        ))
       )}
-      {notices.length > 0 && (
-        <Stack gap={4}>
+      </QueryState>
+      {noticed.decisions.length > 0 && (
+        <Stack gap={4} data-testid="decision-notices">
           <Title order={3} size="h4">
             {t("notices")}
           </Title>
           <Text size="xs" c="dimmed">
             {t("noticesHint")}
           </Text>
-          {notices.map((notice) => (
+          {noticed.decisions.map((notice) => (
             <Text key={decisionKey(notice)} size="sm">
               {notice.title}
             </Text>
           ))}
         </Stack>
       )}
-      <DecisionReader decisions={open} openKey={opened?.key ?? null} onOpen={openKey} surface={opened?.full === true ? READER_SURFACES.full : READER_SURFACES.dialog} />
+      <DecisionReader decisions={shown} openKey={opened?.key ?? null} onOpen={openKey} surface={opened?.full === true ? READER_SURFACES.full : READER_SURFACES.dialog} />
     </Stack>
   );
 };

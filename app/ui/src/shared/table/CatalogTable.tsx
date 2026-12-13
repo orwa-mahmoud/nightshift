@@ -107,9 +107,15 @@ interface Props<TRow> {
   readonly card?: (row: TRow) => ReactNode;
   /**
    * Where the list's search, sort, filter and layout tools sit: in the page bar when the list is the
-   * page, or in a row above the list when it is one part of a drawer or panel.
+   * page, or in a row above the list when it is one part of a drawer or panel. With `none` the page
+   * brings its own, and the list shows only its rows.
    */
-  readonly toolsIn?: "bar" | "list";
+  readonly toolsIn?: "bar" | "list" | "none";
+  /**
+   * The layout to show, `cards` or `table`, when the page chooses it itself (and keeps it, say in
+   * its address); the list's own layout switch is then left out.
+   */
+  readonly layout?: string;
 }
 
 /**
@@ -118,7 +124,7 @@ interface Props<TRow> {
  * The table's own toolbar stays off: the app's tools drive the same table state through its link. A column whose
  * filter is marked `external` gets a place in the filter menu.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar" }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout }: Readonly<Props<TRow>>) => {
   const { t, i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -136,7 +142,11 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     ],
     [tableId, card, link.feature, filterKeys.length],
   );
-  const layoutSwitch = layouts.ready && (
+  const { ready: layoutsReady, mode: layoutMode, setMode: setLayoutMode } = layouts;
+  useEffect(() => {
+    if (layout !== undefined && layoutsReady && layoutMode !== layout) setLayoutMode(layout);
+  }, [layout, layoutsReady, layoutMode, setLayoutMode]);
+  const layoutSwitch = layout === undefined && layouts.ready && (
     <ViewSwitch
       inBar
       iconsOnly
@@ -158,14 +168,15 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   useTableInCatalog(tableId, session);
   return (
     <Stack gap="sm">
-      {toolsIn === "bar" ? (
+      {toolsIn === "bar" && (
         <>
           <InPageBar slot="tools">{tools}</InPageBar>
           <InPageBar slot="search">
             <SearchTool link={link} />
           </InPageBar>
         </>
-      ) : (
+      )}
+      {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
           {tools}
           <SearchTool link={link} />

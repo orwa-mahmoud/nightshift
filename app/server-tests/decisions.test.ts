@@ -14,7 +14,7 @@ const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const template = join(repo, "plugins/nightshift/config/nightshift-rules-template.json");
 
-interface Record {
+interface Parked {
   readonly id: string;
   readonly kind?: string;
   readonly status: string;
@@ -26,18 +26,18 @@ interface Record {
   readonly answered?: string;
 }
 
-const record = (r: Record): string =>
+const record = (r: Parked): string =>
   `---\nkind: ${r.kind ?? "decision"}\nid: ${r.id}\nrun: ${r.run}\nitem: aa11\nstatus: ${r.status}\nby: ${r.by ?? ""}\ncreated: ${r.created ?? "2026-12-01 02:00 (UTC+04:00)"}\nanswered: ${r.answered ?? ""}\n---\n\n# ${r.title}\n\n${r.text ?? "The question, its default and how to undo it."}\n`;
 
 /** The audit run: one decision answered with words after its time, and two notices written as ignored decisions. */
-const AUDIT: readonly Record[] = [
+const AUDIT: readonly Parked[] = [
   { id: "own1", status: "answered", run: "audit", title: "Make the breaking changes now", by: "Mina", answered: "2026-12-02 09:30 (UTC+04:00) — owner: do all eight in this run", created: "2026-12-01 03:00 (UTC+04:00)" },
   { id: "not1", status: "ignored", run: "audit", title: "[notice] 2026-12-01 04:10 — the shift session stopped at a usage limit" },
   { id: "not2", status: "ignored", run: "audit", title: "[notice] 2026-12-01 05:10 — the watchman revived the shift" },
 ];
 
 /** A filed run: five approvals, one of them with no time, a notice of the newer form, and a decision ignored on purpose. */
-const FILED: readonly Record[] = [
+const FILED: readonly Parked[] = [
   ...["apr1", "apr2", "apr3", "apr4"].map((id, index) => ({ id, status: "approved", run: "export", title: `Keep choice ${String(index + 1)}`, by: "Mina", answered: `2026-11-1${String(index + 1)} 08:00 (UTC+04:00)`, created: `2026-11-1${String(index)} 02:00 (UTC+04:00)` })),
   { id: "apr5", status: "approved", run: "export", title: "Keep the old index", by: "Sam", answered: "", created: "2026-11-15 02:00 (UTC+04:00)" },
   { id: "not3", kind: "notice", status: "open", run: "export", title: "The shift was revived" },
@@ -74,7 +74,8 @@ describe("decisions in every state over HTTP", () => {
     return (await response.json()) as T;
   };
   const decisions = async (query: Readonly<Partial<Record<keyof typeof DECISION_QUERY, string>>> = {}): Promise<Decision[]> => {
-    const params = new URLSearchParams(Object.entries(query).map(([name, value]) => [DECISION_QUERY[name as keyof typeof DECISION_QUERY], value]));
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) params.set(DECISION_QUERY[name as keyof typeof DECISION_QUERY], value);
     return (await get<{ decisions: Decision[] }>(`/api/projects/${id}/decisions?${params.toString()}`)).decisions;
   };
   const ids = (found: readonly Decision[]): string[] => found.map((decision) => decision.id);
@@ -139,11 +140,14 @@ describe("decisions in every state over HTTP", () => {
   it("answers the same from an index deleted and built again, and after a record changes", async () => {
     const queries = [{}, { kind: "decision", sort: "answered", order: "desc" }, { words: "export" }, { by: "Mina" }] as const;
     const before = await Promise.all(queries.map((query) => decisions(query)));
+    const timeline = await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`);
     const index = join(root, "data", "nightshift", "index");
     const files = await readdir(index);
     expect(files.some((name) => name.endsWith(".db"))).toBe(true);
     await rm(index, { recursive: true });
     expect(await Promise.all(queries.map((query) => decisions(query)))).toEqual(before);
+    // Nothing is kept only in the index: the run's timeline and counts read the same without it.
+    expect(await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`)).toEqual(timeline);
     // A record answered on disk, as `ns decide` or a person's editor writes it, is read again.
     const file = join(project, ".nightshift/archive/2026-11-18/runs/export/inbox/decisions/a-decision-apr5.md");
     await writeFile(file, (await readFile(file, "utf8")).replace("status: approved", "status: rejected"));

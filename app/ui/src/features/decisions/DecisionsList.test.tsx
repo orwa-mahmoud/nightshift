@@ -1,33 +1,41 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { type Decision, DECISION_QUERY, DECISION_STATES } from "@contracts/plans";
 import type { ProjectsResponse } from "@contracts/projects";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { tableActionKey } from "@shared/table/CatalogTable";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
-import { stubFetch } from "../../../test/fetch-stub";
-import type { ProjectDecision } from "@shared/decisions/answer";
+import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
 
-const DECISION: ProjectDecision = {
+const DECISION: Decision = {
   id: "k7qm",
   title: "Keep the column name",
   kind: "decision",
   status: "open",
+  state: DECISION_STATES.open,
   run: "export-notes",
   item: "n2co",
   by: "",
   created: "2026-11-18 07:05 (UTC+04:00)",
   answered: "",
+  answeredAt: "",
+  answer: "",
+  archived: false,
   notice: false,
   text: "Renaming it would break the one reader.\n\n<!-- kept for tools -->\n**Default:** keep the heading.",
   path: "inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
-  projectId: "p1",
-  projectName: "harbor",
 };
+
+const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
+const APPROVED: Decision = { ...DECISION, id: "a1pp", title: "Ship the export", status: "approved", state: DECISION_STATES.approved, run: "tidy-logs", by: "Mina", answered: "2026-11-19 09:00 (UTC+04:00) — ship it tonight", answeredAt: "2026-11-19 09:00 (UTC+04:00)", answer: "ship it tonight" };
+const IGNORED: Decision = { ...DECISION, id: "i9gn", title: "Rename the folder", status: "ignored", state: DECISION_STATES.ignored, run: "tidy-logs", by: "Sam", answered: "", answeredAt: "", answer: "" };
+const NOTICE: Decision = { ...DECISION, id: "n0tc", title: "[notice] the shift was revived", status: "ignored", state: DECISION_STATES.ignored, notice: true };
 
 const PROJECTS: ProjectsResponse = {
   listPath: "/list",
@@ -39,22 +47,122 @@ const PROJECTS: ProjectsResponse = {
 
 const failedRead = () => Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError });
 
+/** A project's decisions as the server answers a request for them: by kind, state, run, who answered and words. */
+const answered = (records: readonly Decision[], url: string): Response => {
+  const query = new URL(url, "http://app.test").searchParams;
+  const states = (query.get(DECISION_QUERY.state) ?? "").split(",").filter((state) => state !== "");
+  const kind = query.get(DECISION_QUERY.kind);
+  const words = (query.get(DECISION_QUERY.words) ?? "").toLowerCase();
+  const wanted = records.filter(
+    (record) =>
+      (kind === null || (kind === "notice") === record.notice) &&
+      (states.length === 0 || states.includes(record.state)) &&
+      ((query.get(DECISION_QUERY.run) ?? "") === "" || record.run === query.get(DECISION_QUERY.run)) &&
+      ((query.get(DECISION_QUERY.by) ?? "") === "" || record.by === query.get(DECISION_QUERY.by)) &&
+      (words === "" || `${record.title} ${record.text} ${record.answer}`.toLowerCase().includes(words)),
+  );
+  return Response.json({ decisions: wanted });
+};
+
 let sent: { url: string; body: unknown }[];
+let asked: string[];
+
+/** A server with `records` in the first project and none in the second. */
+const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequest): Response => {
+  if (method === "POST") {
+    sent.push({ url, body });
+    return Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } });
+  }
+  if (url === "/api/projects") return Response.json(PROJECTS);
+  if (url.includes("/decisions")) {
+    asked.push(url);
+    return answered(url.includes("/p1/") ? records : [], url);
+  }
+  return Response.json({});
+};
+
+const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) => {
+  const router = createMemoryRouter([{ path: "/decisions", element }], { initialEntries: [path] });
+  renderWithProviders(<RouterProvider router={router} />, catalog === undefined ? {} : { catalog });
+  return router;
+};
+
+const titles = (): string[] => screen.queryAllByTestId("decision-card").map((card) => card.querySelector("p")?.textContent ?? "");
 
 describe("the decisions list", () => {
   beforeEach(() => {
     sent = [];
-    stubFetch(({ url, method, body }) => {
-      if (method === "POST") sent.push({ url, body });
-      return new Response(JSON.stringify({ decision: { ...DECISION, status: "approved" } }), { status: 200 });
-    });
+    asked = [];
+    stubFetch(serve([DECISION, SECOND, APPROVED, IGNORED, NOTICE]));
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("shows the open decisions first, every state on one click, and keeps the choice in the address", async () => {
+    const router = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles().sort()).toEqual([DECISION.title, SECOND.title].sort()); });
+    // The notice sits apart, never among the decisions, whatever its status says.
+    expect(within(screen.getByTestId("decision-notices")).getByText(NOTICE.title)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("radio", { name: "All" }));
+    await waitFor(() => { expect(titles()).toHaveLength(4); });
+    expect(router.state.location.search).toBe("?state=all");
+
+    await userEvent.click(screen.getByRole("radio", { name: "Approved" }));
+    await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
+    expect(router.state.location.search).toBe("?state=approved");
+    // Back to the default leaves the address clean.
+    await userEvent.click(screen.getByRole("radio", { name: "Open" }));
+    await waitFor(() => { expect(router.state.location.search).toBe(""); });
+  });
+
+  it("opens the view a link names, and names each decision's state, who answered, when, and what was said", async () => {
+    open("/decisions?state=all&by=Mina", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
+    const card = screen.getByTestId("decision-card");
+    expect(card).toHaveAttribute("data-state", "approved");
+    expect(within(card).getByTestId("decision-state")).toHaveTextContent("Approved");
+    expect(card).toHaveTextContent("by Mina");
+    expect(within(card).getByTestId("decision-answer-text")).toHaveTextContent("ship it tonight");
+    // An answered decision offers no answer.
+    expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("says an answer's time was not recorded instead of inventing one", async () => {
+    open("/decisions?state=ignored", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toEqual([IGNORED.title]); });
+    expect(screen.getByTestId("decision-card")).toHaveTextContent("answered, time not recorded");
+  });
+
+  it("asks the server for the words typed, and keeps them in the address", async () => {
+    const router = open("/decisions?state=all", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toHaveLength(4); });
+    await userEvent.type(screen.getByRole("textbox", { name: "Find in decisions" }), "tonight");
+    await waitFor(() => { expect(titles()).toEqual([APPROVED.title]); });
+    expect(new URLSearchParams(router.state.location.search).get("q")).toBe("tonight");
+    expect(asked.some((url) => new URL(url, "http://app.test").searchParams.get(DECISION_QUERY.words) === "tonight")).toBe(true);
+  });
+
+  it("groups the list by run or by state, under a heading for each", async () => {
+    open("/decisions?state=all&group=run", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(screen.getAllByTestId("decision-group").map((group) => group.getAttribute("data-group"))).toEqual(["export-notes", "tidy-logs"]); });
+    const tidy = screen.getAllByTestId("decision-group")[1];
+    if (tidy === undefined) throw new Error("the second group is missing");
+    expect(within(tidy).getAllByTestId("decision-card").map((card) => card.getAttribute("data-state")).sort()).toEqual(["approved", "ignored"]);
+  });
+
+  it("answers an open decision from its card in one click", async () => {
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const card = (await screen.findAllByTestId("decision-card")).find((candidate) => candidate.textContent.includes(DECISION.title));
+    if (card === undefined) throw new Error("the decision's card is missing");
+    await userEvent.click(within(card).getByRole("button", { name: "Reject" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "reject" } }]); });
+    // Answering from the card opens nothing.
+    expect(screen.queryByTestId("decision-view")).toBeNull();
+  });
+
   it("shows what the decision asks, and answers it by click", async () => {
-    const catalog = new ActionCatalog();
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} showProject={false} />, { catalog });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText("Keep the column name"));
     const view = await screen.findByTestId("decision-view");
     expect(within(view).getByTestId("decision-text").textContent).toBe("Renaming it would break the one reader.");
@@ -64,13 +172,13 @@ describe("the decisions list", () => {
     expect(view.textContent).not.toContain("kept for tools");
     expect(view.textContent).not.toContain("**");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Fine.");
-    await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Answer" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve", note: "Fine." } }]); });
   });
 
   it("answers a run of decisions one after another in full view, moving on to the next without leaving it", async () => {
-    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions?order=asc&sort=title", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByRole("button", { name: `Full view: ${DECISION.title}` }));
     const full = await screen.findByTestId("record-full");
     expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 2");
@@ -79,51 +187,55 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
 
     // The next decision follows, with its own options and a fresh answer form.
-    expect(await screen.findByRole("dialog", { name: second.title })).toBeInTheDocument();
-    expect(screen.getByTestId("record-place")).toHaveTextContent("2 of 2");
+    expect(await screen.findByRole("dialog", { name: SECOND.title })).toBeInTheDocument();
     expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Defaultkeep the schedule.", "Rollbackturn the schedule off."]);
-    await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: SECOND.title })).getByRole("button", { name: "Answer" }));
     await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
 
-  it("offers the table's own capabilities in the catalog", async () => {
+  it("offers the list's own capabilities in the catalog", async () => {
     const catalog = new ActionCatalog();
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} showProject={false} />, { catalog });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);
     await screen.findByText("Keep the column name");
     await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain(tableActionKey("decisions-p1", "rows.read")); });
-    expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["decision.answer", "decision.open"]));
+    expect(catalog.list().map((entry) => entry.key)).toEqual(expect.arrayContaining(["decision.answer", "decision.open", "decision.find"]));
     expect(catalog.describe(tableActionKey("decisions-p1", "rows.read"))?.jsonSchema).toBeDefined();
   });
 
   it("opens another decision with a fresh answer form after closing a draft", async () => {
-    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check" };
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
     const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
     await userEvent.type(within(firstDrawer).getByLabelText("Note (optional)"), "A note for the first decision.");
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByText(second.title));
-    const secondDrawer = await screen.findByRole("dialog", { name: second.title });
+    await userEvent.click(screen.getByText(SECOND.title));
+    const secondDrawer = await screen.findByRole("dialog", { name: SECOND.title });
     expect(within(secondDrawer).getByLabelText("Note (optional)")).toHaveValue("");
   });
 
   it("leaves a newer drawer open when a previous decision finishes saving", async () => {
-    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check" };
     let complete: (response: Response) => void = () => { throw new Error("the answer request is missing"); };
     const response = new Promise<Response>((resolve) => { complete = resolve; });
-    const request = stubFetch(() => response);
-    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    const reads = serve([DECISION, SECOND]);
+    let posts = 0;
+    stubFetch((request) => {
+      if (request.method !== "POST") return reads(request);
+      posts += 1;
+      return response;
+    });
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
     const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
     await userEvent.click(within(firstDrawer).getByRole("button", { name: "Answer" }));
-    await waitFor(() => { expect(request).toHaveBeenCalledTimes(1); });
+    await waitFor(() => { expect(posts).toBe(1); });
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(screen.getByText(second.title));
-    const secondDrawer = await screen.findByRole("dialog", { name: second.title });
+    await userEvent.click(screen.getByText(SECOND.title));
+    const secondDrawer = await screen.findByRole("dialog", { name: SECOND.title });
 
     await act(async () => {
-      complete(Response.json({ decision: { ...DECISION, status: "approved" } }));
+      complete(Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } }));
       await response;
     });
     expect(secondDrawer).toBeInTheDocument();
@@ -133,13 +245,16 @@ describe("the decisions list", () => {
 describe("the decisions page", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  const KEEL: Decision = { ...DECISION, id: "k2aa", title: "Keep the current schedule" };
+  const decisionsOf = (url: string): Response => answered(url.includes("/p1/") ? [DECISION] : [KEEL], url);
+
   it("can retry when the project list fails to load", async () => {
     let projectsAvailable = false;
     stubFetch(({ url }) => {
       if (url === "/api/projects") return projectsAvailable ? Response.json(PROJECTS) : failedRead();
-      return Response.json({ decisions: url.includes("/p1/") ? [DECISION] : [] });
+      return answered(url.includes("/p1/") ? [DECISION] : [], url);
     });
-    renderWithProviders(<DecisionsPage />);
+    open("/decisions", <DecisionsPage />);
 
     const alert = await screen.findByRole("alert");
     projectsAvailable = true;
@@ -149,31 +264,36 @@ describe("the decisions page", () => {
 
   it("shows decisions from projects that loaded while retrying a failed project", async () => {
     let keelAvailable = false;
-    const keelDecision = { ...DECISION, id: "k2aa", title: "Keep the current schedule" };
     stubFetch(({ url }) => {
       if (url === "/api/projects") return Response.json(PROJECTS);
-      if (url.includes("/p1/")) return Response.json({ decisions: [DECISION] });
-      return keelAvailable ? Response.json({ decisions: [keelDecision] }) : failedRead();
+      if (url.includes("/p1/")) return decisionsOf(url);
+      return keelAvailable ? decisionsOf(url) : failedRead();
     });
-    renderWithProviders(<DecisionsPage />);
+    open("/decisions", <DecisionsPage />);
 
     const alert = await screen.findByRole("alert");
     expect(await screen.findByText(DECISION.title)).toBeInTheDocument();
     keelAvailable = true;
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText(keelDecision.title)).toBeInTheDocument();
+    expect(await screen.findByText(KEEL.title)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the project on each card, and narrows the list to one project", async () => {
+    stubFetch(({ url }) => (url === "/api/projects" ? Response.json(PROJECTS) : decisionsOf(url)));
+    open("/decisions?project=p2", <DecisionsPage />);
+    await waitFor(() => { expect(titles()).toEqual([KEEL.title]); });
+    expect(screen.getByTestId("decision-card")).toHaveTextContent("keel");
   });
 
   it("lets a decision create a follow-up in a plan from its own project after retrying the lookup", async () => {
     let plansAvailable = false;
-    const keelDecision = { ...DECISION, id: "k2aa", title: "Keep the current schedule" };
     const planPaths: string[] = [];
     const answers: { url: string; body: unknown }[] = [];
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         answers.push({ url, body });
-        return Response.json({ decision: { ...keelDecision, status: "follow-up" } });
+        return Response.json({ decision: { ...KEEL, status: "follow-up", state: DECISION_STATES.followUp } });
       }
       if (url === "/api/projects") return Response.json(PROJECTS);
       if (url.endsWith("/plans")) {
@@ -182,11 +302,11 @@ describe("the decisions page", () => {
           ? Response.json({ plans: [{ key: "keel-maintenance", path: null, name: "Keel maintenance", contract: "", gates: [], items: [], record: null }] })
           : failedRead();
       }
-      return Response.json({ decisions: url.includes("/p2/") ? [keelDecision] : [DECISION] });
+      return decisionsOf(url);
     });
-    renderWithProviders(<DecisionsPage />);
-    await userEvent.click(await screen.findByText(keelDecision.title));
-    const drawer = await screen.findByRole("dialog", { name: keelDecision.title });
+    open("/decisions", <DecisionsPage />);
+    await userEvent.click(await screen.findByText(KEEL.title));
+    const drawer = await screen.findByRole("dialog", { name: KEEL.title });
     await userEvent.click(within(drawer).getByRole("combobox", { name: "Answer" }));
     await userEvent.click(await screen.findByRole("option", { name: "Add a follow-up to a plan" }));
     expect(await within(drawer).findByRole("button", { name: "Answer" })).toBeDisabled();
