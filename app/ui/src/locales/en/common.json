@@ -82,7 +82,8 @@
     "delegations": "Delegations",
     "attestation": "Signatures",
     "schedules": "Schedules",
-    "health": "Health"
+    "health": "Health",
+    "catalogs": "Catalogs"
   },
   "approval": {
     "title": "Allow this change?",
@@ -96,7 +97,6 @@
       "plans": "Plans",
       "decisions": "Decisions",
       "history": "History",
-      "catalogs": "Catalogs",
       "health": "Health"
     },
     "missing": "That project is not in your project list."

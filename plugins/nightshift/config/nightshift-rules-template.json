@@ -113,6 +113,10 @@
     "edge-cases": {
       "paths": [],
       "template": ""
+    },
+    "receipts": {
+      "paths": [],
+      "template": ""
     }
   },
   "recovery": {

@@ -1,5 +1,5 @@
 /** The catalogs, fact names and fact values the page has words for. One the plugin adds later shows by its own name. */
-export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases"] as const;
+export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases", "receipts"] as const;
 export type CatalogName = (typeof CATALOG_NAMES)[number];
 export const isCatalogName = (value: string): value is CatalogName => (CATALOG_NAMES as readonly string[]).includes(value);
 

@@ -82,7 +82,8 @@
     "delegations": "प्रतिनिधित्व",
     "attestation": "हस्ताक्षर",
     "schedules": "अनुसूचियाँ",
-    "health": "स्वास्थ्य"
+    "health": "स्वास्थ्य",
+    "catalogs": "कैटलॉग"
   },
   "approval": {
     "title": "यह बदलाव होने दें?",
@@ -96,7 +97,6 @@
       "plans": "योजनाएँ",
       "decisions": "निर्णय",
       "history": "इतिहास",
-      "catalogs": "कैटलॉग",
       "health": "स्वास्थ्य"
     },
     "missing": "वह परियोजना आपकी सूची में नहीं है।"

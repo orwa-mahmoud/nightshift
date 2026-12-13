@@ -4,13 +4,15 @@
     "shifts": "班次",
     "evidence": "证据",
     "gates": "门禁",
-    "edge-cases": "边界情况"
+    "edge-cases": "边界情况",
+    "receipts": "回执模板"
   },
   "about": {
     "shifts": "班次可以承接的现成工作。",
     "evidence": "要收集什么，才能不再次运行就判断一个结果。",
     "gates": "必须通过的检查，按每种项目。",
-    "edge-cases": "值得做一次测试的情形，按工作种类分组。"
+    "edge-cases": "值得做一次测试的情形，按工作种类分组。",
+    "receipts": "条目回执可以采用的形式；其中一种是当前生效的形式。"
   },
   "sources": {
     "shipped": "随附",
@@ -29,7 +31,6 @@
     "me": "你自己的目录"
   },
   "filter": {
-    "search": "搜索每个文件夹",
     "sources": "显示",
     "hidden": "显示隐藏的",
     "none": "这个目录里没有相符的。",
@@ -44,7 +45,9 @@
   },
   "card": {
     "open": "打开 {{title}}",
-    "when": "何时使用"
+    "when": "何时使用",
+    "use": "使用",
+    "hours": "{{hours}} 小时"
   },
   "facts": {
     "title": "Nightshift 从中读取什么",
@@ -88,7 +91,6 @@
     "shippedNote": "随 Nightshift 而来的文件夹保持原位；你的和团队的可以重命名和移动。"
   },
   "entry": {
-    "text": "条目",
     "where": "它的文件",
     "edit": "编辑",
     "copy": "复制再改",
@@ -99,7 +101,9 @@
     "use": "放进一个计划",
     "hunt": "从它开始一次搜寻",
     "loading": "正在读取条目",
-    "failed": "这条条目无法读取。"
+    "failed": "这条条目无法读取。",
+    "preview": "放入计划后的样子",
+    "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json："
   },
   "form": {
     "title": "标题",
@@ -152,5 +156,37 @@
   "hunt": {
     "message": "用 Nightshift Hunt 技能，从这个目录条目 `{{key}}` 为这个项目编排一次班次。开始之前先把班次给我看。"
   },
-  "pluginMissing": "目录随 Nightshift 插件而来，而它没有任何一份被安装。请从代理页安装它。"
+  "pluginMissing": "目录随 Nightshift 插件而来，而它没有任何一份被安装。请从代理页安装它。",
+  "page": {
+    "intro": "班次所依赖的一切都在这里：现成的工作、要收集的内容、必须通过的检查、值得测试的情况，以及回执的形式。",
+    "kinds": "目录种类",
+    "project": "团队条目来自",
+    "projectHelp": "团队的条目保存在项目中。随附的条目和你的条目对每个项目都显示。",
+    "needsProject": "目录需要通过已设置的项目读取。请在“项目”页面添加一个项目。"
+  },
+  "search": {
+    "everywhere": "搜索所有目录",
+    "results_other": "所有目录中共有 {{count}} 个匹配"
+  },
+  "sort": {
+    "label": "排序",
+    "name": "按名称",
+    "source": "你的和团队的优先"
+  },
+  "editor": {
+    "sections": "章节",
+    "raw": "编辑原始 Markdown",
+    "intro": "第一个章节之前",
+    "heading": "标题",
+    "body": "{{heading}} 的内容",
+    "removeSection": "删除章节 {{heading}}",
+    "addSection": "添加章节"
+  },
+  "project": {
+    "title": "目录",
+    "none": "此项目按原样使用随附的条目和你的条目。",
+    "open": "打开它的目录",
+    "own_other": "{{count}} 个自有条目",
+    "hidden_other": "{{count}} 个已隐藏"
+  }
 }

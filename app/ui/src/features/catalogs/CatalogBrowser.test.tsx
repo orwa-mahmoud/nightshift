@@ -7,7 +7,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { CatalogsPanel } from "./CatalogsPanel";
+import { CatalogsPage } from "./CatalogsPage";
 
 const PROJECT = "p1";
 
@@ -57,6 +57,7 @@ const serve = (refuse?: (body: unknown) => Response | null) => {
       return refuse?.(body) ?? Response.json({ said: "wrote it" });
     }
     if (url.endsWith("/catalogs")) return Response.json(ALL);
+    if (url.endsWith("/api/projects")) return Response.json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
       read.push(key);
@@ -75,7 +76,7 @@ const serve = (refuse?: (body: unknown) => Response | null) => {
 };
 
 const show = async (catalog = new ActionCatalog()) => {
-  const router = createMemoryRouter([{ path: "/", element: <CatalogsPanel projectId={PROJECT} /> }], { initialEntries: ["/?catalog=gates"] });
+  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }], { initialEntries: [`/?catalog=gates&project=${PROJECT}`] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   await screen.findByTestId("catalog-tree");
   return catalog;
@@ -98,31 +99,46 @@ describe("the catalogs page", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows a catalog as folders to open and cards that say what an entry is for, from its three sources", async () => {
+  it("shows a catalog as open folders of cards that say what an entry is for, from its three sources", async () => {
     serve();
     await show();
     expect(screen.getByTestId("catalog-tree")).toHaveAttribute("data-catalog", "gates");
     expect(screen.getAllByTestId("catalog-folder").map((folder) => folder.getAttribute("data-key"))).toEqual(["languages", "house"]);
-    openFolder("languages");
-    openFolder("house");
     const go = within(screen.getAllByTestId("catalog-card").find((card) => card.getAttribute("data-key") === "languages/go") ?? document.body);
     expect(go.getByText("a go.mod at the top level")).toBeInTheDocument();
-    expect(go.getByText("When to use it: When the project builds with Go.")).toBeInTheDocument();
-    expect(go.getByText("Matched as: A stack, found by its files")).toBeInTheDocument();
+    expect(go.getByText("When the project builds with Go.")).toBeInTheDocument();
+    expect(go.getByText("A stack, found by its files")).toBeInTheDocument();
     const sources = screen.getAllByTestId("entry-source").map((badge) => badge.getAttribute("data-source"));
     expect(new Set(sources)).toEqual(new Set([CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person]));
+    // A folder folds away by its heading, and opens again.
+    openFolder("languages");
+    expect(cards()).not.toContain("languages/go");
+    openFolder("languages");
+    expect(cards()).toContain("languages/go");
+  });
+
+  it("lists every kind in the rail, shows the one picked, and searches across all of them", async () => {
+    serve();
+    await show();
+    expect(screen.getAllByTestId("catalog-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["shifts", "evidence", "gates", "edge-cases"]);
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[0] ?? document.body);
+    await waitFor(() => { expect(screen.getByTestId("catalog-tree")).toHaveAttribute("data-catalog", "shifts"); });
+    expect(cards()).toEqual(["tidy"]);
+    // A search reaches every kind at once, each kind's matches under its own name.
+    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "i" } });
+    await waitFor(() => { expect(screen.getAllByTestId("catalog-search-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["shifts", "gates"]); });
   });
 
   it("searches every level and filters by source", async () => {
     serve();
     await show();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every folder" }), { target: { value: "linter" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "linter" } });
     await waitFor(() => { expect(cards()).toEqual(["house/lint"]); });
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every folder" }), { target: { value: "languages" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "languages" } });
     await waitFor(() => { expect(cards()).toEqual(["languages/go", "languages/php"]); });
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every folder" }), { target: { value: "no such thing" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "no such thing" } });
     expect(await screen.findByText("Nothing in this catalog matches.")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search every folder" }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Yours" }));
     await waitFor(() => { expect(screen.getAllByTestId("catalog-folder").map((folder) => folder.getAttribute("data-key"))).toEqual(["house"]); });
   });
@@ -140,7 +156,6 @@ describe("the catalogs page", () => {
   it("opens an entry in the full view and moves through its folder with the arrows", async () => {
     const { read } = serve();
     await show();
-    openFolder("languages");
     await openEntry("Go");
     expect(screen.getByTestId("record-full")).toBeInTheDocument();
     expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 2");
@@ -157,16 +172,17 @@ describe("the catalogs page", () => {
   it("edits an entry in place as a form and its text, and saves it through one change", async () => {
     const { sent } = serve();
     await show();
-    openFolder("house");
     const view = await openEntry("House lint");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
     expect(form.getByRole("textbox", { name: "Title" })).toHaveValue("House lint");
-    expect(form.getByRole("textbox", { name: "The entry's text" })).toHaveValue("\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n");
+    // The text is edited section by section, each under its own heading.
+    expect(form.getByRole("textbox", { name: "Heading" })).toHaveValue("Detect");
+    expect(form.getByRole("textbox", { name: "Text of Detect" })).toHaveValue("\nA lint config at the top level.\n\nMatch: stack\n");
     // The team's own entry is saved where it is: nothing asks which catalog.
     expect(form.queryByRole("combobox", { name: "Save to" })).toBeNull();
     fireEvent.change(form.getByRole("textbox", { name: "Title" }), { target: { value: "Lint" } });
-    fireEvent.change(form.getByRole("textbox", { name: "The entry's text" }), { target: { value: "\n## Detect\n\nMatch: stack\n" } });
+    fireEvent.change(form.getByRole("textbox", { name: "Text of Detect" }), { target: { value: "\nMatch: stack\n" } });
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toEqual({ action: "save", scope: CATALOG_SCOPES.team, key: "house/lint", title: "Lint", description: "the team's linter", facts: {}, text: "# Lint\n\n## Detect\n\nMatch: stack\n" });
@@ -178,7 +194,6 @@ describe("the catalogs page", () => {
       new Response(JSON.stringify({ error: ERROR_CODES.catalogBroken, problems: [{ key: null, source: null, location: null, line: 3, text: "invalid match" }] }), { status: 400 }),
     );
     await show();
-    openFolder("house");
     const view = await openEntry("House lint");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
@@ -204,7 +219,6 @@ describe("the catalogs page", () => {
   it("deletes the team's entry after asking once, and hides a shipped one instead", async () => {
     const { sent } = serve();
     await show();
-    openFolder("house");
     const team = await openEntry("House lint");
     fireEvent.click(team.getByRole("button", { name: "Delete" }));
     const asked = within(await screen.findByRole("dialog", { name: "Delete House lint?" }));
@@ -226,7 +240,6 @@ describe("the catalogs page", () => {
   it("hides an entry for the person alone and moves the team's entry to another folder", async () => {
     const { sent } = serve();
     await show();
-    openFolder("house");
     const view = await openEntry("House lint");
     fireEvent.click(view.getByRole("button", { name: "Hide" }));
     fireEvent.click(await screen.findByTestId("entry-hide-me"));

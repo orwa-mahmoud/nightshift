@@ -3,9 +3,12 @@ import { fillPath } from "@shared/api/paths";
 export const PROJECTS_LIST_PATH = "/";
 export const PROJECT_PATH = "/projects/:projectId";
 export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
-export const PROJECT_TABS = ["runs", "plans", "decisions", "history", "catalogs", "health"] as const;
+export const PROJECT_TABS = ["runs", "plans", "decisions", "history", "health"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
+
+/** The tab a project page had for its catalogs, which now have a page of their own; a link that still names it goes there. */
+export const FORMER_CATALOGS_TAB = "catalogs";
 
 export const isProjectTab = (value: string | null): value is ProjectTab => value !== null && (PROJECT_TABS as readonly string[]).includes(value);
 

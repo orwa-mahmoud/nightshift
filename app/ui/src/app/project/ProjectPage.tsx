@@ -1,6 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
-import { CatalogsPanel } from "@features/catalogs/CatalogsPanel";
+import { catalogsPath } from "@features/catalogs/paths";
+import { ProjectCatalogsSummary } from "@features/catalogs/ProjectCatalogsSummary";
 import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
@@ -12,14 +13,14 @@ import { useChatPanel } from "@shared/chat/panel";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
-import { isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
-import { IconBooks, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
+import { IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams, useSearchParams } from "react-router";
+import { Navigate, useParams, useSearchParams } from "react-router";
 import { useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
@@ -27,11 +28,10 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   plans: <IconClipboardList size={16} />,
   decisions: <IconGavel size={16} />,
   history: <IconHistory size={16} />,
-  catalogs: <IconBooks size={16} />,
   health: <IconStethoscope size={16} />,
 };
 
-/** One project: its runs, plans, decisions, history and catalogs, one view at a time. */
+/** One project: its runs, plans, decisions, history and health, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -70,7 +70,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its runs, plans, decisions, history, catalogs or health.",
+        description: "Show one part of the open project: its runs, plans, decisions, history or health. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -83,6 +83,8 @@ export const ProjectPage = () => {
     [setSearch],
   );
 
+  // A saved link to the project's old catalogs tab opens the catalogs page on this project.
+  if (requested === FORMER_CATALOGS_TAB) return <Navigate to={catalogsPath(projectId)} replace />;
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
@@ -107,10 +109,14 @@ export const ProjectPage = () => {
             />
           ))}
           {tab === "runs" && <RunsPanel projectId={projectId} />}
-          {tab === "plans" && <PlansPanel projectId={projectId} />}
+          {tab === "plans" && (
+            <Stack gap="md">
+              <ProjectCatalogsSummary projectId={projectId} />
+              <PlansPanel projectId={projectId} />
+            </Stack>
+          )}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
-          {tab === "catalogs" && <CatalogsPanel projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}
         </Stack>
       )}

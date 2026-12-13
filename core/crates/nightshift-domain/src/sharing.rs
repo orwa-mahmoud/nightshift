@@ -90,6 +90,7 @@ impl Category {
                 "catalog-evidence",
                 "catalog-gates",
                 "catalog-edge-cases",
+                "catalog-receipts",
             ],
             Self::Rules => &["rules", "settings", "shift-defaults"],
         }

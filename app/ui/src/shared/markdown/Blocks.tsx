@@ -14,6 +14,8 @@ export interface BlockContext {
   readonly image?: (src: string, alt: string) => ReactNode;
   /** Where a link leads; null shows it as the path it names. Without it only web addresses are links. */
   readonly link?: (href: string) => LinkTarget | null;
+  /** A single line break flows as a space, as Markdown reads text wrapped in its source; without it every line break shows. */
+  readonly softBreaks?: boolean;
 }
 
 const WEB_ADDRESS = /^https?:\/\//i;
@@ -84,10 +86,20 @@ export const Inlines = ({ inline, context = {} }: Readonly<{ inline: readonly In
 );
 
 const Item = ({ item, context }: Readonly<{ item: ListItem; context: BlockContext }>) => {
+  // With soft breaks, an item's wrapped lines (read as a paragraph under its first line) flow on with it.
+  const [first, ...rest] = item.children;
+  const flows = context.softBreaks === true && first?.kind === "paragraph";
+  const children = flows ? rest : item.children;
   const body = (
     <>
       <Inlines inline={item.inline} context={context} />
-      {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
+      {flows && (
+        <>
+          {" "}
+          <Inlines inline={first.inline} context={context} />
+        </>
+      )}
+      {children.length > 0 && <Blocks blocks={children} context={context} gap={4} />}
     </>
   );
   if (item.checked === null) return <List.Item>{body}</List.Item>;
@@ -114,13 +126,13 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
       );
     case "paragraph":
       return (
-        <Text size="sm" style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+        <Text size="sm" style={{ whiteSpace: context.softBreaks === true ? "normal" : "pre-line", overflowWrap: "anywhere" }}>
           <Inlines inline={block.inline} context={context} />
         </Text>
       );
     case "list":
       return (
-        <List type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere" }}>
+        <List type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere", ...(context.softBreaks === true ? { whiteSpace: "normal" } : {}) }}>
           {withKeys(block.items, (item) => JSON.stringify(item)).map(({ key, item }) => (
             <Item key={key} item={item} context={context} />
           ))}

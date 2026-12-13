@@ -82,7 +82,8 @@
     "delegations": "التفويضات",
     "attestation": "التواقيع",
     "schedules": "الجداول",
-    "health": "الصحة"
+    "health": "الصحة",
+    "catalogs": "الكتالوجات"
   },
   "approval": {
     "title": "هل تسمح بهذا التغيير؟",
@@ -96,7 +97,6 @@
       "plans": "الخطط",
       "decisions": "القرارات",
       "history": "السجل",
-      "catalogs": "الكتالوجات",
       "health": "الصحة"
     },
     "missing": "هذا المشروع ليس في قائمة مشاريعك."

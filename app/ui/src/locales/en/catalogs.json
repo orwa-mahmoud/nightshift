@@ -4,13 +4,15 @@
     "shifts": "Shifts",
     "evidence": "Evidence",
     "gates": "Gates",
-    "edge-cases": "Edge cases"
+    "edge-cases": "Edge cases",
+    "receipts": "Receipt templates"
   },
   "about": {
     "shifts": "Ready pieces of work a shift can take on.",
     "evidence": "What to collect so a result can be judged without running it again.",
     "gates": "The checks that must pass, for each kind of project.",
-    "edge-cases": "Situations worth a test, grouped by the kind of work."
+    "edge-cases": "Situations worth a test, grouped by the kind of work.",
+    "receipts": "The shapes an item's receipt can take; one of them is the shape in force."
   },
   "sources": {
     "shipped": "Shipped",
@@ -29,7 +31,6 @@
     "me": "Your own catalog"
   },
   "filter": {
-    "search": "Search every folder",
     "sources": "Show",
     "hidden": "Show hidden",
     "none": "Nothing in this catalog matches.",
@@ -45,7 +46,9 @@
   },
   "card": {
     "open": "Open {{title}}",
-    "when": "When to use it"
+    "when": "When to use it",
+    "use": "Use",
+    "hours": "{{hours}} hours"
   },
   "facts": {
     "title": "What Nightshift reads from it",
@@ -90,7 +93,6 @@
     "shippedNote": "A folder that comes with Nightshift keeps its place; yours and the team's can be renamed and moved."
   },
   "entry": {
-    "text": "The entry",
     "where": "Its file",
     "edit": "Edit",
     "copy": "Copy to change it",
@@ -101,7 +103,9 @@
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
     "loading": "Reading the entry",
-    "failed": "The entry could not be read."
+    "failed": "The entry could not be read.",
+    "preview": "How it lands in a plan",
+    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:"
   },
   "form": {
     "title": "Title",
@@ -154,5 +158,40 @@
   "hunt": {
     "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it."
   },
-  "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page."
+  "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
+  "page": {
+    "intro": "Everything a shift draws on, in one place: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take.",
+    "kinds": "Kinds of catalog",
+    "project": "The team's entries from",
+    "projectHelp": "The team's entries live in a project. Shipped entries and yours show for every project.",
+    "needsProject": "The catalogs are read through a project that is set up. Add one on the Projects page."
+  },
+  "search": {
+    "everywhere": "Search every catalog",
+    "results_one": "{{count}} match across every catalog",
+    "results_other": "{{count}} matches across every catalog"
+  },
+  "sort": {
+    "label": "Order",
+    "name": "By name",
+    "source": "Yours and the team's first"
+  },
+  "editor": {
+    "sections": "Sections",
+    "raw": "Edit the raw Markdown",
+    "intro": "Before the first section",
+    "heading": "Heading",
+    "body": "Text of {{heading}}",
+    "removeSection": "Remove the section {{heading}}",
+    "addSection": "Add a section"
+  },
+  "project": {
+    "title": "Catalogs",
+    "none": "This project uses the shipped entries and yours as they are.",
+    "open": "Open its catalogs",
+    "own_one": "{{count}} of its own",
+    "own_other": "{{count}} of its own",
+    "hidden_one": "{{count}} hidden",
+    "hidden_other": "{{count}} hidden"
+  }
 }

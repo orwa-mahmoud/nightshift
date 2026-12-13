@@ -82,7 +82,8 @@
     "delegations": "委任",
     "attestation": "署名",
     "schedules": "スケジュール",
-    "health": "健康"
+    "health": "健康",
+    "catalogs": "カタログ"
   },
   "approval": {
     "title": "この変更を許可しますか？",
@@ -96,7 +97,6 @@
       "plans": "計画",
       "decisions": "判断",
       "history": "履歴",
-      "catalogs": "カタログ",
       "health": "健康"
     },
     "missing": "そのプロジェクトはプロジェクト一覧にありません。"

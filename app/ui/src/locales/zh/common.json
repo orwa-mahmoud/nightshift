@@ -82,7 +82,8 @@
     "delegations": "委托",
     "attestation": "签名",
     "schedules": "日程",
-    "health": "健康"
+    "health": "健康",
+    "catalogs": "目录"
   },
   "approval": {
     "title": "允许这项更改吗？",
@@ -96,7 +97,6 @@
       "plans": "计划",
       "decisions": "决定",
       "history": "历史",
-      "catalogs": "目录",
       "health": "健康"
     },
     "missing": "这个项目不在你的项目列表里。"

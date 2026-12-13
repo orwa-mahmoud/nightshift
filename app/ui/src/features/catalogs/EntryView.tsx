@@ -2,22 +2,25 @@ import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, List, Menu, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Code, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon } from "@mantine/core";
 import { useAgents } from "@shared/agents/use-agents";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useChatPanel } from "@shared/chat/panel";
-import { Blocks } from "@shared/markdown/Blocks";
+import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import { withKeys } from "@shared/ui/keys";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconClipboardPlus, IconCopy, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconSparkles, IconTrash } from "@tabler/icons-react";
+import { IconClipboardPlus, IconCopy, IconEye, IconEyeOff, IconFolderSymlink, IconPencil, IconPlus, IconSparkles, IconTrash, IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCatalogChange, useCatalogEntry } from "./api";
 import type { Ask } from "./ChangeDialog";
 import { Refusal } from "./Refusal";
+import classes from "./catalogs.module.css";
+import { kindColour, kindIcon } from "./kinds";
+import { type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
 import { joinHeading, scopeOf, splitHeading } from "./tree";
 import { choicesOf, isFactChoice, isFactName } from "./words";
 
@@ -34,6 +37,13 @@ export const SourceBadge = ({ entry }: Readonly<{ entry: Pick<CatalogEntry, "sou
   );
 };
 
+/** The words at the start of a description that repeat the ending its facts already show, as in `finite — …`. */
+const ENDING_LEAD = /^(finite|open-ended)\s+—\s+/i;
+
+/** What an entry is for, without an ending the badge beside it already says. */
+export const withoutEnding = (entry: Pick<CatalogEntry, "description" | "facts">): string =>
+  entry.facts.some((fact) => fact.name === "ending") ? entry.description.replace(ENDING_LEAD, "") : entry.description;
+
 /** A fact's name and value in the person's words; one the page has no words for shows as written. */
 export const useFactWords = () => {
   const { t } = useTranslation(NAMESPACES.catalogs);
@@ -42,6 +52,69 @@ export const useFactWords = () => {
     value: (value: string): string => (isFactChoice(value) ? t(`factValues.${value}`) : value),
   };
 };
+
+/** Catalog entries are wrapped in their source; read here, their lines flow as paragraphs. */
+const PROSE: BlockContext = { softBreaks: true };
+
+/** The picture of the entry's kind, beside its badges. */
+const KindMark = ({ name }: Readonly<{ name: string }>) => {
+  const KindIcon = kindIcon(name);
+  return (
+    <ThemeIcon size={26} radius="md" variant="light" color={kindColour(name)} aria-hidden>
+      <KindIcon size={14} />
+    </ThemeIcon>
+  );
+};
+
+/**
+ * The entry's text read as a page: each section as its own part, under its own heading. A shift's
+ * ready item shows as it lands in a plan, and a receipt template says how to put it in force.
+ */
+const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  const parts = splitSections(text);
+  return (
+    <Stack gap="md" data-testid="entry-text">
+      {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
+      {parts.sections.map((section) => {
+        const item = catalog.ready ? fencedBlock(section.body) : null;
+        return (
+          <RecordPart key={section.heading} title={section.heading} part="section">
+            {item === null ? (
+              <Blocks blocks={parseBlocks(section.body)} context={PROSE} />
+            ) : (
+              <Stack gap="xs">
+                <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+                  {t("entry.preview")}
+                </Text>
+                <div className={classes.preview} data-testid="entry-preview">
+                  <Blocks blocks={parseBlocks(item)} context={PROSE} />
+                </div>
+              </Stack>
+            )}
+          </RecordPart>
+        );
+      })}
+      {catalog.name === "receipts" && (
+        <Alert variant="light" color="indigo" data-testid="entry-receipt-use">
+          <Text size="sm">{t("entry.receiptUse")}</Text>
+          <Code dir="ltr" mt={6} block style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {`"receipts": { "templatePath": "${location}" }`}
+          </Code>
+        </Alert>
+      )}
+    </Stack>
+  );
+};
+
+/** The sections while they are edited, each with an id that stays with it as others come and go. */
+interface EditedParts extends EntryParts {
+  readonly sections: readonly (EntryParts["sections"][number] & { readonly id: number })[];
+}
+
+const withIds = (parts: EntryParts): EditedParts => ({ ...parts, sections: parts.sections.map((section, id) => ({ ...section, id })) });
+
+const nextId = (parts: EditedParts): number => Math.max(-1, ...parts.sections.map((section) => section.id)) + 1;
 
 interface FormProps {
   readonly projectId: string;
@@ -60,7 +133,19 @@ const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormPro
   const [split] = useState(() => splitHeading(text));
   const [title, setTitle] = useState(entry.title);
   const [description, setDescription] = useState(entry.description);
-  const [body, setBody] = useState(split.after);
+  const [parts, setParts] = useState<EditedParts>(() => withIds(splitSections(split.after)));
+  const [raw, setRaw] = useState<string | null>(null);
+  const body = raw ?? joinSections(parts);
+  const setSection = (id: number, change: Partial<{ heading: string; body: string }>) => {
+    setParts((current) => ({ ...current, sections: current.sections.map((section) => (section.id === id ? { ...section, ...change } : section)) }));
+  };
+  const toggleRaw = (on: boolean) => {
+    if (on) setRaw(joinSections(parts));
+    else {
+      setParts(withIds(splitSections(raw ?? "")));
+      setRaw(null);
+    }
+  };
   const [scope, setScope] = useState<CatalogScope>(own ?? CATALOG_SCOPES.team);
   const [facts, setFacts] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(entry.facts.map((fact) => [fact.name, fact.value])));
   const save = () => {
@@ -110,7 +195,39 @@ const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormPro
               </>
             ) : null}
           </Stack>
-          <Textarea label={t("form.text")} value={body} onChange={(event) => { setBody(event.currentTarget.value); }} autosize minRows={12} dir="ltr" styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)", fontSize: "var(--mantine-font-size-sm)" } }} />
+          <Stack gap="sm" data-testid="entry-sections">
+            <Group justify="space-between" wrap="nowrap">
+              <Text fw={600} size="sm">
+                {t("editor.sections")}
+              </Text>
+              <Switch size="sm" label={t("editor.raw")} checked={raw !== null} onChange={(event) => { toggleRaw(event.currentTarget.checked); }} />
+            </Group>
+            {raw === null ? (
+              <>
+                {parts.intro.trim() !== "" && (
+                  <Textarea label={t("editor.intro")} value={parts.intro} onChange={(event) => { const intro = event.currentTarget.value; setParts((current) => ({ ...current, intro })); }} autosize minRows={2} />
+                )}
+                {parts.sections.map((section) => (
+                  <div key={section.id} className={classes.section} data-testid="entry-section">
+                    <Group gap="xs" wrap="nowrap">
+                      <TextInput aria-label={t("editor.heading")} placeholder={t("editor.heading")} value={section.heading} onChange={(event) => { setSection(section.id, { heading: event.currentTarget.value }); }} style={{ flex: 1 }} fw={600} />
+                      <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} onClick={() => { setParts((current) => ({ ...current, sections: current.sections.filter((each) => each.id !== section.id) })); }}>
+                        <IconX size={ICON} />
+                      </ActionIcon>
+                    </Group>
+                    <Textarea aria-label={t("editor.body", { heading: section.heading })} value={section.body} onChange={(event) => { setSection(section.id, { body: event.currentTarget.value }); }} autosize minRows={3} />
+                  </div>
+                ))}
+                <Group>
+                  <Button size="compact-sm" variant="light" leftSection={<IconPlus size={ICON} />} onClick={() => { setParts((current) => ({ ...current, sections: [...current.sections, { id: nextId(current), heading: "", body: "\n" }] })); }}>
+                    {t("editor.addSection")}
+                  </Button>
+                </Group>
+              </>
+            ) : (
+              <Textarea aria-label={t("form.text")} value={raw} onChange={(event) => { setRaw(event.currentTarget.value); }} autosize minRows={14} dir="ltr" styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)", fontSize: "var(--mantine-font-size-sm)" } }} />
+            )}
+          </Stack>
         </SimpleGrid>
         <Refusal error={send.error} />
         <Group justify="flex-end" gap="xs">
@@ -171,6 +288,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
       {entry !== undefined && detail.data !== undefined && (
         <Stack gap="md" data-testid="catalog-entry" data-key={entry.key}>
           <Group gap="xs" wrap="wrap">
+            <KindMark name={catalog.name} />
             <SourceBadge entry={entry} />
             {entry.replaced.length > 0 && (
               <Badge size="xs" variant="outline" color="gray">
@@ -184,7 +302,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
             ))}
             <Code dir="ltr">{entry.key}</Code>
           </Group>
-          {entry.description !== "" && <Text size="sm">{entry.description}</Text>}
+          {entry.description !== "" && <Text size="md">{withoutEnding(entry)}</Text>}
           {broken && (
             <Alert color="orange" variant="light" role="alert" data-testid="entry-problems">
               <Text size="sm">{t("problems.inEntry")}</Text>
@@ -264,9 +382,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
                   </Group>
                 </RecordPart>
               )}
-              <RecordPart title={t("entry.text")} part="text">
-                <Blocks blocks={parseBlocks(splitHeading(detail.data.text).after)} />
-              </RecordPart>
+              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />
               <RecordPart title={t("entry.where")} part="where">
                 <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
                   {entry.location}
