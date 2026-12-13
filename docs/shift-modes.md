@@ -54,6 +54,7 @@ pass finds nothing new.
 | [Documentation writing](../plugins/nightshift/skills/nightshift/references/compose/shifts/docs/documentation-writing.md) | Sourced docs from an outline or tree |
 | [Environment example drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/environment-example-drift.md) | Reconcile a root `.env.example` with literal config reads |
 | [Flaky-test repair](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/flaky-test-repair.md) | Unstable tests reproduced and repaired without weakening coverage |
+| [Follow a pull request](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/follow-pull-request.md) | Watch its checks and review comments until they are answered |
 | [GitHub issue hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/github-issue-hunt.md) | Work imported issues, one commit each, never write back |
 | [Incident follow-up](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/incident-follow-up.md) | Repository actions from supplied incident evidence |
 | [License headers](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/license-headers.md) | The project's own file header added where its convention requires one |
@@ -66,6 +67,7 @@ pass finds nothing new.
 | [Research synthesis](../plugins/nightshift/skills/nightshift/references/compose/shifts/research/research-synthesis.md) | Decision-ready comparison of named sources |
 | [Runbook verification](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/runbook-verification.md) | Safe procedure replay with existing observability |
 | [SEO audit](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/seo-audit.md) | Prioritized, cited findings from an explicit site or tree |
+| [Ship fast](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/ship-fast.md) | Item gates keep the build working, and one closing item runs the full gate |
 | [TODO and FIXME debt](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/todo-fixme-debt.md) | Actionable code comments resolved without inventing product decisions |
 | [Toil reduction](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/toil-reduction.md) | Automate repeated manual work with evidence |
 | [Vulnerability sweep](../plugins/nightshift/skills/nightshift/references/compose/shifts/security/vulnerability-sweep.md) | The advisories filed against what you already ship |
