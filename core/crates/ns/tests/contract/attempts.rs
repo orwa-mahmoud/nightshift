@@ -360,6 +360,8 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
         helpers(&f),
         ["attempt1-aa11", "attempt2-aa11", "attempt3-aa11"]
     );
+    // The last attempt finishes before its folder is cleaned up, so nothing writes into it then.
+    settled(&f);
 }
 
 #[test]

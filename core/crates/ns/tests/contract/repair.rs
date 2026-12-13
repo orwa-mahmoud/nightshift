@@ -141,15 +141,18 @@ fn an_archive_cut_short_is_finished_as_the_same_archive_and_nothing_is_lost_or_f
     );
     assert_eq!(files(&f), before);
 
-    // The first try at finishing it fails on a write: nothing is lost, and the note stays.
+    // The first try at finishing it fails on a write: nothing is lost, and the note stays. A file
+    // stands where the archive's receipts folder was, which stops a write for any user, root too.
     let receipts = state(&f).join(dest).join("runs/night/receipts");
+    let aside = receipts.with_extension("aside");
     let locked = |on: bool| {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(
-            &receipts,
-            fs::Permissions::from_mode(if on { 0o555 } else { 0o755 }),
-        )
-        .expect("the folder's permissions");
+        if on {
+            fs::rename(&receipts, &aside).expect("the folder is set aside");
+            fs::write(&receipts, "").expect("a file stands in its place");
+        } else {
+            fs::remove_file(&receipts).expect("the file is taken away");
+            fs::rename(&aside, &receipts).expect("the folder is put back");
+        }
     };
     locked(true);
     let (out, _, code) = ns(&f, &["repair", "archive"]);
