@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from "@contracts/api";
+import { PathText } from "@shared/ui/PathText";
 import { Button, Group, Image, Paper, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
 import { useState } from "react";
@@ -82,9 +83,7 @@ const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
           <Text size="sm" fw={500} truncate>
             {label === "" ? fileName : label}
           </Text>
-          <Text size="xs" c="dimmed" ff="monospace" dir="ltr" truncate>
-            {fileName}
-          </Text>
+          <PathText path={fileName} size="xs" c="dimmed" />
         </Group>
       </Stack>
     </Paper>

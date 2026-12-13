@@ -1,0 +1,13 @@
+/* A long path loses its start, not its end: the folders that tell two paths apart stay in view. */
+.tail {
+  direction: rtl;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The cut needs a right-to-left box, so the side it lines up on follows the page's language. */
+:global([dir="rtl"]) .tail {
+  text-align: right;
+}

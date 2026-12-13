@@ -13,6 +13,7 @@ import { reportError } from "@shared/api/report-error";
 import { useCallback, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
+import { PathText } from "@shared/ui/PathText";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
@@ -204,9 +205,7 @@ const ProjectCard = ({ project, click, onSetUp }: Readonly<{ project: ProjectSum
           {t(`state.${project.state}`)}
         </Badge>
       </Group>
-      <Text size="xs" c="dimmed" ff="monospace" dir="ltr" truncate>
-        {project.path}
-      </Text>
+      <PathText path={project.path} size="xs" c="dimmed" />
       <Group justify="flex-end" mih={22}>
         <NextStep project={project} click={click} onSetUp={onSetUp} />
       </Group>
