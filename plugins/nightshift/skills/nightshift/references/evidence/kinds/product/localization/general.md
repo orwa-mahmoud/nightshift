@@ -6,8 +6,8 @@ An item changes translated text, locale selection or fallback, plural rules, or 
 
 ## Evidence lines
 
-- `localization.md` with the before and after revisions, requested locale tags, affected message keys or formatters, and expected and observed output for each case.
-- In `localization.md`, include one count per affected plural category, a missing translation case when fallback changes, and a default-locale case when a shared formatter changes.
+- `receipts/<NN>-<slug>-<id>/localization.md` with the before and after revisions, requested locale tags, affected message keys or formatters, and expected and observed output for each case.
+- In that file, include one count per affected plural category, a missing translation case when fallback changes, and a default-locale case when a shared formatter changes.
 
 ## How to generate
 

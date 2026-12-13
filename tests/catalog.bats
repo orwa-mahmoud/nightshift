@@ -10,10 +10,10 @@ SHIFTS="$BATS_TEST_DIRNAME/../plugins/nightshift/skills/nightshift/references/co
 }
 
 @test "every open-ended entry carries its ending into the pasted item" {
-  for f in "$SHIFTS"/*.md; do
+  while IFS= read -r f; do
     if head -n1 "$f" | grep -q '— open-ended —'; then
       grep -qi 'Ending: open-ended' "$f" \
         || { echo "open-ended marker is not carried into item: $f"; return 1; }
     fi
-  done
+  done < <(find "$SHIFTS" -name '*.md' ! -name 'README.md')
 }

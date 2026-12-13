@@ -47,9 +47,9 @@ compose it and run it. Examples of a complete prompt:
 
 ## 1. Ask who selects
 
-Entries live one per file: the shipped ones in
+Entries live one per file, in group folders under the shipped tree at
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/compose/shifts/`, and the owner's in the
-catalog folders [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#catalogs) describes. **Start with what the catalog holds, not with
+catalog folders [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#catalogs) describes. A folder's `README.md` names the group and is not an entry. **Start with what the catalog holds, not with
 every contract in it:**
 
 ```bash
@@ -67,9 +67,9 @@ ending, refusals, verification and supported stacks bind the shift, and none of 
 index line. `shift-catalog.md` beside the folder explains the two endings and
 carries the Maintainer night preset; it does not list the entries.
 
-If the helper is missing or fails, list the directory and read the entries yourself: discovery is
-the point, and a job that exists in the folder but never reaches the owner is the failure to
-avoid.
+If the helper is missing or fails, walk that shifts tree and read the entries yourself: every
+`.md` file except a folder's `README.md`. Discovery is the point, and a job that exists in the
+tree but never reaches the owner is the failure to avoid.
 
 Offer two first-class modes when the prompt did not already choose:
 

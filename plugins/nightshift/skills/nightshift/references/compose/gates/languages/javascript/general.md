@@ -26,3 +26,5 @@ coverage delta, `knip` dead-code sweep
 The commands need Node.js and the project's package manager installed, with its dependencies
 installed. `bun test` runs Bun's own test runner, not the `test` script, so the gate uses
 `bun run test`.
+
+Node and React stacks under this one match a Node server and a React app that are not TypeScript.
