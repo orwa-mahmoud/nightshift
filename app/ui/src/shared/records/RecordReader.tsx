@@ -8,6 +8,8 @@ import { recordFileUrl } from "./paths";
 export interface RecordEntry {
   readonly key: string;
   readonly title: string;
+  /** A short heading shown in place of the title, when the title is itself the record's main text. */
+  readonly heading?: string;
   /** The record's file, relative to the project or to its records folder; null when it has none of its own. */
   readonly filePath: string | null;
   /** The record laid out by its parts; `full` says it fills the screen. */
@@ -78,10 +80,11 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 
   const Back = dir === "rtl" ? IconChevronRight : IconChevronLeft;
   const Forward = dir === "rtl" ? IconChevronLeft : IconChevronRight;
-  const title = entry?.title ?? "";
+  const title = entry?.heading ?? entry?.title ?? "";
   const filePath = entry?.filePath ?? null;
   const heading = (
-    <Title order={2} size="h4" style={{ overflowWrap: "anywhere" }} data-testid="record-title">
+    // The heading takes the focus a reader opens with, so no button wears a focus ring the person did not tab to.
+    <Title order={2} size="h4" style={{ overflowWrap: "anywhere", outline: "none" }} tabIndex={-1} data-autofocus data-testid="record-title">
       {title}
     </Title>
   );

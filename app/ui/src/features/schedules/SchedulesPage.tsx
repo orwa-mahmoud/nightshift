@@ -6,7 +6,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { PROJECT_STATES } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Autocomplete, Badge, Button, Chip, Collapse, Drawer, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
-import { useAgents } from "@shared/agents/use-agents";
+import { isSetUp, useAgents } from "@shared/agents/use-agents";
 import { useModelPreferences } from "@shared/settings/use-settings";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
@@ -166,7 +166,7 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
         label={t("form.host")}
         description={overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault })}
         error={cannot ? t(noSeatKey, { agent: agent.title }) : undefined}
-        data={fits.flatMap((candidate) => candidate.connections.map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
+        data={fits.flatMap((candidate) => candidate.connections.filter(isSetUp).map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
         value={seat.host}
         onChange={(host) => { onChange({ host }); }}
         dir="ltr"

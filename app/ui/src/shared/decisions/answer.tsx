@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Radio, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, SegmentedControl, Select, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,6 @@ import { StateView } from "../ui/StateView";
 import { textArgument } from "@shared/catalog/catalog";
 import { useReceiptProblem } from "../catalog/receipt-problem";
 import { usePlans } from "../plans/use-plans";
-import classes from "./answer.module.css";
 
 export const ANSWERS = ["approve", "reject", "follow-up", "ignore"] as const;
 export type Answer = (typeof ANSWERS)[number];
@@ -88,28 +87,27 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
   };
   return (
     <Stack gap="sm" data-testid="decision-answer">
-      <Radio.Group value={answer} onChange={(value) => { setAnswer(ANSWERS.find((each) => each === value) ?? "approve"); }} aria-label={t("answer.label")}>
-        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-          {ANSWERS.map((value) => (
-            <Radio.Card key={value} value={value} radius="md" p="sm" className={classes.choice} __vars={{ "--choice-colour": `var(--mantine-color-${ANSWER_COLOURS[value]}-filled)` }}>
-              <Group gap="sm" wrap="nowrap" align="flex-start">
-                <Radio.Indicator color={ANSWER_COLOURS[value]} mt={2} />
-                <Stack gap={2}>
-                  <Text fw={600} size="sm">{t(`answer.${value}`)}</Text>
-                  <Text size="xs" c="dimmed">{t(`answer.hints.${value}`)}</Text>
-                </Stack>
-              </Group>
-            </Radio.Card>
-          ))}
-        </SimpleGrid>
-      </Radio.Group>
+      <Stack gap={6}>
+        <SegmentedControl
+          fullWidth
+          radius="md"
+          color={ANSWER_COLOURS[answer]}
+          aria-label={t("answer.label")}
+          value={answer}
+          onChange={(value) => { setAnswer(ANSWERS.find((each) => each === value) ?? "approve"); }}
+          data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))}
+        />
+        <Text size="xs" c="dimmed" data-testid="answer-hint">
+          {t(`answer.hints.${answer}`)}
+        </Text>
+      </Stack>
       {followUp && <FollowUpPlans plans={plans} choices={planNames} value={selectedPlan} onChange={setPlan} />}
       <Textarea
         label={answer === "reject" ? t("answer.why") : t("answer.note")}
         value={note}
         onChange={(event) => { setNote(event.currentTarget.value); }}
         autosize
-        minRows={2}
+        minRows={1}
         data-autofocus={answer === "reject" ? true : undefined}
       />
       <Group justify="flex-end">

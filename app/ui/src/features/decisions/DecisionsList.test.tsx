@@ -89,6 +89,13 @@ const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) =
 
 const titles = (): string[] => screen.queryAllByTestId("decision-card").map((card) => card.querySelector("p")?.textContent ?? "");
 
+/** The open decision's dialog, once it shows the decision titled `title`; the dialog's own heading is short. */
+const decisionDialog = async (title: string): Promise<HTMLElement> => {
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => { expect(within(dialog).getByTestId("decision-view")).toHaveTextContent(title); });
+  return dialog;
+};
+
 describe("the decisions list", () => {
   beforeEach(() => {
     sent = [];
@@ -201,9 +208,9 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
 
     // The next decision follows, with its own options and a fresh answer form.
-    expect(await screen.findByRole("dialog", { name: SECOND.title })).toBeInTheDocument();
+    await decisionDialog(SECOND.title);
     expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Defaultkeep the schedule.", "Rollbackturn the schedule off."]);
-    await userEvent.click(within(screen.getByRole("dialog", { name: SECOND.title })).getByRole("button", { name: "Approve" }));
+    await userEvent.click(within(await decisionDialog(SECOND.title)).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
 
@@ -220,12 +227,12 @@ describe("the decisions list", () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
-    const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
+    const firstDrawer = await decisionDialog(DECISION.title);
     await userEvent.type(within(firstDrawer).getByLabelText("Note (optional)"), "A note for the first decision.");
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(screen.getByText(SECOND.title));
-    const secondDrawer = await screen.findByRole("dialog", { name: SECOND.title });
+    const secondDrawer = await decisionDialog(SECOND.title);
     expect(within(secondDrawer).getByLabelText("Note (optional)")).toHaveValue("");
   });
 
@@ -241,12 +248,12 @@ describe("the decisions list", () => {
     });
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
-    const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
+    const firstDrawer = await decisionDialog(DECISION.title);
     await userEvent.click(within(firstDrawer).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(posts).toBe(1); });
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByText(SECOND.title));
-    const secondDrawer = await screen.findByRole("dialog", { name: SECOND.title });
+    const secondDrawer = await decisionDialog(SECOND.title);
 
     await act(async () => {
       complete(Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } }));
@@ -320,7 +327,7 @@ describe("the decisions page", () => {
     });
     open("/decisions", <DecisionsPage />);
     await userEvent.click(await screen.findByText(KEEL.title));
-    const drawer = await screen.findByRole("dialog", { name: KEEL.title });
+    const drawer = await decisionDialog(KEEL.title);
     await userEvent.click(within(drawer).getByRole("radio", { name: /Add a follow-up to a plan/ }));
     expect(await within(drawer).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
 

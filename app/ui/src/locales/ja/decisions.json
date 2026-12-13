@@ -123,5 +123,9 @@
     "followUp": "フォローアップとして送りました",
     "notify": "アプリが背面にあるときに知らせる",
     "notification": "{{project}} で判断が待っています"
+  },
+  "reader": {
+    "heading": "決定",
+    "headingOn": "決定 · {{item}}"
   }
 }

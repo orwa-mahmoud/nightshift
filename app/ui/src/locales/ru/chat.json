@@ -18,8 +18,6 @@
   "host": "Агент",
   "model": "Модель",
   "defaultModel": "Его значение по умолчанию",
-  "connection": "Подключение",
-  "defaultConnection": "Его по умолчанию",
   "effort": "Усилие",
   "defaultEffort": "Своё у модели",
   "effortInModel": "Названо моделью",

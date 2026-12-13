@@ -18,8 +18,6 @@
   "host": "एजेंट",
   "model": "मॉडल",
   "defaultModel": "उसका डिफ़ॉल्ट",
-  "connection": "कनेक्शन",
-  "defaultConnection": "उसका डिफ़ॉल्ट",
   "effort": "प्रयास",
   "defaultEffort": "मॉडल का अपना",
   "effortInModel": "मॉडल ने नाम दिया",

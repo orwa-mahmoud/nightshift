@@ -1,0 +1,85 @@
+/* One day of moments: its date as a heading, then the moments down a line. */
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+}
+
+.dayHeading {
+  margin: 0;
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A moment: its time, a marker on the day's line in its kind's colour, and what happened. */
+.moment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 76px 28px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--mantine-spacing-xs);
+  padding: 6px 0;
+}
+
+/* The day's line runs through every marker. */
+.moment::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: calc(76px + var(--mantine-spacing-xs) + 13px);
+  width: 2px;
+  background: var(--mantine-color-default-border);
+}
+
+.list > .moment:first-child::before {
+  top: 14px;
+}
+
+.list > .moment:last-child::before {
+  bottom: calc(100% - 14px);
+}
+
+.time {
+  padding-top: 3px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--mark-soft);
+  color: var(--mark);
+  box-shadow: 0 0 0 3px var(--surface-solid);
+}
+
+.body {
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.kind {
+  white-space: nowrap;
+  color: var(--mark);
+}
+
+.about {
+  margin-top: 1px;
+  overflow-wrap: anywhere;
+}

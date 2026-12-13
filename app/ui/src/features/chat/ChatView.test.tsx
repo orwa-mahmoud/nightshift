@@ -119,16 +119,6 @@ describe("a conversation", () => {
     await userEvent.type(await screen.findByLabelText("Write a message"), "hello{Enter}");
     await waitFor(() => { expect(calls[0]).toEqual({ method: "POST", url: "/api/chat/sessions", body: { host: "claude", purpose: "assistant", model: "opus", effort: "high" } }); });
   });
-
-  it("offers another connection's own models, and moves a running conversation to it", async () => {
-    start();
-    await screen.findByText("Two runs ended.");
-    const [picker] = await screen.findAllByLabelText("Connection");
-    if (picker === undefined) throw new Error("the connection picker is missing");
-    await userEvent.click(picker);
-    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
-    await waitFor(() => { expect(calls).toContainEqual({ method: "PATCH", url: "/api/chat/sessions/s1", body: { connection: "work" } }); });
-  });
 });
 
 describe("a session about a run", () => {

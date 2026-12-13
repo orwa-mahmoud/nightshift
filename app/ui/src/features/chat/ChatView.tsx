@@ -6,7 +6,7 @@ import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_TOOL_DENSITY, MODEL_ROLES, modelConnectionKey, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Code, FileButton, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
 import { ApiError, sendJson } from "@shared/api/client";
@@ -135,9 +135,10 @@ interface ChatSeat {
 }
 
 /**
- * The agent, connection, model and effort a conversation runs on; changing one moves the conversation,
- * keeping it. A connection or a model left empty is the agent's own default. The effort is offered as
- * the model takes it, and where an agent has no way to apply one the picker says so instead.
+ * The agent, model and effort a conversation runs on; changing one moves the conversation, keeping
+ * it. The connection is the one Settings names for the agent, and a model left empty is its
+ * default. The effort is offered as the model takes it, and where an agent has no way to apply
+ * one the picker says so instead.
  */
 const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
@@ -165,17 +166,6 @@ const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; pr
           onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
           allowDeselect={false}
         />
-        <Select
-          size="xs"
-          aria-label={t("connection")}
-          placeholder={t("defaultConnection")}
-          data={(agent?.connections ?? []).map((candidate) => ({ value: candidate.id, label: connectionLabel(candidate) }))}
-          value={seat.connection}
-          onChange={(value) => { if (value !== seat.connection) onChange({ connection: value }); }}
-          clearable
-        />
-      </Group>
-      <Group gap="xs" grow>
         <Select
           size="xs"
           aria-label={t("model")}

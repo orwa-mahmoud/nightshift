@@ -15,6 +15,20 @@ export const parseRecordTime = (value: string): Date => {
 export const formatDateTime = (language: string, value: Date | string): string =>
   new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
 
+/** A day as a heading reads it, such as Thursday, Dec 11, 2026. */
+export const formatDay = (language: string, value: Date | string): string =>
+  new Intl.DateTimeFormat(language, { weekday: "long", year: "numeric", month: "short", day: "numeric", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+
+/** The time of day alone, such as 8:00 PM. */
+export const formatTime = (language: string, value: Date | string): string =>
+  new Intl.DateTimeFormat(language, { timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+
+/** The local calendar day an instant falls on, as a key two instants of one day share. */
+export const dayKey = (value: Date | string): string => {
+  const date = typeof value === "string" ? parseRecordTime(value) : value;
+  return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
 const SPAN_ARROW = " → ";
 const isTime = (text: string) => !Number.isNaN(parseRecordTime(text).getTime()) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text);
 

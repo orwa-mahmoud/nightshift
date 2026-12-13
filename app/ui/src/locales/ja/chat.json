@@ -18,8 +18,6 @@
   "host": "エージェント",
   "model": "モデル",
   "defaultModel": "その既定",
-  "connection": "接続",
-  "defaultConnection": "その既定",
   "effort": "強度",
   "defaultEffort": "モデル自身のもの",
   "effortInModel": "モデルが名指す",

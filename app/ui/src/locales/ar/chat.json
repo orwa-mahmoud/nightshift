@@ -18,8 +18,6 @@
   "host": "الوكيل",
   "model": "النموذج",
   "defaultModel": "افتراضه",
-  "connection": "الاتصال",
-  "defaultConnection": "افتراضيه",
   "effort": "الجهد",
   "defaultEffort": "ما للنموذج",
   "effortInModel": "يسمّيه النموذج",

@@ -1,0 +1,151 @@
+/* The receipts to read first: numbered cards, each opening its receipt. */
+.steps {
+  counter-reset: step;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mantine-spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  counter-increment: step;
+  display: flex;
+}
+
+.stepButton {
+  display: flex;
+  flex: 1;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--surface-solid);
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.stepButton::before {
+  content: counter(step);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+}
+
+.stepButton:hover {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: var(--surface-shadow);
+}
+
+/* The summary's counts: four tiles side by side, each listing its findings when pressed. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: var(--mantine-spacing-sm);
+  align-items: center;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--surface-solid);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.tile:not([data-empty="true"]):hover {
+  border-color: var(--tile-colour);
+  box-shadow: var(--surface-shadow);
+  transform: translateY(-1px);
+}
+
+.tile[data-empty="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.tileIcon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--tile-soft);
+}
+
+.tileCount {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--tile-colour);
+}
+
+.tile[data-empty="true"] .tileCount {
+  color: var(--mantine-color-dimmed);
+}
+
+.tileLabel {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+}
+
+.findings {
+  margin: 0 calc(-1 * var(--mantine-spacing-md));
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+/* One finding: its title, which opens its record when it has one, and a short note. */
+.finding {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+  transition: background-color 150ms ease;
+}
+
+.finding + .finding {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.finding[data-opens="true"]:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.findingTitle {
+  display: block;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--mantine-color-anchor);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.findingTitle:hover {
+  text-decoration: underline;
+}
+
+.note {
+  margin-top: 4px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}

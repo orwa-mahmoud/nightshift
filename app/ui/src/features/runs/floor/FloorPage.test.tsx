@@ -199,7 +199,9 @@ describe("the shift floor", () => {
       await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Helper on item 4" })).not.toBeInTheDocument(); });
 
       await userEvent.click(await row("decisions", "Which folder?"));
-      const decision = await screen.findByRole("dialog", { name: /Which folder\?/ });
+      // The dialog's heading is short; the question leads its body.
+      const decision = await screen.findByRole("dialog", { name: /^Decision/ });
+      expect(within(decision).getByTestId("decision-view")).toHaveTextContent("Which folder?");
       expect(within(decision).getByText(/Which folder should the export use\?/)).toBeInTheDocument();
     });
 

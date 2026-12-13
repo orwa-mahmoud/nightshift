@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { AGENT_PATHS, seatOf, seatText } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, seatOf, seatText } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
@@ -44,6 +44,9 @@ export const modelLabel = (model: AgentModel): string => model.alias ?? model.id
 
 /** A connection as a picker names it: the person's label for it, else its id. */
 export const connectionLabel = (connection: AgentConnection): string => connection.label ?? connection.id;
+
+/** True when a connection can be used now: any but a key connection whose key was never saved. */
+export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
 
 /** The connection of an agent a launch that names none runs on. */
 export const defaultConnectionOf = (agent: AgentInfo): AgentConnection | undefined => agent.connections.find((connection) => connection.id === agent.defaultConnection);

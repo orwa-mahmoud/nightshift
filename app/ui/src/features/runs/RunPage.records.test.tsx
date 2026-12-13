@@ -131,6 +131,13 @@ const pageOf = async (runId: string) => {
   return screen.getByTestId("run-page");
 };
 
+/** The open decision's dialog, once it shows the decision titled `title`; the dialog's own heading is short. */
+const decisionDialog = async (title: string): Promise<HTMLElement> => {
+  const dialog = await screen.findByRole("dialog");
+  await waitFor(() => { expect(within(dialog).getByTestId("decision-view")).toHaveTextContent(title); });
+  return dialog;
+};
+
 describe("a run's records, opened organised", () => {
   beforeEach(() => {
     asked = [];
@@ -210,23 +217,44 @@ describe("a run's records, opened organised", () => {
     expect(review).toHaveAttribute("data-mode", "progress");
     expect(within(page).getByText("Progress so far")).toBeInTheDocument();
     expect(within(review).getByText("suggested order")).toBeInTheDocument();
-    const groups = within(review).getAllByTestId("review-group");
-    expect(groups.map((group) => [group.getAttribute("data-kind"), within(group).queryAllByTestId("run-finding").map((finding) => finding.getAttribute("data-record"))])).toEqual([
-      [FINDING_KINDS.failed, ["02-check-it-b2bb", ""]],
-      [FINDING_KINDS.needsDecision, ["dp1"]],
-      [FINDING_KINDS.unverified, ["02-check-it-b2bb"]],
-      [FINDING_KINDS.finished, ["01-write-it-a1aa", "02-check-it-b2bb"]],
+    // Each group is a tile with its count; pressing one lists its findings in a drawer.
+    const tiles = within(review).getAllByTestId("review-group");
+    expect(tiles.map((tile) => [tile.getAttribute("data-kind"), tile.textContent])).toEqual([
+      [FINDING_KINDS.failed, "2Failed"],
+      [FINDING_KINDS.needsDecision, "1Needs a decision"],
+      [FINDING_KINDS.unverified, "1Not verified"],
+      [FINDING_KINDS.finished, "2Finished"],
     ]);
+    const listOf = async (kind: string): Promise<HTMLElement> => {
+      const tile = tiles.find((candidate) => candidate.getAttribute("data-kind") === kind);
+      if (tile === undefined) throw new Error(`the ${kind} tile is missing`);
+      await userEvent.click(tile);
+      const list = await screen.findByTestId("review-findings");
+      await waitFor(() => { expect(list).toHaveAttribute("data-kind", kind); });
+      return list;
+    };
+    const recordsIn = (list: HTMLElement): (string | null)[] => within(list).getAllByTestId("run-finding").map((finding) => finding.getAttribute("data-record"));
     expect(within(review).getAllByTestId("review-step").map((step) => step.textContent)).toEqual(["2. Check it for Harbor export.", "1. Write it for Harbor export."]);
-    // A stopped item without a receipt is named, and links nowhere.
-    expect(within(groups[0] ?? page).queryByRole("button", { name: "3. Ship it for Harbor export." })).toBeNull();
-    expect(within(groups[0] ?? page).getByText("3. Ship it for Harbor export.")).toBeInTheDocument();
 
-    await userEvent.click(within(groups[2] ?? page).getByRole("button", { name: "2. Check it for Harbor export." }));
+    const failed = await listOf(FINDING_KINDS.failed);
+    expect(recordsIn(failed)).toEqual(["02-check-it-b2bb", ""]);
+    // A stopped item without a receipt is named, and links nowhere.
+    expect(within(failed).queryByRole("button", { name: "3. Ship it for Harbor export." })).toBeNull();
+    expect(within(failed).getByText("3. Ship it for Harbor export.")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(recordsIn(await listOf(FINDING_KINDS.finished))).toEqual(["01-write-it-a1aa", "02-check-it-b2bb"]);
+    await userEvent.keyboard("{Escape}");
+
+    // A finding opens its own record, and the list gives way to it.
+    const unverified = await listOf(FINDING_KINDS.unverified);
+    expect(recordsIn(unverified)).toEqual(["02-check-it-b2bb"]);
+    await userEvent.click(within(unverified).getByRole("button", { name: "2. Check it for Harbor export." }));
     expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(groups[1] ?? page).getByRole("button", { name: "Keep the name in Harbor export" }));
-    const decision = await screen.findByRole("dialog", { name: "Keep the name in p1" });
+    const waiting = await listOf(FINDING_KINDS.needsDecision);
+    expect(recordsIn(waiting)).toEqual(["dp1"]);
+    await userEvent.click(within(waiting).getByRole("button", { name: "Keep the name in Harbor export" }));
+    const decision = await decisionDialog("Keep the name in p1");
     expect(within(decision).getByTestId("decision-option")).toHaveTextContent("keep it.");
     expect(within(decision).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");

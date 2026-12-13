@@ -4,7 +4,7 @@ import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf, toggled } from "@shared/agents/model-choices";
-import { connectionLabel, modelLabel, useAgents } from "@shared/agents/use-agents";
+import { connectionLabel, isSetUp, modelLabel, useAgents } from "@shared/agents/use-agents";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
@@ -216,7 +216,7 @@ export const ModelsSection = () => {
           </Text>
         ) : (
           installed.flatMap((agent) =>
-            agent.connections.map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
+            agent.connections.filter(isSetUp).map((connection) => <ConnectionModels key={modelConnectionKey(agent.host, connection.id)} agent={agent} connection={connection} preferences={preferences} scope={scope} save={save} />),
           )
         )}
       </Stack>

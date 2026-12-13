@@ -123,5 +123,9 @@
     "followUp": "أُرسل كمتابعة",
     "notify": "أعلِمني عندما يكون التطبيق في الخلفية",
     "notification": "قرار ينتظر في {{project}}"
+  },
+  "reader": {
+    "heading": "قرار",
+    "headingOn": "قرار · {{item}}"
   }
 }

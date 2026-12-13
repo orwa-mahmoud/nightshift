@@ -123,5 +123,9 @@
     "followUp": "已作为后续发送",
     "notify": "应用在后台时通知我",
     "notification": "{{project}} 里有一个决定在等待"
+  },
+  "reader": {
+    "heading": "决定",
+    "headingOn": "决定 · {{item}}"
   }
 }

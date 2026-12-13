@@ -123,5 +123,9 @@
     "followUp": "sent as a follow-up",
     "notify": "Notify me when the app is in the background",
     "notification": "A decision is waiting in {{project}}"
+  },
+  "reader": {
+    "heading": "Decision",
+    "headingOn": "Decision · {{item}}"
   }
 }

@@ -18,8 +18,6 @@
   "host": "Agent",
   "model": "Model",
   "defaultModel": "Its default",
-  "connection": "Connection",
-  "defaultConnection": "Its default",
   "effort": "Effort",
   "defaultEffort": "The model's own",
   "effortInModel": "Named by the model",

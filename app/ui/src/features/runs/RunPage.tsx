@@ -38,6 +38,7 @@ import { receiptImageUrl } from "@shared/records/paths";
 import { OpenFileLink, READER_SURFACES } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
+import layout from "./run-layout.module.css";
 
 /** How much of a patch an agent reads back from run.diff at a time when it names no length, so a large change does not flood its context; it reads on from `next`. */
 const AGENT_PATCH_CHARS = 20_000;
@@ -239,73 +240,79 @@ export const RunPage = () => {
           <RunMeta run={data} pace={pace} />
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
           <RunHero run={data} pace={pace} />
-          <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />
-          <RunActions run={data} projectId={projectId} />
-          <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
-          {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
-          {section === SECTIONS.items && <AttemptLanes projectId={projectId} run={data} />}
-          {section === SECTIONS.timeline && (
-            <Stack gap="md">
-              <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
-              <Moments run={data} events={events} empty={t("noMoments")} />
+          <div className={layout.split}>
+            <aside className={layout.aside}>
+              <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />
+              <RunActions run={data} projectId={projectId} />
+            </aside>
+            <Stack gap="lg" className={layout.main}>
+              <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
+              {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
+              {section === SECTIONS.items && <AttemptLanes projectId={projectId} run={data} />}
+              {section === SECTIONS.timeline && (
+                <Stack gap="md">
+                  <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
+                  <Moments run={data} events={events} empty={t("noMoments")} />
+                </Stack>
+              )}
+              {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
+              {section === SECTIONS.receipts && (
+                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                  <Section title={t("sections.receipts")}>
+                    {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
+                    {receiptOrder(data).map((receipt) => (
+                      <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
+                        <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
+                          {receiptLabel(data, receipt)}
+                        </Button>
+                        {fullView(receiptLabel(data, receipt), () => { openReceiptFull(receipt.id); })}
+                      </Group>
+                    ))}
+                  </Section>
+                  <Section title={t("sections.evidence")}>
+                    {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
+                    {data.evidence.map((item) => (
+                      <Text key={item.id} size="sm" ff="monospace" dir="ltr">
+                        {item.path}
+                      </Text>
+                    ))}
+                  </Section>
+                </SimpleGrid>
+              )}
+              {section === SECTIONS.gates && (
+                <Section title={t("sections.gates")}>
+                  <GateHistory checks={data.checks} items={data.items} onOpenItem={(item) => { if (item.receiptId !== null) setReceiptId(item.receiptId); }} />
+                </Section>
+              )}
+              {section === SECTIONS.changes && (
+                <Section title={t("sections.changes")}>
+                  <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
+                </Section>
+              )}
+              {section === SECTIONS.log && (
+                <>
+                  <Section title={t("sections.snags")}>
+                    {data.snags !== null && (
+                      <Group gap="xs">
+                        <OpenFileLink projectId={projectId} path={data.snags.path} />
+                        {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags, true); })}
+                      </Group>
+                    )}
+                    <Snags run={data} />
+                  </Section>
+                  <Section title={t("sections.log")}>
+                    {data.shiftLog !== null && (
+                      <Group gap="xs">
+                        <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
+                        {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog, true); })}
+                      </Group>
+                    )}
+                    <ShiftLogView lines={data.shiftLog?.lines ?? []} />
+                  </Section>
+                </>
+              )}
             </Stack>
-          )}
-          {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
-          {section === SECTIONS.receipts && (
-            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-              <Section title={t("sections.receipts")}>
-                {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                {receiptOrder(data).map((receipt) => (
-                  <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
-                    <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
-                      {receiptLabel(data, receipt)}
-                    </Button>
-                    {fullView(receiptLabel(data, receipt), () => { openReceiptFull(receipt.id); })}
-                  </Group>
-                ))}
-              </Section>
-              <Section title={t("sections.evidence")}>
-                {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                {data.evidence.map((item) => (
-                  <Text key={item.id} size="sm" ff="monospace" dir="ltr">
-                    {item.path}
-                  </Text>
-                ))}
-              </Section>
-            </SimpleGrid>
-          )}
-          {section === SECTIONS.gates && (
-            <Section title={t("sections.gates")}>
-              <GateHistory checks={data.checks} items={data.items} onOpenItem={(item) => { if (item.receiptId !== null) setReceiptId(item.receiptId); }} />
-            </Section>
-          )}
-          {section === SECTIONS.changes && (
-            <Section title={t("sections.changes")}>
-              <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
-            </Section>
-          )}
-          {section === SECTIONS.log && (
-            <>
-              <Section title={t("sections.snags")}>
-                {data.snags !== null && (
-                  <Group gap="xs">
-                    <OpenFileLink projectId={projectId} path={data.snags.path} />
-                    {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags, true); })}
-                  </Group>
-                )}
-                <Snags run={data} />
-              </Section>
-              <Section title={t("sections.log")}>
-                {data.shiftLog !== null && (
-                  <Group gap="xs">
-                    <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
-                    {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog, true); })}
-                  </Group>
-                )}
-                <ShiftLogView lines={data.shiftLog?.lines ?? []} />
-              </Section>
-            </>
-          )}
+          </div>
           <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} surface={here.full && here.receiptId !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
           <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} surface={here.full && here.log !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
           <DecisionReader decisions={runDecisions} openKey={here.decisionKey} onOpen={setDecisionKey} />

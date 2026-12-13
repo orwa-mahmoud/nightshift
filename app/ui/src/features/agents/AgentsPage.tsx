@@ -4,7 +4,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { MODEL_ROLES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Autocomplete, Badge, Button, Drawer, Group, Modal, NumberInput, Paper, PasswordInput, Select, Skeleton, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
-import { type AgentEntry, connectionLabel, useAgentTitle, useAgents, useModelChoices } from "@shared/agents/use-agents";
+import { type AgentEntry, connectionLabel, isSetUp, useAgentTitle, useAgents, useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
@@ -337,7 +337,7 @@ const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Readonly<{ a
       <Select
         label={t("connections.default")}
         description={t("connections.defaultHint")}
-        data={agent.connections.map((connection) => ({ value: connection.id, label: connectionLabel(connection) }))}
+        data={agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection).map((connection) => ({ value: connection.id, label: connectionLabel(connection) }))}
         value={agent.defaultConnection}
         onChange={(value) => { if (value !== null && value !== agent.defaultConnection) change.run(() => setDefaultConnection(agent.host, value)); }}
         allowDeselect={false}

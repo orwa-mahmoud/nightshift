@@ -1,10 +1,10 @@
 import type { FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
 import { FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, List, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Badge, Drawer, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks } from "@shared/markdown/Blocks";
-import { parseBlocks } from "@shared/markdown/parse";
+import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import { parseBlocks, parseInline } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { recordFileUrl } from "@shared/records/paths";
 import type { ReceiptNeighbour } from "@shared/records/ReceiptView";
@@ -17,8 +17,9 @@ import { withKeys } from "@shared/ui/keys";
 import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
 import { IconAlertTriangle, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers } from "@tabler/icons-react";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import review from "./review.module.css";
 
 const MARKDOWN_FILE = /\.md$/i;
 
@@ -130,6 +131,14 @@ const FINDING_ICONS: Readonly<Record<FindingKind, ReactNode>> = {
   [FINDING_KINDS.finished]: <IconCircleCheck size={16} color="var(--mantine-color-teal-6)" />,
 };
 
+/** The colour each group's count wears. */
+const FINDING_COLOURS: Readonly<Record<FindingKind, string>> = {
+  [FINDING_KINDS.failed]: "red",
+  [FINDING_KINDS.needsDecision]: "blue",
+  [FINDING_KINDS.unverified]: "yellow",
+  [FINDING_KINDS.finished]: "teal",
+};
+
 /** The groups of the summary, in the order a person needs them. */
 const FINDING_ORDER: readonly FindingKind[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished];
 
@@ -153,22 +162,44 @@ const FindingLine = ({ run, finding, onOpenReceipt, onOpenDecision }: Readonly<R
   const label = finding.decisionId === null && item !== undefined ? `${String(item.number)}. ${finding.title}` : finding.title;
   const open = openerOf({ finding, onOpenReceipt, onOpenDecision });
   return (
-    <Stack gap={0} data-testid="run-finding" data-kind={finding.kind} data-record={finding.decisionId ?? finding.receiptId ?? ""}>
+    <div className={review.finding} data-opens={open !== null} data-testid="run-finding" data-kind={finding.kind} data-record={finding.decisionId ?? finding.receiptId ?? ""}>
       {open === null ? (
-        <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-          {label}
+        <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>
+          <Inlines inline={parseInline(label)} />
         </Text>
       ) : (
-        <Button variant="subtle" size="compact-sm" justify="flex-start" onClick={open} styles={{ label: { whiteSpace: "normal", textAlign: "start" } }} h="auto" py={2}>
-          {label}
-        </Button>
+        <UnstyledButton className={review.findingTitle} onClick={open}>
+          <Inlines inline={parseInline(label)} />
+        </UnstyledButton>
       )}
       {finding.note !== null && (
-        <Text size="xs" c="dimmed" ps="xs" style={{ overflowWrap: "anywhere" }}>
-          {finding.note}
+        <Text size="sm" c="dimmed" className={review.note}>
+          <Inlines inline={parseInline(finding.note)} />
         </Text>
       )}
-    </Stack>
+    </div>
+  );
+};
+
+/** One group of the summary as a tile: its kind, how many it holds, and a press that lists them. */
+const FindingTile = ({ kind, count, onOpen }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <UnstyledButton
+      className={review.tile}
+      onClick={onOpen}
+      disabled={count === 0}
+      data-empty={count === 0}
+      data-testid="review-group"
+      data-kind={kind}
+      __vars={{ "--tile-colour": `var(--mantine-color-${FINDING_COLOURS[kind]}-6)`, "--tile-soft": `var(--mantine-color-${FINDING_COLOURS[kind]}-light)` }}
+    >
+      <span className={review.tileIcon} aria-hidden>
+        {FINDING_ICONS[kind]}
+      </span>
+      <span className={review.tileCount}>{count}</span>
+      <span className={review.tileLabel}>{t(`review.kinds.${kind}`)}</span>
+    </UnstyledButton>
   );
 };
 
@@ -202,27 +233,38 @@ const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
 };
 
 /**
- * The run's summary: what failed, what waits for a decision, what no check covered and what
- * finished, each linked to its record, and the receipts to read first. While the shift runs it is
+ * The run's summary: how many items failed, wait for a decision, went unchecked or finished, as
+ * tiles that each list their findings in a drawer, linked to their records, and the receipts to
+ * read first. While the shift runs it is
  * its progress; once it has ended it is the morning review.
  */
 export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<ReviewProps>) => {
   const { t } = useTranslation(NAMESPACES.runs);
+  const [listed, setListed] = useState<FindingKind | null>(null);
   const running = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
   const groups = FINDING_ORDER.map((kind) => [kind, run.review.findings.filter((finding) => finding.kind === kind)] as const);
+  const shown = groups.find(([kind]) => kind === listed)?.[1] ?? [];
   const first = run.review.first.map((id) => run.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
+  // A finding opens its record in the page's own reader, so the list gives way to it.
+  const openReceipt = (receiptId: string): void => { setListed(null); onOpenReceipt(receiptId); };
+  const openDecision = onOpenDecision === undefined ? undefined : (decisionId: string): void => { setListed(null); onOpenDecision(decisionId); };
   return (
     <Section title={t(running ? "review.progress" : "review.morning")}>
       <div data-testid="run-review" data-mode={running ? "progress" : "morning"}>
         <ReviewCounts run={run} />
-        <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+        <Stack gap="md">
+          <div className={review.tiles}>
+            {groups.map(([kind, findings]) => (
+              <FindingTile key={kind} kind={kind} count={findings.length} onOpen={() => { setListed(kind); }} />
+            ))}
+          </div>
           <Stack gap="xs" data-testid="review-first">
             <Group gap={6}>
               <IconListNumbers size={16} />
               <Text size="sm" fw={600}>
                 {t("review.first")}
               </Text>
-              <Badge variant="light" color="gray">
+              <Badge variant="light" color="gray" size="sm">
                 {t(run.review.recordedOrder ? "review.recordedOrder" : "review.suggestedOrder")}
               </Badge>
             </Group>
@@ -231,37 +273,40 @@ export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<R
                 {t("review.nothingYet")}
               </Text>
             ) : (
-              <List type="ordered" size="sm" spacing={2}>
+              <ol className={review.steps}>
                 {first.map((receipt) => (
-                  <List.Item key={receipt.id} data-testid="review-step">
-                    <Button variant="subtle" size="compact-sm" justify="flex-start" onClick={() => { onOpenReceipt(receipt.id); }} styles={{ label: { whiteSpace: "normal", textAlign: "start" } }} h="auto" py={2}>
+                  <li key={receipt.id} className={review.step}>
+                    <UnstyledButton className={review.stepButton} onClick={() => { onOpenReceipt(receipt.id); }} data-testid="review-step">
                       {receiptLabel(run, receipt)}
-                    </Button>
-                  </List.Item>
+                    </UnstyledButton>
+                  </li>
                 ))}
-              </List>
+              </ol>
             )}
           </Stack>
-          <Stack gap="md">
-            {groups.map(([kind, findings]) => (
-              <Stack key={kind} gap={4} data-testid="review-group" data-kind={kind}>
-                <Group gap={6}>
-                  {FINDING_ICONS[kind]}
-                  <Text size="sm" fw={600}>
-                    {t(`review.kinds.${kind}`)}
-                  </Text>
-                  <Badge variant="light" color="gray">
-                    {findings.length}
-                  </Badge>
-                </Group>
-                {findings.map((finding, index) => (
-                  <FindingLine key={`${finding.itemId ?? ""}-${finding.decisionId ?? ""}-${String(index)}`} run={run} finding={finding} onOpenReceipt={onOpenReceipt} onOpenDecision={onOpenDecision} />
-                ))}
-              </Stack>
-            ))}
-          </Stack>
-        </SimpleGrid>
+        </Stack>
       </div>
+      <Drawer
+        opened={listed !== null}
+        onClose={() => { setListed(null); }}
+        position="right"
+        size="lg"
+        title={
+          listed === null ? null : (
+            <Group gap={8}>
+              {FINDING_ICONS[listed]}
+              <Text fw={600}>{t(`review.kinds.${listed}`)}</Text>
+              <Badge variant="light" color={FINDING_COLOURS[listed]} size="sm">{shown.length}</Badge>
+            </Group>
+          )
+        }
+      >
+        <div className={review.findings} data-testid="review-findings" data-kind={listed ?? ""}>
+          {shown.map((finding, index) => (
+            <FindingLine key={`${finding.itemId ?? ""}-${finding.decisionId ?? ""}-${String(index)}`} run={run} finding={finding} onOpenReceipt={openReceipt} onOpenDecision={openDecision} />
+          ))}
+        </div>
+      </Drawer>
     </Section>
   );
 };

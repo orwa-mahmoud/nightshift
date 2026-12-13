@@ -1,18 +1,23 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, RunDetail, RunItem } from "@contracts/runs";
 import { ITEM_STATES } from "@contracts/runs";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
+import { TIMELINE_KINDS } from "@contracts/timeline";
+import { dayKey } from "@core/format";
+import { Inlines } from "@shared/markdown/Blocks";
+import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Group, Paper, RingProgress, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Box, Group, Paper, RingProgress, Stack, Text, Tooltip } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { IconBolt, IconCalendarTime, IconGavel, IconUsers } from "@tabler/icons-react";
+import { type Icon, IconBolt, IconCalendarTime, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserPlus, IconUsers } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { crewOf, type RunPace } from "./run-insights";
+import moments from "./moments.module.css";
 import classes from "./run.module.css";
 
 const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
@@ -217,7 +222,32 @@ export const ItemCards = ({ run, pace, onOpen }: Readonly<{ run: RunDetail; pace
   </div>
 );
 
-/** The run's moments in order, as the floor replays them. */
+/** How each kind of moment is marked: its colour and its picture. */
+const MOMENT_MARKS: Readonly<Record<TimelineKind, { readonly colour: string; readonly icon: Icon }>> = {
+  [TIMELINE_KINDS.start]: { colour: "gray", icon: IconPlayerPlay },
+  [TIMELINE_KINDS.itemStarted]: { colour: "blue", icon: IconCircleDot },
+  [TIMELINE_KINDS.itemFinished]: { colour: "teal", icon: IconCircleCheck },
+  [TIMELINE_KINDS.helperJoined]: { colour: "indigo", icon: IconUserPlus },
+  [TIMELINE_KINDS.helperEnded]: { colour: "indigo", icon: IconUserCheck },
+  [TIMELINE_KINDS.itemStopped]: { colour: "orange", icon: IconPlayerStop },
+  [TIMELINE_KINDS.usageLimit]: { colour: "yellow", icon: IconHourglass },
+  [TIMELINE_KINDS.revival]: { colour: "yellow", icon: IconRefresh },
+  [TIMELINE_KINDS.decisionParked]: { colour: "grape", icon: IconGavel },
+  [TIMELINE_KINDS.decisionAnswered]: { colour: "grape", icon: IconMessageCheck },
+  [TIMELINE_KINDS.clockOut]: { colour: "gray", icon: IconFlag },
+};
+
+/** The moments grouped under the day each falls on, in the order they came. */
+const byDay = (events: readonly TimelineEvent[]): readonly { readonly day: string; readonly events: readonly TimelineEvent[] }[] => {
+  const days = new Map<string, TimelineEvent[]>();
+  for (const event of events) {
+    const key = dayKey(event.at);
+    days.set(key, [...(days.get(key) ?? []), event]);
+  }
+  return [...days].map(([day, grouped]) => ({ day, events: grouped }));
+};
+
+/** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. */
 export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; empty: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
@@ -225,23 +255,49 @@ export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; event
   const numberOf = (itemId: string | null) => run.items.find((item) => item.id === itemId)?.number;
   return (
     <Paper className={classNames(classes.panel, surfaces.solid)}>
-      <Stack gap={6}>
-        {events.map((event) => {
-          const number = numberOf(event.itemId);
-          return (
-            <Group key={event.id} gap="md" wrap="nowrap">
-              <Text size="sm" c="dimmed" w={190} style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>
-                {format.dateTime(event.at)}
-              </Text>
-              <Text size="sm" fw={500}>
-                {t(`floor.kinds.${event.kind}`)}
-              </Text>
-              <Text size="sm" c="dimmed" truncate>
-                {[number === undefined ? null : t("floor.item", { number }), event.title].filter((part) => part !== null).join(" · ")}
-              </Text>
-            </Group>
-          );
-        })}
+      <Stack gap="lg">
+        {byDay(events).map(({ day, events: ofDay }) => (
+          <section key={day} className={moments.day}>
+            <Text component="h3" className={moments.dayHeading}>
+              {ofDay[0] === undefined ? day : format.day(ofDay[0].at)}
+            </Text>
+            <ol className={moments.list}>
+              {ofDay.map((event) => {
+                const number = numberOf(event.itemId);
+                const mark = MOMENT_MARKS[event.kind];
+                const MarkIcon = mark.icon;
+                const about = event.title ?? "";
+                return (
+                  <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
+                    <Text size="xs" c="dimmed" className={moments.time}>
+                      {format.time(event.at)}
+                    </Text>
+                    <span className={moments.marker} aria-hidden>
+                      <MarkIcon size={14} stroke={2} />
+                    </span>
+                    <div className={moments.body}>
+                      <Group gap={8} wrap="nowrap">
+                        <Text size="sm" fw={600} className={moments.kind}>
+                          {t(`floor.kinds.${event.kind}`)}
+                        </Text>
+                        {number !== undefined && (
+                          <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
+                            {t("floor.item", { number })}
+                          </Badge>
+                        )}
+                      </Group>
+                      {about !== "" && (
+                        <Text size="sm" c="dimmed" lineClamp={2} title={plainText(parseInline(about))} className={moments.about}>
+                          <Inlines inline={parseInline(about)} />
+                        </Text>
+                      )}
+                    </div>
+                  </Box>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
       </Stack>
     </Paper>
   );

@@ -18,8 +18,6 @@
   "host": "代理",
   "model": "模型",
   "defaultModel": "它的默认",
-  "connection": "连接",
-  "defaultConnection": "它的默认",
   "effort": "力度",
   "defaultEffort": "模型自己的",
   "effortInModel": "由模型指名",
