@@ -70,6 +70,8 @@ struct Plan<'a> {
     site: &'a Site,
     ns: PathBuf,
     rows: Vec<Row>,
+    /// Every key that names a file or folder, table order: read once, as the rows never change.
+    keys: Vec<String>,
     run: Option<String>,
     several: bool,
     version: String,
@@ -90,10 +92,12 @@ impl<'a> Plan<'a> {
         } else {
             (None, false)
         };
+        let keys = resolving_keys(&rows);
         Self {
             site,
             ns: site.state().root().to_path_buf(),
             rows,
+            keys,
             run,
             several,
             version: version_text(site).unwrap_or_default(),
@@ -108,13 +112,7 @@ impl Plan<'_> {
 
     /// Every key that names a file or folder, table order.
     fn keys(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for r in &self.rows {
-            if r.kind.resolves() && !out.contains(&r.key) {
-                out.push(r.key.clone());
-            }
-        }
-        out
+        self.keys.clone()
     }
 
     /// Every path `key` has had, oldest first.
@@ -1018,14 +1016,15 @@ fn landing(moves: &Moves, to: &str) -> Option<String> {
     })
 }
 
-/// Every path under `dir`, `.git` folders left out, as `(relative, is_file)`.
+/// Every path under `dir`, as `(relative, is_file)`: `.git` entries are left out, and a folder
+/// that holds a repository of its own is named but not walked.
 fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     for e in entries.filter_map(Result::ok) {
         let path = e.path();
-        if e.file_name() == ".git" {
+        if e.file_name() == crate::git::GIT_FOLDER {
             continue;
         }
         let rel = path
@@ -1035,7 +1034,8 @@ fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
             .into_owned();
         let Ok(t) = e.file_type() else { continue };
         visit(&rel, t.is_file());
-        if t.is_dir() {
+        // A repository of its own, such as a run's worktree, holds that repository's files.
+        if t.is_dir() && !crate::git::holds_repository(&path) {
             walk(root, &path, visit);
         }
     }
@@ -1103,6 +1103,17 @@ fn drop_key(doc: &mut Value, dotted: &str) {
 
 /// The run folder a live shift moves into: the only run, or the name `runs.layout` gives it.
 /// `None` when `runs/` already holds several runs.
+/// Every key of `rows` that names a file or folder, each once, table order.
+fn resolving_keys(rows: &[Row]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for r in rows {
+        if r.kind.resolves() && !out.contains(&r.key) {
+            out.push(r.key.clone());
+        }
+    }
+    out
+}
+
 fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
     let all = runs(site.state());
     match all.as_slice() {

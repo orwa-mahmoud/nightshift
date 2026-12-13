@@ -13,9 +13,6 @@ use crate::state_dir::is_plain_folder;
 
 /// The ignore file Git reads in a folder.
 pub const IGNORE_FILE: &str = ".gitignore";
-/// Git's own folder in a repository.
-const GIT_FOLDER: &str = ".git";
-
 /// The repository a workspace's state folder is seen by.
 #[derive(Debug, Clone)]
 pub struct Repo {
@@ -60,12 +57,13 @@ impl Repo {
     /// folder it cannot look into.
     #[must_use]
     pub fn nested(&self) -> bool {
-        fs::symlink_metadata(self.state.join(GIT_FOLDER)).is_ok()
+        git::holds_repository(&self.state)
     }
 }
 
 /// Every file and folder under the state folder, relative to it, `/`-separated, in byte order;
-/// links are not followed and a repository of its own is left out.
+/// links are not followed, and a repository of its own, the state folder's or a worktree's inside
+/// it, is left out.
 #[derive(Debug, Clone, Default)]
 pub struct Tree {
     pub files: Vec<String>,
@@ -83,7 +81,7 @@ pub fn tree(state: &Path) -> Result<Tree, String> {
         for entry in entries {
             let entry = entry.map_err(|e| format!("{} cannot be read: {e}", dir.display()))?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if rel.is_empty() && name == GIT_FOLDER {
+            if rel.is_empty() && name == git::GIT_FOLDER {
                 continue;
             }
             let path = if rel.is_empty() {
@@ -96,7 +94,11 @@ pub fn tree(state: &Path) -> Result<Tree, String> {
                 .map_err(|e| format!("{} cannot be read: {e}", entry.path().display()))?;
             if kind.is_dir() {
                 out.dirs.push(path.clone());
-                walk(&entry.path(), &path, out)?;
+                // A folder that holds a repository of its own, such as a run's worktree, is listed
+                // but not walked: its files are that repository's, not the state folder's.
+                if !git::holds_repository(&entry.path()) {
+                    walk(&entry.path(), &path, out)?;
+                }
             } else {
                 out.files.push(path);
             }
@@ -387,4 +389,29 @@ pub fn write_ignore(state: &Path, text: &str) -> Result<(), String> {
     }
     crate::write::replace(&file, text)
         .map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worktree_inside_the_state_folder_is_listed_but_not_walked() {
+        let state = std::env::temp_dir().join(format!("ns-sharing-tree-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        fs::create_dir_all(state.join("runs/r1")).expect("the run folder is made");
+        fs::write(state.join("runs/r1/punch-list.md"), "# r1\n")
+            .expect("the punch list is written");
+        fs::create_dir_all(state.join("worktrees/w1/src")).expect("the worktree is made");
+        fs::write(state.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
+            .expect("the worktree's link is written");
+        fs::write(state.join("worktrees/w1/src/app.ts"), "export {};\n")
+            .expect("a worktree file is written");
+
+        let found = tree(&state).expect("the tree is read");
+        fs::remove_dir_all(&state).expect("the scratch folder is removed");
+
+        assert_eq!(found.files, ["runs/r1/punch-list.md"]);
+        assert_eq!(found.dirs, ["runs", "runs/r1", "worktrees", "worktrees/w1"]);
+    }
 }

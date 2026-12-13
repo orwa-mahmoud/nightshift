@@ -311,8 +311,29 @@ fn modified_nanos(meta: &fs::Metadata) -> u128 {
         .map_or(0, |d| d.as_nanos())
 }
 
+/// Whether a walk goes into a folder that holds a repository of its own, such as a run's worktree.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Nested {
+    /// Into it: what it holds counts, as a worktree's size does.
+    Walked,
+    /// Past it: its files are that repository's, not records of the state folder.
+    Skipped,
+}
+
 /// Every plain file and link under `path`, without following a link.
 fn walk(ns: &Path, path: &Path, files: &mut Vec<(String, u64, u128)>, links: &mut Vec<String>) {
+    walk_with(ns, path, Nested::Walked, files, links);
+}
+
+/// Every plain file and link under `path`, without following a link; `nested` says whether a
+/// folder below `path` that holds a repository of its own is walked.
+fn walk_with(
+    ns: &Path,
+    path: &Path,
+    nested: Nested,
+    files: &mut Vec<(String, u64, u128)>,
+    links: &mut Vec<String>,
+) {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return;
     };
@@ -326,7 +347,11 @@ fn walk(ns: &Path, path: &Path, files: &mut Vec<(String, u64, u128)>, links: &mu
             .map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
         entries.sort();
         for entry in entries {
-            walk(ns, &entry, files, links);
+            let own_repository = entry.is_dir() && crate::git::holds_repository(&entry);
+            if nested == Nested::Skipped && own_repository {
+                continue;
+            }
+            walk_with(ns, &entry, nested, files, links);
         }
     }
 }
@@ -700,7 +725,7 @@ fn records(site: &Site, indexes: &BTreeSet<String>) -> Records {
     let mark = regex::Regex::new(r"<!-- id: ([^ ]+) -->").expect("compiles");
     let mut out = Records::default();
     let (mut files, mut links) = (Vec::new(), Vec::new());
-    walk(ns, ns, &mut files, &mut links);
+    walk_with(ns, ns, Nested::Skipped, &mut files, &mut links);
     let repo = site
         .layout()
         .relative("receipts-repo", "")
@@ -2008,4 +2033,44 @@ fn restore_file(
     }
     done.restored.push(rel.to_owned());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_record_walk_passes_a_worktree_and_the_size_walk_counts_it() {
+        let ns = std::env::temp_dir().join(format!("ns-retention-walk-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&ns);
+        fs::create_dir_all(ns.join("runs/r1")).expect("the run folder is made");
+        fs::write(ns.join("runs/r1/punch-list.md"), "# r1\n").expect("the punch list is written");
+        fs::create_dir_all(ns.join("worktrees/w1/docs")).expect("the worktree is made");
+        fs::write(ns.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
+            .expect("the worktree's link is written");
+        fs::write(
+            ns.join("worktrees/w1/docs/readme.md"),
+            "# The code's own docs\n",
+        )
+        .expect("a worktree file is written");
+        let read = |nested| {
+            let (mut files, mut links) = (Vec::new(), Vec::new());
+            walk_with(&ns, &ns, nested, &mut files, &mut links);
+            files.into_iter().map(|(rel, _, _)| rel).collect::<Vec<_>>()
+        };
+
+        let records = read(Nested::Skipped);
+        let sized = read(Nested::Walked);
+        fs::remove_dir_all(&ns).expect("the scratch folder is removed");
+
+        assert_eq!(records, ["runs/r1/punch-list.md"]);
+        assert_eq!(
+            sized,
+            [
+                "runs/r1/punch-list.md",
+                "worktrees/w1/.git",
+                "worktrees/w1/docs/readme.md"
+            ]
+        );
+    }
 }

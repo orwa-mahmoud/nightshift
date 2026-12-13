@@ -491,6 +491,10 @@ impl Links<'_> {
     }
 
     fn rewrite(&self, line: &str, changes: &mut Vec<Change>) -> String {
+        // Only an inline link, `](target)`, is repointed; a line without one comes back as it is.
+        if !line.contains("](") {
+            return line.to_owned();
+        }
         let chars: Vec<char> = line.chars().collect();
         let (mut out, mut i) = (String::new(), 0);
         while i < chars.len() {
