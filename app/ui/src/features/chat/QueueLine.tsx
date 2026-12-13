@@ -13,6 +13,7 @@ import { IconArrowDown, IconArrowUp, IconPencil, IconSend, IconTrash } from "@ta
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AttachmentChip, useAttachmentStatus } from "./attachments";
 
 const ICON = 14;
 
@@ -61,10 +62,65 @@ export const useQueueActions = (sessionId: string | null, queue: MessageQueue | 
   useAction(() => define("chat.queue.clear", "Remove every waiting message from the line without sending any.", {}, [], () => ({ op: "clear", revision }), true), deps);
 };
 
-const Waiting = ({ message, index, last, revision, change, busy }: Readonly<{ message: QueuedMessage; index: number; last: boolean; revision: number; change: (next: QueueChange) => void; busy: boolean }>) => {
+/** What a waiting message carries, each with how it goes now or why it cannot. */
+const Carried = ({ message, sessionId }: Readonly<{ message: QueuedMessage; sessionId: string }>) => {
+  const status = useAttachmentStatus();
+  if (message.attachments.length === 0) return null;
+  return (
+    <Group gap={6} data-testid="queued-attachments">
+      {message.attachments.map((attachment) => (
+        <AttachmentChip
+          key={attachment.id}
+          attachment={attachment}
+          sessionId={sessionId}
+          status={attachment.refusal !== null ? status.refusal(attachment.refusal) : attachment.delivery === null ? null : status.delivery(attachment.delivery)}
+          problem={attachment.refusal !== null || !attachment.present}
+        />
+      ))}
+    </Group>
+  );
+};
+
+/**
+ * A message held because a file it carries could not go when its turn came: it names each such
+ * file, whose own reason shows on it, and offers to take one off or to try once more once the file
+ * is back. Nothing of it was sent.
+ */
+const Held = ({ message, revision, change, busy }: Readonly<{ message: QueuedMessage; revision: number; change: (next: QueueChange) => void; busy: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const missing = message.attachments.filter((attachment) => attachment.refusal !== null);
+  return (
+    <Alert color="orange" variant="light" p="xs" data-testid="queued-held">
+      <Stack gap={4}>
+        <Text size="xs">{t("queue.held", { names: missing.map((attachment) => attachment.name).join(", ") })}</Text>
+        <Group gap="xs">
+          {missing.map((attachment) => (
+            <Button
+              key={attachment.id}
+              size="compact-xs"
+              variant="default"
+              disabled={busy}
+              onClick={() => {
+                change({ op: "edit", id: message.id, text: message.text, attachments: message.attachments.filter((kept) => kept.id !== attachment.id).map((kept) => kept.id), revision });
+              }}
+            >
+              {t("queue.takeOff", { name: attachment.name })}
+            </Button>
+          ))}
+          <Button size="compact-xs" variant="default" disabled={busy} onClick={() => { change({ op: "settle", id: message.id, again: true, revision }); }}>
+            {t("queue.tryAgain")}
+          </Button>
+        </Group>
+      </Stack>
+    </Alert>
+  );
+};
+
+const Waiting = ({ sessionId, message, index, last, revision, change, busy }: Readonly<{ sessionId: string; message: QueuedMessage; index: number; last: boolean; revision: number; change: (next: QueueChange) => void; busy: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [draft, setDraft] = useState<string | null>(null);
   const uncertain = message.state === QUEUED_STATES.uncertain;
+  const held = message.state === QUEUED_STATES.held;
   const going = message.state === QUEUED_STATES.sending;
   const act = (label: string, icon: React.ReactNode, onClick: () => void, disabled = false) => (
     <Tooltip label={label}>
@@ -83,9 +139,9 @@ const Waiting = ({ message, index, last, revision, change, busy }: Readonly<{ me
           {!uncertain && (
             <Group gap={0} wrap="nowrap" style={{ flex: "none" }}>
               {act(t("queue.edit"), <IconPencil size={ICON} />, () => { setDraft(message.text); })}
-              {act(t("queue.up"), <IconArrowUp size={ICON} />, () => { change({ op: "move", id: message.id, to: index - 1, revision }); }, index === 0)}
-              {act(t("queue.down"), <IconArrowDown size={ICON} />, () => { change({ op: "move", id: message.id, to: index + 1, revision }); }, last)}
-              {act(t("queue.sendNow"), <IconSend size={ICON} />, () => { change({ op: "send-now", id: message.id, revision }); })}
+              {!held && act(t("queue.up"), <IconArrowUp size={ICON} />, () => { change({ op: "move", id: message.id, to: index - 1, revision }); }, index === 0)}
+              {!held && act(t("queue.down"), <IconArrowDown size={ICON} />, () => { change({ op: "move", id: message.id, to: index + 1, revision }); }, last)}
+              {!held && act(t("queue.sendNow"), <IconSend size={ICON} />, () => { change({ op: "send-now", id: message.id, revision }); })}
               {act(t("queue.remove"), <IconTrash size={ICON} />, () => { change({ op: "remove", id: message.id, revision }); })}
             </Group>
           )}
@@ -99,7 +155,7 @@ const Waiting = ({ message, index, last, revision, change, busy }: Readonly<{ me
             </Button>
             <Button
               size="compact-xs"
-              disabled={draft.trim() === "" || busy}
+              disabled={(draft.trim() === "" && message.attachments.length === 0) || busy}
               onClick={() => {
                 change({ op: "edit", id: message.id, text: draft, revision });
                 setDraft(null);
@@ -110,6 +166,8 @@ const Waiting = ({ message, index, last, revision, change, busy }: Readonly<{ me
           </Group>
         </Stack>
       )}
+      <Carried message={message} sessionId={sessionId} />
+      {held && <Held message={message} revision={revision} change={change} busy={busy} />}
       {going && (
         <Text size="xs" c="dimmed">
           {t("queue.going")}
@@ -188,7 +246,7 @@ export const QueueLine = ({ sessionId, queue }: Readonly<{ sessionId: string; qu
           </Group>
         </Group>
         {queue.messages.map((message, index) => (
-          <Waiting key={message.id} message={message} index={index} last={index === queue.messages.length - 1} revision={queue.revision} change={change.mutate} busy={change.isPending} />
+          <Waiting key={message.id} sessionId={sessionId} message={message} index={index} last={index === queue.messages.length - 1} revision={queue.revision} change={change.mutate} busy={change.isPending} />
         ))}
         {change.data?.went === SEND_NOW_RESULTS.next && (
           <Text size="xs" c="dimmed" data-testid="queue-next">

@@ -1,17 +1,17 @@
-import type { RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "@contracts/runs";
+import type { RunActionReceipt, RunDiffResponse, RunsResponse } from "@contracts/runs";
 import { RUN_PATHS } from "@contracts/runs";
 import type { TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { runQuery } from "@shared/records/api";
 import { useQuery } from "@tanstack/react-query";
 
 export const useRuns = (projectId: string) =>
   useQuery({ queryKey: QUERY_KEYS.runs(projectId), queryFn: () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })) });
 
-export const useRun = (projectId: string, runId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.run(projectId, runId), queryFn: () => getJson<RunDetail>(fillPath(RUN_PATHS.run, { projectId, runId })) });
+export const useRun = (projectId: string, runId: string) => useQuery(runQuery(projectId, runId));
 
 export const useRunDiff = (projectId: string, runId: string, wanted: boolean) =>
   useQuery({

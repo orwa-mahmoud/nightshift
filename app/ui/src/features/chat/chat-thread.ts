@@ -1,4 +1,4 @@
-import type { ChatEvent, KeptEvent, RewindWay, SwitchPart } from "@contracts/chat";
+import type { ChatEvent, KeptEvent, RewindWay, SentAttachment, SwitchPart } from "@contracts/chat";
 
 /** One tool call and, once it has ended, how. */
 export interface ToolCall {
@@ -36,7 +36,15 @@ export type ThreadNote =
   | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay };
 
 export type ThreadItem =
-  | { readonly kind: "person"; readonly key: string; readonly seq: number; readonly at: string; readonly text: string }
+  | {
+      readonly kind: "person";
+      readonly key: string;
+      readonly seq: number;
+      readonly at: string;
+      readonly text: string;
+      /** What the message carried, and how each went to the agent. */
+      readonly attachments: readonly SentAttachment[];
+    }
   | AgentBlock
   | ({ readonly kind: "note"; readonly key: string; readonly at: string } & ThreadNote);
 
@@ -57,6 +65,8 @@ interface OpenBlock {
 export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = ""): ThreadItem[] => {
   const items: ThreadItem[] = [];
   let block: OpenBlock | null = null;
+  /** The person's latest message and its turn, which that turn's attachments belong to. */
+  let person: { index: number; turn: number } | null = null;
   /** Where each tool call sits, so its result finds it whichever stretch it is in. */
   const calls = new Map<string, { block: OpenBlock; index: number }>();
   const close = (): void => {
@@ -76,7 +86,8 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "message":
         if (event.role === "user") {
           close();
-          items.push({ kind: "person", key: `p${String(kept.seq)}`, seq: kept.seq, at: kept.at, text: event.text });
+          person = { index: items.length, turn: kept.turn };
+          items.push({ kind: "person", key: `p${String(kept.seq)}`, seq: kept.seq, at: kept.at, text: event.text, attachments: [] });
           return;
         }
         // A reply after text or tools is the next stretch; thinking alone leads into this one.
@@ -129,6 +140,12 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "rewind":
         note(kept, { note: "rewind", from: event.from, how: event.how });
         return;
+      case "attachments": {
+        if (person?.turn !== kept.turn) return;
+        const said = items[person.index];
+        if (said?.kind === "person") items[person.index] = { ...said, attachments: event.items };
+        return;
+      }
       case "permission-request":
       case "question":
       case "ask-closed":

@@ -4,7 +4,7 @@
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::chat::line::{line_json, LineChange, Went};
+use nightshift_application::app::chat::line::{LineChange, Went};
 use nightshift_application::app::chat::{Change, ChatError, OpenDoor, Part};
 use nightshift_application::app::contract::{error, path_match, status, text, value, values};
 use nightshift_application::app::mcp;
@@ -28,6 +28,75 @@ fn failed(e: ChatError) -> Answer {
             status("conflict"),
             &json!({ "error": error("lineChanged"), "queue": line }),
         ),
+        // The composer keeps the message, and shows each attachment that could not go.
+        ChatError::Refused(attachments) => Answer::json(
+            status("conflict"),
+            &json!({ "error": error("attachmentsRefused"), "attachments": attachments }),
+        ),
+        ChatError::TooLarge(attachment) => Answer::json(
+            status("payloadTooLarge"),
+            &json!({ "error": error("attachmentsRefused"), "attachments": [attachment] }),
+        ),
+    }
+}
+
+/// The attachment ids a body names under `key`; none when it names none.
+fn attachment_ids(b: &Value, key: &str) -> Result<Option<Vec<String>>, Answer> {
+    match b.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|i| {
+                i.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| invalid(&format!("{key} lists attachment ids as text")))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(Some),
+        Some(_) => Err(invalid(&format!("{key} is a list of attachment ids"))),
+    }
+}
+
+/// Whether a request is an upload: a file posted to a session's attachments as itself. A JSON
+/// body there names a record instead.
+#[must_use]
+pub fn is_upload(method: &str, url: &str, content_type: &str) -> bool {
+    method == "POST"
+        && content_type != "application/json"
+        && path_match(value("CHAT_PATHS", "attachments"), crate::path_of(url)).is_some()
+}
+
+/// Take an upload as it arrives, the file named by the query.
+pub fn upload(
+    shared: &Shared,
+    url: &str,
+    content_type: &str,
+    length: Option<u64>,
+    body: &mut dyn std::io::Read,
+) -> Answer {
+    let Some(id) = path_match(value("CHAT_PATHS", "attachments"), crate::path_of(url))
+        .and_then(|mut holes| holes.pop())
+    else {
+        return Answer::error(status("notFound"), error("notFound"), None);
+    };
+    let param = text("ATTACHMENT_NAME_PARAM");
+    let Some(name) =
+        nightshift_domain::url_text::query_value(url, param).filter(|n| !n.trim().is_empty())
+    else {
+        return invalid(&format!(
+            "an upload names its file with the {param} query parameter"
+        ));
+    };
+    match shared.chat.upload(&id, &name, content_type, length, body) {
+        Ok(view) => Answer::json(status("created"), &view),
+        Err(e) => {
+            // The rest of a refused upload is read and dropped, so the browser hears the answer
+            // rather than a connection cut while it was still sending.
+            if let Err(read) = std::io::copy(body, &mut std::io::sink()) {
+                eprintln!("ns ui: the rest of a refused upload to {id} could not be read: {read}");
+            }
+            failed(e)
+        }
     }
 }
 
@@ -42,10 +111,12 @@ fn line_change(b: &Value) -> Result<LineChange, Answer> {
     Ok(match b.get("op").and_then(Value::as_str).unwrap_or("") {
         "add" => LineChange::Add {
             text: text("text")?,
+            attachments: attachment_ids(b, "attachments")?.unwrap_or_default(),
         },
         "edit" => LineChange::Edit {
             id: text("id")?,
             text: text("text")?,
+            attachments: attachment_ids(b, "attachments")?,
         },
         "remove" => LineChange::Remove { id: text("id")? },
         "move" => LineChange::Move {
@@ -83,7 +154,7 @@ fn queue(shared: &Shared, id: &str, call: &Call) -> Answer {
         Ok((line, went)) => Answer::json(
             status("ok"),
             &json!({
-                "queue": line_json(&line),
+                "queue": shared.chat.line_view(id, &line),
                 "went": went.map(|w| match w { Went::Now => "now", Went::Next => "next" }),
             }),
         ),
@@ -227,6 +298,48 @@ fn answer(shared: &Shared, id: &str, call: &Call) -> Answer {
     }
 }
 
+/// A session's attachments: a record named in JSON, an attached image to show, one to take off.
+/// An upload, which arrives as itself, is taken by [`upload`] before its body is read.
+fn attachment_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
+    if call.method == "POST" {
+        let id = path_match(value("CHAT_PATHS", "attachments"), path)?.remove(0);
+        let b = body(call);
+        let (Some(record), Some(path)) = (
+            b.get("record").and_then(Value::as_str),
+            b.get("path").and_then(Value::as_str),
+        ) else {
+            return Some(invalid("a record attachment names its record and path"));
+        };
+        return Some(
+            shared
+                .chat
+                .attach_record(&id, record, path)
+                .map_or_else(failed, |v| Answer::json(status("created"), &v)),
+        );
+    }
+    if let Some(holes) = path_match(value("CHAT_PATHS", "attachment"), path) {
+        let (id, attachment) = (holes[0].clone(), holes[1].clone());
+        return match call.method {
+            "GET" => Some(
+                shared
+                    .chat
+                    .attached_image(&id, &attachment)
+                    .map_or_else(failed, |(media, bytes)| {
+                        Answer::bytes(status("ok"), &media, bytes)
+                    }),
+            ),
+            "DELETE" => Some(
+                shared
+                    .chat
+                    .detach(&id, &attachment)
+                    .map_or_else(failed, |()| Answer::no_content()),
+            ),
+            _ => None,
+        };
+    }
+    None
+}
+
 fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("CHAT_PATHS", key), path).map(|h| h[0].clone());
     let (get, post) = (call.method == "GET", call.method == "POST");
@@ -235,14 +348,21 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
         let Some(text) = b.get("text").and_then(Value::as_str) else {
             return Some(invalid("text is required"));
         };
+        let carried = match attachment_ids(&b, "attachments") {
+            Ok(ids) => ids.unwrap_or_default(),
+            Err(a) => return Some(a),
+        };
         // While the agent is busy the message waits in the line, whoever sent it.
-        return Some(match shared.chat.say(&id, text) {
+        return Some(match shared.chat.say_with(&id, text, &carried) {
             Ok(queued) => Answer::json(
                 status("accepted"),
                 &json!({ "accepted": true, "queued": queued }),
             ),
             Err(e) => failed(e),
         });
+    }
+    if let Some(answer) = attachment_route(shared, call, path) {
+        return Some(answer);
     }
     if let Some(id) = at("queue").filter(|_| post) {
         return Some(queue(shared, &id, call));

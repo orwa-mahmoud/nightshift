@@ -4,6 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, ContextReport, Event, State, QUESTION_TOOL};
 
 /// Codex reads the session's token from this variable; the name travels in the protocol, the
@@ -83,9 +84,16 @@ pub fn thread(id: u64, t: &Thread) -> Value {
 }
 
 /// Start a turn; an effort is the turn's own, so a conversation keeps the level the person chose.
+/// Each image the message carries goes as a local image, which Codex reads from its path.
 #[must_use]
-pub fn turn(id: u64, thread_id: &str, text: &str, effort: Option<&str>) -> Value {
-    let mut params = json!({ "threadId": thread_id, "input": [{ "type": "text", "text": text }] });
+pub fn turn(id: u64, thread_id: &str, message: &Outgoing, effort: Option<&str>) -> Value {
+    let mut input = vec![json!({ "type": "text", "text": message.words() })];
+    input.extend(
+        message
+            .images()
+            .map(|g| json!({ "type": "localImage", "path": g.attachment.path })),
+    );
+    let mut params = json!({ "threadId": thread_id, "input": input });
     if let Some(e) = effort {
         params["effort"] = json!(e);
     }
@@ -767,10 +775,20 @@ mod tests {
 
     #[test]
     fn a_turn_carries_the_effort_chosen_for_the_conversation_and_none_when_none_was() {
-        let with = super::turn(4, "thread-1", "hello", Some("high"));
+        let with = super::turn(
+            4,
+            "thread-1",
+            &nightshift_domain::attachment::Outgoing::text("hello"),
+            Some("high"),
+        );
         assert_eq!(with["params"]["effort"], "high");
         assert_eq!(with["params"]["threadId"], "thread-1");
-        let without = super::turn(5, "thread-1", "hello", None);
+        let without = super::turn(
+            5,
+            "thread-1",
+            &nightshift_domain::attachment::Outgoing::text("hello"),
+            None,
+        );
         assert!(without["params"].get("effort").is_none());
     }
 

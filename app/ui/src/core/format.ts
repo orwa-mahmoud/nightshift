@@ -36,3 +36,15 @@ export const formatDuration = (language: string, milliseconds: number): string =
     formatNumber(language, value, { style: "unit", unit: name, unitDisplay: "short" });
   return hours > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(minutes, "minute");
 };
+
+/** The bytes each unit a size is written in holds. */
+export const BYTES_IN = { byte: 1, kilobyte: 1000, megabyte: 1000 ** 2, gigabyte: 1000 ** 3, terabyte: 1000 ** 4 } as const;
+
+/** Those units, smallest first. */
+const BYTE_UNITS = (Object.entries(BYTES_IN) as [keyof typeof BYTES_IN, number][]).map(([unit, bytes]) => ({ unit, bytes }));
+
+/** A size in bytes in the largest unit it fills, such as 2.4 MB, in the language's own unit words. */
+export const formatBytes = (language: string, bytes: number): string => {
+  const fitting = BYTE_UNITS.filter((entry) => entry.bytes <= Math.abs(bytes)).at(-1) ?? { unit: "byte", bytes: BYTES_IN.byte };
+  return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: "short", maximumFractionDigits: 1 });
+};

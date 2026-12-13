@@ -192,5 +192,15 @@
     "label": "The tour of the app",
     "hint": "A short walk through the screens. It is offered once on the first visit.",
     "open": "Take the tour"
+  },
+  "attachments": {
+    "title": "Attachments",
+    "maxBytes": {
+      "label": "Largest attachment",
+      "hint": "In megabytes. With no limit, only the agent's own limits apply.",
+      "placeholder": "No limit",
+      "unit": "MB",
+      "clear": "No limit"
+    }
   }
 }

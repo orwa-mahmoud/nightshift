@@ -108,6 +108,27 @@ describe("a conversation as it happened", () => {
     expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
   });
 
+  it("shows what the person's message carried: an image the agent saw, and a record it was given by path", async () => {
+    const turn = [
+      kept(1, { kind: "message", role: "user", text: "Compare them." }),
+      kept(2, {
+        kind: "attachments",
+        items: [
+          { id: "at1", kind: "upload", name: "shot.png", mediaType: "image/png", bytes: 2048, path: "/conversations/s1/at1-shot.png", record: null, delivery: "image" },
+          { id: "at2", kind: "record", name: "3-export.md", mediaType: "text/markdown", bytes: 900, path: ".nightshift/runs/r1/receipts/3-export.md", record: "receipt", delivery: "path" },
+        ],
+      }),
+      kept(3, { kind: "message", role: "assistant", text: "They match." }),
+    ];
+    renderWithProviders(<Thread items={threadOf(turn)} sessionId="s1" host="claude" density="list" />);
+    const person = await screen.findByTestId("chat-person");
+    const [image, record] = within(person).getAllByTestId("attachment");
+    expect(within(image ?? document.body).getByRole("img", { name: "shot.png" })).toHaveAttribute("src", "/api/chat/sessions/s1/attachments/at1");
+    expect(record).toHaveTextContent("3-export.md");
+    expect(within(record ?? document.body).getByTestId("attachment-status")).toHaveTextContent("By path");
+    expect(within(screen.getByTestId("chat-agent")).queryByTestId("attachment")).toBeNull();
+  });
+
   it("reads an edit's changed lines and a search's files", () => {
     expect(diffLines("", "new")).toEqual([{ sign: "+", text: "new" }]);
     expect(diffLines("a\nb", "a\nb")).toEqual([{ sign: " ", text: "a" }, { sign: " ", text: "b" }]);

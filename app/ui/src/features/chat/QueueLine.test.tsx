@@ -1,5 +1,5 @@
 import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
-import type { MessageQueue, QueueChange } from "@contracts/chat";
+import type { ChatAttachment, MessageQueue, QueueChange } from "@contracts/chat";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { clickCall } from "@shared/catalog/context";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -8,7 +8,19 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { QueueLine, useQueueActions } from "./QueueLine";
 
-const waiting = (id: string, text: string, state: MessageQueue["messages"][number]["state"] = "waiting") => ({ id, text, state });
+const waiting = (id: string, text: string, state: MessageQueue["messages"][number]["state"] = "waiting", attachments: readonly ChatAttachment[] = []) => ({ id, text, state, attachments });
+const carried = (id: string, name: string, present: boolean): ChatAttachment => ({
+  id,
+  kind: "upload",
+  name,
+  mediaType: "image/png",
+  bytes: 1024,
+  path: `/conversations/s1/${id}`,
+  record: null,
+  present,
+  delivery: present ? "image" : null,
+  refusal: present ? null : { code: "missing", limit: null },
+});
 const QUEUE: MessageQueue = { revision: 4, mode: "each", messages: [waiting("m1", "two"), waiting("m2", "three"), waiting("m3", "four")] };
 
 const WithActions = ({ queue }: Readonly<{ queue: MessageQueue }>) => {
@@ -103,6 +115,25 @@ describe("the messages waiting while the agent works", () => {
       { op: "settle", id: "m1", again: true, revision: 4 },
       { op: "settle", id: "m1", again: false, revision: 4 },
     ]);
+  });
+
+  it("names the file a held message is missing, and takes it off or tries again", async () => {
+    const changes = serve();
+    const held = waiting("m1", "compare these", "held", [carried("a1", "before.png", true), carried("a2", "after.png", false)]);
+    renderWithProviders(<QueueLine sessionId="s1" queue={{ ...QUEUE, messages: [held, waiting("m2", "three")] }} />);
+    const row = within((await screen.findAllByTestId("queued-message"))[0] ?? document.body);
+    expect(row.getByTestId("queued-held")).toHaveTextContent("after.png");
+    expect(row.getAllByTestId("attachment").map((chip) => chip.getAttribute("data-problem"))).toEqual(["false", "true"]);
+    fireEvent.click(row.getByRole("button", { name: "Take after.png off" }));
+    fireEvent.click(row.getByRole("button", { name: "Try again" }));
+    await waitFor(() => { expect(changes).toHaveLength(2); });
+    expect(changes).toEqual([
+      { op: "edit", id: "m1", text: "compare these", attachments: ["a1"], revision: 4 },
+      { op: "settle", id: "m1", again: true, revision: 4 },
+    ]);
+    // It still can be edited or removed, but not sent ahead of its turn.
+    expect(row.getByRole("button", { name: "Remove" })).toBeInTheDocument();
+    expect(row.queryByRole("button", { name: "Send now" })).toBeNull();
   });
 
   it("offers the line to an agent through the catalog", async () => {

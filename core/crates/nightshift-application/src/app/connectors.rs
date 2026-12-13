@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
+use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Event, State};
 pub use nightshift_infra::agent_process::{Control, Pipes};
 use nightshift_infra::chat_wire::acp::{self, Host};
@@ -54,6 +55,9 @@ pub struct Launch {
     /// The environment of the session's connection: its settings and its key, and nothing of
     /// another connection.
     pub env: Vec<(String, String)>,
+    /// Folders beside the working one the agent reads without asking: the one the conversation's
+    /// attachments are kept in.
+    pub read_dirs: Vec<PathBuf>,
 }
 
 /// What a connector tells the session.
@@ -68,15 +72,15 @@ pub struct Hooks {
 
 /// A running agent.
 pub trait Agent: Send + Sync {
-    fn send(&self, text: &str);
+    fn send(&self, message: &Outgoing);
     /// Whether a message can go into the turn that is running now. An agent that cannot take one
     /// gets it when the turn ends.
     fn redirects(&self) -> bool {
         false
     }
     /// Put a message into the running turn. Only for an agent whose [`Agent::redirects`] says so.
-    fn redirect(&self, text: &str) {
-        self.send(text);
+    fn redirect(&self, message: &Outgoing) {
+        self.send(message);
     }
     /// Ask the host, by its own request, to cut the conversation down to a summary now. False
     /// when this agent has no such request, or no conversation to make it on yet.
@@ -317,6 +321,11 @@ impl Claude {
             model: l.model.as_deref(),
             effort: l.effort.as_deref(),
             resume: l.resume.as_deref(),
+            add_dirs: &l
+                .read_dirs
+                .iter()
+                .map(|d| d.display().to_string())
+                .collect::<Vec<_>>(),
         });
         let env = with_env(
             l,
@@ -343,8 +352,8 @@ impl Claude {
 }
 
 impl Agent for Claude {
-    fn send(&self, text: &str) {
-        self.proc.write_text(&claude::user_message(text));
+    fn send(&self, message: &Outgoing) {
+        self.proc.write_text(&claude::user_message(message));
     }
 
     /// Claude Code reads its input as a stream: a message written while a turn runs joins it.
@@ -373,7 +382,7 @@ struct CodexState {
     /// The turn that is running, once Codex has named it.
     turn: Option<String>,
     turn_open: bool,
-    queue: VecDeque<String>,
+    queue: VecDeque<Outgoing>,
     pending: BTreeMap<u64, Option<Asked>>,
 }
 
@@ -419,22 +428,22 @@ impl Codex {
     }
 
     fn flush(&self) {
-        let (id, thread, text) = {
+        let (id, thread, message) = {
             let mut s = lock(&self.state);
             if s.turn_open || s.thread.is_none() {
                 return;
             }
-            let Some(text) = s.queue.pop_front() else {
+            let Some(message) = s.queue.pop_front() else {
                 return;
             };
             s.turn_open = true;
             let id = s.next;
             s.next += 1;
             s.pending.insert(id, Some(Asked::Turn));
-            (id, s.thread.clone().unwrap_or_default(), text)
+            (id, s.thread.clone().unwrap_or_default(), message)
         };
         self.proc
-            .write(&codex::turn(id, &thread, &text, self.effort.as_deref()));
+            .write(&codex::turn(id, &thread, &message, self.effort.as_deref()));
     }
 
     fn on_line(self: &Arc<Self>, line: &str, l: &Launch, hooks: &Arc<Hooks>) {
@@ -538,8 +547,8 @@ impl Codex {
 }
 
 impl Agent for Codex {
-    fn send(&self, text: &str) {
-        lock(&self.state).queue.push_back(text.to_owned());
+    fn send(&self, message: &Outgoing) {
+        lock(&self.state).queue.push_back(message.clone());
         self.flush();
     }
 
@@ -551,10 +560,10 @@ impl Agent for Codex {
 
     /// Ask Codex to interrupt the running turn; the message is first in line for the next one,
     /// whether the interrupt works or not.
-    fn redirect(&self, text: &str) {
+    fn redirect(&self, message: &Outgoing) {
         let asked = {
             let mut s = lock(&self.state);
-            s.queue.push_front(text.to_owned());
+            s.queue.push_front(message.clone());
             match (s.turn_open, s.thread.clone(), s.turn.clone()) {
                 (true, Some(thread), Some(turn)) => {
                     let id = s.next;
@@ -604,7 +613,7 @@ struct AcpState {
     busy: bool,
     introduced: bool,
     turn_text: String,
-    queue: VecDeque<String>,
+    queue: VecDeque<Outgoing>,
     pending: BTreeMap<u64, Sender<Result<Value, String>>>,
 }
 
@@ -614,6 +623,8 @@ struct AcpAgent {
     host: Host,
     proc: Arc<Proc>,
     state: Arc<Mutex<AcpState>>,
+    /// The agent said, opening the conversation, that its prompts take image blocks.
+    takes_images: std::sync::atomic::AtomicBool,
     launch: Launch,
     hooks: Arc<Hooks>,
 }
@@ -643,6 +654,7 @@ impl AcpAgent {
                 next: 1,
                 ..AcpState::default()
             })),
+            takes_images: std::sync::atomic::AtomicBool::new(false),
             launch: l,
             hooks: Arc::clone(hooks),
         });
@@ -701,7 +713,11 @@ impl AcpAgent {
         let l = &self.launch;
         let cwd = l.cwd.to_string_lossy();
         let opened = (|| -> Result<String, String> {
-            self.call("initialize", &acp::initialize_params(self.host))?;
+            let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
+            self.takes_images.store(
+                acp::takes_images(&initialized),
+                std::sync::atomic::Ordering::SeqCst,
+            );
             let params = acp::session_params(
                 self.host,
                 &cwd,
@@ -759,17 +775,28 @@ impl AcpAgent {
     }
 
     fn pump(self: &Arc<Self>) {
-        let (session, spoken) = {
+        let (session, spoken, images) = {
             let mut s = lock(&self.state);
             if s.busy || !s.open || self.proc.has_exited() {
                 return;
             }
-            let Some(text) = s.queue.pop_front() else {
+            let Some(message) = s.queue.pop_front() else {
                 return;
             };
             let Some(session) = s.session.clone() else {
                 return;
             };
+            // An agent that takes no image blocks reads each image from its path, which its words name.
+            let message = if self.takes_images.load(std::sync::atomic::Ordering::SeqCst) {
+                message
+            } else {
+                message.by_path()
+            };
+            let images: Vec<(String, String)> = message
+                .images()
+                .filter_map(|g| Some((g.attachment.media_type.clone(), g.data.clone()?)))
+                .collect();
+            let text = message.words();
             s.busy = true;
             s.turn_text.clear();
             let lead = self.host == Host::Cursor && !s.introduced && self.launch.resume.is_none();
@@ -781,9 +808,14 @@ impl AcpAgent {
                 } else {
                     text
                 },
+                images,
             )
         };
-        let params = acp::prompt_params(&session, &spoken);
+        let images: Vec<(&str, &str)> = images
+            .iter()
+            .map(|(media, data)| (media.as_str(), data.as_str()))
+            .collect();
+        let params = acp::prompt_params(&session, &spoken, &images);
         if self.host == Host::Antigravity {
             // Antigravity's reply to the prompt names its stop reason; the line reader ends the turn.
             let mut s = lock(&self.state);
@@ -969,11 +1001,11 @@ impl AcpAgent {
 }
 
 impl Agent for AcpAgent {
-    fn send(&self, text: &str) {
+    fn send(&self, message: &Outgoing) {
         if self.proc.has_exited() {
             return;
         }
-        lock(&self.state).queue.push_back(text.to_owned());
+        lock(&self.state).queue.push_back(message.clone());
         if let Some(me) = self.me.upgrade() {
             me.pump();
         }
@@ -1020,7 +1052,7 @@ mod tests {
 
     use serde_json::{json, Value};
 
-    use super::{launch, Control, Hooks, Launch, Pipes, Spawner};
+    use super::{launch, Control, Hooks, Launch, Outgoing, Pipes, Spawner};
     use nightshift_domain::chat::{Answer, ContextReport, Event, State};
 
     /// A recorded agent: the test writes what it prints and reads what the connector sends it.
@@ -1104,6 +1136,7 @@ mod tests {
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
             command: "agent-cli".into(),
             effort: None,
+            read_dirs: Vec::new(),
         }
     }
 
@@ -1167,7 +1200,9 @@ mod tests {
     #[test]
     fn claude_replays_its_recorded_hello_and_sends_the_message_as_stream_json() {
         let (p, agent) = play("claude", options(), Answer::Allow(None));
-        agent.send("Reply with exactly: hello from the recording");
+        agent.send(&Outgoing::text(
+            "Reply with exactly: hello from the recording",
+        ));
         p.print(include_str!(
             "../../../../../app/fixtures/chat/claude-hello.jsonl"
         ));
@@ -1216,7 +1251,9 @@ mod tests {
     #[test]
     fn codex_shakes_hands_starts_the_thread_and_replays_its_recorded_turn() {
         let (p, agent) = play("codex", options(), Answer::Allow(None));
-        agent.send("Reply with exactly: hello from the recording");
+        agent.send(&Outgoing::text(
+            "Reply with exactly: hello from the recording",
+        ));
         p.print(include_str!(
             "../../../../../app/fixtures/chat/codex-hello.jsonl"
         ));
@@ -1273,7 +1310,7 @@ mod tests {
     fn codex_compacts_on_its_own_request_once_the_conversation_has_an_id() {
         let (p, agent) = play("codex", options(), Answer::Allow(None));
         assert!(!agent.compact(), "there is no conversation to compact yet");
-        agent.send("hello");
+        agent.send(&Outgoing::text("hello"));
         p.print(&format!(
             "{}\n{}\n",
             json!({ "id": 1, "result": {} }),
@@ -1313,7 +1350,7 @@ mod tests {
     #[test]
     fn codex_puts_a_command_approval_to_the_person_and_sends_back_the_offered_decision() {
         let (p, agent) = play("codex", options(), Answer::Allow(None));
-        agent.send("write ping");
+        agent.send(&Outgoing::text("write ping"));
         let approval = json!({ "id": 4, "method": "item/commandExecution/requestApproval", "params": { "command": "printf ping > ping.txt", "cwd": "/work/project" } });
         p.print(&format!(
             "{}\n{}\n{approval}\n",
@@ -1335,6 +1372,138 @@ mod tests {
         p.end();
     }
 
+    /// A message carrying one image, sent inside the message when `data` is given, and one file.
+    fn with_image(data: Option<&str>) -> Outgoing {
+        use nightshift_domain::attachment::{Attachment, Delivery, Going, Kind};
+        let upload = |name: &str, media: &str| Attachment {
+            id: name.into(),
+            kind: Kind::Upload,
+            name: name.into(),
+            media_type: media.into(),
+            bytes: 3,
+            path: format!("/app/attachments/s1/{name}"),
+            record: None,
+        };
+        Outgoing {
+            text: "what is in these?".into(),
+            attachments: vec![
+                Going {
+                    attachment: upload("shot.png", "image/png"),
+                    delivery: Delivery::Image,
+                    data: data.map(str::to_owned),
+                },
+                Going {
+                    attachment: upload("notes.txt", "text/plain"),
+                    delivery: Delivery::Path,
+                    data: None,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn claude_gets_an_image_as_an_image_block_and_reads_the_attachments_folder() {
+        let (p, agent) = play(
+            "claude",
+            Launch {
+                read_dirs: vec![PathBuf::from("/app/attachments/s1")],
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(&with_image(Some("iVBO")));
+        p.wait_for(|p| !p.sent.lock().unwrap().is_empty());
+        let content = p.sent.lock().unwrap()[0]["message"]["content"].clone();
+        assert_eq!(
+            content[1],
+            json!({ "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBO" } })
+        );
+        let words = content[0]["text"].as_str().unwrap();
+        assert!(words.contains("notes.txt (file): /app/attachments/s1/notes.txt"));
+        let (_, args, _) = p.started.lock().unwrap().clone().unwrap();
+        let at = args.iter().position(|a| a == "--add-dir").unwrap();
+        assert_eq!(args[at + 1], "/app/attachments/s1");
+        p.end();
+    }
+
+    #[test]
+    fn codex_gets_an_image_as_a_local_image_it_reads_from_its_path() {
+        let (p, agent) = play("codex", options(), Answer::Allow(None));
+        agent.send(&with_image(None));
+        p.print(include_str!(
+            "../../../../../app/fixtures/chat/codex-hello.jsonl"
+        ));
+        p.wait_for(|p| p.methods().contains(&"turn/start".to_owned()));
+        let turn = p
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == "turn/start")
+            .cloned()
+            .unwrap();
+        assert_eq!(
+            turn["params"]["input"][1],
+            json!({ "type": "localImage", "path": "/app/attachments/s1/shot.png" })
+        );
+        assert!(turn["params"]["input"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("shot.png (image, shown in this message)"));
+        p.end();
+    }
+
+    /// The first prompt Cursor is sent, after an opening whose `initialize` reply is `initialized`.
+    fn cursor_prompt(initialized: &Value, message: &Outgoing) -> Value {
+        let (p, agent) = play(
+            "cursor",
+            Launch {
+                model: None,
+                ..options()
+            },
+            Answer::Allow(None),
+        );
+        agent.send(message);
+        p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 1, "result": initialized })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/new".to_owned()));
+        p.print(&format!(
+            "{}\n",
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "sessionId": "sess-1" } })
+        ));
+        p.wait_for(|p| p.methods().contains(&"session/prompt".to_owned()));
+        let prompt = p
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|m| m["method"] == "session/prompt")
+            .cloned()
+            .unwrap();
+        p.end();
+        prompt["params"]["prompt"].clone()
+    }
+
+    #[test]
+    fn an_acp_agent_gets_image_blocks_only_when_it_says_its_prompts_take_them() {
+        let message = with_image(Some("iVBO"));
+        let taking = json!({ "protocolVersion": 1, "agentCapabilities": { "promptCapabilities": { "image": true } } });
+        assert_eq!(
+            cursor_prompt(&taking, &message)[1],
+            json!({ "type": "image", "mimeType": "image/png", "data": "iVBO" })
+        );
+        // Silent on images is no images: the agent reads the picture from the path its words name.
+        let silent = cursor_prompt(&json!({ "protocolVersion": 1 }), &message);
+        assert_eq!(silent.as_array().unwrap().len(), 1);
+        assert!(silent[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("shot.png (file): /app/attachments/s1/shot.png"));
+    }
+
     #[test]
     fn cursor_opens_its_session_leads_the_first_prompt_and_answers_a_permission() {
         let (p, agent) = play(
@@ -1345,7 +1514,7 @@ mod tests {
             },
             Answer::Allow(None),
         );
-        agent.send("search for the pear");
+        agent.send(&Outgoing::text("search for the pear"));
         p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
         p.print(&format!(
             "{}\n",
@@ -1417,7 +1586,7 @@ mod tests {
             ..options()
         };
         let (p, agent) = play("antigravity", l, Answer::Allow(None));
-        agent.send("say hello");
+        agent.send(&Outgoing::text("say hello"));
         p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
         p.print(&format!(
             "{}\n",

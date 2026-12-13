@@ -12,6 +12,8 @@ use super::contract::{list, number, number_in, pattern, value, values};
 /// The app's own folder inside the person's Nightshift folder.
 const APP_FOLDER: &str = "app";
 const BACKGROUND_BASENAME: &str = "background";
+/// The attachment settings' field.
+const ATTACHMENTS: &str = "attachments";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
@@ -62,6 +64,7 @@ pub fn defaults() -> Value {
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
         },
         MODELS: { "connections": {}, "roles": {}, "projects": {} },
+        ATTACHMENTS: { "maxBytes": null },
         "voice": {
             "engine": value("DEFAULT_VOICE", "engine"),
             "mode": value("DEFAULT_VOICE", "mode"),
@@ -244,6 +247,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         }),
         "assistantPlace" => place(v).ok_or_else(fail),
         VOICE => voice(v),
+        ATTACHMENTS => nested(ATTACHMENTS, v, |k, f| {
+            k == "maxBytes" && (f.is_null() || whole(f, 1, u64::MAX).is_some())
+        }),
         MODELS => models(v),
         "textScale" => {
             let n = whole(
@@ -336,7 +342,7 @@ pub fn apply(current: &Value, patch: &Map<String, Value>) -> Value {
                     }
                 }
             }
-            ("dock" | "colors", Some(Value::Object(kept))) => {
+            ("dock" | "colors" | ATTACHMENTS, Some(Value::Object(kept))) => {
                 for (k, part) in v.as_object().into_iter().flatten() {
                     kept.insert(k.clone(), part.clone());
                 }
@@ -368,6 +374,14 @@ pub fn from_stored(stored: Option<&Value>) -> (Value, Vec<String>) {
         }
     }
     (settings, dropped)
+}
+
+/// The largest attachment the person allows, in bytes; `None` when they set no limit.
+#[must_use]
+pub fn attachment_limit(settings: &Value) -> Option<u64> {
+    settings
+        .pointer("/attachments/maxBytes")
+        .and_then(Value::as_u64)
 }
 
 /// The app's folder.
@@ -552,7 +566,7 @@ pub fn remove_background() -> Result<Current, String> {
 mod tests {
     use serde_json::json;
 
-    use super::{apply, defaults, from_stored, parse_patch};
+    use super::{apply, attachment_limit, defaults, from_stored, parse_patch};
 
     #[test]
     fn model_choices_are_kept_by_connection_and_by_role_and_project() {
@@ -670,6 +684,27 @@ mod tests {
             next["dock"],
             json!({ "side": "right", "visibility": "shown" })
         );
+    }
+
+    #[test]
+    fn the_attachment_limit_is_none_until_set_and_clears_back_to_none() {
+        let patch = |body| parse_patch(&body).unwrap();
+        assert_eq!(attachment_limit(&defaults()), None);
+        let set = apply(
+            &defaults(),
+            &patch(json!({ "attachments": { "maxBytes": 5_000_000 } })),
+        );
+        assert_eq!(attachment_limit(&set), Some(5_000_000));
+        let cleared = apply(&set, &patch(json!({ "attachments": { "maxBytes": null } })));
+        assert_eq!(attachment_limit(&cleared), None);
+        for refused in [
+            json!({ "attachments": { "maxBytes": 0 } }),
+            json!({ "attachments": { "maxBytes": -1 } }),
+            json!({ "attachments": { "maxBytes": "5MB" } }),
+            json!({ "attachments": { "maxFiles": 3 } }),
+        ] {
+            assert!(parse_patch(&refused).is_err(), "{refused} was taken");
+        }
     }
 
     #[test]

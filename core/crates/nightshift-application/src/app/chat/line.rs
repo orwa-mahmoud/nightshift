@@ -16,6 +16,9 @@ pub const WAITING: &str = "waiting";
 pub const SENDING: &str = "sending";
 /// It may or may not have reached the agent: the app stopped while it was going out.
 pub const UNCERTAIN: &str = "uncertain";
+/// A file it carries was gone, or could not go, when its turn came. It holds the line behind it
+/// until the person changes, settles or removes it; nothing of it is sent in part.
+pub const HELD: &str = "held";
 /// One message goes at the end of each turn.
 pub const EACH: &str = "each";
 /// All waiting messages go together as one turn.
@@ -26,10 +29,13 @@ pub const TOGETHER: &str = "together";
 pub enum LineChange {
     Add {
         text: String,
+        attachments: Vec<String>,
     },
+    /// New words, and the attachments it carries when they are named: the list is replaced.
     Edit {
         id: String,
         text: String,
+        attachments: Option<Vec<String>>,
     },
     Remove {
         id: String,
@@ -62,21 +68,24 @@ pub enum Went {
     Next,
 }
 
-/// The line as the contract shapes it.
-#[must_use]
-pub fn line_json(line: &Line) -> Value {
-    json!({
-        "revision": line.revision,
-        "mode": line.mode,
-        "messages": line.messages.iter().map(|m| json!({ "id": m.id, "text": m.text, "state": m.state })).collect::<Vec<_>>(),
-    })
-}
-
-fn stale(line: &Line) -> ChatError {
-    ChatError::Stale(line_json(line))
-}
-
 impl Chat {
+    /// The line as the contract shapes it, each message with what it carries as it stands now.
+    #[must_use]
+    pub fn line_view(&self, id: &str, line: &Line) -> Value {
+        json!({
+            "revision": line.revision,
+            "mode": line.mode,
+            "messages": line.messages.iter().map(|m| json!({
+                "id": m.id, "text": m.text, "state": m.state,
+                "attachments": self.views(id, &m.attachments),
+            })).collect::<Vec<_>>(),
+        })
+    }
+
+    fn stale(&self, id: &str, line: &Line) -> ChatError {
+        ChatError::Stale(self.line_view(id, line))
+    }
+
     fn hold_lines(&self) -> std::sync::MutexGuard<'_, ()> {
         self.lines
             .lock()
@@ -115,17 +124,30 @@ impl Chat {
     /// # Errors
     /// No such session, an empty message, or the agent cannot start.
     pub fn say(&self, id: &str, text: &str) -> Result<bool, ChatError> {
-        if text.trim().is_empty() {
-            return Err(ChatError::Invalid("a message needs some text".into()));
-        }
+        self.say_with(id, text, &[])
+    }
+
+    /// [`Chat::say`], with the attachments the message carries, by id.
+    ///
+    /// # Errors
+    /// As [`Chat::say`]; an attachment of another conversation; or, for a message that goes at
+    /// once, an attachment that is gone or that the agent cannot take.
+    pub fn say_with(
+        &self,
+        id: &str,
+        text: &str,
+        attachments: &[String],
+    ) -> Result<bool, ChatError> {
+        Self::has_content(text, attachments)?;
         if !self.in_turn(id) {
-            self.send(id, text)?;
+            self.send_with(id, text, attachments)?;
             return Ok(false);
         }
         self.change_line(
             id,
             LineChange::Add {
                 text: text.to_owned(),
+                attachments: attachments.to_vec(),
             },
             None,
         )?;
@@ -149,7 +171,7 @@ impl Chat {
         let held = self.hold_lines();
         let mut line = self.with_store(|store| store.line(id))?;
         if !matches!(change, LineChange::Add { .. }) && based_on != Some(line.revision) {
-            return Err(stale(&line));
+            return Err(self.stale(id, &line));
         }
         let at = |line: &Line, wanted: &str| {
             line.messages
@@ -158,23 +180,33 @@ impl Chat {
                 .ok_or_else(|| ChatError::Invalid(format!("the line holds no message {wanted}")))
         };
         match change {
-            LineChange::Add { text } => {
-                if text.trim().is_empty() {
-                    return Err(ChatError::Invalid("a message needs some text".into()));
-                }
+            LineChange::Add { text, attachments } => {
+                Self::has_content(&text, &attachments)?;
+                self.check_attachments(id, &attachments)?;
                 line.messages.push(Queued {
                     id: nightshift_infra::ids::random_id(),
                     text,
                     state: WAITING.to_owned(),
                     turn: 0,
+                    attachments,
                 });
             }
-            LineChange::Edit { id: message, text } => {
-                if text.trim().is_empty() {
-                    return Err(ChatError::Invalid("a message needs some text".into()));
-                }
+            LineChange::Edit {
+                id: message,
+                text,
+                attachments,
+            } => {
                 let i = at(&line, &message)?;
-                line.messages[i].text = text;
+                let carried = attachments.unwrap_or_else(|| line.messages[i].attachments.clone());
+                Self::has_content(&text, &carried)?;
+                self.check_attachments(id, &carried)?;
+                let m = &mut line.messages[i];
+                m.text = text;
+                m.attachments = carried;
+                // A held message the person changed is tried again when its turn comes.
+                if m.state == HELD {
+                    WAITING.clone_into(&mut m.state);
+                }
             }
             LineChange::Remove { id: message } => {
                 let i = at(&line, &message)?;
@@ -237,6 +269,7 @@ impl Chat {
             .get(id)
             .and_then(|l| (l.thread.in_turn).then(|| l.agent.clone()).flatten());
         let text = line.messages[i].text.clone();
+        let carried = line.messages[i].attachments.clone();
         let message = line.messages[i].id.clone();
         match running {
             Some(agent) if !agent.redirects() => {
@@ -245,23 +278,25 @@ impl Chat {
                 Ok((self.keep_line(id, line)?, Some(Went::Next)))
             }
             Some(agent) => {
+                let outgoing = match self.outgoing(id, &text, &carried) {
+                    Ok(o) => o,
+                    Err(e) => return Err(self.hold(id, line, &message, e)),
+                };
                 self.going_out(id, &mut line, std::slice::from_ref(&message))?;
                 // The conversation holds the message before the agent does, so nothing the app
                 // handed over is ever missing from the thread.
-                self.record(
-                    id,
-                    &Event::Message {
-                        assistant: false,
-                        text: text.clone(),
-                    },
-                );
-                agent.redirect(&text);
+                self.record_message(id, &outgoing);
+                agent.redirect(&outgoing);
                 Ok((self.gone(id, &[message])?, Some(Went::Now)))
             }
             None => {
                 self.going_out(id, &mut line, std::slice::from_ref(&message))?;
-                match self.send(id, &text) {
+                match self.send_with(id, &text, &carried) {
                     Ok(()) => Ok((self.gone(id, &[message])?, Some(Went::Now))),
+                    Err(e @ ChatError::Refused(_)) => {
+                        let line = self.with_store(|store| store.line(id))?;
+                        Err(self.hold(id, line, &message, e))
+                    }
                     Err(e) => {
                         self.back_to_waiting(id, &[message]);
                         Err(e)
@@ -269,6 +304,25 @@ impl Chat {
                 }
             }
         }
+    }
+
+    /// A message whose attachments cannot go is held where it is, and the reason is passed on.
+    /// Any other failure is passed on as it is.
+    fn hold(&self, id: &str, mut line: Line, message: &str, why: ChatError) -> ChatError {
+        if !matches!(why, ChatError::Refused(_)) {
+            return why;
+        }
+        let _held = self.hold_lines();
+        if let Some(m) = line.messages.iter_mut().find(|m| m.id == message) {
+            HELD.clone_into(&mut m.state);
+            m.turn = 0;
+        }
+        if let Err(e) = self.keep_line(id, line) {
+            eprintln!(
+                "ns ui: a message of {id} whose attachment cannot go could not be held: {e:?}"
+            );
+        }
+        why
     }
 
     /// Mark the named messages as going out, with the turn they go as, and keep the line.
@@ -318,31 +372,47 @@ impl Chat {
     /// the app cannot vouch for stays where it is until the person settles it.
     pub(super) fn send_waiting(&self, id: &str) {
         let picked = {
-            let _held = self.hold_lines();
+            let guard = self.hold_lines();
             let Ok(mut line) = self.with_store(|store| store.line(id)) else {
                 return;
             };
-            let waiting: Vec<&Queued> = line
+            // A held message keeps the line behind it, so nothing overtakes it.
+            let mut picked: Vec<(String, String, Vec<String>)> = line
                 .messages
                 .iter()
+                .take_while(|m| m.state != HELD)
                 .filter(|m| m.state == WAITING)
+                .map(|m| (m.id.clone(), m.text.clone(), m.attachments.clone()))
                 .collect();
-            let picked: Vec<(String, String)> = if line.mode == TOGETHER {
-                waiting
-                    .iter()
-                    .map(|m| (m.id.clone(), m.text.clone()))
-                    .collect()
-            } else {
-                waiting
-                    .first()
-                    .map(|m| (m.id.clone(), m.text.clone()))
-                    .into_iter()
-                    .collect()
-            };
+            if line.mode != TOGETHER {
+                picked.truncate(1);
+            }
+            // Each one is checked on its own, so the one that cannot go is the one held, and
+            // those before it still go.
+            let refused = picked
+                .iter()
+                .enumerate()
+                .find_map(|(at, (m, text, carried))| {
+                    self.outgoing(id, text, carried)
+                        .err()
+                        .map(|why| (at, m.clone(), why))
+                });
+            if let Some((at, message, why)) = refused {
+                picked.truncate(at);
+                eprintln!("ns ui: a waiting message of {id} is held: {why:?}");
+                if picked.is_empty() {
+                    drop(guard);
+                    self.hold(id, line, &message, why);
+                    return;
+                }
+                if let Some(m) = line.messages.iter_mut().find(|m| m.id == message) {
+                    HELD.clone_into(&mut m.state);
+                }
+            }
             if picked.is_empty() {
                 return;
             }
-            let ids: Vec<String> = picked.iter().map(|(m, _)| m.clone()).collect();
+            let ids: Vec<String> = picked.iter().map(|(m, _, _)| m.clone()).collect();
             if let Err(e) = self.going_out(id, &mut line, &ids) {
                 eprintln!(
                     "ns ui: the next message of {id} could not be marked as going out: {e:?}"
@@ -351,13 +421,15 @@ impl Chat {
             }
             picked
         };
-        let ids: Vec<String> = picked.iter().map(|(m, _)| m.clone()).collect();
+        let ids: Vec<String> = picked.iter().map(|(m, _, _)| m.clone()).collect();
         let text = picked
             .iter()
-            .map(|(_, t)| t.as_str())
+            .map(|(_, t, _)| t.as_str())
+            .filter(|t| !t.trim().is_empty())
             .collect::<Vec<_>>()
             .join("\n\n");
-        match self.send(id, &text) {
+        let carried: Vec<String> = picked.iter().flat_map(|(_, _, a)| a.clone()).collect();
+        match self.send_with(id, &text, &carried) {
             Ok(()) => {
                 if let Err(e) = self.gone(id, &ids) {
                     eprintln!(

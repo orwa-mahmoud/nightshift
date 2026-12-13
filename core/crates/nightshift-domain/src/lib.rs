@@ -13,6 +13,7 @@ pub mod agent_facts;
 pub mod agent_identity;
 pub mod archive;
 pub mod ask;
+pub mod attachment;
 pub mod attempts;
 pub mod base64;
 pub mod budget;

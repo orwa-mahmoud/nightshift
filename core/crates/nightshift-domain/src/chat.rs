@@ -2,6 +2,7 @@
 //! told at the start, and the person's answers to what the agent asks. Every host's protocol turns
 //! into these events.
 
+use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -113,6 +114,8 @@ pub enum Event {
         from: String,
         how: &'static str,
     },
+    /// What the person's message of this turn carried, and how each piece went to the agent.
+    Attached(Vec<crate::attachment::Going>),
 }
 
 /// The room a conversation takes in its model's window, as far as the host says. A figure the
@@ -156,6 +159,15 @@ impl ContextReport {
             .collect();
         json!({ "used": self.used, "window": self.window, "model": self.model, "parts": parts })
     }
+}
+
+/// One sent attachment as the contract shapes it.
+fn going_json(g: &crate::attachment::Going) -> Value {
+    let a = &g.attachment;
+    json!({
+        "id": a.id, "kind": a.kind.key(), "name": a.name, "mediaType": a.media_type,
+        "bytes": a.bytes, "path": a.path, "record": a.record, "delivery": g.delivery.key(),
+    })
 }
 
 fn questions_json(questions: &[Question]) -> Value {
@@ -219,6 +231,10 @@ impl Event {
             }
             Self::HostTurn(id) => json!({ "kind": "host-turn", "id": id }),
             Self::Rewound { from, how } => json!({ "kind": "rewind", "from": from, "how": how }),
+            Self::Attached(items) => json!({
+                "kind": "attachments",
+                "items": items.iter().map(going_json).collect::<Vec<_>>(),
+            }),
         }
     }
 
@@ -421,6 +437,22 @@ pub fn transcript_lines(event: &Event, at: &str, host: &str) -> String {
         } => format!("- the turn failed · {at}: {text}\n\n"),
         Event::Error(message) => format!("- error · {at}: {message}\n\n"),
         Event::Compaction { .. } => format!("- compacted · {at}\n"),
+        Event::Attached(items) => {
+            let mut out = String::new();
+            for g in items {
+                let how = match g.delivery {
+                    crate::attachment::Delivery::Image => "as an image",
+                    crate::attachment::Delivery::Path => "by path",
+                };
+                put!(
+                    out,
+                    "- attached `{}` {how} · {at}: {}\n",
+                    g.attachment.name,
+                    g.attachment.path
+                );
+            }
+            out
+        }
         Event::Switch { what, from, to } if *what != "host" => {
             let named = |v: &str| if v.is_empty() { "the default" } else { v }.to_owned();
             format!(
@@ -450,7 +482,7 @@ pub fn host_change_line(from: &str, to: &str, at: &str) -> String {
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^## (Person|Agent)(?: · ([a-z]+))? · (\S+)$").expect("compiles"));
 static NOTE_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|compacted|interrupted|(?:connection|model|effort) changed) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
+    Regex::new(r"^- (tool `[^`]+`|asked to use `[^`]+`|asked: .*|tool failed|the turn failed|error|attached `[^`]+` (?:as an image|by path)|compacted|interrupted|(?:connection|model|effort) changed) · ([0-9-]{10}T[0-9:.]+Z)(?:: (.*))?$").expect("compiles")
 });
 static HOST_CHANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^_Moved from (\S+) to (\S+) · (\S+)_$").expect("compiles"));

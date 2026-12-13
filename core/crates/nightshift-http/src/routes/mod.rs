@@ -8,6 +8,7 @@ use crate::{Answer, Shared};
 mod agents;
 mod catalogs;
 mod chat;
+pub(crate) use chat::{is_upload, upload};
 mod health;
 mod history;
 mod plans;

@@ -3,6 +3,7 @@
 
 use serde_json::{json, Value};
 
+use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{ContextReport, Event, State};
 
 /// The variable Claude Code reads for how long an MCP tool call may sit idle.
@@ -19,6 +20,9 @@ pub struct Launch<'a> {
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub resume: Option<&'a str>,
+    /// Folders beside the working one the agent reads, such as the one the conversation's
+    /// attachments are kept in.
+    pub add_dirs: &'a [String],
 }
 
 /// The command line: streaming JSON both ways, permissions asked through the app's tool, the
@@ -58,15 +62,36 @@ pub fn arguments(l: &Launch) -> Vec<String> {
     if let Some(r) = l.resume {
         args.extend(["--resume".to_owned(), r.to_owned()]);
     }
+    for dir in l.add_dirs {
+        args.extend(["--add-dir".to_owned(), dir.clone()]);
+    }
     args
 }
 
-/// A message for the stream-json input.
+/// A message for the stream-json input: its words, and each image it carries inside it as a
+/// base64 image block, as the Agent SDK's streaming input takes one.
 #[must_use]
-pub fn user_message(text: &str) -> String {
+pub fn user_message(message: &Outgoing) -> String {
+    let words = message.words();
+    let images: Vec<Value> = message
+        .images()
+        .filter_map(|g| {
+            let data = g.data.as_deref()?;
+            Some(json!({ "type": "image", "source": {
+                "type": "base64", "media_type": g.attachment.media_type, "data": data,
+            } }))
+        })
+        .collect();
+    let content = if images.is_empty() {
+        json!(words)
+    } else {
+        let mut blocks = vec![json!({ "type": "text", "text": words })];
+        blocks.extend(images);
+        Value::Array(blocks)
+    };
     format!(
         "{}\n",
-        json!({ "type": "user", "message": { "role": "user", "content": text } })
+        json!({ "type": "user", "message": { "role": "user", "content": content } })
     )
 }
 
@@ -393,6 +418,7 @@ mod tests {
             model: Some("sonnet"),
             effort: Some("high"),
             resume: Some("host-123"),
+            add_dirs: &[],
         });
         let after = |flag: &str| args[args.iter().position(|a| a == flag).unwrap() + 1].clone();
         assert_eq!(

@@ -40,6 +40,8 @@ pub struct Queued {
     pub state: String,
     /// The turn it was sent as, while it is being sent or after; zero while it waits.
     pub turn: i64,
+    /// The attachments it carries, by id, in order.
+    pub attachments: Vec<String>,
 }
 
 /// A conversation's line of waiting messages, in order.
@@ -95,7 +97,15 @@ impl AppStore {
              );
              CREATE TABLE IF NOT EXISTS chat_queue_meta (
                  session TEXT PRIMARY KEY, revision INTEGER NOT NULL, mode TEXT NOT NULL
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS chat_queue_attachments (
+                 session TEXT NOT NULL, message TEXT NOT NULL, position INTEGER NOT NULL,
+                 attachment TEXT NOT NULL, PRIMARY KEY (session, message, position)
+             );
+             CREATE TABLE IF NOT EXISTS chat_attachments (
+                 id TEXT PRIMARY KEY, session TEXT NOT NULL, record TEXT NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);",
         )
         .map_err(failed(&file, "create its tables"))?;
         let mut store = Self { conn, file };
@@ -286,18 +296,35 @@ impl AppStore {
             .conn
             .prepare("SELECT id, text, state, turn FROM chat_queue WHERE session = ?1 ORDER BY position, id")
             .map_err(&read)?;
-        let messages = rows
+        let mut messages = rows
             .query_map([session], |r| {
                 Ok(Queued {
                     id: r.get(0)?,
                     text: r.get(1)?,
                     state: r.get(2)?,
                     turn: r.get(3)?,
+                    attachments: Vec::new(),
                 })
             })
             .map_err(&read)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(&read)?;
+        let mut carried = self
+            .conn
+            .prepare("SELECT message, attachment FROM chat_queue_attachments WHERE session = ?1 ORDER BY message, position")
+            .map_err(&read)?;
+        let pairs = carried
+            .query_map([session], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read)?;
+        for (message, attachment) in pairs {
+            if let Some(m) = messages.iter_mut().find(|m| m.id == message) {
+                m.attachments.push(attachment);
+            }
+        }
         Ok(Line {
             revision,
             mode,
@@ -315,12 +342,24 @@ impl AppStore {
         let tx = self.conn.unchecked_transaction().map_err(&write)?;
         tx.execute("DELETE FROM chat_queue WHERE session = ?1", [session])
             .map_err(&write)?;
+        tx.execute(
+            "DELETE FROM chat_queue_attachments WHERE session = ?1",
+            [session],
+        )
+        .map_err(&write)?;
         for (position, m) in line.messages.iter().enumerate() {
             tx.execute(
                 "INSERT INTO chat_queue (session, id, position, text, state, turn) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![session, m.id, i64::try_from(position).unwrap_or(i64::MAX), m.text, m.state, m.turn],
             )
             .map_err(&write)?;
+            for (at, attachment) in m.attachments.iter().enumerate() {
+                tx.execute(
+                    "INSERT INTO chat_queue_attachments (session, message, position, attachment) VALUES (?1, ?2, ?3, ?4)",
+                    params![session, m.id, i64::try_from(at).unwrap_or(i64::MAX), attachment],
+                )
+                .map_err(&write)?;
+            }
         }
         tx.execute(
             "INSERT INTO chat_queue_meta (session, revision, mode) VALUES (?1, ?2, ?3)
@@ -329,6 +368,49 @@ impl AppStore {
         )
         .map_err(&write)?;
         tx.commit().map_err(&write)
+    }
+
+    /// Keep an attachment's record, by its id, as one of `session`'s.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_attachment(&self, session: &str, id: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                "INSERT INTO chat_attachments (id, session, record) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(id) DO UPDATE SET session = excluded.session, record = excluded.record",
+                params![id, session, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, "keep an attachment"))
+    }
+
+    /// An attachment's session and record, by its id; `None` for one the store does not hold.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn attachment(&self, id: &str) -> Result<Option<(String, String)>, String> {
+        self.conn
+            .query_row(
+                "SELECT session, record FROM chat_attachments WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(failed(&self.file, "read an attachment"))
+    }
+
+    /// Forget an attachment's record. Its file is the caller's to remove.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn remove_attachment(&self, id: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute("DELETE FROM chat_attachments WHERE id = ?1", [id])
+            .map(|_| ())
+            .map_err(failed(&self.file, "forget an attachment"))
     }
 
     /// A conversation's whole history, in the order it was written; empty for one with none.

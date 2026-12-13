@@ -1,9 +1,13 @@
-import type { CommandOutput, ReceiptCommands, ReceiptDocument } from "@contracts/runs";
+import type { CommandOutput, ReceiptCommands, ReceiptDocument, RunDetail } from "@contracts/runs";
 import { COMMAND_OUTPUT_PORTION, RUN_PATHS } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+
+/** One run with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
+export const runQuery = (projectId: string, runId: string) =>
+  queryOptions({ queryKey: QUERY_KEYS.run(projectId, runId), queryFn: () => getJson<RunDetail>(fillPath(RUN_PATHS.run, { projectId, runId })) });
 
 /** One file of a run's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
 export const useReceipt = (projectId: string, runId: string, receiptId: string | null) =>

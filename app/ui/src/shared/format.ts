@@ -1,4 +1,4 @@
-import { formatDateTime, formatDuration, formatNumber, formatSpan } from "@core/format";
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatSpan } from "@core/format";
 import { useTranslation } from "react-i18next";
 
 /** Numbers, times and durations in the active language, digits 0–9. */
@@ -12,6 +12,8 @@ export const useFormat = () => {
       value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
     /** A share such as 0.74 as 74%. */
     percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
+    /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
+    bytes: (value: number) => formatBytes(language, value),
     duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * 1000)),
     dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
     /** A record's `start → end` span with each time in the active language; any other text as written. */

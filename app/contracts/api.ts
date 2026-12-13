@@ -51,6 +51,8 @@ export const ERROR_CODES = {
   decisionAnswered: "decision-answered",
   /** A conversation's line of waiting messages changed since the window last read it; the body carries the line as it stands. */
   lineChanged: "line-changed",
+  /** A message carries an attachment that is gone or that its agent cannot take; the body lists each, and nothing was sent. */
+  attachmentsRefused: "attachments-refused",
   /** `ns catalog` refused a change; the body names why. */
   catalogRefused: "catalog-refused",
   /** An entry's text fails its catalog's check and was not saved; the body lists the problems. */

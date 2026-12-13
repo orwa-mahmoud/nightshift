@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 
 use super::catalog::{session_tools, Bridge, Sink, Tool};
@@ -21,6 +22,7 @@ use super::contract::{number, text, value, values};
 use super::mcp::Door;
 use super::projects::{self, State as ProjectState};
 
+pub mod attachments;
 pub mod line;
 
 /// How much of the first message becomes the conversation's title.
@@ -43,6 +45,12 @@ pub enum ChatError {
     Store(String),
     /// The change was made from an older view of the line; the line as it stands is carried.
     Stale(Value),
+    /// A message carries attachments that are gone or that its agent cannot take, each as it
+    /// stands; nothing of the message was sent.
+    Refused(Vec<Value>),
+    /// An upload is larger than the limit the person set; it was not kept. The attachment as it
+    /// would have been is carried, with the limit.
+    TooLarge(Value),
 }
 
 /// One part of a change to a conversation.
@@ -547,9 +555,18 @@ impl Chat {
     /// # Errors
     /// No such session, an empty message, or the agent cannot start.
     pub fn send(&self, id: &str, text: &str) -> Result<(), ChatError> {
-        if text.trim().is_empty() {
-            return Err(ChatError::Invalid("a message needs some text".into()));
-        }
+        self.send_with(id, text, &[])
+    }
+
+    /// [`Chat::send`], with the attachments the message carries. Each is checked and weighed
+    /// against the agent first: a message with one that cannot go is refused whole, before
+    /// anything of it reaches the conversation.
+    ///
+    /// # Errors
+    /// As [`Chat::send`]; and an attachment that is gone or that the agent cannot take.
+    pub fn send_with(&self, id: &str, text: &str, attachments: &[String]) -> Result<(), ChatError> {
+        Self::has_content(text, attachments)?;
+        let outgoing = self.outgoing(id, text, attachments)?;
         let (needs_handoff, project, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
@@ -591,13 +608,7 @@ impl Chat {
         if let Some(stored) = retitled {
             self.save(&stored)?;
         }
-        self.record(
-            id,
-            &Event::Message {
-                assistant: false,
-                text: text.to_owned(),
-            },
-        );
+        self.record_message(id, &outgoing);
         // The lock is let go before a launch, which takes it again.
         let running = self.lock().get(id).and_then(|l| l.agent.clone());
         let agent = match running {
@@ -605,8 +616,27 @@ impl Chat {
             None => self.launch(id)?,
         };
         self.set_state(id, State::Working);
-        agent.send(text);
+        agent.send(&outgoing);
         Ok(())
+    }
+
+    /// The person's message enters the conversation: its words, then what it carries.
+    fn record_message(&self, id: &str, outgoing: &Outgoing) {
+        self.record(
+            id,
+            &Event::Message {
+                assistant: false,
+                text: outgoing.text.clone(),
+            },
+        );
+        if !outgoing.attachments.is_empty() {
+            let mut kept = outgoing.attachments.clone();
+            // The conversation keeps how each piece went, never the image itself.
+            for g in &mut kept {
+                g.data = None;
+            }
+            self.record(id, &Event::Attached(kept));
+        }
     }
 
     /// Carry the conversation on from one of the person's earlier messages, with `text` in its
@@ -774,6 +804,14 @@ impl Chat {
         .map_err(fail)?;
         let env = super::agents::environment_for(&summary.host, summary.connection.as_deref())
             .map_err(fail)?;
+        // The agent reads what the person attaches from the conversation's own folder.
+        let attachments = self.attachments_folder(id);
+        std::fs::create_dir_all(&attachments).map_err(|e| {
+            fail(format!(
+                "the conversation's attachments folder {} could not be made: {e}",
+                attachments.display()
+            ))
+        })?;
         let launch = Launch {
             command: nightshift_infra::hosts::field(&summary.host, "BIN").unwrap_or_default(),
             cwd: PathBuf::from(&cwd),
@@ -797,6 +835,7 @@ impl Chat {
             wait_ms: number("PERSON_WAIT_MS"),
             instructions,
             env,
+            read_dirs: vec![attachments],
         };
         // This launch becomes the current one before its agent can say anything.
         let launched = {
@@ -1028,7 +1067,7 @@ impl Chat {
             "turn": thread.turn,
             "partial": thread.partial,
             "thinking": thread.thinking,
-            "queue": line::line_json(&self.with_store(|store| store.line(id))?),
+            "queue": self.line_view(id, &self.with_store(|store| store.line(id))?),
         }))
     }
 

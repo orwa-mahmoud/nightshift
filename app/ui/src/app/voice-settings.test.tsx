@@ -1,5 +1,5 @@
 import type { SettingsResponse, VoicePatch } from "@contracts/settings";
-import { DEFAULT_APPEARANCE, DEFAULT_ASSISTANT_PLACE, DEFAULT_VOICE } from "@contracts/settings";
+import { DEFAULT_APPEARANCE, DEFAULT_ASSISTANT_PLACE, DEFAULT_ATTACHMENTS, DEFAULT_VOICE } from "@contracts/settings";
 import { SettingsPage } from "@features/settings/SettingsPage";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { VoiceEnginesProvider } from "@shared/voice/context";
@@ -37,7 +37,7 @@ const start = () => {
 describe("the voice settings", () => {
   beforeEach(() => {
     current = {
-      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE },
+      settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: DEFAULT_ASSISTANT_PLACE, ...DEFAULT_APPEARANCE, voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS },
       hasOwnBackground: false,
     };
     saved = [];

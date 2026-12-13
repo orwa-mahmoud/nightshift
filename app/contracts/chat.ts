@@ -92,8 +92,13 @@ export interface SessionDetail {
   readonly queue: MessageQueue;
 }
 
-/** How a waiting message stands: it waits, it is being handed to the agent, or the app cannot tell whether the agent received it. */
-export const QUEUED_STATES = { waiting: "waiting", sending: "sending", uncertain: "uncertain" } as const;
+/**
+ * How a waiting message stands: it waits, it is being handed to the agent, the app cannot tell
+ * whether the agent received it, or it is held because a file it carries was gone when its turn
+ * came. A held message keeps the line behind it until it is edited, its file is taken off or
+ * put back, or it is removed; nothing of it is sent in part.
+ */
+export const QUEUED_STATES = { waiting: "waiting", sending: "sending", uncertain: "uncertain", held: "held" } as const;
 export type QueuedState = (typeof QUEUED_STATES)[keyof typeof QUEUED_STATES];
 
 /** How the line goes out: one message at the end of each turn, or all that wait together as one turn. */
@@ -104,6 +109,8 @@ export interface QueuedMessage {
   readonly id: string;
   readonly text: string;
   readonly state: QueuedState;
+  /** What it carries, in order, each as it stands now. */
+  readonly attachments: readonly ChatAttachment[];
 }
 
 /** A conversation's line of waiting messages, in the order they go. It is kept with the conversation, so every window and a restart show the same line. */
@@ -114,13 +121,13 @@ export interface MessageQueue {
   readonly messages: readonly QueuedMessage[];
 }
 
-/** The changes a line takes. */
+/** The changes a line takes. `add` and `edit` may name the attachments the message carries, by id; an `edit` that names them replaces the list. */
 export const QUEUE_OPS = { add: "add", edit: "edit", remove: "remove", move: "move", clear: "clear", mode: "mode", sendNow: "send-now", settle: "settle" } as const;
 
 /** One change to a line. Every change but `add` carries the `revision` it was made from. */
 export type QueueChange =
-  | { readonly op: "add"; readonly text: string }
-  | { readonly op: "edit"; readonly id: string; readonly text: string; readonly revision: number }
+  | { readonly op: "add"; readonly text: string; readonly attachments?: readonly string[] }
+  | { readonly op: "edit"; readonly id: string; readonly text: string; readonly attachments?: readonly string[]; readonly revision: number }
   | { readonly op: "remove"; readonly id: string; readonly revision: number }
   /** Put the message at `to`, counted from 0. */
   | { readonly op: "move"; readonly id: string; readonly to: number; readonly revision: number }
@@ -128,7 +135,11 @@ export type QueueChange =
   | { readonly op: "mode"; readonly mode: QueueMode; readonly revision: number }
   /** Send it now: into the running turn where the agent can take it, else next. */
   | { readonly op: "send-now"; readonly id: string; readonly revision: number }
-  /** Settle a message the app cannot vouch for: `again` sends it once more in its turn, otherwise it is taken as delivered. */
+  /**
+   * Settle a message the app cannot vouch for: `again` sends it once more in its turn, otherwise
+   * it is taken as delivered. For a held message, `again` tries it once more, as when its file is
+   * back where it was.
+   */
   | { readonly op: "settle"; readonly id: string; readonly again: boolean; readonly revision: number };
 
 /** How a message asked to go now went: into the conversation at once, or to the front of the line because this agent cannot be redirected mid-turn. */
@@ -138,6 +149,12 @@ export type SendNowResult = (typeof SEND_NOW_RESULTS)[keyof typeof SEND_NOW_RESU
 export interface QueueResponse {
   readonly queue: MessageQueue;
   readonly went: SendNowResult | null;
+}
+
+/** A message the person sends: its words and what it carries, by attachment id. A message needs words or an attachment. */
+export interface SendMessageRequest {
+  readonly text: string;
+  readonly attachments?: readonly string[];
 }
 
 /** The answer to a message: taken, and whether it went into the line because the agent was busy. */
@@ -165,6 +182,8 @@ export interface AnswerRequest {
 export type ChatEvent =
   | { readonly kind: "text-delta"; readonly text: string }
   | { readonly kind: "message"; readonly role: "assistant" | "user"; readonly text: string }
+  /** What the person's message of this turn carried, and how each went to the agent. */
+  | { readonly kind: "attachments"; readonly items: readonly SentAttachment[] }
   | { readonly kind: "tool-call"; readonly id: string; readonly name: string; readonly input: unknown }
   | { readonly kind: "tool-result"; readonly id: string; readonly isError: boolean; readonly text: string }
   | { readonly kind: "permission-request"; readonly requestId: string; readonly tool: string; readonly input: unknown }
@@ -247,10 +266,98 @@ export interface ContextReport {
   readonly parts: Readonly<Partial<Record<ContextPart, number>>>;
 }
 
+/**
+ * What a message carries besides its words: a file the person dropped, pasted or picked, which the
+ * app keeps in the conversation's own folder, or one of the project's own records, which stays
+ * where it is and goes by its path.
+ */
+export const ATTACHMENT_KINDS = { upload: "upload", record: "record" } as const;
+export type AttachmentKind = (typeof ATTACHMENT_KINDS)[keyof typeof ATTACHMENT_KINDS];
+
+/** The project's own records a message can carry, each one click away. Evidence may be a folder. */
+export const RECORD_ATTACHMENTS = { receipt: "receipt", decision: "decision", plan: "plan", evidence: "evidence", shiftLog: "shift-log" } as const;
+export type RecordAttachment = (typeof RECORD_ATTACHMENTS)[keyof typeof RECORD_ATTACHMENTS];
+
+/** How an attachment reaches the agent: as an image it sees in the message, or as a path on the app's computer that it reads. */
+export const ATTACHMENT_DELIVERIES = { image: "image", path: "path" } as const;
+export type AttachmentDelivery = (typeof ATTACHMENT_DELIVERIES)[keyof typeof ATTACHMENT_DELIVERIES];
+
+/**
+ * Why an attachment cannot go to the conversation's agent: it is larger than a limit the person
+ * set, it is gone from where it was kept, or the agent cannot read files on the app's computer and
+ * its host offers no other way to receive one.
+ */
+export const ATTACHMENT_REFUSALS = { personLimit: "person-limit", missing: "missing", unreachable: "unreachable" } as const;
+export type AttachmentRefusalCode = (typeof ATTACHMENT_REFUSALS)[keyof typeof ATTACHMENT_REFUSALS];
+
+export interface AttachmentRefusal {
+  readonly code: AttachmentRefusalCode;
+  /** For `person-limit`: the limit, in bytes. */
+  readonly limit: number | null;
+}
+
+/** An attachment as it stands now, against the conversation's agent as it is now. */
+export interface ChatAttachment {
+  readonly id: string;
+  readonly kind: AttachmentKind;
+  /** The file's own name, as the person sees it. */
+  readonly name: string;
+  readonly mediaType: string;
+  /** Its size when it was attached; zero for a folder. */
+  readonly bytes: number;
+  /** Where it is on the app's computer: the copy in the conversation's folder, or the record itself. */
+  readonly path: string;
+  /** Which record it is; null for an upload. */
+  readonly record: RecordAttachment | null;
+  /** Whether it is still where it was kept. */
+  readonly present: boolean;
+  /** How it would go to the agent now; null when it cannot go. */
+  readonly delivery: AttachmentDelivery | null;
+  /** Why it cannot go; null when it can. */
+  readonly refusal: AttachmentRefusal | null;
+}
+
+/** What one attachment of a sent message was, and how it went. */
+export interface SentAttachment {
+  readonly id: string;
+  readonly kind: AttachmentKind;
+  readonly name: string;
+  readonly mediaType: string;
+  readonly bytes: number;
+  readonly path: string;
+  readonly record: RecordAttachment | null;
+  readonly delivery: AttachmentDelivery;
+}
+
+/** Attach one of the project's records by its path inside the project, as the record views name it. Only a record inside the project's records folder is taken. */
+export interface AttachRecordRequest {
+  readonly record: RecordAttachment;
+  readonly path: string;
+}
+
+/**
+ * The query parameter that names an uploaded file. A file is uploaded as the request's body, with
+ * its own media type as the content type; any size is taken, up to a limit the person set.
+ */
+export const ATTACHMENT_NAME_PARAM = "name";
+
+/**
+ * A message that cannot go as it is: each attachment that is gone or refused, as it stands. The
+ * message is not sent, in whole or in part, and the composer keeps it to change.
+ */
+export interface AttachmentsRefused {
+  readonly error: "attachments-refused";
+  readonly attachments: readonly ChatAttachment[];
+}
+
 export const CHAT_PATHS = {
   sessions: "/api/chat/sessions",
   session: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}`,
   messages: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/messages`,
+  /** POST a file as the body (named by `ATTACHMENT_NAME_PARAM`), or an `AttachRecordRequest` as JSON: answers the `ChatAttachment`. */
+  attachments: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/attachments`,
+  /** GET an attached image as itself, for its preview; DELETE an attachment no message carries yet. */
+  attachment: (id: string, attachment: string) => `/api/chat/sessions/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachment)}`,
   /** A session's line of waiting messages: each POST is one change to it. */
   queue: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/queue`,
   answers: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/answers`,

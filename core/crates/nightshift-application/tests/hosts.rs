@@ -21,6 +21,7 @@ use nightshift_application::app::schedules::{self, Launcher as _, Wanted};
 use nightshift_application::app::{agents, plugin};
 use nightshift_application::host_registry::{self, Capabilities, EffortSupport};
 use nightshift_domain::agent_identity::Seat;
+use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Purpose};
 use nightshift_infra::host_adapter::HostAdapter;
 use nightshift_infra::hosts::{self, Registration};
@@ -42,6 +43,9 @@ NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_COMPACT='/shrink'
 NS_HOST_CHAT_FORK='turn'
+NS_HOST_CHAT_IMAGES='image/png'
+NS_HOST_CHAT_IMAGE_BY='path'
+NS_HOST_CHAT_FILES='path'
 NS_HOST_PLUGIN_DIR='.probe/plugins'
 NS_HOST_MANIFEST_DIR='.probe-plugin'
 ";
@@ -90,20 +94,20 @@ fn received(session: &str) -> Vec<(&'static str, String)> {
 struct Quiet(String);
 
 impl Agent for Quiet {
-    fn send(&self, text: &str) {
+    fn send(&self, message: &Outgoing) {
         PROBE_RECEIVED
             .lock()
             .unwrap()
-            .push((self.0.clone(), "send", text.to_owned()));
+            .push((self.0.clone(), "send", message.words()));
     }
     fn redirects(&self) -> bool {
         PROBE_REDIRECTS.load(std::sync::atomic::Ordering::SeqCst)
     }
-    fn redirect(&self, text: &str) {
+    fn redirect(&self, message: &Outgoing) {
         PROBE_RECEIVED
             .lock()
             .unwrap()
-            .push((self.0.clone(), "redirect", text.to_owned()));
+            .push((self.0.clone(), "redirect", message.words()));
     }
     fn stop(&self) {}
 }
@@ -379,6 +383,7 @@ fn launch_options(host: &str) -> Launch {
         wait_ms: 1_000,
         instructions: String::new(),
         env: Vec::new(),
+        read_dirs: Vec::new(),
     }
 }
 
@@ -1434,6 +1439,7 @@ fn messages_written_during_a_turn_go_one_a_turn_in_order_and_an_edit_goes_edited
         LineChange::Edit {
             id: third.clone(),
             text: "three, edited".into(),
+            attachments: None,
         },
         Some(line.revision),
     )
@@ -2102,4 +2108,399 @@ fn a_conversation_with_a_runs_agent_is_not_rewound() {
         "no second conversation, so no second agent"
     );
     assert_eq!(launches_of(&run.id).len(), 1);
+}
+
+/// A spawner that keeps each line the agent is written, beside what it was started with.
+fn hearing_spawner() -> (Spawner, Started, Arc<Mutex<Vec<String>>>) {
+    use std::io::BufRead as _;
+    let started: Started = Arc::new(Mutex::new(Vec::new()));
+    let heard_lines = Arc::new(Mutex::new(Vec::new()));
+    let (seen, kept) = (Arc::clone(&started), Arc::clone(&heard_lines));
+    let spawner: Spawner = Arc::new(move |command, args, _cwd, env| {
+        seen.lock()
+            .unwrap()
+            .push((command.to_owned(), args.to_vec(), env.to_vec()));
+        let (agent_out, printed) = std::io::pipe().map_err(|e| e.to_string())?;
+        let (heard, agent_in) = std::io::pipe().map_err(|e| e.to_string())?;
+        let kept = Arc::clone(&kept);
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(heard).lines().map_while(Result::ok) {
+                kept.lock().unwrap().push(line);
+            }
+            drop(printed);
+        });
+        Ok(Pipes {
+            stdin: Box::new(agent_in),
+            stdout: Box::new(agent_out),
+            stderr: Box::new(std::io::empty()),
+            control: Box::new(Ended),
+        })
+    });
+    (spawner, started, heard_lines)
+}
+
+/// Upload `bytes` as the file `name` of type `media`; answers the attachment's id.
+fn attach(chat: &Chat, id: &str, name: &str, media: &str, bytes: &[u8]) -> String {
+    let view = chat
+        .upload(id, name, media, Some(bytes.len() as u64), &mut &bytes[..])
+        .expect("the upload is kept");
+    view["id"].as_str().expect("an id").to_owned()
+}
+
+/// The lines the agent heard, once `count` have arrived.
+fn heard(lines: &Arc<Mutex<Vec<String>>>, count: usize) -> Vec<Value> {
+    for _ in 0..500 {
+        if lines.lock().unwrap().len() >= count {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    lines
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|l| serde_json::from_str(l).expect("the agent heard JSON"))
+        .collect()
+}
+
+/// The kept events of a conversation of one kind, as JSON.
+fn kept_of(chat: &Chat, id: &str, kind: &str) -> Vec<Value> {
+    chat.detail(id).expect("the session reads")["events"]
+        .as_array()
+        .expect("events")
+        .iter()
+        .map(|e| e["event"].clone())
+        .filter(|e| e["kind"] == kind)
+        .collect()
+}
+
+#[test]
+fn a_pasted_image_reaches_claude_as_an_image_and_one_past_its_limit_as_a_path() {
+    let computer = Computer::new("attach-claude");
+    computer.install_all();
+    let (spawner, started, lines) = hearing_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("claude").expect("a seat");
+    let id = chat
+        .start(&seat, Purpose::Assistant, None)
+        .expect("a session")
+        .id;
+    let png = b"\x89PNG\r\n\x1a\nnot really a picture";
+    let pasted = attach(&chat, &id, "Screenshot 1.png", "image/png", png);
+    let notes = attach(&chat, &id, "notes.txt", "text/plain", b"line one\n");
+    chat.say_with(&id, "what is this?", &[pasted.clone(), notes.clone()])
+        .expect("it is sent");
+    let message = &heard(&lines, 1)[0]["message"]["content"];
+    assert_eq!(message[1]["type"], "image");
+    assert_eq!(message[1]["source"]["media_type"], "image/png");
+    assert_eq!(
+        message[1]["source"]["data"],
+        nightshift_domain::base64::encode(png)
+    );
+    // The dropped file goes as a path the agent reads, in the folder it was given to read.
+    let folder = computer.root.join("app/attachments").join(&id);
+    let words = message[0]["text"].as_str().unwrap();
+    let kept_notes = folder.join(&notes).join("notes.txt");
+    assert!(
+        words.contains(&format!("notes.txt (file): {}", kept_notes.display())),
+        "{words}"
+    );
+    assert_eq!(std::fs::read(&kept_notes).unwrap(), b"line one\n");
+    let (_, args, _) = started.lock().unwrap()[0].clone();
+    assert_eq!(
+        flag_value(&args, "--add-dir"),
+        Some(folder.display().to_string())
+    );
+    // The conversation keeps how each went, never the image itself.
+    let attached = kept_of(&chat, &id, "attachments");
+    assert_eq!(attached.len(), 1);
+    assert_eq!(attached[0]["items"][0]["delivery"], "image");
+    assert_eq!(attached[0]["items"][1]["delivery"], "path");
+    assert!(!attached[0]
+        .to_string()
+        .contains(&nightshift_domain::base64::encode(png)));
+
+    // An image larger than the host takes inside a message goes by its path instead.
+    let limit = hosts::field("claude", "CHAT_IMAGE_BYTES")
+        .and_then(|v| v.parse::<u64>().ok())
+        .expect("claude names its image limit");
+    let large = vec![0_u8; usize::try_from(limit / 4 * 3 + 3).unwrap()];
+    let view = chat
+        .upload(&id, "big.png", "image/png", None, &mut &large[..])
+        .expect("the upload is kept");
+    assert_eq!(view["delivery"], "path");
+    let big = view["id"].as_str().unwrap().to_owned();
+    chat.send_with(&id, "and this one?", &[big])
+        .expect("it is sent");
+    let second = &heard(&lines, 2)[1]["message"]["content"];
+    assert!(
+        second.is_string(),
+        "no image block for an image past the host's limit: {second}"
+    );
+    assert!(second.as_str().unwrap().contains("big.png (file): "));
+}
+
+#[test]
+fn a_limit_the_person_set_is_applied_and_named_and_nothing_past_it_is_kept() {
+    use nightshift_infra::app_store::{AppStore, SETTINGS};
+    let computer = Computer::new("attach-limit");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    let set_limit = |bytes: u64| {
+        AppStore::open(&computer.root.join("app"))
+            .expect("the store opens")
+            .set_preference(
+                SETTINGS,
+                &json!({ "attachments": { "maxBytes": bytes } }).to_string(),
+            )
+            .expect("the limit is set");
+    };
+    set_limit(1024);
+    let over = vec![7_u8; 2048];
+    // Refused from the size the request announced, and from the bytes when it announced none.
+    for announced in [Some(2048), None] {
+        let refused = chat.upload(&id, "big.log", "text/plain", announced, &mut &over[..]);
+        let Err(ChatError::TooLarge(view)) = refused else {
+            panic!("an upload past the limit was taken: {refused:?}");
+        };
+        assert_eq!(
+            view["refusal"],
+            json!({ "code": "person-limit", "limit": 1024 })
+        );
+        assert_eq!(view["name"], "big.log");
+    }
+    let folder = computer.root.join("app/attachments").join(&id);
+    let left: Vec<_> = std::fs::read_dir(&folder).map_or_else(
+        |_| Vec::new(),
+        |d| d.map_while(Result::ok).map(|e| e.path()).collect(),
+    );
+    assert!(left.is_empty(), "a refused upload left {left:?}");
+    // Within the limit it is kept; once the limit is lowered past it, it cannot go.
+    let fits = attach(&chat, &id, "small.log", "text/plain", &over[..1000]);
+    set_limit(500);
+    let refused = chat.say_with(&id, "here", std::slice::from_ref(&fits));
+    let Err(ChatError::Refused(views)) = refused else {
+        panic!("a message past the limit went: {refused:?}");
+    };
+    assert_eq!(
+        views[0]["refusal"],
+        json!({ "code": "person-limit", "limit": 500 })
+    );
+    assert!(
+        received(&id).is_empty(),
+        "nothing of the message reached the agent"
+    );
+    assert!(
+        kept_of(&chat, &id, "message").is_empty(),
+        "nothing of it entered the conversation"
+    );
+}
+
+#[test]
+fn a_queued_attachment_waits_with_its_message_through_a_restart_and_a_missing_one_holds_it() {
+    use nightshift_application::app::chat::line::LineChange;
+    let computer = Computer::new("attach-line");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("it is sent");
+    let notes = attach(&chat, &id, "notes.txt", "text/plain", b"notes");
+    let plan = attach(&chat, &id, "plan.txt", "text/plain", b"plan");
+    assert!(chat
+        .say_with(&id, "two", std::slice::from_ref(&notes))
+        .expect("it waits"));
+    assert!(chat
+        .say_with(&id, "three", std::slice::from_ref(&plan))
+        .expect("it waits"));
+    assert!(chat.say(&id, "four").expect("it waits"));
+    drop(chat);
+
+    let (again_spawner, _) = recording_spawner();
+    let again = chat_with(again_spawner, &computer);
+    again.load().expect("the sessions load");
+    let line = again.line(&id).expect("the line reads");
+    let carried: Vec<Vec<String>> = line
+        .messages
+        .iter()
+        .map(|m| m.attachments.clone())
+        .collect();
+    assert_eq!(carried, [vec![notes.clone()], vec![plan.clone()], vec![]]);
+    let shown = again.line_view(&id, &line);
+    assert_eq!(shown["messages"][0]["attachments"][0]["name"], "notes.txt");
+    assert_eq!(shown["messages"][0]["attachments"][0]["present"], true);
+
+    // The plan's file is gone by the time its turn comes.
+    let kept_at = |attachment: &str, name: &str| {
+        computer
+            .root
+            .join("app/attachments")
+            .join(&id)
+            .join(attachment)
+            .join(name)
+    };
+    std::fs::remove_file(kept_at(&plan, "plan.txt")).expect("the file is removed");
+    again.send(&id, "back again").expect("it is sent");
+    let agent = Arc::clone(hooks_of(&id).last().expect("the agent started again"));
+    turn_ends(&agent);
+    assert_eq!(
+        received(&id).last(),
+        Some(&(
+            "send",
+            format!(
+                "two\n\nAttached:\n- notes.txt (file): {}",
+                kept_at(&notes, "notes.txt").display()
+            )
+        ))
+    );
+    turn_ends(&agent);
+    // Three is held and four waits behind it: nothing overtakes it, and nothing of it went.
+    let line = again.line(&id).expect("the line reads");
+    assert_eq!(
+        waiting(&again, &id),
+        [("three", "held"), ("four", "waiting")].map(|(t, s)| (t.to_owned(), s.to_owned()))
+    );
+    let shown = again.line_view(&id, &line);
+    assert_eq!(shown["messages"][0]["attachments"][0]["present"], false);
+    assert_eq!(
+        shown["messages"][0]["attachments"][0]["refusal"]["code"],
+        "missing"
+    );
+    assert!(!received(&id)
+        .iter()
+        .any(|(_, text)| text.starts_with("three")));
+
+    // The person takes the missing file off: it goes once, and four after it.
+    again
+        .change_line(
+            &id,
+            LineChange::Edit {
+                id: line.messages[0].id.clone(),
+                text: "three".into(),
+                attachments: Some(Vec::new()),
+            },
+            Some(line.revision),
+        )
+        .expect("the edit is kept");
+    turn_ends(&agent);
+    turn_ends(&agent);
+    let sent: Vec<String> = received(&id).into_iter().map(|(_, text)| text).collect();
+    assert_eq!(
+        sent.iter().filter(|t| t.as_str() == "three").count(),
+        1,
+        "{sent:?}"
+    );
+    assert_eq!(sent.last().map(String::as_str), Some("four"));
+    assert_eq!(waiting(&again, &id), []);
+}
+
+#[test]
+fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
+    let computer = Computer::new("attach-record");
+    computer.install_all();
+    let project_id = project_with_a_run(&computer);
+    let receipts = computer.root.join("harbor/.nightshift/runs/night/receipts");
+    std::fs::create_dir_all(&receipts).unwrap();
+    std::fs::write(
+        receipts.join("1-keep-the-heading.md"),
+        "# 1. Keep the heading.\n",
+    )
+    .unwrap();
+    std::fs::write(computer.root.join("harbor/secret.env"), "TOKEN=1").unwrap();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let id = chat
+        .start(&seat, Purpose::Plan, Some(project_id))
+        .expect("a session")
+        .id;
+    let receipt = chat
+        .attach_record(
+            &id,
+            "receipt",
+            ".nightshift/runs/night/receipts/1-keep-the-heading.md",
+        )
+        .expect("the receipt is attached");
+    assert_eq!(
+        (receipt["kind"].clone(), receipt["record"].clone()),
+        (json!("record"), json!("receipt"))
+    );
+    assert_eq!(receipt["delivery"], "path");
+    let evidence = chat
+        .attach_record(&id, "evidence", "runs/night")
+        .expect("a folder is attached");
+    assert_eq!(evidence["bytes"], 0);
+    for outside in ["../secret.env", ".nightshift/../secret.env", "/etc/hosts"] {
+        assert!(
+            matches!(
+                chat.attach_record(&id, "receipt", outside),
+                Err(ChatError::Unknown(_))
+            ),
+            "{outside} was attached"
+        );
+    }
+    let ids = [
+        receipt["id"].as_str().unwrap().to_owned(),
+        evidence["id"].as_str().unwrap().to_owned(),
+    ];
+    chat.say_with(&id, "", &ids)
+        .expect("a message of records alone is sent");
+    let words = received(&id)[0].1.clone();
+    let real = receipts
+        .join("1-keep-the-heading.md")
+        .canonicalize()
+        .unwrap();
+    assert!(
+        words.contains(&format!(
+            "1-keep-the-heading.md (the project's receipt): {}",
+            real.display()
+        )),
+        "{words}"
+    );
+    // The assistant has no project, so it carries no project's records.
+    let assistant = probe_session(&chat);
+    assert!(matches!(
+        chat.attach_record(
+            &assistant,
+            "receipt",
+            "runs/night/receipts/1-keep-the-heading.md"
+        ),
+        Err(ChatError::Invalid(_))
+    ));
+}
+
+#[test]
+fn an_attachment_taken_off_before_sending_leaves_nothing_and_one_in_the_line_stays() {
+    let computer = Computer::new("attach-detach");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    let draft = attach(&chat, &id, "draft.txt", "text/plain", b"draft");
+    let folder = computer.root.join("app/attachments").join(&id).join(&draft);
+    assert!(folder.is_dir());
+    chat.detach(&id, &draft).expect("it is taken off");
+    assert!(!folder.exists());
+    assert!(matches!(
+        chat.say_with(&id, "x", &[draft]),
+        Err(ChatError::Unknown(_))
+    ));
+    // One a waiting message carries is not taken off under it.
+    chat.say(&id, "busy").expect("it is sent");
+    let held = attach(&chat, &id, "held.txt", "text/plain", b"held");
+    assert!(chat
+        .say_with(&id, "later", std::slice::from_ref(&held))
+        .expect("it waits"));
+    assert!(matches!(
+        chat.detach(&id, &held),
+        Err(ChatError::Invalid(_))
+    ));
+    // Another conversation cannot name it.
+    let other = probe_session(&chat);
+    assert!(matches!(
+        chat.say_with(&other, "x", &[held]),
+        Err(ChatError::Unknown(_))
+    ));
 }

@@ -95,8 +95,24 @@ pub fn open_method(host: Host, resume: bool) -> &'static str {
 }
 
 #[must_use]
-pub fn prompt_params(session: &str, text: &str) -> Value {
-    json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] })
+pub fn prompt_params(session: &str, text: &str, images: &[(&str, &str)]) -> Value {
+    let mut prompt = vec![json!({ "type": "text", "text": text })];
+    prompt.extend(
+        images
+            .iter()
+            .map(|(media, data)| json!({ "type": "image", "mimeType": media, "data": data })),
+    );
+    json!({ "sessionId": session, "prompt": prompt })
+}
+
+/// Whether the agent's reply to `initialize` says its prompts take image blocks. An agent that
+/// does not say so takes none, as the protocol reads a capability left out.
+#[must_use]
+pub fn takes_images(initialized: &Value) -> bool {
+    initialized
+        .pointer("/agentCapabilities/promptCapabilities/image")
+        .and_then(Value::as_bool)
+        == Some(true)
 }
 
 /// ACP has no system-prompt field; Cursor hears a new session's purpose as its first prompt's lead.

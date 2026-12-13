@@ -218,7 +218,10 @@
     "sendAgain": "Send it again",
     "arrived": "It arrived",
     "goesNext": "This agent cannot be redirected in the middle of a turn. The message is first in line and goes when the turn ends.",
-    "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again."
+    "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again.",
+    "held": "This message waits because a file it carries cannot go: {{names}}. The messages behind it wait too, and nothing of it has been sent.",
+    "takeOff": "Take {{name}} off",
+    "tryAgain": "Try again"
   },
   "context": {
     "open": "How much room the conversation has left",
@@ -262,5 +265,39 @@
     "removeReply": "Do not reply to it",
     "quoted": "Quoted: {{excerpt}}",
     "removeQuote": "Remove this quote"
+  },
+  "attachments": {
+    "attachFiles": "Attach files",
+    "attachRecord": "Attach a record",
+    "dropHere": "Drop files here to attach them",
+    "uploading": "Uploading…",
+    "removing": "Removing…",
+    "remove": "Remove {{name}}",
+    "asImage": "Goes as an image",
+    "asPath": "Goes as a path the agent reads",
+    "byPath": "By path",
+    "refusal": {
+      "person-limit": "Larger than your limit of {{limit}}",
+      "missing": "The file is gone",
+      "unreachable": "This agent cannot reach files on this computer"
+    },
+    "kind": {
+      "receipt": "Receipt",
+      "decision": "Decision",
+      "plan": "Plan",
+      "evidence": "Evidence",
+      "shift-log": "Shift log"
+    },
+    "records": {
+      "receipt": "Receipts",
+      "decision": "Decisions",
+      "plan": "Plans",
+      "evidence": "Evidence",
+      "shift-log": "Shift logs",
+      "inRun": "{{run}}: {{name}}",
+      "loading": "Loading the project's records…",
+      "none": "This project has no records to attach yet.",
+      "failed": "The project's records could not be read."
+    }
   }
 }

@@ -1,10 +1,10 @@
 import { EFFORT_SUPPORT } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatHost, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
-import { PERMISSION_DECISIONS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { ATTACHMENT_KINDS, PERMISSION_DECISIONS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Alert, Badge, Button, Code, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Code, FileButton, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { connectionLabel, modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
@@ -14,18 +14,21 @@ import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useModelPreferences, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
-import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop, IconX } from "@tabler/icons-react";
+import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPaperclip, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { answerAsk, changeSession, rewindSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { answerAsk, attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
 import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
 import { CHAT_PATHS } from "@contracts/chat";
 import { sendJson } from "@shared/api/client";
 import { ContextRing } from "./ContextRing";
 import { ACTION_KINDS } from "@contracts/catalog";
+import { textArgument } from "@shared/catalog/catalog";
 import { useAction } from "@shared/catalog/context";
+import { DraftAttachmentList, type DraftAttachments, useDraftAttachments } from "./attachments";
+import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { shareOf } from "@shared/chat/context";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { Thread } from "./Thread";
@@ -42,8 +45,11 @@ export type ChatPlace = "panel" | "page" | "window";
 
 const useFailure = () => {
   const { t } = useTranslation();
-  return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
+  return useCallback((cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause)), [t]);
 };
+
+/** Whether a drag carries files, as opposed to text or a link. */
+const carriesFiles = (event: DragEvent<HTMLElement>): boolean => [...event.dataTransfer.types].includes("Files");
 
 /** One turn of the conversation; an agent's finished reply, named by `readKey`, can be read aloud. */
 const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntry; host: string; readKey?: string }>) => {
@@ -219,31 +225,60 @@ const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: 
 );
 
 interface ComposerProps {
-  readonly onSend: (text: string) => Promise<boolean>;
+  readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
   readonly busy: boolean;
   readonly blocked?: boolean;
   readonly aside?: ReactNode;
   readonly attached: Attached;
   readonly onAttached: (attached: Attached) => void;
+  /** The files and records the message carries. */
+  readonly files: DraftAttachments;
+  /** The conversation the attachments belong to, once it has started. */
+  readonly sessionId: string | null;
+  readonly onFiles: (files: readonly File[]) => void;
+  /** The way to attach one of the project's records, for a project's conversation. */
+  readonly records?: ReactNode;
 }
 
 /**
  * Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the
  * text, to edit before sending. What the message answers and quotes sits above the text, each with
- * a way to take it off, and goes out as the opening of the message.
+ * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
+ * into it or picked join the message as they are attached, each shown with how it goes.
  */
-const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached }: Readonly<ComposerProps>) => {
+const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
+  const [dragging, setDragging] = useState(false);
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
+  const carries = files.items.length > 0;
+  const sendable = (text.trim() !== "" || carries) && files.ready && !blocked;
   const send = () => {
-    const message = text.trim();
-    if (message === "" || blocked) return;
-    void onSend(composeMessage({ ...attached, body: message })).then((sent) => {
+    if (!sendable) return;
+    void onSend(composeMessage({ ...attached, body: text.trim() }), files.ids).then((sent) => {
       if (!sent) return;
       setText("");
       onAttached(NOTHING_ATTACHED);
+      files.clear();
     });
+  };
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = [...event.clipboardData.files];
+    if (pasted.length === 0 || blocked) return;
+    // A screenshot comes as a file alone; words pasted with it still go into the text.
+    if (event.clipboardData.getData("text/plain") === "") event.preventDefault();
+    onFiles(pasted);
+  };
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!carriesFiles(event) || blocked) return;
+    event.preventDefault();
+    setDragging(true);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    setDragging(false);
+    if (!carriesFiles(event) || blocked) return;
+    event.preventDefault();
+    onFiles([...event.dataTransfer.files]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -252,7 +287,19 @@ const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached }
     }
   };
   return (
-    <div>
+    <div
+      onDragOver={onDragOver}
+      onDragLeave={() => { setDragging(false); }}
+      onDrop={onDrop}
+      data-testid="chat-composer"
+      data-dragging={dragging}
+      style={dragging ? { outline: "2px dashed var(--mantine-primary-color-filled)", outlineOffset: 2, borderRadius: "var(--mantine-radius-md)" } : undefined}
+    >
+      {dragging && (
+        <Text size="xs" c="dimmed" ta="center" mb={4}>
+          {t("attachments.dropHere")}
+        </Text>
+      )}
       <ReadingBar />
       <DictationStatus dictation={dictation} />
       {(attached.reply !== null || attached.quotes.length > 0) && (
@@ -271,11 +318,22 @@ const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached }
           ))}
         </Stack>
       )}
+      <DraftAttachmentList files={files} sessionId={sessionId} />
       <Group align="flex-end" gap="xs" wrap="nowrap">
-        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
+        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={8} />
+        <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
+          {(props) => (
+            <Tooltip label={t("attachments.attachFiles")}>
+              <ActionIcon {...props} variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachFiles")} disabled={blocked}>
+                <IconPaperclip size={18} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </FileButton>
+        {records}
         <DictationButton dictation={dictation} />
         {aside}
-        <Button onClick={send} loading={busy} disabled={text.trim() === "" || blocked}>
+        <Button onClick={send} loading={busy} disabled={!sendable}>
           {t("send")}
         </Button>
       </Group>
@@ -413,10 +471,13 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     }
   };
 
-  const send = (text: string) =>
-    run(async () => {
-      let id = sessionId;
-      if (id === null) {
+  /** The conversation started here before its first message, until the place that shows it opens it by its id. */
+  const starting = useRef<Promise<string> | null>(null);
+  /** Opens the conversation on first use, once, whether a message or an attachment comes first. */
+  const ensureSession = useCallback((): Promise<string> => {
+    if (sessionId !== null) return Promise.resolve(sessionId);
+    const begin = async (): Promise<string> => {
+      try {
         if (host === null) throw new Error("no agent can chat yet");
         const started = await startSession({
           host,
@@ -427,11 +488,80 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           ...(chosen.model === null ? {} : { model: chosen.model }),
           ...(chosen.effort === null ? {} : { effort: chosen.effort }),
         });
-        id = started.id;
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
-        onStarted?.(id);
+        onStarted?.(started.id);
+        return started.id;
+      } catch (cause) {
+        // A start that failed is tried again by the next message or attachment.
+        starting.current = null;
+        throw cause;
       }
-      await sendMessage(id, text);
+    };
+    starting.current ??= begin();
+    return starting.current;
+  }, [sessionId, host, purpose, projectId, forRun, chosen, queryClient, onStarted]);
+  const files = useDraftAttachments(ensureSession, failure);
+  /** The conversation the attachments are kept in: the one open, or the one started here for them. */
+  const [startedId, setStartedId] = useState<string | null>(null);
+  const attachmentSession = sessionId ?? startedId;
+  const attachFiles = (picked: readonly File[]) => {
+    for (const file of picked) {
+      void files.attach({ name: file.name, bytes: file.size, kind: ATTACHMENT_KINDS.upload, record: null, mediaType: file.type }, async (id) => {
+        setStartedId(id);
+        return uploadAttachment(id, file);
+      });
+    }
+  };
+  const attachChoice = (choice: Pick<RecordChoice, "label" | "request">) =>
+    files.attach({ name: choice.label, bytes: 0, kind: ATTACHMENT_KINDS.record, record: choice.request.record, mediaType: "" }, async (id) => {
+      setStartedId(id);
+      return attachRecord(id, choice.request);
+    });
+  // Records belong to a project: the assistant's conversations have none to attach.
+  const recordProject = session?.projectId ?? projectId ?? null;
+  const recordRun = session?.runId ?? runId ?? null;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.attachRecord",
+        kind: ACTION_KINDS.write,
+        description:
+          "Attach one of the project's records to the message being written in the open conversation: a receipt, a decision, a plan, a run's evidence or a run's shift log. The record stays where it is and goes to the agent by its path when the person sends the message. Name it by its path inside the project, as the run, decision and plan screens name it.",
+        arguments: {
+          type: "object",
+          properties: {
+            record: { type: "string", enum: Object.values(RECORD_ATTACHMENTS), description: "Which kind of record it is." },
+            path: { type: "string", description: "The record's path inside the project." },
+          },
+          required: ["record", "path"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => recordProject !== null,
+      run: async (args) => {
+        const record = Object.values(RECORD_ATTACHMENTS).find((candidate) => candidate === args.record);
+        const path = textArgument(args.path);
+        if (record === undefined) throw new Error(`the record must be one of ${Object.values(RECORD_ATTACHMENTS).join(", ")}, not ${JSON.stringify(args.record)}`);
+        if (path === "") throw new Error("name the record by its path inside the project");
+        const attached = await attachChoice({ label: path.slice(path.lastIndexOf("/") + 1), request: { record, path } });
+        if ("error" in attached) throw new Error(`the ${record} at ${path} could not be attached: ${attached.error}`);
+        return attached.attachment;
+      },
+    }),
+    [recordProject, ensureSession],
+  );
+
+  const send = (text: string, attachments: readonly string[]) =>
+    run(async () => {
+      const id = await ensureSession();
+      try {
+        await sendMessage(id, text, attachments);
+      } catch (cause) {
+        // Nothing was sent: each attachment that cannot go is marked where the person sees it.
+        const refused = refusedAttachments(cause);
+        if (refused !== null) files.markRefused(refused);
+        throw cause;
+      }
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
     });
 
@@ -592,6 +722,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           {fromEvents ? (
             <Thread
               items={thread}
+              sessionId={sessionId}
               host={session?.host ?? ""}
               density={density}
               onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
@@ -639,6 +770,10 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         blocked={needsRun}
         attached={attached}
         onAttached={setAttached}
+        files={files}
+        sessionId={attachmentSession}
+        onFiles={attachFiles}
+        {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} runId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
         aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
       />
       <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">

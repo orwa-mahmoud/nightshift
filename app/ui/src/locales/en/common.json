@@ -26,7 +26,8 @@
     "decision-answered": "Another answer to this decision took effect first.",
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",
-    "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved."
+    "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved.",
+    "attachments-refused": "The message was not sent: an attachment cannot go. Each one is marked; remove it, or put the file back and send again."
   },
   "tableTools": {
     "search": "Search",

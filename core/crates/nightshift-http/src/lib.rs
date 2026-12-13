@@ -280,6 +280,12 @@ fn handle(shared: &Shared, mut request: Request) {
             .unwrap_or("")
             .trim()
             .to_ascii_lowercase();
+        // A file attached to a message is written as it arrives, whatever its size.
+        if routes::is_upload(&method, &url, &content_type) {
+            let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
+            let answer = routes::upload(shared, &url, &content_type, length, request.as_reader());
+            return answer::send(request, answer);
+        }
         let image = nightshift_application::app::settings::is_image_type(&content_type);
         let body = match read_body(&mut request, image) {
             Ok(b) => b,

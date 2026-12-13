@@ -100,6 +100,17 @@ export interface ContextThresholds {
   readonly red: number;
 }
 
+/**
+ * What the person sets about files and records attached to a message. With no limit set, the
+ * only limits are the ones each agent's host has.
+ */
+export interface AttachmentSettings {
+  /** The largest attachment, in bytes, a message may carry; null sets none. */
+  readonly maxBytes: number | null;
+}
+
+export const DEFAULT_ATTACHMENTS: AttachmentSettings = { maxBytes: null };
+
 /** What a model picker is for: a conversation, or one of a shift's three roles. */
 export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", helper: "helper", reviewer: "reviewer" } as const;
 export type ModelRole = (typeof MODEL_ROLES)[keyof typeof MODEL_ROLES];
@@ -244,6 +255,7 @@ export interface AppSettings extends AppAppearance {
   readonly background: BackgroundChoice;
   readonly assistantPlace: AssistantPlace;
   readonly voice: VoiceSettings;
+  readonly attachments: AttachmentSettings;
   readonly toolDensity: ToolDensity;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
@@ -275,6 +287,7 @@ export interface SettingsPatch {
   readonly contrast?: Contrast;
   readonly motion?: Motion;
   readonly voice?: VoicePatch;
+  readonly attachments?: Partial<AttachmentSettings>;
 }
 
 export const SETTINGS_PATHS = {

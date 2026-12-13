@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, Kind, API_KEY, SIGN_IN,
 };
+use nightshift_domain::attachment::{ImageBy, Reach, Takes};
 use nightshift_infra::hosts::{self, Registration};
 use nightshift_infra::{agents_config, keychain};
 
@@ -174,6 +175,54 @@ pub fn chat_compact(host: &str) -> Option<Compact> {
 #[must_use]
 pub fn chat_forks(host: &str) -> bool {
     hosts::field(host, "CHAT_FORK").as_deref().map(str::trim) == Some("turn")
+}
+
+/// What `host`'s conversations take in a message, from its descriptor's `CHAT_IMAGES`,
+/// `CHAT_IMAGE_BYTES`, `CHAT_IMAGE_BY` and `CHAT_FILES`. A host that names none of them takes
+/// words alone.
+///
+/// # Errors
+/// `CHAT_IMAGE_BYTES` is not a whole number of bytes, or `CHAT_IMAGE_BY` or `CHAT_FILES` is not
+/// a way the app knows, with the host and the field named.
+pub fn chat_takes(host: &str) -> Result<Takes, String> {
+    let read = |name: &str| {
+        hosts::field(host, name)
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    let wrong = |name: &str, v: &str| {
+        format!("the {host} descriptor's NS_HOST_{name} is not one the app reads: {v:?}")
+    };
+    let bytes = read("CHAT_IMAGE_BYTES");
+    let image_bytes = if bytes.is_empty() {
+        None
+    } else {
+        Some(
+            bytes
+                .parse::<u64>()
+                .map_err(|_| wrong("CHAT_IMAGE_BYTES", &bytes))?,
+        )
+    };
+    let image_by = match read("CHAT_IMAGE_BY").as_str() {
+        "" | "data" => ImageBy::Data,
+        "path" => ImageBy::Path,
+        other => return Err(wrong("CHAT_IMAGE_BY", other)),
+    };
+    let reach = match read("CHAT_FILES").as_str() {
+        "path" => Reach::Path,
+        "" => Reach::Nowhere,
+        other => return Err(wrong("CHAT_FILES", other)),
+    };
+    Ok(Takes {
+        image_types: read("CHAT_IMAGES")
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect(),
+        image_bytes,
+        image_by,
+        reach,
+    })
 }
 
 /// What `host` offers; `None` for a host that is not registered.

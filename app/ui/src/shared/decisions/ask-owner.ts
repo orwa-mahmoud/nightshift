@@ -1,4 +1,4 @@
-import type { AskOwnerChange, AskOwnerSettings, Decision, DecisionResponse, DecisionsResponse } from "@contracts/plans";
+import type { AskOwnerChange, AskOwnerSettings, Decision, DecisionResponse } from "@contracts/plans";
 import { ASK_OWNER_RUN, PLAN_PATHS } from "@contracts/plans";
 import type { RunsResponse } from "@contracts/runs";
 import { RUN_PATHS } from "@contracts/runs";
@@ -9,6 +9,7 @@ import { getJson, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { useProjects } from "../projects/use-projects";
 import type { ProjectDecision } from "./answer";
+import { decisionsQuery } from "./use-open-decisions";
 
 /** The answers a live card gives: the default as it stands, a refusal, or an answer in words. */
 export type CardAnswer = "approve" | "reject" | "answer";
@@ -30,10 +31,7 @@ export const useCardDecisions = (): readonly ProjectDecision[] => {
   const projects = useProjects();
   const listed = useMemo(() => projects.data?.projects ?? [], [projects.data]);
   const decisions = useQueries({
-    queries: listed.map((project) => ({
-      queryKey: QUERY_KEYS.decisions(project.id),
-      queryFn: () => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId: project.id })),
-    })),
+    queries: listed.map((project) => decisionsQuery(project.id)),
     combine: (results) => results.map((result) => result.data),
   });
   return useMemo(

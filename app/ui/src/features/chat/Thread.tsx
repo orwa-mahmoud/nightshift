@@ -1,3 +1,4 @@
+import { ATTACHMENT_DELIVERIES } from "@contracts/chat";
 import type { ToolDensity } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Blockquote, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
@@ -7,6 +8,7 @@ import { withKeys } from "@shared/ui/keys";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AttachmentChip } from "./attachments";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
 import { ToolCalls } from "./ToolCalls";
 import { ReadAloudButton } from "./voice/ReadAloud";
@@ -119,8 +121,21 @@ const Agent = ({ block, host, density, readKey, actions, selected, highlighted, 
   );
 };
 
-/** One of the person's messages: what it answers, what it quotes, their words, and what can be done with it. */
-const Person = ({ item, actions, selected, highlighted, onQuoted, onJump }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; onJump: (seq: number) => void } & MessageProps>) => {
+/** What one of the person's messages carried: an image the agent saw, or a file or record it was given by path. */
+const Carried = ({ item, sessionId }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  if (item.attachments.length === 0) return null;
+  return (
+    <Group gap={6} data-testid="chat-carried">
+      {item.attachments.map((attachment) => (
+        <AttachmentChip key={attachment.id} attachment={attachment} sessionId={attachment.delivery === ATTACHMENT_DELIVERIES.image ? sessionId : null} status={attachment.delivery === ATTACHMENT_DELIVERIES.path ? t("attachments.byPath") : null} />
+      ))}
+    </Group>
+  );
+};
+
+/** One of the person's messages: what it answers, what it quotes, their words, what it carried, and what can be done with it. */
+const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJump }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null; onJump: (seq: number) => void } & MessageProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   const parts = parseMessage(item.text);
@@ -151,9 +166,11 @@ const Person = ({ item, actions, selected, highlighted, onQuoted, onJump }: Read
           </Blockquote>
         ))}
         {draft === null ? (
-          <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {parts.body}
-          </Text>
+          parts.body !== "" && (
+            <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {parts.body}
+            </Text>
+          )
         ) : (
           <Stack gap={6} data-testid="chat-edit">
             <Textarea aria-label={t("thread.editLabel")} value={draft} onChange={(event) => { setDraft(event.currentTarget.value); }} autosize minRows={1} maxRows={8} autoFocus />
@@ -170,6 +187,7 @@ const Person = ({ item, actions, selected, highlighted, onQuoted, onJump }: Read
             </Group>
           </Stack>
         )}
+        <Carried item={item} sessionId={sessionId} />
         {draft === null && (actions.onReply !== undefined || actions.onQuote !== undefined || actions.onEdit !== undefined) && (
           <MessageActions>
             {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq: item.seq, excerpt: excerptOf(parts.body) }), "chat-reply")}
@@ -231,6 +249,8 @@ const Note = ({ item, onOpenSession }: Readonly<{ item: Extract<ThreadItem, { ki
 
 interface Props extends ThreadActions {
   readonly items: readonly ThreadItem[];
+  /** The conversation the thread is, which serves the images its messages carried. */
+  readonly sessionId?: string | null;
   /** The agent the conversation runs on now. */
   readonly host: string;
   readonly density: ToolDensity;
@@ -239,7 +259,7 @@ interface Props extends ThreadActions {
 }
 
 /** A conversation as it happened: the person's messages, the agent's work, and what changed along the way. */
-export const Thread = ({ items, host, density, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
+export const Thread = ({ items, sessionId = null, host, density, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -268,7 +288,7 @@ export const Thread = ({ items, host, density, readKeyOf, onQuote, onReply, onEd
   return (
     <div ref={root} onMouseUp={readSelection} onKeyUp={readSelection} style={{ display: "contents" }} data-testid="chat-thread">
       {items.map((item) => {
-        if (item.kind === "person") return <Person key={item.key} item={item} onJump={jump} {...shared} />;
+        if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
         if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} density={density} readKey={readKeyOf?.(item.key)} {...shared} />;
         return <Note key={item.key} item={item} onOpenSession={onOpenSession} />;
       })}

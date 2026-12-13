@@ -1,5 +1,5 @@
 import type { SettingsResponse } from "@contracts/settings";
-import { DEFAULT_VOICE } from "@contracts/settings";
+import { DEFAULT_ATTACHMENTS, DEFAULT_VOICE } from "@contracts/settings";
 import { ACTION_KINDS, NO_ARGUMENTS, toolNameOf } from "@contracts/catalog";
 import { useAction } from "@shared/catalog/context";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -13,7 +13,7 @@ import { Frame } from "./frame/Frame";
 import { abortReason } from "../../test/abort";
 
 const settings = (): SettingsResponse => ({
-  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE },
+  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS },
   hasOwnBackground: false,
 });
 
