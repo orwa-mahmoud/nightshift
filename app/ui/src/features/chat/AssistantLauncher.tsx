@@ -6,6 +6,7 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./assistant.module.css";
 import { LAUNCHER_SIZE, launcherStyle, placeOf } from "./assistant-place";
+import { TOUR_ASSISTANT, TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
 
 /** The tooltip goes beside the button, toward the middle of the window, so it never covers the open panel. */
 const tooltipSide = (place: AssistantPlace, dir: "ltr" | "rtl"): "left" | "right" => ((place.inline === "end") === (dir === "ltr") ? "left" : "right");
@@ -96,6 +97,7 @@ export const AssistantLauncher = ({ place, opened, hidden, onToggle, onMove }: R
         aria-label={label}
         aria-expanded={opened}
         data-hidden={hidden}
+        {...{ [TOUR_TARGET_ATTRIBUTE]: TOUR_ASSISTANT }}
         style={{ width: LAUNCHER_SIZE, height: LAUNCHER_SIZE, ...(drag === null ? launcherStyle(place) : { left: drag.x - half, top: drag.y - half }) }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

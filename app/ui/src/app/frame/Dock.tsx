@@ -15,6 +15,7 @@ import {
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router";
+import { TOUR_TARGET_ATTRIBUTE } from "@shared/ui/tour-target";
 import classes from "./dock.module.css";
 import { classNames } from "@core/class-names";
 
@@ -91,6 +92,7 @@ const DockItem = ({ entry }: Readonly<{ entry: NavEntry }>) => {
           aria-current={place === null ? undefined : ARIA_CURRENT[place]}
           data-active={place !== null}
           data-dock-item
+          {...{ [TOUR_TARGET_ATTRIBUTE]: entry.id }}
           className={classes.item}
         >
           <Icon size={20} stroke={1.6} />

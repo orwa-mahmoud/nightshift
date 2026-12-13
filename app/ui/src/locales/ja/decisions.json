@@ -11,6 +11,8 @@
   "empty": "待っている判断はありません。",
   "notices": "通知",
   "noticesHint": "番人が残した情報です。これらに応える必要はありません。",
+  "noticesAll": "すべて表示（{{count}}）",
+  "noticesFewer": "表示を減らす",
   "answer": {
     "label": "回答",
     "approve": "既定を承認",
@@ -19,8 +21,20 @@
     "ignore": "無視",
     "note": "メモ（任意）",
     "plan": "フォローアップ先の計画",
-    "send": "回答",
-    "answer": "言葉で答える"
+    "answer": "言葉で答える",
+    "hints": {
+      "approve": "シフトの既定の選択をそのまま残します。",
+      "reject": "既定の選択を取り消します。シフトが直せるよう理由を書いてください。",
+      "follow-up": "後で対応するため、プランに項目を追加します。",
+      "ignore": "判断せずに閉じます。何も変わりません。"
+    },
+    "why": "理由（シフトが読みます）",
+    "do": {
+      "approve": "承認",
+      "reject": "却下",
+      "follow-up": "フォローアップを追加",
+      "ignore": "無視"
+    }
   },
   "openReceipt": "元のレシートを開く",
   "card": {
@@ -87,8 +101,8 @@
   "quick": {
     "approve": "承認",
     "reject": "却下",
-    "ignore": "無視",
-    "follow-up": "フォローアップ…"
+    "more": "ほかの回答",
+    "rejectHint": "理由を書けるよう決定を開きます"
   },
   "live": {
     "left": "残り {{time}}",

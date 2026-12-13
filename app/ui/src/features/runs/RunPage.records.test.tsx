@@ -228,7 +228,7 @@ describe("a run's records, opened organised", () => {
     await userEvent.click(within(groups[1] ?? page).getByRole("button", { name: "Keep the name in Harbor export" }));
     const decision = await screen.findByRole("dialog", { name: "Keep the name in p1" });
     expect(within(decision).getByTestId("decision-option")).toHaveTextContent("keep it.");
-    expect(within(decision).getByRole("button", { name: "Answer" })).toBeInTheDocument();
+    expect(within(decision).getByRole("button", { name: "Approve" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
     await router.navigate("/projects/p1/runs/2026-11-18~export-notes");

@@ -11,6 +11,8 @@
   "empty": "No decision is waiting.",
   "notices": "Notices",
   "noticesHint": "Information from the watchman. Nothing waits on these.",
+  "noticesAll": "Show all {{count}}",
+  "noticesFewer": "Show fewer",
   "answer": {
     "label": "Answer",
     "approve": "Approve the default",
@@ -19,8 +21,20 @@
     "ignore": "Ignore",
     "note": "Note (optional)",
     "plan": "Plan for the follow-up",
-    "send": "Answer",
-    "answer": "Answer in words"
+    "answer": "Answer in words",
+    "hints": {
+      "approve": "Keep the shift's default as it stands.",
+      "reject": "Undo the default. Say why, so the shift can fix it.",
+      "follow-up": "Add an item to a plan to deal with it later.",
+      "ignore": "Close it without a verdict. Nothing changes."
+    },
+    "why": "Why (the shift reads this)",
+    "do": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "follow-up": "Add the follow-up",
+      "ignore": "Ignore"
+    }
   },
   "openReceipt": "Open the receipt it came from",
   "card": {
@@ -87,8 +101,8 @@
   "quick": {
     "approve": "Approve",
     "reject": "Reject",
-    "ignore": "Ignore",
-    "follow-up": "Follow-up…"
+    "more": "More answers",
+    "rejectHint": "Opens the decision so you can say why"
   },
   "live": {
     "left": "{{time}} left",

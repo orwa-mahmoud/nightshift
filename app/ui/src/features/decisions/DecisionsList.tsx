@@ -4,9 +4,9 @@ import { PROJECT_STATES } from "@contracts/projects";
 import type { Receipt } from "@contracts/catalog";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Badge, Button, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { IconArrowsMaximize, IconGavel } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconCheck, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { reportError } from "@shared/api/report-error";
@@ -17,17 +17,20 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useProjects } from "@shared/projects/use-projects";
-import { decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
-import { DecisionReader } from "@shared/decisions/DecisionView";
+import { ANSWER_COLOURS, type Answer, decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
+import { DecisionReader, decisionTitle } from "@shared/decisions/DecisionView";
+import { Inlines } from "@shared/markdown/Blocks";
+import { parseInline } from "@shared/markdown/parse";
 import { READER_SURFACES } from "@shared/records/RecordReader";
 import { useMutation, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
+import { Notices } from "./Notices";
 import { type DecisionFilters, decisionQuery, type Group as Grouping, useDecisionFilters } from "./filters";
 
-/** The answers a card gives in one click; a follow-up names a plan, so it opens the decision. */
-const QUICK_ANSWERS = ["approve", "reject", "ignore"] as const;
+/** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
+type QuickAnswer = Extract<Answer, "approve" | "ignore">;
 
 const NOTICES_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "notice" }).toString();
 const EVERY_DECISION_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" }).toString();
@@ -84,14 +87,14 @@ const DecisionCard = ({
   showProject,
   onFull,
   onOpen,
-}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: (decision: ProjectDecision) => void }>) => {
+}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: (decision: ProjectDecision, answer: Answer) => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const format = useFormat();
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
   const answering = useMutation({
-    mutationFn: (answer: (typeof QUICK_ANSWERS)[number]) => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note: "", plan: "" })),
+    mutationFn: (answer: QuickAnswer) => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note: "", plan: "" })),
     onError: (error) => { reportError(error, "decision.answer"); },
   });
   const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
@@ -102,7 +105,7 @@ const DecisionCard = ({
         <Group gap={8} wrap="nowrap" align="flex-start">
           <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
           <Text fw={600} lineClamp={3}>
-            {decision.title}
+            <Inlines inline={parseInline(decision.title)} />
           </Text>
         </Group>
         <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }} data-testid="decision-state">
@@ -123,27 +126,48 @@ const DecisionCard = ({
         </Text>
       )}
       <Group justify="space-between" gap={6} wrap="nowrap">
-        <Group gap={6} wrap="wrap">
-          {open && QUICK_ANSWERS.map((answer) => (
+        {open ? (
+          <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
             <Button
-              key={answer}
-              size="compact-xs"
-              variant={answer === "approve" ? "filled" : "default"}
-              loading={answering.isPending && answering.variables === answer}
+              size="xs"
+              color={ANSWER_COLOURS.approve}
+              leftSection={<IconCheck size={14} />}
+              loading={answering.isPending && answering.variables === "approve"}
               disabled={answering.isPending}
-              onClick={(event) => { event.stopPropagation(); answering.mutate(answer); }}
+              onClick={() => { answering.mutate("approve"); }}
             >
-              {t(`quick.${answer}`)}
+              {t("quick.approve")}
             </Button>
-          ))}
-          {open && (
-            <Button size="compact-xs" variant="default" onClick={(event) => { event.stopPropagation(); onOpen(decision); }}>
-              {t("quick.follow-up")}
-            </Button>
-          )}
-        </Group>
+            <Tooltip label={t("quick.rejectHint")} openDelay={300}>
+              <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
+                {t("quick.reject")}
+              </Button>
+            </Tooltip>
+            <Menu position="bottom-start" width={260} withinPortal>
+              <Menu.Target>
+                <Tooltip label={t("quick.more")} openDelay={300}>
+                  <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={answering.isPending}>
+                    <IconDots size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => { onOpen(decision, "follow-up"); }}>
+                  <Text size="sm" fw={500}>{t("answer.follow-up")}</Text>
+                  <Text size="xs" c="dimmed">{t("answer.hints.follow-up")}</Text>
+                </Menu.Item>
+                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => { answering.mutate("ignore"); }}>
+                  <Text size="sm" fw={500}>{t("answer.ignore")}</Text>
+                  <Text size="xs" c="dimmed">{t("answer.hints.ignore")}</Text>
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
+        ) : (
+          <span />
+        )}
         <Tooltip label={tCommon("record.full")}>
-          <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decision.title}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
+          <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decisionTitle(decision)}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
             <IconArrowsMaximize size={14} />
           </ActionIcon>
         </Tooltip>
@@ -180,10 +204,10 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const found = useProjectDecisions(projectId, filters);
   const every = useDecisionsOf(projectId, EVERY_DECISION_QUERY);
   const noticed = useDecisionsOf(projectId, NOTICES_QUERY);
-  const [opened, setOpened] = useState<{ readonly key: string; readonly full: boolean } | null>(null);
+  const [opened, setOpened] = useState<{ readonly key: string; readonly full: boolean; readonly answer?: Answer | undefined } | null>(null);
   const openKey = useCallback((key: string | null) => { setOpened((was) => (key === null ? null : { key, full: was?.full ?? false })); }, []);
   const openFull = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: true }); }, []);
-  const openCard = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: false }); }, []);
+  const openCard = useCallback((decision: ProjectDecision, answer?: Answer) => { setOpened({ key: decisionKey(decision), full: false, answer }); }, []);
 
   const shown = useMemo(
     () => found.decisions.filter((decision) => filters.project === "" || decision.projectId === filters.project),
@@ -282,11 +306,11 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
               label={group.title ?? t("table")}
               rows={group.rows}
               rowKey={decisionKey}
-              onRowClick={openCard}
+              onRowClick={(decision) => { openCard(decision); }}
               toolsIn="none"
               layout={filters.view}
               columns={[
-                { key: "title", header: t("columns.title") },
+                { key: "title", header: t("columns.title"), accessor: decisionTitle },
                 { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => t(`state.${decision.state}`) },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
                 { key: "run", header: t("columns.run") },
@@ -301,22 +325,8 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         ))
       )}
       </QueryState>
-      {noticed.decisions.length > 0 && (
-        <Stack gap={4} data-testid="decision-notices">
-          <Title order={3} size="h4">
-            {t("notices")}
-          </Title>
-          <Text size="xs" c="dimmed">
-            {t("noticesHint")}
-          </Text>
-          {noticed.decisions.map((notice) => (
-            <Text key={decisionKey(notice)} size="sm">
-              {notice.title}
-            </Text>
-          ))}
-        </Stack>
-      )}
-      <DecisionReader decisions={shown} openKey={opened?.key ?? null} onOpen={openKey} surface={opened?.full === true ? READER_SURFACES.full : READER_SURFACES.dialog} />
+      {noticed.decisions.length > 0 && <Notices notices={noticed.decisions} showProject={showProject} />}
+      <DecisionReader decisions={shown} openKey={opened?.key ?? null} onOpen={openKey} startAnswer={opened?.answer} surface={opened?.full === true ? READER_SURFACES.full : READER_SURFACES.dialog} />
     </Stack>
   );
 };

@@ -1,0 +1,85 @@
+/* The tour's small heading above each stop. */
+.eyebrow {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+/* A stop eases in as it is shown. */
+.stop {
+  animation: tour-stop-in 220ms ease-out;
+}
+
+.name {
+  line-height: 1.25;
+}
+
+.body {
+  line-height: 1.6;
+  min-height: calc(1.6em * 3);
+}
+
+.dots {
+  padding-top: var(--mantine-spacing-xs);
+}
+
+/* One mark per stop: the current one is long, passed ones are filled, the rest are faint. */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: var(--mantine-color-default-border);
+  transition:
+    width 200ms ease,
+    background-color 200ms ease;
+}
+
+.dot[data-state="passed"] {
+  background-color: var(--mantine-primary-color-light-color);
+  opacity: 0.55;
+}
+
+.dot[data-state="current"] {
+  width: 24px;
+  background-color: var(--mantine-primary-color-filled);
+}
+
+/* The ring over the control a stop points at. It takes no clicks. */
+.spotlight {
+  position: fixed;
+  pointer-events: none;
+  border-radius: var(--mantine-radius-lg);
+  border: 2px solid var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent);
+  transition:
+    left 260ms ease,
+    top 260ms ease,
+    width 260ms ease,
+    height 260ms ease;
+  animation: tour-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes tour-stop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tour-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mantine-primary-color-filled) 22%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--mantine-primary-color-filled) 8%, transparent);
+  }
+}

@@ -11,6 +11,8 @@
   "empty": "没有等待处理的决定。",
   "notices": "通知",
   "noticesHint": "来自看守的信息。这些不需要你处理。",
+  "noticesAll": "显示全部 {{count}} 条",
+  "noticesFewer": "收起",
   "answer": {
     "label": "回答",
     "approve": "批准默认",
@@ -19,8 +21,20 @@
     "ignore": "忽略",
     "note": "备注（可选）",
     "plan": "后续所加入的计划",
-    "send": "回答",
-    "answer": "用文字回答"
+    "answer": "用文字回答",
+    "hints": {
+      "approve": "保留班次的默认选择。",
+      "reject": "撤销默认选择。说明原因，以便班次修正。",
+      "follow-up": "在计划中添加一项，稍后处理。",
+      "ignore": "不作判断直接关闭，什么都不会改变。"
+    },
+    "why": "原因（班次会读取）",
+    "do": {
+      "approve": "批准",
+      "reject": "拒绝",
+      "follow-up": "添加后续事项",
+      "ignore": "忽略"
+    }
   },
   "openReceipt": "打开它来自的回执",
   "card": {
@@ -87,8 +101,8 @@
   "quick": {
     "approve": "批准",
     "reject": "拒绝",
-    "ignore": "忽略",
-    "follow-up": "后续…"
+    "more": "更多回答",
+    "rejectHint": "打开该决定，以便说明原因"
   },
   "live": {
     "left": "还剩 {{time}}",

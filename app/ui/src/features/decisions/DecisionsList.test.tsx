@@ -102,7 +102,9 @@ describe("the decisions list", () => {
     const router = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles().sort()).toEqual([DECISION.title, SECOND.title].sort()); });
     // The notice sits apart, never among the decisions, whatever its status says.
-    expect(within(screen.getByTestId("decision-notices")).getByText(NOTICE.title)).toBeInTheDocument();
+    const notices = screen.getByTestId("decision-notices");
+    await userEvent.click(within(notices).getByRole("button", { name: /Notices/ }));
+    expect(within(notices).getByTestId("decision-notice")).toHaveTextContent("The shift was revived");
 
     await userEvent.click(screen.getByRole("radio", { name: "All" }));
     await waitFor(() => { expect(titles()).toHaveLength(4); });
@@ -151,14 +153,26 @@ describe("the decisions list", () => {
     expect(within(tidy).getAllByTestId("decision-card").map((card) => card.getAttribute("data-state")).sort()).toEqual(["approved", "ignored"]);
   });
 
-  it("answers an open decision from its card in one click", async () => {
+  it("approves an open decision from its card in one click", async () => {
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const card = (await screen.findAllByTestId("decision-card")).find((candidate) => candidate.textContent.includes(DECISION.title));
+    if (card === undefined) throw new Error("the decision's card is missing");
+    await userEvent.click(within(card).getByRole("button", { name: "Approve" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
+    // Approving from the card opens nothing.
+    expect(screen.queryByTestId("decision-view")).toBeNull();
+  });
+
+  it("rejects from a card by opening the decision to say why, and sends the reason with it", async () => {
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const card = (await screen.findAllByTestId("decision-card")).find((candidate) => candidate.textContent.includes(DECISION.title));
     if (card === undefined) throw new Error("the decision's card is missing");
     await userEvent.click(within(card).getByRole("button", { name: "Reject" }));
-    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "reject" } }]); });
-    // Answering from the card opens nothing.
-    expect(screen.queryByTestId("decision-view")).toBeNull();
+    const view = await screen.findByTestId("decision-view");
+    expect(sent).toEqual([]);
+    await userEvent.type(within(view).getByLabelText("Why (the shift reads this)"), "The reader still needs the old name.");
+    await userEvent.click(within(view).getByRole("button", { name: "Reject" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "reject", note: "The reader still needs the old name." } }]); });
   });
 
   it("shows what the decision asks, and answers it by click", async () => {
@@ -172,7 +186,7 @@ describe("the decisions list", () => {
     expect(view.textContent).not.toContain("kept for tools");
     expect(view.textContent).not.toContain("**");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Fine.");
-    await userEvent.click(within(view).getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(view).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve", note: "Fine." } }]); });
   });
 
@@ -183,13 +197,13 @@ describe("the decisions list", () => {
     const full = await screen.findByTestId("record-full");
     expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 2");
     expect(within(full).getByTestId("decision-status")).toHaveTextContent("Open");
-    await userEvent.click(within(full).getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(full).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
 
     // The next decision follows, with its own options and a fresh answer form.
     expect(await screen.findByRole("dialog", { name: SECOND.title })).toBeInTheDocument();
     expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Defaultkeep the schedule.", "Rollbackturn the schedule off."]);
-    await userEvent.click(within(screen.getByRole("dialog", { name: SECOND.title })).getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: SECOND.title })).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
 
@@ -228,7 +242,7 @@ describe("the decisions list", () => {
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
     const firstDrawer = await screen.findByRole("dialog", { name: DECISION.title });
-    await userEvent.click(within(firstDrawer).getByRole("button", { name: "Answer" }));
+    await userEvent.click(within(firstDrawer).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(posts).toBe(1); });
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByText(SECOND.title));
@@ -307,9 +321,8 @@ describe("the decisions page", () => {
     open("/decisions", <DecisionsPage />);
     await userEvent.click(await screen.findByText(KEEL.title));
     const drawer = await screen.findByRole("dialog", { name: KEEL.title });
-    await userEvent.click(within(drawer).getByRole("combobox", { name: "Answer" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Add a follow-up to a plan" }));
-    expect(await within(drawer).findByRole("button", { name: "Answer" })).toBeDisabled();
+    await userEvent.click(within(drawer).getByRole("radio", { name: /Add a follow-up to a plan/ }));
+    expect(await within(drawer).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
 
     const alert = await within(drawer).findByRole("alert");
     plansAvailable = true;
@@ -317,7 +330,7 @@ describe("the decisions page", () => {
     await userEvent.click(await within(drawer).findByRole("combobox", { name: "Plan for the follow-up" }));
     await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
-    await userEvent.click(await within(drawer).findByRole("button", { name: "Answer" }));
+    await userEvent.click(await within(drawer).findByRole("button", { name: "Add the follow-up" }));
     await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: { answer: "follow-up", plan: "Keel maintenance" } }]); });
   });
 });

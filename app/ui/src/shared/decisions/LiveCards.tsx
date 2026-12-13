@@ -9,7 +9,9 @@ import { useTranslation } from "react-i18next";
 import { ApiError, errorCodeOf } from "../api/client";
 import { reportError } from "../api/report-error";
 import type { ProjectDecision } from "./answer";
-import { decisionKey, STATE_COLOURS } from "./answer";
+import { ANSWER_COLOURS, decisionKey, STATE_COLOURS } from "./answer";
+import { Inlines } from "../markdown/Blocks";
+import { parseInline, plainText } from "../markdown/parse";
 import type { CardAnswer } from "./ask-owner";
 import { answerOnce, useCardDecisions } from "./ask-owner";
 
@@ -73,7 +75,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
   const late = open && decision.ask !== null && decision.ask.onTimeout === "default" && decision.ask.until * SECOND_MS <= now;
 
   return (
-    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={decision.title} data-testid="live-card" data-decision={decision.id}>
+    <Paper withBorder shadow="md" radius="md" p="md" w={CARD_WIDTH} maw="calc(100vw - 2rem)" role="group" aria-label={plainText(parseInline(decision.title))} data-testid="live-card" data-decision={decision.id}>
       <Stack gap="xs">
         <Group justify="space-between" wrap="nowrap" align="flex-start" gap="xs">
           <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
@@ -86,7 +88,7 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
           </Group>
         </Group>
         <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
-          {decision.title}
+          <Inlines inline={parseInline(decision.title)} />
         </Text>
         {decision.text !== "" && (
           <Text size="sm" lineClamp={6} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -107,13 +109,13 @@ const Card = ({ decision, now, onDismiss }: Readonly<{ decision: ProjectDecision
             )}
             <Textarea aria-label={t("live.words")} placeholder={t("live.words")} value={words} onChange={(event) => { setWords(event.currentTarget.value); }} autosize minRows={1} maxRows={4} />
             <Group gap="xs" justify="flex-end">
-              <Button size="xs" variant="default" disabled={send.isPending} onClick={() => { press("reject", words.trim()); }}>
+              <Button size="xs" variant="light" color={ANSWER_COLOURS.reject} disabled={send.isPending} onClick={() => { press("reject", words.trim()); }}>
                 {t("live.reject")}
               </Button>
               <Button size="xs" variant="default" disabled={send.isPending || words.trim() === ""} onClick={() => { press("answer", words.trim()); }}>
                 {t("live.send")}
               </Button>
-              <Button size="xs" loading={send.isPending} onClick={() => { press("approve", words.trim()); }}>
+              <Button size="xs" color={ANSWER_COLOURS.approve} loading={send.isPending} onClick={() => { press("approve", words.trim()); }}>
                 {t("live.approve")}
               </Button>
             </Group>

@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Select, Stack, Textarea } from "@mantine/core";
+import { Button, Group, Radio, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,9 +15,10 @@ import { StateView } from "../ui/StateView";
 import { textArgument } from "@shared/catalog/catalog";
 import { useReceiptProblem } from "../catalog/receipt-problem";
 import { usePlans } from "../plans/use-plans";
+import classes from "./answer.module.css";
 
 export const ANSWERS = ["approve", "reject", "follow-up", "ignore"] as const;
-type Answer = (typeof ANSWERS)[number];
+export type Answer = (typeof ANSWERS)[number];
 /** The colour each state is shown in, wherever a decision's state is a badge. */
 export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
   [DECISION_STATES.open]: "blue",
@@ -26,6 +27,14 @@ export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
   [DECISION_STATES.rejected]: "red",
   [DECISION_STATES.followUp]: "grape",
   [DECISION_STATES.ignored]: "gray",
+};
+
+/** The colour each answer is shown in: the colour of the state it leaves the decision in. */
+export const ANSWER_COLOURS: Readonly<Record<Answer, string>> = {
+  approve: STATE_COLOURS[DECISION_STATES.approved],
+  reject: STATE_COLOURS[DECISION_STATES.rejected],
+  "follow-up": STATE_COLOURS[DECISION_STATES.followUp],
+  ignore: STATE_COLOURS[DECISION_STATES.ignored],
 };
 
 export interface ProjectDecision extends Decision {
@@ -42,13 +51,17 @@ export const answerDecision = (projectId: string, decisionId: string, answer: An
     ...(answer === "follow-up" ? { plan } : {}),
   });
 
-/** The controls that answer an open decision: the answer, its note, and the plan a follow-up joins. */
-export const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
+/**
+ * The controls that answer an open decision: the four answers, each saying what it does, the note
+ * (for a rejection, the reason the shift reads), and the plan a follow-up joins. `initial` is the
+ * answer chosen when the form opens.
+ */
+export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
-  const [answer, setAnswer] = useState<Answer>("approve");
+  const [answer, setAnswer] = useState<Answer>(initial);
   const [note, setNote] = useState("");
   const [plan, setPlan] = useState<string | null>(null);
   const followUp = answer === "follow-up";
@@ -75,12 +88,33 @@ export const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: Projec
   };
   return (
     <Stack gap="sm" data-testid="decision-answer">
-      <Select label={t("answer.label")} data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))} value={answer} onChange={(value) => { setAnswer(value ?? "approve"); }} allowDeselect={false} />
+      <Radio.Group value={answer} onChange={(value) => { setAnswer(ANSWERS.find((each) => each === value) ?? "approve"); }} aria-label={t("answer.label")}>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+          {ANSWERS.map((value) => (
+            <Radio.Card key={value} value={value} radius="md" p="sm" className={classes.choice} __vars={{ "--choice-colour": `var(--mantine-color-${ANSWER_COLOURS[value]}-filled)` }}>
+              <Group gap="sm" wrap="nowrap" align="flex-start">
+                <Radio.Indicator color={ANSWER_COLOURS[value]} mt={2} />
+                <Stack gap={2}>
+                  <Text fw={600} size="sm">{t(`answer.${value}`)}</Text>
+                  <Text size="xs" c="dimmed">{t(`answer.hints.${value}`)}</Text>
+                </Stack>
+              </Group>
+            </Radio.Card>
+          ))}
+        </SimpleGrid>
+      </Radio.Group>
       {followUp && <FollowUpPlans plans={plans} choices={planNames} value={selectedPlan} onChange={setPlan} />}
-      <Textarea label={t("answer.note")} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} autosize minRows={2} />
+      <Textarea
+        label={answer === "reject" ? t("answer.why") : t("answer.note")}
+        value={note}
+        onChange={(event) => { setNote(event.currentTarget.value); }}
+        autosize
+        minRows={2}
+        data-autofocus={answer === "reject" ? true : undefined}
+      />
       <Group justify="flex-end">
-        <Button onClick={send} disabled={!canSubmit} loading={submission.isPending}>
-          {t("answer.send")}
+        <Button color={ANSWER_COLOURS[answer]} onClick={send} disabled={!canSubmit} loading={submission.isPending}>
+          {t(`answer.do.${answer}`)}
         </Button>
       </Group>
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
