@@ -22,8 +22,6 @@ use super::verbs::{self, VerbError};
 
 /// The folder inside a schedules folder that holds each schedule's run records.
 const RUNS_FOLDER: &str = "runs";
-/// At most this many missed times are recorded for one schedule after the app was closed.
-const MISSED_RECORD_LIMIT: usize = 50;
 /// How often the timer looks at what is due.
 const TICK: Duration = Duration::from_secs(1);
 /// The line `ns schedule add` prints once it wrote a run record.
@@ -436,6 +434,26 @@ fn outcome(key: &str) -> String {
 }
 
 /// Record a run and answer its id.
+/// Record that every due time of `s` from `first` through `last` was missed while the app was closed.
+fn add_missed(s: &Schedule, first: i64, last: i64) -> Result<(), ScheduleError> {
+    let mut args = vec![
+        "add".to_owned(),
+        "--schedule".to_owned(),
+        s.id.clone(),
+        "--started".to_owned(),
+        nightshift_domain::calendar::utc_text(first),
+        "--outcome".to_owned(),
+        outcome("missed"),
+    ];
+    if last > first {
+        args.extend([
+            "--ended".to_owned(),
+            nightshift_domain::calendar::utc_text(last),
+        ]);
+    }
+    ns(&Place::of(s), &args).map(|_| ())
+}
+
 fn add_run(
     s: &Schedule,
     started: i64,
@@ -628,27 +646,25 @@ impl Scheduler {
             r.first()
                 .and_then(|r| nightshift_domain::calendar::utc_epoch(&r.started))
         });
-        let missed: Vec<i64> = scheduled::due_between(
-            s,
-            last.unwrap_or(s.created_at),
-            now(),
-            zone.as_ref(),
-            MISSED_RECORD_LIMIT,
-        )
-        .into_iter()
-        .filter(|t| !scheduled::paused_at(s, *t, zone.as_ref()))
-        .collect();
-        if missed.is_empty() {
+        // Every due time the closed app missed, none dropped, as one stretch from the first to the
+        // last: a long closure is one record, not one file per minute.
+        let missed = scheduled::due_between(s, last.unwrap_or(s.created_at), now(), zone.as_ref())
+            .filter(|t| !scheduled::paused_at(s, *t, zone.as_ref()))
+            .fold(None, |span: Option<(i64, i64)>, at| {
+                Some(span.map_or((at, at), |(first, _)| (first, at)))
+            });
+        let Some((first, last)) = missed else {
             return;
-        }
+        };
         if s.run_missed {
             self.fire(s);
             return;
         }
-        for at in missed {
-            if let Err(e) = add_run(s, at, Some("missed"), None, None) {
-                eprintln!("ns ui: recording a missed run of {} failed: {e:?}", s.id);
-            }
+        if let Err(e) = add_missed(s, first, last) {
+            eprintln!(
+                "ns ui: recording the missed runs of {} from {first} to {last} failed: {e:?}",
+                s.id
+            );
         }
     }
 

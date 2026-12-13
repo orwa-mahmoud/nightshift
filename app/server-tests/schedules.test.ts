@@ -105,4 +105,20 @@ describe("schedules over HTTP, written through ns schedule", () => {
     const recorded = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
     expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);
   });
+
+  it("records the times a closed app missed as one stretch, none dropped, however long it was closed", async () => {
+    expect((await call("POST", SCHEDULE_PATHS.schedules, { target: PERSON, fields: { name: "Hourly check", cadence: "hours", every: 1, prompt: "Check.", missed: "skip" } })).status).toBe(201);
+    const schedule = await only();
+    const record = await readFile(schedule.file, "utf8");
+    // Made a week ago and never run: the app was closed for every hourly time since.
+    await writeFile(schedule.file, record.replace(/^created: .*$/m, "created: 2026-12-01 00:00 (UTC+00:00)"));
+    await app.close();
+    app = await startServer(env);
+    const target = { scope: "person" };
+    const missed = async () => ((await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] }).runs;
+    await expect.poll(missed, { timeout: 15_000 }).toHaveLength(1);
+    const [stretch] = await missed();
+    expect(stretch).toMatchObject({ outcome: "missed", started: "2026-12-01T01:00:00Z" });
+    expect(Date.parse(stretch?.ended ?? "") - Date.parse("2026-12-01T01:00:00Z")).toBeGreaterThan(50 * 3_600_000);
+  });
 });

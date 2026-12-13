@@ -412,26 +412,20 @@ pub fn paused_at(s: &Schedule, at: i64, zone: &dyn Zone) -> bool {
     format!("{:04}-{:02}-{:02}", w.year, w.month, w.day) <= *until
 }
 
-/// The due times from `from` through `to`, oldest first, at most `limit`: what a closed app missed.
-#[must_use]
-pub fn due_between(s: &Schedule, from: i64, to: i64, zone: &dyn Zone, limit: usize) -> Vec<i64> {
-    let mut out = Vec::new();
-    let mut cursor = from;
-    while out.len() < limit {
-        match next_due(s, cursor, zone) {
-            Some(due) if due <= to => {
-                out.push(due);
-                cursor = due;
-            }
-            _ => break,
-        }
-    }
-    out
+/// The due times from `from` through `to`, oldest first: what a closed app missed.
+pub fn due_between<'a>(
+    s: &'a Schedule,
+    from: i64,
+    to: i64,
+    zone: &'a dyn Zone,
+) -> impl Iterator<Item = i64> + 'a {
+    std::iter::successors(next_due(s, from, zone), move |&due| next_due(s, due, zone))
+        .take_while(move |&due| due <= to)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{next_due, parse, parse_stamp, paused_at, Wall, Zone};
+    use super::{due_between, next_due, parse, parse_stamp, paused_at, Wall, Zone};
     use crate::calendar::{civil_from_days, days_from_civil};
 
     /// A zone with a fixed offset, in minutes.
@@ -458,6 +452,18 @@ mod tests {
 
     fn record(extra: &str) -> String {
         format!("---\nid: ab12\nscope: person\nname: Morning\nkind: prompt\ncreated: 2026-12-01 07:00 (UTC+04:00)\n{extra}\n---\n## Prompt\n\nCheck.\n")
+    }
+
+    #[test]
+    fn every_time_a_closed_app_missed_is_counted_however_many_there_are() {
+        let s = parse(&record("cadence: minutes\nevery: 1"), "f.md", None).unwrap();
+        let zone = Fixed(240);
+        let from = parse_stamp("2026-12-02 07:00 (UTC+04:00)").unwrap();
+        let to = from + 2 * 86_400;
+        let missed: Vec<i64> = due_between(&s, from, to, &zone).collect();
+        assert_eq!(missed.len(), 2 * 24 * 60);
+        assert!(missed.windows(2).all(|w| w[1] - w[0] == 60));
+        assert!(missed.iter().all(|t| *t > from && *t <= to));
     }
 
     #[test]
