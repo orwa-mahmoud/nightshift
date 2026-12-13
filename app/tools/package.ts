@@ -28,6 +28,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { contractDigest } from "./contract-digest.ts";
+import { npm, tar } from "./programs.ts";
 
 export interface Platform {
   readonly package: string;
@@ -155,12 +156,13 @@ const writeJson = (file: string, value: unknown): void => {
 
 /** A gzipped tar of `name` inside `folder`, with no extended attributes: an archive written on macOS otherwise carries headers other tars warn about. */
 const archive = (file: string, folder: string, name: string): void => {
-  execFileSync("tar", ["--no-xattrs", "-czf", file, "-C", folder, name], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
+  execFileSync(tar, ["--no-xattrs", "-czf", file, "-C", folder, name], { env: { ...process.env, COPYFILE_DISABLE: "1" } });
 };
 
 /** The npm tarball of `folder`, written to `destination`; the staged folder is removed. */
 const pack = (folder: string, destination: string): void => {
-  execFileSync("npm", ["pack", "--silent", "--pack-destination", destination], { cwd: folder, stdio: ["ignore", "ignore", "inherit"] });
+  const [program, args] = npm(["pack", "--silent", "--pack-destination", destination]);
+  execFileSync(program, args, { cwd: folder, stdio: ["ignore", "ignore", "inherit"] });
   rmSync(folder, { recursive: true });
 };
 
@@ -309,7 +311,8 @@ const main = (): void => {
   const only = values.only.split(",").map((name) => (COMPONENTS as readonly string[]).includes(name) ? (name as Component) : fail(`--only names ${name}; known: ${COMPONENTS.join(", ")}`));
   packageRelease({ out: values.out ?? fail("--out names the folder to write"), cores: values.core ?? [], pin: values.pin, screens: values.screens, only });
   const version = versions();
-  process.stdout.write(`packaged ${only.map((c) => `${c} ${version[c]}`).join(", ")} in ${resolve(values.out ?? "")}\n`);
+  const packaged = only.map((c) => `${c} ${version[c]}`).join(", ");
+  process.stdout.write(`packaged ${packaged} in ${resolve(values.out ?? "")}\n`);
 };
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

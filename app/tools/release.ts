@@ -47,9 +47,11 @@ import {
   sha256,
   versions,
 } from "./package.ts";
+import { byCodeUnit } from "./order.ts";
+import { npm, tar } from "./programs.ts";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const PIN_PATH = relative(repoRoot, pinFile).split("\\").join("/");
+const PIN_PATH = relative(repoRoot, pinFile).replaceAll("\\", "/");
 
 function fail(message: string): never {
   throw new Error(`release: ${message}`);
@@ -150,7 +152,7 @@ const githubRemote = (): Remote => {
     downloadAsset: fetchAsset,
     downloadPackage: (name, version, to) => {
       const folder = mkdtempSync(join(fetched, "package-"));
-      const packed = attempt("npm", ["pack", `${name}@${version}`, "--silent", "--pack-destination", folder]);
+      const packed = attempt(...npm(["pack", `${name}@${version}`, "--silent", "--pack-destination", folder]));
       const file = packed?.trim().split("\n").at(-1);
       if (file === undefined || file === "" || !existsSync(join(folder, file))) return false;
       cpSync(join(folder, file), to);
@@ -158,11 +160,11 @@ const githubRemote = (): Remote => {
     },
     publishPackage: (tarball, name, version, packageTags) => {
       const [first = "latest", ...rest] = packageTags;
-      run("npm", ["publish", tarball, "--access", "public", "--provenance", "--tag", first]);
-      for (const tag of rest) run("npm", ["dist-tag", "add", `${name}@${version}`, tag]);
+      run(...npm(["publish", tarball, "--access", "public", "--provenance", "--tag", first]));
+      for (const tag of rest) run(...npm(["dist-tag", "add", `${name}@${version}`, tag]));
     },
     taggedVersion: (name, tag) => {
-      const version = attempt("npm", ["view", `${name}@${tag}`, "version"])?.trim();
+      const version = attempt(...npm(["view", `${name}@${tag}`, "version"]))?.trim();
       return version === undefined || version === "" ? undefined : version;
     },
     proposeFile: (branch, title, body, path, content) => {
@@ -214,7 +216,7 @@ const stagingFolder = (): string => mkdtempSync(join(tmpdir(), "nightshift-stage
 const filesUnder = (folder: string, prefix = ""): string[] =>
   readdirSync(join(folder, prefix), { withFileTypes: true })
     .flatMap((entry) => (entry.isDirectory() ? filesUnder(folder, join(prefix, entry.name)) : [join(prefix, entry.name)]))
-    .sort();
+    .sort(byCodeUnit);
 
 /**
  * What a file holds, as one digest. An archive is read by its members, each path with its
@@ -224,9 +226,9 @@ const contentDigest = (file: string): string => {
   if (!/\.(tgz|tar\.gz)$/.test(file)) return sha256(file);
   const folder = stagingFolder();
   try {
-    run("tar", ["-xzf", file, "-C", folder]);
+    run(tar, ["-xzf", file, "-C", folder]);
     const listing = join(stagingFolder(), "listing");
-    writeFileSync(listing, filesUnder(folder).map((member) => `${sha256(join(folder, member))}  ${member.split("\\").join("/")}\n`).join(""));
+    writeFileSync(listing, filesUnder(folder).map((member) => `${sha256(join(folder, member))}  ${member.replaceAll("\\", "/")}\n`).join(""));
     return sha256(listing);
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -237,7 +239,7 @@ const contentDigest = (file: string): string => {
 const memberDigest = (tarball: string, member: string): string => {
   const folder = stagingFolder();
   try {
-    run("tar", ["-xzf", tarball, "-C", folder, member]);
+    run(tar, ["-xzf", tarball, "-C", folder, member]);
     return sha256(join(folder, member));
   } finally {
     rmSync(folder, { recursive: true, force: true });
@@ -349,7 +351,7 @@ const publishedScreens = (remote: Remote, contract: string): string => {
   if (!remote.downloadAsset(tag, name, file) || !remote.downloadAsset(tag, `${name}.sha256`, `${file}.sha256`)) fail(`the release ${tag} holds no ${name} with its checksum`);
   const recorded = readFileSync(`${file}.sha256`, "utf8").trim().split(/\s+/)[0];
   if (recorded !== sha256(file)) fail(`${name} from the release ${tag} does not match its published checksum`);
-  run("tar", ["-xzf", file, "-C", folder]);
+  run(tar, ["-xzf", file, "-C", folder]);
   const built = JSON.parse(readFileSync(join(folder, "nightshift-ui", "manifest.json"), "utf8")) as { version: string; contract: string };
   if (built.version !== version || built.contract !== contract) fail(`${name} is version ${built.version} for contract ${built.contract}, not ${version} for ${contract}`);
   return join(folder, "nightshift-ui");
@@ -373,7 +375,7 @@ const releasePlugin = (remote: Remote, targets: readonly string[], pinPath: stri
   const out = stagingFolder();
   // Packaging checks each fetched core against the pin, digest for digest.
   packageRelease({ out, cores, pin: false, manifest, screens, only: ["plugin"] });
-  const steps = readdirSync(join(out, "native")).sort().map((name) => assetStep(remote, tag, join(out, "native", name)));
+  const steps = readdirSync(join(out, "native")).sort(byCodeUnit).map((name) => assetStep(remote, tag, join(out, "native", name)));
   steps.push(packageStep(remote, join(out, "npm", `${AGENTS_PACKAGE}-${version}.tgz`), AGENTS_PACKAGE, version, ["latest"]));
   carryOut(steps, publish);
 };
