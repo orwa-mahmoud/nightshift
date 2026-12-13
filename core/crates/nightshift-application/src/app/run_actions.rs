@@ -17,10 +17,6 @@ static BRANCH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$").expect("compiles"));
 /// The longest name an option takes.
 const NAME_MAX: usize = 200;
-/// The longest stop reason.
-const REASON_MAX: usize = 200;
-/// The longest message.
-const MESSAGE_MAX: usize = 20_000;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
 /// order is on disk, which is what was asked.
 const STOP_UNCONFIRMED: i32 = 2;
@@ -131,11 +127,7 @@ pub fn parse_stop(body: Option<&Value>) -> Result<Option<String>, Invalid> {
     let f = object(body, &["reason"])?;
     match f.get("reason") {
         None => Ok(None),
-        Some(Value::String(r))
-            if r.chars().count() <= REASON_MAX
-                && !r.trim().is_empty()
-                && !r.contains(['\r', '\n', '\0']) =>
-        {
+        Some(Value::String(r)) if !r.trim().is_empty() && !r.contains(['\r', '\n', '\0']) => {
             Ok(Some(r.clone()))
         }
         Some(_) => Err(Invalid("reason".into())),
@@ -149,11 +141,7 @@ pub fn parse_stop(body: Option<&Value>) -> Result<Option<String>, Invalid> {
 pub fn parse_message(body: &Value) -> Result<String, Invalid> {
     let f = object(body, &["text"])?;
     match f.get("text") {
-        Some(Value::String(t))
-            if t.chars().count() <= MESSAGE_MAX && !t.trim().is_empty() && !t.contains('\0') =>
-        {
-            Ok(t.clone())
-        }
+        Some(Value::String(t)) if !t.trim().is_empty() && !t.contains('\0') => Ok(t.clone()),
         _ => Err(Invalid("text".into())),
     }
 }
@@ -306,11 +294,7 @@ pub fn parse_review(body: &Value) -> Result<Vec<String>, Invalid> {
     let text = |key: &str, required: bool| -> Result<Option<String>, Invalid> {
         match f.get(key) {
             None if !required => Ok(None),
-            Some(Value::String(t))
-                if t.chars().count() <= MESSAGE_MAX
-                    && !t.contains('\0')
-                    && (!required || !t.trim().is_empty()) =>
-            {
+            Some(Value::String(t)) if !t.contains('\0') && (!required || !t.trim().is_empty()) => {
                 Ok(Some(t.clone()))
             }
             _ => Err(Invalid(key.into())),
@@ -485,5 +469,13 @@ mod tests {
             Err(Invalid("text".into()))
         );
         assert_eq!(parse_message(&json!({ "text": "hi" })), Ok("hi".into()));
+        // The person's words are theirs at any length; only a line break ends a reason.
+        let long = "word ".repeat(20_000);
+        assert_eq!(parse_message(&json!({ "text": long })), Ok(long.clone()));
+        let reason = "why ".repeat(500);
+        assert_eq!(
+            parse_stop(Some(&json!({ "reason": reason }))),
+            Ok(Some(reason.clone()))
+        );
     }
 }
