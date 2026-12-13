@@ -169,6 +169,13 @@ pub fn chat_compact(host: &str) -> Option<Compact> {
     }
 }
 
+/// Whether `host` forks one of its conversations through an earlier turn, from its descriptor's
+/// `CHAT_FORK`. A host that does not is given the history up to that point instead.
+#[must_use]
+pub fn chat_forks(host: &str) -> bool {
+    hosts::field(host, "CHAT_FORK").as_deref().map(str::trim) == Some("turn")
+}
+
 /// What `host` offers; `None` for a host that is not registered.
 #[must_use]
 pub fn offers(host: &str) -> Option<Offers> {

@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use nightshift_application::app::catalog::{Bridge, Sink};
-use nightshift_application::app::chat::{Chat, ChatPrompts};
+use nightshift_application::app::chat::{Chat, ChatError, ChatPrompts};
 use nightshift_application::app::connectors::{
     self, Agent, Control, Hooks, Launch, Pipes, Spawner,
 };
@@ -41,6 +41,7 @@ NS_HOST_KEY_ENV='PROBE_API_KEY'
 NS_HOST_PROVIDER='Probe Labs'
 NS_HOST_CHAT_EFFORT='native'
 NS_HOST_CHAT_COMPACT='/shrink'
+NS_HOST_CHAT_FORK='turn'
 NS_HOST_PLUGIN_DIR='.probe/plugins'
 NS_HOST_MANIFEST_DIR='.probe-plugin'
 ";
@@ -369,6 +370,7 @@ fn launch_options(host: &str) -> Launch {
         model: None,
         effort: None,
         resume: None,
+        fork: None,
         mcp_url: "http://127.0.0.1:1/api/mcp/sessions/s".into(),
         token: "session-token".into(),
         server: "nightshift".into(),
@@ -1378,7 +1380,7 @@ fn compact_now_goes_as_the_hosts_own_message_at_once_or_in_the_line() {
     assert_eq!(received(&id).len(), 2);
     assert!(matches!(
         chat.compact("no-such-session"),
-        Err(nightshift_application::app::chat::ChatError::Unknown(_))
+        Err(ChatError::Unknown(_))
     ));
 }
 
@@ -1438,13 +1440,7 @@ fn messages_written_during_a_turn_go_one_a_turn_in_order_and_an_edit_goes_edited
     .expect("the edit is kept");
     // A change made from the view before that edit is refused, and changes nothing.
     let refused = chat.change_line(&id, LineChange::Remove { id: third }, Some(line.revision));
-    assert!(
-        matches!(
-            refused,
-            Err(nightshift_application::app::chat::ChatError::Stale(_))
-        ),
-        "{refused:?}"
-    );
+    assert!(matches!(refused, Err(ChatError::Stale(_))), "{refused:?}");
     assert_eq!(waiting(&chat, &id).len(), 3);
 
     let agent = Arc::clone(&hooks_of(&id)[0]);
@@ -1707,13 +1703,8 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
     assert_eq!(waiting(&again, &id), []);
 }
 
-#[test]
-fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
-    use nightshift_application::app::chat::{Change, Part};
-    use nightshift_domain::chat::Event;
-    let computer = Computer::new("run-handoff");
-    computer.install_all();
-    // A project with one run going, on the person's list.
+/// A project with one run going, on the person's list; answers its id.
+fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
     let state = project.join(".nightshift");
     std::fs::create_dir_all(state.join("runs/night/run")).unwrap();
@@ -1724,13 +1715,22 @@ fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
     )
     .unwrap();
     std::fs::write(state.join("runs/night/run/.shift-armed"), "").unwrap();
+    nightshift_application::app::projects::add(&project.display().to_string())
+        .expect("the project is listed")
+        .id
+}
+
+#[test]
+fn a_run_session_that_changes_agent_starts_from_the_runs_records_alone() {
+    use nightshift_application::app::chat::{Change, Part};
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("run-handoff");
+    computer.install_all();
+    let project_id = project_with_a_run(&computer);
     agents::save_key(PROBE, "api-key", "made-up-key-0001").expect("the key is saved");
     let (spawner, _) = recording_spawner();
     let chat = chat_with(spawner, &computer);
     let seat = Seat::parse("probe-host").expect("a seat");
-    let project_id = nightshift_application::app::projects::add(&project.display().to_string())
-        .expect("the project is listed")
-        .id;
     let moved = Change {
         host: None,
         connection: Part::Keep,
@@ -1850,4 +1850,256 @@ fn an_ordinary_conversation_is_still_handed_on_when_it_changes_agent() {
         "{}",
         handed.instructions
     );
+}
+
+/// Say `text` in a session and have its agent answer and end the turn. `host_turn` is the name
+/// the host gives the turn, for a host that names its turns.
+fn exchange(chat: &Chat, id: &str, text: &str, answer: &str, host_turn: Option<&str>) {
+    use nightshift_domain::chat::Event;
+    chat.send(id, text).expect("it is sent");
+    let agent = Arc::clone(hooks_of(id).last().expect("its agent"));
+    if let Some(turn) = host_turn {
+        (agent.event)(Event::HostTurn(turn.to_owned()));
+    }
+    (agent.event)(Event::Message {
+        assistant: true,
+        text: answer.to_owned(),
+    });
+    turn_ends(&agent);
+}
+
+/// The person's and the agent's messages a session keeps, in order, each with its number.
+fn said(chat: &Chat, id: &str) -> Vec<(i64, String, String)> {
+    chat.detail(id).expect("the session reads")["events"]
+        .as_array()
+        .expect("its events")
+        .iter()
+        .filter(|e| e["event"]["kind"] == "message")
+        .map(|e| {
+            (
+                e["seq"].as_i64().expect("a number"),
+                e["event"]["role"].as_str().expect("a role").to_owned(),
+                e["event"]["text"].as_str().expect("a text").to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn launches_of(id: &str) -> Vec<Launch> {
+    PROBE_LAUNCHES
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|l| l.mcp_url.contains(id))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn editing_the_second_of_four_messages_starts_from_it_and_the_old_conversation_remains() {
+    let computer = Computer::new("rewind-history");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    for (text, answer) in [
+        ("first question", "first answer"),
+        ("second question", "second answer"),
+        ("third question", "third answer"),
+        ("fourth question", "fourth answer"),
+    ] {
+        exchange(&chat, &id, text, answer, None);
+    }
+    let before = said(&chat, &id);
+    let second = before
+        .iter()
+        .find(|(_, _, text)| text == "second question")
+        .expect("the second message")
+        .0;
+    let handed_before = received(&id).len();
+
+    let (new, how) = chat
+        .rewind(&id, second, "second question, asked better")
+        .expect("it rewinds");
+    assert_eq!(how, "history", "this agent names no turns to fork through");
+    assert_ne!(new.id, id);
+
+    // The old conversation is as it was, in the list, and its agent was handed nothing.
+    assert_eq!(said(&chat, &id), before);
+    assert_eq!(received(&id).len(), handed_before);
+    assert_eq!(
+        launches_of(&id).len(),
+        1,
+        "no second agent on the old conversation"
+    );
+    let listed: Vec<String> = chat.list().into_iter().map(|s| s.id).collect();
+    assert!(listed.contains(&id) && listed.contains(&new.id));
+
+    // The new one starts from the message: what came before it, then the new words.
+    let texts: Vec<String> = said(&chat, &new.id)
+        .into_iter()
+        .map(|(_, _, t)| t)
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "first question",
+            "first answer",
+            "second question, asked better"
+        ]
+    );
+    let detail = chat.detail(&new.id).expect("the session reads");
+    let note = detail["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["event"]["kind"] == "rewind")
+        .expect("the thread says where it came from");
+    assert_eq!(note["event"]["from"], id.as_str());
+    assert_eq!(note["event"]["how"], "history");
+    assert_eq!(
+        received(&new.id),
+        [("send", "second question, asked better".to_owned())]
+    );
+    let started = launches_of(&new.id);
+    assert_eq!(started.len(), 1);
+    assert_eq!(
+        (started[0].resume.as_deref(), started[0].fork.as_deref()),
+        (None, None)
+    );
+    assert!(started[0].instructions.contains("first answer"));
+    for later in ["second question", "second answer", "third", "fourth"] {
+        assert!(
+            !started[0].instructions.contains(later),
+            "{later} was said after the point and must not be carried"
+        );
+    }
+
+    // Only one of the person's own messages can be rewound to, with something to say.
+    let an_answer = before
+        .iter()
+        .find(|(_, role, _)| role == "assistant")
+        .unwrap()
+        .0;
+    for (seq, text) in [(an_answer, "again"), (9_999, "again"), (second, "  ")] {
+        assert!(matches!(
+            chat.rewind(&id, seq, text),
+            Err(ChatError::Invalid(_))
+        ));
+    }
+    assert_eq!(chat.list().len(), 2, "a refused rewind starts nothing");
+}
+
+#[test]
+fn a_host_that_forks_is_asked_to_fork_through_the_turn_before_the_message() {
+    use nightshift_application::app::chat::{Change, Part};
+    let computer = Computer::new("rewind-fork");
+    computer.install_all();
+    agents::save_key(PROBE, "api-key", "made-up-key-0001").expect("the key is saved");
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.send(&id, "first question").expect("it is sent");
+    let agent = Arc::clone(&hooks_of(&id)[0]);
+    (agent.host_session)("thread-1".to_owned());
+    (agent.event)(nightshift_domain::chat::Event::HostTurn("turn-1".into()));
+    (agent.event)(nightshift_domain::chat::Event::Message {
+        assistant: true,
+        text: "first answer".into(),
+    });
+    turn_ends(&agent);
+    exchange(
+        &chat,
+        &id,
+        "second question",
+        "second answer",
+        Some("turn-2"),
+    );
+    exchange(&chat, &id, "third question", "third answer", Some("turn-3"));
+    let third = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "third question")
+        .expect("the third message")
+        .0;
+
+    let (new, how) = chat
+        .rewind(&id, third, "another third")
+        .expect("it rewinds");
+    assert_eq!(how, "fork");
+    let started = launches_of(&new.id);
+    assert_eq!(
+        (started[0].resume.as_deref(), started[0].fork.as_deref()),
+        (Some("thread-1"), Some("turn-2")),
+        "the old thread is forked through the turn before the message"
+    );
+    assert!(
+        !started[0].instructions.contains("first answer"),
+        "a fork carries the conversation itself, so nothing is retold"
+    );
+    // The fork has a thread of its own; a later start resumes that one and forks nothing.
+    let forked = Arc::clone(&hooks_of(&new.id)[0]);
+    (forked.host_session)("thread-2".to_owned());
+    turn_ends(&forked);
+    chat.stop_session(&new.id).expect("it stops");
+    chat.send(&new.id, "and then?").expect("it is sent");
+    let again = launches_of(&new.id);
+    let last = again.last().expect("a second start");
+    assert_eq!(
+        (last.resume.as_deref(), last.fork.as_deref()),
+        (Some("thread-2"), None)
+    );
+
+    // A conversation that moved to another connection is not the host's one thread any more.
+    chat.change(
+        &id,
+        Change {
+            host: None,
+            connection: Part::Set("api-key".into()),
+            model: Part::Keep,
+            effort: Part::Keep,
+        },
+    )
+    .expect("it moves");
+    exchange(
+        &chat,
+        &id,
+        "fourth question",
+        "fourth answer",
+        Some("turn-9"),
+    );
+    let fourth = said(&chat, &id)
+        .into_iter()
+        .find(|(_, _, text)| text == "fourth question")
+        .expect("the fourth message")
+        .0;
+    let (_, how) = chat
+        .rewind(&id, fourth, "another fourth")
+        .expect("it rewinds");
+    assert_eq!(how, "history");
+}
+
+#[test]
+fn a_conversation_with_a_runs_agent_is_not_rewound() {
+    let computer = Computer::new("rewind-run");
+    computer.install_all();
+    let project_id = project_with_a_run(&computer);
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let seat = Seat::parse("probe-host").expect("a seat");
+    let run = chat
+        .start_on(&seat, Purpose::Run, Some(project_id), None)
+        .expect("a run session");
+    exchange(&chat, &run.id, "tick item one", "Done.", None);
+    let first = said(&chat, &run.id)[0].0;
+    let refused = chat.rewind(&run.id, first, "tick item two instead");
+    assert!(
+        matches!(&refused, Err(ChatError::Invalid(why)) if why.contains("run")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        chat.list().len(),
+        1,
+        "no second conversation, so no second agent"
+    );
+    assert_eq!(launches_of(&run.id).len(), 1);
 }

@@ -14,11 +14,12 @@ import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useModelPreferences, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
-import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
+import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { answerAsk, changeSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { answerAsk, changeSession, rewindSession, sendMessage, startSession, stopSession, useSessions } from "@shared/chat/api";
+import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
 import { contextOf, switchCheck, windowFor } from "@shared/chat/context";
 import { CHAT_PATHS } from "@contracts/chat";
 import { sendJson } from "@shared/api/client";
@@ -197,16 +198,51 @@ const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; pr
   );
 };
 
-/** Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the text, to edit before sending. */
-const Composer = ({ onSend, busy, blocked = false, aside }: Readonly<{ onSend: (text: string) => Promise<boolean>; busy: boolean; blocked?: boolean; aside?: ReactNode }>) => {
+/** What a message being written answers and quotes. */
+interface Attached {
+  readonly reply: ReplyTarget | null;
+  readonly quotes: readonly string[];
+}
+
+const NOTHING_ATTACHED: Attached = { reply: null, quotes: [] };
+
+/** One thing attached to the message being written, with a way to take it off again. */
+const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: string; removeLabel: string; onRemove: () => void; testId: string }>) => (
+  <Group gap={4} wrap="nowrap" data-testid={testId}>
+    <Text size="xs" c="dimmed" truncate style={{ flex: 1, minWidth: 0 }}>
+      {text}
+    </Text>
+    <ActionIcon size="xs" variant="subtle" color="gray" aria-label={removeLabel} onClick={onRemove}>
+      <IconX size={12} />
+    </ActionIcon>
+  </Group>
+);
+
+interface ComposerProps {
+  readonly onSend: (text: string) => Promise<boolean>;
+  readonly busy: boolean;
+  readonly blocked?: boolean;
+  readonly aside?: ReactNode;
+  readonly attached: Attached;
+  readonly onAttached: (attached: Attached) => void;
+}
+
+/**
+ * Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the
+ * text, to edit before sending. What the message answers and quotes sits above the text, each with
+ * a way to take it off, and goes out as the opening of the message.
+ */
+const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
   const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
   const send = () => {
     const message = text.trim();
     if (message === "" || blocked) return;
-    void onSend(message).then((sent) => {
-      if (sent) setText("");
+    void onSend(composeMessage({ ...attached, body: message })).then((sent) => {
+      if (!sent) return;
+      setText("");
+      onAttached(NOTHING_ATTACHED);
     });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -219,6 +255,22 @@ const Composer = ({ onSend, busy, blocked = false, aside }: Readonly<{ onSend: (
     <div>
       <ReadingBar />
       <DictationStatus dictation={dictation} />
+      {(attached.reply !== null || attached.quotes.length > 0) && (
+        <Stack gap={2} mb={4} data-testid="chat-attached">
+          {attached.reply !== null && (
+            <AttachedLine text={t("compose.replyingTo", { excerpt: attached.reply.excerpt })} removeLabel={t("compose.removeReply")} onRemove={() => { onAttached({ ...attached, reply: null }); }} testId="chat-attached-reply" />
+          )}
+          {withKeys(attached.quotes, (quote) => quote).map(({ key, item: quote }, index) => (
+            <AttachedLine
+              key={key}
+              text={t("compose.quoted", { excerpt: excerptOf(quote) })}
+              removeLabel={t("compose.removeQuote")}
+              onRemove={() => { onAttached({ ...attached, quotes: attached.quotes.filter((_, at) => at !== index) }); }}
+              testId="chat-attached-quote"
+            />
+          ))}
+        </Stack>
+      )}
       <Group align="flex-end" gap="xs" wrap="nowrap">
         <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} autosize minRows={1} maxRows={8} />
         <DictationButton dictation={dictation} />
@@ -264,6 +316,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [chosen, setChosen] = useState<{ host: ChatHost | null; connection: string | null; model: string | null; effort: string | null }>({ host: null, connection: null, model: null, effort: null });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the message being written answers and quotes. */
+  const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
   // A run session is about one run. A project alone does not say which, so with several going the person picks.
   const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.run && runId === undefined;
   const projectRuns = useProjectRuns(choosesRun ? (projectId ?? "") : "");
@@ -381,6 +435,50 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
     });
 
+  /**
+   * Carries the conversation on from one of the person's earlier messages, as a new conversation
+   * that opens in this place. Only the conversation goes back; the one rewound stays in the list.
+   */
+  const rewind = (seq: number, text: string) =>
+    run(async () => {
+      if (sessionId === null) throw new Error("no conversation is open");
+      const carried = await rewindSession(sessionId, { seq, text });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+      setAttached(NOTHING_ATTACHED);
+      onStarted?.(carried.session.id);
+      return carried;
+    });
+  // A run has one agent: its conversation is never rewound into a second one.
+  const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.run;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.rewind",
+        kind: ACTION_KINDS.write,
+        description:
+          "Carry the open conversation on from one of the person's own earlier messages, with other words in its place, as a new conversation that opens here. Only the conversation goes back: files, commits and what tools did stay as they are, and the conversation rewound stays in the list. The answer says whether the agent forked its own conversation or was told the history.",
+        arguments: {
+          type: "object",
+          properties: {
+            seq: { type: "number", description: "The number, in the conversation, of the person's message to replace." },
+            text: { type: "string", description: "The words to send in its place." },
+          },
+          required: ["seq", "text"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => rewinds,
+      run: async (args) => {
+        if (sessionId === null) throw new Error("no conversation is open");
+        const carried = await rewindSession(sessionId, { seq: Number(args.seq), text: String(args.text) });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+        onStarted?.(carried.session.id);
+        return carried;
+      },
+    }),
+    [sessionId, rewinds],
+  );
+
   const change = (update: ChangeSessionRequest) => {
     if (sessionId === null) {
       // Another agent starts on its own default connection, model and effort; another connection on its own models.
@@ -492,7 +590,16 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             </Text>
           )}
           {fromEvents ? (
-            <Thread items={thread} host={session?.host ?? ""} density={density} {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })} />
+            <Thread
+              items={thread}
+              host={session?.host ?? ""}
+              density={density}
+              onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
+              onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
+              {...(rewinds ? { onEdit: rewind } : {})}
+              {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
+              {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
+            />
           ) : (
             legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)
           )}
@@ -530,6 +637,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         onSend={send}
         busy={busy}
         blocked={needsRun}
+        attached={attached}
+        onAttached={setAttached}
         aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
       />
       <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">

@@ -164,6 +164,19 @@
       "connection": "Connection changed from {{from}} to {{to}}.",
       "model": "Model changed from {{from}} to {{to}}.",
       "effort": "Effort changed from {{from}} to {{to}}."
+    },
+    "reply": "Reply",
+    "quote": "Quote the selection",
+    "edit": "Edit",
+    "inReplyTo": "In reply to: {{excerpt}}",
+    "editLabel": "Your message, written again",
+    "editHint": "Sending this starts a new conversation from this message. Only the conversation goes back: files, commits and what the agent already did stay as they are, and this conversation stays in your list.",
+    "editSend": "Send as a new conversation",
+    "editCancel": "Cancel",
+    "rewind": {
+      "fork": "This conversation carries on from an earlier message of another one. The agent forked its own conversation at that point.",
+      "history": "This conversation carries on from an earlier message of another one. The agent started fresh and was told what had been said up to that point.",
+      "open": "Open the earlier conversation"
     }
   },
   "tools": {
@@ -243,5 +256,11 @@
       "cancel": "Stay where it is",
       "fresh": "The new session starts from the run's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
     }
+  },
+  "compose": {
+    "replyingTo": "Replying to: {{excerpt}}",
+    "removeReply": "Do not reply to it",
+    "quoted": "Quoted: {{excerpt}}",
+    "removeQuote": "Remove this quote"
   }
 }

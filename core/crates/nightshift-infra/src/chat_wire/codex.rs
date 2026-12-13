@@ -43,12 +43,16 @@ pub struct Thread<'a> {
     pub cwd: &'a str,
     pub model: Option<&'a str>,
     pub resume: Option<&'a str>,
+    /// With `resume`: fork that thread through this turn, inclusive, into a thread of its own,
+    /// and leave the resumed one as it is.
+    pub fork_through: Option<&'a str>,
     pub mcp_url: &'a str,
     pub server: &'a str,
     pub instructions: &'a str,
 }
 
-/// Start a thread, or resume the session's own. The MCP block is Codex config, in snake case.
+/// Start a thread, resume the session's own, or fork one through an earlier turn. The MCP block
+/// is Codex config, in snake case.
 #[must_use]
 pub fn thread(id: u64, t: &Thread) -> Value {
     let mut params = json!({
@@ -62,12 +66,18 @@ pub fn thread(id: u64, t: &Thread) -> Value {
     if let Some(m) = t.model {
         params["model"] = json!(m);
     }
-    match t.resume {
-        None => json!({ "id": id, "method": "thread/start", "params": params }),
-        Some(thread_id) => {
+    match (t.resume, t.fork_through) {
+        (None, _) => json!({ "id": id, "method": "thread/start", "params": params }),
+        (Some(thread_id), fork) => {
             params["threadId"] = json!(thread_id);
             params["excludeTurns"] = json!(true);
-            json!({ "id": id, "method": "thread/resume", "params": params })
+            let method = if let Some(turn) = fork {
+                params["lastTurnId"] = json!(turn);
+                "thread/fork"
+            } else {
+                "thread/resume"
+            };
+            json!({ "id": id, "method": method, "params": params })
         }
     }
 }
@@ -765,11 +775,32 @@ mod tests {
     }
 
     #[test]
+    fn a_fork_names_the_thread_and_the_last_turn_it_keeps() {
+        let forked = thread(
+            3,
+            &Thread {
+                cwd: "/work",
+                model: None,
+                resume: Some("thread-9"),
+                fork_through: Some("turn-2"),
+                mcp_url: "http://127.0.0.1:1/mcp",
+                server: "nightshift",
+                instructions: "",
+            },
+        );
+        assert_eq!(forked["method"], "thread/fork");
+        assert_eq!(forked["params"]["threadId"], "thread-9");
+        assert_eq!(forked["params"]["lastTurnId"], "turn-2");
+        assert_eq!(forked["params"]["excludeTurns"], true);
+    }
+
+    #[test]
     fn a_resume_names_the_thread_and_a_new_one_names_the_model() {
         let base = Thread {
             cwd: "/w",
             model: Some("gpt-test"),
             resume: None,
+            fork_through: None,
             mcp_url: "http://x",
             server: "nightshift",
             instructions: "Be helpful.",
@@ -784,6 +815,7 @@ mod tests {
             2,
             &Thread {
                 resume: Some("thread-9"),
+                fork_through: None,
                 model: None,
                 ..base
             },

@@ -99,6 +99,22 @@ keychain, by agent and connection, and reaches only that connection's own launch
 written to a record. `NIGHTSHIFT_KEYCHAIN=memory` keeps keys for the run only, on a computer with
 no keychain service.
 
+## Quote, reply and rewind in a conversation
+
+Select words in any message and **Quote the selection** adds them above the composer; several
+quotes can wait there, each with its own remove button. **Reply** on a message adds a strip naming
+what is answered. Both go out as the opening of the message, as Markdown quotes, so every agent
+reads them as quotes and a transcript keeps them. A sent reply shows what it answers as a link
+that scrolls to that message and marks it.
+
+**Edit** on one of your own earlier messages carries the conversation on from that message with the
+new words, as a new conversation that opens in place. The conversation you edited stays in the
+list as it was. Only the conversation goes back: files, commits and everything an agent already
+did stay as they are, and no tool call runs again. Codex forks its own conversation through the
+turn before the message; the other agents start fresh and are told what was said up to that
+point, and the new thread says which happened. A conversation with a run's agent offers no edit,
+because a run has one agent.
+
 ## What the app keeps, and where
 
 Records stay Markdown in each project's `.nightshift/`, and the app changes them only through `ns`

@@ -266,6 +266,22 @@ fn session_route(shared: &Shared, call: &Call, path: &str) -> Option<Answer> {
                 .map_or_else(failed, |()| Answer::no_content()),
         );
     }
+    if let Some(id) = at("rewind").filter(|_| post) {
+        let b = body(call);
+        let (Some(seq), Some(text)) = (
+            b.get("seq").and_then(Value::as_i64),
+            b.get("text").and_then(Value::as_str),
+        ) else {
+            return Some(invalid("seq and text are required"));
+        };
+        return Some(match shared.chat.rewind(&id, seq, text) {
+            Ok((session, how)) => Answer::json(
+                status("ok"),
+                &json!({ "session": session.to_json(), "how": value("REWIND_WAYS", how) }),
+            ),
+            Err(e) => failed(e),
+        });
+    }
     if let Some(id) = at("transcript").filter(|_| get) {
         return Some(shared.chat.transcript(&id).map_or_else(failed, |t| {
             Answer::bytes(status("ok"), "text/markdown; charset=utf-8", t.into_bytes())

@@ -18,7 +18,7 @@ import { useSessions } from "@shared/chat/api";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
 import { type ChatPlace, ChatView } from "./ChatView";
-import { sessionPath } from "./paths";
+import { sessionPath, sessionWindowPath } from "./paths";
 import { SESSION_STATE_COLORS } from "./session-state";
 
 /** The sessions table's columns. */
@@ -103,7 +103,7 @@ export const SessionPage = () => {
   };
   return (
     <Box h="calc(100vh - 140px)">
-      <ChatView sessionId={sessionId} place="page" onMove={move} />
+      <ChatView key={sessionId} sessionId={sessionId} place="page" onMove={move} onStarted={(id) => void navigate(sessionPath(id))} />
     </Box>
   );
 };
@@ -111,6 +111,7 @@ export const SessionPage = () => {
 /** One conversation in a window of its own. Its agent still drives the main window. */
 export const SessionWindow = () => {
   const { sessionId = "" } = useParams();
+  const navigate = useNavigate();
   const move = (place: ChatPlace, id: string) => {
     if (place !== "panel") return;
     handBackToPanel(id);
@@ -118,7 +119,7 @@ export const SessionWindow = () => {
   };
   return (
     <Box h="100vh" p="sm">
-      <ChatView sessionId={sessionId} place="window" onMove={move} />
+      <ChatView key={sessionId} sessionId={sessionId} place="window" onMove={move} onStarted={(id) => void navigate(sessionWindowPath(id))} />
     </Box>
   );
 };

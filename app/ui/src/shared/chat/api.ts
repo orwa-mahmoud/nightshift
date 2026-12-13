@@ -1,4 +1,4 @@
-import type { AnswerRequest, ChangeSessionRequest, ChatHost, ChatSessionSummary, SessionDetail, StartSessionRequest } from "@contracts/chat";
+import type { AnswerRequest, ChangeSessionRequest, ChatHost, ChatSessionSummary, RewindRequest, RewindResponse, SessionDetail, StartSessionRequest } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "../api/client";
@@ -28,3 +28,6 @@ export const answerAsk = (sessionId: string, answer: AnswerRequest) => sendJson<
 export const changeSession = (sessionId: string, change: ChangeSessionRequest) => sendJson<ChatSessionSummary>(CHAT_PATHS.session(sessionId), "PATCH", change);
 
 export const stopSession = (sessionId: string) => sendJson<undefined>(CHAT_PATHS.stop(sessionId), "POST");
+
+/** Carries the conversation on from one of the person's earlier messages, as a conversation of its own. */
+export const rewindSession = (sessionId: string, request: RewindRequest) => sendJson<RewindResponse>(CHAT_PATHS.rewind(sessionId), "POST", request);

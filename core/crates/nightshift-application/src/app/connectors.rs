@@ -38,6 +38,9 @@ pub struct Launch {
     pub effort: Option<String>,
     /// The host's own conversation to resume.
     pub resume: Option<String>,
+    /// With `resume`, on a host that forks: the host's turn to fork that conversation through,
+    /// into a conversation of its own. The resumed one stays as it is.
+    pub fork: Option<String>,
     pub mcp_url: String,
     pub token: String,
     /// The session's own MCP server's name and its permission tool.
@@ -440,7 +443,9 @@ impl Codex {
             (hooks.host_session)(id);
         }
         if let Some(turn) = parsed.turn_id {
-            lock(&self.state).turn = Some(turn);
+            lock(&self.state).turn = Some(turn.clone());
+            // The conversation keeps the host's name for the turn, so a rewind can fork through it.
+            (hooks.event)(Event::HostTurn(turn));
         }
         for e in parsed.events {
             let ended = matches!(e, Event::TurnEnd { .. });
@@ -512,6 +517,7 @@ impl Codex {
                         cwd: &cwd,
                         model: l.model.as_deref(),
                         resume: l.resume.as_deref(),
+                        fork_through: l.fork.as_deref(),
                         mcp_url: &l.mcp_url,
                         server: &l.server,
                         instructions: &l.instructions,
@@ -1087,6 +1093,7 @@ mod tests {
             cwd: PathBuf::from("/work/project"),
             model: Some("gpt-test".into()),
             resume: None,
+            fork: None,
             mcp_url: "http://127.0.0.1:4848/api/mcp/sessions/s1".into(),
             token: "secret-token".into(),
             server: "nightshift".into(),
@@ -1245,6 +1252,8 @@ mod tests {
         assert_eq!(
             *p.events.lock().unwrap(),
             vec![
+                // Codex's own name for the turn, kept so a rewind can fork through it.
+                Event::HostTurn("turn-1".into()),
                 Event::State(State::Working),
                 Event::TextDelta(hello.clone()),
                 Event::Message {

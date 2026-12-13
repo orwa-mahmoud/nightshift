@@ -103,6 +103,16 @@ pub enum Event {
         report: ContextReport,
         settled: bool,
     },
+    /// The host's own name for the turn that just began. Nothing is shown for it; a rewind
+    /// reads it to fork the host's conversation through an earlier turn.
+    HostTurn(String),
+    /// This conversation carries on from an earlier point of the conversation `from`: `how` is
+    /// `fork` when the host forked its own conversation there, `history` when a new one was
+    /// started and told what had been said up to that point.
+    Rewound {
+        from: String,
+        how: &'static str,
+    },
 }
 
 /// The room a conversation takes in its model's window, as far as the host says. A figure the
@@ -207,6 +217,8 @@ impl Event {
                 out["settled"] = json!(settled);
                 out
             }
+            Self::HostTurn(id) => json!({ "kind": "host-turn", "id": id }),
+            Self::Rewound { from, how } => json!({ "kind": "rewind", "from": from, "how": how }),
         }
     }
 
@@ -536,6 +548,35 @@ pub fn parse_transcript(markdown: &str) -> Vec<Entry> {
     out
 }
 
+/// The turns and notes of a transcript that come before its person's message number `kept`,
+/// counted from zero: what a conversation rewound to that message starts from. The header is
+/// left out, and a transcript with fewer messages is returned whole.
+#[must_use]
+pub fn transcript_before(markdown: &str, kept: usize) -> String {
+    let text = markdown.replace("\r\n", "\n");
+    let mut out: Vec<&str> = Vec::new();
+    let mut seen = 0;
+    let mut begun = false;
+    for line in text.split('\n') {
+        if let Some(c) = MESSAGE_HEADING.captures(line) {
+            if &c[1] == "Person" {
+                if seen == kept {
+                    break;
+                }
+                seen += 1;
+            }
+            begun = true;
+        }
+        if begun {
+            out.push(line);
+        }
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    format!("\n{}\n\n", out.join("\n").trim_end())
+}
+
 /// How much of an earlier transcript a new agent is handed, from the end.
 pub const HANDOFF_LIMIT: usize = 60_000;
 
@@ -579,7 +620,43 @@ pub fn handoff(markdown: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{handoff, parse_transcript, transcript_lines, ContextReport, Entry, Event};
+    use super::{
+        handoff, parse_transcript, transcript_before, transcript_lines, ContextReport, Entry, Event,
+    };
+
+    #[test]
+    fn a_transcript_is_cut_before_the_message_a_rewind_names() {
+        let at = "2026-12-13T08:00:00.000Z";
+        let mut whole = String::from("# A talk\n\n- host: codex\n");
+        for (assistant, text) in [
+            (false, "one"),
+            (true, "first answer"),
+            (false, "two"),
+            (true, "second answer"),
+        ] {
+            whole.push_str(&transcript_lines(
+                &Event::Message {
+                    assistant,
+                    text: text.into(),
+                },
+                at,
+                "codex",
+            ));
+        }
+        let cut = transcript_before(&whole, 1);
+        let said: Vec<String> = parse_transcript(&cut)
+            .into_iter()
+            .filter_map(|e| match e {
+                Entry::Message { text, .. } => Some(text),
+                Entry::Note { .. } => None,
+            })
+            .collect();
+        assert_eq!(said, ["one", "first answer"]);
+        assert!(!cut.contains("# A talk"));
+        // The first message has nothing before it, and a count past the end keeps everything.
+        assert_eq!(transcript_before(&whole, 0), "");
+        assert_eq!(parse_transcript(&transcript_before(&whole, 9)).len(), 4);
+    }
 
     #[test]
     fn a_later_report_lays_over_an_earlier_one_and_keeps_what_it_leaves_out() {

@@ -191,7 +191,34 @@ export type ChatEvent =
   /** The conversation's line of waiting messages changed; a screen reads it again. */
   | { readonly kind: "line" }
   /** What the host reports about the room the conversation takes; a settled one closes a turn. */
-  | ({ readonly kind: "context"; readonly settled: boolean } & ContextReport);
+  | ({ readonly kind: "context"; readonly settled: boolean } & ContextReport)
+  /** The host's own name for the turn that just began. Nothing is shown for it. */
+  | { readonly kind: "host-turn"; readonly id: string }
+  /** This conversation carries on from an earlier message of the conversation `from`. */
+  | { readonly kind: "rewind"; readonly from: string; readonly how: RewindWay };
+
+/**
+ * How a conversation was carried on from an earlier message: the host forked its own
+ * conversation there, or a new one was started and told what had been said up to that point.
+ */
+export const REWIND_WAYS = { fork: "fork", history: "history" } as const;
+export type RewindWay = (typeof REWIND_WAYS)[keyof typeof REWIND_WAYS];
+
+/**
+ * Carry a conversation on from one of the person's earlier messages, with other words in its
+ * place. Only the conversation is rewound: files, commits and what tools did stay as they are.
+ */
+export interface RewindRequest {
+  /** The number, in the conversation, of the person's message to replace. */
+  readonly seq: number;
+  readonly text: string;
+}
+
+/** The conversation that carries on; the one rewound stays in the list as it was. */
+export interface RewindResponse {
+  readonly session: ChatSessionSummary;
+  readonly how: RewindWay;
+}
 
 /** The parts of a conversation's room a host can report beside the room in use. */
 export const CONTEXT_PARTS = {
@@ -231,6 +258,8 @@ export const CHAT_PATHS = {
   stop: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/stop`,
   /** POST: ask the session's host to compact the conversation now, where it has a way to. */
   compact: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/compact`,
+  /** POST a `RewindRequest`: carry the conversation on from an earlier message, as a new session. */
+  rewind: (id: string) => `/api/chat/sessions/${encodeURIComponent(id)}/rewind`,
   /** Each session's own MCP endpoint, reachable only with that session's token. */
   mcp: (id: string) => `/api/mcp/sessions/${encodeURIComponent(id)}`,
   mcpPrefix: "/api/mcp/",

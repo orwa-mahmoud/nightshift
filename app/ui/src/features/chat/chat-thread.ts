@@ -1,4 +1,4 @@
-import type { ChatEvent, KeptEvent, SwitchPart } from "@contracts/chat";
+import type { ChatEvent, KeptEvent, RewindWay, SwitchPart } from "@contracts/chat";
 
 /** One tool call and, once it has ended, how. */
 export interface ToolCall {
@@ -15,6 +15,8 @@ export interface ToolCall {
 export interface AgentBlock {
   readonly kind: "agent";
   readonly key: string;
+  /** The number of the event the stretch opens with; null while nothing of it is kept yet. */
+  readonly seq: number | null;
   readonly at: string;
   readonly thinking: readonly string[];
   readonly text: string;
@@ -29,15 +31,18 @@ export type ThreadNote =
   | { readonly note: "interrupted" }
   | { readonly note: "failed"; readonly text: string }
   | { readonly note: "error"; readonly text: string }
-  | { readonly note: "asked"; readonly text: string };
+  | { readonly note: "asked"; readonly text: string }
+  /** The conversation carries on from an earlier message of the conversation `from`. */
+  | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay };
 
 export type ThreadItem =
-  | { readonly kind: "person"; readonly key: string; readonly at: string; readonly text: string }
+  | { readonly kind: "person"; readonly key: string; readonly seq: number; readonly at: string; readonly text: string }
   | AgentBlock
   | ({ readonly kind: "note"; readonly key: string; readonly at: string } & ThreadNote);
 
 interface OpenBlock {
   key: string;
+  seq: number | null;
   at: string;
   thinking: string[];
   text: string;
@@ -55,11 +60,11 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
   /** Where each tool call sits, so its result finds it whichever stretch it is in. */
   const calls = new Map<string, { block: OpenBlock; index: number }>();
   const close = (): void => {
-    if (block !== null) items.push({ kind: "agent", key: block.key, at: block.at, thinking: block.thinking, text: block.text, tools: block.tools, live: false });
+    if (block !== null) items.push({ kind: "agent", key: block.key, seq: block.seq, at: block.at, thinking: block.thinking, text: block.text, tools: block.tools, live: false });
     block = null;
   };
   const open = (kept: Pick<KeptEvent, "seq" | "at">): OpenBlock => {
-    block ??= { key: `a${String(kept.seq)}`, at: kept.at, thinking: [], text: "", tools: [] };
+    block ??= { key: `a${String(kept.seq)}`, seq: kept.seq, at: kept.at, thinking: [], text: "", tools: [] };
     return block;
   };
   const note = (kept: KeptEvent, what: ThreadNote): void => {
@@ -71,7 +76,7 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "message":
         if (event.role === "user") {
           close();
-          items.push({ kind: "person", key: `p${String(kept.seq)}`, at: kept.at, text: event.text });
+          items.push({ kind: "person", key: `p${String(kept.seq)}`, seq: kept.seq, at: kept.at, text: event.text });
           return;
         }
         // A reply after text or tools is the next stretch; thinking alone leads into this one.
@@ -121,6 +126,9 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "error":
         note(kept, { note: "error", text: event.message });
         return;
+      case "rewind":
+        note(kept, { note: "rewind", from: event.from, how: event.how });
+        return;
       case "permission-request":
       case "question":
       case "ask-closed":
@@ -129,6 +137,7 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
       case "thinking-delta":
       case "line":
       case "context":
+      case "host-turn":
         return;
     }
   };
@@ -138,8 +147,8 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
     const at = events.at(-1)?.at ?? "";
     const startsAnother = open_ !== null && (open_.text !== "" || (open_.tools.length > 0 && thinking !== ""));
     if (startsAnother) close();
-    const live = (block as OpenBlock | null) ?? { key: `live${String(events.length)}`, at, thinking: [], text: "", tools: [] };
-    items.push({ kind: "agent", key: live.key, at: live.at, thinking: thinking === "" ? live.thinking : [...live.thinking, thinking], text: partial, tools: live.tools, live: true });
+    const live = (block as OpenBlock | null) ?? { key: `live${String(events.length)}`, seq: null, at, thinking: [], text: "", tools: [] };
+    items.push({ kind: "agent", key: live.key, seq: live.seq, at: live.at, thinking: thinking === "" ? live.thinking : [...live.thinking, thinking], text: partial, tools: live.tools, live: true });
     return items;
   }
   close();
