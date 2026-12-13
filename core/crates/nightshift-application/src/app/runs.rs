@@ -21,8 +21,6 @@ use super::records::{
 
 use super::contract::{number, value};
 
-/// The longest patch the app reads; a longer one is cut and marked as cut.
-const DIFF_LIMIT_BYTES: usize = 512 * 1024;
 /// The receipts folder's own index, which is not a receipt.
 const RECEIPTS_INDEX: &str = "README.md";
 const RECEIPT_SUFFIX: &str = ".md";
@@ -637,7 +635,6 @@ pub struct Diff {
     pub base: String,
     pub stat: String,
     pub patch: String,
-    pub truncated: bool,
 }
 
 /// Why a run shows no diff.
@@ -669,24 +666,22 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
         .checkout
         .as_deref()
         .map_or_else(|| project.to_path_buf(), PathBuf::from);
-    let limit = DIFF_LIMIT_BYTES;
+    // The whole of each answer: the person reads the full patch and an agent pages through it.
+    let git = |args: &[&str]| -> Result<String, String> {
+        nightshift_infra::git::exchange(&cwd, args, &[], |code| code == 0)
+            .map(|(_, out)| String::from_utf8_lossy(&out).into_owned())
+    };
     let read = || -> Result<Diff, String> {
         let base = match at.base.clone() {
             Some(b) => b,
-            None => nightshift_infra::git::read(&cwd, &["merge-base", "HEAD", &at.branch], limit)?
-                .0
-                .trim()
-                .to_owned(),
+            None => git(&["merge-base", "HEAD", &at.branch])?.trim().to_owned(),
         };
         let range = format!("{base}...{}", at.branch);
-        let (stat, _) = nightshift_infra::git::read(&cwd, &["diff", "--stat", &range], limit)?;
-        let (patch, truncated) = nightshift_infra::git::read(&cwd, &["diff", &range], limit)?;
         Ok(Diff {
             branch: at.branch.clone(),
-            base,
-            stat,
-            patch,
-            truncated,
+            base: base.clone(),
+            stat: git(&["diff", "--stat", &range])?,
+            patch: git(&["diff", &range])?,
         })
     };
     Ok(read().map_err(|why| NoDiff::Unreadable {

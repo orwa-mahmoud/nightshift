@@ -460,7 +460,7 @@ fn diff(project_id: &str, run_id: &str) -> Answer {
         Ok(Ok(d)) => Answer::json(
             status("ok"),
             &json!({
-                "diff": { "branch": d.branch, "base": d.base, "stat": d.stat, "patch": d.patch, "truncated": d.truncated },
+                "diff": { "branch": d.branch, "base": d.base, "stat": d.stat, "patch": d.patch },
                 "problem": null,
             }),
         ),

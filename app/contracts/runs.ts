@@ -436,9 +436,8 @@ export interface RunDiff {
   readonly base: string;
   /** `git diff --stat`. */
   readonly stat: string;
+  /** The whole patch. */
   readonly patch: string;
-  /** True when the patch was longer than the app shows and was cut. */
-  readonly truncated: boolean;
 }
 
 export interface RunDiffResponse {

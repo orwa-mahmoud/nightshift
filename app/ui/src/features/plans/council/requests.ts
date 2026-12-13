@@ -96,11 +96,7 @@ export const requiredText = (args: Readonly<Record<string, unknown>>, name: stri
   return value;
 };
 
-export const numberOf = (args: Readonly<Record<string, unknown>>, name: string): number => {
-  const value = args[name];
-  if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`${name} must be a whole number`);
-  return value;
-};
+export { wholeNumberArgument as numberOf } from "@shared/catalog/catalog";
 
 const textsOf = (value: unknown, name: string): string[] => {
   if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) throw new Error(`${name} must be a list of text`);

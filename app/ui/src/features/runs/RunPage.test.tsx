@@ -54,6 +54,9 @@ const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](
 
 let sent: { url: string; body: unknown }[];
 
+/** A patch longer than one part an agent reads at a time. */
+const PATCH = "+line\n".repeat(9_000);
+
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
 const start = () => {
@@ -73,6 +76,7 @@ describe("the run page", () => {
       }
       if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt, markdown: RECEIPT });
       if (url.endsWith("/runs/tidy-logs")) return json(RUN);
+      if (url.endsWith("/runs/tidy-logs/diff")) return json({ diff: { branch: "night", base: "main", stat: "1 file", patch: PATCH }, problem: null });
       return new Response(null, { status: 204 });
     });
   });
@@ -98,6 +102,21 @@ describe("the run page", () => {
     expect(await screen.findByText(/A blank line is no longer kept\./)).toBeInTheDocument();
     expect(screen.queryByText(/session-data/)).toBeNull();
     expect(screen.queryByText(/nightshift:nav/)).toBeNull();
+  });
+
+  it("lets an agent read the whole patch a part at a time, none of it cut off", async () => {
+    const catalog = start();
+    await screen.findByTestId("run-messages");
+    let read = "";
+    let from: number | null = 0;
+    while (from !== null) {
+      const receipt = await catalog.execute({ key: "run.diff", args: { from }, idempotencyKey: `diff-${String(from)}` });
+      const result = receipt.result as { patch: string; next: number | null; total: number };
+      expect(result.total).toBe(PATCH.length);
+      read += result.patch;
+      from = result.next;
+    }
+    expect(read).toBe(PATCH);
   });
 
   it("holds an agent's message for the person's approval", async () => {

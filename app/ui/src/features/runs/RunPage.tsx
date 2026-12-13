@@ -8,6 +8,7 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
+import { optionalWholeNumberArgument } from "@shared/catalog/catalog";
 import { useAction } from "@shared/catalog/context";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -39,7 +40,7 @@ import { READER_SURFACES } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
 
-/** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
+/** How much of a patch an agent reads back from run.diff at a time when it names no length, so a large change does not flood its context; it reads on from `next`. */
 const AGENT_PATCH_CHARS = 20_000;
 
 /** The shift's timeline the plugin draws in the run's receipts folder. */
@@ -94,11 +95,6 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
                   {data.diff.patch}
                 </Code>
               </ScrollArea.Autosize>
-              {data.diff.truncated && (
-                <Text size="xs" c="dimmed">
-                  {t("changes.truncated")}
-                </Text>
-              )}
             </>
           )}
         </Stack>
@@ -182,17 +178,29 @@ export const RunPage = () => {
       descriptor: {
         key: "run.diff",
         kind: ACTION_KINDS.navigate,
-        description: "Show what the open run changed on its branch since it started.",
-        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+        description: `Show what the open run changed on its branch since it started. The patch comes a part at a time, ${String(AGENT_PATCH_CHARS)} characters unless length says otherwise; read on from the answer's next.`,
+        arguments: {
+          type: "object",
+          properties: {
+            from: { type: "number", minimum: 0, description: "Where in the patch to start, in characters; 0 when left out." },
+            length: { type: "number", minimum: 1, description: `How many characters of the patch to return; ${String(AGENT_PATCH_CHARS)} when left out.` },
+          },
+          required: [],
+          additionalProperties: false,
+        },
       },
       isAvailable: () => run.data !== undefined,
-      run: async () => {
+      run: async (args) => {
         setChangesShown(true);
         show(SECTIONS.changes);
         const read = await getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }));
         if (read.diff === null) return { problem: read.problem };
-        // The agent gets the summary and the start of the patch; the person sees all of it on the page.
-        return { branch: read.diff.branch, base: read.diff.base, stat: read.diff.stat, patch: read.diff.patch.slice(0, AGENT_PATCH_CHARS), cut: read.diff.truncated || read.diff.patch.length > AGENT_PATCH_CHARS };
+        const from = optionalWholeNumberArgument(args, "from") ?? 0;
+        const length = optionalWholeNumberArgument(args, "length") ?? AGENT_PATCH_CHARS;
+        const end = from + length;
+        const { patch } = read.diff;
+        // The agent reads the patch a part at a time; the person sees all of it on the page.
+        return { branch: read.diff.branch, base: read.diff.base, stat: read.diff.stat, patch: patch.slice(from, end), from, next: end < patch.length ? end : null, total: patch.length };
       },
     }),
     [run.data !== undefined, projectId, runId],
