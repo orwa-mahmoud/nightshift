@@ -29,7 +29,8 @@
     "log": "シフトの記録",
     "helpers": "ヘルパー",
     "messages": "メッセージ",
-    "changes": "変わったこと"
+    "changes": "変わったこと",
+    "gates": "ゲート"
   },
   "changes": {
     "show": "変わったことを表示",
@@ -77,21 +78,51 @@
     "moments": "出来事",
     "item": "項目 {{number}}",
     "noReceipt": "この項目にはまだレシートがありません。",
-    "coordinator": "コーディネーター",
-    "helper": "項目 {{number}} のヘルパー",
+    "onItem": "{{who}} が項目 {{number}}",
     "openHelper": "ヘルパーの実行を開く",
+    "noHelperRun": "記録には、この作業者自身の実行がまだありません。",
     "kinds": {
       "start": "シフト開始",
       "item-started": "項目開始",
       "item-finished": "項目完了",
       "helper-joined": "ヘルパー参加",
       "helper-ended": "ヘルパー終了",
+      "item-stopped": "項目が停止",
       "usage-limit": "使用上限",
       "revival": "再開",
       "decision-parked": "判断を保留",
       "decision-answered": "判断に回答",
       "clock-out": "終業"
-    }
+    },
+    "roles": {
+      "coordinator": "コーディネーター",
+      "helper": "ヘルパー",
+      "review": "レビュー担当",
+      "attempt": "試行 {{lane}}",
+      "judge": "判定 {{lane}}"
+    },
+    "glance": {
+      "workers": "誰が何に取り組むか",
+      "active": "作業中",
+      "blocked": "別の項目を待っている",
+      "review": "レビュー中",
+      "returned": "レビューから戻った",
+      "decisions": "あなたを待っている",
+      "failed": "失敗",
+      "retried": "やり直した",
+      "finished": "完了",
+      "nothing": "この時点ではまだ何も起きていません。"
+    },
+    "atOnce_other": "同時に手にある項目は {{count}} 件",
+    "betweenItems": "項目の間",
+    "noItem": "項目なし",
+    "waitsOn": "{{items}} を待っている",
+    "returns_other": "{{count}} 回差し戻した",
+    "tries_other": "試行 {{count}}",
+    "lastRecord": "最後の記録 {{time}}",
+    "noRecord": "まだ何も記録されていない",
+    "failedExit": "失敗で終了した",
+    "decision": "判断 {{id}}"
   },
   "hero": {
     "items": "項目",
@@ -119,5 +150,217 @@
   },
   "noDecisions": "このシフトで保留された判断はありません。",
   "noMoments": "記録された出来事はまだありません。",
-  "modelNotRecorded": "モデルの記録なし"
+  "modelNotRecorded": "モデルの記録なし",
+  "receipt": {
+    "when": "いつ",
+    "time": "時間",
+    "workers": "作業した人",
+    "worked": "作業 {{time}}",
+    "paused": "停止 {{time}}",
+    "previous": "前: {{label}}",
+    "next": "次: {{label}}",
+    "commit": "コミット",
+    "tokens": {
+      "input": "入力",
+      "cacheWrite": "キャッシュ書き込み",
+      "cacheRead": "キャッシュ読み取り",
+      "output": "出力",
+      "reasoning": "推論"
+    },
+    "parts": {
+      "summary": "進め方と結果",
+      "gates": "ゲートの結果",
+      "sessions": "セッション",
+      "ran": "何が動いたか",
+      "criteria": "約束されたこと"
+    },
+    "evidence": {
+      "before": "前",
+      "after": "後",
+      "measure": "測定",
+      "change": "変化",
+      "missing": "欠け"
+    },
+    "ran": {
+      "note": "エージェントのホストが報告したコマンドから記録しています。うまく終わったコマンドでも、すべてのテストが通った証明にはなりません。",
+      "outcomes": {
+        "passed": "合格",
+        "failed": "失敗",
+        "stopped": "停止",
+        "unknown": "報告なし"
+      },
+      "exit": "終了 {{code}}",
+      "in": "{{scope}} で",
+      "attempts_other": "試行 {{count}} 件",
+      "afterFailures_other": "失敗した試行 {{count}} 件の後に合格しました。",
+      "failing": "失敗中:",
+      "appeared": "新たに失敗:",
+      "cleared": "もう失敗しない:",
+      "persisted": "まだ失敗:",
+      "showOutput": "出力を表示",
+      "hideOutput": "出力を隠す",
+      "loading": "出力を読んでいます…",
+      "unavailable": "出力は使えません。動いたセッションがこのコンピュータにないか、もうそれを保っていません。",
+      "cutByHost": "エージェントのホストは、この出力の一部だけを残しました。",
+      "more": "もっと表示",
+      "shown": "{{total}} 文字中 {{shown}} 文字",
+      "discrepancy": "レシートは観察と食い違います。{{command}} は最後に {{outcome}} として終わりました。"
+    },
+    "criteria": {
+      "met": "満たした",
+      "not-met": "満たしていない",
+      "not-checked": "未確認",
+      "numbered": "基準 {{number}}"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "合格",
+      "failed": "失敗",
+      "skipped": "スキップ",
+      "pending": "保留",
+      "unavailable": "利用できない",
+      "not-verified": "未検証"
+    },
+    "categories": {
+      "formatLint": "整形とリント",
+      "types": "型",
+      "tests": "テスト",
+      "build": "ビルド",
+      "coverage": "カバレッジ",
+      "deadCode": "デッドコード",
+      "security": "セキュリティ",
+      "other": "その他のチェック"
+    },
+    "attempt": "試行 {{number}}",
+    "exit": "終了 {{code}}",
+    "noAttempt": "このチェックに記録された試行はありません。",
+    "none": "この実行はゲートのチェックを記録していません。",
+    "wholeShift": "シフト全体",
+    "stated": "レシートが述べていること。それを裏付ける記録された試行はありません。",
+    "showOutput": "出力を表示",
+    "hideOutput": "出力を隠す"
+  },
+  "review": {
+    "progress": "ここまでの進捗",
+    "morning": "朝の見直し",
+    "first": "先に見直す",
+    "recordedOrder": "実行自身の順序",
+    "suggestedOrder": "提案された順序",
+    "nothingYet": "まだ読むレシートがありません。",
+    "kinds": {
+      "failed": "失敗",
+      "needs-decision": "判断が必要",
+      "unverified": "未検証",
+      "finished": "完了"
+    }
+  },
+  "log": {
+    "empty": "シフトの記録にはまだ行がありません。"
+  },
+  "itemReview": {
+    "title": "レビュー",
+    "standings": {
+      "waiting": "レビュー待ち",
+      "reviewed": "レビュー済み",
+      "sent-back": "差し戻し"
+    },
+    "openComments_other": "コメント {{count}} 件がエージェントを待っています",
+    "accept": "受け入れる",
+    "sendBack": "差し戻す",
+    "sendBackConfirm": "差し戻す",
+    "cancel": "キャンセル",
+    "acceptedBy": "{{who}} が {{when}} に受け入れました。",
+    "sentBackBy": "{{who}} が {{when}} に差し戻しました: {{reason}} 改訂 {{revision}} は {{to}} へ行きました。",
+    "reason": "差し戻す理由",
+    "reasonHint": "改訂はこれを、終わったときに真でなければならないもう一つのこととして運びます。完成したレシートはそのまま残ります。",
+    "where": "改訂の行き先",
+    "places": {
+      "next": "次のシフトの先頭",
+      "plan": "計画へ",
+      "now": "動いているシフトへ"
+    },
+    "plan": "計画",
+    "position": "計画での位置",
+    "positionHint": "1 から数えます。空なら最後に置きます。",
+    "comment": "コメント",
+    "commentOn": "{{section}} にコメント",
+    "about": "対象: {{on}}",
+    "kind": "何か",
+    "kindChoices": {
+      "note": "メモ。そのまま残す",
+      "question": "エージェントへの質問",
+      "request": "依頼: この項目に取り組む"
+    },
+    "kinds": {
+      "note": "メモ",
+      "question": "質問",
+      "request": "依頼"
+    },
+    "states": {
+      "open": "待機",
+      "resolved": "解決",
+      "kept": "保持"
+    },
+    "text": "あなたのコメント",
+    "send": "コメントを追加",
+    "reply": "返信",
+    "resolvedBy": "解決した人",
+    "counts": {
+      "open_other": "未解決のコメント {{count}} 件",
+      "reviewed": "レビュー済み {{count}}",
+      "sentBack": "差し戻し {{count}}",
+      "waiting": "レビュー待ち {{count}}"
+    }
+  },
+  "attempts": {
+    "title": "複数の試行",
+    "asked": "試行 {{count}} 件、{{pace}}、判定は {{judge}}",
+    "pace": {
+      "together": "一度にすべて",
+      "groups": "一度に数件",
+      "sequential": "一つずつ"
+    },
+    "judge": {
+      "person": "あなた",
+      "coordinator": "コーディネーター",
+      "personAfter": "あなた、{{others}} の後"
+    },
+    "lane": "試行 {{number}}",
+    "judgeLane": "判定 {{number}}",
+    "ownWorker": "項目自身の作業者",
+    "states": {
+      "waiting": "未開始",
+      "running": "作業中",
+      "ended": "終了",
+      "stopped": "停止"
+    },
+    "columns": {
+      "attempt": "試行",
+      "by": "作業した人",
+      "state": "状態",
+      "branch": "ブランチ",
+      "commits": "コミット",
+      "account": "その説明"
+    },
+    "account": "その説明を読む",
+    "noAccount": "何も書かれていない",
+    "taken": "試行 {{take}} を採用しました",
+    "takenWith": "試行 {{take}} を採用し、{{with}} の一部を加えました",
+    "recommended": "試行 {{take}} が推奨されています",
+    "recommendedWith": "試行 {{take}} が推奨され、{{with}} の一部を加えます",
+    "by": "{{by}} · {{at}}",
+    "noVerdict": "まだ判定がありません。",
+    "waitsForYou": "この項目はあなたの選択を待っています。",
+    "earlier": "他の判定。出された順",
+    "choose": "試行を選ぶ",
+    "take": "採用",
+    "with": "一部を合わせる",
+    "why": "なぜ",
+    "whyHelp": "シフトは、あなたが採用した試行をマージします。他から何を持ってくるか言ってください。",
+    "confirm": "私の選択を記録",
+    "cancel": "キャンセル",
+    "chosen": "あなたの選択は記録されました。シフトに伝えられ、マージされます。",
+    "failed": "選択は記録されませんでした。"
+  }
 }

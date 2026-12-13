@@ -7,6 +7,7 @@
   "columns": {
     "name": "日程",
     "where": "属于",
+    "kind": "做什么",
     "repeats": "重复",
     "next": "下次运行",
     "state": "状态"
@@ -27,6 +28,16 @@
   },
   "noNext": "不会再运行",
   "whenResumed": "恢复后",
+  "kind": {
+    "prompt": "一段提示",
+    "plan": "一个计划",
+    "cleanPreview": "清理，预览",
+    "cleanApply": "清理，应用"
+  },
+  "cleanMode": {
+    "preview": "预览",
+    "apply": "应用"
+  },
   "runs": {
     "title": "最近的运行",
     "none": "还没有运行过。",
@@ -70,17 +81,29 @@
     "what": "做什么",
     "prompt": "一段提示",
     "plan": "一个计划",
+    "clean": "清理",
     "promptLabel": "提示",
     "promptPlaceholder": "代理每次该做什么？",
     "planLabel": "计划",
     "planOnlyProject": "计划在项目里运行。请先在上面选一个项目。",
+    "cleanMode": "每次",
+    "cleanHint": {
+      "preview": "清理程序记下会移除的内容，不改动任何东西。没有代理运行。",
+      "apply": "清理程序移除结果已经安全的残留，并把这一遍记入每次运行的班次日志。没有代理运行。"
+    },
     "more": "更多选项",
     "less": "更少选项",
     "skill": "技能",
     "context": "背景",
     "host": "代理",
+    "hostDefault": "留空时，按日程的默认运行：{{seat}}。",
+    "hostDefaultInstalled": "留空时，它在第一个能胜任的已安装代理上运行。要指定的话，在代理页设置日程默认。",
+    "hostNoChat": "{{agent}} 和应用没有对话，所以不能运行提示。请另选一个代理。",
+    "hostNoWorker": "{{agent}} 不能在无人值守时执行计划。请选一个能做的代理。",
     "model": "模型",
     "effort": "力度",
+    "effortNone": "{{agent}} 在这里不单独接受力度。请选一个标识里写明力度的模型，并把这里留空。",
+    "effortInModel": "{{agent}} 把力度写在模型标识里，所以力度需要一个模型。",
     "overlap": "如果它还在运行",
     "overlapSkip": "跳过新的一次",
     "overlapQueue": "等它结束后再运行",

@@ -1,0 +1,138 @@
+{
+  "title": "キャラクター",
+  "intro": "一緒に働くエージェントに、名前と働き方と、好む席を与えます。どれも必須ではありません。キャラクターのない会話は、これまでどおり動きます。",
+  "plainNotice": "簡素な表示がオンなので、会話と評議会はエージェントをエージェントとモデルだけで示します。そこでキャラクターを見るには、設定でオフにしてください。",
+  "list": {
+    "label": "あなたのキャラクター",
+    "empty": "キャラクターはまだありません。何もないところから作るか、例から始めてください。",
+    "retired": "引退",
+    "retiredHint": "引退したキャラクターは、新しい仕事には出ません。彼らがしたことはすべて、その名前のまま残ります。",
+    "specialties": "専門: {{list}}"
+  },
+  "new": {
+    "blank": "新しいキャラクター",
+    "fromExample": "例から始める",
+    "examplesHint": "例は出発点にすぎません。どの欄もあなたが変えられ、どれも必須ではありません。",
+    "title": "新しいキャラクター"
+  },
+  "examples": {
+    "owner": {
+      "name": "オーナー",
+      "description": "仕事の持ち主に代わって話します。何が大事か、範囲外は何か、いつ十分かを。"
+    },
+    "chiefOfStaff": {
+      "name": "参謀長",
+      "description": "仕事を動かし続けます。開いているものを追い、ほつれた端を集め、今どこにいるかを要約します。"
+    },
+    "architect": {
+      "name": "アーキテクト",
+      "description": "まず構造を考えます。境界、データの流れ、各設計のトレードオフです。"
+    },
+    "manager": {
+      "name": "マネージャー",
+      "description": "仕事を手順に分け、順序を付け、範囲を正直に保ちます。"
+    },
+    "engineer": {
+      "name": "エンジニア",
+      "description": "変更を注意深く、漏れなく作り、何をしたか、どう確かめたかを言います。"
+    },
+    "inspector": {
+      "name": "検査役",
+      "description": "仕事を近くで読み、間違っているもの、欠けているもの、危ないものを、証拠とともに名指しします。"
+    },
+    "tester": {
+      "name": "テスター",
+      "description": "ユーザーがするように変更を試し、失敗する道も含めて、壊れるものを報告します。"
+    },
+    "archivist": {
+      "name": "記録係",
+      "description": "記録を保ちます。判断、理由、ものがどこにあるか。同じことを二度考え出さずに済むように。"
+    },
+    "maintenanceEngineer": {
+      "name": "保守エンジニア",
+      "description": "すでに動いているものを世話します。依存関係、手入れ、大きくなる前の小さな修理です。"
+    },
+    "watchman": {
+      "name": "番兵",
+      "description": "長い仕事を見守ります。何かが止まったり逸れたりしたら、早くそれを言います。"
+    }
+  },
+  "fields": {
+    "name": "名前",
+    "avatar": "印",
+    "avatarHint": "絵文字か、一文字か二文字。名前の脇に出ます。",
+    "description": "説明",
+    "instructions": "働き方",
+    "instructionsHint": "エージェントがこのキャラクターとして動くときに伝えられることです。",
+    "specialties": "専門",
+    "specialtiesHint": "一つごとに Enter を押します。",
+    "style": "スタイル",
+    "seats": "好ましい席",
+    "seatsHint": "提案にすぎません。このキャラクターを選んでも会話は動きません。席は自分で適用します。",
+    "seat": "エージェントとモデル",
+    "seatOf": "好ましい席 {{number}}",
+    "effort": "強度",
+    "effortOf": "好ましい席 {{number}} の強度",
+    "defaultEffort": "モデル自身のもの",
+    "addSeat": "席を追加",
+    "removeSeat": "好ましい席 {{number}} を取り除く"
+  },
+  "form": {
+    "save": "保存",
+    "create": "キャラクターを作る",
+    "cancel": "キャンセル",
+    "nameNeeded": "キャラクターに名前を付けてください。"
+  },
+  "actions": {
+    "edit": "変更",
+    "editOf": "{{name}} を変更",
+    "retire": "引退させる",
+    "retireOf": "{{name}} を引退させる",
+    "restore": "戻す",
+    "restoreOf": "{{name}} を戻す",
+    "work": "仕事の履歴",
+    "workOf": "{{name}} の仕事の履歴"
+  },
+  "work": {
+    "title": "{{name}} がしたこと",
+    "empty": "まだ何もありません。",
+    "failed": "仕事の履歴を読めませんでした。",
+    "session": "会話",
+    "participant": "評議会の参加者",
+    "columns": {
+      "what": "何を",
+      "title": "題名",
+      "seat": "エージェントとモデル",
+      "name": "当時の名前",
+      "at": "いつ"
+    }
+  },
+  "choices": {
+    "label": "キャラクターが適用される場所",
+    "hint": "最も狭い選択が適用されます。会話や参加者自身のもの、次にプロジェクトのもの、それからあなたの既定です。",
+    "person": "あなたの既定",
+    "personPlace": "あなたの既定",
+    "projects": "プロジェクト",
+    "followsDefault": "あなたの既定が適用されます: {{name}}",
+    "noProjects": "プロジェクトはまだありません。",
+    "projectOf": "{{project}} のキャラクター"
+  },
+  "pick": {
+    "none": "キャラクターなし",
+    "placeholder": "キャラクターを選ぶ",
+    "reset": "リセット",
+    "resetOf": "{{place}} のキャラクターをリセット",
+    "retiredName": "{{name}}（引退）"
+  },
+  "from": {
+    "person": "あなたの既定",
+    "project": "プロジェクトの選択",
+    "session": "この会話のために選択",
+    "participant": "この参加者のために選択"
+  },
+  "seat": {
+    "use": "その席を使う",
+    "useOf": "{{name}} の席を使う",
+    "choose": "{{name}} の席の一つを使う"
+  }
+}

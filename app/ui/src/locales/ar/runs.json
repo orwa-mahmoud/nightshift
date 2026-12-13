@@ -29,7 +29,8 @@
     "log": "سجل الوردية",
     "helpers": "المعاونون",
     "messages": "الرسائل",
-    "changes": "ما تغيّر"
+    "changes": "ما تغيّر",
+    "gates": "البوابات"
   },
   "changes": {
     "show": "عرض ما تغيّر",
@@ -77,21 +78,66 @@
     "moments": "اللحظات",
     "item": "البند {{number}}",
     "noReceipt": "لا إيصال لهذا البند بعد.",
-    "coordinator": "المنسّق",
-    "helper": "معاون على البند {{number}}",
+    "onItem": "{{who}} على البند {{number}}",
     "openHelper": "فتح تشغيل المعاون",
+    "noHelperRun": "السجلات لا تحمل تشغيلًا خاصًا لهذا العامل بعد.",
     "kinds": {
       "start": "بدأت الوردية",
       "item-started": "بدأ البند",
       "item-finished": "انتهى البند",
       "helper-joined": "انضمّ معاون",
       "helper-ended": "انتهى المعاون",
+      "item-stopped": "توقف البند",
       "usage-limit": "حدّ الاستخدام",
       "revival": "أُعيدت الوردية",
       "decision-parked": "أُجّل قرار",
       "decision-answered": "أُجيب قرار",
       "clock-out": "انتهت الوردية"
-    }
+    },
+    "roles": {
+      "coordinator": "المنسّق",
+      "helper": "المعاون",
+      "review": "المراجع",
+      "attempt": "المحاولة {{lane}}",
+      "judge": "الحكم {{lane}}"
+    },
+    "glance": {
+      "workers": "من يعمل على ماذا",
+      "active": "يعمل",
+      "blocked": "ينتظر بندًا آخر",
+      "review": "قيد المراجعة",
+      "returned": "عاد من المراجعة",
+      "decisions": "ينتظرك",
+      "failed": "فشل",
+      "retried": "حُاول مرة أخرى",
+      "finished": "انتهى",
+      "nothing": "لم يحدث شيء بعد في هذه اللحظة."
+    },
+    "atOnce_zero": "{{count}} بند في اليد دفعة واحدة",
+    "atOnce_one": "{{count}} بند في اليد",
+    "atOnce_two": "{{count}} بندان في اليد دفعة واحدة",
+    "atOnce_few": "{{count}} بنود في اليد دفعة واحدة",
+    "atOnce_many": "{{count}} بندًا في اليد دفعة واحدة",
+    "atOnce_other": "{{count}} بند في اليد دفعة واحدة",
+    "betweenItems": "بين البنود",
+    "noItem": "بلا بند",
+    "waitsOn": "ينتظر {{items}}",
+    "returns_zero": "أُعيد {{count}} مرة",
+    "returns_one": "أُعيد مرة واحدة",
+    "returns_two": "أُعيد {{count}} مرتين",
+    "returns_few": "أُعيد {{count}} مرات",
+    "returns_many": "أُعيد {{count}} مرة",
+    "returns_other": "أُعيد {{count}} مرة",
+    "tries_zero": "المحاولة {{count}}",
+    "tries_one": "المحاولة الأولى",
+    "tries_two": "المحاولة {{count}}",
+    "tries_few": "المحاولة {{count}}",
+    "tries_many": "المحاولة {{count}}",
+    "tries_other": "المحاولة {{count}}",
+    "lastRecord": "آخر سجل {{time}}",
+    "noRecord": "لم يُسجَّل شيء بعد",
+    "failedExit": "خرج بفشل",
+    "decision": "القرار {{id}}"
   },
   "hero": {
     "items": "البنود",
@@ -119,5 +165,237 @@
   },
   "noDecisions": "لم يُؤجَّل أي قرار في هذه الوردية.",
   "noMoments": "لم تُسجَّل أي لحظات بعد.",
-  "modelNotRecorded": "نموذج غير مسجّل"
+  "modelNotRecorded": "نموذج غير مسجّل",
+  "receipt": {
+    "when": "متى",
+    "time": "الوقت",
+    "workers": "عمله",
+    "worked": "{{time}} عمل",
+    "paused": "{{time}} توقف",
+    "previous": "السابق: {{label}}",
+    "next": "التالي: {{label}}",
+    "commit": "الإيداع",
+    "tokens": {
+      "input": "الإدخال",
+      "cacheWrite": "كتابة الذاكرة المؤقتة",
+      "cacheRead": "قراءة الذاكرة المؤقتة",
+      "output": "الإخراج",
+      "reasoning": "الاستدلال"
+    },
+    "parts": {
+      "summary": "النهج والنتيجة",
+      "gates": "نتائج البوابات",
+      "sessions": "الجلسات",
+      "ran": "ما عمل",
+      "criteria": "ما وُعد به"
+    },
+    "evidence": {
+      "before": "قبل",
+      "after": "بعد",
+      "measure": "القياس",
+      "change": "التغيير",
+      "missing": "ناقص"
+    },
+    "ran": {
+      "note": "مُسجَّل من الأوامر التي أبلغ عنها مضيف الوكيل. الأمر الذي انتهى بخير لا يثبت أن كل اختبار نجح.",
+      "outcomes": {
+        "passed": "نجح",
+        "failed": "فشل",
+        "stopped": "توقف",
+        "unknown": "لم يُبلَّغ"
+      },
+      "exit": "خروج {{code}}",
+      "in": "في {{scope}}",
+      "attempts_zero": "{{count}} محاولة",
+      "attempts_one": "{{count}} محاولة",
+      "attempts_two": "{{count}} محاولتان",
+      "attempts_few": "{{count}} محاولات",
+      "attempts_many": "{{count}} محاولة",
+      "attempts_other": "{{count}} محاولة",
+      "afterFailures_zero": "نجح بعد {{count}} محاولة فاشلة.",
+      "afterFailures_one": "نجح بعد {{count}} محاولة فاشلة.",
+      "afterFailures_two": "نجح بعد {{count}} محاولتين فاشلتين.",
+      "afterFailures_few": "نجح بعد {{count}} محاولات فاشلة.",
+      "afterFailures_many": "نجح بعد {{count}} محاولة فاشلة.",
+      "afterFailures_other": "نجح بعد {{count}} محاولة فاشلة.",
+      "failing": "يفشل:",
+      "appeared": "فشل جديد:",
+      "cleared": "لم يعد يفشل:",
+      "persisted": "ما زال يفشل:",
+      "showOutput": "أظهر المخرجات",
+      "hideOutput": "أخفِ المخرجات",
+      "loading": "قراءة المخرجات…",
+      "unavailable": "المخرجات غير متاحة: الجلسة التي عمل فيها ليست على هذا الحاسوب، أو لم تعد تحتفظ بها.",
+      "cutByHost": "أبقى مضيف الوكيل جزءًا فقط من هذه المخرجات.",
+      "more": "أظهر المزيد",
+      "shown": "{{shown}} من {{total}} حرفًا",
+      "discrepancy": "الإيصال يخالف ما لوحظ: {{command}} انتهى آخر مرة كـ {{outcome}}."
+    },
+    "criteria": {
+      "met": "تحقّق",
+      "not-met": "لم يتحقّق",
+      "not-checked": "لم يُفحص",
+      "numbered": "المعيار {{number}}"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "نجح",
+      "failed": "فشل",
+      "skipped": "تُخطّي",
+      "pending": "معلّق",
+      "unavailable": "غير متاح",
+      "not-verified": "لم يُتحقّق"
+    },
+    "categories": {
+      "formatLint": "التنسيق والتدقيق",
+      "types": "الأنواع",
+      "tests": "الاختبارات",
+      "build": "البناء",
+      "coverage": "التغطية",
+      "deadCode": "الشفرة الميتة",
+      "security": "الأمان",
+      "other": "فحوصات أخرى"
+    },
+    "attempt": "المحاولة {{number}}",
+    "exit": "خروج {{code}}",
+    "noAttempt": "لا محاولة مسجّلة لهذا الفحص.",
+    "none": "هذا التشغيل لا يسجّل فحوصات بوابات.",
+    "wholeShift": "الوردية كلها",
+    "stated": "ما يقوله الإيصال؛ لا محاولة مسجّلة تسنده.",
+    "showOutput": "أظهر المخرجات",
+    "hideOutput": "أخفِ المخرجات"
+  },
+  "review": {
+    "progress": "التقدّم حتى الآن",
+    "morning": "مراجعة الصباح",
+    "first": "راجع أولًا",
+    "recordedOrder": "ترتيب التشغيل نفسه",
+    "suggestedOrder": "ترتيب مقترح",
+    "nothingYet": "لا إيصال للقراءة بعد.",
+    "kinds": {
+      "failed": "فشل",
+      "needs-decision": "يحتاج قرارًا",
+      "unverified": "لم يُتحقّق",
+      "finished": "انتهى"
+    }
+  },
+  "log": {
+    "empty": "سجل الوردية بلا أسطر بعد."
+  },
+  "itemReview": {
+    "title": "مراجعة",
+    "standings": {
+      "waiting": "بانتظار المراجعة",
+      "reviewed": "رُوجع",
+      "sent-back": "أُعيد"
+    },
+    "openComments_zero": "{{count}} تعليق ينتظر الوكيل",
+    "openComments_one": "{{count}} تعليق ينتظر الوكيل",
+    "openComments_two": "{{count}} تعليقان ينتظران الوكيل",
+    "openComments_few": "{{count}} تعليقات تنتظر الوكيل",
+    "openComments_many": "{{count}} تعليقًا ينتظر الوكيل",
+    "openComments_other": "{{count}} تعليق ينتظر الوكيل",
+    "accept": "اقبل",
+    "sendBack": "أعِد",
+    "sendBackConfirm": "أعِده",
+    "cancel": "إلغاء",
+    "acceptedBy": "قبله {{who}}، {{when}}.",
+    "sentBackBy": "أعاده {{who}}، {{when}}: {{reason}} المراجعة {{revision}} ذهبت إلى {{to}}.",
+    "reason": "لماذا يعود",
+    "reasonHint": "تحمل المراجعة هذا كشيء آخر يجب أن يكون صحيحًا عند الانتهاء. الإيصال المنتهي يبقى كما هو.",
+    "where": "إلى أين تذهب المراجعة",
+    "places": {
+      "next": "أولًا للوردية التالية",
+      "plan": "إلى خطة",
+      "now": "إلى الوردية التي تعمل"
+    },
+    "plan": "الخطة",
+    "position": "مكانه في الخطة",
+    "positionHint": "يُعدّ من 1. الفارغ يضعه آخرًا.",
+    "comment": "تعليق",
+    "commentOn": "علّق على {{section}}",
+    "about": "عن: {{on}}",
+    "kind": "ما هو",
+    "kindChoices": {
+      "note": "ملاحظة، تبقى كما هي",
+      "question": "سؤال للوكيل",
+      "request": "طلب: اعمل على هذا البند"
+    },
+    "kinds": {
+      "note": "ملاحظة",
+      "question": "سؤال",
+      "request": "طلب"
+    },
+    "states": {
+      "open": "ينتظر",
+      "resolved": "حُلّ",
+      "kept": "أُبقي"
+    },
+    "text": "تعليقك",
+    "send": "أضف تعليقًا",
+    "reply": "رد",
+    "resolvedBy": "حلّه",
+    "counts": {
+      "open_zero": "{{count}} تعليق مفتوح",
+      "open_one": "{{count}} تعليق مفتوح",
+      "open_two": "{{count}} تعليقان مفتوحان",
+      "open_few": "{{count}} تعليقات مفتوحة",
+      "open_many": "{{count}} تعليقًا مفتوحًا",
+      "open_other": "{{count}} تعليق مفتوح",
+      "reviewed": "{{count}} رُوجع",
+      "sentBack": "{{count}} أُعيد",
+      "waiting": "{{count}} بانتظار المراجعة"
+    }
+  },
+  "attempts": {
+    "title": "عدّة محاولات",
+    "asked": "{{count}} محاولة، {{pace}}، يحكم {{judge}}",
+    "pace": {
+      "together": "كلها دفعة واحدة",
+      "groups": "بضع في كل مرة",
+      "sequential": "واحدًا بعد الآخر"
+    },
+    "judge": {
+      "person": "أنت",
+      "coordinator": "المنسّق",
+      "personAfter": "أنت، بعد {{others}}"
+    },
+    "lane": "المحاولة {{number}}",
+    "judgeLane": "الحكم {{number}}",
+    "ownWorker": "عامل البند نفسه",
+    "states": {
+      "waiting": "لم يبدأ",
+      "running": "يعمل",
+      "ended": "انتهى",
+      "stopped": "توقف"
+    },
+    "columns": {
+      "attempt": "المحاولة",
+      "by": "عمله",
+      "state": "الحالة",
+      "branch": "الفرع",
+      "commits": "الإيداعات",
+      "account": "روايته"
+    },
+    "account": "اقرأ روايته",
+    "noAccount": "لم يُكتب شيء",
+    "taken": "أُخذت المحاولة {{take}}",
+    "takenWith": "أُخذت المحاولة {{take}}، مع أجزاء من {{with}}",
+    "recommended": "المحاولة {{take}} موصى بها",
+    "recommendedWith": "المحاولة {{take}} موصى بها، مع أجزاء من {{with}}",
+    "by": "بواسطة {{by}} · {{at}}",
+    "noVerdict": "لا حكم بعد.",
+    "waitsForYou": "هذا البند ينتظر اختيارك.",
+    "earlier": "أحكام أخرى، بالترتيب الذي أُعطيت",
+    "choose": "اختر محاولة",
+    "take": "خذ",
+    "with": "اجمع أجزاء من",
+    "why": "لماذا",
+    "whyHelp": "الوردية تدمج المحاولة التي تأخذها. قل ما يُجلب من الأخريات.",
+    "confirm": "سجّل اختياري",
+    "cancel": "إلغاء",
+    "chosen": "اختيارك مسجّل. أُبلغت الوردية وتدمجه.",
+    "failed": "لم يُسجَّل الاختيار."
+  }
 }

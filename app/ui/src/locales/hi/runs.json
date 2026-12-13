@@ -29,7 +29,8 @@
     "log": "शिफ्ट लॉग",
     "helpers": "सहयोगी",
     "messages": "संदेश",
-    "changes": "क्या बदला"
+    "changes": "क्या बदला",
+    "gates": "गेट"
   },
   "changes": {
     "show": "क्या बदला, दिखाएँ",
@@ -77,21 +78,54 @@
     "moments": "क्षण",
     "item": "मद {{number}}",
     "noReceipt": "इस मद की अभी कोई रसीद नहीं है।",
-    "coordinator": "समन्वयक",
-    "helper": "मद {{number}} पर सहयोगी",
+    "onItem": "{{who}} मद {{number}} पर",
     "openHelper": "सहयोगी का रन खोलें",
+    "noHelperRun": "रिकॉर्ड में इस कार्यकर्ता का अपना रन अभी नहीं है।",
     "kinds": {
       "start": "शिफ्ट शुरू",
       "item-started": "मद शुरू",
       "item-finished": "मद पूरी",
       "helper-joined": "सहयोगी जुड़ा",
       "helper-ended": "सहयोगी समाप्त",
+      "item-stopped": "मद रुकी",
       "usage-limit": "उपयोग सीमा",
       "revival": "फिर से शुरू",
       "decision-parked": "निर्णय रोका गया",
       "decision-answered": "निर्णय का उत्तर",
       "clock-out": "शिफ्ट समाप्त"
-    }
+    },
+    "roles": {
+      "coordinator": "समन्वयक",
+      "helper": "सहयोगी",
+      "review": "समीक्षक",
+      "attempt": "प्रयास {{lane}}",
+      "judge": "निर्णायक {{lane}}"
+    },
+    "glance": {
+      "workers": "कौन किस पर काम करे",
+      "active": "काम कर रहा है",
+      "blocked": "दूसरे मद का इंतज़ार",
+      "review": "समीक्षा में",
+      "returned": "समीक्षा से लौटा",
+      "decisions": "आपका इंतज़ार",
+      "failed": "असफल",
+      "retried": "फिर कोशिश की",
+      "finished": "पूरा",
+      "nothing": "इस क्षण अभी कुछ नहीं हुआ।"
+    },
+    "atOnce_one": "{{count}} मद हाथ में",
+    "atOnce_other": "{{count}} मद एक साथ हाथ में",
+    "betweenItems": "मदों के बीच",
+    "noItem": "कोई मद नहीं",
+    "waitsOn": "{{items}} का इंतज़ार",
+    "returns_one": "एक बार लौटाया गया",
+    "returns_other": "{{count}} बार लौटाया गया",
+    "tries_one": "पहली कोशिश",
+    "tries_other": "कोशिश {{count}}",
+    "lastRecord": "अंतिम रिकॉर्ड {{time}}",
+    "noRecord": "अभी कुछ दर्ज नहीं",
+    "failedExit": "असफलता से निकला",
+    "decision": "निर्णय {{id}}"
   },
   "hero": {
     "items": "आइटम",
@@ -119,5 +153,221 @@
   },
   "noDecisions": "इस शिफ़्ट में कोई फ़ैसला रोका नहीं गया।",
   "noMoments": "अभी तक कोई पल दर्ज नहीं हुआ।",
-  "modelNotRecorded": "मॉडल दर्ज नहीं"
+  "modelNotRecorded": "मॉडल दर्ज नहीं",
+  "receipt": {
+    "when": "कब",
+    "time": "समय",
+    "workers": "किसने किया",
+    "worked": "{{time}} काम",
+    "paused": "{{time}} रुका",
+    "previous": "पिछला: {{label}}",
+    "next": "अगला: {{label}}",
+    "commit": "कमिट",
+    "tokens": {
+      "input": "इनपुट",
+      "cacheWrite": "कैश लेखन",
+      "cacheRead": "कैश पठन",
+      "output": "आउटपुट",
+      "reasoning": "तर्क"
+    },
+    "parts": {
+      "summary": "तरीका और नतीजा",
+      "gates": "गेट के नतीजे",
+      "sessions": "सत्र",
+      "ran": "क्या चला",
+      "criteria": "जो वादा था"
+    },
+    "evidence": {
+      "before": "पहले",
+      "after": "बाद",
+      "measure": "माप",
+      "change": "बदलाव",
+      "missing": "गायब"
+    },
+    "ran": {
+      "note": "एजेंट के होस्ट ने जिन आदेशों की रिपोर्ट की उनसे दर्ज। जो आदेश अच्छे से खत्म हुआ वह यह नहीं साबित करता कि हर परीक्षण पार हुआ।",
+      "outcomes": {
+        "passed": "पार",
+        "failed": "असफल",
+        "stopped": "रुका",
+        "unknown": "रिपोर्ट नहीं"
+      },
+      "exit": "निकास {{code}}",
+      "in": "{{scope}} में",
+      "attempts_one": "{{count}} प्रयास",
+      "attempts_other": "{{count}} प्रयास",
+      "afterFailures_one": "{{count}} असफल प्रयास के बाद पार हुआ।",
+      "afterFailures_other": "{{count}} असफल प्रयासों के बाद पार हुआ।",
+      "failing": "असफल:",
+      "appeared": "नया असफल:",
+      "cleared": "अब असफल नहीं:",
+      "persisted": "अभी भी असफल:",
+      "showOutput": "आउटपुट दिखाएँ",
+      "hideOutput": "आउटपुट छिपाएँ",
+      "loading": "आउटपुट पढ़ा जा रहा है…",
+      "unavailable": "आउटपुट उपलब्ध नहीं: जिस सत्र में वह चला वह इस कंप्यूटर पर नहीं, या अब उसे नहीं रखता।",
+      "cutByHost": "एजेंट के होस्ट ने इस आउटपुट का केवल एक हिस्सा रखा।",
+      "more": "और दिखाएँ",
+      "shown": "{{total}} में से {{shown}} अक्षर",
+      "discrepancy": "रसीद देखे गए से भिन्न है: {{command}} आखिरी बार {{outcome}} के रूप में खत्म हुआ।"
+    },
+    "criteria": {
+      "met": "पूरा हुआ",
+      "not-met": "पूरा नहीं",
+      "not-checked": "जाँचा नहीं",
+      "numbered": "मानदंड {{number}}"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "पार",
+      "failed": "असफल",
+      "skipped": "छोड़ा गया",
+      "pending": "अधूरा",
+      "unavailable": "उपलब्ध नहीं",
+      "not-verified": "सत्यापित नहीं"
+    },
+    "categories": {
+      "formatLint": "प्रारूप और लिंट",
+      "types": "प्रकार",
+      "tests": "परीक्षण",
+      "build": "बिल्ड",
+      "coverage": "कवरेज",
+      "deadCode": "मृत कोड",
+      "security": "सुरक्षा",
+      "other": "अन्य जाँच"
+    },
+    "attempt": "प्रयास {{number}}",
+    "exit": "निकास {{code}}",
+    "noAttempt": "इस जाँच का कोई दर्ज प्रयास नहीं।",
+    "none": "यह रन कोई गेट जाँच दर्ज नहीं करता।",
+    "wholeShift": "पूरी शिफ्ट",
+    "stated": "रसीद जो कहती है; कोई दर्ज प्रयास उसका सहारा नहीं।",
+    "showOutput": "आउटपुट दिखाएँ",
+    "hideOutput": "आउटपुट छिपाएँ"
+  },
+  "review": {
+    "progress": "अब तक की प्रगति",
+    "morning": "सुबह की समीक्षा",
+    "first": "पहले समीक्षा",
+    "recordedOrder": "रन का अपना क्रम",
+    "suggestedOrder": "सुझाया क्रम",
+    "nothingYet": "पढ़ने के लिए अभी कोई रसीद नहीं।",
+    "kinds": {
+      "failed": "असफल",
+      "needs-decision": "निर्णय चाहिए",
+      "unverified": "सत्यापित नहीं",
+      "finished": "पूरा"
+    }
+  },
+  "log": {
+    "empty": "शिफ्ट लॉग में अभी कोई पंक्ति नहीं।"
+  },
+  "itemReview": {
+    "title": "समीक्षा",
+    "standings": {
+      "waiting": "समीक्षा की प्रतीक्षा",
+      "reviewed": "समीक्षित",
+      "sent-back": "वापस भेजा"
+    },
+    "openComments_one": "{{count}} टिप्पणी एजेंट की प्रतीक्षा में है",
+    "openComments_other": "{{count}} टिप्पणियाँ एजेंट की प्रतीक्षा में हैं",
+    "accept": "स्वीकार करें",
+    "sendBack": "वापस भेजें",
+    "sendBackConfirm": "इसे वापस भेजें",
+    "cancel": "रद्द करें",
+    "acceptedBy": "{{who}} ने {{when}} को स्वीकार किया।",
+    "sentBackBy": "{{who}} ने {{when}} को वापस भेजा: {{reason}} संशोधन {{revision}} {{to}} को गया।",
+    "reason": "क्यों वापस जाए",
+    "reasonHint": "संशोधन इसे एक और बात के रूप में ले जाता है जो पूरा होने पर सच होनी चाहिए। पूरी रसीद जैसी है वैसी रहती है।",
+    "where": "संशोधन कहाँ जाए",
+    "places": {
+      "next": "अगली शिफ्ट के लिए पहले",
+      "plan": "एक योजना में",
+      "now": "चल रही शिफ्ट में"
+    },
+    "plan": "योजना",
+    "position": "योजना में जगह",
+    "positionHint": "1 से गिना जाता है। खाली हो तो आखिर में।",
+    "comment": "टिप्पणी",
+    "commentOn": "{{section}} पर टिप्पणी",
+    "about": "विषय: {{on}}",
+    "kind": "यह क्या है",
+    "kindChoices": {
+      "note": "एक नोट, जैसा है वैसा",
+      "question": "एजेंट के लिए एक प्रश्न",
+      "request": "एक अनुरोध: इस मद पर काम करें"
+    },
+    "kinds": {
+      "note": "नोट",
+      "question": "प्रश्न",
+      "request": "अनुरोध"
+    },
+    "states": {
+      "open": "प्रतीक्षा",
+      "resolved": "सुलझ गया",
+      "kept": "रखा गया"
+    },
+    "text": "आपकी टिप्पणी",
+    "send": "टिप्पणी जोड़ें",
+    "reply": "उत्तर दें",
+    "resolvedBy": "किसने सुलझाया",
+    "counts": {
+      "open_one": "{{count}} टिप्पणी खुली",
+      "open_other": "{{count}} टिप्पणियाँ खुली",
+      "reviewed": "{{count}} समीक्षित",
+      "sentBack": "{{count}} वापस भेजे",
+      "waiting": "{{count}} समीक्षा की प्रतीक्षा में"
+    }
+  },
+  "attempts": {
+    "title": "कई प्रयास",
+    "asked": "{{count}} प्रयास, {{pace}}, निर्णय {{judge}}",
+    "pace": {
+      "together": "सब एक साथ",
+      "groups": "एक बार में कुछ",
+      "sequential": "एक के बाद एक"
+    },
+    "judge": {
+      "person": "आप",
+      "coordinator": "समन्वयक",
+      "personAfter": "आप, {{others}} के बाद"
+    },
+    "lane": "प्रयास {{number}}",
+    "judgeLane": "निर्णायक {{number}}",
+    "ownWorker": "मद का अपना कार्यकर्ता",
+    "states": {
+      "waiting": "शुरू नहीं",
+      "running": "काम कर रहा है",
+      "ended": "समाप्त",
+      "stopped": "रुकी"
+    },
+    "columns": {
+      "attempt": "प्रयास",
+      "by": "किसने किया",
+      "state": "स्थिति",
+      "branch": "ब्रांच",
+      "commits": "कमिट",
+      "account": "उसका ब्यौरा"
+    },
+    "account": "उसका ब्यौरा पढ़ें",
+    "noAccount": "कुछ नहीं लिखा",
+    "taken": "प्रयास {{take}} लिया गया",
+    "takenWith": "प्रयास {{take}} लिया गया, {{with}} के हिस्सों के साथ",
+    "recommended": "प्रयास {{take}} सुझाया गया है",
+    "recommendedWith": "प्रयास {{take}} सुझाया गया है, {{with}} के हिस्सों के साथ",
+    "by": "{{by}} · {{at}}",
+    "noVerdict": "अभी कोई निर्णय नहीं।",
+    "waitsForYou": "यह मद आपकी पसंद का इंतज़ार कर रहा है।",
+    "earlier": "अन्य निर्णय, दिए गए क्रम में",
+    "choose": "एक प्रयास चुनें",
+    "take": "लें",
+    "with": "इनके हिस्से मिलाएँ",
+    "why": "क्यों",
+    "whyHelp": "शिफ्ट उस प्रयास को मिलाती है जिसे आप लें। कहें कि बाकियों से क्या लाना है।",
+    "confirm": "मेरी पसंद दर्ज करें",
+    "cancel": "रद्द करें",
+    "chosen": "आपकी पसंद दर्ज है। शिफ्ट को बताया गया और वह उसे मिलाती है।",
+    "failed": "पसंद दर्ज नहीं हुई।"
+  }
 }

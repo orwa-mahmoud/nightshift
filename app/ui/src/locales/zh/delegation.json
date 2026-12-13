@@ -1,0 +1,132 @@
+{
+  "title": "委托",
+  "intro": "决定一个代表可以为你做什么：哪些项目、动作、会话和决定，到哪一级，直到何时。在你在这里授予之前，没有任何委托，撤销立即生效，即使对一个已经在排队的动作也是如此。没有委托时，代理请求的每一项更改都等你。",
+  "who": {
+    "requester": "请求者",
+    "representative": "代表",
+    "agent": "执行者",
+    "delegation": "依据委托",
+    "you": "你",
+    "noCharacter": "助手，没有角色",
+    "byHand": "你，亲手"
+  },
+  "draft": {
+    "title": "发送这份草稿？",
+    "body": "一个代表准备了这项更改，但只能起草。在你自己发送之前，什么都不会发生。",
+    "send": "发送",
+    "discard": "丢弃"
+  },
+  "form": {
+    "representative": "代表",
+    "level": "级别",
+    "projects": "项目",
+    "everyProject": "每个项目",
+    "actions": "动作",
+    "everyAction": "其级别允许的每个动作",
+    "sessions": "它可以转达的会话",
+    "everySession": "其项目中的每个会话",
+    "decisions": "可以回答搁置的决定",
+    "until": "直到",
+    "untilHint": "留空则保留到你撤销它。"
+  },
+  "levels": {
+    "read": {
+      "name": "仅指引",
+      "hint": "找到东西并给你指路；什么都不改。"
+    },
+    "draft": {
+      "name": "草稿",
+      "hint": "准备更改，由你自己发送。"
+    },
+    "approve": {
+      "name": "经你批准",
+      "hint": "在你逐一允许后执行所选的动作。"
+    },
+    "execute": {
+      "name": "执行",
+      "hint": "替你执行所选的动作；你可以接手其中任何一个。"
+    }
+  },
+  "actions": {
+    "grant": "授予",
+    "grantNew": "授予一项委托",
+    "change": "更改",
+    "changeOf": "更改 {{name}} 的委托",
+    "revoke": "撤销",
+    "revokeOf": "撤销 {{name}} 的委托"
+  },
+  "list": {
+    "label": "你委托了什么",
+    "empty": "没有任何委托。代理请求的每一项更改都等你。",
+    "kept": "已撤销并结束",
+    "revokedAt": "撤销于 {{at}}",
+    "ended": "已结束",
+    "projects": "项目：{{list}}",
+    "actions": "动作：{{list}}",
+    "sessions": "会话：{{list}}",
+    "decisionsYes": "可以回答搁置的决定",
+    "decisionsNo": "不回答搁置的决定",
+    "untilRevoked": "直到你撤销它",
+    "until": "直到 {{at}}"
+  },
+  "history": {
+    "label": "代理请求了什么",
+    "empty": "自这个窗口打开以来，没有代理请求过任何东西。",
+    "takeOver": "接手",
+    "stopRun": "停止运行",
+    "outcomes": {
+      "queued": "正在排队",
+      "running": "正在运行",
+      "waiting": "正在等你",
+      "done": "完成",
+      "declined": "已拒绝",
+      "refused": "被拒绝",
+      "stale": "已过时",
+      "failed": "失败"
+    }
+  },
+  "kinds": {
+    "project": "项目",
+    "run": "运行",
+    "item": "条目",
+    "receipt": "回执",
+    "evidence": "证据",
+    "decision": "决定",
+    "plan": "计划",
+    "session": "对话",
+    "council": "理事会"
+  },
+  "modes": {
+    "answer": "回答",
+    "link": "链接",
+    "preview": "预览",
+    "guide": "带我过去"
+  },
+  "find": {
+    "toggle": "找一个地方",
+    "label": "找一个地方",
+    "placeholder": "给我看昨天失败的检查",
+    "submit": "查找",
+    "mode": "如何显示",
+    "matched": "相符：{{words}}",
+    "guide": "带我过去",
+    "guideTo": "带我到 {{title}}",
+    "open": "打开",
+    "preview": "预览",
+    "previewOf": "预览 {{title}}",
+    "failed": "搜索没有完成。请再试一次。",
+    "none": "没有东西与此相符。",
+    "several_other": "{{count}} 处相符。请选出你指的那一处。"
+  },
+  "guide": {
+    "going": "正在前往 {{title}}：{{done}} / {{total}}",
+    "here": "这里：{{title}}",
+    "pause": "暂停",
+    "resume": "继续",
+    "back": "返回",
+    "cancel": "取消",
+    "done": "完成",
+    "movedOn": "你在请求之后已经离开，所以什么都没有移动。如果还想去，请选一个地方。",
+    "failed": "那个地方无法打开。应用的其余部分仍可使用。"
+  }
+}

@@ -22,7 +22,12 @@
     "no-screen": "没有打开的应用画面可以执行这个操作。请在浏览器里打开应用后再试。",
     "unknown-project": "这个项目不在你的项目列表里。",
     "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
-    "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。"
+    "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。",
+    "decision-answered": "另一个回答先对这个决定生效了。",
+    "line-changed": "等待中的消息在另一个窗口里变了。",
+    "catalog-refused": "Nightshift 没有对目录做那项更改。",
+    "catalog-broken": "这条条目的文本没有通过它所属目录的检查，所以没有保存。",
+    "attachments-refused": "消息没有发出：有附件去不了。每一项都标了出来；去掉它，或把文件放回去再发一次。"
   },
   "tableTools": {
     "search": "搜索",
@@ -73,7 +78,11 @@
     "decisions": "决定",
     "history": "历史",
     "agents": "代理",
-    "schedules": "日程"
+    "characters": "角色",
+    "delegations": "委托",
+    "attestation": "签名",
+    "schedules": "日程",
+    "health": "健康"
   },
   "approval": {
     "title": "允许这项更改吗？",
@@ -86,8 +95,60 @@
       "runs": "运行",
       "plans": "计划",
       "decisions": "决定",
-      "history": "历史"
+      "history": "历史",
+      "catalogs": "目录",
+      "health": "健康"
     },
     "missing": "这个项目不在你的项目列表里。"
+  },
+  "record": {
+    "openFile": "打开文件",
+    "full": "完整视图",
+    "leaveFull": "回到页面旁边",
+    "previous": "上一条记录",
+    "next": "下一条记录",
+    "place": "{{position}} / {{total}}",
+    "gone": "这条记录已经不在打开它的那个列表里。",
+    "summary": "摘要",
+    "image": {
+      "missing": "这个文件不在这次运行的记录里。",
+      "failed": "图片在，但没有加载出来。",
+      "absent": "这个班次没有 {{name}} 图片。"
+    }
+  },
+  "models": {
+    "flagDisabled": "{{model}} 在设置里被关掉了。请另选一个模型。",
+    "flagUnreported": "{{agent}} 不再列出 {{model}}。它仍按你的选择保留，但可能无法运行。"
+  },
+  "tour": {
+    "title": "简短导览",
+    "step": "{{at}} / {{of}}",
+    "next": "下一步",
+    "back": "返回",
+    "done": "完成",
+    "skip": "跳过导览",
+    "close": "关闭导览",
+    "stops": {
+      "projects": {
+        "name": "项目",
+        "body": "Nightshift 工作的每个文件夹都列在这里。添加一个，在一个画面里设置它，然后打开它看它的工作。"
+      },
+      "project": {
+        "name": "项目的页面",
+        "body": "它的运行和回执、等待开始的计划、为你搁置的决定、它的目录和健康。一切都是项目里的 Markdown 文件；应用展示它，并且只通过 Nightshift 自己的命令去改它。"
+      },
+      "assistant": {
+        "name": "助手",
+        "body": "从任何画面打开和你的一个代理的对话。它可以和你一起计划工作、开始班次，并做画面能做的任何事；你希望它先问时，它会在更改前询问。"
+      },
+      "health": {
+        "name": "健康",
+        "body": "每个项目里什么正常、什么需要留意、什么坏了；能用一条命令修好的地方有一个修复按钮。只是查看不会改变任何东西。"
+      },
+      "settings": {
+        "name": "设置",
+        "body": "语言、外观、模型以及应用如何表现，都由你来改。这次导览可以从那里再次打开。"
+      }
+    }
   }
 }

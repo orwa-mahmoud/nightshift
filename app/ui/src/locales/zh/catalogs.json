@@ -1,0 +1,156 @@
+{
+  "title": "目录",
+  "names": {
+    "shifts": "班次",
+    "evidence": "证据",
+    "gates": "门禁",
+    "edge-cases": "边界情况"
+  },
+  "about": {
+    "shifts": "班次可以承接的现成工作。",
+    "evidence": "要收集什么，才能不再次运行就判断一个结果。",
+    "gates": "必须通过的检查，按每种项目。",
+    "edge-cases": "值得做一次测试的情形，按工作种类分组。"
+  },
+  "sources": {
+    "shipped": "随附",
+    "team": "团队的",
+    "person": "你的",
+    "folder": "来自文件夹"
+  },
+  "sourceHelp": {
+    "shipped": "随 Nightshift 而来。复制它再改，或者隐藏它。",
+    "team": "保存在项目里，通过 Git 共享。",
+    "person": "保存在你的电脑上，用于你的每个项目。",
+    "folder": "来自项目规则所指名的文件夹 {{name}}。"
+  },
+  "scopes": {
+    "team": "团队的目录",
+    "me": "你自己的目录"
+  },
+  "filter": {
+    "search": "搜索每个文件夹",
+    "sources": "显示",
+    "hidden": "显示隐藏的",
+    "none": "这个目录里没有相符的。",
+    "empty": "这个文件夹里还没有任何东西。"
+  },
+  "topLevel": "顶层",
+  "count_other": "{{count}} 条条目",
+  "replaces": "取代 {{sources}} 的条目",
+  "hiddenFor": {
+    "team": "对团队隐藏",
+    "me": "对你隐藏"
+  },
+  "card": {
+    "open": "打开 {{title}}",
+    "when": "何时使用"
+  },
+  "facts": {
+    "title": "Nightshift 从中读取什么",
+    "ending": "结尾",
+    "match": "匹配为",
+    "files": "它收集的文件",
+    "min": "至少",
+    "type": "文件种类"
+  },
+  "factValues": {
+    "finite": "有限：它的条目做完就结束",
+    "open-ended": "开放：一直运行到时间结束",
+    "stack": "一套技术栈，靠它的文件认出",
+    "plugin": "插件自己的检查",
+    "fallback": "没有其他匹配时的后备",
+    "image": "图片",
+    "text": "文本",
+    "json": "JSON 格式",
+    "any": "任何文件"
+  },
+  "problems": {
+    "title_other": "{{count}} 条条目已损坏，不在目录中",
+    "line": "第 {{line}} 行",
+    "whole": "这条条目",
+    "open": "打开它来修复",
+    "inEntry": "在修好这一点之前，这条条目不在目录里："
+  },
+  "add": {
+    "menu": "添加",
+    "folder": "新建文件夹",
+    "entry": "从模板新建条目"
+  },
+  "folder": {
+    "actions": "文件夹 {{title}}",
+    "newInside": "在此文件夹中新建条目",
+    "newFolderInside": "在里面新建文件夹",
+    "rename": "重命名或移动",
+    "hide": "隐藏",
+    "show": "重新显示",
+    "delete": "删除文件夹",
+    "shippedNote": "随 Nightshift 而来的文件夹保持原位；你的和团队的可以重命名和移动。"
+  },
+  "entry": {
+    "text": "条目",
+    "where": "它的文件",
+    "edit": "编辑",
+    "copy": "复制再改",
+    "move": "移动或重命名",
+    "hide": "隐藏",
+    "show": "重新显示",
+    "delete": "删除",
+    "use": "放进一个计划",
+    "hunt": "从它开始一次搜寻",
+    "loading": "正在读取条目",
+    "failed": "这条条目无法读取。"
+  },
+  "form": {
+    "title": "标题",
+    "description": "它是做什么的",
+    "text": "条目的文本",
+    "saveTo": "保存到",
+    "copyNote": "这条条目在原地不属于你改。保存会写出一份取代它的副本。",
+    "save": "保存",
+    "cancel": "取消",
+    "keep": "保持原样"
+  },
+  "dialog": {
+    "where": "哪里",
+    "folderKey": "位于",
+    "name": "名称",
+    "nameHelp": "用连字符连接的小写词。",
+    "groupTitle": "标题",
+    "groupDescription": "文件夹是做什么的",
+    "plan": "计划",
+    "planHelp": "一个计划的名字。不存在的会被开始。",
+    "confirm": "确认",
+    "cancel": "取消",
+    "newFolder": "新建文件夹",
+    "newEntry": "新建条目",
+    "moveEntry": "移动 {{title}}",
+    "moveFolder": "移动文件夹 {{title}}",
+    "copyEntry": "复制 {{title}}",
+    "useEntry": "把 {{title}} 放进一个计划",
+    "deleteEntry": "删除 {{title}}？",
+    "deleteEntryBody": "它的文件会从 {{scope}} 移除。如果 Nightshift 在同一位置附带一条条目，就会重新使用那一条。",
+    "deleteShipped": "隐藏 {{title}}？",
+    "deleteShippedBody": "这条条目随 Nightshift 而来，所以不能删除。可以隐藏，以后再显示。",
+    "deleteFolder": "删除文件夹 {{title}}？",
+    "deleteFolderBody": "只有空文件夹可以删除。",
+    "delete": "删除",
+    "hideInstead": "改为隐藏"
+  },
+  "refused": {
+    "key": "不能使用那个名字。请用连字符连接的小写词，文件夹之间用 /。",
+    "taken": "那个位置已经有东西。请另选一个名字，或打开已有的那个。",
+    "holds": "文件夹里还有东西。请先移动或删除里面的内容。",
+    "missing": "那条条目或文件夹不在你选的目录里，所以那里没有可改的东西。",
+    "refused": "Nightshift 没有做这项更改：{{detail}}"
+  },
+  "done": {
+    "used": "已加入计划 {{plan}}。",
+    "huntStarted": "一个会话正在编排这次班次。它在面板里开着。",
+    "needsAgent": "没有安装带 Nightshift 插件的代理，所以不能从应用开始搜寻。请从代理页安装一个。"
+  },
+  "hunt": {
+    "message": "用 Nightshift Hunt 技能，从这个目录条目 `{{key}}` 为这个项目编排一次班次。开始之前先把班次给我看。"
+  },
+  "pluginMissing": "目录随 Nightshift 插件而来，而它没有任何一份被安装。请从代理页安装它。"
+}

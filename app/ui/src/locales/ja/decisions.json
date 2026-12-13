@@ -19,7 +19,95 @@
     "ignore": "無視",
     "note": "メモ（任意）",
     "plan": "フォローアップ先の計画",
-    "send": "回答"
+    "send": "回答",
+    "answer": "言葉で答える"
   },
-  "openReceipt": "元のレシートを開く"
+  "openReceipt": "元のレシートを開く",
+  "card": {
+    "question": "問い",
+    "options": "提示しているもの",
+    "answer": "回答",
+    "by": "回答した人",
+    "answered": "回答済み",
+    "parkedOn": "{{when}} に保留",
+    "answeredOn": "{{when}} に回答",
+    "answeredBy": "{{who}} が",
+    "answeredUnknown": "回答済み、時刻は記録されていません",
+    "said": "言ったこと"
+  },
+  "emptyFound": "選んだ条件に合う判断はありません。",
+  "state": {
+    "open": "未決",
+    "all": "すべて",
+    "answered": "回答済み",
+    "approved": "承認済み",
+    "rejected": "却下",
+    "follow-up": "フォローアップ",
+    "ignored": "無視"
+  },
+  "filters": {
+    "state": "状態",
+    "search": "判断を探す",
+    "more": "絞り込み",
+    "project": "プロジェクト",
+    "run": "実行",
+    "item": "項目",
+    "by": "回答した人",
+    "parkedFrom": "保留の開始",
+    "parkedTo": "保留の終了",
+    "answeredFrom": "回答の開始",
+    "answeredTo": "回答の終了",
+    "sort": "並べ替え",
+    "group": "グループ",
+    "view": "表示",
+    "clear": "クリア"
+  },
+  "sort": {
+    "parked": "保留したとき",
+    "answered": "回答したとき",
+    "run": "実行",
+    "title": "題名",
+    "state": "状態"
+  },
+  "order": {
+    "asc": "古い順。新しい順に切り替える",
+    "desc": "新しい順。古い順に切り替える"
+  },
+  "group": {
+    "none": "一つの一覧",
+    "project": "プロジェクト別",
+    "run": "実行別",
+    "state": "状態別",
+    "unnamed": "実行なし"
+  },
+  "view": {
+    "cards": "カード",
+    "table": "表"
+  },
+  "quick": {
+    "approve": "承認",
+    "reject": "却下",
+    "ignore": "無視",
+    "follow-up": "フォローアップ…"
+  },
+  "live": {
+    "left": "残り {{time}}",
+    "timedOut": {
+      "default": "既定を適用しました",
+      "defer": "未決のまま待っています",
+      "wait": "シフトは待っています"
+    },
+    "lateHint": "時間は切れ、既定が適用されました。今の回答はフォローアップとしてシフトに届きます。",
+    "words": "あなたの回答、またはメモ",
+    "approve": "既定を承認",
+    "reject": "却下",
+    "send": "回答を送る",
+    "retry": "もう一度試す",
+    "dismiss": "閉じる",
+    "lost": "別の回答が先に効きました。あなたの回答は適用されませんでした。",
+    "answeredBy": "{{who}} により{{state}}",
+    "followUp": "フォローアップとして送りました",
+    "notify": "アプリが背面にあるときに知らせる",
+    "notification": "{{project}} で判断が待っています"
+  }
 }

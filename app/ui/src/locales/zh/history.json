@@ -61,5 +61,46 @@
     "clear": "清除筛选",
     "empty": "此筛选条件下没有记录的用量。",
     "reversed": "请选择不晚于结束日期的开始日期。"
+  },
+  "entry": {
+    "version": "版本 {{version}}",
+    "groups": {
+      "outcome": "它如何结束",
+      "work": "它打算做什么",
+      "place": "它在哪里运行",
+      "notes": "关于这条记录"
+    },
+    "fields": {
+      "outcome": "结果",
+      "ending": "结尾",
+      "duration": "用时",
+      "usage": "时间和词元",
+      "openItems": "未完成条目",
+      "objective": "目标",
+      "contracts": "约定",
+      "verification": "验证",
+      "sources": "来源",
+      "limits": "限制",
+      "host": "主机",
+      "shiftId": "班次",
+      "workTarget": "工作目标",
+      "branch": "分支",
+      "base": "起始于",
+      "commits": "提交",
+      "evidence": "证据",
+      "earlier": "更早",
+      "recordGaps": "记录缺口"
+    }
+  },
+  "organize": {
+    "title": "整理历史",
+    "differences": "整理历史读取已归档的记录，写出一份短摘要和明细文件，把每个决定、拒绝和未决问题连回它来自的记录；每份原文都保留。历史清理做同样的事，然后只在你同意时删除它压缩过的原文。归档把一次已结束的运行归档，清理程序移除临时文件的残留且从不碰记录，诊断只做检查。",
+    "organize": "整理历史",
+    "cleanup": "历史清理",
+    "needsAgent": "安装带有 Nightshift 插件的代理，才能整理历史。",
+    "message": {
+      "organize-history": "用 organize-history 技能整理这个项目已归档的历史。保留每一份原文。",
+      "history-cleanup": "用 history-cleanup 技能清理这个项目已归档的历史：先整理，再提出可以去掉的原文，并等我同意。"
+    }
   }
 }
