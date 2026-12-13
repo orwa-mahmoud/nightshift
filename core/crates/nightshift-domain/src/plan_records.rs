@@ -38,7 +38,10 @@ pub enum Review {
 /// One item of a plan and who it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanItem {
-    pub id: String,
+    /// None until Start, or a write that needs one, gives the item its id.
+    pub id: Option<String>,
+    /// Its place in the list, from 1.
+    pub number: usize,
     pub title: String,
     pub state: ItemState,
     pub worker: Option<HostSeat>,
@@ -118,17 +121,18 @@ pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
     (markdown[..heading.start()].to_owned(), Some(lines))
 }
 
-/// An item line's state, id and title: the bold around a whole title dropped.
-fn item_line(line: &str) -> Option<(ItemState, String, String)> {
+/// An item line's state, id and title: the bold around a whole title dropped. A staged item
+/// carries no id yet.
+fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
     let state = box_state(line)?;
     let body = line[5..].trim_start_matches([' ', '\t']);
-    let id = item_id(body);
+    let id = Some(item_id(body)).filter(|i| !i.is_empty());
     let raw = without_id(body).trim();
     let title = raw
         .strip_prefix("**")
         .and_then(|t| t.strip_suffix("**"))
         .map_or(raw, str::trim);
-    (!id.is_empty()).then(|| (state, id, title.to_owned()))
+    Some((state, id, title.to_owned()))
 }
 
 fn plan_items(lines: &[String]) -> Vec<PlanItem> {
@@ -139,6 +143,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
             out.extend(current.take());
             current = Some(PlanItem {
                 id,
+                number: out.len() + 1,
                 title,
                 state,
                 worker: None,
@@ -326,14 +331,39 @@ mod tests {
     use super::{decision, linked_receipt, plan, receipt_item_id, role_defaults, HostSeat, Review};
 
     #[test]
+    fn a_staged_draft_shows_every_item_before_any_has_an_id() {
+        let text = "# Punch List — Draft\n\n## Items\n\n- [ ] **1. Read the list.**\n  - Worker: cursor\n- [ ] **2. Read the list.**\n  - Review: none\n- [x] Third <!-- id: cc33 -->\n- [ ] **4. Read the list.**\n";
+        let p = plan("draft", text, None);
+        assert_eq!(
+            p.items
+                .iter()
+                .map(|i| (i.number, i.id.as_deref(), i.title.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                (1, None, "1. Read the list."),
+                (2, None, "2. Read the list."),
+                (3, Some("cc33"), "Third"),
+                (4, None, "4. Read the list."),
+            ]
+        );
+        assert_eq!(
+            p.items[0].worker.as_ref().map(|w| w.host.as_str()),
+            Some("cursor")
+        );
+        assert_eq!(p.items[1].review, Some(Review::None));
+        assert_eq!(p.items[1].worker, None);
+        assert_eq!(p.items[3].review, None);
+    }
+
+    #[test]
     fn a_plan_reads_its_name_contract_items_and_seats() {
         let text = "# Punch List — Alpha\n\n## Contract\n\nKeep.\n\n## Items\n\n- [ ] **1. Keep.** <!-- id: aa11 -->\n  - Worker: cursor model grok effort xhigh\n  - Review: none\n  - Fallback: claude then cursor model gpt\n- [ ] Two <!-- id: bb22 -->\n\n## Notes\n- [ ] not an item <!-- id: cc33 -->\n";
         let p = plan("alpha", text, None);
         assert_eq!(p.name, "Alpha");
         assert!(!p.contract.contains("## Items"));
         assert_eq!(
-            p.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
-            ["aa11", "bb22"]
+            p.items.iter().map(|i| i.id.as_deref()).collect::<Vec<_>>(),
+            [Some("aa11"), Some("bb22")]
         );
         assert_eq!(
             p.items[0].worker,

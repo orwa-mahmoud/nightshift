@@ -89,5 +89,20 @@
       "history": "History"
     },
     "missing": "That project is not in your project list."
+  },
+  "record": {
+    "openFile": "Open the file",
+    "full": "Full view",
+    "leaveFull": "Back beside the page",
+    "previous": "Previous record",
+    "next": "Next record",
+    "place": "{{position}} of {{total}}",
+    "gone": "This record is no longer in the list it was opened from.",
+    "summary": "Summary",
+    "image": {
+      "missing": "This file is not in the run's records.",
+      "failed": "The image is there but did not load.",
+      "absent": "This shift has no {{name}} picture."
+    }
   }
 }

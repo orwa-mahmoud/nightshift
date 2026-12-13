@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { parseBlocks, plainText, recordParts } from "./parse";
+
+describe("a record's Markdown as blocks", () => {
+  it("reads a table as its rows and a nested list as its items, with the tool comments left out", () => {
+    const blocks = parseBlocks("Intro line\nsecond line\n\n| Tokens | Amount |\n| --- | ---: |\n| input | 800 |\n| output | 300 |\n\n<!-- tokens 800 0 0 300 0 -->\n- [x] **1. Keep.**\n  - Worker: cursor\n  - Review: none\n- [ ] Two\n\n1. first\n2. second\n");
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "table", "list", "list"]);
+    const [, table, list, steps] = blocks;
+    if (table?.kind !== "table" || list?.kind !== "list" || steps?.kind !== "list") throw new Error("the blocks came out wrong");
+    expect(table.header.map(plainText)).toEqual(["Tokens", "Amount"]);
+    expect(table.align).toEqual([null, "right"]);
+    expect(table.rows.map((row) => row.map(plainText))).toEqual([["input", "800"], ["output", "300"]]);
+    expect(list.items.map((item) => [item.checked, plainText(item.inline)])).toEqual([[true, "1. Keep."], [false, "Two"]]);
+    const nested = list.items[0]?.children[0];
+    expect(nested?.kind === "list" ? nested.items.map((item) => plainText(item.inline)) : null).toEqual(["Worker: cursor", "Review: none"]);
+    expect(steps.ordered).toBe(true);
+  });
+
+  it("keeps code, links and images as what they are, and a fenced block as code", () => {
+    const blocks = parseBlocks("Run `npm test` and see [the page](./02-next-b2.md) or https://example.com/a.\n\n![Before](./01-a/before.png)\n\n```text\nline | not a table\n- not a list\n```\n");
+    const [paragraph, image, code] = blocks;
+    expect(paragraph?.kind === "paragraph" ? paragraph.inline.map((run) => run.kind) : null).toEqual(["text", "code", "text", "link", "text", "link", "text"]);
+    expect(image).toEqual({ kind: "image", alt: "Before", src: "./01-a/before.png" });
+    expect(code).toEqual({ kind: "code", language: "text", text: "line | not a table\n- not a list" });
+  });
+
+  it("takes a record apart into its title, its lead and its sections in order", () => {
+    const parts = recordParts("# 2. Keep the heading.\n\nThe heading stays.\n\n## Evidence\n\nA file.\n\n### Detail\n\nMore.\n\n## Owner's notes\n\n- one\n");
+    expect(parts.title).toBe("2. Keep the heading.");
+    expect(parts.lead.map((block) => block.kind)).toEqual(["paragraph"]);
+    expect(parts.sections.map((section) => [section.heading, section.blocks.map((block) => block.kind)])).toEqual([
+      ["Evidence", ["paragraph", "heading", "paragraph"]],
+      ["Owner's notes", ["list"]],
+    ]);
+  });
+});

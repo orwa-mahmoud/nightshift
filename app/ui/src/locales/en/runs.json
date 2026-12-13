@@ -29,7 +29,8 @@
     "log": "Shift log",
     "helpers": "Helpers",
     "messages": "Messages",
-    "changes": "What changed"
+    "changes": "What changed",
+    "gates": "Gates"
   },
   "changes": {
     "show": "Show what changed",
@@ -119,5 +120,79 @@
   },
   "noDecisions": "No decision was parked in this shift.",
   "noMoments": "No moments recorded yet.",
-  "modelNotRecorded": "Model not recorded"
+  "modelNotRecorded": "Model not recorded",
+  "receipt": {
+    "when": "When",
+    "time": "Time",
+    "workers": "Worked by",
+    "worked": "{{time}} working",
+    "paused": "{{time}} paused",
+    "previous": "Previous: {{label}}",
+    "next": "Next: {{label}}",
+    "commit": "Commit",
+    "tokens": {
+      "input": "Input",
+      "cacheWrite": "Cache write",
+      "cacheRead": "Cache read",
+      "output": "Output",
+      "reasoning": "Reasoning"
+    },
+    "parts": {
+      "summary": "Approach and result",
+      "gates": "Gate results",
+      "sessions": "Sessions"
+    },
+    "evidence": {
+      "before": "Before",
+      "after": "After",
+      "measure": "Measure",
+      "change": "Change",
+      "missing": "Missing"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "pending": "Pending",
+      "unavailable": "Unavailable",
+      "not-verified": "Not verified"
+    },
+    "categories": {
+      "formatLint": "Format and lint",
+      "types": "Types",
+      "tests": "Tests",
+      "build": "Build",
+      "coverage": "Coverage",
+      "deadCode": "Dead code",
+      "security": "Security",
+      "other": "Other checks"
+    },
+    "attempt": "Attempt {{number}}",
+    "exit": "exit {{code}}",
+    "noAttempt": "No attempt is recorded for this check.",
+    "none": "This run records no gate checks.",
+    "wholeShift": "The whole shift",
+    "stated": "What the receipt says; no recorded attempt backs it.",
+    "showOutput": "Show the output",
+    "hideOutput": "Hide the output"
+  },
+  "review": {
+    "progress": "Progress so far",
+    "morning": "Morning review",
+    "first": "Review first",
+    "recordedOrder": "the run's own order",
+    "suggestedOrder": "suggested order",
+    "nothingYet": "No receipt to read yet.",
+    "kinds": {
+      "failed": "Failed",
+      "needs-decision": "Needs a decision",
+      "unverified": "Not verified",
+      "finished": "Finished"
+    }
+  },
+  "log": {
+    "empty": "The shift log has no lines yet."
+  }
 }

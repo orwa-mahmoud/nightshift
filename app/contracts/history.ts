@@ -100,6 +100,8 @@ export interface HistorySubject {
 export interface ProjectHistory {
   readonly projectId: string;
   readonly name: string;
+  /** The index file the entries come from, relative to the project; null when the project has none. */
+  readonly indexPath: string | null;
   readonly entries: readonly FiledShift[];
   readonly condensed: string | null;
   readonly subjects: readonly HistorySubject[];

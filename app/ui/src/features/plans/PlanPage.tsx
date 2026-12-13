@@ -2,7 +2,7 @@ import type { PlanItem, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Badge, Button, Code, Group, Modal, MultiSelect, Paper, ScrollArea, Select, Skeleton, Stack, Text } from "@mantine/core";
+import { Autocomplete, Badge, Button, Group, Modal, MultiSelect, Paper, Select, Skeleton, Stack, Text } from "@mantine/core";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
@@ -10,7 +10,7 @@ import { projectTabPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconPlayerPlay } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -18,7 +18,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { assignItem, choiceOfSeat, seatOfChoice, setRoleDefault, startPlan, usePlan, useWorkers } from "./api";
+import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, usePlan, useStartOptions, useWorkers } from "./api";
+import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/records/PlanView";
+import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { textArgument } from "@shared/catalog/catalog";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
@@ -59,19 +61,22 @@ const useClick = () => {
 /** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
 const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
   const [worker, setWorker] = useState<string | null>(choiceOfSeat(item.worker));
   const [review, setReview] = useState<string | null>(item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review));
   const [fallback, setFallback] = useState<string[]>(item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""));
   return (
-    <Paper p="sm" radius="lg" className={surfaces.solid} data-testid="plan-item">
+    <Paper p="sm" radius="lg" className={surfaces.solid} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="xs">
-        <Group justify="space-between">
-          <Text fw={600} size="sm">
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
             {item.title}
           </Text>
-          <Badge variant="light">{item.state}</Badge>
+          <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
+            {tRuns(`item.${item.state}`)}
+          </Badge>
         </Group>
         <Group grow align="flex-end">
           <Select label={t("worker")} placeholder={t("inherit")} data={choices} value={worker} onChange={setWorker} clearable searchable />
@@ -80,7 +85,8 @@ const ItemSeats = ({ item, choices }: Readonly<{ item: PlanItem; choices: { valu
           <Button
             size="xs"
             onClick={() => { call("plan.assign", {
-                itemId: item.id,
+                ...(item.id === null ? {} : { itemId: item.id }),
+                number: item.number,
                 worker: worker ?? "",
                 review: review ?? "",
                 fallback: fallback.join(";"),
@@ -116,9 +122,60 @@ const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat:
   );
 };
 
-/** One plan: its contract, each item with who builds, reviews and takes over, the project's defaults, and starting it. */
+/** The choice that starts a plan on the project's own rules, with no member settings. */
+const NO_SETTINGS = "";
+
+/**
+ * Start asks for the branch and the settings only, each with today's choice already in place: the
+ * branch the checkout is on, and the project's own rules. A project with no coordinator default
+ * also picks the agent the shift starts on.
+ */
+const StartDialog = ({ projectId, opened, onClose, choices, onStart, error }: Readonly<{
+  projectId: string;
+  opened: boolean;
+  onClose: () => void;
+  choices: { value: string; label: string }[];
+  onStart: (args: Record<string, unknown>) => void;
+  error: string | null;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const options = useStartOptions(projectId, opened);
+  const [branch, setBranch] = useState<string | null>(null);
+  const [settings, setSettings] = useState<string>(NO_SETTINGS);
+  const [seat, setSeat] = useState<string | null>(null);
+  const data = options.data;
+  const needsSeat = data?.coordinator.host === "";
+  const chosenBranch = branch ?? data?.branch ?? "";
+  return (
+    <Modal opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
+      <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
+        {data !== undefined && (
+          <Stack gap="sm" data-testid="start-dialog">
+            <Autocomplete label={t("start.branch")} description={t("start.branchHint")} data={[...data.branches]} value={chosenBranch} onChange={setBranch} comboboxProps={{ withinPortal: false }} />
+            <Select
+              label={t("start.settings")}
+              data={[{ value: NO_SETTINGS, label: t("start.noSettings") }, ...data.settings.map((name) => ({ value: name, label: name }))]}
+              value={settings}
+              onChange={(value) => { setSettings(value ?? NO_SETTINGS); }}
+              allowDeselect={false}
+              comboboxProps={{ withinPortal: false }}
+            />
+            {needsSeat && <Select label={t("start.host")} description={t("start.hostHint")} data={choices} value={seat} onChange={setSeat} searchable comboboxProps={{ withinPortal: false }} />}
+            <Button fullWidth disabled={needsSeat && seat === null} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(seat === null ? {} : { seat }) }); }}>
+              {t("start.go")}
+            </Button>
+            {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+          </Stack>
+        )}
+      </QueryState>
+    </Modal>
+  );
+};
+
+/** One plan: its gates, each item with who builds, reviews and takes over, its contract, the project's defaults, and starting it. */
 export const PlanPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
   const { projectId = "", planKey = "" } = useParams();
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
@@ -127,9 +184,9 @@ export const PlanPage = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
-  const [startOn, setStartOn] = useState<string | null>(null);
-  /** The start dialog is open, to pick the agent the plan starts on. */
+  /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
+  const [fullView, setFullView] = useState(false);
   const items = plan.data?.plan.items ?? [];
   const choiceValues = choices.map((choice) => choice.value);
   const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
@@ -143,18 +200,24 @@ export const PlanPage = () => {
         arguments: {
           type: "object",
           properties: {
-            itemId: { type: "string", enum: items.length === 0 ? [""] : items.map((item) => item.id), description: "The item." },
+            itemId: { type: "string", description: "The item's id, for an item that has one." },
+            number: { type: "number", description: "The item's place in the list, from 1, for an item not yet given an id; it gets one before the change is saved." },
             worker: { type: "string", description: "`host` or `host model <id>`, or empty to use the project default." },
             review: { type: "string", description: "`host`, `host model <id>`, `none`, or empty to use the default." },
             fallback: { type: "string", description: "Seats in order, separated by `;`, or empty." },
           },
-          required: ["itemId"],
+          required: [],
           additionalProperties: false,
         },
       },
       isAvailable: () => items.length > 0,
       run: async (args) => {
         const seat = (value: unknown) => (typeof value === "string" && value !== "" ? seatOfChoice(value) : null);
+        const named = typeof args.itemId === "string" && args.itemId !== "" ? items.find((item) => item.id === args.itemId) : items.find((item) => item.number === Number(args.number));
+        if (named === undefined) throw new Error(`the plan has no item ${String(args.itemId ?? args.number)}`);
+        // An item still without an id gets one the way Start gives it; its place in the list finds it again.
+        const itemId = named.id ?? (await assignItemIds(projectId, planKey)).plan.items.find((item) => item.number === named.number)?.id ?? null;
+        if (itemId === null) throw new Error(`item ${String(named.number)} of the plan was given no id`);
         const update: Record<string, unknown> = {};
         if ("worker" in args) update.worker = seat(args.worker);
         if ("review" in args) update.review = args.review === NO_REVIEW ? NO_REVIEW : seat(args.review);
@@ -165,12 +228,12 @@ export const PlanPage = () => {
             .filter((part) => part !== "")
             .map(seatOfChoice);
         }
-        const result = await assignItem(projectId, planKey, String(args.itemId), update);
+        const result = await assignItem(projectId, planKey, itemId, update);
         refreshPlan();
         return result;
       },
     }),
-    [projectId, planKey, items.map((item) => item.id).join("|")],
+    [projectId, planKey, items.map((item) => `${String(item.number)}:${item.id ?? ""}`).join("|")],
   );
 
   useAction(
@@ -203,17 +266,25 @@ export const PlanPage = () => {
       descriptor: {
         key: "plan.start",
         kind: ACTION_KINDS.write,
-        description: "Start the open plan as a shift of its own, in the background, on an agent.",
+        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the project's coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
         arguments: {
           type: "object",
-          properties: { seat: { type: "string", enum: choiceValues.length === 0 ? [""] : choiceValues, description: "`host` or `host model <id>`." } },
-          required: ["seat"],
+          properties: {
+            seat: { type: "string", enum: choiceValues.length === 0 ? [""] : choiceValues, description: "`host` or `host model <id>`." },
+            branch: { type: "string", description: "The branch the shift works on." },
+            settings: { type: "string", description: "The member settings the shift reads, by name." },
+          },
+          required: [],
           additionalProperties: false,
         },
       },
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
-        const result = await startPlan(projectId, plan.data?.plan.name ?? planKey, seatOfChoice(String(args.seat)));
+        const named = textArgument(args.seat);
+        const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
+        if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
+        const seat = coordinator ?? seatOfChoice(named);
+        const result = await startPlan(projectId, plan.data?.plan.name ?? planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },
@@ -221,21 +292,28 @@ export const PlanPage = () => {
     [projectId, planKey, plan.data?.plan.name, choiceValues.join("|")],
   );
 
+  const shown = plan.data?.plan;
+  const fullEntries = shown === undefined ? [] : [{ key: shown.key, title: shown.name, filePath: shown.path, render: () => <PlanView plan={shown} /> }];
+
   return (
     <QueryState isPending={plan.isPending} error={plan.error} hasData={plan.data !== undefined} onRetry={() => void plan.refetch()}>
       {plan.data !== undefined && (
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
           <PageAction label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
-          <Modal opened={starting} onClose={() => { setStarting(false); }} title={t("start.label")} radius="lg">
-            <Stack gap="sm">
-              <Select placeholder={t("start.host")} data={choices} value={startOn} onChange={setStartOn} searchable comboboxProps={{ withinPortal: false }} />
-              <Button fullWidth disabled={startOn === null} onClick={() => { if (startOn !== null) start.call("plan.start", { seat: startOn }, () => void navigate(projectTabPath(projectId, "runs"))); }}>
-                {t("start.go")}
-              </Button>
-            </Stack>
-          </Modal>
-          {start.error !== null && <StateView state={{ kind: "failed", message: start.error }} />}
+          <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
+          <StartDialog
+            projectId={projectId}
+            opened={starting}
+            onClose={() => { setStarting(false); }}
+            choices={choices}
+            error={start.error}
+            onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
+          />
+          {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
+          <Section title={t("gates.label")}>
+            <PlanGates plan={plan.data.plan} />
+          </Section>
           <Section title={t("defaults.label")}>
             <QueryState
               isPending={workers.isPending}
@@ -261,16 +339,19 @@ export const PlanPage = () => {
           </Section>
           <Section title={t("items")}>
             {items.map((item) => (
-              <ItemSeats key={item.id} item={item} choices={choices} />
+              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} />
             ))}
           </Section>
           <Section title={t("contract")}>
-            <ScrollArea.Autosize mah={360}>
-              <Code block style={{ whiteSpace: "pre-wrap" }}>
-                {plan.data.plan.contract}
-              </Code>
-            </ScrollArea.Autosize>
+            <PlanContract plan={plan.data.plan} />
           </Section>
+          <RecordReader
+            projectId={projectId}
+            entries={fullEntries}
+            openKey={fullView ? plan.data.plan.key : null}
+            onOpen={(key) => { setFullView(key !== null); }}
+            surface={READER_SURFACES.full}
+          />
         </Stack>
       )}
     </QueryState>

@@ -82,37 +82,137 @@ pub fn present(path: &Path) -> Result<bool, RunError> {
         .is_some())
 }
 
+/// One filed shift: the archive folder that holds it, its name and its own folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Filed {
+    pub archive: String,
+    pub name: String,
+    pub dir: PathBuf,
+}
+
+fn is_folder(path: &Path) -> Result<bool, RunError> {
+    record_files::is_folder(path).map_err(|e| unreadable(path, &e))
+}
+
+/// The folder of the shift `name` filed in the archive folder `archive`: `archive/<archive>/
+/// runs/<name>`, when it holds the shift's punch list. A folder that holds only some of a
+/// shift's files, the rest filed elsewhere, is not a run of its own.
+///
+/// # Errors
+/// A folder cannot be looked at, or the layout keeps no archive.
+pub fn filed_shift(
+    table: &LayoutTable,
+    project: &Path,
+    archive: &str,
+    name: &str,
+) -> Result<Option<PathBuf>, RunError> {
+    if !records::is_archive_folder(archive) || !records::is_run_name(name) {
+        return Ok(None);
+    }
+    let dir = project
+        .join(STATE_FOLDER)
+        .join(shared(table, "archive")?)
+        .join(archive)
+        .join(shared(table, "runs")?)
+        .join(name);
+    if !is_folder(&dir)? {
+        return Ok(None);
+    }
+    Ok(present(&dir.join(in_run(table, "punch-list")?))?.then_some(dir))
+}
+
+/// Every filed shift of the project, by archive folder and name: the one discovery the runs
+/// list, a run's page, its timeline and the live refresh all use, whatever layout named the
+/// archive folders.
+///
+/// # Errors
+/// A folder cannot be listed, or the layout keeps no archive.
+pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RunError> {
+    let archive_root = project.join(STATE_FOLDER).join(shared(table, "archive")?);
+    let runs = shared(table, "runs")?;
+    let mut out = Vec::new();
+    for archive in folder_names(&archive_root)? {
+        for name in folder_names(&archive_root.join(&archive).join(&runs))? {
+            if let Some(dir) = filed_shift(table, project, &archive, &name)? {
+                out.push(Filed {
+                    archive: archive.clone(),
+                    name,
+                    dir,
+                });
+            }
+        }
+    }
+    out.sort_by(|a, b| (&a.archive, &a.name).cmp(&(&b.archive, &b.name)));
+    Ok(out)
+}
+
+/// The folder of the shift a run id names, live or filed, with the archive folder it is filed in
+/// and its name; a helper's id names its shift.
+///
+/// # Errors
+/// A folder cannot be looked at, or the layout cannot be read.
+pub fn shift_dir(
+    table: &LayoutTable,
+    project: &Path,
+    id: &str,
+) -> Result<Option<(Option<String>, String, PathBuf)>, RunError> {
+    let (archive, name) = match records::parse_run_id(id) {
+        None => return Ok(None),
+        Some(RunId::Live { name }) => (None, name),
+        Some(RunId::Filed { archive, name }) => (Some(archive), name),
+    };
+    let find = |shift: &str| -> Result<Option<PathBuf>, RunError> {
+        if let Some(folder) = &archive {
+            return filed_shift(table, project, folder, shift);
+        }
+        let dir = project
+            .join(STATE_FOLDER)
+            .join(shared(table, "runs")?)
+            .join(shift);
+        Ok(is_folder(&dir)?.then_some(dir))
+    };
+    // A shift whose own name ends like a helper's is still that shift.
+    if let Some(dir) = find(&name)? {
+        return Ok(Some((archive, name, dir)));
+    }
+    let Some((shift, _, _)) = records::helper_name_parts(&name) else {
+        return Ok(None);
+    };
+    Ok(find(&shift)?.map(|dir| (archive, shift, dir)))
+}
+
 /// The folder of the run `id`, found from the id alone.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout cannot be read.
 pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     let table = layout()?;
-    let root = project.join(STATE_FOLDER);
-    let runs = shared(&table, "runs")?;
-    let (base, name) = match records::parse_run_id(id) {
-        None => return Ok(None),
-        Some(RunId::Live { name }) => (root.join(runs), name),
-        Some(RunId::Filed { filed_on, name }) => (
-            root.join(shared(&table, "archive")?)
-                .join(filed_on)
-                .join(runs),
-            name,
-        ),
+    let Some(parsed) = records::parse_run_id(id) else {
+        return Ok(None);
     };
-    if let Some((shift, role, item)) = records::helper_name_parts(&name) {
-        let helper = base
-            .join(shift)
-            .join(HELPERS_FOLDER)
-            .join(format!("{}-{item}", role.word()));
-        if record_files::is_folder(&helper).map_err(|e| unreadable(&helper, &e))? {
-            return Ok(Some(helper));
+    let Some((_, shift, dir)) = shift_dir(&table, project, id)? else {
+        return Ok(None);
+    };
+    if let Some((owner, role, item)) = records::helper_name_parts(parsed.name()) {
+        let of_owner = if owner == shift {
+            Some(dir.clone())
+        } else {
+            let owner_id = match &parsed {
+                RunId::Live { .. } => owner,
+                RunId::Filed { archive, .. } => records::shift_run_id(Some(archive), &owner),
+            };
+            shift_dir(&table, project, &owner_id)?.map(|(_, _, d)| d)
+        };
+        if let Some(owner_dir) = of_owner {
+            let helper = owner_dir
+                .join(HELPERS_FOLDER)
+                .join(format!("{}-{item}", role.word()));
+            if is_folder(&helper)? {
+                return Ok(Some(helper));
+            }
         }
     }
-    let shift = base.join(name);
-    Ok(record_files::is_folder(&shift)
-        .map_err(|e| unreadable(&shift, &e))?
-        .then_some(shift))
+    Ok((shift == parsed.name()).then_some(dir))
 }
 
 /// A record's first `RECORD_MAX_BYTES` as text; `None` when it is absent.
@@ -121,6 +221,40 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
 /// The record is there but cannot be read.
 pub fn head(path: &Path) -> Result<Option<String>, RunError> {
     record_files::head(path, RECORD_MAX_BYTES).map_err(|e| unreadable(path, &e))
+}
+
+/// The extension of a record a person opens as a file.
+const RECORD_EXTENSION: &str = "md";
+
+/// A Markdown record's text, by its path relative to the project or to its records folder, for
+/// "Open the file". Only a plain `.md` file that really lies inside the records folder is read.
+///
+/// # Errors
+/// No such record, a path that steps outside the records folder, or a file that cannot be read.
+pub fn record_text(project: &Path, path: &str) -> Result<String, RunError> {
+    let inside = path
+        .strip_prefix(STATE_FOLDER)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or(path);
+    let plain = !inside.is_empty()
+        && !inside.contains(['\\', '\0'])
+        && inside
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..");
+    if !plain || !has_extension(inside, RECORD_EXTENSION) {
+        return Err(RunError::NotFound);
+    }
+    let root = project.join(STATE_FOLDER);
+    let file = root.join(inside);
+    let Some(text) = head(&file)? else {
+        return Err(RunError::NotFound);
+    };
+    // A folder on the way that is a link could lead outside the records folder.
+    let real = |p: &Path| std::fs::canonicalize(p).map_err(|e| unreadable(p, &e));
+    if !real(&file)?.starts_with(real(&root)?) {
+        return Err(RunError::NotFound);
+    }
+    Ok(text)
 }
 
 /// The plain files of `dir` that `keep` takes, by name; none when the folder is absent.

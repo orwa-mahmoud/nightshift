@@ -7,21 +7,23 @@ use regex::Regex;
 
 use crate::punch::{box_state, item_id, without_id, ItemState};
 
-/// The mark between a filed run's archive date and its name, `2026-11-18~export-notes`. A run
-/// name never holds it, so the two come apart again without looking at the disk.
+/// The mark between a filed run's archive folder and its name, `2026-11-18~export-notes`. Neither
+/// holds it, so the two come apart again without looking at the disk.
 pub const FILED_SEPARATOR: char = '~';
 
 static LIVE_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9-]*$").expect("compiles"));
 static FILED_ID: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})~([a-z0-9][a-z0-9-]*)$").expect("compiles")
+    Regex::new(r"^([A-Za-z0-9][A-Za-z0-9._-]*)~([a-z0-9][a-z0-9-]*)$").expect("compiles")
 });
 static HELPER_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+)-(helper|review)-([a-z0-9]+)$").expect("compiles"));
 static HELPER_DIR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(helper|review)-([a-z0-9]+)$").expect("compiles"));
-static DATE_BUCKET: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
+static ARCHIVE_FOLDER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("compiles"));
+static LEADING_DATE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(-|$)").expect("compiles"));
 static NUMBERED_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([0-9]+)\. (.+)$").expect("compiles"));
 static RECEIPT_ITEM: LazyLock<Regex> =
@@ -37,11 +39,13 @@ static MESSAGE_HEADING: LazyLock<Regex> =
 static SNAG_DIVIDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\r?\n---\r?\n").expect("compiles"));
 
-/// Where a run is: in the live `runs/` folder, or filed under `archive/<date>/runs/`.
+/// Where a run is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
+/// archive folder is named as the project's layout names it: a date, the shift's name, the date
+/// and the name, or `shift-<id>`, each with `-shift-N` for a repeat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunId {
     Live { name: String },
-    Filed { filed_on: String, name: String },
+    Filed { archive: String, name: String },
 }
 
 impl RunId {
@@ -59,7 +63,7 @@ impl RunId {
 pub fn parse_run_id(id: &str) -> Option<RunId> {
     if let Some(c) = FILED_ID.captures(id) {
         return Some(RunId::Filed {
-            filed_on: c[1].to_owned(),
+            archive: c[1].to_owned(),
             name: c[2].to_owned(),
         });
     }
@@ -74,18 +78,28 @@ pub fn is_run_name(name: &str) -> bool {
     LIVE_NAME.is_match(name)
 }
 
-/// Whether `name` is an archive's date folder.
+/// Whether `name` can be an archive folder's name, whatever layout named it.
 #[must_use]
-pub fn is_date_bucket(name: &str) -> bool {
-    DATE_BUCKET.is_match(name)
+pub fn is_archive_folder(name: &str) -> bool {
+    ARCHIVE_FOLDER.is_match(name)
 }
 
-/// The id of the shift run `name`, filed on `filed_on` when it was.
+/// The date an archive folder's name opens with, when it opens with one: `2026-11-28` for
+/// `2026-11-28-review-history-shift-2`, none for `review-history` or `shift-a11ce001`.
 #[must_use]
-pub fn shift_run_id(filed_on: Option<&str>, name: &str) -> String {
-    filed_on.map_or_else(
+pub fn archive_date(folder: &str) -> Option<&str> {
+    LEADING_DATE
+        .captures(folder)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+}
+
+/// The id of the shift run `name`, filed in the archive folder `archive` when it was.
+#[must_use]
+pub fn shift_run_id(archive: Option<&str>, name: &str) -> String {
+    archive.map_or_else(
         || name.to_owned(),
-        |d| format!("{d}{FILED_SEPARATOR}{name}"),
+        |a| format!("{a}{FILED_SEPARATOR}{name}"),
     )
 }
 
@@ -538,7 +552,9 @@ pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<R
 
 #[cfg(test)]
 mod tests {
-    use super::{items, parse_run_id, run_branch, segments, snags, RunId};
+    use super::{
+        archive_date, items, parse_run_id, run_branch, segments, shift_run_id, snags, RunId,
+    };
     use crate::punch::ItemState;
 
     #[test]
@@ -552,12 +568,40 @@ mod tests {
         assert_eq!(
             parse_run_id("2026-11-18~export-notes"),
             Some(RunId::Filed {
-                filed_on: "2026-11-18".into(),
+                archive: "2026-11-18".into(),
                 name: "export-notes".into()
             })
         );
         assert_eq!(parse_run_id("../rules"), None);
         assert_eq!(parse_run_id("Tidy"), None);
+    }
+
+    #[test]
+    fn a_filed_run_id_keeps_its_archive_folder_whatever_layout_named_it() {
+        for (folder, date) in [
+            ("2026-11-18", Some("2026-11-18")),
+            ("2026-11-18-shift-2", Some("2026-11-18")),
+            ("export-notes", None),
+            ("export-notes-shift-3", None),
+            ("2026-11-28-export-notes", Some("2026-11-28")),
+            ("2026-11-28-export-notes-shift-2", Some("2026-11-28")),
+            ("shift-a11ce001e9701101", None),
+            ("20261128", None),
+        ] {
+            let id = shift_run_id(Some(folder), "export-notes");
+            assert_eq!(
+                parse_run_id(&id),
+                Some(RunId::Filed {
+                    archive: folder.into(),
+                    name: "export-notes".into()
+                }),
+                "{id}"
+            );
+            assert_eq!(archive_date(folder), date, "{folder}");
+        }
+        assert_eq!(parse_run_id("a/b~export-notes"), None);
+        assert_eq!(parse_run_id("..~export-notes"), None);
+        assert_eq!(parse_run_id("2026-11-18~a~b"), None);
     }
 
     #[test]

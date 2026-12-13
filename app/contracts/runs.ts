@@ -11,6 +11,8 @@ export const RUN_PATHS = {
   message: "/api/projects/:projectId/runs/:runId/messages",
   diff: "/api/projects/:projectId/runs/:runId/diff",
   image: "/api/projects/:projectId/runs/:runId/images/*",
+  /** A Markdown record of the project as the file it is, by its path inside the records folder. */
+  recordFile: "/api/projects/:projectId/record-files/*",
 } as const;
 
 /** The run folder that holds receipts and the images they show. */
@@ -61,6 +63,40 @@ export const RUN_STATES = {
 } as const;
 
 export type RunState = (typeof RUN_STATES)[keyof typeof RUN_STATES];
+
+/** What a file in a run's receipts folder is: an item's receipt, the shift's morning page, or another page the shift keeps there. */
+export const RECEIPT_KINDS = {
+  receipt: "receipt",
+  morning: "morning",
+  page: "page",
+} as const;
+
+export type ReceiptKind = (typeof RECEIPT_KINDS)[keyof typeof RECEIPT_KINDS];
+
+/**
+ * How one gate check stands. Pending: its item is still open and no attempt is recorded. Not
+ * verified: its item is closed and no attempt is recorded. Neither ever reads as passed.
+ */
+export const CHECK_RESULTS = {
+  passed: "passed",
+  failed: "failed",
+  skipped: "skipped",
+  pending: "pending",
+  unavailable: "unavailable",
+  notVerified: "not-verified",
+} as const;
+
+export type CheckResult = (typeof CHECK_RESULTS)[keyof typeof CHECK_RESULTS];
+
+/** What a run's summary says about an item or a decision. */
+export const FINDING_KINDS = {
+  finished: "finished",
+  failed: "failed",
+  needsDecision: "needs-decision",
+  unverified: "unverified",
+} as const;
+
+export type FindingKind = (typeof FINDING_KINDS)[keyof typeof FINDING_KINDS];
 
 export const EVIDENCE_KINDS = {
   finding: "finding",
@@ -118,6 +154,45 @@ export interface ReceiptLink {
   readonly id: string;
   readonly itemId: string | null;
   readonly path: string;
+  readonly kind: ReceiptKind;
+}
+
+/** One recorded run of a check. */
+export interface CheckAttempt {
+  /** Epoch seconds. */
+  readonly at: number;
+  readonly result: CheckResult;
+  readonly exit: number | null;
+  /** Why it ran, as the record says. */
+  readonly reason: string;
+}
+
+/** One gate check of one item, or of the shift as a whole when `itemId` is null, with every attempt oldest first. */
+export interface GateCheck {
+  readonly command: string;
+  readonly itemId: string | null;
+  readonly result: CheckResult;
+  readonly attempts: readonly CheckAttempt[];
+}
+
+/** One line of a run's summary, linked to the record it is about. */
+export interface RunFinding {
+  readonly kind: FindingKind;
+  readonly itemId: string | null;
+  readonly receiptId: string | null;
+  readonly decisionId: string | null;
+  readonly title: string;
+  /** What the record says about it, as written; null when it says nothing more. */
+  readonly note: string | null;
+}
+
+/** What finished, what failed, what waits for a decision and what no check covered, and the receipts to read first. */
+export interface RunReview {
+  readonly findings: readonly RunFinding[];
+  /** Receipt ids, first to last. */
+  readonly first: readonly string[];
+  /** True when that order is the run's own, from its morning page. */
+  readonly recordedOrder: boolean;
 }
 
 export interface EvidenceLink {
@@ -165,6 +240,9 @@ export interface ShiftLog {
 export interface RunSummary {
   readonly id: string;
   readonly place: RunPlace;
+  /** The archive folder a filed run is in, as the project's layout named it; null for a live run. */
+  readonly archive: string | null;
+  /** The date that folder's name opens with; null for a live run or a folder named without one. */
   readonly filedOn: string | null;
   readonly role: RunRole;
   readonly parentId: string | null;
@@ -188,6 +266,8 @@ export interface RunDetail extends RunSummary {
   readonly messages: MessageThread | null;
   readonly shiftLog: ShiftLog | null;
   readonly helpers: readonly RunSummary[];
+  readonly checks: readonly GateCheck[];
+  readonly review: RunReview;
 }
 
 export interface RunsResponse {
@@ -199,6 +279,7 @@ export interface ReceiptDocument {
   readonly id: string;
   readonly itemId: string | null;
   readonly path: string;
+  readonly kind: ReceiptKind;
   readonly markdown: string;
 }
 

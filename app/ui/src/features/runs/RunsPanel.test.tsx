@@ -14,6 +14,7 @@ import { RunsPanel } from "./RunsPanel";
 const SHIFT: RunSummary = {
   id: "tidy-logs",
   place: RUN_PLACES.live,
+  archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
   parentId: null,

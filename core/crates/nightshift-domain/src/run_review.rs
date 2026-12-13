@@ -1,0 +1,579 @@
+//! A run's gate checks and its review summary, as the app shows them: every check the punch list
+//! names and every check the event log recorded, per item, with each attempt in order; then what
+//! finished, what failed, what waits for a decision, what no check covered, and where review
+//! starts. A check with no recorded attempt is pending or not verified, never passed.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::events::{Event, Kind};
+use crate::morning_read::gate_commands;
+use crate::punch::{self, ItemState};
+use crate::run_records::RunItem;
+
+/// The exit statuses a shell gives a command it could not run: not runnable, and not found.
+const NOT_RUNNABLE: [i64; 2] = [126, 127];
+/// The morning page's section that records where review starts.
+const REVIEW_HEADING: &str = "## Review first";
+/// The receipt's section that names what no check ran against.
+const NOT_VERIFIED_HEADING: &str = "## Not verified";
+/// How the shipped receipt template opens that section when every change is covered.
+const ALL_COVERED: &str = "nothing";
+
+static RECEIPT_LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\]\(\./([^)/\s]+)\.md\)").expect("compiles"));
+static COMMENT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("compiles"));
+
+/// How one check stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckResult {
+    Passed,
+    Failed,
+    /// Recorded as left out on purpose.
+    Skipped,
+    /// Its item is still open and no attempt is recorded.
+    Pending,
+    /// It was tried and could not run.
+    Unavailable,
+    /// Its item is closed and no attempt is recorded.
+    NotVerified,
+}
+
+impl CheckResult {
+    /// The key the app's contract names this result by.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Passed => "passed",
+            Self::Failed => "failed",
+            Self::Skipped => "skipped",
+            Self::Pending => "pending",
+            Self::Unavailable => "unavailable",
+            Self::NotVerified => "notVerified",
+        }
+    }
+
+    fn recorded(word: &str) -> Option<Self> {
+        match word {
+            "passed" => Some(Self::Passed),
+            "failed" => Some(Self::Failed),
+            "skipped" => Some(Self::Skipped),
+            "unavailable" => Some(Self::Unavailable),
+            _ => None,
+        }
+    }
+}
+
+/// One recorded run of a check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attempt {
+    /// UNIX seconds.
+    pub at: i64,
+    pub result: CheckResult,
+    pub exit: Option<i64>,
+    /// Why it ran, as the writer recorded it.
+    pub reason: String,
+}
+
+/// One check of one item, or of the shift as a whole when it names no item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Check {
+    pub command: String,
+    pub item_id: Option<String>,
+    /// Oldest first.
+    pub attempts: Vec<Attempt>,
+    pub result: CheckResult,
+}
+
+fn attempt(event: &Event) -> Attempt {
+    let exit = event.data.get("exit").and_then(serde_json::Value::as_i64);
+    let recorded = event
+        .data
+        .get("result")
+        .and_then(serde_json::Value::as_str)
+        .and_then(CheckResult::recorded);
+    let result = recorded.unwrap_or(match exit {
+        Some(0) => CheckResult::Passed,
+        Some(code) if NOT_RUNNABLE.contains(&code) => CheckResult::Unavailable,
+        Some(_) => CheckResult::Failed,
+        None => CheckResult::Unavailable,
+    });
+    Attempt {
+        at: event.at,
+        result,
+        exit,
+        reason: event.reason.clone(),
+    }
+}
+
+/// The item an event names: by its label, its id or its number.
+fn item_of(label: &str, punch_items: &[punch::Item], items: &[RunItem]) -> Option<String> {
+    if label.is_empty() {
+        return None;
+    }
+    let by_label = punch_items
+        .iter()
+        .find(|i| i.label == label && !i.id.is_empty())
+        .map(|i| i.id.clone());
+    by_label
+        .or_else(|| items.iter().find(|i| i.id == label).map(|i| i.id.clone()))
+        .or_else(|| {
+            let number = punch::item_number(label);
+            items
+                .iter()
+                .find(|i| !number.is_empty() && i.number.to_string() == number)
+                .map(|i| i.id.clone())
+        })
+}
+
+/// Every check of the run: the shift's own first, then each item's in list order, the gate
+/// commands the punch list names before any other the log recorded for that item.
+#[must_use]
+pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> Vec<Check> {
+    let punch_text = punch_list.unwrap_or("");
+    let punch_items = punch::items(punch_text);
+    let gates = gate_commands(punch_text);
+    let mut recorded: Vec<(Option<String>, String, Vec<Attempt>)> = Vec::new();
+    for event in events.iter().filter(|e| e.kind == Kind::Check) {
+        let Some(command) = event
+            .data
+            .get("command")
+            .and_then(serde_json::Value::as_str)
+        else {
+            continue;
+        };
+        let item = item_of(&event.item, &punch_items, items);
+        // A check that names an item the list does not hold stays with the shift.
+        let slot = recorded
+            .iter()
+            .position(|(i, c, _)| *i == item && c == command);
+        match slot {
+            Some(at) => recorded[at].2.push(attempt(event)),
+            None => recorded.push((item, command.to_owned(), vec![attempt(event)])),
+        }
+    }
+    let mut out = Vec::new();
+    let take = |item: Option<&RunItem>, out: &mut Vec<Check>| {
+        let id = item.map(|i| i.id.clone());
+        let mut commands: Vec<String> = if item.is_some() {
+            gates.clone()
+        } else {
+            Vec::new()
+        };
+        for (i, c, _) in &recorded {
+            if *i == id && !commands.contains(c) {
+                commands.push(c.clone());
+            }
+        }
+        for command in commands {
+            let attempts = recorded
+                .iter()
+                .find(|(i, c, _)| *i == id && *c == command)
+                .map_or_else(Vec::new, |(_, _, a)| a.clone());
+            let result = attempts.last().map_or_else(
+                || match item.map(|i| i.state) {
+                    Some(ItemState::Open) => CheckResult::Pending,
+                    _ => CheckResult::NotVerified,
+                },
+                |a| a.result,
+            );
+            out.push(Check {
+                command,
+                item_id: id.clone(),
+                attempts,
+                result,
+            });
+        }
+    };
+    take(None, &mut out);
+    for item in items {
+        take(Some(item), &mut out);
+    }
+    out
+}
+
+/// What a finding says about its item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindingKind {
+    Finished,
+    Failed,
+    NeedsDecision,
+    Unverified,
+}
+
+impl FindingKind {
+    /// The key the app's contract names this kind by.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Finished => "finished",
+            Self::Failed => "failed",
+            Self::NeedsDecision => "needsDecision",
+            Self::Unverified => "unverified",
+        }
+    }
+}
+
+/// One thing the summary says, and the record it links to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub kind: FindingKind,
+    pub item_id: Option<String>,
+    pub receipt_id: Option<String>,
+    pub decision_id: Option<String>,
+    /// The item's or the decision's title.
+    pub title: String,
+    /// What the record says about it, as written: a failed command, the receipt's own line.
+    pub note: Option<String>,
+}
+
+/// An open decision of the run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenDecision {
+    pub id: String,
+    pub title: String,
+    /// The item it was parked for, by id; empty for none.
+    pub item: String,
+}
+
+/// A run's review summary.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Review {
+    pub findings: Vec<Finding>,
+    /// The receipts to read, first to last.
+    pub first: Vec<String>,
+    /// Whether that order is the run's own, from its morning page.
+    pub recorded_order: bool,
+}
+
+/// The receipts the morning pages' review sections link, in order, each once.
+fn recorded_order(mornings: &[String], receipt_ids: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for page in mornings {
+        let mut inside = false;
+        for line in page.lines() {
+            if line.starts_with("## ") {
+                inside = line.trim_end() == REVIEW_HEADING;
+                continue;
+            }
+            if !inside {
+                continue;
+            }
+            for link in RECEIPT_LINK.captures_iter(line) {
+                let id = &link[1];
+                if receipt_ids.iter().any(|r| r == id) && !out.iter().any(|o| o == id) {
+                    out.push(id.to_owned());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The first line a receipt writes under its not-verified heading, unless the section is absent,
+/// empty, or says every change is covered.
+#[must_use]
+pub fn not_verified(receipt: &str) -> Option<String> {
+    let visible = COMMENT.replace_all(receipt, "");
+    let mut lines = visible.lines().map(str::trim_end);
+    lines.find(|l| *l == NOT_VERIFIED_HEADING)?;
+    let first = lines
+        .take_while(|l| !l.starts_with("## "))
+        .map(|l| l.trim_start_matches(['-', '*', ' ', '\t']).trim())
+        .find(|l| !l.is_empty())?;
+    (!first.to_lowercase().starts_with(ALL_COVERED)).then(|| first.to_owned())
+}
+
+/// The summary of a run from its items, its receipts `(id, text)`, its checks, its open
+/// decisions and its morning pages.
+#[must_use]
+pub fn review(
+    items: &[RunItem],
+    receipts: &[(String, String)],
+    checks: &[Check],
+    decisions: &[OpenDecision],
+    mornings: &[String],
+) -> Review {
+    let mut findings = Vec::new();
+    let of_item = |item: &RunItem, kind: FindingKind, note: Option<String>| Finding {
+        kind,
+        item_id: Some(item.id.clone()),
+        receipt_id: item.receipt_id.clone(),
+        decision_id: None,
+        title: item.title.clone(),
+        note,
+    };
+    for item in items {
+        let own: Vec<&Check> = checks
+            .iter()
+            .filter(|c| c.item_id.as_deref() == Some(item.id.as_str()))
+            .collect();
+        let commands = |want: CheckResult| -> Option<String> {
+            let named: Vec<&str> = own
+                .iter()
+                .filter(|c| c.result == want)
+                .map(|c| c.command.as_str())
+                .collect();
+            (!named.is_empty()).then(|| named.join(" · "))
+        };
+        let failed = commands(CheckResult::Failed);
+        if item.state == ItemState::Stopped || failed.is_some() {
+            findings.push(of_item(item, FindingKind::Failed, failed));
+        }
+        if item.state == ItemState::Ticked {
+            findings.push(of_item(item, FindingKind::Finished, None));
+        }
+        if item.state != ItemState::Open {
+            let written = item
+                .receipt_id
+                .as_ref()
+                .and_then(|id| receipts.iter().find(|(r, _)| r == id))
+                .and_then(|(_, text)| not_verified(text));
+            let unrun = commands(CheckResult::NotVerified);
+            if let Some(note) = written.or(unrun) {
+                findings.push(of_item(item, FindingKind::Unverified, Some(note)));
+            } else if item.receipt_id.is_none() {
+                findings.push(of_item(item, FindingKind::Unverified, None));
+            }
+        }
+    }
+    for decision in decisions {
+        let item = items.iter().find(|i| i.id == decision.item);
+        findings.push(Finding {
+            kind: FindingKind::NeedsDecision,
+            item_id: item.map(|i| i.id.clone()),
+            receipt_id: item.and_then(|i| i.receipt_id.clone()),
+            decision_id: Some(decision.id.clone()),
+            title: decision.title.clone(),
+            note: None,
+        });
+    }
+    let receipt_ids: Vec<String> = receipts.iter().map(|(id, _)| id.clone()).collect();
+    let recorded = recorded_order(mornings, &receipt_ids);
+    if !recorded.is_empty() {
+        return Review {
+            findings,
+            first: recorded,
+            recorded_order: true,
+        };
+    }
+    // Without a recorded order: what failed, what waits for a decision, what no check covered,
+    // then the rest, each in list order.
+    let mut first: Vec<String> = Vec::new();
+    for kind in [
+        FindingKind::Failed,
+        FindingKind::NeedsDecision,
+        FindingKind::Unverified,
+        FindingKind::Finished,
+    ] {
+        for item in items {
+            let Some(receipt) = &item.receipt_id else {
+                continue;
+            };
+            let named = findings
+                .iter()
+                .any(|f| f.kind == kind && f.item_id.as_deref() == Some(item.id.as_str()));
+            if named && !first.contains(receipt) {
+                first.push(receipt.clone());
+            }
+        }
+    }
+    Review {
+        findings,
+        first,
+        recorded_order: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{checks, not_verified, review, CheckResult, FindingKind, OpenDecision};
+    use crate::events::Event;
+    use crate::punch::ItemState;
+    use crate::run_records::items;
+
+    const PUNCH: &str = "# Punch List — Export\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Items\n\n- [x] **1. Write the export.** <!-- id: w1ex -->\n- [x] **2. Keep the heading.** <!-- id: n2co -->\n- [ ] **3. Name the file.** <!-- id: f3na -->\n- [-] **4. Sort the rows.** <!-- id: s4ro -->\n";
+
+    fn check(id: &str, at: i64, item: &str, command: &str, exit: i64) -> Event {
+        Event::parse(&format!(
+            r#"{{"id":"{id}","at":{at},"kind":"check","item":"{item}","data":{{"command":"{command}","exit":{exit}}}}}"#
+        ))
+        .expect("an event")
+    }
+
+    #[test]
+    fn a_check_that_never_ran_is_pending_or_not_verified_never_passed() {
+        let list = items(Some(PUNCH));
+        let all = checks(Some(PUNCH), &list, &[]);
+        assert_eq!(all.len(), 8);
+        for c in &all {
+            let state = list
+                .iter()
+                .find(|i| Some(&i.id) == c.item_id.as_ref())
+                .map(|i| i.state);
+            let expected = if state == Some(ItemState::Open) {
+                CheckResult::Pending
+            } else {
+                CheckResult::NotVerified
+            };
+            assert_eq!(c.result, expected, "{} of {:?}", c.command, c.item_id);
+            assert_eq!(c.attempts.len(), 0, "{} of {:?}", c.command, c.item_id);
+        }
+    }
+
+    #[test]
+    fn every_attempt_is_kept_in_order_and_the_last_one_decides() {
+        let list = items(Some(PUNCH));
+        let events = [
+            check("a", 10, "", "npm test", 0),
+            check("b", 20, "1. Write the export.", "npm test", 1),
+            check("c", 30, "w1ex", "npm test", 0),
+            check("d", 40, "2", "npm run lint", 127),
+            check("e", 50, "1. Write the export.", "cargo deny check", 2),
+        ];
+        let all = checks(Some(PUNCH), &list, &events);
+        let of = |item: Option<&str>, command: &str| {
+            all.iter()
+                .find(|c| c.item_id.as_deref() == item && c.command == command)
+                .expect("the check")
+        };
+        assert_eq!(all[0].item_id, None);
+        assert_eq!(of(None, "npm test").result, CheckResult::Passed);
+        let test = of(Some("w1ex"), "npm test");
+        assert_eq!(
+            test.attempts.iter().map(|a| a.result).collect::<Vec<_>>(),
+            [CheckResult::Failed, CheckResult::Passed]
+        );
+        assert_eq!(test.result, CheckResult::Passed);
+        assert_eq!(
+            of(Some("w1ex"), "npm run lint").result,
+            CheckResult::NotVerified
+        );
+        assert_eq!(
+            of(Some("w1ex"), "cargo deny check").result,
+            CheckResult::Failed
+        );
+        assert_eq!(
+            of(Some("n2co"), "npm run lint").result,
+            CheckResult::Unavailable
+        );
+    }
+
+    #[test]
+    fn a_recorded_word_outranks_the_exit_status() {
+        let list = items(Some(PUNCH));
+        let skipped = Event::parse(
+            r#"{"id":"s","at":5,"kind":"check","item":"n2co","data":{"command":"npm test","exit":0,"result":"skipped"}}"#,
+        )
+        .expect("an event");
+        let all = checks(Some(PUNCH), &list, &[skipped]);
+        let found = all
+            .iter()
+            .find(|c| c.item_id.as_deref() == Some("n2co") && c.command == "npm test")
+            .expect("the check");
+        assert_eq!(found.result, CheckResult::Skipped);
+    }
+
+    #[test]
+    fn the_not_verified_line_is_the_receipts_own_and_absent_when_covered() {
+        assert_eq!(
+            not_verified("# 1\n\n## Not verified\n\n<!-- hint -->\n- The Windows path, no runner here.\n\n## Evidence\n"),
+            Some("The Windows path, no runner here.".to_owned())
+        );
+        assert_eq!(
+            not_verified(
+                "## Not verified\n\nNothing, every change is covered by the checks above.\n"
+            ),
+            None
+        );
+        assert_eq!(not_verified("## Not verified\n\n## Evidence\nshot\n"), None);
+        assert_eq!(not_verified("## Evidence\nshot\n"), None);
+    }
+
+    #[test]
+    fn the_summary_links_each_finding_to_its_record() {
+        let mut list = items(Some(PUNCH));
+        list[0].receipt_id = Some("01-write-the-export-w1ex".into());
+        list[1].receipt_id = Some("02-keep-the-heading-n2co".into());
+        let receipts = [
+            (
+                "01-write-the-export-w1ex".to_owned(),
+                "## Not verified\n\n- The empty folder case.\n".to_owned(),
+            ),
+            (
+                "02-keep-the-heading-n2co".to_owned(),
+                "## Not verified\n\nNothing, every change is covered by the checks above.\n"
+                    .to_owned(),
+            ),
+        ];
+        let events = [
+            check("a", 1, "w1ex", "npm run lint", 0),
+            check("b", 2, "w1ex", "npm test", 0),
+            check("c", 3, "n2co", "npm run lint", 0),
+            check("d", 4, "n2co", "npm test", 3),
+        ];
+        let all = checks(Some(PUNCH), &list, &events);
+        let decisions = [OpenDecision {
+            id: "k3ep".into(),
+            title: "Keep the column name".into(),
+            item: "n2co".into(),
+        }];
+        let r = review(&list, &receipts, &all, &decisions, &[]);
+        let kinds = |item: &str| -> Vec<FindingKind> {
+            r.findings
+                .iter()
+                .filter(|f| f.item_id.as_deref() == Some(item))
+                .map(|f| f.kind)
+                .collect()
+        };
+        assert_eq!(
+            kinds("w1ex"),
+            [FindingKind::Finished, FindingKind::Unverified]
+        );
+        assert_eq!(
+            kinds("n2co"),
+            [
+                FindingKind::Failed,
+                FindingKind::Finished,
+                FindingKind::NeedsDecision
+            ]
+        );
+        assert_eq!(kinds("f3na"), []);
+        assert_eq!(
+            kinds("s4ro"),
+            [FindingKind::Failed, FindingKind::Unverified]
+        );
+        let decision = r
+            .findings
+            .iter()
+            .find(|f| f.kind == FindingKind::NeedsDecision)
+            .expect("the decision");
+        assert_eq!(decision.decision_id.as_deref(), Some("k3ep"));
+        assert_eq!(
+            decision.receipt_id.as_deref(),
+            Some("02-keep-the-heading-n2co")
+        );
+        assert!(!r.recorded_order);
+        assert_eq!(
+            r.first,
+            ["02-keep-the-heading-n2co", "01-write-the-export-w1ex"]
+        );
+    }
+
+    #[test]
+    fn the_runs_own_review_order_is_used_where_its_morning_page_records_one() {
+        let mut list = items(Some(PUNCH));
+        list[0].receipt_id = Some("01-a-w1ex".into());
+        list[1].receipt_id = Some("02-b-n2co".into());
+        let receipts = [
+            ("01-a-w1ex".to_owned(), String::new()),
+            ("02-b-n2co".to_owned(), String::new()),
+        ];
+        let morning = "# Morning receipt\n\n## Items\n\n- [1](./01-a-w1ex.md)\n\n## Review first\n\n- [2. Keep](./02-b-n2co.md) — 1 snag\n- [1. Write](./01-a-w1ex.md) — done\n- [gone](./09-gone-zzzz.md)\n\n## Next step\n\n- [1](./01-a-w1ex.md)\n".to_owned();
+        let r = review(&list, &receipts, &[], &[], &[morning]);
+        assert!(r.recorded_order);
+        assert_eq!(r.first, ["02-b-n2co", "01-a-w1ex"]);
+    }
+}

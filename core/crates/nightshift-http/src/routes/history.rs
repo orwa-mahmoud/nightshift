@@ -124,6 +124,7 @@ pub fn route(call: &Call) -> Option<Answer> {
             &json!({
                 "projectId": project.id,
                 "name": project.name,
+                "indexPath": found.index_path,
                 "entries": found.entries.iter().map(shift_json).collect::<Vec<_>>(),
                 "condensed": found.condensed,
                 "subjects": found.subjects.iter().map(|(name, text)| json!({ "name": name, "text": text })).collect::<Vec<_>>(),

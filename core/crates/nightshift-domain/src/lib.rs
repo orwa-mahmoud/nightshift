@@ -59,6 +59,7 @@ pub mod record;
 pub mod resolve;
 pub mod rules;
 pub mod run_records;
+pub mod run_review;
 pub mod run_timeline;
 pub mod schedule;
 pub mod scheduled;

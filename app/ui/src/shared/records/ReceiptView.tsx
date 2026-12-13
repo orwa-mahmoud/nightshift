@@ -1,0 +1,514 @@
+import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
+import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES } from "@contracts/runs";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Button, Code, Group, List, Paper, SimpleGrid, Spoiler, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import type { BlockContext } from "@shared/markdown/Blocks";
+import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import type { Block, Inline, RecordSection } from "@shared/markdown/parse";
+import { plainText, sectionKey } from "@shared/markdown/parse";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { IconAlertTriangle, IconArrowDownRight, IconArrowUpRight, IconChevronLeft, IconChevronRight, IconFile, IconFileOff, IconGitCommit, IconMovie } from "@tabler/icons-react";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { byCategory } from "./check-categories";
+import { EvidenceImage } from "./EvidenceImage";
+import { CheckBadge, GateChecks } from "./GateChecks";
+import { Fact, RecordPart } from "./RecordPart";
+import { receiptImageUrl, recordFileUrl } from "./paths";
+import type { EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
+import { evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
+
+const PERCENT = 100;
+const SECOND_MS = 1000;
+const MARKDOWN_FILE = /\.md$/i;
+
+const STATE_COLOURS: Readonly<Record<ItemState, string>> = {
+  [ITEM_STATES.open]: "gray",
+  [ITEM_STATES.ticked]: "teal",
+  [ITEM_STATES.stopped]: "orange",
+};
+
+const SECTION_KINDS = new Map<string, ReceiptSectionKind>(Object.entries(RECEIPT_SECTIONS).map(([kind, key]) => [key, kind as ReceiptSectionKind]));
+
+/** A neighbouring receipt the header steps to. */
+export interface ReceiptNeighbour {
+  readonly id: string;
+  readonly label: string;
+}
+
+interface Props {
+  readonly projectId: string;
+  readonly runId: string;
+  readonly receipt: ReceiptDocument;
+  /** The run the receipt belongs to: its items, its recorded checks and its evidence files. */
+  readonly run: RunDetail | null;
+  readonly previous?: ReceiptNeighbour | null;
+  readonly next?: ReceiptNeighbour | null;
+  /** Opens another receipt of the run, where the view can. */
+  readonly onOpenReceipt?: ((receiptId: string) => void) | undefined;
+}
+
+const folderOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
+
+/** The tokens of an item as five bars on one scale, each with its figure. */
+const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const rows = [
+    ["input", tokens.input],
+    ["cacheWrite", tokens.cacheWrite],
+    ["cacheRead", tokens.cacheRead],
+    ["output", tokens.output],
+    ["reasoning", tokens.reasoning],
+  ] as const;
+  const most = Math.max(1, ...rows.map(([, amount]) => amount));
+  return (
+    <Stack gap={3} data-testid="receipt-tokens" role="img" aria-label={rows.map(([name, amount]) => `${t(`receipt.tokens.${name}`)} ${format.number(amount)}`).join(", ")}>
+      {rows.map(([name, amount]) => (
+        <Group key={name} gap="xs" wrap="nowrap" aria-hidden>
+          <Text size="xs" c="dimmed" w={92} style={{ flex: "none" }}>
+            {t(`receipt.tokens.${name}`)}
+          </Text>
+          <div style={{ flex: 1, height: 6, borderRadius: 3, background: "color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent)" }}>
+            <div style={{ width: `${String((amount / most) * PERCENT)}%`, height: "100%", borderRadius: 3, background: "var(--mantine-primary-color-filled)" }} />
+          </div>
+          <Text size="xs" w={56} ta="end" style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>
+            {format.compact(amount)}
+          </Text>
+        </Group>
+      ))}
+    </Stack>
+  );
+};
+
+/** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
+const Header = ({ parts, receipt, run, previous, next, onOpenReceipt }: Readonly<{ parts: ReceiptParts } & Pick<Props, "receipt" | "run" | "previous" | "next" | "onOpenReceipt">>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const format = useFormat();
+  const item = run?.items.find((candidate) => candidate.id === receipt.itemId);
+  const number = item?.number ?? parts.number;
+  const working = parts.sessions.reduce((sum, session) => sum + session.workingSeconds, 0);
+  const paused = parts.sessions.reduce((sum, session) => sum + session.pausedSeconds, 0);
+  const start = parts.sessions.length === 0 ? null : Math.min(...parts.sessions.map((session) => session.start));
+  const end = parts.sessions.length === 0 ? null : Math.max(...parts.sessions.map((session) => session.end));
+  const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${session.host ?? ""}/${session.model ?? ""}`, session])).values()];
+  const time = (seconds: number) => format.dateTime(new Date(seconds * SECOND_MS).toISOString());
+  return (
+    <Paper withBorder radius="md" p="md" data-part="header" component="header">
+      <Stack gap="sm">
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Stack gap={2} miw={0}>
+            {number !== null && (
+              <Text size="xs" c="dimmed">
+                {t("floor.item", { number })}
+              </Text>
+            )}
+            <Text fw={600} style={{ overflowWrap: "anywhere" }} data-testid="receipt-title">
+              {parts.title === "" ? receipt.id : parts.title}
+            </Text>
+          </Stack>
+          {item !== undefined && (
+            <Badge variant="light" color={STATE_COLOURS[item.state]} style={{ flex: "none" }} data-testid="receipt-state">
+              {t(`item.${item.state}`)}
+            </Badge>
+          )}
+        </Group>
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+          <Stack gap="xs">
+            {start !== null && end !== null && (
+              <Fact label={t("receipt.when")}>
+                {time(start)} → {time(end)}
+              </Fact>
+            )}
+            {parts.sessions.length > 0 && (
+              <Fact label={t("receipt.time")}>
+                {t("receipt.worked", { time: format.duration(working) })}
+                {paused > 0 && ` · ${t("receipt.paused", { time: format.duration(paused) })}`}
+              </Fact>
+            )}
+            {workers.length > 0 && (
+              <Fact label={t("receipt.workers")}>
+                {workers.map((session) => `${tAgents(`hosts.${session.host ?? ""}`, { defaultValue: session.host ?? "" })} · ${modelNameOf(session.model ?? "") ?? t("modelNotRecorded")}`).join(", ")}
+              </Fact>
+            )}
+          </Stack>
+          {parts.tokens !== null && <TokenChart tokens={parts.tokens} />}
+        </SimpleGrid>
+        {(previous != null || next != null) && onOpenReceipt !== undefined && (
+          <Group justify="space-between" gap="xs" wrap="nowrap">
+            {previous == null ? <span /> : (
+              <Button variant="subtle" size="compact-xs" leftSection={<IconChevronLeft size={14} className="mantine-rotate-rtl" />} onClick={() => { onOpenReceipt(previous.id); }} title={previous.label} maw="48%">
+                <Text span size="xs" truncate>{t("receipt.previous", { label: previous.label })}</Text>
+              </Button>
+            )}
+            {next == null ? <span /> : (
+              <Button variant="subtle" size="compact-xs" rightSection={<IconChevronRight size={14} className="mantine-rotate-rtl" />} onClick={() => { onOpenReceipt(next.id); }} title={next.label} maw="48%">
+                <Text span size="xs" truncate>{t("receipt.next", { label: next.label })}</Text>
+              </Button>
+            )}
+          </Group>
+        )}
+      </Stack>
+    </Paper>
+  );
+};
+
+/** The receipt's sessions on one bar, each placed by when it ran and coloured by its model. */
+const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[] }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const format = useFormat();
+  const from = Math.min(...sessions.map((session) => session.start));
+  const to = Math.max(...sessions.map((session) => session.end));
+  const span = Math.max(1, to - from);
+  const time = (seconds: number) => format.dateTime(new Date(seconds * SECOND_MS).toISOString());
+  const who = (session: ReceiptSession) =>
+    [session.host === null ? null : tAgents(`hosts.${session.host}`, { defaultValue: session.host }), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
+  return (
+    <Stack gap="xs" data-testid="receipt-sessions">
+      <div style={{ position: "relative", height: 14, borderRadius: 7, background: "color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent)" }} dir="ltr">
+        {sessions.map((session) => (
+          <Tooltip key={session.id} label={`${who(session)} · ${format.duration(session.workingSeconds)}`}>
+            <div
+              data-testid="receipt-session"
+              style={{
+                position: "absolute",
+                insetBlock: 0,
+                left: `${String(((session.start - from) / span) * PERCENT)}%`,
+                width: `${String(Math.max(1, ((session.end - session.start) / span) * PERCENT))}%`,
+                borderRadius: 7,
+                background: modelColourOf(session.model ?? ""),
+              }}
+            />
+          </Tooltip>
+        ))}
+      </div>
+      <Stack gap={2} component="ol" m={0} p={0} style={{ listStyle: "none" }}>
+        {sessions.map((session) => (
+          <Group key={session.id} component="li" gap="xs" wrap="nowrap">
+            <span style={{ width: 8, height: 8, borderRadius: "50%", flex: "none", background: modelColourOf(session.model ?? "") }} />
+            <Text size="xs" style={{ overflowWrap: "anywhere" }}>
+              {time(session.start)} → {time(session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
+              {session.pausedSeconds > 0 && ` · ${t("receipt.paused", { time: format.duration(session.pausedSeconds) })}${session.pauseReason === null ? "" : ` (${session.pauseReason})`}`}
+              {session.ended !== "" && ` · ${session.ended}`}
+            </Text>
+          </Group>
+        ))}
+      </Stack>
+    </Stack>
+  );
+};
+
+/** The checks the receipt lists, by category: each with its command, what the receipt says, its time and its output folded away. */
+const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const { checks, notes } = statedChecks(blocks);
+  return (
+    <Stack gap="sm">
+      {byCategory(checks, (check) => check.command ?? plainText(check.said)).map(([category, own]) => (
+        <Stack key={category} gap={6} data-category={category}>
+          <Text size="xs" c="dimmed" tt="uppercase" fw={500}>
+            {t(`checks.categories.${category}`)}
+          </Text>
+          {own.map((check, index) => (
+            <Stack key={index} gap={4} data-testid="stated-check">
+              <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
+                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                  <Inlines inline={check.said} context={context} />
+                </Text>
+                <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
+                  {check.duration !== null && (
+                    <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {check.duration}
+                    </Text>
+                  )}
+                  {check.stated !== null && (
+                    <Tooltip label={t("checks.stated")}>
+                      <span>
+                        <CheckBadge result={check.stated} stated />
+                      </span>
+                    </Tooltip>
+                  )}
+                </Group>
+              </Group>
+              {check.output.length > 0 && (
+                <Spoiler maxHeight={0} showLabel={t("checks.showOutput")} hideLabel={t("checks.hideOutput")}>
+                  <Blocks blocks={check.output} context={context} />
+                </Spoiler>
+              )}
+            </Stack>
+          ))}
+        </Stack>
+      ))}
+      {notes.length > 0 && <Blocks blocks={notes} context={context} />}
+    </Stack>
+  );
+};
+
+/** A file the receipt names that the app does not draw: its name, where it is, and whether the run still has it. */
+const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const Icon = !present ? IconFileOff : file.form === "clip" ? IconMovie : IconFile;
+  return (
+    <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
+      <Icon size={16} color={present ? "var(--mantine-color-dimmed)" : "var(--mantine-color-orange-6)"} style={{ flex: "none" }} />
+      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+        {file.label === "" ? file.path : file.label}
+      </Text>
+      <Code dir="ltr">{file.path}</Code>
+      {!present && (
+        <Badge color="orange" variant="light" style={{ flex: "none" }}>
+          {t("receipt.evidence.missing")}
+        </Badge>
+      )}
+    </Group>
+  );
+};
+
+/** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
+const Evidence = ({ blocks, context, projectId, runId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; runId: string; hasFile: (path: string) => boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const evidence = evidenceParts(blocks);
+  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, runId, file.path)} label={label} fileName={file.path} />;
+  return (
+    <Stack gap="md">
+      {evidence.pairs.map((pair) => (
+        <SimpleGrid key={pair.before.path} cols={{ base: 1, sm: 2 }} spacing="sm" data-testid="evidence-pair">
+          {picture(pair.before, pair.before.label === "" ? t("receipt.evidence.before") : pair.before.label)}
+          {picture(pair.after, pair.after.label === "" ? t("receipt.evidence.after") : pair.after.label)}
+        </SimpleGrid>
+      ))}
+      {evidence.images.length > 0 && (
+        <SimpleGrid cols={{ base: 1, sm: evidence.images.length > 1 ? 2 : 1 }} spacing="sm" data-testid="evidence-gallery">
+          {evidence.images.map((file) => (
+            <div key={file.path}>{picture(file, file.label)}</div>
+          ))}
+        </SimpleGrid>
+      )}
+      {evidence.measures.length > 0 && (
+        <Table.ScrollContainer minWidth={360}>
+          <Table fz="sm" data-testid="evidence-measures">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("receipt.evidence.measure")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.before")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.after")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.change")}</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {evidence.measures.map((measure) => (
+                <Table.Tr key={measure.name}>
+                  <Table.Td>{measure.name}</Table.Td>
+                  <Table.Td ta="end">{measure.before}</Table.Td>
+                  <Table.Td ta="end">{measure.after}</Table.Td>
+                  <Table.Td ta="end" data-testid="measure-change">
+                    {measure.change === null ? "—" : (
+                      <Group gap={2} justify="flex-end" wrap="nowrap">
+                        {measure.change > 0 ? <IconArrowUpRight size={14} /> : measure.change < 0 ? <IconArrowDownRight size={14} /> : null}
+                        {`${measure.change > 0 ? "+" : ""}${format.percent(measure.change)}`}
+                      </Group>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      {[...evidence.clips, ...evidence.files].length > 0 && (
+        <Stack gap={4}>
+          {[...evidence.clips, ...evidence.files].map((file) => (
+            <FileEntry key={file.path} file={file} present={hasFile(file.path)} />
+          ))}
+        </Stack>
+      )}
+      {evidence.unavailable.map((line, index) => (
+        <Alert key={index} color="orange" variant="light" icon={<IconFileOff size={16} />} data-testid="evidence-unavailable">
+          <Text size="sm">
+            <Inlines inline={line} context={context} />
+          </Text>
+        </Alert>
+      ))}
+      {evidence.rest.length > 0 && <Blocks blocks={evidence.rest} context={context} />}
+    </Stack>
+  );
+};
+
+/** The lines of a section as cards, one a decision or a snag; anything that is not a list stays text. */
+const Cards = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => (
+  <Stack gap="xs">
+    {blocks.map((block, index) =>
+      block.kind === "list" ? (
+        block.items.map((item, at) => (
+          <Paper key={`${String(index)}-${String(at)}`} withBorder radius="md" p="sm" data-testid="receipt-card">
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              <Inlines inline={item.inline} context={context} />
+            </Text>
+            {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
+          </Paper>
+        ))
+      ) : (
+        <Blocks key={index} blocks={[block]} context={context} />
+      ),
+    )}
+  </Stack>
+);
+
+/** The steps to see the result working, numbered, whether the receipt numbered them or not. */
+const Steps = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
+  const steps = blocks.flatMap((block): { inline: readonly Inline[]; children: readonly Block[] }[] => {
+    if (block.kind === "list") return block.items.map((item) => ({ inline: item.inline, children: item.children }));
+    return block.kind === "paragraph" ? [{ inline: block.inline, children: [] }] : [{ inline: [], children: [block] }];
+  });
+  return (
+    <List type="ordered" size="sm" spacing="xs" data-testid="receipt-steps">
+      {steps.map((step, index) => (
+        <List.Item key={index}>
+          <Inlines inline={step.inline} context={context} />
+          {step.children.length > 0 && <Blocks blocks={step.children} context={context} gap={4} />}
+        </List.Item>
+      ))}
+    </List>
+  );
+};
+
+/** What the item left behind: each commit by its hash, each file by its path, each link where it leads. */
+const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const lines = blocks.flatMap((block) => (block.kind === "list" ? block.items.map((item) => item.inline) : block.kind === "paragraph" ? [block.inline] : []));
+  const other = blocks.filter((block) => block.kind !== "list" && block.kind !== "paragraph");
+  return (
+    <Stack gap={6} data-testid="receipt-outputs">
+      {lines.map((line, index) => {
+        const commit = line.find((run) => run.kind === "code" && isCommit(run.text));
+        return (
+          <Group key={index} gap="xs" wrap="nowrap" align="flex-start" data-output={commit === undefined ? "file" : "commit"}>
+            {commit === undefined ? <IconFile size={16} style={{ flex: "none", marginTop: 2 }} /> : <IconGitCommit size={16} style={{ flex: "none", marginTop: 2 }} aria-label={t("receipt.commit")} />}
+            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+              <Inlines inline={line} context={context} />
+            </Text>
+          </Group>
+        );
+      })}
+      {other.length > 0 && <Blocks blocks={other} context={context} />}
+    </Stack>
+  );
+};
+
+/**
+ * One item's receipt, laid out by its parts: a header card, then its sections in the order it
+ * writes them, each drawn for what it is. A section the app does not know shows as its text.
+ */
+export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, next = null, onOpenReceipt }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
+  const folder = folderOf(receipt.path);
+  const evidencePaths = useMemo(() => new Set((run?.evidence ?? []).filter((entry) => entry.kind === EVIDENCE_KINDS.file).map((entry) => entry.path)), [run]);
+  const receiptIds = useMemo(() => new Set((run?.receipts ?? []).map((entry) => entry.id)), [run]);
+  const context = useMemo<BlockContext>(
+    () => ({
+      image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, runId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
+      link: (href) => {
+        const path = receiptRelative(href);
+        if (!MARKDOWN_FILE.test(path) || path.includes("..")) return null;
+        const sibling = path.replace(MARKDOWN_FILE, "");
+        if (onOpenReceipt !== undefined && receiptIds.has(sibling)) return { onClick: () => { onOpenReceipt(sibling); } };
+        return { href: recordFileUrl(projectId, `${folder}/${path}`) };
+      },
+    }),
+    [projectId, runId, folder, receiptIds, onOpenReceipt],
+  );
+  const checks = (run?.checks ?? []).filter((check) => receipt.itemId !== null && check.itemId === receipt.itemId);
+  const unverified = run?.review.findings.some((finding) => finding.kind === FINDING_KINDS.unverified && finding.receiptId === receipt.id) ?? false;
+  const gates = checks.length > 0 && (
+    <RecordPart key="gates" title={t("receipt.parts.gates")} part="gates">
+      <GateChecks checks={checks} />
+    </RecordPart>
+  );
+  const hasChecksSection = parts.sections.some((section) => SECTION_KINDS.get(sectionKey(section.heading)) === "checks");
+
+  const draw = (section: RecordSection, index: number) => {
+    const kind = SECTION_KINDS.get(sectionKey(section.heading));
+    const key = `${String(index)}-${section.heading}`;
+    switch (kind) {
+      case "checks":
+        return [
+          <RecordPart key={key} title={section.heading} part="checks">
+            <StatedChecks blocks={section.blocks} context={context} />
+          </RecordPart>,
+          gates,
+        ];
+      case "notVerified":
+        return unverified ? (
+          <Alert key={key} color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} title={section.heading} data-part="notVerified" role="note">
+            <Blocks blocks={section.blocks} context={context} />
+          </Alert>
+        ) : (
+          <RecordPart key={key} title={section.heading} part="notVerified">
+            <Blocks blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+      case "evidence":
+        return (
+          <RecordPart key={key} title={section.heading} part="evidence">
+            <Evidence blocks={section.blocks} context={context} projectId={projectId} runId={runId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
+          </RecordPart>
+        );
+      case "steps":
+        return (
+          <RecordPart key={key} title={section.heading} part="steps">
+            <Steps blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+      case "outputs":
+        return (
+          <RecordPart key={key} title={section.heading} part="outputs">
+            <Outputs blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+      case "parked":
+        return (
+          <RecordPart key={key} title={section.heading} part="parked">
+            <Cards blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+      case "delivered":
+      case "approach":
+      case "rejected":
+      case "database":
+        return (
+          <RecordPart key={key} title={section.heading} part={kind}>
+            <Blocks blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+      case undefined:
+        return (
+          <RecordPart key={key} title={section.heading} part="text">
+            <Blocks blocks={section.blocks} context={context} />
+          </RecordPart>
+        );
+    }
+  };
+
+  return (
+    <Stack gap="md" data-testid="receipt-view">
+      <Header parts={parts} receipt={receipt} run={run} previous={previous} next={next} onOpenReceipt={onOpenReceipt} />
+      {parts.lead.length > 0 && (
+        <RecordPart title={t("receipt.parts.summary")} part="summary">
+          <Blocks blocks={parts.lead} context={context} />
+        </RecordPart>
+      )}
+      {!hasChecksSection && gates}
+      {parts.sections.map(draw)}
+      {parts.sessions.length > 0 && (
+        <RecordPart title={t("receipt.parts.sessions")} part="sessions">
+          <SessionsBar sessions={parts.sessions} />
+        </RecordPart>
+      )}
+    </Stack>
+  );
+};

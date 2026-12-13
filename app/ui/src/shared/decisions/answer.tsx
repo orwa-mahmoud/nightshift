@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Drawer, Group, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Select, Stack, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,7 +10,6 @@ import { ApiError, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { reportError } from "../api/report-error";
 import { clickCall, useAction, useCatalog } from "../catalog/context";
-import { readableMarkdown } from "../ui/readable-markdown";
 import { QueryState } from "../ui/QueryState";
 import { StateView } from "../ui/StateView";
 import { textArgument } from "@shared/catalog/catalog";
@@ -36,14 +35,8 @@ export const answerDecision = (projectId: string, decisionId: string, answer: An
     ...(answer === "follow-up" ? { plan } : {}),
   });
 
-/** A parked decision's question and its answer, wherever it is opened. */
-export const AnswerDrawer = ({ decision, onClose }: Readonly<{ decision: ProjectDecision | null; onClose: () => void }>) => (
-  <Drawer opened={decision !== null} onClose={onClose} position="right" size="lg" title={decision?.title}>
-    {decision !== null && <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onClose} />}
-  </Drawer>
-);
-
-const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
+/** The controls that answer an open decision: the answer, its note, and the plan a follow-up joins. */
+export const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecision; onAnswered: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
@@ -72,13 +65,7 @@ const AnswerForm = ({ decision, onAnswered }: Readonly<{ decision: ProjectDecisi
     } });
   };
   return (
-    <Stack gap="sm">
-      <Text size="sm" c="dimmed">
-        {decision.projectName} · {decision.run} · {decision.item}
-      </Text>
-      <Text size="sm" style={{ whiteSpace: "pre-wrap" }} data-testid="decision-text">
-        {readableMarkdown(decision.text)}
-      </Text>
+    <Stack gap="sm" data-testid="decision-answer">
       <Select label={t("answer.label")} data={ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) }))} value={answer} onChange={(value) => { setAnswer(value ?? "approve"); }} allowDeselect={false} />
       {followUp && <FollowUpPlans plans={plans} choices={planNames} value={selectedPlan} onChange={setPlan} />}
       <Textarea label={t("answer.note")} value={note} onChange={(event) => { setNote(event.currentTarget.value); }} autosize minRows={2} />

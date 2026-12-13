@@ -2,54 +2,18 @@ import type { RunDetail, RunMessage } from "@contracts/runs";
 import { MESSAGE_SENDERS, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Card, Drawer, Group, Paper, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
-import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
-import surfaces from "@shared/ui/surfaces.module.css";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { messageRun, stopRun, useReceipt } from "./api";
+import { messageRun, stopRun } from "./api";
 import { withKeys } from "@shared/ui/keys";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-import { ReceiptMarkdown } from "./receipt-markdown";
-
-/** A titled card, as the run's sections use. */
-export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
-  <Card padding="md" className={surfaces.glass}>
-    <Stack gap="xs">
-      <Title order={2} size="h4">
-        {title}
-      </Title>
-      {children}
-    </Stack>
-  </Card>
-);
-
-/** One receipt, opened beside the run or the floor. */
-export const ReceiptDrawer = ({
-  projectId,
-  runId,
-  receiptId,
-  onClose,
-}: Readonly<{
-  projectId: string;
-  runId: string;
-  receiptId: string | null;
-  onClose: () => void;
-}>) => {
-  const receipt = useReceipt(projectId, runId, receiptId);
-  return (
-    <Drawer opened={receiptId !== null} onClose={onClose} position="right" size="xl" title={receiptId ?? ""}>
-      <QueryState isPending={receipt.isPending && receiptId !== null} error={receipt.error} hasData={receipt.data !== undefined} onRetry={() => void receipt.refetch()}>
-        <ReceiptMarkdown projectId={projectId} runId={runId} markdown={receipt.data?.markdown ?? ""} />
-      </QueryState>
-    </Drawer>
-  );
-};
 
 /** Message or stop a running shift, and its thread of messages. */
 export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projectId: string }>) => {

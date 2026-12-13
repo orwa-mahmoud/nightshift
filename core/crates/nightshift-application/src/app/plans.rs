@@ -19,11 +19,11 @@ const SKIPPED: [&str; 4] = ["run", "worktrees", "helpers", ".git"];
 const ANSWERS: [&str; 4] = ["approve", "reject", "follow-up", "ignore"];
 const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];
 /// The folder name, below any run or the project inbox, that holds parked decisions.
-const DECISIONS_DIR: &str = "inbox/decisions";
+pub(super) const DECISIONS_DIR: &str = "inbox/decisions";
 /// The folder name that holds a run's receipts.
 const RECEIPTS_DIR: &str = "receipts";
 /// An open decision's status.
-const OPEN: &str = "open";
+pub(super) const OPEN: &str = "open";
 
 /// Why a plans operation did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +64,17 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
         .path_at(LAYOUT_VERSION, key)
         .ok_or_else(|| PlansError::Unreadable(format!("the layout keeps no {key}")))?;
     Ok(project.join(STATE_FOLDER).join(rel))
+}
+
+/// Where the plan `key` is kept, relative to the project.
+///
+/// # Errors
+/// The layout keeps no plans.
+pub fn plan_path(project: &Path, key: &str) -> Result<String, PlansError> {
+    Ok(super::records::relative(
+        project,
+        &folder(project, "plans")?.join(format!("{key}.md")),
+    ))
 }
 
 /// Every waiting plan, by key, each with its record.
@@ -352,6 +363,107 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     }
     run(project, &args)?;
     plan(project, key).map_err(|_| PlansError::Refused)
+}
+
+/// How many times the site lock is tried before the write is refused.
+const LOCK_TRIES: u32 = 20;
+/// The most branch names read for the start choices; Git's own listing is cut there.
+const BRANCH_LIST_BYTES: usize = 256 * 1024;
+
+/// Give every item of the plan `key` that has none its id, with the plugin's own id assignment:
+/// a fresh id no list, archive or receipt of the project uses, written under the site lock.
+/// Items that carry an id keep it, and every other line stays as it was.
+///
+/// # Errors
+/// No such plan, the lock is busy, no free id was found, or the plan cannot be written.
+pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
+    let file = folder(project, "plans")?.join(format!("{key}.md"));
+    if plan(project, key).is_err() {
+        return Err(PlansError::NotFound);
+    }
+    let site = nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?;
+    let _held = site
+        .path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or(PlansError::Refused)?;
+    // Read again under the lock: the list may have changed while the lock was awaited.
+    let Some(markdown) = text(&file)? else {
+        return Err(PlansError::NotFound);
+    };
+    let need = nightshift_domain::punch::items_without_id(&markdown);
+    if need > 0 {
+        let mut taken: Vec<String> = nightshift_domain::punch::item_ids(&markdown);
+        let mut fresh = Vec::with_capacity(need);
+        for _ in 0..need {
+            let id = nightshift_infra::ids::fresh(&site, &taken).ok_or_else(|| {
+                eprintln!(
+                    "ns ui: no free item id was found for the plan {}",
+                    file.display()
+                );
+                PlansError::Refused
+            })?;
+            taken.push(id.clone());
+            fresh.push(id);
+        }
+        let next = nightshift_domain::punch::assign_ids(&markdown, &fresh);
+        nightshift_infra::write::replace(&file, &next)
+            .map_err(|e| PlansError::Unreadable(format!("{}: {e}", file.display())))?;
+    }
+    plan(project, key)
+}
+
+/// What Start offers before it runs: the checkout's branch and the others it could work on, the
+/// member settings the project keeps, and the coordinator default that names the host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartOptions {
+    /// The branch the project's checkout is on; none outside a Git repository or on no branch.
+    pub branch: Option<String>,
+    pub branches: Vec<String>,
+    /// The names `ns start-run --settings` takes.
+    pub settings: Vec<String>,
+    pub coordinator: records::RoleSeat,
+}
+
+/// The choices Start shows for the project.
+///
+/// # Errors
+/// The settings folder or the rules cannot be read.
+pub fn start_options(project: &Path) -> Result<StartOptions, PlansError> {
+    let git = |args: &[&str]| match nightshift_infra::git::read(project, args, BRANCH_LIST_BYTES) {
+        Ok((out, _)) => out,
+        Err(why) => {
+            eprintln!("ns ui: reading the branches for Start failed: {why}");
+            String::new()
+        }
+    };
+    let branch =
+        Some(git(&["branch", "--show-current"]).trim().to_owned()).filter(|b| !b.is_empty());
+    let mut branches: Vec<String> = git(&["branch", "--format=%(refname:short)"])
+        .lines()
+        .map(|l| l.trim().to_owned())
+        .filter(|l| !l.is_empty() && !l.starts_with('('))
+        .collect();
+    branches.sort();
+    let mut settings: Vec<String> =
+        super::records::file_names(&folder(project, "settings")?, |n| {
+            has_extension(n, "json") && !n.starts_with('.')
+        })?
+        .into_iter()
+        .filter_map(|n| {
+            Path::new(&n)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+        })
+        .collect();
+    settings.sort();
+    let [coordinator, _, _] = workers(project)?;
+    Ok(StartOptions {
+        branch,
+        branches,
+        settings,
+        coordinator,
+    })
 }
 
 /// Answer the decision `id`.

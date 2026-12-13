@@ -21,6 +21,8 @@ use super::timeline::is_receipt;
 /// One project's history.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct History {
+    /// The index file the entries were read from, relative to the project.
+    pub index_path: Option<String>,
     pub entries: Vec<FiledShift>,
     pub condensed: Option<String>,
     /// Each condensed subject's name and text.
@@ -119,15 +121,16 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
     kept(&format!("the runs of {}", project.path), read())
 }
 
-fn index_text(archive: &Path) -> Option<String> {
-    if let Some(text) = kept("the history index", head(&archive.join(HISTORY_INDEX_FILE))) {
-        return Some(text);
+/// The history index's text and the file it came from.
+fn index_text(archive: &Path) -> Option<(String, std::path::PathBuf)> {
+    let current = archive.join(HISTORY_INDEX_FILE);
+    if let Some(text) = kept("the history index", head(&current)) {
+        return Some((text, current));
     }
-    kept(
-        "the older index",
-        head(&archive.join(LEGACY_HISTORY_INDEX_FILE)),
-    )
-    .filter(|t| t.starts_with(LEGACY_HISTORY_HEADING))
+    let older = archive.join(LEGACY_HISTORY_INDEX_FILE);
+    kept("the older index", head(&older))
+        .filter(|t| t.starts_with(LEGACY_HISTORY_HEADING))
+        .map(|t| (t, older))
 }
 
 fn subjects(archive: &Path) -> Vec<(String, String)> {
@@ -155,6 +158,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
     };
     if project.state != State::Ready {
         let empty = History {
+            index_path: None,
             entries: Vec::new(),
             condensed: None,
             subjects: Vec::new(),
@@ -166,12 +170,17 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         .and_then(|t| shared(&t, "archive"))
         .map(|a| Path::new(&project.path).join(STATE_FOLDER).join(a))
         .map_err(|e| format!("{e:?}"))?;
+    let index = index_text(&archive);
+    let index_path = index
+        .as_ref()
+        .map(|(_, file)| super::records::relative(Path::new(&project.path), file));
     let (entries, condensed) =
-        index_text(&archive).map_or_else(|| (Vec::new(), None), |t| history_index::parse(&t));
+        index.map_or_else(|| (Vec::new(), None), |(t, _)| history_index::parse(&t));
     let usage = usage_rollup::roll_up(&sessions_of(&project));
     Ok(Some((
         project,
         History {
+            index_path,
             entries,
             condensed,
             subjects: subjects(&archive),

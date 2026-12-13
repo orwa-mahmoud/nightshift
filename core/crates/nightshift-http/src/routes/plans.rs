@@ -59,13 +59,16 @@ fn item_state(s: ItemState) -> &'static str {
     }
 }
 
-fn plan_json(p: &Plan) -> Value {
+fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
     json!({
         "key": p.key,
+        "path": plans::plan_path(project, &p.key).ok(),
         "name": p.name,
         "contract": p.contract,
+        "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "items": p.items.iter().map(|i| json!({
             "id": i.id,
+            "number": i.number,
             "title": i.title,
             "state": item_state(i.state),
             "worker": i.worker.as_ref().map(seat_json),
@@ -87,8 +90,21 @@ fn decision_json(d: &Decision) -> Value {
     })
 }
 
+fn role_seat_json(s: &RoleSeat) -> Value {
+    json!({ "host": s[0], "model": s[1], "effort": s[2] })
+}
+
+fn start_options_json(o: &plans::StartOptions) -> Value {
+    json!({
+        "branch": o.branch,
+        "branches": o.branches,
+        "settings": o.settings,
+        "coordinator": role_seat_json(&o.coordinator),
+    })
+}
+
 fn workers_json(seats: &[RoleSeat; 3]) -> Value {
-    let one = |s: &RoleSeat| json!({ "host": s[0], "model": s[1], "effort": s[2] });
+    let one = role_seat_json;
     json!({
         "workers": {
             value("WORKER_ROLES", "coordinator"): one(&seats[0]),
@@ -120,7 +136,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
             if get {
                 return plans::plans(&p).map_or_else(
                     |e| failed("reading plans", e),
-                    |all| ok(&json!({ "plans": all.iter().map(plan_json).collect::<Vec<_>>() })),
+                    |all| ok(&json!({ "plans": all.iter().map(|plan| plan_json(&p, plan)).collect::<Vec<_>>() })),
                 );
             }
             if !post {
@@ -129,7 +145,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
             match parsed() {
                 Ok(b) => plans::create(&p, &b).map_or_else(
                     |e| failed("starting a plan", e),
-                    |plan| ok(&json!({ "plan": plan_json(&plan) })),
+                    |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
                 ),
                 Err(a) => a,
             }
@@ -139,7 +155,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         return Some(with(&h[0], &|p| {
             plans::plan(&p, &h[1]).map_or_else(
                 |e| failed("reading a plan", e),
-                |plan| ok(&json!({ "plan": plan_json(&plan) })),
+                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
             )
         }));
     }
@@ -195,7 +211,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         return Some(with(&h[0], &|p| match parsed() {
             Ok(b) => plans::assign(&p, &h[1], &h[2], &b).map_or_else(
                 |e| failed("assigning an item", e),
-                |plan| ok(&json!({ "plan": plan_json(&plan) })),
+                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
             ),
             Err(a) => a,
         }));
@@ -203,8 +219,33 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     None
 }
 
+/// What Start reads before it runs a plan, and giving a staged plan's items their ids.
+fn start_answer(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    if let (true, Some(h)) = (call.method == "GET", at("startOptions")) {
+        return Some(match project(&h[0]) {
+            Ok(p) => plans::start_options(&p).map_or_else(
+                |e| failed("reading the start choices", e),
+                |o| ok(&start_options_json(&o)),
+            ),
+            Err(a) => a,
+        });
+    }
+    if let (true, Some(h)) = (call.method == "POST", at("itemIds")) {
+        return Some(match project(&h[0]) {
+            Ok(p) => plans::assign_ids(&p, &h[1]).map_or_else(
+                |e| failed("giving a plan's items their ids", e),
+                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
+            ),
+            Err(a) => a,
+        });
+    }
+    None
+}
+
 /// The answer when `call` is a plans route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
-    answer_for(call, crate::path_of(call.url))
+    let path = crate::path_of(call.url);
+    answer_for(call, path).or_else(|| start_answer(call, path))
 }

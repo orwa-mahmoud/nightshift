@@ -3,12 +3,13 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{LayoutTable, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER};
-use nightshift_domain::run_records::{self as records, RunId};
+use nightshift_domain::run_records as records;
 use nightshift_domain::run_timeline::{self, Moment, Records};
 
 use super::contract::value;
 use super::records::{
-    file_names, folder_names, has_extension, head, in_run, layout, shared, RunError,
+    file_names, filed_shift, filed_shifts, folder_names, has_extension, head, in_run, layout,
+    shared, shift_dir, RunError,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -22,7 +23,7 @@ pub(super) fn is_receipt(name: &str, skipped: &[String]) -> bool {
         && !skipped.iter().any(|s| s == name)
 }
 
-fn is_morning(name: &str) -> bool {
+pub(super) fn is_morning(name: &str) -> bool {
     name.starts_with("morning-") && has_extension(name, "md")
 }
 
@@ -82,27 +83,8 @@ fn shift_of(
     table: &LayoutTable,
     run_id: &str,
 ) -> Result<Option<(String, String, PathBuf)>, RunError> {
-    let root = project.join(STATE_FOLDER);
-    let runs = shared(table, "runs")?;
-    let (filed_on, name) = match records::parse_run_id(run_id) {
-        None => return Ok(None),
-        Some(RunId::Live { name }) => (None, name),
-        Some(RunId::Filed { filed_on, name }) => (Some(filed_on), name),
-    };
-    let name = records::helper_name_parts(&name).map_or(name, |(shift, _, _)| shift);
-    let base = match &filed_on {
-        None => root.join(runs),
-        Some(d) => root.join(shared(table, "archive")?).join(d).join(runs),
-    };
-    let dir = base.join(&name);
-    if !folder(&dir)? {
-        return Ok(None);
-    }
-    Ok(Some((
-        records::shift_run_id(filed_on.as_deref(), &name),
-        name,
-        dir,
-    )))
+    Ok(shift_dir(table, project, run_id)?
+        .map(|(archive, name, dir)| (records::shift_run_id(archive.as_deref(), &name), name, dir)))
 }
 
 fn read_shift(
@@ -205,9 +187,7 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
                 parts.next().unwrap_or(""),
                 parts.next().unwrap_or(""),
             );
-            if records::is_date_bucket(bucket)
-                && format!("{folder}/") == runs
-                && records::is_run_name(name)
+            if format!("{folder}/") == runs && filed_shift(&table, project, bucket, name)?.is_some()
             {
                 ids.push(records::shift_run_id(Some(bucket), name));
             }
@@ -226,13 +206,9 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
             if folder(&root.join(&runs).join(&shift))? {
                 ids.push(shift.clone());
             }
-            let archive_dir = root.join(&archive);
-            for bucket in folder_names(&archive_dir)?
-                .into_iter()
-                .filter(|b| records::is_date_bucket(b))
-            {
-                if folder(&archive_dir.join(&bucket).join(&runs).join(&shift))? {
-                    ids.push(records::shift_run_id(Some(&bucket), &shift));
+            for filed in filed_shifts(&table, project)? {
+                if filed.name == shift {
+                    ids.push(records::shift_run_id(Some(&filed.archive), &shift));
                 }
             }
         }

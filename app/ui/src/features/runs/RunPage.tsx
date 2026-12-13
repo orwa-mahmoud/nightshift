@@ -3,17 +3,17 @@ import { RUN_PATHS } from "@contracts/runs";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text } from "@mantine/core";
+import { ActionIcon, Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
-import { IconCube, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconChecklist, IconCube, IconFileText, IconGavel, IconGitCompare, IconLayoutGrid, IconReceipt, IconTimelineEvent } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
@@ -23,9 +23,18 @@ import { useRun, useRunDiff, useTimeline } from "./api";
 import { paceOf } from "./run-insights";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
-import { ReceiptDrawer, RunActions, Section } from "./run-panels";
-import { ReceiptImage } from "./receipt-markdown";
-import { withKeys } from "@shared/ui/keys";
+import { RunActions } from "./run-panels";
+import { LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, RunReviewCard, Snags } from "./run-records";
+import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
+import { DecisionReader } from "@shared/decisions/DecisionView";
+import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
+import { EvidenceImage } from "@shared/records/EvidenceImage";
+import { GateHistory } from "@shared/records/GateChecks";
+import { receiptImageUrl } from "@shared/records/paths";
+import { OpenFileLink } from "@shared/records/RecordReader";
+import { READER_SURFACES } from "@shared/records/RecordReader";
+import { ShiftLogView } from "@shared/records/ShiftLogView";
+import { Section } from "@shared/ui/Section";
 
 /** How much of a patch an agent reads back from run.diff, so a large change does not flood its context. */
 const AGENT_PATCH_CHARS = 20_000;
@@ -33,13 +42,14 @@ const AGENT_PATCH_CHARS = 20_000;
 /** The shift's timeline the plugin draws in the run's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
 
-const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", changes: "changes", log: "log" } as const;
+const SECTIONS = { items: "items", timeline: "timeline", decisions: "decisions", receipts: "receipts", gates: "gates", changes: "changes", log: "log" } as const;
 type RunSection = (typeof SECTIONS)[keyof typeof SECTIONS];
 const SECTION_ICONS: Readonly<Record<RunSection, ReactNode>> = {
   [SECTIONS.items]: <IconLayoutGrid size={16} />,
   [SECTIONS.timeline]: <IconTimelineEvent size={16} />,
   [SECTIONS.decisions]: <IconGavel size={16} />,
   [SECTIONS.receipts]: <IconReceipt size={16} />,
+  [SECTIONS.gates]: <IconChecklist size={16} />,
   [SECTIONS.changes]: <IconGitCompare size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
 };
@@ -96,10 +106,12 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
 
 /**
  * One run: its name and state, then the night at a glance (items done, the time it took, who worked
- * it), then one section at a time: its items, moments, decisions, receipts, changes and log.
+ * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
+ * items, moments, decisions, receipts, gates, changes and log. Every record opens beside the page.
  */
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
+  const { t: tCommon } = useTranslation();
   const { projectId = "", runId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
@@ -122,9 +134,19 @@ export const RunPage = () => {
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
   const pace = useMemo(() => paceOf(events), [events]);
   const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
-  const [receiptId, setReceiptId] = useState<string | null>(null);
+  // What is open belongs to the run it was opened in: another run starts with nothing open.
+  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null; readonly decisionKey: string | null; readonly full: boolean }>({ runId, receiptId: null, log: null, decisionKey: null, full: false });
+  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null, decisionKey: null, full: false };
+  const setReceiptId = useCallback((receiptId: string | null) => { setOpened((was) => ({ runId, receiptId, log: null, decisionKey: null, full: receiptId !== null && was.runId === runId && was.receiptId !== null && was.full })); }, [runId]);
+  const openReceiptFull = useCallback((receiptId: string) => { setOpened({ runId, receiptId, log: null, decisionKey: null, full: true }); }, [runId]);
+  const setLog = useCallback((log: LogRecord | null, full = false) => { setOpened((was) => ({ runId, receiptId: null, log, decisionKey: null, full: log !== null && (full || (was.runId === runId && was.log !== null && was.full)) })); }, [runId]);
+  const setDecisionKey = useCallback((key: string | null) => { setOpened({ runId, receiptId: null, log: null, decisionKey: key, full: false }); }, [runId]);
   const [changesShown, setChangesShown] = useState(false);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
+  const openDecisions = useOpenDecisions(projectId);
+  const decisionIds = new Set((run.data?.review.findings ?? []).map((finding) => finding.decisionId).filter((id) => id !== null));
+  const runDecisions = useMemo(() => openDecisions.filter((decision) => decisionIds.has(decision.id)), [openDecisions, [...decisionIds].join("|")]);
+  useDecisionAnswer(runDecisions);
 
   useAction(
     () => ({
@@ -171,20 +193,29 @@ export const RunPage = () => {
     }),
     [run.data !== undefined, projectId, runId],
   );
-  const data = run.data;
+  // A refresh that is still answering for the run just left never shows under this run's address.
+  const data = run.data?.id === runId ? run.data : undefined;
   const sectionLabels: Readonly<Record<RunSection, string>> = {
     [SECTIONS.items]: t("sections.items"),
     [SECTIONS.timeline]: t("tabs.timeline"),
     [SECTIONS.decisions]: t("tabs.decisions"),
     [SECTIONS.receipts]: t("sections.receipts"),
+    [SECTIONS.gates]: t("sections.gates"),
     [SECTIONS.changes]: t("sections.changes"),
     [SECTIONS.log]: t("sections.log"),
   };
+  const fullView = (label: string, open: () => void) => (
+    <Tooltip label={tCommon("record.full")}>
+      <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${label}`} onClick={open}>
+        <IconArrowsMaximize size={14} />
+      </ActionIcon>
+    </Tooltip>
+  );
 
   return (
-    <QueryState isPending={run.isPending} error={run.error} hasData={run.data !== undefined} onRetry={() => void run.refetch()}>
+    <QueryState isPending={run.isPending || (run.data !== undefined && data === undefined)} error={run.error} hasData={data !== undefined} onRetry={() => void run.refetch()}>
       {data !== undefined && (
-        <Stack gap="lg">
+        <Stack gap="lg" data-testid="run-page" data-run={data.id}>
           <PageHeading
             name={data.title}
             trail={trail}
@@ -197,12 +228,13 @@ export const RunPage = () => {
           <RunMeta run={data} pace={pace} />
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
           <RunHero run={data} pace={pace} />
+          <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />
           <RunActions run={data} projectId={projectId} />
           <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
           {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
           {section === SECTIONS.timeline && (
             <Stack gap="md">
-              <ReceiptImage projectId={projectId} runId={runId} path={TIMELINE_IMAGE} alt={t("tabs.timeline")} />
+              <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
               <Moments run={data} events={events} empty={t("noMoments")} />
             </Stack>
           )}
@@ -211,10 +243,13 @@ export const RunPage = () => {
             <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
               <Section title={t("sections.receipts")}>
                 {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                {data.receipts.map((receipt) => (
-                  <Button key={receipt.id} variant="subtle" size="xs" justify="flex-start" onClick={() => { setReceiptId(receipt.id); }}>
-                    {receipt.id}
-                  </Button>
+                {receiptOrder(data).map((receipt) => (
+                  <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row">
+                    <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
+                      {receiptLabel(data, receipt)}
+                    </Button>
+                    {fullView(receiptLabel(data, receipt), () => { openReceiptFull(receipt.id); })}
+                  </Group>
                 ))}
               </Section>
               <Section title={t("sections.evidence")}>
@@ -227,6 +262,11 @@ export const RunPage = () => {
               </Section>
             </SimpleGrid>
           )}
+          {section === SECTIONS.gates && (
+            <Section title={t("sections.gates")}>
+              <GateHistory checks={data.checks} items={data.items} onOpenItem={(item) => { if (item.receiptId !== null) setReceiptId(item.receiptId); }} />
+            </Section>
+          )}
           {section === SECTIONS.changes && (
             <Section title={t("sections.changes")}>
               <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
@@ -235,23 +275,28 @@ export const RunPage = () => {
           {section === SECTIONS.log && (
             <>
               <Section title={t("sections.snags")}>
-                {(data.snags?.entries.length ?? 0) === 0 && <Text c="dimmed">{t("none")}</Text>}
-                {withKeys(data.snags?.entries ?? [], (entry) => entry.text).map(({ key, item }) => (
-                  <Text key={key} size="sm">
-                    {item.text}
-                  </Text>
-                ))}
+                {data.snags !== null && (
+                  <Group gap="xs">
+                    <OpenFileLink projectId={projectId} path={data.snags.path} />
+                    {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags, true); })}
+                  </Group>
+                )}
+                <Snags run={data} />
               </Section>
               <Section title={t("sections.log")}>
-                <ScrollArea.Autosize mah={480}>
-                  <Code block dir="ltr" style={{ whiteSpace: "pre-wrap" }}>
-                    {(data.shiftLog?.lines ?? []).join("\n")}
-                  </Code>
-                </ScrollArea.Autosize>
+                {data.shiftLog !== null && (
+                  <Group gap="xs">
+                    <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
+                    {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog, true); })}
+                  </Group>
+                )}
+                <ShiftLogView lines={data.shiftLog?.lines ?? []} />
               </Section>
             </>
           )}
-          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={receiptId} onClose={() => { setReceiptId(null); }} />
+          <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} surface={here.full && here.receiptId !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
+          <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} surface={here.full && here.log !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
+          <DecisionReader decisions={runDecisions} openKey={here.decisionKey} onOpen={setDecisionKey} />
         </Stack>
       )}
     </QueryState>

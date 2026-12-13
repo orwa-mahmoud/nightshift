@@ -3,9 +3,9 @@ import { PLAN_PATHS } from "@contracts/plans";
 import { PROJECT_STATES } from "@contracts/projects";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Group, Stack, Text, Title } from "@mantine/core";
+import { ActionIcon, Group, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { IconGavel } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconGavel } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
@@ -13,7 +13,9 @@ import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
 import { useProjects } from "@shared/projects/use-projects";
-import { AnswerDrawer, DECISION_OPEN, decisionKey, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
+import { DECISION_OPEN, decisionKey, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
+import { DecisionReader } from "@shared/decisions/DecisionView";
+import { READER_SURFACES } from "@shared/records/RecordReader";
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,8 +52,9 @@ export const useProjectDecisions = (projectId?: string) => {
 };
 
 /** One parked decision's card: the question, where it came from and when, and that a click answers it. */
-const DecisionCard = ({ decision, showProject }: Readonly<{ decision: ProjectDecision; showProject: boolean }>) => {
+const DecisionCard = ({ decision, showProject, onFull }: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   return (
     <Stack gap="xs" style={{ cursor: "pointer" }} data-testid="decision-card">
@@ -68,9 +71,16 @@ const DecisionCard = ({ decision, showProject }: Readonly<{ decision: ProjectDec
         <Text size="xs" c="dimmed">
           {t("columns.created")} {format.dateTime(decision.created)}
         </Text>
-        <Text size="xs" fw={600} c="var(--mantine-primary-color-filled)">
-          {t("answer.label")}
-        </Text>
+        <Group gap={6} wrap="nowrap">
+          <Text size="xs" fw={600} c="var(--mantine-primary-color-filled)">
+            {t("answer.label")}
+          </Text>
+          <Tooltip label={tCommon("record.full")}>
+            <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decision.title}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
+              <IconArrowsMaximize size={14} />
+            </ActionIcon>
+          </Tooltip>
+        </Group>
       </Group>
     </Stack>
   );
@@ -84,11 +94,14 @@ export const DecisionsList = ({
 }: Readonly<{ tableId: string; decisions: readonly ProjectDecision[]; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
-  const [opened, setOpened] = useState<ProjectDecision | null>(null);
+  const [opened, setOpened] = useState<{ readonly key: string; readonly full: boolean } | null>(null);
+  const openKey = useCallback((key: string | null) => { setOpened((was) => (key === null ? null : { key, full: was?.full ?? false })); }, []);
+  const openFull = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: true }); }, []);
+  const openCard = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: false }); }, []);
   const open = decisions.filter((decision) => !decision.notice && decision.status === DECISION_OPEN);
   const notices = decisions.filter((decision) => decision.notice);
   const ids = open.map((decision) => decision.id);
-  const decisionCard = useCallback((decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} />, [showProject]);
+  const decisionCard = useCallback((decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} onFull={openFull} />, [showProject, openFull]);
 
   useDecisionAnswer(open);
 
@@ -108,7 +121,7 @@ export const DecisionsList = ({
       isAvailable: () => ids.length > 0,
       run: (args) => {
         const decision = open.find((candidate) => candidate.id === args.decisionId) ?? null;
-        setOpened(decision);
+        setOpened(decision === null ? null : { key: decisionKey(decision), full: false });
         // The agent gets what the person now sees: the question, its default and how to undo it.
         return decision === null ? null : { title: decision.title, project: decision.projectName, run: decision.run, item: decision.item, text: readableMarkdown(decision.text) };
       },
@@ -126,7 +139,7 @@ export const DecisionsList = ({
           label={t("table")}
           rows={open}
           rowKey={decisionKey}
-          onRowClick={setOpened}
+          onRowClick={openCard}
           columns={[
             { key: "title", header: t("columns.title"), sortable: true },
             ...(showProject ? [{ key: "projectName", header: t("columns.project"), sortable: true }] : []),
@@ -152,7 +165,7 @@ export const DecisionsList = ({
           ))}
         </Stack>
       )}
-      <AnswerDrawer decision={opened} onClose={() => { setOpened(null); }} />
+      <DecisionReader decisions={open} openKey={opened?.key ?? null} onOpen={openKey} surface={opened?.full === true ? READER_SURFACES.full : READER_SURFACES.dialog} />
     </Stack>
   );
 };

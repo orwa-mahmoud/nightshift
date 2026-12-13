@@ -12,7 +12,10 @@ export interface Seat {
 export type ReviewSeat = Seat | "none";
 
 export interface PlanItem {
-  readonly id: string;
+  /** Null until Start, or a write that needs one, gives the item its id. */
+  readonly id: string | null;
+  /** The item's place in the list, from 1. */
+  readonly number: number;
   readonly title: string;
   readonly state: ItemState;
   readonly worker: Seat | null;
@@ -23,8 +26,12 @@ export interface PlanItem {
 /** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
 export interface Plan {
   readonly key: string;
+  /** The plan's file, relative to the project. */
+  readonly path: string | null;
   readonly name: string;
   readonly contract: string;
+  /** The commands the contract's gates block names, each once. */
+  readonly gates: readonly string[];
   readonly items: readonly PlanItem[];
   readonly record: string | null;
 }
@@ -97,6 +104,17 @@ export interface WorkersResponse {
   readonly workers: WorkerDefaults;
 }
 
+/** What Start offers before it runs a plan. */
+export interface StartOptions {
+  /** The branch the project's checkout is on; null outside a Git repository. */
+  readonly branch: string | null;
+  readonly branches: readonly string[];
+  /** The member settings the project keeps, by the name `ns start-run --settings` takes. */
+  readonly settings: readonly string[];
+  /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
+  readonly coordinator: WorkerSeat;
+}
+
 /** Who an item names, as a change sends it. A null clears that line. */
 export interface ItemAssignment {
   readonly worker: Seat | null;
@@ -113,4 +131,6 @@ export const PLAN_PATHS = {
   decision: "/api/projects/:projectId/decisions/:decisionId",
   workers: "/api/projects/:projectId/workers",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
+  itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
+  startOptions: "/api/projects/:projectId/start-options",
 } as const;

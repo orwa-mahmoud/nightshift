@@ -3,7 +3,10 @@ import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import type { ColumnInput } from "@adapttable/mantine";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { RecordEntry } from "@shared/records/RecordReader";
+import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { HistoryEntryCards } from "@shared/records/SummaryCards";
 import { useFormat } from "@shared/format";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { QueryState } from "@shared/ui/QueryState";
@@ -49,6 +52,8 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const history = useProjectHistory(projectId);
   const [view, show] = useViewParam<View>("by", Object.values(VIEWS));
   const shiftCard = useCallback((shift: FiledShift) => <ShiftCard shift={shift} />, []);
+  const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const openEntry = useCallback((entry: FiledShift) => { setOpenFolder(entry.folder); }, []);
   const shiftColumns = useMemo<ColumnInput<FiledShift>[]>(
     () => [
       { key: "title", header: t("columns.title"), sortable: true },
@@ -58,6 +63,10 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
     [t, format],
   );
   const data = history.data;
+  const entries = useMemo<readonly RecordEntry[]>(
+    () => (data?.entries ?? []).map((entry) => ({ key: entry.folder, title: entry.title, filePath: data?.indexPath ?? null, render: () => <HistoryEntryCards entry={entry} /> })),
+    [data],
+  );
   const icons = { [VIEWS.shifts]: <IconArchive size={16} />, [VIEWS.runs]: <IconListCheck size={16} />, [VIEWS.models]: <IconSparkles size={16} /> };
   return (
     <QueryState isPending={history.isPending} error={history.error} hasData={history.data !== undefined} onRetry={() => void history.refetch()}>
@@ -79,6 +88,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
                 label={t("filed")}
                 rows={data.entries}
                 rowKey={(entry) => entry.folder}
+                onRowClick={openEntry}
                 columns={shiftColumns}
                 card={shiftCard}
               />
@@ -91,6 +101,7 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
               entries={byWorkingTime(data.usage.byRun.map((run) => ({ key: run.run, name: run.run, colour: null, hosts: [], totals: run.totals })))}
             />
           )}
+          <RecordReader projectId={projectId} entries={entries} openKey={openFolder} onOpen={setOpenFolder} surface={READER_SURFACES.dialog} />
           {view === VIEWS.models && <UsageBoard title={t("board.models")} nameHeader={t("board.model")} unnamed={t("modelNotRecorded")} entries={modelEntries(data.usage.byModel)} />}
         </Stack>
       )}

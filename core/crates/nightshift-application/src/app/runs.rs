@@ -11,10 +11,13 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{
     self as records, HelperRole, RunItem, RunState, Sender, Tokens,
 };
+use nightshift_domain::run_review as review;
 use nightshift_infra::record_files;
 
 pub use super::records::RunError;
-use super::records::{in_run, layout, present, relative, run_dir, shared, text, unreadable};
+use super::records::{
+    filed_shifts, in_run, layout, present, relative, run_dir, shared, text, unreadable,
+};
 
 use super::contract::{number, value};
 
@@ -25,6 +28,7 @@ const DIFF_LIMIT_BYTES: usize = 512 * 1024;
 /// The receipts folder's own index, which is not a receipt.
 const RECEIPTS_INDEX: &str = "README.md";
 const RECEIPT_SUFFIX: &str = ".md";
+const EVENT_STREAM_SUFFIX: &str = ".jsonl";
 
 /// Which kind of run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,12 +48,35 @@ impl Role {
     }
 }
 
+/// What a file in a run's receipts folder is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptKind {
+    /// An item's receipt.
+    Receipt,
+    /// The shift's morning page.
+    Morning,
+    /// Another page the shift keeps there: its map, its architecture, an earlier report.
+    Page,
+}
+
+impl ReceiptKind {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Receipt => value("RECEIPT_KINDS", "receipt"),
+            Self::Morning => value("RECEIPT_KINDS", "morning"),
+            Self::Page => value("RECEIPT_KINDS", "page"),
+        }
+    }
+}
+
 /// A receipt of the run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReceiptLink {
     pub id: String,
     pub item_id: Option<String>,
     pub path: String,
+    pub kind: ReceiptKind,
 }
 
 /// A finding or a file the run kept as evidence.
@@ -86,7 +113,8 @@ pub struct Log {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub id: String,
-    pub filed_on: Option<String>,
+    /// The archive folder a filed run is in, as the layout named it; none for a live run.
+    pub archive: Option<String>,
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
@@ -109,6 +137,12 @@ pub struct Run {
 }
 
 impl Run {
+    /// The date a filed run's archive folder opens with, when it opens with one.
+    #[must_use]
+    pub fn filed_on(&self) -> Option<&str> {
+        self.archive.as_deref().and_then(records::archive_date)
+    }
+
     /// Items in `state`.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
@@ -160,7 +194,7 @@ fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
 /// Who a run folder is before its records are read.
 struct Identity {
     id: String,
-    filed_on: Option<String>,
+    archive: Option<String>,
     role: Role,
     parent_id: Option<String>,
     item_id: Option<String>,
@@ -254,13 +288,25 @@ fn load(
     let mut items = records::items(punch.as_deref());
     let receipt_ids: Vec<String> = receipts.iter().map(|(id, _, _)| id.clone()).collect();
     let links = records::link_receipts(&mut items, &receipt_ids);
+    let pages = super::timeline::receipts_pages(table)?;
     let mut receipt_links: Vec<ReceiptLink> = links
         .into_iter()
         .zip(&receipts)
-        .map(|((id, item_id), (_, path, _))| ReceiptLink {
-            id,
-            item_id,
-            path: path.clone(),
+        .map(|((id, item_id), (_, path, _))| {
+            let file = format!("{id}{RECEIPT_SUFFIX}");
+            let kind = if super::timeline::is_morning(&file) {
+                ReceiptKind::Morning
+            } else if super::timeline::is_receipt(&file, &pages) {
+                ReceiptKind::Receipt
+            } else {
+                ReceiptKind::Page
+            };
+            ReceiptLink {
+                id,
+                item_id,
+                path: path.clone(),
+                kind,
+            }
         })
         .collect();
     receipt_links.sort_by(|a, b| a.id.cmp(&b.id));
@@ -295,7 +341,7 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::run_state(markers, who.filed_on.is_some());
+    let state = records::run_state(markers, who.archive.is_some());
     let shift_name = records::helper_name_parts(&who.run_name)
         .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
@@ -306,7 +352,7 @@ fn load(
             .or_else(|| who.item_id.clone())
             .unwrap_or_else(|| who.id.clone()),
         id: who.id,
-        filed_on: who.filed_on,
+        archive: who.archive,
         role: who.role,
         parent_id: who.parent_id,
         item_id: who.item_id,
@@ -331,14 +377,14 @@ fn shift_and_helpers(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
-    filed_on: Option<&str>,
+    archive: Option<&str>,
     name: &str,
     out: &mut Vec<Run>,
 ) -> Result<(), RunError> {
     if !records::is_run_name(name) {
         return Ok(());
     }
-    let id = records::shift_run_id(filed_on, name);
+    let id = records::shift_run_id(archive, name);
     // A helper writes its sessions into its shift's receipts, so both read them from there.
     let sessions: Vec<String> = receipts_of(table, project, dir)?
         .into_iter()
@@ -346,7 +392,7 @@ fn shift_and_helpers(
         .collect();
     let who = Identity {
         id: id.clone(),
-        filed_on: filed_on.map(str::to_owned),
+        archive: archive.map(str::to_owned),
         role: Role::Shift,
         parent_id: None,
         item_id: None,
@@ -361,8 +407,8 @@ fn shift_and_helpers(
         };
         let run_name = records::helper_run_name(name, role, &item);
         let who = Identity {
-            id: records::shift_run_id(filed_on, &run_name),
-            filed_on: filed_on.map(str::to_owned),
+            id: records::shift_run_id(archive, &run_name),
+            archive: archive.map(str::to_owned),
             role: Role::Helper(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),
@@ -392,28 +438,15 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
     {
         shift_and_helpers(&table, project, &live.join(&name), None, &name, &mut out)?;
     }
-    let archive = root.join(shared(&table, "archive")?);
-    for bucket in record_files::entries(&archive)
-        .map_err(|e| unreadable(&archive, &e))?
-        .0
-    {
-        if !records::is_date_bucket(&bucket) {
-            continue;
-        }
-        let runs = archive.join(&bucket).join(shared(&table, "runs")?);
-        for name in record_files::entries(&runs)
-            .map_err(|e| unreadable(&runs, &e))?
-            .0
-        {
-            shift_and_helpers(
-                &table,
-                project,
-                &runs.join(&name),
-                Some(&bucket),
-                &name,
-                &mut out,
-            )?;
-        }
+    for filed in filed_shifts(&table, project)? {
+        shift_and_helpers(
+            &table,
+            project,
+            &filed.dir,
+            Some(&filed.archive),
+            &filed.name,
+            &mut out,
+        )?;
     }
     let titles: Vec<(String, String)> = out
         .iter()
@@ -451,6 +484,81 @@ pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
         .filter(|r| r.parent_id.as_deref() == Some(id))
         .collect();
     Ok((run, helpers))
+}
+
+/// The event streams of a run folder, each `(name, text)`; none when the run keeps no log.
+fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)>, RunError> {
+    let folder = dir.join(in_run(table, "events")?);
+    let mut streams = Vec::new();
+    for name in super::records::file_names(&folder, |n| n.ends_with(EVENT_STREAM_SUFFIX))? {
+        if let Some(stream) = text(&folder.join(&name))? {
+            streams.push((name, stream));
+        }
+    }
+    Ok(streams)
+}
+
+/// The open decisions parked for `run`: those in its own folder, and those carried to the
+/// project's inbox that name it.
+fn open_decisions(project: &Path, run: &Run) -> Result<Vec<review::OpenDecision>, RunError> {
+    let own = format!("{}/", relative(&project.join(STATE_FOLDER), &run.dir));
+    let all = super::plans::all_decisions(project).map_err(|e| match e {
+        super::plans::PlansError::Unreadable(why) => RunError::Unreadable(why),
+        other => RunError::Unreadable(format!("the decisions of {}: {other:?}", run.id)),
+    })?;
+    Ok(all
+        .into_iter()
+        .filter(|d| d.status == super::plans::OPEN && !d.notice)
+        .filter(|d| {
+            d.path.starts_with(&own)
+                || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.run == run.run_name)
+        })
+        .map(|d| review::OpenDecision {
+            id: d.id,
+            title: d.title,
+            item: d.item,
+        })
+        .collect())
+}
+
+/// What a run's page says beyond its records: every gate check with its attempts, and the
+/// review summary. Helpers' own logs count toward their shift.
+///
+/// # Errors
+/// The run's records cannot be read.
+pub fn insight(
+    project: &Path,
+    run: &Run,
+    helpers: &[Run],
+) -> Result<(Vec<review::Check>, review::Review), RunError> {
+    let table = layout()?;
+    let mut streams = event_streams(&table, &run.dir)?;
+    for helper in helpers {
+        for (name, stream) in event_streams(&table, &helper.dir)? {
+            streams.push((format!("{}/{name}", helper.run_name), stream));
+        }
+    }
+    let merged = nightshift_domain::events::merge(&streams);
+    for line in &merged.unreadable {
+        eprintln!(
+            "ns ui: a line of the event log of run {} is not an event: {line}",
+            run.id
+        );
+    }
+    let punch = text(&run.dir.join(in_run(&table, "punch-list")?))?;
+    let checks = review::checks(punch.as_deref(), &run.items, &merged.events);
+    let receipts: Vec<(String, String)> = receipts_of(&table, project, &run.dir)?
+        .into_iter()
+        .map(|(id, _, markdown)| (id, markdown))
+        .collect();
+    let receipts_dir = run.dir.join(in_run(&table, "receipts")?);
+    let mut mornings = Vec::new();
+    for name in super::records::file_names(&receipts_dir, super::timeline::is_morning)? {
+        mornings.extend(text(&receipts_dir.join(name))?);
+    }
+    let decisions = open_decisions(project, run)?;
+    let summary = review::review(&run.items, &receipts, &checks, &decisions, &mornings);
+    Ok((checks, summary))
 }
 
 /// A receipt's id, project-relative path, item and text.

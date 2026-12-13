@@ -1,5 +1,5 @@
 import type { RunDetail } from "@contracts/runs";
-import { ITEM_STATES, MESSAGE_SENDERS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,6 +13,7 @@ import { RunPage } from "./RunPage";
 const RUN: RunDetail = {
   id: "tidy-logs",
   place: RUN_PLACES.live,
+  archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
   parentId: null,
@@ -30,7 +31,7 @@ const RUN: RunDetail = {
     { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy" },
     { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null },
   ],
-  receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md" }],
+  receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt }],
   evidence: [],
   snags: null,
   messages: {
@@ -42,6 +43,8 @@ const RUN: RunDetail = {
   },
   shiftLog: null,
   helpers: [],
+  checks: [],
+  review: { findings: [], first: [], recordedOrder: false },
 };
 
 const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nA blank line is no longer kept.\n\n<!-- session-data\nb22d 1 2 ticked\n-->\n";
@@ -65,7 +68,7 @@ describe("the run page", () => {
         sent.push({ url, body });
         return json({ ok: true, output: "" });
       }
-      if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: "x", markdown: RECEIPT });
+      if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt, markdown: RECEIPT });
       if (url.endsWith("/runs/tidy-logs")) return json(RUN);
       return new Response(null, { status: 204 });
     });

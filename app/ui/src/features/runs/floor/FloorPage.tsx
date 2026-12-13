@@ -1,34 +1,31 @@
 import { ACCENT } from "@core/theme";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import type { DecisionsResponse } from "@contracts/plans";
-import { PLAN_PATHS } from "@contracts/plans";
 import { RUN_STATES } from "@contracts/runs";
 import type { TimelineEvent } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Box, Button, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, UnstyledButton, useComputedColorScheme, useMantineTheme } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
-import { getJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
-import { fillPath } from "@shared/api/paths";
 import { useAppEvents } from "@shared/api/use-app-events";
 import { useAction } from "@shared/catalog/context";
-import { AnswerDrawer, DECISION_OPEN, type ProjectDecision, useDecisionAnswer } from "@shared/decisions/answer";
+import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
+import { DecisionReader } from "@shared/decisions/DecisionView";
+import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
-import { useProjects } from "@shared/projects/use-projects";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
-import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRun, useTimeline } from "../api";
-import { ReceiptDrawer, RunActions } from "../run-panels";
+import { RunActions } from "../run-panels";
+import { ReceiptReader } from "../run-records";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { COORDINATOR, floorAt, spanOf } from "./replay";
 
@@ -55,20 +52,6 @@ const usePalette = (): FloorPalette => {
       grid: scheme === "dark" ? theme.colors.dark[5] : theme.colors.gray[3],
     };
   }, [theme, scheme]);
-};
-
-/** The project's open decisions, in the shape the shared answer drawer takes. */
-const useOpenDecisions = (projectId: string): readonly ProjectDecision[] => {
-  const projects = useProjects();
-  const name = projects.data?.projects.find((project) => project.id === projectId)?.name ?? "";
-  const decisions = useQuery({
-    queryKey: QUERY_KEYS.decisions(projectId),
-    queryFn: () => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId })),
-  });
-  return useMemo(
-    () => (decisions.data?.decisions ?? []).filter((decision) => decision.status === DECISION_OPEN).map((decision) => ({ ...decision, projectId, projectName: name })),
-    [decisions.data, projectId, name],
-  );
 };
 
 /** Opens a helper's own run, once the helper has one. */
@@ -250,6 +233,26 @@ export const FloorPage = () => {
 
   const pickedItem = picked?.kind === "station" ? items.find((item) => item.id === picked.itemId) : undefined;
   const pickedDecision = picked?.kind === "decision" ? (decisions.find((decision) => decision.id === picked.decisionId) ?? null) : null;
+  /** The receipt the reader moved to from the picked station's own. */
+  const [stepped, setStepped] = useState<{ readonly from: string; readonly to: string } | null>(null);
+  const pickedReceipt = pickedItem?.receiptId ?? null;
+  const shownReceipt = pickedReceipt !== null && stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
+  const openReceipt = useCallback(
+    (receiptId: string | null) => {
+      if (receiptId === null || pickedReceipt === null) {
+        setStepped(null);
+        setPicked(null);
+      } else setStepped({ from: pickedReceipt, to: receiptId });
+    },
+    [pickedReceipt],
+  );
+  const openDecision = useCallback(
+    (key: string | null) => {
+      const decision = decisions.find((candidate) => decisionKey(candidate) === key);
+      setPicked(decision === undefined ? null : { kind: "decision", decisionId: decision.id });
+    },
+    [decisions],
+  );
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
   const helperRun = pickedWorker?.role === "helper" ? run.data?.helpers.find((helper) => helper.itemId === pickedWorker.itemId) : undefined;
   const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
@@ -325,14 +328,14 @@ export const FloorPage = () => {
               </Group>
             </Paper>
           )}
-          <ReceiptDrawer projectId={projectId} runId={runId} receiptId={pickedItem?.receiptId ?? null} onClose={() => { setPicked(null); }} />
+          <ReceiptReader projectId={projectId} run={run.data} receiptId={shownReceipt} onOpen={openReceipt} />
           <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position="right" title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
             <Text size="sm">{pickedItem?.title}</Text>
             <Text size="sm" c="dimmed" mt="xs">
               {t("floor.noReceipt")}
             </Text>
           </Drawer>
-          <AnswerDrawer decision={pickedDecision} onClose={() => { setPicked(null); }} />
+          <DecisionReader decisions={decisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
           <Drawer
             opened={pickedWorker !== undefined}
             onClose={() => { setPicked(null); }}

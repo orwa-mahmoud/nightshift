@@ -61,5 +61,35 @@
     "clear": "Clear filters",
     "empty": "No usage recorded for this filter.",
     "reversed": "Pick a first day on or before the last day."
+  },
+  "entry": {
+    "version": "Version {{version}}",
+    "groups": {
+      "outcome": "How it ended",
+      "work": "What it set out to do",
+      "place": "Where it ran",
+      "notes": "About the record"
+    },
+    "fields": {
+      "outcome": "Outcome",
+      "ending": "Ending",
+      "duration": "Took",
+      "usage": "Time and tokens",
+      "openItems": "Open items",
+      "objective": "Objective",
+      "contracts": "Contracts",
+      "verification": "Verification",
+      "sources": "Sources",
+      "limits": "Limits",
+      "host": "Host",
+      "shiftId": "Shift",
+      "workTarget": "Work target",
+      "branch": "Branch",
+      "base": "Started from",
+      "commits": "Commits",
+      "evidence": "Evidence",
+      "earlier": "Earlier",
+      "recordGaps": "Record gaps"
+    }
   }
 }

@@ -1,0 +1,204 @@
+import type { ReceiptDocument, RunDetail } from "@contracts/runs";
+import { CHECK_RESULTS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import template from "../../../../../plugins/nightshift/skills/nightshift/references/templates/receipt-item.md?raw";
+import { stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { emptyRun } from "../../../test/run";
+import { ReceiptView } from "./ReceiptView";
+
+const BASE = "02-keep-the-heading-n2co";
+const FOLDER = ".nightshift/runs/export-notes/receipts";
+
+const USAGE = [
+  "<!-- usage -->",
+  "| Tokens | Amount |",
+  "| --- | ---: |",
+  "| input | 800 |",
+  "",
+  "<!-- tokens 800 100 2000 300 40 -->",
+  "<!-- session-data",
+  "a11ce001 1794971400 1794973200 1500 500 200 usage%20limit cw=100 cr=2000 rea=40 paused=300 why=usage%20limit host=cursor/composer-2.5 run=export-notes",
+  "b22df002 1794973800 1794975300 1200 300 100 ticked host=claude/claude-opus-5 run=export-notes",
+  "-->",
+  "<!-- /usage -->",
+].join("\n");
+
+/** What an item writes under each heading of the shipped template. */
+const BODIES: Readonly<Record<string, string>> = {
+  "What was delivered": "- The export keeps its heading.\n- A reader finds the column by name.",
+  Why: "Renaming the column would break the one reader.",
+  "Tried and rejected": "- A second column: two names for one thing.",
+  Verification: [
+    "- `npm run lint` — passed (4s)",
+    "- `npm test` — failed, then passed on the second run (31s)",
+    "  ```text",
+    "  142 passed",
+    "  ```",
+    "- `npx tsc --noEmit` — passed",
+    "- `npm run build` — not run, the build is unchanged",
+    "- `npm run test:coverage` — unavailable — no coverage tool here",
+  ].join("\n"),
+  "Database changes": `![Database changes](./${BASE}/database.svg)\n\n- ＋ index on notes.title\n\n⚠ The legacy column is dropped with its data.`,
+  "Not verified": "- The Windows path, no runner on this computer.",
+  Evidence: [
+    `![Login before](./${BASE}/login-before.png)`,
+    `![Login after](./${BASE}/login-after.png)`,
+    `![The export](./${BASE}/export.png)`,
+    "",
+    `- The recording: [the run](./${BASE}/run.mp4)`,
+    `- The file the export wrote: [sample-columns.txt](./${BASE}/sample-columns.txt)`,
+    `- The trace: [trace.json](./${BASE}/trace.json)`,
+    "- Lighthouse: unavailable — no browser on this computer",
+    "",
+    "| Measure | Before | After |",
+    "| --- | ---: | ---: |",
+    "| Export time (ms) | 200 | 150 |",
+    "| Memory (MB) | 40 | 44 |",
+  ].join("\n"),
+  "Check it yourself": "- Run `ns pages`.\n- Open the export.\n- Read the first line.",
+  Outputs: "- `1a2b3c4d5e6f7a8b` feat: keep the column heading\n- [the export module](./src/export.ts)",
+  "Parked decisions and snags": "- Decision: keep the column name. Default: keep it.\n- Snag: a blank line was counted as an entry.",
+};
+
+const templateHeadings = [...template.matchAll(/^## (.+)$/gm)].map((match) => match[1] ?? "");
+
+/** A receipt that fills every section the shipped template names, in the template's own order. */
+const shippedReceipt = (extra = ""): string =>
+  [`# 2. Keep the column heading.`, USAGE, "The heading stays Title. A helper on Cursor wrote the change.", ...templateHeadings.map((heading) => `## ${heading}\n\n${BODIES[heading] ?? ""}`), extra].join("\n\n");
+
+const receiptOf = (markdown: string): ReceiptDocument => ({ id: BASE, itemId: "n2co", path: `${FOLDER}/${BASE}.md`, kind: RECEIPT_KINDS.receipt, markdown });
+
+const RUN: RunDetail = emptyRun("export-notes", {
+  items: [
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex" },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE },
+  ],
+  receipts: [
+    { id: "01-write-the-folder-export-w1ex", itemId: "w1ex", path: `${FOLDER}/01-write-the-folder-export-w1ex.md`, kind: RECEIPT_KINDS.receipt },
+    { id: BASE, itemId: "n2co", path: `${FOLDER}/${BASE}.md`, kind: RECEIPT_KINDS.receipt },
+  ],
+  evidence: [
+    { id: "a", path: `${FOLDER}/${BASE}/sample-columns.txt`, kind: EVIDENCE_KINDS.file },
+    { id: "b", path: `${FOLDER}/${BASE}/run.mp4`, kind: EVIDENCE_KINDS.file },
+  ],
+  checks: [
+    { command: "npm run lint", itemId: "n2co", result: CHECK_RESULTS.passed, attempts: [{ at: 1794975000, result: CHECK_RESULTS.passed, exit: 0, reason: "item gate" }] },
+    {
+      command: "npm test",
+      itemId: "n2co",
+      result: CHECK_RESULTS.passed,
+      attempts: [
+        { at: 1794975100, result: CHECK_RESULTS.failed, exit: 1, reason: "item gate" },
+        { at: 1794975200, result: CHECK_RESULTS.passed, exit: 0, reason: "item gate, second run" },
+      ],
+    },
+    { command: "npm run build", itemId: "n2co", result: CHECK_RESULTS.notVerified, attempts: [] },
+    { command: "npm run lint", itemId: "w1ex", result: CHECK_RESULTS.failed, attempts: [{ at: 1794970000, result: CHECK_RESULTS.failed, exit: 2, reason: "item gate" }] },
+  ],
+  review: { findings: [{ kind: FINDING_KINDS.unverified, itemId: "n2co", receiptId: BASE, decisionId: null, title: "Keep the column heading.", note: "The Windows path, no runner on this computer." }], first: [BASE], recordedOrder: false },
+});
+
+/** Shows the receipt and waits for its words to load. */
+const show = async (markdown: string, run: RunDetail | null = RUN) => {
+  renderWithProviders(<ReceiptView projectId="p1" runId="export-notes" receipt={receiptOf(markdown)} run={run} />);
+  await screen.findByTestId("receipt-view");
+};
+
+const partsOf = (): string[] => [...screen.getByTestId("receipt-view").querySelectorAll(":scope > [data-part]")].map((part) => part.getAttribute("data-part") ?? "");
+
+describe("a receipt laid out by its parts", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("draws every part of a shipped-template receipt in its place", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(shippedReceipt());
+    expect(templateHeadings).toHaveLength(Object.keys(BODIES).length);
+    expect(partsOf()).toEqual(["header", "summary", "delivered", "approach", "rejected", "checks", "gates", "database", "notVerified", "evidence", "steps", "outputs", "parked", "sessions"]);
+    const view = screen.getByTestId("receipt-view");
+    const part = (name: string) => within(view.querySelector<HTMLElement>(`:scope > [data-part="${name}"]`) ?? view);
+
+    const header = part("header");
+    expect(header.getByText("Item 2")).toBeInTheDocument();
+    expect(header.getByTestId("receipt-title")).toHaveTextContent("Keep the column heading.");
+    expect(header.getByTestId("receipt-state")).toHaveTextContent("Done");
+    expect(header.getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
+    expect(header.getByText(/Cursor · Composer 2\.5, Claude Code · Opus 5/)).toBeInTheDocument();
+
+    const stated = part("checks").getAllByTestId("stated-check");
+    expect(stated).toHaveLength(5);
+    const categoryOf = (command: string) => stated.find((check) => check.textContent.includes(command))?.closest("[data-category]")?.getAttribute("data-category");
+    expect([categoryOf("npm run lint"), categoryOf("npx tsc"), categoryOf("npm test"), categoryOf("npm run build"), categoryOf("test:coverage")]).toEqual(["formatLint", "types", "tests", "build", "coverage"]);
+    const result = (command: string) => stated.find((check) => check.textContent.includes(command))?.querySelector("[data-result]")?.getAttribute("data-result");
+    expect([result("npm run lint"), result("npm test"), result("npm run build"), result("test:coverage")]).toEqual([CHECK_RESULTS.passed, CHECK_RESULTS.failed, CHECK_RESULTS.notVerified, CHECK_RESULTS.unavailable]);
+
+    expect(part("database").getByTestId("evidence-image")).toHaveTextContent(`${BASE}/database.svg`);
+    expect(view.querySelector('[data-part="notVerified"]')).toHaveAttribute("role", "note");
+    expect(part("notVerified").getByText("The Windows path, no runner on this computer.")).toBeInTheDocument();
+
+    const evidence = part("evidence");
+    const pair = within(evidence.getByTestId("evidence-pair")).getAllByTestId("evidence-image");
+    expect(pair.map((image) => image.textContent)).toEqual([expect.stringContaining("login-before.png"), expect.stringContaining("login-after.png")]);
+    expect(within(evidence.getByTestId("evidence-gallery")).getAllByTestId("evidence-image")).toHaveLength(1);
+    const files = evidence.getAllByTestId("evidence-file");
+    expect(files.map((file) => [file.textContent.includes("trace.json"), file.getAttribute("data-present")])).toEqual([[false, "true"], [false, "true"], [true, "false"]]);
+    expect(files[2]).toHaveTextContent("Missing");
+    expect(evidence.getByTestId("evidence-unavailable")).toHaveTextContent("Lighthouse: unavailable — no browser on this computer");
+    expect(evidence.getAllByTestId("measure-change").map((cell) => cell.textContent)).toEqual(["-25%", "+10%"]);
+
+    expect(within(part("steps").getByTestId("receipt-steps")).getAllByRole("listitem")).toHaveLength(3);
+    expect([...part("outputs").getByTestId("receipt-outputs").querySelectorAll("[data-output]")].map((line) => line.getAttribute("data-output"))).toEqual(["commit", "file"]);
+    expect(part("parked").getAllByTestId("receipt-card")).toHaveLength(2);
+    expect(part("sessions").getAllByTestId("receipt-session")).toHaveLength(2);
+  });
+
+  it("shows no database part for a receipt without that section, and an owner's section as readable text", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const withoutDatabase = shippedReceipt("## Rollout notes\n\nShip it behind the flag.\n\n| Step | Owner |\n| --- | --- |\n| Flip the flag | Mina |").replace(/## Database changes[\s\S]*?(?=## Not verified)/, "");
+    await show(withoutDatabase);
+    expect(partsOf()).not.toContain("database");
+    const owner = screen.getByRole("region", { name: "Rollout notes" });
+    expect(owner).toHaveAttribute("data-part", "text");
+    expect(within(owner).getByText("Ship it behind the flag.")).toBeInTheDocument();
+    expect(within(owner).getByRole("cell", { name: "Flip the flag" })).toBeInTheDocument();
+  });
+
+  it("never shows the receipt as Markdown: no heading marks, table rules or tool comments reach the page", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(shippedReceipt());
+    const text = screen.getByTestId("receipt-view").textContent;
+    for (const mark of ["## ", "| ---", "<!--", "session-data", "](./", "**"]) expect(text, mark).not.toContain(mark);
+    // The only block of code is the output the receipt itself fenced under a check.
+    expect([...screen.getByTestId("receipt-view").querySelectorAll("pre")].map((block) => block.textContent)).toEqual(["142 passed"]);
+  });
+
+  it("shows each gate's recorded result with every attempt in order, and never reads a check that did not run as passed", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show(shippedReceipt());
+    const gates = within(screen.getByTestId("gate-checks")).getAllByTestId("gate-check");
+    const read = (gate: HTMLElement) => ({
+      command: gate.querySelector("code")?.textContent,
+      result: gate.querySelector(":scope > div [data-result]")?.getAttribute("data-result"),
+      attempts: [...gate.querySelectorAll('[data-testid="check-attempts"] [data-result]')].map((attempt) => attempt.getAttribute("data-result")),
+    });
+    expect(gates.map(read)).toEqual([
+      { command: "npm run lint", result: CHECK_RESULTS.passed, attempts: [CHECK_RESULTS.passed] },
+      { command: "npm test", result: CHECK_RESULTS.passed, attempts: [CHECK_RESULTS.failed, CHECK_RESULTS.passed] },
+      { command: "npm run build", result: CHECK_RESULTS.notVerified, attempts: [] },
+    ]);
+    expect(within(gates[2] ?? document.body).getByText("No attempt is recorded for this check.")).toBeInTheDocument();
+    expect(within(gates[1] ?? document.body).getByText(/item gate, second run/)).toBeInTheDocument();
+  });
+
+  it("steps to the previous and next item from the header", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    const opened: string[] = [];
+    renderWithProviders(
+      <ReceiptView projectId="p1" runId="export-notes" receipt={receiptOf(shippedReceipt())} run={RUN} previous={{ id: "01-write-the-folder-export-w1ex", label: "1. Write the folder export." }} next={null} onOpenReceipt={(id) => opened.push(id)} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Previous: 1. Write the folder export." }));
+    expect(opened).toEqual(["01-write-the-folder-export-w1ex"]);
+    expect(screen.queryByRole("button", { name: /^Next:/ })).toBeNull();
+  });
+});

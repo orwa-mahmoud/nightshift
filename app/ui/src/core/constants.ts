@@ -12,6 +12,7 @@ export const QUERY_KEYS = {
   plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
   contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
   workers: (projectId: string) => ["workers", projectId] as const,
+  startOptions: (projectId: string) => ["start-options", projectId] as const,
   decisions: (projectId: string) => ["decisions", projectId] as const,
   history: (projectId: string) => ["history", projectId] as const,
   usage: ["usage"],

@@ -42,6 +42,7 @@ const SEAT = { host: "claude", model: "", effort: "" };
 const RUN: RunDetail = {
   id: "tidy-logs",
   place: RUN_PLACES.live,
+  archive: null,
   filedOn: null,
   role: RUN_ROLES.shift,
   parentId: null,
@@ -68,6 +69,8 @@ const RUN: RunDetail = {
   },
   shiftLog: null,
   helpers: [],
+  checks: [],
+  review: { findings: [], first: [], recordedOrder: false },
 };
 
 const payload = (url: string, language: string): unknown => {
@@ -96,7 +99,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
   if (path.endsWith("/runs/tidy-logs")) return RUN;
   if (path.endsWith("/runs")) return { projectId: "p1", runs: [] };
-  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", name: "Tidy", contract: "Do the work.", items: [], record: null } };
+  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], items: [], record: null } };
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };
   if (path.endsWith("/contract-templates")) return { templates: [] };

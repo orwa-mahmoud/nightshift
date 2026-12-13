@@ -21,5 +21,19 @@
     "plan": "Plan for the follow-up",
     "send": "Answer"
   },
-  "openReceipt": "Open the receipt it came from"
+  "openReceipt": "Open the receipt it came from",
+  "status": {
+    "open": "Open",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "follow-up": "Follow-up",
+    "ignored": "Ignored"
+  },
+  "card": {
+    "question": "The question",
+    "options": "What it offers",
+    "answer": "Answer",
+    "by": "Answered by",
+    "answered": "Answered"
+  }
 }

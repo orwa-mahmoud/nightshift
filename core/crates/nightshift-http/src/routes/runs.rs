@@ -12,12 +12,16 @@ use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::VerbError;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
+use nightshift_domain::run_review::{Check, Review};
 
 use super::{internal, Call};
 use crate::Answer;
 
 /// A receipt image opened on its own runs no script and loads nothing.
 const IMAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+
+/// A record's file is sent as the text it is.
+const RECORD_FILE_TYPE: &str = "text/plain; charset=utf-8";
 
 fn not_found() -> Answer {
     Answer::error(status("notFound"), error("notFound"), None)
@@ -75,8 +79,9 @@ fn run_state(s: RunState) -> &'static str {
 fn summary(run: &Run) -> Value {
     json!({
         "id": run.id,
-        "place": value("RUN_PLACES", if run.filed_on.is_some() { "filed" } else { "live" }),
-        "filedOn": run.filed_on,
+        "place": value("RUN_PLACES", if run.archive.is_some() { "filed" } else { "live" }),
+        "archive": run.archive,
+        "filedOn": run.filed_on(),
         "role": run.role.word(),
         "parentId": run.parent_id,
         "itemId": run.item_id,
@@ -98,7 +103,36 @@ fn summary(run: &Run) -> Value {
     })
 }
 
-fn detail(run: &Run, helpers: &[Run]) -> Value {
+fn check_json(c: &Check) -> Value {
+    json!({
+        "command": c.command,
+        "itemId": c.item_id,
+        "result": value("CHECK_RESULTS", c.result.key()),
+        "attempts": c.attempts.iter().map(|a| json!({
+            "at": a.at,
+            "result": value("CHECK_RESULTS", a.result.key()),
+            "exit": a.exit,
+            "reason": a.reason,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn review_json(r: &Review) -> Value {
+    json!({
+        "findings": r.findings.iter().map(|f| json!({
+            "kind": value("FINDING_KINDS", f.kind.key()),
+            "itemId": f.item_id,
+            "receiptId": f.receipt_id,
+            "decisionId": f.decision_id,
+            "title": f.title,
+            "note": f.note,
+        })).collect::<Vec<_>>(),
+        "first": r.first,
+        "recordedOrder": r.recorded_order,
+    })
+}
+
+fn detail(run: &Run, helpers: &[Run], checks: &[Check], review: &Review) -> Value {
     let mut out = summary(run);
     let sender = |s: Sender| {
         value(
@@ -114,7 +148,7 @@ fn detail(run: &Run, helpers: &[Run]) -> Value {
         "items": run.items.iter().map(|i| json!({
             "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
         })).collect::<Vec<_>>(),
-        "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path })).collect::<Vec<_>>(),
+        "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
         "evidence": run.evidence.iter().map(|e| json!({
             "id": e.id, "path": e.path, "kind": value("EVIDENCE_KINDS", if e.finding { "finding" } else { "file" }),
         })).collect::<Vec<_>>(),
@@ -129,6 +163,8 @@ fn detail(run: &Run, helpers: &[Run]) -> Value {
         })),
         "shiftLog": run.shift_log.as_ref().map(|l| json!({ "path": l.path, "lines": l.lines })),
         "helpers": helpers.iter().map(summary).collect::<Vec<_>>(),
+        "checks": checks.iter().map(check_json).collect::<Vec<_>>(),
+        "review": review_json(review),
     });
     if let (Value::Object(o), Value::Object(m)) = (&mut out, more) {
         o.extend(m);
@@ -155,8 +191,12 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    match runs::one(&project, run_id) {
-        Ok((run, helpers)) => Answer::json(status("ok"), &detail(&run, &helpers)),
+    let read = runs::one(&project, run_id).and_then(|(run, helpers)| {
+        let (checks, review) = runs::insight(&project, &run, &helpers)?;
+        Ok(detail(&run, &helpers, &checks, &review))
+    });
+    match read {
+        Ok(body) => Answer::json(status("ok"), &body),
         Err(e) => run_error("reading a run", e),
     }
 }
@@ -169,7 +209,7 @@ fn receipt(project_id: &str, run_id: &str, receipt_id: &str) -> Answer {
     match runs::receipt(&project, run_id, receipt_id) {
         Ok((link, markdown)) => Answer::json(
             status("ok"),
-            &json!({ "id": link.id, "itemId": link.item_id, "path": link.path, "markdown": markdown }),
+            &json!({ "id": link.id, "itemId": link.item_id, "path": link.path, "kind": link.kind.word(), "markdown": markdown }),
         ),
         Err(e) => run_error("reading a receipt", e),
     }
@@ -186,6 +226,21 @@ fn image(project_id: &str, run_id: &str, path: &str) -> Answer {
             .with_header("x-content-type-options", "nosniff")
             .with_header("cache-control", "no-cache"),
         Err(e) => run_error("reading a receipt image", e),
+    }
+}
+
+/// A record opened as a file: its text, shown as text, running nothing and loading nothing.
+fn record_file(project_id: &str, path: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    match nightshift_application::app::records::record_text(&project, path) {
+        Ok(text) => Answer::bytes(status("ok"), RECORD_FILE_TYPE, text.into_bytes())
+            .with_header("content-security-policy", IMAGE_POLICY)
+            .with_header("x-content-type-options", "nosniff")
+            .with_header("cache-control", "no-cache"),
+        Err(e) => run_error("reading a record's file", e),
     }
 }
 
@@ -341,6 +396,9 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     if let (true, Some(h)) = (get, at("image")) {
         return Some(image(&h[0], &h[1], &h[2]));
+    }
+    if let (true, Some(h)) = (get, at("recordFile")) {
+        return Some(record_file(&h[0], &h[1]));
     }
     if let (true, Some(h)) = (post, at("stop")) {
         return Some(stop(&h[0], &h[1], call.body));

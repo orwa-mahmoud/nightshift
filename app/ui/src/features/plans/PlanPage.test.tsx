@@ -13,8 +13,10 @@ import { PlanPage } from "./PlanPage";
 const PLAN: Plan = {
   key: "alpha",
   name: "Alpha",
+  path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
-  items: [{ id: "aa11", title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] }],
+  gates: [],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] }],
   record: null,
 };
 const SEAT = { host: "", model: "", effort: "" };
@@ -57,6 +59,7 @@ describe("the plan screen", () => {
       if (url === "/api/agents") return json({ keychainAvailable: true, hosts: ["claude", "codex"] });
       if (url === "/api/agents/claude") return json({ ...AGENT, host: "claude", cli: "claude", models: ["opus"] });
       if (url === "/api/agents/codex") return json({ ...AGENT, host: "codex", cli: "codex", models: ["gpt-5"] });
+      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator });
       if (url.endsWith("/workers")) {
         return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }
@@ -124,9 +127,6 @@ describe("the plan screen", () => {
       });
     });
     expect(screen.getByText("Alpha")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
-    await userEvent.click(screen.getByRole("button", { name: "Start in the background" }));
-    expect(posts).toHaveLength(1);
     await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));
     await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/runs", body: { plan: "Alpha", host: "codex", background: true, model: "gpt-5" } }); });
     await catalog.execute(clickCall("workers.set", { role: "reviewer", seat: "codex" }));

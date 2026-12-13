@@ -23,12 +23,25 @@
   "start": {
     "label": "Start this plan",
     "host": "On",
-    "go": "Start in the background"
+    "hostHint": "The project has no coordinator default, so pick the agent the shift starts on.",
+    "go": "Start in the background",
+    "branch": "Branch",
+    "branchHint": "The branch the shift works on. The one the project is on now is filled in.",
+    "settings": "Settings",
+    "noSettings": "The project's own rules",
+    "optionsFailed": "The branches and settings for Start could not be read."
   },
   "saved": "Saved",
   "templates": {
     "punch-list": "Contract template for a new plan",
     "failed": "The contract template could not be read."
   },
-  "openOfTotal": "{{open}} open of {{total}} items"
+  "openOfTotal": "{{open}} open of {{total}} items",
+  "gates": {
+    "label": "Gates",
+    "none": "The contract names no gate command."
+  },
+  "contractEmpty": "This plan has no contract text.",
+  "contractOpening": "Opening",
+  "read": "Read the plan here"
 }

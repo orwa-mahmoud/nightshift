@@ -56,10 +56,34 @@ describe("the decisions list", () => {
     const catalog = new ActionCatalog();
     renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION]} showProject={false} />, { catalog });
     await userEvent.click(await screen.findByText("Keep the column name"));
-    expect((await screen.findByTestId("decision-text")).textContent).toBe("Renaming it would break the one reader.\n\n**Default:** keep the heading.");
+    const view = await screen.findByTestId("decision-view");
+    expect(within(view).getByTestId("decision-text").textContent).toBe("Renaming it would break the one reader.");
+    const option = within(view).getByTestId("decision-option");
+    expect(option.textContent).toContain("Default");
+    expect(option.textContent).toContain("keep the heading.");
+    expect(view.textContent).not.toContain("kept for tools");
+    expect(view.textContent).not.toContain("**");
     await userEvent.type(screen.getByLabelText("Note (optional)"), "Fine.");
     await userEvent.click(screen.getByRole("button", { name: "Answer" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve", note: "Fine." } }]); });
+  });
+
+  it("answers a run of decisions one after another in full view, moving on to the next without leaving it", async () => {
+    const second = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };
+    renderWithProviders(<DecisionsList tableId="decisions-p1" decisions={[DECISION, second]} showProject={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: `Full view: ${DECISION.title}` }));
+    const full = await screen.findByTestId("record-full");
+    expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 2");
+    expect(within(full).getByTestId("decision-status")).toHaveTextContent("Open");
+    await userEvent.click(within(full).getByRole("button", { name: "Answer" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
+
+    // The next decision follows, with its own options and a fresh answer form.
+    expect(await screen.findByRole("dialog", { name: second.title })).toBeInTheDocument();
+    expect(screen.getByTestId("record-place")).toHaveTextContent("2 of 2");
+    expect(screen.getAllByTestId("decision-option").map((option) => option.textContent)).toEqual(["Defaultkeep the schedule.", "Rollbackturn the schedule off."]);
+    await userEvent.click(screen.getByRole("button", { name: "Answer" }));
+    await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
 
   it("offers the table's own capabilities in the catalog", async () => {
@@ -155,7 +179,7 @@ describe("the decisions page", () => {
       if (url.endsWith("/plans")) {
         planPaths.push(url);
         return plansAvailable
-          ? Response.json({ plans: [{ key: "keel-maintenance", name: "Keel maintenance", contract: "", items: [], record: null }] })
+          ? Response.json({ plans: [{ key: "keel-maintenance", path: null, name: "Keel maintenance", contract: "", gates: [], items: [], record: null }] })
           : failedRead();
       }
       return Response.json({ decisions: url.includes("/p2/") ? [keelDecision] : [DECISION] });
