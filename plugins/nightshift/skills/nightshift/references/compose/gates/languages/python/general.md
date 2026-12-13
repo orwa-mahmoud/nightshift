@@ -17,3 +17,5 @@ coverage, `vulture` dead-code sweep
 ## Notes
 
 The commands need ruff, mypy, and pytest installed.
+
+Django and FastAPI stacks under this one match those frameworks.

@@ -75,8 +75,8 @@ policies (`closed-list`, `bounded-discovery`, `connected-corpus`) decide what ma
 ## Evidence lines
 
 [Evidence](evidence.md#evidence) covers asking for evidence, the evidence catalog, and what a
-missing file does to the tick. Each shipped catalog entry is one file under
-`skills/nightshift/references/evidence/kinds/`; owner entries live in the project's
+missing file does to the tick. Each shipped catalog entry lives in the tree under
+`skills/nightshift/references/evidence/kinds/`, as a file or as a folder's `general.md`; owner entries live in the project's
 `.nightshift/catalogs/evidence/`, the user folder (`$XDG_CONFIG_HOME/nightshift/catalogs/evidence`
 on POSIX, `%APPDATA%\nightshift\catalogs\evidence` on Windows), or a folder named by
 `catalogs.evidence.paths`, and never leave the machine. `ns catalog-index --catalog evidence`

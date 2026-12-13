@@ -23,3 +23,5 @@ the bundle includes it, and a `brakeman` security sweep for Rails apps.
 Use the project's Ruby and Bundler versions. If neither a Rake test task nor rspec is
 present, use the test command documented by the project. Missing dependencies or a
 missing test command are setup gaps.
+
+The Rails stack under this one matches a Rails app.
