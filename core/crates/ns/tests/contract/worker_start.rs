@@ -67,6 +67,63 @@ fn a_background_worker_runs_detached_and_records_its_end() {
     assert_eq!(lines.get(4), Some(&pid.to_string().as_str()));
 }
 
+/// What a worker launched with `model` and `effort` was handed on its command line.
+fn launched_with(name: &str, model: &str, effort: &str) -> String {
+    let f = Fixture::new(name);
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
+    );
+    f.file("rules.json", "{\"watchAgent\": \"echo worker said\"}\n");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let out = f
+        .project
+        .join(".nightshift/runs/night/run/worker-output.log");
+    let spec = Spec {
+        ns: std::path::Path::new(env!("CARGO_BIN_EXE_ns")),
+        host: "claude",
+        work: &f.project,
+        project_env: "CLAUDE_PROJECT_DIR",
+        output: &out,
+        scope: "host-default",
+        prompt: "resume the list",
+        model,
+        effort,
+        extra: &[],
+        env: &[],
+    };
+    start_background(&site, &spec).expect("the worker starts");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut log = String::new();
+    while Instant::now() < deadline {
+        log = std::fs::read_to_string(&out).unwrap_or_default();
+        if log.contains("resume the list") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    log
+}
+
+#[test]
+fn a_part_the_destination_leaves_out_is_left_out_of_the_launch() {
+    let effort_only = launched_with("worker-effort-only", "", "high");
+    assert!(
+        effort_only.contains("worker said --effort high resume the list"),
+        "{effort_only}"
+    );
+    assert!(!effort_only.contains("--model"), "{effort_only}");
+    let model_only = launched_with("worker-model-only", "opus", "");
+    assert!(
+        model_only.contains("worker said --model opus resume the list"),
+        "{model_only}"
+    );
+    assert!(!model_only.contains("--effort"), "{model_only}");
+    let neither = launched_with("worker-defaults", "", "");
+    assert!(neither.contains("worker said resume the list"), "{neither}");
+}
+
 /// Start a background worker for helper run `night-h1` of parent `night`, with `agent` as the
 /// worker, and wait for the trampoline to record its end.
 fn helper_worker(name: &str, agent: &str) -> Fixture {
