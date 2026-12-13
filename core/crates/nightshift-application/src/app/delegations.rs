@@ -1,0 +1,240 @@
+//! The person's delegations: what each representative may do for them, where and for how long,
+//! granted, changed and revoked only by the person, and weighed again whenever a call would run.
+//! Delegations and the receipts of calls made under them are kept in the app's store in the
+//! person's own app folder, never in a project; a revoked delegation stays there, revoked.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+use nightshift_domain::delegation::{self as domain, ActionKind, Answer, Delegation, Request};
+use nightshift_infra::app_store::{AppStore, Lazy};
+
+use super::catalog::Delegated;
+use super::chat::{Chat, ChatError};
+use super::contract::list;
+
+/// Why a delegations request did not do what was asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DelegationError {
+    /// No such delegation.
+    Unknown(String),
+    /// The request cannot be done as asked, in words a person reads.
+    Invalid(String),
+    /// A record cannot be read or written.
+    Store(String),
+}
+
+/// Every delegation of the person.
+pub struct Delegations {
+    chat: Arc<Chat>,
+    store: Lazy,
+}
+
+fn record(d: &Delegation) -> Result<String, DelegationError> {
+    serde_json::to_string(&d.to_json()).map_err(|e| DelegationError::Store(e.to_string()))
+}
+
+/// Whether the catalog action `key` answers one of the owner's decisions.
+fn answers_decision(key: &str) -> bool {
+    list("DECISION_ACTIONS").iter().any(|a| a == key)
+}
+
+impl Delegations {
+    /// The delegations kept in `app_folder`, which `chat`'s sessions' calls are decided by.
+    #[must_use]
+    pub fn new(chat: &Arc<Chat>, app_folder: PathBuf) -> Arc<Self> {
+        let delegations = Arc::new(Self {
+            chat: Arc::clone(chat),
+            store: Lazy::new(app_folder),
+        });
+        let delegated: Arc<dyn Delegated> = delegations.clone();
+        chat.bridge().delegate_to(Arc::downgrade(&delegated));
+        delegations
+    }
+
+    fn with_store<T>(
+        &self,
+        work: impl FnOnce(&AppStore) -> Result<T, String>,
+    ) -> Result<T, DelegationError> {
+        self.store.with(work).map_err(DelegationError::Store)
+    }
+
+    /// Every delegation, revoked ones included, oldest first.
+    ///
+    /// # Errors
+    /// A delegation cannot be read.
+    pub fn list(&self) -> Result<Vec<Delegation>, DelegationError> {
+        let kept = self.with_store(AppStore::delegations)?;
+        let mut all = kept
+            .iter()
+            .map(|(id, text)| {
+                serde_json::from_str::<Value>(text)
+                    .map_err(|e| format!("the delegation {id} is not JSON: {e}"))
+                    .and_then(|v| Delegation::from_json(&v))
+                    .map_err(DelegationError::Store)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        all.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+        Ok(all)
+    }
+
+    fn find(&self, id: &str) -> Result<Delegation, DelegationError> {
+        self.list()?
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| DelegationError::Unknown(id.to_owned()))
+    }
+
+    /// What a delegation names must exist: a character that takes new work, the projects and the
+    /// sessions.
+    fn check(&self, d: &Delegation) -> Result<(), DelegationError> {
+        if let Some(c) = &d.representative {
+            self.chat
+                .book()
+                .map_err(|e| DelegationError::Store(format!("{e:?}")))?
+                .usable(c)
+                .map_err(DelegationError::Invalid)?;
+        }
+        for p in &d.projects {
+            super::projects::by_id(p)
+                .map_err(DelegationError::Store)?
+                .ok_or_else(|| DelegationError::Invalid(format!("there is no project {p}")))?;
+        }
+        for s in &d.sessions {
+            self.chat.session(s).map_err(|e| match e {
+                ChatError::Unknown(_) => {
+                    DelegationError::Invalid(format!("there is no session {s}"))
+                }
+                other => DelegationError::Store(format!("{other:?}")),
+            })?;
+        }
+        Ok(())
+    }
+
+    fn keep(&self, d: &Delegation) -> Result<(), DelegationError> {
+        let text = record(d)?;
+        self.with_store(|store| store.put_delegation(&d.id, &text))
+    }
+
+    /// Grant a delegation from `change`. Only the person's own click reaches this.
+    ///
+    /// # Errors
+    /// No level, a field that cannot take its value, an end already past, or a character,
+    /// project or session that is not there.
+    pub fn grant(&self, change: &Value) -> Result<Delegation, DelegationError> {
+        let taken: Vec<String> = self.list()?.into_iter().map(|d| d.id).collect();
+        let mut id = nightshift_infra::ids::random_id();
+        while taken.contains(&id) {
+            id = nightshift_infra::ids::random_id();
+        }
+        let granted = Delegation::grant(
+            &id,
+            &nightshift_infra::clock::utc_millis(),
+            change,
+            nightshift_infra::clock::epoch_now(),
+        )
+        .map_err(DelegationError::Invalid)?;
+        self.check(&granted)?;
+        self.keep(&granted)?;
+        Ok(granted)
+    }
+
+    /// Change a delegation: each field `change` names is set, the rest stay. Only the person's
+    /// own click reaches this.
+    ///
+    /// # Errors
+    /// No such delegation, it is revoked, or a field cannot take its value.
+    pub fn change(&self, id: &str, change: &Value) -> Result<Delegation, DelegationError> {
+        let changed = self
+            .find(id)?
+            .changed(change, nightshift_infra::clock::epoch_now())
+            .map_err(DelegationError::Invalid)?;
+        self.check(&changed)?;
+        self.keep(&changed)?;
+        Ok(changed)
+    }
+
+    /// Revoke a delegation at once: it is kept, revoked, and grants nothing from now on, even to
+    /// a call already waiting. Only the person's own click reaches this.
+    ///
+    /// # Errors
+    /// No such delegation, or its record cannot be kept.
+    pub fn revoke(&self, id: &str) -> Result<Delegation, DelegationError> {
+        let revoked = self
+            .find(id)?
+            .revoked(&nightshift_infra::clock::utc_millis());
+        self.keep(&revoked)?;
+        Ok(revoked)
+    }
+
+    /// What the delegations decide for `request` now, its action's kind as the screen reported
+    /// it.
+    ///
+    /// # Errors
+    /// The delegations cannot be read.
+    pub fn authority(&self, request: &Request) -> Result<Answer, DelegationError> {
+        self.decide(request, self.chat.bridge().kind_of(&request.action))
+    }
+
+    fn decide(
+        &self,
+        request: &Request,
+        kind: Option<ActionKind>,
+    ) -> Result<Answer, DelegationError> {
+        Ok(domain::decide(
+            &self.list()?,
+            request,
+            kind,
+            answers_decision(&request.action),
+            nightshift_infra::clock::epoch_now(),
+        ))
+    }
+
+    /// Every kept receipt of a call an agent made for the person, each with who stood behind it
+    /// and what the delegations decided, by call id.
+    ///
+    /// # Errors
+    /// The receipts cannot be read.
+    pub fn receipts(&self) -> Result<Vec<Value>, DelegationError> {
+        self.with_store(AppStore::catalog_receipts)?
+            .iter()
+            .map(|(id, text)| {
+                serde_json::from_str(text).map_err(|e| {
+                    DelegationError::Store(format!("the receipt of the call {id} is not JSON: {e}"))
+                })
+            })
+            .collect()
+    }
+}
+
+impl Delegated for Delegations {
+    fn authority(&self, request: &Request, kind: Option<ActionKind>) -> Result<Answer, String> {
+        self.decide(request, kind).map_err(|e| format!("{e:?}"))
+    }
+
+    fn keep(&self, call_id: &str, record: &Value) -> Result<(), String> {
+        let text = serde_json::to_string(record).map_err(|e| e.to_string())?;
+        self.store
+            .with(|store| store.put_catalog_receipt(call_id, &text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nightshift_domain::delegation::{ActionKind, Authority, Level};
+
+    use super::super::contract::values;
+
+    #[test]
+    fn the_domain_names_levels_answers_and_kinds_as_the_contract_does() {
+        assert_eq!(values("DELEGATION_LEVELS"), Level::ALL.map(Level::key));
+        assert_eq!(values("AUTHORITY"), Authority::ALL.map(Authority::key));
+        assert_eq!(values("ACTION_KINDS"), ActionKind::ALL.map(ActionKind::key));
+        assert_eq!(
+            values("DESTINATION_KINDS"),
+            nightshift_domain::find::Kind::ALL.map(nightshift_domain::find::Kind::key)
+        );
+    }
+}

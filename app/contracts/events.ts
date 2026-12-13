@@ -1,5 +1,6 @@
 import type { ActionCall } from "./catalog.js";
 import type { ChatEvent, ChatSessionSummary } from "./chat.js";
+import type { AuthorityAnswer, OnBehalf } from "./delegation.js";
 import type { TimelineEvent } from "./timeline.js";
 
 /** Server-sent events the app streams to the screen. */
@@ -44,6 +45,10 @@ export type AppEvent =
       readonly call: ActionCall;
       /** The session whose agent made the call; absent for an agent outside the app. */
       readonly by?: { readonly sessionId: string; readonly title: string };
+      /** Who stands behind a session's call; absent for an agent outside the app. */
+      readonly onBehalf?: OnBehalf;
+      /** What the delegations decided when the server forwarded the call. */
+      readonly authority?: AuthorityAnswer;
       readonly at: string;
     }
   /** One new moment on a shift's timeline. The snapshot route has the ones already recorded. */

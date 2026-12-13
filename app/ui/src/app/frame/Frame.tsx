@@ -13,6 +13,8 @@ import { NAV_ENTRIES } from "../nav";
 import { entryOf } from "@shared/nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
+import { RepresentativeActions } from "../RepresentativeActions";
+import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
 import { AssistantLauncher } from "@features/chat/AssistantLauncher";
@@ -67,6 +69,8 @@ export const Frame = () => {
   return (
     <>
       <FrameActions />
+      <RepresentativeActions />
+      <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
       <ApprovalPrompt />

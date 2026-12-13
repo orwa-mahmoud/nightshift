@@ -27,13 +27,6 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-fn local_day(epoch: i64) -> Option<String> {
-    Local
-        .timestamp_opt(epoch, 0)
-        .single()
-        .map(|m| m.format("%Y-%m-%d").to_string())
-}
-
 /// The shift's day: the punch list's `Date:`, else the policy's creation in local time, else the
 /// local day it armed, else today.
 #[must_use]
@@ -64,7 +57,7 @@ pub fn shift_date(site: &Site) -> String {
         });
     if let Some(day) = created
         .and_then(|s| NaiveDateTime::parse_from_str(&s, "%Y-%m-%dT%H:%M:%SZ").ok())
-        .and_then(|t| local_day(t.and_utc().timestamp()))
+        .and_then(|t| crate::clock::local_day(t.and_utc().timestamp()))
     {
         return day;
     }
@@ -81,7 +74,7 @@ pub fn shift_date(site: &Site) -> String {
             })
         });
     armed
-        .and_then(local_day)
+        .and_then(crate::clock::local_day)
         .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string())
 }
 

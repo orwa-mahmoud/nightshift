@@ -11,6 +11,7 @@ mod characters;
 mod chat;
 pub(crate) use chat::{is_upload, upload};
 mod council;
+mod delegations;
 mod health;
 mod history;
 mod plans;
@@ -28,6 +29,8 @@ pub struct Call<'a> {
     pub content_type: &'a str,
     /// The `Authorization` header, which a session's MCP endpoint reads.
     pub authorization: Option<&'a str>,
+    /// Whether the person made this request with their own click on the app's screen.
+    pub by_person: bool,
     pub body: &'a [u8],
 }
 
@@ -265,6 +268,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| chat::route(shared, call))
         .or_else(|| council::route(shared, call))
         .or_else(|| characters::route(shared, call))
+        .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
     {
         return answer;

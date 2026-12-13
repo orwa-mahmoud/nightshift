@@ -37,7 +37,7 @@ import { useVoiceActions } from "./voice-actions";
 const SHOW_TIMEOUT_MS = 2_000;
 const SHOW_STEP_MS = 10;
 
-const until = async (done: () => boolean, failure: string): Promise<void> => {
+export const until = async (done: () => boolean, failure: string): Promise<void> => {
   for (let waited = 0; waited < SHOW_TIMEOUT_MS; waited += SHOW_STEP_MS) {
     if (done()) return;
     await new Promise((resolve) => setTimeout(resolve, SHOW_STEP_MS));

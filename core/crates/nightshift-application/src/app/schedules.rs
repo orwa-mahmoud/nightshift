@@ -430,22 +430,6 @@ pub fn runs(place: &Place, id: &str) -> Result<Vec<Run>, ScheduleError> {
     Ok(out)
 }
 
-/// `2026-12-01T07:30:00Z`.
-fn utc_stamp(epoch: i64) -> String {
-    let (y, m, d) = nightshift_domain::calendar::civil_from_days(epoch.div_euclid(86_400));
-    let s = epoch.rem_euclid(86_400);
-    format!(
-        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
-        s / 3600,
-        (s % 3600) / 60,
-        s % 60
-    )
-}
-
-fn utc_epoch(stamp: &str) -> Option<i64> {
-    nightshift_domain::usage_scan::epoch_of(stamp.strip_suffix('Z')?)
-}
-
 /// How a run ended.
 fn outcome(key: &str) -> String {
     value("RUN_OUTCOMES", key).to_owned()
@@ -464,7 +448,7 @@ fn add_run(
         "--schedule".to_owned(),
         s.id.clone(),
         "--started".to_owned(),
-        utc_stamp(started),
+        nightshift_domain::calendar::utc_text(started),
     ];
     for (flag, v) in [
         ("--outcome", outcome_key.map(outcome)),
@@ -498,7 +482,7 @@ fn finish_run(s: &Schedule, run: &str, ended: i64, outcome_key: &str) -> Result<
         "--schedule",
         &s.id,
         "--ended",
-        &utc_stamp(ended),
+        &nightshift_domain::calendar::utc_text(ended),
         "--outcome",
         &outcome(outcome_key),
     ]
@@ -640,9 +624,10 @@ impl Scheduler {
 
     fn catch_up(self: &Arc<Self>, s: &Schedule) {
         let Some(zone) = zone_of(s) else { return };
-        let last = runs(&Place::of(s), &s.id)
-            .ok()
-            .and_then(|r| r.first().and_then(|r| utc_epoch(&r.started)));
+        let last = runs(&Place::of(s), &s.id).ok().and_then(|r| {
+            r.first()
+                .and_then(|r| nightshift_domain::calendar::utc_epoch(&r.started))
+        });
         let missed: Vec<i64> = scheduled::due_between(
             s,
             last.unwrap_or(s.created_at),
@@ -755,7 +740,7 @@ impl Scheduler {
                 });
                 Summary {
                     schedule: s.clone(),
-                    next_due: next.map(utc_stamp),
+                    next_due: next.map(nightshift_domain::calendar::utc_text),
                     running: inner.running.contains_key(&key(s)),
                 }
             })

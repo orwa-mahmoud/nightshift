@@ -17,7 +17,7 @@ use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 
-use super::catalog::{session_tools, Bridge, Sink, Tool};
+use super::catalog::{session_tools, Bridge, Caller, Sink, Tool};
 use super::connectors::{self, Agent, Hooks, Launch, Spawner};
 use super::contract::{number, text, value, values};
 use super::mcp::Door;
@@ -1705,11 +1705,15 @@ impl Door for SessionDoor {
     }
 
     fn call(&self, mut call: Value) -> Result<Value, String> {
-        let title = self
-            .chat
-            .session(&self.id)
-            .map(|s| s.title)
-            .map_err(|e| format!("{e:?}"))?;
+        let session = self.chat.session(&self.id).map_err(|e| format!("{e:?}"))?;
+        let caller = Caller {
+            session_id: session.id,
+            title: session.title,
+            host: session.host,
+            model: session.model,
+            project_id: session.project_id,
+            representative: session.character.character,
+        };
         // The session's id keeps its replay keys apart from every other agent's.
         let key = call
             .get("idempotencyKey")
@@ -1717,7 +1721,7 @@ impl Door for SessionDoor {
             .unwrap_or("")
             .to_owned();
         call["idempotencyKey"] = json!(format!("{}:{key}", self.id));
-        self.chat.bridge.call(&call, Some((&self.id, &title)))
+        self.chat.bridge.call(&call, Some(&caller))
     }
 
     fn ask(&self, tool: &str, input: &Value) -> Option<Value> {

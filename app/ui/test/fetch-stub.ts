@@ -6,6 +6,8 @@ export interface StubRequest {
   readonly method: string;
   readonly body: unknown;
   readonly contentType: string | null;
+  /** Every header the request carried. */
+  readonly headers: Headers;
 }
 
 const urlOf = (input: RequestInfo | URL): string => {
@@ -23,7 +25,7 @@ const bodyOf = (init: RequestInit | undefined): unknown => {
 /** Replaces the global fetch with one that answers each request with what `answer` returns for it. */
 export const stubFetch = (answer: (request: StubRequest) => Response | Promise<Response>) => {
   const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-    Promise.resolve(answer({ url: urlOf(input), method: init?.method ?? "GET", body: bodyOf(init), contentType: new Headers(init?.headers).get("content-type") })),
+    Promise.resolve(answer({ url: urlOf(input), method: init?.method ?? "GET", body: bodyOf(init), contentType: new Headers(init?.headers).get("content-type"), headers: new Headers(init?.headers) })),
   );
   vi.stubGlobal("fetch", fetch);
   return fetch;

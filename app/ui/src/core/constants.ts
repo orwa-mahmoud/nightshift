@@ -40,6 +40,7 @@ export const QUERY_KEYS = {
   chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
   characters: ["characters"],
   characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
+  delegations: ["delegations"],
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
@@ -58,6 +59,7 @@ export const NAMESPACES = {
   schedules: "schedules",
   chat: "chat",
   characters: "characters",
+  delegation: "delegation",
 } as const;
 
 export const LAYOUT = {

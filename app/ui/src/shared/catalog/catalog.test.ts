@@ -114,7 +114,7 @@ describe("the action catalog", () => {
     catalog.register({ descriptor: { key: "table.runs.view.set", kind: ACTION_KINDS.navigate, description: "x", arguments: NO_ARGUMENTS, jsonSchema }, run });
     const args = { filters: [{ column: "state", value: "armed" }] };
     expect((await catalog.execute({ key: "table.runs.view.set", args, idempotencyKey: "n" })).status).toBe("executed");
-    expect(run).toHaveBeenCalledWith(args);
+    expect(run).toHaveBeenCalledWith(args, expect.any(AbortSignal));
     expect(catalog.describe("table.runs.view.set")?.jsonSchema).toEqual(jsonSchema);
   });
 });

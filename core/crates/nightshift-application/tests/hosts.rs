@@ -3663,3 +3663,107 @@ fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     assert_eq!(plain_door.tools(), acting_door.tools());
     assert_eq!(plain_door.own_tools(), acting_door.own_tools());
 }
+
+use nightshift_application::app::delegations::Delegations;
+use nightshift_application::app::mcp::Door as _;
+
+/// One open screen: it listens, and keeps every event it hears.
+struct OneScreen(Mutex<Vec<Value>>);
+
+impl Sink for OneScreen {
+    fn publish(&self, event: &Value) {
+        self.0.lock().unwrap().push(event.clone());
+    }
+    fn listeners(&self) -> usize {
+        1
+    }
+}
+
+/// The open screen's answer to the first catalog call it hears: the action ran.
+fn screen_runs_the_call(screen: &OneScreen, bridge: &Bridge) -> Value {
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let heard = screen
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|e| e["type"] == json!("catalog-call"))
+            .cloned();
+        if let Some(event) = heard {
+            let receipt = json!({ "key": event["call"]["key"], "idempotencyKey": event["call"]["idempotencyKey"], "status": "executed",
+                "state": { "revision": 2, "path": "/", "theme": null, "language": null, "dock": null } });
+            bridge
+                .resolve(event["callId"].as_str().expect("a call id"), receipt)
+                .expect("the receipt is taken and kept");
+            return event;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no call reached the screen"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_which_agent_ran_it()
+{
+    let computer = Computer::new("delegated-receipt");
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _) = recording_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app.clone(),
+        "http://127.0.0.1:1".into(),
+    );
+    let councils = Councils::new(
+        &chat,
+        Arc::new(NoScreens),
+        app.clone(),
+        MemoryPlans::new(COUNCIL_PLAN),
+    );
+    let characters = Characters::new(&chat, &councils, app.clone());
+    characters.load().expect("the characters load");
+    let delegations = Delegations::new(&chat, app);
+    let ada = character(&characters, &json!({ "name": "Ada" }));
+    let session = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&session), Some(&ada));
+    bridge.report(
+        "screen-1",
+        vec![json!({ "key": "runs.stop", "kind": "write", "description": "Stop a run.",
+            "arguments": { "type": "object", "properties": {}, "required": [], "additionalProperties": false } })],
+    );
+    let granted = delegations
+        .grant(&json!({ "representative": ada, "actions": ["runs.stop"], "level": "execute" }))
+        .expect("the person grants it");
+
+    let answering = {
+        let (screen, bridge) = (Arc::clone(&screen), Arc::clone(&bridge));
+        std::thread::spawn(move || screen_runs_the_call(&screen, &bridge))
+    };
+    let receipt = chat
+        .door(&session)
+        .call(json!({ "key": "runs.stop", "args": {}, "idempotencyKey": "stop-1" }))
+        .expect("the screen answers");
+    let event = answering.join().expect("the screen answered");
+
+    let model = chat.session(&session).expect("the session").model;
+    let behind = json!({
+        "requester": "owner", "representative": ada, "delegation": granted.id,
+        "agent": { "sessionId": session, "host": "probe-host", "model": model },
+    });
+    assert_eq!(event["onBehalf"], behind);
+    assert_eq!(event["authority"]["authority"], json!("run"));
+    assert_eq!(receipt["onBehalf"], behind);
+    let kept = delegations.receipts().expect("the receipts read");
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0]["receipt"]["onBehalf"], behind);
+    assert_eq!(kept[0]["receipt"]["status"], json!("executed"));
+    assert_eq!(kept[0]["authority"]["delegation"], json!(granted.id));
+}

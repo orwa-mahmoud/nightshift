@@ -107,6 +107,20 @@ pub fn check(r: &Request<'_>, port: u16, key: &str) -> Option<Refusal> {
     }
 }
 
+/// Whether a request is the person's own click on the app's screen: it carries the person's
+/// header from the screen, and the browser says it came from the app's own page. A script or an
+/// agent outside the browser can set the header but not the browser's fetch metadata, and an
+/// agent's catalog or MCP call is never sent with either.
+#[must_use]
+pub fn by_person(person_header: Option<&str>, fetch_site: Option<&str>) -> bool {
+    person_header == Some(PERSON_CLICKED) && fetch_site == Some(SAME_ORIGIN)
+}
+
+/// The value the person's header carries on a click.
+const PERSON_CLICKED: &str = "1";
+/// The fetch site a browser names for a request from the app's own page.
+const SAME_ORIGIN: &str = "same-origin";
+
 /// The cookie the first visit gets: readable by no script, sent to this server only.
 #[must_use]
 pub fn key_cookie(key: &str) -> String {
@@ -186,6 +200,15 @@ mod tests {
             Some((401, "unauthorized"))
         );
         assert!(!keys_match(Some("k3"), KEY));
+    }
+
+    #[test]
+    fn only_the_persons_click_from_the_apps_own_page_counts_as_theirs() {
+        assert!(super::by_person(Some("1"), Some("same-origin")));
+        assert!(!super::by_person(None, Some("same-origin")));
+        assert!(!super::by_person(Some("1"), None));
+        assert!(!super::by_person(Some("1"), Some("same-site")));
+        assert!(!super::by_person(Some("true"), Some("same-origin")));
     }
 
     #[test]

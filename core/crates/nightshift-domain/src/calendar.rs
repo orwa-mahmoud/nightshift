@@ -38,9 +38,60 @@ pub fn month_days(y: i64, m: i64) -> i64 {
     }
 }
 
+/// The epoch `epoch` as a UTC moment to the second, `2026-12-01T07:30:00Z`.
+#[must_use]
+pub fn utc_text(epoch: i64) -> String {
+    let (y, m, d) = civil_from_days(epoch.div_euclid(86_400));
+    let s = epoch.rem_euclid(86_400);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        s / 3600,
+        (s % 3600) / 60,
+        s % 60
+    )
+}
+
+/// The epoch of a UTC moment, `2026-12-01T07:30:00Z` or with milliseconds,
+/// `2026-12-01T07:30:00.000Z`; `None` for any other text or a moment that is not on the calendar.
+#[must_use]
+pub fn utc_epoch(text: &str) -> Option<i64> {
+    let bare = text.strip_suffix('Z')?;
+    let (whole, fraction) = bare.split_at_checked(19)?;
+    let fraction_ok = fraction.is_empty()
+        || fraction
+            .strip_prefix('.')
+            .is_some_and(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()));
+    fraction_ok
+        .then(|| crate::usage_scan::epoch_of(whole))
+        .flatten()
+}
+
+/// The weekday of the date `days` after 1970-01-01: 0 for Monday through 6 for Sunday.
+#[must_use]
+pub fn weekday(days: i64) -> i64 {
+    // 1970-01-01 was a Thursday.
+    (days + 3).rem_euclid(7)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{civil_from_days, days_from_civil};
+    use super::{civil_from_days, days_from_civil, utc_epoch, utc_text, weekday};
+
+    #[test]
+    fn a_utc_moment_reads_back_to_its_text() {
+        let at = utc_epoch("2026-12-01T07:30:00Z").expect("a moment");
+        assert_eq!(utc_text(at), "2026-12-01T07:30:00Z");
+        assert_eq!(utc_epoch("2026-12-01T07:30:00.250Z"), Some(at));
+        for wrong in [
+            "2026-12-01T07:30:00",
+            "2026-12-01T07:30:00.Z",
+            "2026-02-30T00:00:00Z",
+            "soon",
+        ] {
+            assert_eq!(utc_epoch(wrong), None, "{wrong}");
+        }
+        assert_eq!(weekday(days_from_civil(2026, 12, 13)), 6);
+    }
 
     #[test]
     fn days_and_dates_are_one_mapping() {

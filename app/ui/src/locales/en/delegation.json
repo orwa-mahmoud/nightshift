@@ -1,0 +1,133 @@
+{
+  "title": "Delegations",
+  "intro": "Decide what a representative may do for you: which projects, actions, sessions and decisions, at which level, and until when. Nothing is delegated until you grant it here, and revoking takes effect at once, even for an action already waiting its turn. With no delegation, every change an agent asks for waits for you.",
+  "who": {
+    "requester": "Asked by",
+    "representative": "Representative",
+    "agent": "Carried out by",
+    "delegation": "Under delegation",
+    "you": "You",
+    "noCharacter": "The assistant, with no character",
+    "byHand": "You, by hand"
+  },
+  "draft": {
+    "title": "Send this draft?",
+    "body": "A representative prepared this change but may only draft it. Nothing happens until you send it yourself.",
+    "send": "Send",
+    "discard": "Discard"
+  },
+  "form": {
+    "representative": "Representative",
+    "level": "Level",
+    "projects": "Projects",
+    "everyProject": "Every project",
+    "actions": "Actions",
+    "everyAction": "Every action its level allows",
+    "sessions": "Sessions it may relay to",
+    "everySession": "Every session in its projects",
+    "decisions": "May answer parked decisions",
+    "until": "Until",
+    "untilHint": "Leave empty to keep it until you revoke it."
+  },
+  "levels": {
+    "read": {
+      "name": "Guidance only",
+      "hint": "Finds things and shows you the way; changes nothing."
+    },
+    "draft": {
+      "name": "Drafts",
+      "hint": "Prepares changes for you to send yourself."
+    },
+    "approve": {
+      "name": "With your approval",
+      "hint": "Carries out the chosen actions once you allow each one."
+    },
+    "execute": {
+      "name": "Carries out",
+      "hint": "Carries out the chosen actions for you; you can take any of them over."
+    }
+  },
+  "actions": {
+    "grant": "Grant",
+    "grantNew": "Grant a delegation",
+    "change": "Change",
+    "changeOf": "Change the delegation for {{name}}",
+    "revoke": "Revoke",
+    "revokeOf": "Revoke the delegation for {{name}}"
+  },
+  "list": {
+    "label": "What you delegated",
+    "empty": "Nothing is delegated. Every change an agent asks for waits for you.",
+    "kept": "Revoked and ended",
+    "revokedAt": "Revoked {{at}}",
+    "ended": "Ended",
+    "projects": "Projects: {{list}}",
+    "actions": "Actions: {{list}}",
+    "sessions": "Sessions: {{list}}",
+    "decisionsYes": "May answer parked decisions",
+    "decisionsNo": "Does not answer parked decisions",
+    "untilRevoked": "Until you revoke it",
+    "until": "Until {{at}}"
+  },
+  "history": {
+    "label": "What agents asked for",
+    "empty": "No agent has asked for anything since this window opened.",
+    "takeOver": "Take over",
+    "stopRun": "Stop the run",
+    "outcomes": {
+      "queued": "Waiting its turn",
+      "running": "Running",
+      "waiting": "Waiting for you",
+      "done": "Done",
+      "declined": "Declined",
+      "refused": "Refused",
+      "stale": "Out of date",
+      "failed": "Failed"
+    }
+  },
+  "kinds": {
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "receipt": "Receipt",
+    "evidence": "Evidence",
+    "decision": "Decision",
+    "plan": "Plan",
+    "session": "Conversation",
+    "council": "Council"
+  },
+  "modes": {
+    "answer": "Answer",
+    "link": "Link",
+    "preview": "Preview",
+    "guide": "Take me there"
+  },
+  "find": {
+    "toggle": "Find a place",
+    "label": "Find a place",
+    "placeholder": "Show me yesterday's failed inspection",
+    "submit": "Find",
+    "mode": "How to show it",
+    "matched": "Matched: {{words}}",
+    "guide": "Take me there",
+    "guideTo": "Take me to {{title}}",
+    "open": "Open",
+    "preview": "Preview",
+    "previewOf": "Preview {{title}}",
+    "failed": "The search did not go through. Try again.",
+    "none": "Nothing matches that.",
+    "several_one": "{{count}} place matches. Pick the one you mean.",
+    "several_other": "{{count}} places match. Pick the one you mean."
+  },
+  "guide": {
+    "going": "Going to {{title}}: {{done}} of {{total}}",
+    "here": "Here: {{title}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "back": "Back",
+    "cancel": "Cancel",
+    "done": "Done",
+    "movedOn": "You moved on since asking, so nothing was moved. Pick a place if you still want to go.",
+    "failed": "That place could not be opened. The rest of the app still works."
+  }
+}

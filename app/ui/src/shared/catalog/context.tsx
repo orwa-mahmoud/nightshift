@@ -1,5 +1,5 @@
 import { createContext, type DependencyList, type ReactNode, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { ActionCatalog, ActionDefinition, PendingApproval } from "./catalog";
+import type { ActionCatalog, ActionDefinition, CallRecord, PendingApproval } from "./catalog";
 
 const CatalogContext = createContext<ActionCatalog | undefined>(undefined);
 
@@ -36,6 +36,18 @@ export const usePendingApprovals = (): readonly PendingApproval[] => {
     };
   }, [catalog]);
   return useSyncExternalStore((listener) => catalog.subscribe(listener), snapshot);
+};
+
+/** The calls agents made and the person-only changes, newest first, kept current. */
+export const useCallHistory = (): readonly CallRecord[] => {
+  const catalog = useCatalog();
+  return useSyncExternalStore((listener) => catalog.subscribe(listener), () => catalog.history());
+};
+
+/** The app's state revision now, kept current: it moves whenever the screen does. */
+export const useRevision = (): number => {
+  const catalog = useCatalog();
+  return useSyncExternalStore((listener) => catalog.subscribe(listener), () => catalog.state().revision);
 };
 
 let counter = 0;

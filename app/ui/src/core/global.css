@@ -131,3 +131,10 @@ samp {
     animation-duration: 0ms !important;
   }
 }
+
+/* What a guided destination highlights: the place it named, ringed until the person moves on. */
+[data-guided="true"] {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+  border-radius: var(--mantine-radius-sm);
+}

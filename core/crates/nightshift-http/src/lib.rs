@@ -14,6 +14,7 @@ use std::sync::Arc;
 use nightshift_application::app::characters::Characters;
 use nightshift_application::app::chat::{Chat, ChatPrompts};
 use nightshift_application::app::council::{Councils, NsPlans};
+use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::{catalog, connectors, contract, settings};
 use tiny_http::{Header, Request, Server};
@@ -34,6 +35,7 @@ pub struct Shared {
     pub chat: Arc<Chat>,
     pub councils: Arc<Councils>,
     pub characters: Arc<Characters>,
+    pub delegations: Arc<Delegations>,
     pub scheduler: Arc<Scheduler>,
 }
 
@@ -191,27 +193,24 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let hub = Arc::new(events::Hub::default());
-    let Conversations {
-        chat,
-        councils,
-        characters,
-    } = match conversations(&hub, app_folder, port) {
+    let kept = match conversations(&hub, app_folder, port) {
         Ok(all) => all,
         Err(e) => {
             eprintln!("Nightshift could not start: {e}");
             return 1;
         }
     };
-    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&chat))));
+    let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
     scheduler.start();
     let shared = Arc::new(Shared {
         port,
         key,
         ui_root: screens.root,
         events: hub,
-        chat,
-        councils,
-        characters,
+        chat: kept.chat,
+        councils: kept.councils,
+        characters: kept.characters,
+        delegations: kept.delegations,
         scheduler,
     });
     events::watch_projects(Arc::clone(&shared));
@@ -299,11 +298,16 @@ fn handle(shared: &Shared, mut request: Request) {
             }
         };
         let authorization = header(&request, "authorization").map(str::to_owned);
+        let by_person = guard::by_person(
+            header(&request, contract::text("PERSON_CLICK_HEADER")),
+            header(&request, "sec-fetch-site"),
+        );
         let call = routes::Call {
             method: &method,
             url: &url,
             content_type: &content_type,
             authorization: authorization.as_deref(),
+            by_person,
             body: &body,
         };
         let answer = routes::route(shared, &call);
@@ -312,15 +316,16 @@ fn handle(shared: &Shared, mut request: Request) {
     answer::send(request, ui::page(shared, &method, path_of(&url)));
 }
 
-/// The app's conversations, planning councils and characters.
+/// The app's conversations, planning councils, characters and delegations.
 struct Conversations {
     chat: Arc<Chat>,
     councils: Arc<Councils>,
     characters: Arc<Characters>,
+    delegations: Arc<Delegations>,
 }
 
-/// The app's conversations, planning councils and characters, kept in `app_folder`, each loaded
-/// from what earlier runs of the app kept.
+/// The app's conversations, planning councils, characters and delegations, kept in
+/// `app_folder`, each loaded from what earlier runs of the app kept.
 fn conversations(
     hub: &Arc<events::Hub>,
     app_folder: std::path::PathBuf,
@@ -338,12 +343,14 @@ fn conversations(
     chat.load().map_err(|e| format!("{e:?}"))?;
     let councils = Councils::new(&chat, sink, app_folder.clone(), Arc::new(NsPlans));
     councils.load().map_err(|e| format!("{e:?}"))?;
-    let characters = Characters::new(&chat, &councils, app_folder);
+    let characters = Characters::new(&chat, &councils, app_folder.clone());
     characters.load().map_err(|e| format!("{e:?}"))?;
+    let delegations = Delegations::new(&chat, app_folder);
     Ok(Conversations {
         chat,
         councils,
         characters,
+        delegations,
     })
 }
 

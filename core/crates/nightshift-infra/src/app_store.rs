@@ -101,6 +101,46 @@ impl Lazy {
     }
 }
 
+/// The tables that keep one JSON record by id.
+#[derive(Debug, Clone, Copy)]
+enum Records {
+    Councils,
+    Characters,
+    Delegations,
+    CatalogReceipts,
+}
+
+impl Records {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Councils => "councils",
+            Self::Characters => "characters",
+            Self::Delegations => "delegations",
+            Self::CatalogReceipts => "catalog_receipts",
+        }
+    }
+
+    /// What keeping one is, for an error.
+    fn keep(self) -> &'static str {
+        match self {
+            Self::Councils => "keep a planning council",
+            Self::Characters => "keep a character",
+            Self::Delegations => "keep a delegation",
+            Self::CatalogReceipts => "keep a catalog call's receipt",
+        }
+    }
+
+    /// What reading them is, for an error.
+    fn read(self) -> &'static str {
+        match self {
+            Self::Councils => "read the planning councils",
+            Self::Characters => "read the characters",
+            Self::Delegations => "read the delegations",
+            Self::CatalogReceipts => "read the catalog calls' receipts",
+        }
+    }
+}
+
 /// The app's store, open.
 pub struct AppStore {
     conn: Connection,
@@ -155,6 +195,8 @@ impl AppStore {
              CREATE INDEX IF NOT EXISTS chat_attachments_by_session ON chat_attachments (session);
              CREATE TABLE IF NOT EXISTS councils (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS delegations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS catalog_receipts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS character_choices (
                  scope TEXT NOT NULL, target TEXT NOT NULL, council TEXT NOT NULL,
                  character TEXT NOT NULL, PRIMARY KEY (scope, target, council)
@@ -423,20 +465,46 @@ impl AppStore {
         tx.commit().map_err(&write)
     }
 
+    /// Keep a record in `table`, by its id.
+    fn put_record(&self, table: Records, id: &str, record: &str) -> Result<(), String> {
+        self.back_up()?;
+        self.conn
+            .execute(
+                &format!(
+                    "INSERT INTO {} (id, record) VALUES (?1, ?2)
+                     ON CONFLICT(id) DO UPDATE SET record = excluded.record",
+                    table.name()
+                ),
+                params![id, record],
+            )
+            .map(|_| ())
+            .map_err(failed(&self.file, table.keep()))
+    }
+
+    /// Every record in `table`, by id.
+    fn records(&self, table: Records) -> Result<Vec<(String, String)>, String> {
+        let read = failed(&self.file, table.read());
+        let mut rows = self
+            .conn
+            .prepare(&format!(
+                "SELECT id, record FROM {} ORDER BY id",
+                table.name()
+            ))
+            .map_err(&read)?;
+        let all = rows
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(&read)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(&read);
+        all
+    }
+
     /// Keep a planning council's record, by its id.
     ///
     /// # Errors
     /// The store cannot be written.
     pub fn put_council(&self, id: &str, record: &str) -> Result<(), String> {
-        self.back_up()?;
-        self.conn
-            .execute(
-                "INSERT INTO councils (id, record) VALUES (?1, ?2)
-                 ON CONFLICT(id) DO UPDATE SET record = excluded.record",
-                params![id, record],
-            )
-            .map(|_| ())
-            .map_err(failed(&self.file, "keep a planning council"))
+        self.put_record(Records::Councils, id, record)
     }
 
     /// Every planning council's record, by id.
@@ -444,17 +512,7 @@ impl AppStore {
     /// # Errors
     /// The store cannot be read.
     pub fn councils(&self) -> Result<Vec<(String, String)>, String> {
-        let read = failed(&self.file, "read the planning councils");
-        let mut rows = self
-            .conn
-            .prepare("SELECT id, record FROM councils ORDER BY id")
-            .map_err(&read)?;
-        let all = rows
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(&read)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(&read);
-        all
+        self.records(Records::Councils)
     }
 
     /// Keep a character's record, by its id.
@@ -462,15 +520,7 @@ impl AppStore {
     /// # Errors
     /// The store cannot be written.
     pub fn put_character(&self, id: &str, record: &str) -> Result<(), String> {
-        self.back_up()?;
-        self.conn
-            .execute(
-                "INSERT INTO characters (id, record) VALUES (?1, ?2)
-                 ON CONFLICT(id) DO UPDATE SET record = excluded.record",
-                params![id, record],
-            )
-            .map(|_| ())
-            .map_err(failed(&self.file, "keep a character"))
+        self.put_record(Records::Characters, id, record)
     }
 
     /// Every character's record, by id.
@@ -478,17 +528,39 @@ impl AppStore {
     /// # Errors
     /// The store cannot be read.
     pub fn characters(&self) -> Result<Vec<(String, String)>, String> {
-        let read = failed(&self.file, "read the characters");
-        let mut rows = self
-            .conn
-            .prepare("SELECT id, record FROM characters ORDER BY id")
-            .map_err(&read)?;
-        let all = rows
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(&read)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(&read);
-        all
+        self.records(Records::Characters)
+    }
+
+    /// Keep a delegation's record, by its id.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_delegation(&self, id: &str, record: &str) -> Result<(), String> {
+        self.put_record(Records::Delegations, id, record)
+    }
+
+    /// Every delegation's record, by id, revoked ones included.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn delegations(&self) -> Result<Vec<(String, String)>, String> {
+        self.records(Records::Delegations)
+    }
+
+    /// Keep the receipt of a catalog call an agent made for the person, by the call's id.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_catalog_receipt(&self, call: &str, record: &str) -> Result<(), String> {
+        self.put_record(Records::CatalogReceipts, call, record)
+    }
+
+    /// Every kept receipt of a catalog call an agent made for the person, by the call's id.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn catalog_receipts(&self) -> Result<Vec<(String, String)>, String> {
+        self.records(Records::CatalogReceipts)
     }
 
     /// Choose `character` in one scope, for its target and council (empty where the scope has

@@ -51,13 +51,19 @@ export const getJson = async <T>(path: string): Promise<T> => {
   return body as T;
 };
 
-/** Sends a body (JSON, or bytes with their own type) and reads the JSON answer. */
-export const sendJson = async <T>(path: string, method: "PUT" | "POST" | "PATCH" | "DELETE", body?: unknown, type?: string): Promise<T> => {
+/** Sends a body (JSON, or bytes with their own type) and reads the JSON answer; `headers` are sent with it. */
+export const sendJson = async <T>(
+  path: string,
+  method: "PUT" | "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+  type?: string,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<T> => {
   const isBytes = body instanceof Blob;
-  const init: RequestInit = { method };
+  const init: RequestInit = { method, headers: { ...headers } };
   if (body !== undefined) {
     init.body = isBytes ? body : JSON.stringify(body);
-    init.headers = { "content-type": isBytes ? (type ?? body.type) : "application/json" };
+    init.headers = { ...headers, "content-type": isBytes ? (type ?? body.type) : "application/json" };
   }
   const response = await send(path, init);
   const answer = await readBody(response, path);

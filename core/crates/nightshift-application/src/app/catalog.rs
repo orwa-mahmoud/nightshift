@@ -4,12 +4,14 @@
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use super::contract::value;
+use nightshift_domain::delegation::{ActionKind, Answer, Request};
+
+use super::contract::{text, value};
 
 /// How long a forwarded call waits for the screen's receipt; a held write answers at once as
 /// awaiting approval.
@@ -25,11 +27,72 @@ pub trait Sink: Send + Sync {
     fn listeners(&self) -> usize;
 }
 
+/// What the person's delegations decide for an agent's call, and where the receipts of calls made
+/// for the person are kept.
+pub trait Delegated: Send + Sync {
+    /// What the delegations decide for `request` now; `kind` is the action's, when the screen
+    /// reported it.
+    ///
+    /// # Errors
+    /// The delegations cannot be read.
+    fn authority(&self, request: &Request, kind: Option<ActionKind>) -> Result<Answer, String>;
+    /// Keep `record`, the receipt of the call `call_id` with who stood behind it.
+    ///
+    /// # Errors
+    /// The record cannot be kept.
+    fn keep(&self, call_id: &str, record: &Value) -> Result<(), String>;
+}
+
+/// The session whose agent makes a call, and the representative it acts as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    pub session_id: String,
+    pub title: String,
+    pub host: String,
+    pub model: Option<String>,
+    pub project_id: Option<String>,
+    /// The character the session acts as; `None` for the assistant with no character.
+    pub representative: Option<String>,
+}
+
+impl Caller {
+    /// The call `key` this caller makes, as the delegations are asked about it.
+    #[must_use]
+    pub fn request(&self, key: &str) -> Request {
+        Request {
+            representative: self.representative.clone(),
+            action: key.to_owned(),
+            project_id: self.project_id.clone(),
+            session_id: Some(self.session_id.clone()),
+        }
+    }
+
+    /// Who stood behind the call, as the contract's `OnBehalf` shapes it: the owner asked, this
+    /// caller's representative acted, under `delegation` when one decided it, and its session's
+    /// agent ran it.
+    #[must_use]
+    pub fn on_behalf(&self, delegation: Option<&str>) -> Value {
+        json!({
+            "requester": text("REQUESTER"),
+            "representative": self.representative,
+            "delegation": delegation,
+            "agent": { "sessionId": self.session_id, "host": self.host, "model": self.model },
+        })
+    }
+}
+
+/// A forwarded call waiting for the screen's receipt, with who stood behind it.
+struct Waiting {
+    reply: Sender<Value>,
+    on_behalf: Option<Value>,
+    authority: Option<Value>,
+}
+
 #[derive(Default)]
 struct Inner {
     screen: Option<String>,
     descriptors: Vec<Value>,
-    waiting: BTreeMap<String, Sender<Value>>,
+    waiting: BTreeMap<String, Waiting>,
     counter: u64,
 }
 
@@ -37,6 +100,7 @@ struct Inner {
 pub struct Bridge {
     sink: Arc<dyn Sink>,
     inner: Mutex<Inner>,
+    delegated: Mutex<Option<Weak<dyn Delegated>>>,
 }
 
 /// A catalog action a session may call, with the arguments it fills in itself.
@@ -93,7 +157,36 @@ impl Bridge {
         Self {
             sink,
             inner: Mutex::new(Inner::default()),
+            delegated: Mutex::new(None),
         }
+    }
+
+    /// Ask `delegated` about every session's call from now on, for as long as it lives.
+    pub fn delegate_to(&self, delegated: Weak<dyn Delegated>) {
+        *self
+            .delegated
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(delegated);
+    }
+
+    fn delegated(&self) -> Option<Arc<dyn Delegated>> {
+        self.delegated
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .and_then(Weak::upgrade)
+    }
+
+    /// The kind of the action `key` as the screen last reported it, whether or not it still
+    /// listens: the kind is the action's own, not the screen's.
+    #[must_use]
+    pub fn kind_of(&self, key: &str) -> Option<ActionKind> {
+        self.lock()
+            .descriptors
+            .iter()
+            .find(|d| d.get("key").and_then(Value::as_str) == Some(key))
+            .and_then(|d| d.get("kind").and_then(Value::as_str))
+            .and_then(ActionKind::from_key)
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -126,10 +219,28 @@ impl Bridge {
     }
 
     /// Forward `call` to the screen and wait for its receipt; `by` names the session that made it.
+    /// A session's call carries who stands behind it and what the delegations decide for it now,
+    /// and so does its receipt.
     ///
     /// # Errors
-    /// No screen listens, or it does not answer in time.
-    pub fn call(&self, call: &Value, by: Option<(&str, &str)>) -> Result<Value, String> {
+    /// No screen listens, it does not answer in time, or the delegations cannot be read.
+    pub fn call(&self, call: &Value, by: Option<&Caller>) -> Result<Value, String> {
+        let key = call
+            .get("key")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let (on_behalf, authority) = match (by, self.delegated()) {
+            (Some(caller), Some(delegated)) => {
+                let answer = delegated.authority(&caller.request(&key), self.kind_of(&key))?;
+                (
+                    Some(caller.on_behalf(answer.delegation.as_deref())),
+                    Some(answer.to_json()),
+                )
+            }
+            (Some(caller), None) => (Some(caller.on_behalf(None)), None),
+            (None, _) => (None, None),
+        };
         let (tx, rx) = mpsc::channel();
         let (id, screen) = {
             let mut inner = self.lock();
@@ -142,17 +253,25 @@ impl Bridge {
                 nightshift_infra::clock::epoch_now(),
                 inner.counter
             );
-            inner.waiting.insert(id.clone(), tx);
+            inner.waiting.insert(
+                id.clone(),
+                Waiting {
+                    reply: tx,
+                    on_behalf: on_behalf.clone(),
+                    authority: authority.clone(),
+                },
+            );
             (id, screen)
         };
-        let key = call
-            .get("key")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
         let mut event = json!({ "type": value("EVENT_TYPES", "catalogCall"), "callId": id, "screenId": screen, "call": call, "at": nightshift_infra::clock::utc_millis() });
-        if let Some((session, title)) = by {
-            event["by"] = json!({ "sessionId": session, "title": title });
+        if let Some(caller) = by {
+            event["by"] = json!({ "sessionId": caller.session_id, "title": caller.title });
+        }
+        if let Some(who) = on_behalf {
+            event["onBehalf"] = who;
+        }
+        if let Some(answer) = authority {
+            event["authority"] = answer;
         }
         self.sink.publish(&event);
         let receipt = rx.recv_timeout(CALL_TIMEOUT);
@@ -165,19 +284,35 @@ impl Bridge {
         })
     }
 
-    /// The screen's receipt for a forwarded call.
+    /// The screen's receipt for a forwarded call. A session's call's receipt carries who stood
+    /// behind it, and is kept with what the delegations decided when it was forwarded.
     ///
     /// # Errors
-    /// No call by that id is waiting.
-    pub fn resolve(&self, call_id: &str, receipt: Value) -> Result<(), String> {
+    /// No call by that id is waiting, it stopped waiting, or its receipt cannot be kept.
+    pub fn resolve(&self, call_id: &str, mut receipt: Value) -> Result<(), String> {
         let waiting = self
             .lock()
             .waiting
             .remove(call_id)
             .ok_or_else(|| format!("no forwarded call {call_id} is waiting for a receipt"))?;
+        if let Some(who) = &waiting.on_behalf {
+            receipt["onBehalf"] = who.clone();
+        }
+        let kept = match (&waiting.on_behalf, self.delegated()) {
+            (Some(_), Some(delegated)) => delegated.keep(
+                call_id,
+                &json!({
+                    "callId": call_id, "receipt": receipt, "authority": waiting.authority,
+                    "at": nightshift_infra::clock::utc_millis(),
+                }),
+            ),
+            _ => Ok(()),
+        };
         waiting
+            .reply
             .send(receipt)
-            .map_err(|_| format!("the call {call_id} stopped waiting for its receipt"))
+            .map_err(|_| format!("the call {call_id} stopped waiting for its receipt"))?;
+        kept
     }
 }
 

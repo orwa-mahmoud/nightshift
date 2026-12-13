@@ -1,10 +1,13 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
+import type { ActionCall } from "@contracts/catalog";
 import { CHAT_PATHS } from "@contracts/chat";
-import { sendJson } from "@shared/api/client";
+import { getJson, sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents } from "@shared/api/use-app-events";
-import type { ActionCatalog } from "@shared/catalog/catalog";
+import { REQUESTER } from "@contracts/delegation";
+import type { ActionCatalog, CallOrigin } from "@shared/catalog/catalog";
+import type { SessionsResponse } from "@shared/chat/api";
 import { useCatalog } from "@shared/catalog/context";
 import { useCallback, useEffect, useRef } from "react";
 
@@ -22,6 +25,32 @@ export interface AgentMove {
 const reportCatalog = (catalog: ActionCatalog): void => {
   const descriptors = catalog.list().flatMap((entry) => catalog.describe(entry.key) ?? []);
   sendJson(CHAT_PATHS.catalogEntries, "PUT", { screenId: SCREEN_ID, descriptors }).catch((error: unknown) => { reportError(error, "catalog:report"); });
+};
+
+/**
+ * Who stands behind an agent's call: its session, read as it is now, so the character it acts as
+ * when the call arrives is the representative the delegations are asked about.
+ */
+export const originOf = async (sessionId: string): Promise<CallOrigin> => {
+  const { sessions } = await getJson<SessionsResponse>(CHAT_PATHS.sessions);
+  const session = sessions.find((candidate) => candidate.id === sessionId);
+  if (session === undefined) throw new Error(`the session ${sessionId} behind a catalog call is not in the session list`);
+  return {
+    onBehalf: { requester: REQUESTER, representative: session.character.character, delegation: null, agent: { sessionId: session.id, host: session.host, model: session.model } },
+    projectId: session.projectId,
+  };
+};
+
+/** Runs a forwarded call: a session's call with who stands behind it, an outside agent's as it is. */
+const runForwarded = async (catalog: ActionCatalog, call: ActionCall, sessionId: string | undefined) => {
+  if (sessionId === undefined) return catalog.execute(call);
+  let origin: CallOrigin;
+  try {
+    origin = await originOf(sessionId);
+  } catch (error) {
+    return catalog.fail(call, error);
+  }
+  return catalog.execute(call, origin);
 };
 
 const placeNow = (): string => `${window.location.pathname}${window.location.search}`;
@@ -55,8 +84,7 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
       if (event.type !== EVENT_TYPES.catalogCall || event.screenId !== SCREEN_ID) return;
       // A forwarded call comes from an agent, so it always goes through approval.
       const previous = placeNow();
-      catalog
-        .execute({ ...event.call, byPerson: false })
+      runForwarded(catalog, { ...event.call, byPerson: false }, event.by?.sessionId)
         .then((receipt) => {
           if (receipt.status === "executed" && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
           return sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt });

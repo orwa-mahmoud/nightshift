@@ -152,7 +152,7 @@ describe("the WebMCP door", () => {
     expect(fromTool.status).toBe("executed");
     expect(comparable(fromTool)).toEqual(comparable(fromClick));
     expect(defined.run).toHaveBeenCalledTimes(2);
-    expect(defined.run).toHaveBeenCalledWith({ side: "left", count: 2, sure: true });
+    expect(defined.run).toHaveBeenCalledWith({ side: "left", count: 2, sure: true }, expect.any(AbortSignal));
 
     catalog.setStateSource(place("/settings"));
     const staleTool = await standin.execute("dock_move", { side: "left", expectedRevision: revision });

@@ -2,13 +2,15 @@ import type { AssistantPlace } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { ActionIcon, Group, Text, ThemeIcon, Tooltip } from "@mantine/core";
-import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconMapSearch, IconPlus, IconSparkles, IconX } from "@tabler/icons-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { type ChatPlace, ChatView } from "./ChatView";
 import classes from "./assistant.module.css";
 import { EDGE_ROOM, panelStyle } from "./assistant-place";
 import { SESSIONS_PAGE_PATHS, sessionPath, sessionWindowPath } from "./paths";
+import { GuidanceSearch } from "./guidance/GuidanceSearch";
 
 /** The panel's width beside the button: comfortable for reading, never wider than the window allows. */
 const PANEL_WIDTH = `min(420px, calc(100vw - ${String(EDGE_ROOM * 2)}px))`;
@@ -27,8 +29,10 @@ export const openSessionWindow = (sessionId: string): void => {
  */
 export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const { t: tDelegation } = useTranslation(NAMESPACES.delegation);
   const panel = useChatPanel();
   const navigate = useNavigate();
+  const [finding, setFinding] = useState(false);
   if (!panel.opened) return null;
   const move = (place: ChatPlace, sessionId: string) => {
     if (place === "page") void navigate(sessionPath(sessionId));
@@ -51,6 +55,11 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
           <Text fw={600}>{t("assistant")}</Text>
         </Group>
         <Group gap={4} wrap="nowrap">
+          <Tooltip label={tDelegation("find.toggle")}>
+            <ActionIcon variant="subtle" color="gray" aria-label={tDelegation("find.toggle")} aria-pressed={finding} onClick={() => { setFinding((open) => !open); }}>
+              <IconMapSearch size={18} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label={t("newAssistant")}>
             <ActionIcon variant="subtle" color="gray" aria-label={t("newAssistant")} onClick={() => { panel.open({ ...ASSISTANT }); }}>
               <IconPlus size={18} />
@@ -79,6 +88,7 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
           </Tooltip>
         </Group>
       </header>
+      {finding && <GuidanceSearch />}
       <div className={classes.body}>
         <ChatView
           key={panel.target.key}

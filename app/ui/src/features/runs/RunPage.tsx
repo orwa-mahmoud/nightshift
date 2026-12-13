@@ -1,4 +1,6 @@
 import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
+import { DESTINATION_KINDS } from "@contracts/delegation";
+import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { RUN_PATHS } from "@contracts/runs";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -217,7 +219,7 @@ export const RunPage = () => {
   return (
     <QueryState isPending={run.isPending || (run.data !== undefined && data === undefined)} error={run.error} hasData={data !== undefined} onRetry={() => void run.refetch()}>
       {data !== undefined && (
-        <Stack gap="lg" data-testid="run-page" data-run={data.id}>
+        <Stack gap="lg" data-testid="run-page" data-run={data.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.run, data.id) }}>
           <PageHeading
             name={data.title}
             trail={trail}
@@ -247,7 +249,7 @@ export const RunPage = () => {
               <Section title={t("sections.receipts")}>
                 {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
                 {receiptOrder(data).map((receipt) => (
-                  <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row">
+                  <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
                     <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
                       {receiptLabel(data, receipt)}
                     </Button>

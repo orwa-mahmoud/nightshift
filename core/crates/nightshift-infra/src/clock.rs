@@ -28,6 +28,16 @@ pub fn local_time(seconds: i64, precision: Precision) -> Option<String> {
         .map(|m| render(&m, precision))
 }
 
+/// The local date of the UNIX epoch `seconds`, `YYYY-MM-DD`, or `None` when it is not a
+/// representable moment.
+#[must_use]
+pub fn local_day(seconds: i64) -> Option<String> {
+    Local
+        .timestamp_opt(seconds, 0)
+        .single()
+        .map(|m| m.format("%Y-%m-%d").to_string())
+}
+
 /// The next local moment at `hour:minute`, today when it is still ahead, as
 /// `YYYY-MM-DDTHH:MM:SS`; `None` for a time that is not on the clock.
 #[must_use]
