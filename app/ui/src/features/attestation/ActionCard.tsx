@@ -20,14 +20,14 @@ export const VerificationBadge = ({ verification }: Readonly<{ verification: Ver
   );
 };
 
-/** Who signed, as whom, through which agent and under which delegation. */
+/** Who signed, as whom, through which agent and under which delegation; an unsigned action only names them. */
 const SignedBy = ({ action }: Readonly<{ action: VerifiedAction }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const { payload } = action;
   return (
     <Stack gap={2} data-testid="signed-by">
       <Text size="xs" fw={600}>
-        {t("action.signedBy")}
+        {action.verification === "unsigned" ? t("action.namedAs") : t("action.signedBy")}
       </Text>
       <Text size="xs">{t("action.actor", { actor: payload.actor, role: t(`roles.${payload.role}`) })}</Text>
       <Text size="xs" c="dimmed">
@@ -89,9 +89,11 @@ export const ActionCard = ({ action, onDispute }: Readonly<{ action: VerifiedAct
           <Text size="sm" fw={600}>
             {t("action.outcome", { action: payload.action, outcome: payload.outcome })}
           </Text>
-          <Text size="xs" c="dimmed">
-            {t("action.at", { at: format.dateTime(payload.at) })}
-          </Text>
+          {payload.at !== "" && (
+            <Text size="xs" c="dimmed">
+              {t("action.at", { at: format.dateTime(payload.at) })}
+            </Text>
+          )}
         </Group>
         <Text size="xs">{t("action.reason", { reason: action.reason })}</Text>
         {action.uncertainTiming && (

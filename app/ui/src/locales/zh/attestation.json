@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "签名者",
+    "namedAs": "记录的署名",
     "actor": "{{actor}}・{{role}}",
     "key": "密钥 {{keyId}}",
     "noKey": "没有密钥",

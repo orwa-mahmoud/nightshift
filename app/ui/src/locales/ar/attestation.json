@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "وقّعه",
+    "namedAs": "باسم",
     "actor": "{{actor}}، {{role}}",
     "key": "المفتاح {{keyId}}",
     "noKey": "بلا مفتاح",

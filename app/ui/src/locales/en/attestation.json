@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "Signed by",
+    "namedAs": "Named as",
     "actor": "{{actor}} · {{role}}",
     "key": "Key {{keyId}}",
     "noKey": "No key",

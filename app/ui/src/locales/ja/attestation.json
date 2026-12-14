@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "署名した人",
+    "namedAs": "記録上の名義",
     "actor": "{{actor}}・{{role}}",
     "key": "鍵 {{keyId}}",
     "noKey": "鍵なし",

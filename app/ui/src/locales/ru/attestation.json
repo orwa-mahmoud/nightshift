@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "Подписал",
+    "namedAs": "Записано от имени",
     "actor": "{{actor}} — {{role}}",
     "key": "Ключ {{keyId}}",
     "noKey": "Нет ключа",

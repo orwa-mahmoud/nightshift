@@ -45,6 +45,7 @@
   },
   "action": {
     "signedBy": "हस्ताक्षर किए",
+    "namedAs": "दर्ज नाम",
     "actor": "{{actor}} — {{role}}",
     "key": "कुंजी {{keyId}}",
     "noKey": "कोई कुंजी नहीं",
