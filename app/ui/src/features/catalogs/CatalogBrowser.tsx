@@ -58,20 +58,20 @@ const EntryCard = ({ catalog, entry, onOpen, onAsk }: Readonly<{ catalog: Catalo
         </ThemeIcon>
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
-            <UnstyledButton className={classes.cardTitle} onClick={(event) => { event.stopPropagation(); onOpen(catalog.name, entry.key); }} aria-label={t("card.open", { title: entry.title })}>
+            <UnstyledButton dir="auto" className={classes.cardTitle} onClick={(event) => { event.stopPropagation(); onOpen(catalog.name, entry.key); }} aria-label={t("card.open", { title: entry.title })}>
               <InlineText text={entry.title} />
             </UnstyledButton>
             <SourceBadge entry={entry} />
           </Group>
           {entry.description !== "" && (
-            <Text size="sm" c="dimmed" lineClamp={2}>
+            <Text size="sm" c="dimmed" lineClamp={2} dir="auto">
               <InlineText text={withoutEnding(entry)} />
             </Text>
           )}
         </Stack>
       </Group>
       {entry.when !== "" && (
-        <Text size="sm" lineClamp={3} className={classes.when}>
+        <Text size="sm" lineClamp={3} className={classes.when} dir="auto">
           <InlineText text={entry.when} />
         </Text>
       )}

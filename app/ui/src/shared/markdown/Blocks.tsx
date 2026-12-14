@@ -120,19 +120,19 @@ const BlockView = ({ block, context }: Readonly<{ block: Block; context: BlockCo
   switch (block.kind) {
     case "heading":
       return (
-        <Text component={HEADING_TAGS[block.level] ?? "h6"} fw={600} size={HEADING_SIZES[block.level] ?? "sm"} m={0}>
+        <Text component={HEADING_TAGS[block.level] ?? "h6"} dir="auto" fw={600} size={HEADING_SIZES[block.level] ?? "sm"} m={0}>
           <Inlines inline={block.inline} context={context} />
         </Text>
       );
     case "paragraph":
       return (
-        <Text size="sm" style={{ whiteSpace: context.softBreaks === true ? "normal" : "pre-line", overflowWrap: "anywhere" }}>
+        <Text size="sm" dir="auto" style={{ whiteSpace: context.softBreaks === true ? "normal" : "pre-line", overflowWrap: "anywhere" }}>
           <Inlines inline={block.inline} context={context} />
         </Text>
       );
     case "list":
       return (
-        <List type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere", ...(context.softBreaks === true ? { whiteSpace: "normal" } : {}) }}>
+        <List dir="auto" type={block.ordered ? "ordered" : "unordered"} size="sm" spacing={4} withPadding={false} style={{ overflowWrap: "anywhere", ...(context.softBreaks === true ? { whiteSpace: "normal" } : {}) }}>
           {withKeys(block.items, (item) => JSON.stringify(item)).map(({ key, item }) => (
             <Item key={key} item={item} context={context} />
           ))}
