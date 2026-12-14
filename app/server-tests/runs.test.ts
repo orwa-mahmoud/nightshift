@@ -136,8 +136,9 @@ describe("runs over HTTP", () => {
     const empty = join(project, ".nightshift", "runs", "2026-12-14");
     await mkdir(empty, { recursive: true });
     await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n");
-    app = await startListed(root, project);
-    const ids = async () => ((await (await fetch(`${app?.url}/api/projects/${projectIdOf(project)}/runs`, { headers: headers(app as RunningServer) })).json()) as RunsResponse).runs.map((run) => run.id);
+    const server = await startListed(root, project);
+    app = server;
+    const ids = async () => ((await (await fetch(`${server.url}/api/projects/${projectIdOf(project)}/runs`, { headers: headers(server) })).json()) as RunsResponse).runs.map((run) => run.id);
     expect(await ids()).not.toContain("2026-12-14");
     expect(await ids()).toContain("tidy-logs");
     await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n- [ ] **1. Rename the export.** <!-- id: r3nm -->\n");
