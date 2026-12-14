@@ -244,4 +244,16 @@ describe("the agents screen", () => {
     expect(within(offers).getByText("Yes")).toBeInTheDocument();
     expect(screen.getAllByTestId("agent-connection-card")).toHaveLength(2);
   });
+
+  it("says unattended shifts wait on an agent's Nightshift copy until that copy can run them", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const offers = await screen.findByTestId("agent-offers");
+    expect(within(offers).getByText("Needs Nightshift")).toBeInTheDocument();
+    expect(within(offers).getByText(/Codex works a shift with its own Nightshift copy/)).toBeInTheDocument();
+    // A copy the app cannot inspect is not called missing.
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByText("Cursor"));
+    expect(within(await screen.findByTestId("agent-offers")).queryByText("Needs Nightshift")).toBeNull();
+  });
 });

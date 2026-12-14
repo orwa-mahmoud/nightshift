@@ -8,7 +8,7 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentsT, installedText, PluginState, Section } from "./parts";
+import { type AgentsT, installedText, PluginState, Section, shiftsWaitOnCopy } from "./parts";
 import { ConnectionsSection } from "./ConnectionsSection";
 
 /** Whether this agent has Nightshift, whether that copy can run, and whether it is new enough. */
@@ -117,14 +117,24 @@ const OffersSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   return (
     <Stack gap={6} data-testid="agent-offers">
-      {OFFERS.map((offer) => (
-        <Stack key={offer} gap={2}>
-          <Fact label={t(`offers.${offer}`)}>
-            <Badge variant="light" color={agent.capabilities[offer] ? "teal" : "gray"}>{agent.capabilities[offer] ? t("offers.yes") : t("offers.no")}</Badge>
-          </Fact>
-          {!agent.capabilities[offer] && <Text size="xs" c="dimmed">{t(`offers.why.${offer}`, { agent: agent.title })}</Text>}
-        </Stack>
-      ))}
+      {OFFERS.map((offer) => {
+        const offered = agent.capabilities[offer];
+        // An agent that can work a shift does so with its own Nightshift copy; until that copy can run, it cannot.
+        const waiting = offered && offer === "worker" && shiftsWaitOnCopy(agent);
+        return (
+          <Stack key={offer} gap={2}>
+            <Fact label={t(`offers.${offer}`)}>
+              {waiting ? (
+                <Badge variant="light" color="orange">{t("offers.needsNightshift")}</Badge>
+              ) : (
+                <Badge variant="light" color={offered ? "teal" : "gray"}>{offered ? t("offers.yes") : t("offers.no")}</Badge>
+              )}
+            </Fact>
+            {!offered && <Text size="xs" c="dimmed">{t(`offers.why.${offer}`, { agent: agent.title })}</Text>}
+            {waiting && <Text size="xs" c="dimmed">{t("offers.why.needsNightshift", { agent: agent.title })}</Text>}
+          </Stack>
+        );
+      })}
     </Stack>
   );
 };

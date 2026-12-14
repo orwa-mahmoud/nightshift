@@ -107,7 +107,9 @@
     "schedule": "Started by a system schedule",
     "yes": "Yes",
     "no": "Not offered",
+    "needsNightshift": "Needs Nightshift",
     "why": {
+      "needsNightshift": "{{agent}} works a shift with its own Nightshift copy, which cannot run yet: install or update it above.",
       "chat": "{{agent}} holds no conversation with the app.",
       "worker": "Nothing supervises or revives a shift on {{agent}}, so a plan that runs unattended is not started on it.",
       "schedule": "{{agent}} has no command a system schedule can start. The app's own schedules still run on it where it holds a conversation."

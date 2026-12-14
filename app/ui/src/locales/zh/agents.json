@@ -106,7 +106,9 @@
     "schedule": "由系统日程启动",
     "yes": "是",
     "no": "不提供",
+    "needsNightshift": "需要 Nightshift",
     "why": {
+      "needsNightshift": "{{agent}} 用自己的 Nightshift 副本运行班次，而它还无法运行：请在上方安装或更新。",
       "chat": "{{agent}} 和应用没有对话。",
       "worker": "在 {{agent}} 上没有东西监督或恢复班次，所以不会在它上面开始无人值守的计划。",
       "schedule": "{{agent}} 没有系统日程可以启动的命令。应用自己的日程仍会在它能对话的地方运行。"

@@ -32,6 +32,12 @@ export const Section = ({ title, children }: Readonly<{ title: string; children:
   </Stack>
 );
 
+/**
+ * Whether the agent's shifts wait on its own Nightshift copy: the app read the copy, and it is missing,
+ * has no core, or is too old for this app. A copy the app cannot inspect is not called either way.
+ */
+export const shiftsWaitOnCopy = (agent: AgentInfo): boolean => agent.plugin.state !== PLUGIN_STATES.unknown && !(agent.plugin.installed && agent.plugin.compatible);
+
 export const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const { plugin } = agent;
