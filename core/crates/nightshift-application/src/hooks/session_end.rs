@@ -59,7 +59,14 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     };
     if std::fs::symlink_metadata(&end_file).is_ok_and(|m| m.file_type().is_symlink()) {
-        let _ = std::fs::remove_file(&end_file);
+        // A link left in its place would carry the write to wherever it points.
+        if let Err(e) = std::fs::remove_file(&end_file) {
+            eprintln!(
+                "nightshift: the link {} was not removed, so it was not written: {e}",
+                end_file.display()
+            );
+            return 0;
+        }
     }
     if let Err(e) = std::fs::write(
         &end_file,

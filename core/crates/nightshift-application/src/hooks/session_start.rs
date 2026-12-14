@@ -39,7 +39,14 @@ pub fn run(hook: &Hook) -> u8 {
     }
     if let Some(reset) = site.path("context-reset") {
         if std::fs::symlink_metadata(&reset).is_ok_and(|m| m.file_type().is_symlink()) {
-            let _ = std::fs::remove_file(&reset);
+            // A link left in its place would carry the write to wherever it points.
+            if let Err(e) = std::fs::remove_file(&reset) {
+                eprintln!(
+                    "nightshift: the link {} was not removed, so it was not written: {e}",
+                    reset.display()
+                );
+                return 0;
+            }
         }
         if let Err(e) = std::fs::write(&reset, "") {
             eprintln!("nightshift: {} was not written: {e}", reset.display());
@@ -49,13 +56,12 @@ pub fn run(hook: &Hook) -> u8 {
         "nightshift: context was compacted — reload the nightshift skill, the contract in punch-list.md, and the active receipt under receipts/ before continuing.",
     );
     if let Some(item) = active::item(&site) {
-        write!(
+        nightshift_domain::put!(
             line,
             " Receipts: one file per item under {}/; the current item is {item} → {}.md.",
             site.name("receipts"),
             receipts::base(&site, &item, None)
-        )
-        .expect("a String takes any text");
+        );
     }
     Hook::say(&hook_io::context(hook.host, "SessionStart", &line));
     0
