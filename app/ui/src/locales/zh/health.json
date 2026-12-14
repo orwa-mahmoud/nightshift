@@ -46,6 +46,7 @@
     "noCandidates": "没有可移除的。",
     "madeFrom": "来自：{{keys}}",
     "skipped": "它留下什么，以及为什么",
+    "files_other": "{{count}} 个文件",
     "worktrees": "待复查的工作树",
     "branch": "分支",
     "changes_other": "{{count}} 项未提交的更改",

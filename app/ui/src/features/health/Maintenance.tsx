@@ -2,7 +2,7 @@ import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { RUN_ROLES } from "@contracts/runs";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Modal, Select, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Code, Group, Modal, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
@@ -26,9 +26,20 @@ const CLEAN_KEY = "maintenance.clean";
 
 const runOf = (value: unknown): string | null => (typeof value === "string" && value !== ALL_RUNS ? value : null);
 
+/** The files Cleaner leaves, by the reason it gives, in the order the reasons first appear. */
+const byReason = (skipped: CleanPass["skipped"]): Map<string, CleanPass["skipped"][number][]> => {
+  const grouped = new Map<string, CleanPass["skipped"][number][]>();
+  for (const skip of skipped) grouped.set(skip.reason, [...(grouped.get(skip.reason) ?? []), skip]);
+  return grouped;
+};
+
+/** About three paths; a reason shared by more files folds its list to them. */
+const SKIPPED_FOLD = 72;
+
 /** What Cleaner found: what it would take, what it leaves and why, the worktrees to review, and what it never takes. */
 const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.health);
+  const { t: tCommon } = useTranslation(NAMESPACES.common);
   const format = useFormat();
   const where = (path: string) => pathInProject(projectPath, path);
   return (
@@ -64,17 +75,24 @@ const PassView = ({ pass, projectPath }: Readonly<{ pass: CleanPass; projectPath
       </Part>
       {pass.skipped.length > 0 && (
         <Part title={t("maintenance.skipped")}>
-          {pass.skipped.map((skip) => (
-            <Row key={skip.path} testId="clean-skip">
-              <Group gap="xs" wrap="wrap">
-                <PathText path={where(skip.path)} />
-                <Badge size="sm" variant="default" tt="none" dir="ltr">
-                  {skip.key}
+          {/* One row per reason: the files that share it are listed under it, folded when there are many. */}
+          {[...byReason(pass.skipped)].map(([reason, skips]) => (
+            <Row key={reason} testId="clean-skip">
+              <Group gap="xs" wrap="nowrap" justify="space-between">
+                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                  {reason}
+                </Text>
+                <Badge size="sm" variant="light" color="gray">
+                  {t("maintenance.files", { count: skips.length })}
                 </Badge>
               </Group>
-              <Text size="sm" c="dimmed" style={{ overflowWrap: "anywhere" }}>
-                {skip.reason}
-              </Text>
+              <Spoiler maxHeight={SKIPPED_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
+                <Stack gap={4}>
+                  {skips.map((skip) => (
+                    <PathText key={skip.path} path={where(skip.path)} />
+                  ))}
+                </Stack>
+              </Spoiler>
             </Row>
           ))}
         </Part>

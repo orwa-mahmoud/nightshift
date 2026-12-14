@@ -46,6 +46,7 @@
     "noCandidates": "取り除くものはありません。",
     "madeFrom": "元：{{keys}}",
     "skipped": "残すものとその理由",
+    "files_other": "{{count}} 個のファイル",
     "worktrees": "見直す作業ツリー",
     "branch": "ブランチ",
     "changes_other": "未コミットの変更 {{count}} 件",

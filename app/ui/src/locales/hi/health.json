@@ -47,6 +47,8 @@
     "noCandidates": "हटाने को कुछ नहीं।",
     "madeFrom": "इससे बना: {{keys}}",
     "skipped": "वह क्या छोड़ता है, और क्यों",
+    "files_one": "{{count}} फ़ाइल",
+    "files_other": "{{count}} फ़ाइलें",
     "worktrees": "समीक्षा के लिए वर्कट्री",
     "branch": "ब्रांच",
     "changes_one": "{{count}} असहेजा बदलाव",
