@@ -1,0 +1,221 @@
+//! Where a shift would run: the workspace's state, the plan room, the run and its work target.
+
+use super::{
+    count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, run_page, setup,
+    state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
+    WorkMode, LAYOUT_VERSION,
+};
+
+impl Main<'_> {
+    pub(super) fn state(&self, v: &mut Verdicts) {
+        let kind = state_dir::kind(self.site.workspace());
+        match kind {
+            StateKind::Current => v.ok(&format!(
+                "state-version {} (current)",
+                state_dir::version_text(&self.site).unwrap_or_default()
+            )),
+            StateKind::Legacy => {
+                let ver = state_dir::version_text(&self.site).unwrap_or_default();
+                v.ok(&format!("state-version {ver} (legacy)"));
+                v.warn(&format!(
+                    "state-version {ver} {} - Doctor offers the move to version {LAYOUT_VERSION}, previewed by ns migrate-state and made only with --apply",
+                    nightshift_domain::state_kind::layout_note(&ver)
+                ));
+            }
+            other => {
+                v.refuse(&format!("state-version {}", refuse_message(other)));
+                v.repair(
+                    "Setup or Doctor repairs the marker with migrate-state; Start never writes it",
+                );
+            }
+        }
+    }
+
+    pub(super) fn plan_room(&self, v: &mut Verdicts) {
+        let Some(room) = self
+            .site
+            .path("plan-room")
+            .filter(|p| state_dir::is_plain_file(p))
+        else {
+            return;
+        };
+        let bound = nightshift_infra::records::first_line(&room)
+            .unwrap_or_default()
+            .replace('\r', "");
+        let tail = if bound.is_empty() {
+            String::new()
+        } else {
+            format!(", bound to conversation {bound}")
+        };
+        v.refuse(&format!(
+            "plan-room the plan room is open{tail}, and a shift never arms over it"
+        ));
+    }
+
+    /// One run with open work is the run; several are listed and refused.
+    pub(super) fn select_run(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+        if v.refused
+            || crate::verbs::named_run().is_some_and(|r| !r.is_empty())
+            || !self.site.keeps_runs()
+        {
+            return Ok(());
+        }
+        let layout = self.site.layout();
+        let mut facts = Vec::new();
+        let mut open_run = String::new();
+        for run in nightshift_domain::layout::runs(self.site.state()) {
+            if layout.helper_field(&run, "parent").is_some() {
+                continue;
+            }
+            let site = self.site.for_run(&run);
+            let open = site
+                .path("punch-list")
+                .filter(|p| state_dir::is_plain_file(p))
+                .and_then(|p| fs::read_to_string(p).ok())
+                .map_or(0, |t| count_boxes(&t, ' '));
+            if open == 0 {
+                continue;
+            }
+            facts.push(format!(
+                "run {run}: {}, {open} open",
+                run_page::run_state(&site)
+            ));
+            open_run = run;
+        }
+        match facts.len() {
+            0 => Ok(()),
+            1 => {
+                v.ok(&facts[0]);
+                self.site = self.site.for_run(&open_run);
+                Ok(())
+            }
+            _ => {
+                for f in &facts {
+                    v.ok(f);
+                }
+                v.refuse("run-selection named runs have open work; choose a run before arming");
+                Err(1)
+            }
+        }
+    }
+
+    pub(super) fn work_mode(&mut self, v: &mut Verdicts) {
+        let Some(mode) = work_mode(&self.site) else {
+            v.refuse("work-mode malformed - the site is unusable until Setup rewrites it");
+            v.repair("run Setup to record repository or artifact as one word");
+            return;
+        };
+        self.mode = Some(mode);
+        v.ok(&format!("work-mode {}", mode.as_str()));
+        let recorded = self
+            .site
+            .path("work-mode")
+            .and_then(|p| fs::metadata(p).ok())
+            .is_some_and(|m| m.len() > 0);
+        if !recorded && matches!(propose(self.site.workspace()), Ok(WorkMode::Artifact)) {
+            v.refuse("work-mode unset and Setup would propose artifact");
+            v.repair("run Setup to record artifact mode; never git init a notes folder to make it a repository");
+        }
+        if mode == WorkMode::Artifact {
+            let dir = receipts::dir(&self.site);
+            if exists_or_link(&dir) && !state_dir::is_plain_folder(&dir) {
+                v.refuse("receipts artifact receipts path exists but is not a usable directory");
+                v.repair(&format!(
+                    "replace {} with a real directory so receipts can land",
+                    dir.display()
+                ));
+            }
+        }
+    }
+
+    pub(super) fn work_target(&mut self, v: &mut Verdicts) {
+        let ws = self.site.workspace().to_path_buf();
+        match work_target(&self.site) {
+            Ok(target) => {
+                v.ok(&format!("work-target {}", target.display()));
+                if !self.o.dry_run && target != ws && target.is_dir() {
+                    let linked =
+                        nightshift_infra::workspace::workspace_root(&target).is_ok_and(|w| w == ws);
+                    if !linked {
+                        if let Err(e) = setup::record_workspace_link(&target, &ws) {
+                            eprintln!(
+                                "start-preflight: the work target's link was not written: {e}"
+                            );
+                        }
+                    }
+                }
+                self.target = Some(target);
+            }
+            Err(TargetError::Scratch) => {
+                v.refuse("work-target resolves to a disposable scratch path");
+                v.repair("open the project from a persistent folder or Git repository, then run Setup there");
+            }
+            Err(TargetError::Ambiguous) => {
+                v.refuse(&format!(
+                    "work-target cannot be resolved from {} - several child repositories hold one",
+                    ws.display()
+                ));
+                v.repair("run Setup to record one work target; several child repositories make the choice ambiguous and Nightshift never guesses");
+            }
+            Err(TargetError::Unresolved) => {
+                if self
+                    .site
+                    .path("work-target")
+                    .is_some_and(|p| exists_or_link(&p))
+                {
+                    v.refuse(&format!("work-target cannot be resolved from {} - the recorded target is not a usable folder", ws.display()));
+                    v.repair("run Setup to record the work target again");
+                } else {
+                    v.refuse(&format!("work-target no Git repository at {} or in one immediate child folder, and none is recorded", ws.display()));
+                    v.repair("open the project from its Git checkout, or link the workspace where the shift lives with ns link-workspace; run Setup here only to start a new site");
+                }
+            }
+        }
+    }
+
+    /// What the owner left uncommitted beside a shift with no worktree of its own. Read-only.
+    pub(super) fn tree(&self, v: &mut Verdicts) {
+        let (Some(target), Some(WorkMode::Repository)) = (&self.target, self.mode) else {
+            return;
+        };
+        let isolation = prefs::pref(&self.site, "shift", "isolation");
+        if !(isolation.is_empty() || isolation == "none") {
+            return;
+        }
+        let Ok(out) = Command::new("git")
+            .arg("-C")
+            .arg(target)
+            .args([
+                "status",
+                "--porcelain",
+                "--",
+                ".",
+                ":(exclude).nightshift",
+                ":(exclude).nightshift-link",
+            ])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        else {
+            return;
+        };
+        if !out.status.success() {
+            return;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = text.split_terminator('\n').collect();
+        let untracked = lines.iter().filter(|l| l.starts_with("??")).count();
+        let modified = lines
+            .iter()
+            .filter(|l| !l.is_empty() && !l.starts_with('?'))
+            .count();
+        if modified == 0 && untracked == 0 {
+            v.ok(&format!(
+                "tree clean - no uncommitted changes in {}",
+                target.display()
+            ));
+        } else {
+            v.warn(&format!("tree {modified} modified and {untracked} untracked path(s) in {} while shift.isolation is none - the shift works beside them", target.display()));
+        }
+    }
+}
