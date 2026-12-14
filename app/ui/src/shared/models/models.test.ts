@@ -7,6 +7,8 @@ describe("a model's name and colour", () => {
     expect(modelNameOf("Grok-4.7-256K-Extra-High")).toBe(modelNameOf("grok-4.7-xhigh"));
     expect(modelNameOf("gpt-6.2-sol")).toBe("GPT 6.2");
     expect(modelNameOf("-")).toBeNull();
+    expect(modelNameOf("claude/opus")).toBe("Opus");
+    expect(modelNameOf("claude/claude")).toBeNull();
   });
 
   it("takes the colour of the longest family the plugin's table names", () => {

@@ -39,11 +39,14 @@ const VENDOR_PREFIX = /^claude-/;
 /**
  * A model as a person names it: its family and version, so the spellings one model goes by read as
  * one. `claude-opus-5-5` is Opus 5.5, `grok-4.7-xhigh` and `Grok-4.7-256K-Extra-High` are both Grok
- * 4.7, `gpt-6.2-sol` is GPT 6.2. Null when no model was recorded.
+ * 4.7, `gpt-6.2-sol` is GPT 6.2, and `claude/opus` is Opus. Null when no model was recorded, as in
+ * `claude/claude`.
  */
 export const modelNameOf = (model: string): string | null => {
-  const raw = model.trim().toLowerCase();
-  if (NOT_RECORDED.has(raw)) return null;
+  // A record may write the model as `host/model`; a model named only by its host is none recorded.
+  const [host, named] = model.trim().toLowerCase().split("/", 2);
+  const raw = named ?? host ?? "";
+  if (NOT_RECORDED.has(raw) || (named !== undefined && named === host)) return null;
   const [family = raw, ...rest] = raw.replace(VENDOR_PREFIX, "").split(/[-_\s]+/);
   const version: string[] = [];
   for (const part of rest) {
