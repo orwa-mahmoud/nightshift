@@ -5,6 +5,8 @@ export { ITEM_STATES, type ItemState } from "./punch-list.js";
 /** Paths the runs area serves. The UI and the server read them from here only. */
 export const RUN_PATHS = {
   runs: "/api/projects/:projectId/runs",
+  /** POST: the person leaves the project's plan room, so a shift may start. */
+  leavePlanRoom: "/api/projects/:projectId/plan-room/leave",
   run: "/api/projects/:projectId/runs/:runId",
   receipt: "/api/projects/:projectId/runs/:runId/receipts/:receiptId",
   /** The commands observed for the item a receipt belongs to. */

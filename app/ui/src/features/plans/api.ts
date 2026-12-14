@@ -28,6 +28,9 @@ export const useStartOptions = (projectId: string, enabled: boolean) =>
 
 export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
 
+/** The person leaves the project's plan room; whether it was open. */
+export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(RUN_PATHS.leavePlanRoom, { projectId }), "POST", {});
+
 /** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
 export interface StartChoices {
   readonly seat: StartSeat;

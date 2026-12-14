@@ -174,6 +174,7 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
         "branches": o.branches,
         "settings": o.settings,
         "coordinator": role_seat_json(&o.coordinator),
+        "planRoomOpen": o.plan_room_open,
     })
 }
 

@@ -245,6 +245,8 @@ export interface StartOptions {
   readonly settings: readonly string[];
   /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
   readonly coordinator: WorkerSeat;
+  /** The project's plan room is open, and a shift never starts while it is. */
+  readonly planRoomOpen: boolean;
 }
 
 /** Who an item names, as a change sends it. A null clears that line. */

@@ -238,6 +238,20 @@ impl std::fmt::Display for StartError {
     }
 }
 
+/// The person leaves `project`'s plan room from the app; whether it was open.
+///
+/// # Errors
+/// The project's records cannot be read, or the room's marker cannot be removed.
+pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
+    let site = nightshift_infra::site::Site::open(project, None).map_err(|e| e.to_string())?;
+    if !nightshift_infra::plan_room::is_open(&site) {
+        return Ok(false);
+    }
+    nightshift_infra::plan_room::leave(&site, "left it in the app")
+        .map(|()| true)
+        .map_err(|e| format!("leaving the plan room of {}: {e}", project.display()))
+}
+
 /// Start the plan once its agent is known to start a worker, with the environment its
 /// connection needs; the started run's name.
 ///

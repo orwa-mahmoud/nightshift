@@ -24,7 +24,7 @@
     "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
     "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。",
     "run-action-failed": "Nightshift 没有执行。原因在运行应用的终端里。",
-    "plan-room-open": "这个项目的计划室还开着，开着时不会开始班次。请在计划聊天里退出它（发送 /nightshift:plan-exit，Codex 里是 $nightshift:plan-exit），然后再开始计划。",
+    "plan-room-open": "这个项目的计划室还开着，开着时不会开始班次。请离开计划室，然后再开始计划。",
     "decision-answered": "另一个回答先对这个决定生效了。",
     "line-changed": "等待中的消息在另一个窗口里变了。",
     "catalog-refused": "Nightshift 没有对目录做那项更改。",

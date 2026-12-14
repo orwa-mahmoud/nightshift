@@ -482,6 +482,8 @@ pub struct StartOptions {
     /// The names `ns start-run --settings` takes.
     pub settings: Vec<String>,
     pub coordinator: records::RoleSeat,
+    /// The project's plan room is open, and a shift never starts while it is.
+    pub plan_room_open: bool,
 }
 
 /// The choices Start shows for the project.
@@ -517,11 +519,14 @@ pub fn start_options(project: &Path) -> Result<StartOptions, PlansError> {
         .collect();
     settings.sort();
     let [coordinator, _, _] = workers(project)?;
+    let plan_room_open = nightshift_infra::site::Site::open(project, None)
+        .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site));
     Ok(StartOptions {
         branch,
         branches,
         settings,
         coordinator,
+        plan_room_open,
     })
 }
 

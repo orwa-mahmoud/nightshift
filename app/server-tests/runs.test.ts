@@ -408,6 +408,24 @@ describe("run actions", () => {
     }
   });
 
+  it("leaves the plan room on the person's request, and the start options say it is closed", async () => {
+    const { root, right } = await copies();
+    const marker = join(right, ".nightshift", "run", "plan-room");
+    await writeFile(marker, "host=codex\n");
+    const app = await startListed(root, right);
+    try {
+      const projectId = projectIdOf(right);
+      const options = async () => ((await (await fetch(`${app.url}/api/projects/${projectId}/start-options`, { headers: headers(app) })).json()) as { planRoomOpen: boolean }).planRoomOpen;
+      expect(await options()).toBe(true);
+      const left = await fetch(`${app.url}/api/projects/${projectId}/plan-room/leave`, { method: "POST", headers: headers(app), body: "{}" });
+      expect(await left.json()).toEqual({ left: true });
+      await expect(readFile(marker)).rejects.toThrow();
+      expect(await options()).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("refuses an action when the plugin is not installed, and writes nothing", async () => {
     const { root, right } = await copies();
     const before = await listing(right);

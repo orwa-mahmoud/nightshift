@@ -69,7 +69,7 @@ describe("the plan screen", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", claudeModels));
       if (url === "/api/settings") return json({ settings: { models: modelChoices }, hasOwnBackground: false });
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
-      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator });
+      if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator, planRoomOpen: false });
       if (url.endsWith("/workers")) {
         return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }

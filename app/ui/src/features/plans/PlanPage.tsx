@@ -3,7 +3,8 @@ import { seatText } from "@contracts/agents";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Autocomplete, Badge, Button, Group, Modal, MultiSelect, Paper, Select, Skeleton, Stack, Text } from "@mantine/core";
+import { Alert, Autocomplete, Badge, Button, Group, Modal, MultiSelect, Paper, Select, Skeleton, Stack, Text } from "@mantine/core";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { MODEL_ROLES } from "@contracts/settings";
@@ -21,7 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useStartOptions, useWorkers } from "./api";
+import { assignItem, assignItemIds, choiceOfSeat, leavePlanRoom, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useStartOptions, useWorkers } from "./api";
 import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
@@ -149,7 +150,22 @@ const StartDialog = ({ projectId, opened, onClose, planSeat, choices, onStart, e
   const [branch, setBranch] = useState<string | null>(null);
   const [settings, setSettings] = useState<string>(NO_SETTINGS);
   const [seat, setSeat] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const failure = useFailureText();
   const data = options.data;
+  // Leaving the room is the person's own step, so it is a click here and never a catalog action an agent could call.
+  const leave = () => {
+    setLeaving(true);
+    setLeaveError(null);
+    leavePlanRoom(projectId)
+      .then(() => options.refetch())
+      .catch((cause: unknown) => {
+        reportUnexplained(cause, "plan-room.leave");
+        setLeaveError(failure(cause));
+      })
+      .finally(() => { setLeaving(false); });
+  };
   const needsSeat = planSeat === null && data?.coordinator.host === "";
   const chosenSeat = seat ?? planSeat;
   const chosenBranch = branch ?? data?.branch ?? "";
@@ -178,7 +194,18 @@ const StartDialog = ({ projectId, opened, onClose, planSeat, choices, onStart, e
                 comboboxProps={{ withinPortal: false }}
               />
             )}
-            <Button fullWidth disabled={needsSeat && chosenSeat === null} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }) }); }}>
+            {data.planRoomOpen && (
+              <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">{t("start.planRoom")}</Text>
+                  <Button size="xs" variant="light" color="yellow" loading={leaving} onClick={leave}>
+                    {t("start.leavePlanRoom")}
+                  </Button>
+                  {leaveError !== null && <StateView state={{ kind: "failed", message: leaveError }} />}
+                </Stack>
+              </Alert>
+            )}
+            <Button fullWidth disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }) }); }}>
               {t("start.go")}
             </Button>
             {error !== null && <StateView state={{ kind: "failed", message: error }} />}

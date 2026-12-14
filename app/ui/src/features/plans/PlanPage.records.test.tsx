@@ -34,6 +34,7 @@ let posts: { url: string; body: unknown }[];
 let branch: string | null;
 let roles: PlanRoles;
 let runsAnswer: () => Response;
+let roomOpen: boolean;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -57,6 +58,7 @@ describe("a plan's view", () => {
     posts = [];
     roles = NO_ROLES;
     runsAnswer = () => json({ outcome: "started", runId: "draft" });
+    roomOpen = false;
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, helper: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
@@ -65,6 +67,10 @@ describe("a plan's view", () => {
         if (url.endsWith("/item-ids")) {
           items = withIds(items);
           return json({ plan: planOf(items) });
+        }
+        if (url.endsWith("/plan-room/leave")) {
+          roomOpen = false;
+          return json({ left: true });
         }
         if (url.endsWith("/runs")) return runsAnswer();
         return json({ plan: planOf(items) });
@@ -75,7 +81,7 @@ describe("a plan's view", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/workers")) return json({ workers });
-      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator });
+      if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
       return json({ plan: planOf(items) });
     });
   });
@@ -173,7 +179,24 @@ describe("a plan's view", () => {
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
   });
 
-  it("says the plan room is open, and how to leave it, when a start meets one", async () => {
+  it("warns that the plan room is open, leaves it on the person's click, and then starts", async () => {
+    items = MIXED;
+    roomOpen = true;
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    expect(within(dialog).getByText("The plan room is open")).toBeInTheDocument();
+    const go = within(dialog).getByRole("button", { name: "Start in the background" });
+    expect(go).toBeDisabled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Leave the plan room" }));
+    await waitFor(() => { expect(go).toBeEnabled(); });
+    expect(within(dialog).queryByText("The plan room is open")).toBeNull();
+    await userEvent.click(go);
+    await waitFor(() => { expect(posts.map((post) => post.url)).toEqual(["/api/projects/p1/plan-room/leave", "/api/projects/p1/runs"]); });
+  });
+
+  it("says the plan room is open when a start still meets one", async () => {
     items = MIXED;
     runsAnswer = () => json({ error: "plan-room-open" }, 409);
     start();
@@ -181,8 +204,7 @@ describe("a plan's view", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    expect(await within(dialog).findByText(/plan room is open/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/plan-exit/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Leave the plan room, then start the plan again/)).toBeInTheDocument();
   });
 
   it("starts on the coordinator the plan names, even when the project names none", async () => {
