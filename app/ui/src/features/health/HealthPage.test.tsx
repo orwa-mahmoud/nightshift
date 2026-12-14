@@ -54,6 +54,8 @@ describe("the Health page", () => {
 
   it("counts a project's findings, the broken first, and shows a computer-wide one once", () => {
     expect(findingsOf(HARBOR).map(({ finding: one }) => one.level)).toEqual([HEALTH_LEVELS.broken, HEALTH_LEVELS.attention, HEALTH_LEVELS.works, HEALTH_LEVELS.works]);
+    // The computer-wide finding belongs to no run; the project's own keep theirs.
+    expect(findingsOf(HARBOR).map(({ run }) => run)).toEqual([null, "night", "night", "day"]);
     expect(countsOf(HARBOR)).toEqual({ works: 2, attention: 1, broken: 1 });
     expect(worstOf(HARBOR)).toBe(HEALTH_LEVELS.broken);
     expect(worstOf(FIXED)).toBe(HEALTH_LEVELS.attention);

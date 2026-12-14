@@ -11,13 +11,18 @@ export interface PlacedFinding {
 /** The order the levels are shown in: what is broken first. */
 const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH_LEVELS.attention, HEALTH_LEVELS.works];
 
-/** Every finding of a project, with its run, the broken ones first and what works last, each level in Doctor's own order. */
+/** Whether a finding is about the computer, such as an agent's hooks, rather than the project. */
+const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks;
+
+/**
+ * Every finding of a project, with its run, the broken ones first and what works last, each level in Doctor's own order.
+ * A finding about the computer is the same in every run's report: it is shown once, with no run.
+ */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
-  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: report.run, finding })));
-  // A finding about the computer, such as a host's hooks, is the same in every run's report: it is shown once.
+  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: aboutComputer(finding) ? null : report.run, finding })));
   const seen = new Set<string>();
   const once = all.filter(({ finding }) => {
-    if (finding.area !== HEALTH_AREAS.hooks) return true;
+    if (!aboutComputer(finding)) return true;
     const key = `${finding.level} ${finding.text}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -25,9 +30,6 @@ export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   });
   return LEVEL_ORDER.flatMap((level) => once.filter(({ finding }) => finding.level === level));
 };
-
-/** Whether a finding is about the computer, such as an agent's hooks, rather than the project. */
-const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks;
 
 /**
  * The findings about the computer, which every project's report repeats, split from each project's
