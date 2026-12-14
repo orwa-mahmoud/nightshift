@@ -210,7 +210,7 @@ export const PlanPage = () => {
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <PlanItemCard key={`${String(item.number)}-${item.id ?? ""}`} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
+              <PlanItemCard key={`${String(item.number)}-${item.id ?? ""}`} projectId={projectId} planPath={plan.data.plan.path} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
             ))}
           </Section>
           <Section title={t("gates.label")}>

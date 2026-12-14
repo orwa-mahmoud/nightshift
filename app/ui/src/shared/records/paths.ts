@@ -9,3 +9,17 @@ export const receiptImageUrl = (projectId: string, runId: string, path: string):
 
 /** The address that shows a Markdown record as the file it is, by its path in the project. */
 export const recordFileUrl = (projectId: string, path: string): string => fillPath(RUN_PATHS.recordFile, { projectId }).replace("*", encodeSegments(path));
+
+/** A Markdown record's file name. */
+export const MARKDOWN_FILE = /\.md$/i;
+
+/** The path in the project that a relative link written in the file at `from` names; null when it leaves the project. */
+export const linkedPath = (from: string, href: string): string | null => {
+  const parts = from.split("/").slice(0, -1);
+  for (const segment of href.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment !== "..") parts.push(segment);
+    else if (parts.pop() === undefined) return null;
+  }
+  return parts.join("/");
+};

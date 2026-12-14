@@ -16,7 +16,7 @@ import { EvidenceImage } from "./EvidenceImage";
 import { GateChecks } from "./GateChecks";
 import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
-import { receiptImageUrl, recordFileUrl } from "./paths";
+import { MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./paths";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative } from "./receipt-parts";
 import { ReviewBar, SectionComments } from "./ReceiptReview";
@@ -26,7 +26,6 @@ import { ReceiptEvidence } from "./ReceiptEvidence";
 import { Cards, Criteria, Outputs, StatedChecks, Steps } from "./ReceiptSections";
 
 const PERCENT = 100;
-const MARKDOWN_FILE = /\.md$/i;
 
 const STATE_COLOURS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.open]: "gray",

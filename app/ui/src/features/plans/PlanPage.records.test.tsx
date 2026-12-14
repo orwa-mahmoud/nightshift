@@ -99,6 +99,14 @@ describe("a plan's view", () => {
     expect(posts).toEqual([]);
   });
 
+  it("opens a record an item links to, read from the plan's own folder, and leaves a link out of the project as its text", async () => {
+    items = [item(1, "Show a tie.", { body: "- [e2e4](../../runs/word-tools/inbox/decisions/show-a-tie-e2e4.md)\n- [away](../../../../secrets.md)" })];
+    start();
+    const body = await screen.findByTestId("plan-item-body");
+    expect(within(body).getByRole("link", { name: "e2e4" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/runs/word-tools/inbox/decisions/show-a-tie-e2e4.md");
+    expect(within(body).queryByRole("link", { name: "away" })).toBeNull();
+  });
+
   it("keeps order, state and who each item names across giving ids and reopening, and saves to the item by its place and never its title", async () => {
     items = MIXED;
     start();

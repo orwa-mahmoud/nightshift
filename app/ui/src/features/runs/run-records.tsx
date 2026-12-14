@@ -7,7 +7,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import { parseBlocks, parseInline } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
-import { recordFileUrl } from "@shared/records/paths";
+import { MARKDOWN_FILE, recordFileUrl } from "@shared/records/paths";
 import type { ReceiptNeighbour } from "@shared/records/ReceiptView";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { ReaderSurface, RecordEntry } from "@shared/records/RecordReader";
@@ -22,7 +22,6 @@ import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import review from "./review.module.css";
 
-const MARKDOWN_FILE = /\.md$/i;
 
 /**
  * A run's receipts in the order a person reads them: each item's receipt in item order, then
