@@ -93,10 +93,12 @@ const groupsOf = (entries: readonly PageMenuEntry[]): readonly { name: string | 
 /** The page's actions behind one round button in the bar, grouped under their headings. */
 export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMenuEntry[] }>) => {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   return (
-    <Menu position="bottom-end" width={280} shadow="md" radius="lg">
+    <Menu position="bottom-end" width={280} shadow="md" radius="lg" opened={open} onChange={setOpen}>
       <Menu.Target>
-        <Tooltip label={t("moreActions")}>
+        {/* The hint names the button; once its menu is open the menu says the rest, so the hint steps aside. */}
+        <Tooltip label={t("moreActions")} disabled={open}>
           <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("moreActions")}>
             <IconDots size={18} />
           </ActionIcon>
