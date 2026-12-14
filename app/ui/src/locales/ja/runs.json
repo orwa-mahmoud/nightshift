@@ -214,6 +214,14 @@
       "not-met": "満たしていない",
       "not-checked": "未確認",
       "numbered": "基準 {{number}}"
+    },
+    "ended": {
+      "ticked": "完了",
+      "switched-away": "別の項目へ移動",
+      "stopped": "停止",
+      "interrupted": "中断",
+      "limit": "使用上限で停止",
+      "ended": "終了"
     }
   },
   "checks": {

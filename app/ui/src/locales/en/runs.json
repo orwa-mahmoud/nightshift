@@ -219,6 +219,14 @@
       "not-met": "Not met",
       "not-checked": "Not checked",
       "numbered": "Criterion {{number}}"
+    },
+    "ended": {
+      "ticked": "done",
+      "switched-away": "moved to another item",
+      "stopped": "stopped",
+      "interrupted": "interrupted",
+      "limit": "stopped at a usage limit",
+      "ended": "ended"
     }
   },
   "checks": {

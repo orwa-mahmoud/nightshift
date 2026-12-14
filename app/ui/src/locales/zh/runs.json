@@ -214,6 +214,14 @@
       "not-met": "未满足",
       "not-checked": "未检查",
       "numbered": "标准 {{number}}"
+    },
+    "ended": {
+      "ticked": "已完成",
+      "switched-away": "转到另一项",
+      "stopped": "已停止",
+      "interrupted": "被中断",
+      "limit": "因用量上限停止",
+      "ended": "已结束"
     }
   },
   "checks": {

@@ -205,7 +205,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
             <Text size="xs" style={{ overflowWrap: "anywhere" }}>
               {between(session.start, session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
               {session.pausedSeconds > 0 && pausedText(session)}
-              {session.ended !== "" && ` · ${session.ended}`}
+              {session.ended !== "" && ` · ${t(`receipt.ended.${session.ended}`, { defaultValue: session.ended.replaceAll("-", " ") })}`}
             </Text>
           </Group>
         ))}

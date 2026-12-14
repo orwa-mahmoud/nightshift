@@ -239,6 +239,14 @@
       "not-met": "لم يتحقّق",
       "not-checked": "لم يُفحص",
       "numbered": "المعيار {{number}}"
+    },
+    "ended": {
+      "ticked": "اكتمل",
+      "switched-away": "انتقل إلى بند آخر",
+      "stopped": "أوقف",
+      "interrupted": "انقطع",
+      "limit": "توقف عند حد الاستخدام",
+      "ended": "انتهى"
     }
   },
   "checks": {

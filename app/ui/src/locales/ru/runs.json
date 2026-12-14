@@ -229,6 +229,14 @@
       "not-met": "Не выполнено",
       "not-checked": "Не проверено",
       "numbered": "Критерий {{number}}"
+    },
+    "ended": {
+      "ticked": "готово",
+      "switched-away": "перешёл к другому пункту",
+      "stopped": "остановлено",
+      "interrupted": "прервано",
+      "limit": "остановлено на лимите",
+      "ended": "завершено"
     }
   },
   "checks": {

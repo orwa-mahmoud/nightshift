@@ -219,6 +219,14 @@
       "not-met": "पूरा नहीं",
       "not-checked": "जाँचा नहीं",
       "numbered": "मानदंड {{number}}"
+    },
+    "ended": {
+      "ticked": "पूरा",
+      "switched-away": "दूसरे आइटम पर गया",
+      "stopped": "रोका गया",
+      "interrupted": "बाधित",
+      "limit": "उपयोग सीमा पर रुका",
+      "ended": "समाप्त"
     }
   },
   "checks": {
