@@ -310,7 +310,8 @@ stop_run_processes() {
   # A grant committed in the checkout reaches a new worktree.
   mkdir -p "$w/repo/.claude"
   printf '{"permissions":{"allow":["Edit"]}}\n' >"$w/repo/.claude/settings.json"
-  git -C "$w/repo" add .claude/settings.json
+  # -f: a developer's global excludes file may ignore .claude.
+  git -C "$w/repo" add -f .claude/settings.json
   git -C "$w/repo" commit -q -m settings
   run start_run "$w" "Dark mode"
   [ "$status" -eq 0 ]

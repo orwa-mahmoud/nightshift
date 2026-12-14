@@ -36,6 +36,7 @@ chmod git touch mkdir sleep kill ps stat cmp xargs ls readlink"
   git -C "$p" init -q
   git -C "$p" config user.email tester@example.com
   git -C "$p" config user.name tester
+  git -C "$p" config commit.gpgsign false
   git -C "$p" commit -q --allow-empty -m init
 
   run env -i PATH="$bin" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
