@@ -36,6 +36,8 @@ _new_project() {
     git -C "$p" init -q || return
     git -C "$p" config user.email dev@example.com || return
     git -C "$p" config user.name tester || return
+    # A developer's global signing config must not reach fixture commits made on a narrowed PATH.
+    git -C "$p" config commit.gpgsign false || return
     git -C "$p" commit -q --allow-empty -m init || return
     if [ "$kind" = guarded ]; then guard_elevation "$p" || return; fi
   fi
@@ -73,6 +75,7 @@ add_repo() {
   git -C "$r" init -q
   git -C "$r" config user.email dev@example.com
   git -C "$r" config user.name tester
+  git -C "$r" config commit.gpgsign false
   git -C "$r" commit -q --allow-empty -m init
 }
 
