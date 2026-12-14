@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use serde_json::{json, Map, Value};
 
-use crate::worker_choice::name_ok;
+use crate::worker_choice::{carried_effort, name_ok};
 
 /// The connection every host has: its own sign-in.
 pub const SIGN_IN: &str = "sign-in";
@@ -220,12 +220,16 @@ impl Model {
         }
     }
 
+    /// The model as the app reads it, with the effort its id already names, such as `high` in
+    /// `gpt-5.3-codex-high`, for an agent whose ids carry the effort.
     #[must_use]
     pub fn to_json(&self) -> Value {
+        let carried = carried_effort(&self.id);
         json!({
             "id": self.id, "alias": self.alias, "label": self.label,
             "contextWindow": self.context_window, "capabilities": self.capabilities,
             "efforts": self.efforts, "default": self.default, "origin": self.origin.key(),
+            "carriedEffort": (!carried.is_empty()).then_some(carried),
         })
     }
 }

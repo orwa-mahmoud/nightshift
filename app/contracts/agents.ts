@@ -65,6 +65,8 @@ export interface AgentModel {
   readonly efforts: readonly string[];
   readonly default: boolean;
   readonly origin: Origin;
+  /** The effort its id already names, such as `high` in `gpt-5.3-codex-high`, for an agent whose ids carry it; null otherwise. */
+  readonly carriedEffort: string | null;
 }
 
 /** One way an agent reaches a provider. */

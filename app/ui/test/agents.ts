@@ -6,6 +6,7 @@ export const modelOf = (id: string, overrides: Partial<AgentModel> = {}): AgentM
   alias: null,
   label: null,
   contextWindow: null,
+  carriedEffort: null,
   capabilities: [],
   efforts: [],
   default: false,

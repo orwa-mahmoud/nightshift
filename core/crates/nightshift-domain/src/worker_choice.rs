@@ -165,24 +165,31 @@ impl<'a> Flags<'a> {
     }
 }
 
-/// The effort a model id already names: a bracket override, else the longest known suffix.
+/// The effort a model id already names: a bracket override, else the longest known suffix; `fast`
+/// alone is the model at its own effort, run fast.
 #[must_use]
 pub fn carried_effort(name: &str) -> String {
     if let Some(rest) = name.split_once("[effort=").map(|(_, r)| r) {
         let rest = rest.split(']').next().unwrap_or("");
         return rest.split(',').next().unwrap_or("").to_owned();
     }
+    // Longest first, so `extra-high-fast` is never read as `high-fast` on a model named `…-extra`.
     for suffix in [
+        "extra-high-fast",
         "xhigh-fast",
         "high-fast",
         "medium-fast",
         "low-fast",
         "max-fast",
+        "none-fast",
+        "extra-high",
         "xhigh",
         "high",
         "medium",
         "low",
         "max",
+        "none",
+        "fast",
     ] {
         if name.ends_with(&format!("-{suffix}")) {
             return suffix.to_owned();

@@ -127,13 +127,13 @@ describe("how much room a conversation has left, by its composer", () => {
     const ring = await start();
     await waitFor(() => { expect(ring).toHaveAttribute("data-percent", "25"); });
     expect(within(ring).getByTestId("context-window")).toHaveTextContent("1M");
-    await pick("Model", "small-200k");
+    await pick("Model", "small-200k · 200K");
     const asked = within(await screen.findByRole("dialog", { name: "This conversation is larger than that model's window" }));
     expect(asked.getByText(/holds about 250,000 tokens, and the model you picked holds 200,000/)).toBeInTheDocument();
     expect(calls).toEqual([]);
     await userEvent.click(asked.getByRole("button", { name: "Stay where it is" }));
     expect(calls).toEqual([]);
-    await pick("Model", "small-200k");
+    await pick("Model", "small-200k · 200K");
     await userEvent.click(within(await screen.findByRole("dialog", { name: "This conversation is larger than that model's window" })).getByRole("button", { name: "Switch anyway" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { model: "small-200k" } }]); });
   });
@@ -141,7 +141,7 @@ describe("how much room a conversation has left, by its composer", () => {
   it("switches at once when the conversation fits, or when either figure is unknown", async () => {
     detail = detailOf({ model: "claude-fable-5-2" }, [...SAID, report(150_000, 1_000_000)]);
     await start();
-    await pick("Model", "small-200k");
+    await pick("Model", "small-200k · 200K");
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { model: "small-200k" } }]); });
     expect(screen.queryByRole("dialog")).toBeNull();
     await pick("Model", "brand-new");

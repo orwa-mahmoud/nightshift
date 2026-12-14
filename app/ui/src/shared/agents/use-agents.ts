@@ -49,7 +49,16 @@ export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentI
   return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
 };
 
-export const modelLabel = (model: AgentModel): string => model.alias ?? model.id;
+export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? model.id;
+
+const MILLION = 1_000_000;
+const THOUSAND = 1_000;
+
+/** A context window as a picker shows it: 1M, 272K. */
+const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
+
+/** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
+export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
 
 /** A connection as a picker names it: the person's label for it, else its id. */
 export const connectionLabel = (connection: AgentConnection): string => connection.label ?? connection.id;
@@ -102,7 +111,7 @@ export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
         // The models in the person's order, without the ones they hid or turned off, save one already chosen.
         const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
         const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);
-        return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelLabel(model)}` }))];
+        return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelChoiceLabel(model)}` }))];
       });
     });
 };

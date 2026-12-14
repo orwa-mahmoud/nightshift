@@ -1259,6 +1259,20 @@ const CLAUDE_CONTROL_ARGS: [&str; 7] = [
 const CLAUDE_INITIALIZE: &str = r#"{"type":"control_request","request_id":"nightshift-models","request":{"subtype":"initialize"}}"#;
 /// The model entry that stands for the CLI's own default rather than naming a model.
 const CLAUDE_DEFAULT_ENTRY: &str = "default";
+/// The suffix of a Claude Code model id that runs it with a one-million-token window.
+const CLAUDE_LONG_CONTEXT: &str = "[1m]";
+const LONG_CONTEXT_TOKENS: u64 = 1_000_000;
+
+/// The name Claude Code's own picker shows for a model: the start of its description, such as
+/// "Opus 5.5", when that names the model; else its display name.
+fn claude_label(display_name: Option<String>, description: Option<&str>) -> Option<String> {
+    let name = display_name?;
+    let versioned = description
+        .and_then(|d| d.split(" · ").next())
+        .map(str::trim)
+        .filter(|first| first.starts_with(name.as_str()) && first.len() > name.len());
+    Some(versioned.map_or(name, str::to_owned))
+}
 
 /// The models and the provider in Claude Code's answer to `initialize`.
 fn claude_listing(lines: &[String]) -> Listing {
@@ -1308,7 +1322,13 @@ fn claude_listing(lines: &[String]) -> Listing {
             && text(entry, "resolvedModel") == default_resolves_to
             && !models.iter().any(|m| m.default);
         models.push(Model {
-            label: text(entry, "displayName"),
+            label: claude_label(
+                text(entry, "displayName"),
+                text(entry, "description").as_deref(),
+            ),
+            context_window: id
+                .ends_with(CLAUDE_LONG_CONTEXT)
+                .then_some(LONG_CONTEXT_TOKENS),
             efforts,
             default,
             ..Model::discovered(&id)
@@ -1393,4 +1413,42 @@ pub fn shipped() -> Vec<Registration> {
 #[must_use]
 pub fn for_host(host: &str) -> Option<&'static dyn HostAdapter> {
     crate::hosts::adapter(host).map(|a| a as &dyn HostAdapter)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::claude_listing;
+
+    /// Claude Code's own picker names each model with its version and marks the 1M window.
+    #[test]
+    fn claude_models_carry_the_version_and_the_long_window_their_picker_shows() {
+        let answer = r#"{"type":"control_response","response":{"subtype":"success","response":{"models":[
+            {"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default (recommended)","description":"Use the default model (currently Opus 5.5)"},
+            {"value":"opus","resolvedModel":"claude-opus-5-5","displayName":"Opus","description":"Opus 5.5 · Best for everyday, complex tasks","supportedEffortLevels":["low","high"]},
+            {"value":"fable[1m]","resolvedModel":"claude-fable-5-2","displayName":"Fable","description":"Fable 5.2 · Most capable"},
+            {"value":"sonnet","resolvedModel":"claude-sonnet-5-5","displayName":"Sonnet"}
+        ],"account":{"apiProvider":"firstParty"}}}}"#
+            .replace('\n', "");
+        let listing = claude_listing(&[answer]);
+        let shown: Vec<(&str, Option<&str>, Option<u64>, bool)> = listing
+            .models
+            .iter()
+            .map(|m| {
+                (
+                    m.id.as_str(),
+                    m.label.as_deref(),
+                    m.context_window,
+                    m.default,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("opus", Some("Opus 5.5"), None, true),
+                ("fable[1m]", Some("Fable 5.2"), Some(1_000_000), false),
+                ("sonnet", Some("Sonnet"), None, false),
+            ]
+        );
+    }
 }
