@@ -158,7 +158,9 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
                 <div className={classes.fill} style={{ width: `${String((group.seconds / longest) * PERCENT)}%`, background: group.colour }} />
               </div>
               <Text size="sm" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                <b>{format.duration(group.seconds)}</b> · {t("hero.out", { amount: format.compact(group.output) })}
+                <b>{format.duration(group.seconds)}</b>
+                {/* No output counted after real work means none was recorded, not that nothing was written. */}
+                {!(group.output === 0 && group.seconds > 0) && <> · {t("hero.out", { amount: format.compact(group.output) })}</>}
               </Text>
             </div>
           ))}
