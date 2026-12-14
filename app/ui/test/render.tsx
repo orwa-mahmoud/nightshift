@@ -12,7 +12,7 @@ import { ActionCatalog } from "@shared/catalog/catalog";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
 
-const theme = themeWith(DEFAULT_APPEARANCE);
+const theme = themeWith(DEFAULT_APPEARANCE, i18n.t("actions.close"));
 
 /** Renders inside the same providers the app uses, with a fresh query cache. */
 export const renderWithProviders = (

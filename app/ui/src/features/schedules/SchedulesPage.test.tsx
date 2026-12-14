@@ -28,7 +28,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
 
 const SCHEDULES: SchedulesResponse = {
   schedules: [
-    summary({ id: "iqm2", name: "Tidy twice a week" }),
+    summary({ id: "iqm2", name: "Tidy twice a week", host: "codex", model: "gpt-5.5" }),
     summary({ id: "ce8q", name: "Morning summary", scope: "person", projectPath: null, projectId: null, cadence: "daily", active: false, nextDue: null }),
   ],
   problems: [],
@@ -184,6 +184,18 @@ describe("the schedules screen", () => {
     const receipt = await catalog.execute({ key: "schedule.add", args: { name: "From chat", cadence: "daily", time: "08:00", prompt: "Hello" }, idempotencyKey: "agent-add" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(posts).toHaveLength(1);
+  });
+
+  it("says in its drawer where a schedule belongs, what it does, when it runs next and on which agent", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    const facts = await screen.findByTestId("schedule-facts");
+    expect(facts).toHaveTextContent("harbor");
+    expect(facts).toHaveTextContent("Weekly");
+    expect(facts).toHaveTextContent("codex · gpt-5.5");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByText("Morning summary"));
+    expect(await screen.findByTestId("schedule-facts")).toHaveTextContent("The schedule default");
   });
 
   it("pauses an active schedule, and removes one once the person confirms", async () => {

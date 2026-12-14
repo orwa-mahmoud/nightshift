@@ -125,10 +125,10 @@ const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { 
 };
 
 /** What an agent's schedule does each time: the prompt it is given, or the plan it starts. */
-const PromptOrPlan = ({ kind, prompt, onPrompt, plans, plan, onPlan }: Readonly<{ kind: Kind; prompt: string; onPrompt: (prompt: string) => void; plans: readonly string[] | null; plan: string | null; onPlan: (plan: string | null) => void }>) => {
+const PromptOrPlan = ({ kind, once, prompt, onPrompt, plans, plan, onPlan }: Readonly<{ kind: Kind; once: boolean; prompt: string; onPrompt: (prompt: string) => void; plans: readonly string[] | null; plan: string | null; onPlan: (plan: string | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   if (kind === "prompt") {
-    return <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { onPrompt(event.currentTarget.value); }} autosize minRows={3} />;
+    return <Textarea label={t("form.promptLabel")} placeholder={t(once ? "form.promptPlaceholderOnce" : "form.promptPlaceholder")} value={prompt} onChange={(event) => { onPrompt(event.currentTarget.value); }} autosize minRows={3} />;
   }
   return <PlanChoice plans={plans} plan={plan} onChange={onPlan} />;
 };
@@ -264,7 +264,7 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
             </Text>
           </Field>
         ) : (
-          <PromptOrPlan kind={kind} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
+          <PromptOrPlan kind={kind} once={cadence === "once"} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
         )}
         <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
           {more ? t("form.less") : t("form.more")}

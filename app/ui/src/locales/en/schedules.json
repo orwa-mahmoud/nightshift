@@ -10,8 +10,10 @@
     "kind": "Does",
     "repeats": "Repeats",
     "next": "Next run",
-    "state": "State"
+    "state": "State",
+    "agent": "Runs on"
   },
+  "defaultAgent": "The schedule default",
   "person": "You, across projects",
   "cadence": {
     "minutes": "Every few minutes",
@@ -84,6 +86,7 @@
     "clean": "Cleanup",
     "promptLabel": "Prompt",
     "promptPlaceholder": "What should the agent do each time?",
+    "promptPlaceholderOnce": "What should the agent do?",
     "planLabel": "Plan",
     "planOnlyProject": "A plan runs in a project. Pick a project above to start one.",
     "cleanMode": "Each time",

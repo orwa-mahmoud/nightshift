@@ -3,6 +3,7 @@ import { applyTextScale, CORNER_SCALE, CORNER_SCALE_VAR, cssVariablesResolver, t
 import { MantineProvider } from "@mantine/core";
 import { useSettings } from "@shared/settings/use-settings";
 import { type ReactNode, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 
 /**
  * The theme in the person's look. Until their settings arrive the app draws in its own look, so
@@ -13,7 +14,9 @@ export const AppTheme = ({ children }: Readonly<{ children: ReactNode }>) => {
   const settings = useSettings().data?.settings ?? DEFAULT_APPEARANCE;
   const { colors, corners, density, contrast, motion, textScale } = settings;
   const { primary, secondary } = colors;
-  const theme = useMemo(() => themeWith({ colors: { primary, secondary }, corners, density }), [primary, secondary, corners, density]);
+  const { t } = useTranslation();
+  const closeLabel = t("actions.close");
+  const theme = useMemo(() => themeWith({ colors: { primary, secondary }, corners, density }, closeLabel), [primary, secondary, corners, density, closeLabel]);
 
   useEffect(() => {
     const root = document.documentElement;

@@ -10,8 +10,10 @@
     "kind": "क्या करता है",
     "repeats": "दोहराव",
     "next": "अगला रन",
-    "state": "स्थिति"
+    "state": "स्थिति",
+    "agent": "किस पर चलता है"
   },
+  "defaultAgent": "शेड्यूल का डिफ़ॉल्ट",
   "person": "आप, सभी परियोजनाओं में",
   "cadence": {
     "minutes": "हर कुछ मिनट",
@@ -84,6 +86,7 @@
     "clean": "सफ़ाई",
     "promptLabel": "प्रॉम्प्ट",
     "promptPlaceholder": "एजेंट हर बार क्या करे?",
+    "promptPlaceholderOnce": "एजेंट क्या करे?",
     "planLabel": "योजना",
     "planOnlyProject": "योजना एक परियोजना में चलती है। एक शुरू करने के लिए ऊपर परियोजना चुनें।",
     "cleanMode": "हर बार",

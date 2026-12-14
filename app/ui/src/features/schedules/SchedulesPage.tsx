@@ -2,7 +2,7 @@ import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, WEEKDAYS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Drawer, Group, Modal, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Drawer, Group, Modal, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -94,7 +94,33 @@ const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   );
 };
 
-const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSummary | null; onClose: () => void }>) => {
+/** What a schedule is, as the person set it: where it belongs, what it does, how often, when next, and on which agent. */
+const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary; where: string }>) => {
+  const { t } = useTranslation(NAMESPACES.schedules);
+  const format = useFormat();
+  const agent = [schedule.host, schedule.model, schedule.effort].filter((part) => part !== null && part !== "").join(" · ");
+  const facts = [
+    { label: t("columns.where"), value: where },
+    { label: t("columns.kind"), value: kindText(t, schedule) },
+    { label: t("columns.repeats"), value: t(`cadence.${schedule.cadence}`) },
+    { label: t("columns.next"), value: nextDueText(t, format, schedule) },
+    { label: t("columns.agent"), value: agent === "" ? t("defaultAgent") : agent },
+  ];
+  return (
+    <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" data-testid="schedule-facts">
+      {facts.map((fact) => (
+        <Stack key={fact.label} gap={0}>
+          <Text size="xs" c="dimmed">
+            {fact.label}
+          </Text>
+          <Text size="sm">{fact.value}</Text>
+        </Stack>
+      ))}
+    </SimpleGrid>
+  );
+};
+
+const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { call, error, busy } = useClick();
   const [removing, setRemoving] = useState(false);
@@ -104,6 +130,7 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
   return (
     <Drawer opened onClose={onClose} position="right" size="xl" title={schedule.name}>
       <Stack gap="md">
+        <ScheduleFacts schedule={schedule} where={where} />
         <Group gap="xs">
           <Button
             size="xs"
@@ -398,7 +425,7 @@ export const SchedulesPage = () => {
           }}
         />
       )}
-      <ScheduleDrawer schedule={opened} onClose={() => { setOpenKey(null); }} />
+      <ScheduleDrawer schedule={opened} where={opened === null ? "" : projectName(opened)} onClose={() => { setOpenKey(null); }} />
     </Stack>
   );
 };

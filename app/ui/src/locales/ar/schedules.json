@@ -10,8 +10,10 @@
     "kind": "يفعل",
     "repeats": "التكرار",
     "next": "التشغيل التالي",
-    "state": "الحالة"
+    "state": "الحالة",
+    "agent": "يعمل على"
   },
+  "defaultAgent": "الافتراضي للجداول",
   "person": "أنت، عبر المشاريع",
   "cadence": {
     "minutes": "كل بضع دقائق",
@@ -84,6 +86,7 @@
     "clean": "تنظيف",
     "promptLabel": "التوجيه",
     "promptPlaceholder": "ماذا يفعل الوكيل في كل مرة؟",
+    "promptPlaceholderOnce": "ماذا يفعل الوكيل؟",
     "planLabel": "الخطة",
     "planOnlyProject": "الخطة تعمل داخل مشروع. اختر مشروعًا أعلاه لبدء واحدة.",
     "cleanMode": "في كل مرة",

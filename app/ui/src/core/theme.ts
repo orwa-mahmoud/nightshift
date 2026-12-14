@@ -1,5 +1,5 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { Badge, createTheme, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
+import { Badge, createTheme, Drawer, Modal, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, shadesOf } from "./palette";
 
@@ -58,10 +58,10 @@ const scaleOf = (colour: AccentColor): { shades: MantineColorsTuple; shade: Mant
 };
 
 /**
- * The theme for the person's look: their colours, corners and room. The main colour is `accent`, the second `secondary`; every
+ * The theme for the person's look: their colours, corners and room, with the close buttons named in their language. The main colour is `accent`, the second `secondary`; every
  * part of the app reads them by those names, so a change of colour reaches all of it at once.
  */
-export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "colors" | "corners" | "density">) => {
+export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "colors" | "corners" | "density">, closeLabel: string) => {
   const primary = scaleOf(colors.primary);
   return createTheme({
     primaryColor: ACCENT,
@@ -97,6 +97,9 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
       Badge: Badge.extend({ styles: { root: { flexShrink: 0 } } }),
+      /** A drawer's or dialog's close button is an icon; its name is what a screen reader says for it. */
+      Drawer: Drawer.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
+      Modal: Modal.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
     },
   });
 };

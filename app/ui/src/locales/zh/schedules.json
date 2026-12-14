@@ -10,8 +10,10 @@
     "kind": "做什么",
     "repeats": "重复",
     "next": "下次运行",
-    "state": "状态"
+    "state": "状态",
+    "agent": "运行在"
   },
+  "defaultAgent": "日程的默认设置",
   "person": "你，跨项目",
   "cadence": {
     "minutes": "每隔几分钟",
@@ -84,6 +86,7 @@
     "clean": "清理",
     "promptLabel": "提示",
     "promptPlaceholder": "代理每次该做什么？",
+    "promptPlaceholderOnce": "代理该做什么？",
     "planLabel": "计划",
     "planOnlyProject": "计划在项目里运行。请先在上面选一个项目。",
     "cleanMode": "每次",

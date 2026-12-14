@@ -10,8 +10,10 @@
     "kind": "内容",
     "repeats": "繰り返し",
     "next": "次の実行",
-    "state": "状態"
+    "state": "状態",
+    "agent": "動かすエージェント"
   },
+  "defaultAgent": "スケジュールの既定",
   "person": "あなた、プロジェクト横断",
   "cadence": {
     "minutes": "数分ごと",
@@ -84,6 +86,7 @@
     "clean": "クリーンアップ",
     "promptLabel": "プロンプト",
     "promptPlaceholder": "エージェントは毎回何をしますか？",
+    "promptPlaceholderOnce": "エージェントは何をしますか？",
     "planLabel": "計画",
     "planOnlyProject": "計画はプロジェクトの中で実行されます。上でプロジェクトを選んでから始めてください。",
     "cleanMode": "毎回",
