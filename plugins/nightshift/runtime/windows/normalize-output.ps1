@@ -707,15 +707,28 @@ function Get-NOTagText {
 
 function Get-NOAttribute {
     param([string]$Record, [string]$Key)
-    $match = [regex]::Match($Record, "[ `t`r`n]" + [regex]::Escape($Key) + "=[""']")
-    if (-not $match.Success) { return '' }
-    $quote = $Record.Substring($match.Index + $match.Length - 1, 1)
-    $tail = $Record.Substring($match.Index + $match.Length)
-    $end = $tail.IndexOf($quote)
-    if ($end -lt 0) { return '' }
-    return (Get-NOUnentity $tail.Substring(0, $end))
+    $space = " `t`r`n"
+    $n = $Record.Length
+    $i = 0
+    while ($i -lt $n -and $space.IndexOf($Record[$i]) -lt 0) { $i++ }
+    while ($i -lt $n) {
+        if (($space + '/').IndexOf($Record[$i]) -ge 0) { $i++; continue }
+        $start = $i
+        while ($i -lt $n -and ($space + '=/').IndexOf($Record[$i]) -lt 0) { $i++ }
+        $name = $Record.Substring($start, $i - $start)
+        while ($i -lt $n -and $space.IndexOf($Record[$i]) -ge 0) { $i++ }
+        if ($i -ge $n -or $Record[$i] -ne '=') { continue }
+        $i++
+        while ($i -lt $n -and $space.IndexOf($Record[$i]) -ge 0) { $i++ }
+        if ($i -ge $n -or ($Record[$i] -ne '"' -and $Record[$i] -ne "'")) { continue }
+        $quote = $Record[$i]
+        $end = $Record.IndexOf($quote, $i + 1)
+        if ($end -lt 0) { return '' }
+        if ($name -ceq $Key) { return (Get-NOUnentity $Record.Substring($i + 1, $end - $i - 1)) }
+        $i = $end + 1
+    }
+    return ''
 }
-
 function Get-NOAttributeNumber {
     param([string]$Record, [string]$Key)
     $value = Get-NOAttribute $Record $Key
