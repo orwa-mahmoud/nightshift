@@ -70,6 +70,7 @@ const ReceiptRecord = ({ projectId, run, receiptId, neighbours, onOpen }: Readon
   const folder = data === undefined ? "" : data.path.slice(0, Math.max(data.path.lastIndexOf("/"), 0));
   const pageContext = useMemo<BlockContext>(
     () => ({
+      softBreaks: true,
       link: (href) => {
         const path = href.replace(/^\.\//, "");
         if (!MARKDOWN_FILE.test(path)) return null;

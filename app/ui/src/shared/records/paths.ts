@@ -25,8 +25,12 @@ export const linkedPath = (from: string, href: string): string | null => {
   return parts.join("/");
 };
 
-/** Where the links of the record at `from` lead: another Markdown record it names opens as that file; a link out of the project stays text. */
+/**
+ * How the record at `from` reads: its wrapped lines flow as the prose they are, and another Markdown
+ * record it links to opens as that file; a link out of the project stays text.
+ */
 export const recordLinks = (projectId: string, from: string | null): BlockContext => ({
+  softBreaks: true,
   link: (href) => {
     if (from === null || !MARKDOWN_FILE.test(href)) return null;
     const path = linkedPath(from, href);

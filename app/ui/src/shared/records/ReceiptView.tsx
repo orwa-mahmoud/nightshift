@@ -228,6 +228,7 @@ interface ReceiptPlace {
 
 /** How a receipt's text draws its pictures and where its links lead: a sibling receipt opens in the view, another Markdown file of the run opens as a file. */
 const receiptContext = ({ projectId, runId, folder, receiptIds, onOpenReceipt }: ReceiptPlace): BlockContext => ({
+  softBreaks: true,
   image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, runId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
   link: (href) => {
     const path = receiptRelative(href);

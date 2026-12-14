@@ -171,6 +171,13 @@ describe("a receipt laid out by its parts", () => {
     expect([...signatures.querySelectorAll("[data-verification]")].map((badge) => badge.getAttribute("data-verification"))).toEqual(["verified", "disputed"]);
   });
 
+  it("reads a paragraph wrapped in the file as one flowing paragraph", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show("# 2. Keep the heading.\n\n## Why\n\nRenaming the column would break\nthe one reader that names it.\n");
+    // The line break in the file shows as a space: the paragraph is not drawn with its source breaks kept.
+    expect(screen.getByText(/Renaming the column would break/)).toHaveStyle({ whiteSpace: "normal" });
+  });
+
   it("opens a record the receipt links to outside its folder, and leaves a link out of the project as text", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     await show("# 2. Keep the heading.\n\n## Parked decisions and snags\n\n- [Keep the name](../inbox/decisions/keep-the-name-k7qm.md)\n- [Away](../../../../../../secrets.md)\n");
