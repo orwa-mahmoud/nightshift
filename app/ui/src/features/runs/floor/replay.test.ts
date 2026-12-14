@@ -86,6 +86,14 @@ describe("replaying a shift on the floor", () => {
     expect(end.last?.kind).toBe("clock-out");
   });
 
+  it("works again once a shift that clocked out is brought back", () => {
+    const events = [...EVENTS, at("20:47", "revival"), at("20:47", "item-started", "s3op")];
+    const resumed = floorAt(ITEMS, events, moment("20:47"));
+    expect(resumed.ended).toBe(false);
+    expect(resumed.workers).toEqual([{ id: "coordinator", role: "coordinator", lane: null, itemId: "s3op", state: "working" }]);
+    expect(floorAt(ITEMS, events, moment("09:00")).ended).toBe(true);
+  });
+
   it("shows an item stopped as it stops, and starting it again as its next try", () => {
     const events = [at("06:00", "item-started", "w1ex"), at("06:30", "item-stopped", "w1ex"), at("06:40", "item-started", "w1ex")];
     expect(station(floorAt(ITEMS, events, moment("06:30")), "w1ex")).toMatchObject({ state: "stopped", failed: true, tries: 1 });
