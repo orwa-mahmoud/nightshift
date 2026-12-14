@@ -76,7 +76,7 @@ export const CharacterForm = ({ initial, creating, busy, onSave, onCancel }: Rea
           required
           style={{ flex: 1 }}
         />
-        <TextInput label={t("fields.avatar")} description={t("fields.avatarHint")} value={draft.avatar} onChange={(event) => { set("avatar", event.currentTarget.value); }} style={{ flex: 1 }} />
+        <TextInput label={t("fields.avatar")} description={t("fields.avatarHint")} inputWrapperOrder={["label", "input", "description", "error"]} value={draft.avatar} onChange={(event) => { set("avatar", event.currentTarget.value); }} style={{ flex: 1 }} />
       </Group>
       <Textarea label={t("fields.description")} value={draft.description} onChange={(event) => { set("description", event.currentTarget.value); }} autosize minRows={2} />
       <Textarea
