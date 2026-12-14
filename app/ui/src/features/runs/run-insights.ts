@@ -55,6 +55,21 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
 /** The shift's decisions as the server counted them from its records; an answer with no recorded time has no event, so events cannot count them. */
 export type DecisionCounts = TimelineResponse["decisions"];
 
+/** The time a shift was on, stretch by stretch: each runs from its first moment to its clock-out, and the gap before a resumed stretch is not counted. */
+const stretchesMs = (work: readonly Moment[]): number => {
+  let total = 0;
+  let from: number | undefined;
+  for (const { event, ms } of work) {
+    from ??= ms;
+    if (event.kind === TIMELINE_KINDS.clockOut) {
+      total += ms - from;
+      from = undefined;
+    }
+  }
+  const end = work.at(-1);
+  return from === undefined || end === undefined ? total : total + end.ms - from;
+};
+
 export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCounts): RunPace => {
   const moments = momentsOf(events);
   const opened = new Map<string, number>();
@@ -75,12 +90,14 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     }
   }
   const first = moments.at(0);
-  const last = moments.find((moment) => moment.event.kind === TIMELINE_KINDS.clockOut) ?? moments.at(-1);
+  // The shift's own moments: a person's answer may come days later and is not the shift at work.
+  const work = moments.filter((moment) => moment.event.kind !== TIMELINE_KINDS.decisionAnswered);
+  const last = work.at(-1) ?? moments.at(-1);
   const oneAfterAnother = [...itemSeconds.values()].reduce((sum, seconds) => sum + seconds, 0);
   return {
     startAt: first?.event.at ?? null,
     endAt: last?.event.at ?? null,
-    tookSeconds: first === undefined || last === undefined ? null : (last.ms - first.ms) / SECOND_MS,
+    tookSeconds: first === undefined || last === undefined ? null : stretchesMs(work) / SECOND_MS,
     oneAfterAnotherSeconds: intervals.length === 0 ? null : oneAfterAnother,
     peak: peakOf(intervals),
     itemSeconds,

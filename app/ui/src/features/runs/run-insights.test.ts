@@ -27,6 +27,21 @@ describe("a run's pace", () => {
     expect([pace.decisionsParked, pace.decisionsAnswered]).toEqual([2, 1]);
   });
 
+  it("counts a resumed shift's stretches, not the gap between them, and ends at its last work, not an answer given later", () => {
+    const pace = paceOf([
+      event(TIMELINE_KINDS.start, 0),
+      event(TIMELINE_KINDS.itemFinished, 10, "a"),
+      event(TIMELINE_KINDS.clockOut, 12),
+      event(TIMELINE_KINDS.decisionAnswered, 20),
+      event(TIMELINE_KINDS.itemStarted, 30, "b"),
+      event(TIMELINE_KINDS.itemFinished, 45, "b"),
+      event(TIMELINE_KINDS.decisionAnswered, 55),
+    ], { parked: 0, answered: 2 });
+    // From 0 to the clock-out at 12, then from the next work at 30 to 45; the answers at 20 and 55 are the person's.
+    expect(pace.tookSeconds).toBe((12 + 15) * 60);
+    expect(pace.endAt).toBe(at(45));
+  });
+
   it("names the items started and not yet finished, with the moment each started", () => {
     const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], { parked: 0, answered: 0 });
     expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);
