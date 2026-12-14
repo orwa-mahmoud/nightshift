@@ -3,6 +3,15 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.55.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.0...v0.55.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Preserve JUnit counts for spaced XML attributes ([d312b9f](https://github.com/orwa-mahmoud/nightshift/commit/d312b9ffbd137a74138cdf426d7845088899c72a))
+* Preserve JUnit counts for spaced XML attributes ([#376](https://github.com/orwa-mahmoud/nightshift/issues/376)) ([42c655a](https://github.com/orwa-mahmoud/nightshift/commit/42c655ab35ffe8294cfba5d6f2ce398b7ba6bb19))
+* Read JUnit attributes in order and keep multi-line tags whole ([cc10340](https://github.com/orwa-mahmoud/nightshift/commit/cc1034078b1040c8fc8a0bd9ee28562a0ff01f4d))
+
 ## [0.55.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.2...v0.55.0) (2026-12-11)
 
 
