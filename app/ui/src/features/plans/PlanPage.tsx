@@ -72,6 +72,11 @@ const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; 
   const [worker, setWorker] = useState<string | null>(choiceOfSeat(item.worker));
   const [review, setReview] = useState<string | null>(item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review));
   const [fallback, setFallback] = useState<string[]>(item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""));
+  // Save stands out only once a seat differs from what the plan holds.
+  const changed =
+    worker !== choiceOfSeat(item.worker) ||
+    review !== (item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review)) ||
+    fallback.join(";") !== item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== "").join(";");
   return (
     <Paper p="sm" radius="lg" className={surfaces.solid} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="xs">
@@ -89,6 +94,7 @@ const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; 
           <MultiSelect label={t("fallback")} placeholder={t("inherit")} data={choices} value={fallback} onChange={setFallback} searchable />
           <Button
             size="xs"
+            variant={changed ? "filled" : "light"}
             onClick={() => { call("plan.assign", {
                 ...(item.id === null ? {} : { itemId: item.id }),
                 number: item.number,
@@ -331,11 +337,15 @@ export const PlanPage = () => {
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
           />
           {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
+          {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
+          <Section title={t("items")}>
+            {items.map((item) => (
+              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} reviewChoices={reviewChoices} />
+            ))}
+          </Section>
           <Section title={t("gates.label")}>
             <PlanGates plan={plan.data.plan} />
           </Section>
-          <CouncilsSection projectId={projectId} planKey={planKey} />
-          <BoardSection projectId={projectId} planKey={planKey} />
           <Section title={t("defaults.label")}>
             <QueryState
               isPending={workers.isPending}
@@ -359,14 +369,11 @@ export const PlanPage = () => {
               )}
             </QueryState>
           </Section>
-          <Section title={t("items")}>
-            {items.map((item) => (
-              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} reviewChoices={reviewChoices} />
-            ))}
-          </Section>
           <Section title={t("contract")}>
             <PlanContract plan={plan.data.plan} />
           </Section>
+          <CouncilsSection projectId={projectId} planKey={planKey} />
+          <BoardSection projectId={projectId} planKey={planKey} />
           <RecordReader
             projectId={projectId}
             entries={fullEntries}

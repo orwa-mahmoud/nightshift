@@ -117,7 +117,9 @@ describe("the plan screen", () => {
 
   it("saves a project default that is set, and offers no save for one that is not", async () => {
     start();
-    const saves = await screen.findAllByRole("button", { name: "Save" });
+    const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
+    if (defaults === null) throw new Error("no project defaults section");
+    const saves = await within(defaults).findAllByRole("button", { name: "Save" });
     const [coordinator, helper] = saves;
     expect(helper).toBeDisabled();
     if (coordinator === undefined) throw new Error("no save for the coordinator");
