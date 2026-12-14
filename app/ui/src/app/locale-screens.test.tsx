@@ -21,6 +21,7 @@ import { Preferences } from "./Preferences";
 import { ProjectPage } from "./project/ProjectPage";
 import { DEFAULT_VOICE } from "@contracts/settings";
 import { agentOf, overviewOf } from "../../test/agents";
+import { NO_ROLES } from "../../test/plans";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 const LANGUAGES = ["ar", "zh", "ja", "hi", "ru"] as const;
@@ -90,7 +91,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
   if (path.endsWith("/runs/tidy-logs")) return RUN;
   if (path.endsWith("/runs")) return { projectId: "p1", runs: [] };
-  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], items: [], record: null } };
+  if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null } };
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };
   if (path.endsWith("/contract-templates")) return { templates: [] };

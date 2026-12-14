@@ -119,6 +119,8 @@ export const RUN_ERROR_CODES = {
   invalidAction: "invalid-run-action",
   pluginMissing: "plugin-missing",
   actionFailed: "run-action-failed",
+  /** The project's plan room is open, and a shift never starts over it. */
+  planRoomOpen: "plan-room-open",
 } as const;
 
 

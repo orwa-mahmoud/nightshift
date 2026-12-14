@@ -208,6 +208,8 @@ pub fn start(
 pub enum StartError {
     /// The request's agent or connection cannot start a worker, in words a person reads.
     Unavailable(String),
+    /// The project's plan room is open, and a shift never starts over it.
+    PlanRoomOpen,
     /// The verb did not start it.
     Verb(VerbError),
 }
@@ -216,6 +218,9 @@ impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Unavailable(why) => f.write_str(why),
+            Self::PlanRoomOpen => {
+                f.write_str("the plan room is open, and a shift never starts over it")
+            }
             Self::Verb(VerbError::PluginMissing) => {
                 f.write_str("no Nightshift plugin with a core is installed")
             }
@@ -239,6 +244,11 @@ impl std::fmt::Display for StartError {
 /// # Errors
 /// The agent or its connection cannot start a worker, or the verb did not start it.
 pub fn checked_start(project: &Path, request: &Start) -> Result<String, StartError> {
+    if nightshift_infra::site::Site::open(project, None)
+        .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site))
+    {
+        return Err(StartError::PlanRoomOpen);
+    }
     if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
         return Err(StartError::Unavailable(why));
     }

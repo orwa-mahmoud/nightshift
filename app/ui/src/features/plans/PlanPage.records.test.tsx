@@ -33,6 +33,7 @@ let workers: WorkerDefaults;
 let posts: { url: string; body: unknown }[];
 let branch: string | null;
 let roles: PlanRoles;
+let runsAnswer: () => Response;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -55,6 +56,7 @@ describe("a plan's view", () => {
   beforeEach(() => {
     posts = [];
     roles = NO_ROLES;
+    runsAnswer = () => json({ outcome: "started", runId: "draft" });
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, helper: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
@@ -64,7 +66,7 @@ describe("a plan's view", () => {
           items = withIds(items);
           return json({ plan: planOf(items) });
         }
-        if (url.endsWith("/runs")) return json({ outcome: "started", runId: "draft" });
+        if (url.endsWith("/runs")) return runsAnswer();
         return json({ plan: planOf(items) });
       }
       if (url.startsWith("/api/councils")) return json({ councils: [] });
@@ -169,6 +171,18 @@ describe("a plan's view", () => {
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+  });
+
+  it("says the plan room is open, and how to leave it, when a start meets one", async () => {
+    items = MIXED;
+    runsAnswer = () => json({ error: "plan-room-open" }, 409);
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    expect(await within(dialog).findByText(/plan room is open/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/plan-exit/)).toBeInTheDocument();
   });
 
   it("starts on the coordinator the plan names, even when the project names none", async () => {

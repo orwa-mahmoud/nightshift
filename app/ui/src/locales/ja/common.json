@@ -24,6 +24,7 @@
     "plugin-missing": "Nightshift プラグインはまだインストールされていません。エージェントにインストールしてから、もう一度試してください。",
     "ns-refused": "Nightshift がその変更を拒否しました。理由はアプリを動かしているターミナルにあります。",
     "run-action-failed": "Nightshift はそれを行いませんでした。理由はアプリを動かしているターミナルにあります。",
+    "plan-room-open": "このプロジェクトの計画ルームが開いていて、開いている間はシフトが始まりません。計画のチャットで退出してから（/nightshift:plan-exit を送るか、Codex では $nightshift:plan-exit）、もう一度計画を始めてください。",
     "decision-answered": "この判断には、別の回答が先に効きました。",
     "line-changed": "待っているメッセージが別のウィンドウで変わりました。",
     "catalog-refused": "Nightshift はカタログにその変更をしませんでした。",

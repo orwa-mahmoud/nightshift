@@ -1,15 +1,21 @@
 import type { Receipt } from "@contracts/catalog";
 import { ERROR_CODES, type ErrorCode } from "@contracts/api";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { RUN_ERROR_CODES } from "@contracts/runs";
 import { useTranslation } from "react-i18next";
 import { type ApiErrorCode, NETWORK_ERROR } from "../api/client";
 
-const KNOWN_CODES = new Set<string>([...Object.values(ERROR_CODES), NETWORK_ERROR]);
+// A run action's refusals have their own words; a malformed run request is the app's own fault.
+const WORDED_RUN_CODES = [RUN_ERROR_CODES.actionFailed, RUN_ERROR_CODES.planRoomOpen] as const;
+const KNOWN_CODES = new Set<string>([...Object.values(ERROR_CODES), NETWORK_ERROR, ...WORDED_RUN_CODES]);
 
-const isKnownCode = (code: string | undefined): code is ApiErrorCode => code !== undefined && KNOWN_CODES.has(code);
+/** A code the app has words for. */
+type WordedCode = ApiErrorCode | (typeof WORDED_RUN_CODES)[number];
+
+const isKnownCode = (code: string | undefined): code is WordedCode => code !== undefined && KNOWN_CODES.has(code);
 
 /** The error a click that did not go through is shown as: the server's own reason, else the app's fault, else a bad request. */
-export const problemCodeOf = (receipt: Receipt): ApiErrorCode | ErrorCode => {
+export const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
   if (isKnownCode(receipt.code)) return receipt.code;
   return receipt.status === RECEIPT_STATUSES.failed ? ERROR_CODES.internal : ERROR_CODES.invalidRequest;
 };

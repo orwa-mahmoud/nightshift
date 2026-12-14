@@ -515,6 +515,11 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
         Err(run_actions::StartError::Unavailable(why)) => {
             Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
         }
+        Err(run_actions::StartError::PlanRoomOpen) => Answer::error(
+            status("conflict"),
+            value("RUN_ERROR_CODES", "planRoomOpen"),
+            None,
+        ),
         Err(run_actions::StartError::Verb(e)) => verb_error(&e),
     }
 }
