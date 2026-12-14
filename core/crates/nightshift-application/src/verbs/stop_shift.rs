@@ -52,12 +52,6 @@ fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
         .map(|(_, v)| v.clone())
 }
 
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("ns: the shift log was not written: {e}");
-    }
-}
-
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or helper could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
@@ -114,7 +108,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     if let Err(e) = shift_records::record_reason(&site, "owner-stop", "") {
         eprintln!("ns: the stand-down reason was not recorded: {e}");
     }
-    log(&site, reason);
+    shift_log::note(&site, reason);
     let helpers = site.selected_run().map_or(Ok(String::new()), |run| {
         control::stop_run_helpers(&site, &run, "stopped with its shift")
     });
@@ -151,11 +145,11 @@ fn settle_accounting(site: &Site, at: i64) {
         .path("lock")
         .and_then(|l| lock::PidLock::acquire(&l, 10))
     else {
-        log(site, "stopped by owner with the item accounting lock busy");
+        shift_log::note(site, "stopped by owner with the item accounting lock busy");
         return;
     };
     if gate_usage::rebuild_unhooked(site).is_err() {
-        log(
+        shift_log::note(
             site,
             "usage: items worked without hooks could not be read back from the session transcript",
         );
@@ -163,7 +157,7 @@ fn settle_accounting(site: &Site, at: i64) {
     if usage::active(site).is_some()
         && (gate_usage::sync(site, &[]).is_err() || gate_usage::flush(site, Some(at)).is_err())
     {
-        log(site, "stopped by owner with item accounting still pending");
+        shift_log::note(site, "stopped by owner with item accounting still pending");
     }
     drop(held);
 }
@@ -275,9 +269,7 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
         return (rc, None);
     };
     control::drop_runtime_markers(&site);
-    let helper = site
-        .selected_run()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
+    let helper = site.parent_run().is_some();
     for key in ["stop", "deadline", "watch-reason", "shift-policy"] {
         if helper && site.table().reads_from_parent(key) {
             continue;
@@ -288,7 +280,7 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
             }
         }
     }
-    log(
+    shift_log::note(
         &site,
         "reset by owner — runtime markers, deadline, and shift policy cleared",
     );

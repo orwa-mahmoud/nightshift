@@ -24,6 +24,7 @@ mod sharing;
 pub mod timeline;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::{folders, plugin, projects, settings};
+use nightshift_domain::punch::ItemState;
 
 /// One request as the routes read it.
 pub struct Call<'a> {
@@ -36,6 +37,15 @@ pub struct Call<'a> {
     /// Whether the person made this request with their own click on the app's screen.
     pub by_person: bool,
     pub body: &'a [u8],
+}
+
+/// An item's state as the contract names it.
+fn item_state(s: ItemState) -> &'static str {
+    match s {
+        ItemState::Open => value("ITEM_STATES", "open"),
+        ItemState::Ticked => value("ITEM_STATES", "ticked"),
+        ItemState::Stopped => value("ITEM_STATES", "stopped"),
+    }
 }
 
 /// A field of a JSON body as text, or the contract's refusal naming what was missing.

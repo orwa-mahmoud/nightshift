@@ -149,20 +149,30 @@ pub fn worker_lanes(claims: &[Claim], sessions: &[(String, i64, i64)]) -> Vec<Ve
     }
     workers
         .into_iter()
-        .map(|(worker, spans)| {
-            let start = spans.iter().map(|s| s.0).min().unwrap_or(0);
-            let end = spans.iter().map(|s| s.1).max().unwrap_or(0);
-            let mut all = claims.to_vec();
-            all.extend(spans.iter().map(|&(from, to)| Claim {
-                from,
-                to,
-                state: State::Working,
-                worker: String::new(),
-                reason: State::Working.label().to_owned(),
-            }));
-            lane(&all, worker, start, end)
-        })
+        .map(|(worker, spans)| session_lane(claims, worker, &spans, State::Working.label()))
         .collect()
+}
+
+/// One worker's lane over its sessions' `spans`, from the first start to the last end: each span
+/// claims the time working, said as `reason`, and the run's `claims` lay their states over it.
+#[must_use]
+pub fn session_lane(
+    claims: &[Claim],
+    worker: &str,
+    spans: &[(i64, i64)],
+    reason: &str,
+) -> Vec<Stretch> {
+    let start = spans.iter().map(|s| s.0).min().unwrap_or(0);
+    let end = spans.iter().map(|s| s.1).max().unwrap_or(0);
+    let mut all = claims.to_vec();
+    all.extend(spans.iter().map(|&(from, to)| Claim {
+        from,
+        to,
+        state: State::Working,
+        worker: String::new(),
+        reason: reason.to_owned(),
+    }));
+    lane(&all, worker, start, end)
 }
 
 /// Seconds per state.

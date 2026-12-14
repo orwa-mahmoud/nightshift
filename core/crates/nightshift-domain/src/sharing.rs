@@ -102,12 +102,6 @@ impl Category {
     pub fn instructs(self) -> bool {
         matches!(self, Self::Plans | Self::Catalogs | Self::Rules)
     }
-
-    /// The category that covers `key`.
-    #[must_use]
-    pub fn of_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|c| c.keys().contains(&key))
-    }
 }
 
 /// Where a category or a path lives.
@@ -543,7 +537,7 @@ pub fn revision(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
         .fold(String::new(), |mut s, b| {
-            write!(s, "{b:02x}").expect("a String takes any text");
+            put!(s, "{b:02x}");
             s
         })
 }

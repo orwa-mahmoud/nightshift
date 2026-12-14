@@ -763,32 +763,13 @@ impl Main<'_> {
     /// Refuses when the retry cadence or a revival prompt the watchman arms with is empty, the
     /// prompts read as the watchman injects them.
     fn watch_prompts(&self, v: &mut Verdicts) {
-        let ws = self.site.workspace().display().to_string();
-        let run = self.site.selected_run().unwrap_or_default();
-        let expand = |text: String| {
-            nightshift_domain::layout::expand_injected(
-                self.site.table(),
-                &ws,
-                nightshift_domain::layout::layout_version(self.site.state()),
-                &run,
-                &text,
-            )
-        };
-        for (key, var, injected) in [
-            ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
-            ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
-            ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
-        ] {
-            let value = rules_check::rule(&self.site, key, std::env::var(var).ok().as_deref());
-            let value = if injected { expand(value) } else { value };
-            if value.is_empty() {
-                v.refuse(&format!(
-                    "rules {key} is empty, so the watchman would refuse to arm"
-                ));
-                v.repair(&format!(
-                    "restore {key} from the shipped rules template with Setup"
-                ));
-            }
+        for key in rules_check::empty_watch_settings(&self.site) {
+            v.refuse(&format!(
+                "rules {key} is empty, so the watchman would refuse to arm"
+            ));
+            v.repair(&format!(
+                "restore {key} from the shipped rules template with Setup"
+            ));
         }
     }
 

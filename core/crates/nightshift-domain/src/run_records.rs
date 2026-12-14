@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::punch::{box_state, item_id, without_id, ItemState};
+use crate::punch::{item_line, ItemState};
 
 /// The mark between a filed run's archive folder and its name, `2026-11-18~export-notes`. Neither
 /// holds it, so the two come apart again without looking at the disk.
@@ -292,20 +292,6 @@ fn items_block(markdown: &str) -> Option<Vec<&str>> {
             .is_some_and(|rest| rest.trim_matches([' ', '\t']) == "Items")
     })?;
     Some(lines.take_while(|l| !l.starts_with("## ")).collect())
-}
-
-/// An item line's state, id and title: the text after its checkbox, without the id comment or
-/// the bold around a whole title.
-fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
-    let state = box_state(line)?;
-    let body = line[5..].trim_start_matches([' ', '\t']);
-    let id = Some(item_id(body)).filter(|i| !i.is_empty());
-    let raw = without_id(body).trim();
-    let title = raw
-        .strip_prefix("**")
-        .and_then(|t| t.strip_suffix("**"))
-        .map_or(raw, str::trim);
-    Some((state, id, title.to_owned()))
 }
 
 /// The items of a punch list. Without an Items section, only numbered checkbox lines count.

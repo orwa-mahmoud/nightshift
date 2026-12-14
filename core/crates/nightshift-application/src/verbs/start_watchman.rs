@@ -67,10 +67,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail("--project is required", 1);
     }
     if !hosts::known(&host) {
-        let names = hosts::names()
-            .iter()
-            .fold(String::new(), |s, n| s + n + " ");
-        return fail(&format!("--host must name a host in hosts/: {names}"), 1);
+        return fail(&super::unknown_host(), 1);
     }
     let root = plugin_root();
     let owner = hosts::installing_host(&root);

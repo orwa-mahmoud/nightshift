@@ -27,12 +27,9 @@ fn usage_error(message: &str) -> u8 {
     2
 }
 
+/// Every refusal of `ns decide` names its repair.
 fn refuse(what: &str, repair: &str) -> u8 {
-    println!("refuse {what}");
-    if !repair.is_empty() {
-        println!("repair {repair}");
-    }
-    1
+    super::refuse(what, Some(repair))
 }
 
 /// The exit status of an answer that lost to an earlier one.

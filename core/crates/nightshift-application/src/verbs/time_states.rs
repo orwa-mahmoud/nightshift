@@ -37,22 +37,15 @@ fn lanes(site: &Site, claims: &[Claim]) -> Vec<Lane> {
     }
     grouped
         .into_iter()
-        .map(|((item, worker), spans)| {
-            let start = spans.iter().map(|s| s.0).min().unwrap_or(0);
-            let end = spans.iter().map(|s| s.1).max().unwrap_or(0);
-            let mut all = claims.to_vec();
-            all.extend(spans.iter().map(|&(from, to)| Claim {
-                from,
-                to,
-                state: State::Working,
-                worker: String::new(),
-                reason: "a session worked the item".to_owned(),
-            }));
-            Lane {
-                stretches: time_states::lane(&all, &worker, start, end),
-                item,
-                worker,
-            }
+        .map(|((item, worker), spans)| Lane {
+            stretches: time_states::session_lane(
+                claims,
+                &worker,
+                &spans,
+                "a session worked the item",
+            ),
+            item,
+            worker,
         })
         .collect()
 }

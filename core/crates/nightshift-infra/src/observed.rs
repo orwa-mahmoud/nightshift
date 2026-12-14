@@ -41,13 +41,6 @@ fn scope(site: &Site, cwd: &str) -> String {
     }
 }
 
-fn listed(host: &str, name: &str, word: &str) -> bool {
-    hosts::field(host, name)
-        .unwrap_or_default()
-        .split_whitespace()
-        .any(|w| w == word)
-}
-
 /// Record the command a post-tool payload reports, for the item the session is working. A payload
 /// that is not a shell command's, or a host that does not say what ran, records nothing. The
 /// event's id is the host's own id for the call, so the same payload seen twice is one event.
@@ -57,7 +50,7 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
     };
     let of = |name: &str| field(&doc, &hosts::field(host, name).unwrap_or_default());
     let tool = of("IN_TOOL");
-    if tool.is_empty() || !listed(host, "SHELL_TOOLS", &tool) {
+    if tool.is_empty() || !hosts::listed(host, "SHELL_TOOLS", &tool) {
         return;
     }
     let command = of("IN_COMMAND");
@@ -71,8 +64,8 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         .collect::<Vec<_>>()
         .join("\n");
     let (outcome, exit) = observed::outcome(&Reported {
-        failure_event: listed(host, "FAILED_EVENTS", &event),
-        success_event: listed(host, "SUCCESS_EVENTS", &event),
+        failure_event: hosts::listed(host, "FAILED_EVENTS", &event),
+        success_event: hosts::listed(host, "SUCCESS_EVENTS", &event),
         interrupted: of("IN_INTERRUPTED") == "true",
         output: &output,
         exit: of("IN_EXIT").parse().ok(),

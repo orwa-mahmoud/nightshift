@@ -326,7 +326,7 @@ pub fn render(label: &str, record: &Record) -> String {
             .map(usize::to_string)
             .collect::<Vec<_>>()
             .join(", ");
-        let _ = write!(
+        put!(
             out,
             "\n{VERDICT_MARK}{}\n\n- take: {}\n- with: {with}\n- by: {}\n- standing: {}\n- at: {}\n\n{}\n",
             n + 1,

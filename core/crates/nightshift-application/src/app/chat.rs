@@ -17,14 +17,18 @@ use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::character::{self, Acting, Applied, Book, Scope};
 use nightshift_domain::chat::{self as domain, Answer, Event, Purpose, State, QUESTION_TOOL};
 
-use super::catalog::{session_tools, Bridge, Caller, Sink, Tool};
+use super::catalog::{Bridge, Sink};
 use super::connectors::{self, Agent, Hooks, Launch, Spawner};
 use super::contract::{number, text, value, values};
-use super::mcp::Door;
 use super::projects::{self, State as ProjectState};
 
 pub mod attachments;
+mod doors;
 pub mod line;
+mod scheduled;
+
+pub use doors::{OpenDoor, SessionDoor};
+pub use scheduled::{scheduled_message, ChatPrompts};
 
 /// How much of the first message becomes the conversation's title.
 const TITLE_CHARS: usize = 60;
@@ -1741,146 +1745,5 @@ impl Chat {
     #[must_use]
     pub fn bridge(&self) -> &Arc<Bridge> {
         &self.bridge
-    }
-}
-
-/// A session's own way onto the screen: its project bound, its calls named by it, and its agent's
-/// permission asked of the person.
-pub struct SessionDoor {
-    chat: Arc<Chat>,
-    id: String,
-}
-
-impl Door for SessionDoor {
-    fn has_screen(&self) -> bool {
-        self.chat.bridge.has_screen()
-    }
-
-    fn tools(&self) -> Vec<Tool> {
-        let project = self.chat.session(&self.id).ok().and_then(|s| s.project_id);
-        session_tools(&self.chat.bridge.descriptors(), project.as_deref())
-    }
-
-    fn call(&self, mut call: Value) -> Result<Value, String> {
-        let session = self.chat.session(&self.id).map_err(|e| format!("{e:?}"))?;
-        let caller = Caller {
-            session_id: session.id,
-            title: session.title,
-            host: session.host,
-            model: session.model,
-            project_id: session.project_id,
-            representative: session.character.character,
-        };
-        // The session's id keeps its replay keys apart from every other agent's.
-        let key = call
-            .get("idempotencyKey")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
-        call["idempotencyKey"] = json!(format!("{}:{key}", self.id));
-        self.chat.bridge.call(&call, Some(&caller))
-    }
-
-    fn ask(&self, tool: &str, input: &Value) -> Option<Value> {
-        Some(self.chat.ask(&self.id, tool, input.clone()).to_json())
-    }
-
-    fn own_tools(&self) -> Vec<Value> {
-        self.chat
-            .offered()
-            .iter()
-            .flat_map(|t| t.tools(&self.id))
-            .collect()
-    }
-
-    fn own_call(
-        &self,
-        name: &str,
-        args: &serde_json::Map<String, Value>,
-    ) -> Option<Result<Value, String>> {
-        self.chat
-            .offered()
-            .iter()
-            .find_map(|t| t.call(&self.id, name, args))
-    }
-}
-
-/// The catalog's door for an agent outside the browser.
-pub struct OpenDoor(pub Arc<Bridge>);
-
-impl Door for OpenDoor {
-    fn has_screen(&self) -> bool {
-        self.0.has_screen()
-    }
-
-    fn tools(&self) -> Vec<Tool> {
-        session_tools(&self.0.descriptors(), None)
-    }
-
-    fn call(&self, call: Value) -> Result<Value, String> {
-        self.0.call(&call, None)
-    }
-
-    fn ask(&self, _: &str, _: &Value) -> Option<Value> {
-        None
-    }
-}
-
-/// What a scheduled prompt asks: the prompt, the skill to follow, and the context the person gave.
-#[must_use]
-pub fn scheduled_message(s: &nightshift_domain::scheduled::Schedule) -> String {
-    [
-        s.prompt.clone().unwrap_or_default(),
-        s.skill
-            .as_ref()
-            .map_or_else(String::new, |k| format!("Follow the {k} skill.")),
-        s.context
-            .as_ref()
-            .map_or_else(String::new, |c| format!("Context:\n{c}")),
-    ]
-    .into_iter()
-    .filter(|p| !p.is_empty())
-    .collect::<Vec<_>>()
-    .join("\n\n")
-}
-
-/// Scheduled prompts as chat sessions on the schedule's agent, in its project's folder, so their
-/// transcripts and questions show in the app like any other.
-pub struct ChatPrompts(pub Arc<Chat>);
-
-impl super::schedules::Launcher for ChatPrompts {
-    fn start_prompt(
-        &self,
-        s: &nightshift_domain::scheduled::Schedule,
-    ) -> Result<super::schedules::PromptRun, String> {
-        let seat = super::schedules::check(&super::schedules::Wanted::of(s))?;
-        let project = s
-            .project_path
-            .as_deref()
-            .map(nightshift_domain::project::id);
-        let purpose = if project.is_some() {
-            Purpose::Run
-        } else {
-            Purpose::Assistant
-        };
-        let session = self.0.start(&seat, purpose, project).map_err(|e| match e {
-            ChatError::Invalid(why) => why,
-            other => format!("{other:?}"),
-        })?;
-        let finished = self.0.watch(&session.id);
-        self.0
-            .send(&session.id, &scheduled_message(s))
-            .map_err(|e| format!("{e:?}"))?;
-        let (chat, id) = (Arc::clone(&self.0), session.id.clone());
-        Ok(super::schedules::PromptRun {
-            session_id: session.id,
-            finished,
-            stop: Arc::new(move || {
-                if let Err(e) = chat.stop_session(&id) {
-                    eprintln!("ns ui: stopping the scheduled chat {id} failed: {e:?}");
-                }
-                chat.settle(&id, "stopped");
-            }),
-        })
     }
 }

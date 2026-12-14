@@ -9,6 +9,7 @@ use serde_json::{json, Map, Value};
 
 use crate::calendar::utc_epoch;
 use crate::events::{Event, Kind};
+use crate::json::{optional_text_field, text_field};
 use crate::roster::{Key, KeyKind, Roster};
 
 /// The signature namespace of an action.
@@ -125,21 +126,6 @@ pub struct Payload {
     pub key_id: Option<String>,
 }
 
-fn text(v: &Value, field: &str) -> Result<String, String> {
-    v.get(field)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| format!("{field} must be text"))
-}
-
-fn optional(v: &Value, field: &str) -> Result<Option<String>, String> {
-    match v.get(field) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(format!("{field} must be text or null")),
-    }
-}
-
 impl Payload {
     #[must_use]
     pub fn to_json(&self) -> Value {
@@ -176,37 +162,37 @@ impl Payload {
                     .collect::<Option<Vec<_>>>()
             })
             .ok_or("targets must be a list of ids")?;
-        let role = Role::parse(&text(v, "role")?).ok_or("an unknown role")?;
+        let role = Role::parse(&text_field(v, "role")?).ok_or("an unknown role")?;
         let character = match v.get("character") {
             None | Some(Value::Null) => None,
             Some(c) => Some(Character {
-                id: text(c, "id")?,
-                name: text(c, "name")?,
-                controlled_by: text(c, "controlledBy")?,
+                id: text_field(c, "id")?,
+                name: text_field(c, "name")?,
+                controlled_by: text_field(c, "controlledBy")?,
             }),
         };
         let agent = match v.get("agent") {
             None | Some(Value::Null) => None,
             Some(a) => Some(Agent {
-                session_id: text(a, "sessionId")?,
-                host: text(a, "host")?,
-                model: optional(a, "model")?,
+                session_id: text_field(a, "sessionId")?,
+                host: text_field(a, "host")?,
+                model: optional_text_field(a, "model")?,
             }),
         };
         Ok(Self {
-            action: text(v, "action")?,
-            action_id: text(v, "actionId")?,
-            workspace: text(v, "workspace")?,
+            action: text_field(v, "action")?,
+            action_id: text_field(v, "actionId")?,
+            workspace: text_field(v, "workspace")?,
             targets,
-            revision: text(v, "revision")?,
-            outcome: text(v, "outcome")?,
-            at: text(v, "at")?,
-            actor: text(v, "actor")?,
+            revision: text_field(v, "revision")?,
+            outcome: text_field(v, "outcome")?,
+            at: text_field(v, "at")?,
+            actor: text_field(v, "actor")?,
             role,
             character,
-            delegation: optional(v, "delegation")?,
+            delegation: optional_text_field(v, "delegation")?,
             agent,
-            key_id: optional(v, "keyId")?,
+            key_id: optional_text_field(v, "keyId")?,
         })
     }
 }
@@ -254,7 +240,10 @@ impl Signed {
                 .and_then(|payload| {
                     Ok(Self {
                         payload,
-                        signature: optional(&Value::Object(event.data.clone()), "signature")?,
+                        signature: optional_text_field(
+                            &Value::Object(event.data.clone()),
+                            "signature",
+                        )?,
                     })
                 }),
         )

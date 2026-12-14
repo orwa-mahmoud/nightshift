@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use crate::calendar::utc_epoch;
+use crate::json::{optional_text_field, text_field};
 
 /// The signature namespace of a roster entry, apart from an action's so neither stands for the other.
 pub const NAMESPACE: &str = "nightshift-roster";
@@ -102,9 +103,9 @@ impl Grant {
             .ok_or("a grant's actions must be a list of action keys")?;
         Ok(Self {
             actions,
-            until: optional(v, "until")?,
-            session: required(v, "session")?,
-            delegation: optional(v, "delegation")?,
+            until: optional_text_field(v, "until")?,
+            session: text_field(v, "session")?,
+            delegation: optional_text_field(v, "delegation")?,
         })
     }
 }
@@ -136,21 +137,6 @@ pub struct Entry {
     pub signed_by: String,
 }
 
-fn required(v: &Value, field: &str) -> Result<String, String> {
-    v.get(field)
-        .and_then(Value::as_str)
-        .map(str::to_owned)
-        .ok_or_else(|| format!("{field} must be text"))
-}
-
-fn optional(v: &Value, field: &str) -> Result<Option<String>, String> {
-    match v.get(field) {
-        None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) => Ok(Some(s.clone())),
-        Some(_) => Err(format!("{field} must be text or null")),
-    }
-}
-
 impl Entry {
     /// The entry as the object its signature covers.
     #[must_use]
@@ -179,27 +165,28 @@ impl Entry {
         if v.get("v").and_then(Value::as_i64) != Some(VERSION) {
             return Err(format!("an entry of a version other than {VERSION}"));
         }
-        let op = Op::parse(&required(v, "op")?).ok_or("an entry with an unknown op")?;
-        let kind = KeyKind::parse(&required(v, "kind")?).ok_or("an entry with an unknown kind")?;
+        let op = Op::parse(&text_field(v, "op")?).ok_or("an entry with an unknown op")?;
+        let kind =
+            KeyKind::parse(&text_field(v, "kind")?).ok_or("an entry with an unknown kind")?;
         let grant = match v.get("grant") {
             None | Some(Value::Null) => None,
             Some(g) => Some(Grant::from_json(g)?),
         };
         Ok(Self {
-            id: required(v, "id")?,
-            at: required(v, "at")?,
+            id: text_field(v, "id")?,
+            at: text_field(v, "at")?,
             op,
-            workspace: required(v, "workspace")?,
-            key_id: required(v, "keyId")?,
-            person: required(v, "person")?,
-            public_key: required(v, "publicKey")?,
+            workspace: text_field(v, "workspace")?,
+            key_id: text_field(v, "keyId")?,
+            person: text_field(v, "person")?,
+            public_key: text_field(v, "publicKey")?,
             kind,
-            label: required(v, "label")?,
+            label: text_field(v, "label")?,
             grant,
-            recovery: optional(v, "recovery")?,
-            uncertain_since: optional(v, "uncertainSince")?,
-            replaced_by: optional(v, "replacedBy")?,
-            signed_by: required(v, "signedBy")?,
+            recovery: optional_text_field(v, "recovery")?,
+            uncertain_since: optional_text_field(v, "uncertainSince")?,
+            replaced_by: optional_text_field(v, "replacedBy")?,
+            signed_by: text_field(v, "signedBy")?,
         })
     }
 }
@@ -232,7 +219,7 @@ impl Line {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
         Ok(Self {
             entry: Entry::from_json(&v["entry"])?,
-            signature: optional(&v, "signature")?,
+            signature: optional_text_field(&v, "signature")?,
         })
     }
 }

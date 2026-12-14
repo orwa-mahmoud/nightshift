@@ -98,11 +98,7 @@ fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
         .and_then(|rest| rest.strip_prefix('/'))
         .unwrap_or(given)
         .trim_end_matches('/');
-    let plain = !inside.is_empty()
-        && !inside.contains(['\\', '\0'])
-        && inside
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..");
+    let plain = nightshift_domain::path_text::is_plain_relative(inside);
     if !plain {
         return None;
     }

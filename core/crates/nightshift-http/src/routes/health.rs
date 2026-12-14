@@ -8,7 +8,8 @@ use nightshift_application::app::health::{self, HealthError};
 use super::{internal, Call};
 use crate::Answer;
 
-fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
+/// The answer to a health or retention call: its value, or what went wrong in the words the screens read.
+pub(super) fn answer(what: &str, done: Result<Value, HealthError>) -> Answer {
     match done {
         Ok(v) => Answer::json(status("ok"), &v),
         Err(HealthError::NotFound) => {

@@ -16,12 +16,6 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{archive, control, decision_pages, gate_usage, lease, receipts_index, shift_log};
 
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("nightshift: the shift log was not written ({line}): {e}");
-    }
-}
-
 /// A rules-file knob: the session override when one is set, else the file's top-level value.
 #[must_use]
 pub fn rule(site: &Site, key: &str, env: &str) -> String {
@@ -56,7 +50,7 @@ fn release_lease(site: &Site) {
     if lease::release(site).is_err() {
         std::thread::sleep(std::time::Duration::from_millis(200));
         if lease::release(site).is_err() {
-            log(
+            shift_log::note(
                 site,
                 "process lease release deferred: lease mutex remained busy",
             );
@@ -89,7 +83,7 @@ fn record_ending(site: &Site, id: &str) {
             epoch_now()
         );
         if let Err(e) = marker(&ended, &record) {
-            log(site, &format!("the ending record was not written: {e}"));
+            shift_log::note(site, &format!("the ending record was not written: {e}"));
         }
     }
     if !site.state().root().is_dir() || pref(site, "archive", "automatic") != "true" {
@@ -97,7 +91,7 @@ fn record_ending(site: &Site, id: &str) {
     }
     if let Some(pending) = site.path("pending-filing") {
         if let Err(e) = marker(&pending, &format!("date={}\nshiftId={id}\n", today())) {
-            log(
+            shift_log::note(
                 site,
                 &format!("the pending-filing marker was not written: {e}"),
             );
@@ -133,14 +127,14 @@ fn morning_receipt(site: &Site, id: &str) {
         return;
     };
     if dir.is_symlink() || (dir.exists() && !dir.is_dir()) {
-        log(
+        shift_log::note(
             site,
             "morning receipt render failed: receipts path is not a directory",
         );
         return;
     }
     if fs::create_dir_all(&dir).is_err() {
-        log(
+        shift_log::note(
             site,
             &format!(
                 "morning receipt render failed: cannot create {}",
@@ -156,7 +150,7 @@ fn morning_receipt(site: &Site, id: &str) {
     };
     let out = dir.join(format!("morning-{}{suffix}.md", today()));
     if fs::symlink_metadata(&out).is_ok() {
-        log(
+        shift_log::note(
             site,
             &format!(
                 "morning receipt kept: {} already exists for this shift",
@@ -174,11 +168,11 @@ fn morning_receipt(site: &Site, id: &str) {
         Ok(()) => {
             if receipts_enabled(site) {
                 if let Err(e) = receipts_index::write_index(site, false) {
-                    log(site, &format!("the receipts index was not redrawn: {e}"));
+                    shift_log::note(site, &format!("the receipts index was not redrawn: {e}"));
                 }
             }
         }
-        Err(e) => log(site, &format!("morning receipt render failed: {e}")),
+        Err(e) => shift_log::note(site, &format!("morning receipt render failed: {e}")),
     }
 }
 
@@ -203,7 +197,7 @@ fn receipts_commit(site: &Site, summary: &str) {
         .args(["add", "-A"])
         .output();
     if let Err(e) = add {
-        log(site, &format!("receipts commit failed: {e}"));
+        shift_log::note(site, &format!("receipts commit failed: {e}"));
         return;
     }
     match Command::new("git")
@@ -231,7 +225,7 @@ fn receipts_commit(site: &Site, summary: &str) {
                 String::from_utf8_lossy(&out.stderr)
             );
             if !text.contains("nothing to commit") && !text.contains("nothing added") {
-                log(
+                shift_log::note(
                     site,
                     &format!(
                         "receipts commit failed: {}",
@@ -240,7 +234,7 @@ fn receipts_commit(site: &Site, summary: &str) {
                 );
             }
         }
-        Err(e) => log(site, &format!("receipts commit failed: {e}")),
+        Err(e) => shift_log::note(site, &format!("receipts commit failed: {e}")),
     }
 }
 
@@ -273,11 +267,11 @@ fn whistle(site: &Site, summary: &str) {
         .status();
     match status {
         Ok(s) if s.success() => {}
-        Ok(s) => log(
+        Ok(s) => shift_log::note(
             site,
             &format!("whistle: notifyCommand exited {}", s.code().unwrap_or(-1)),
         ),
-        Err(e) => log(site, &format!("whistle: notifyCommand did not run: {e}")),
+        Err(e) => shift_log::note(site, &format!("whistle: notifyCommand did not run: {e}")),
     }
 }
 
@@ -294,7 +288,7 @@ fn end_watchman(site: &Site) {
         return;
     }
     if control::stop_watchman(site).is_err() {
-        log(
+        shift_log::note(
             site,
             "clock-out left the watchman to its next wake: its process could not be verified",
         );
@@ -309,7 +303,7 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
         return false;
     };
     if marker(&ended, "").is_err() {
-        log(
+        shift_log::note(
             site,
             &format!("clock-out refused: cannot write {}", site.name("ended")),
         );
@@ -317,18 +311,18 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
     }
     crate::host_adapter::worker_usage_record(site);
     if gate_usage::handback(site).is_err() {
-        log(
+        shift_log::note(
             site,
             &format!("helper {helper} could not close its item's session"),
         );
     }
     if armed.exists() {
         if let Err(e) = fs::remove_file(&armed) {
-            log(site, &format!("the armed marker was not removed: {e}"));
+            shift_log::note(site, &format!("the armed marker was not removed: {e}"));
         }
     }
     release_lease(site);
-    log(
+    shift_log::note(
         &site.for_run(parent),
         &format!("helper {helper} clocked out: {summary}"),
     );
@@ -343,21 +337,18 @@ pub fn end(site: &Site, summary: &str) -> bool {
         return false;
     }
     let run = site.selected_run().unwrap_or_default();
-    if let Some(parent) = (!run.is_empty())
-        .then(|| site.layout().helper_field(&run, "parent"))
-        .flatten()
-    {
+    if let Some(parent) = site.parent_run() {
         return helper_end(site, &parent, summary);
     }
     // Whatever ends the shift ends its helpers.
     if let Err(e) = control::stop_run_helpers(site, &run, "stopped with its shift") {
-        log(site, &format!("its helpers were not all stopped: {e}"));
+        shift_log::note(site, &format!("its helpers were not all stopped: {e}"));
     }
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
     if marker(&ended, "").is_err() {
-        log(
+        shift_log::note(
             site,
             &format!("clock-out refused: cannot write {}", site.name("ended")),
         );
@@ -366,7 +357,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     close_usage(site);
     if armed.exists() {
         if let Err(e) = fs::remove_file(&armed) {
-            log(site, &format!("the armed marker was not removed: {e}"));
+            shift_log::note(site, &format!("the armed marker was not removed: {e}"));
         }
     }
     release_lease(site);
@@ -376,7 +367,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     file_records(site, &id);
     receipts_commit(site, summary);
     if site.path("pending-filing").is_some_and(|p| p.is_file()) {
-        log(
+        shift_log::note(
             site,
             "archive.automatic is on - filing is due for this shift",
         );
@@ -391,13 +382,13 @@ pub fn end(site: &Site, summary: &str) -> bool {
 fn close_usage(site: &Site) {
     crate::host_adapter::worker_usage_record(site);
     if gate_usage::rebuild_unhooked(site).is_err() {
-        log(
+        shift_log::note(
             site,
             "usage: items worked without hooks could not be read back from the session transcript",
         );
     }
     if let Err(e) = gate_usage::flush(site, None) {
-        log(
+        shift_log::note(
             site,
             &format!("usage: the open item's session was not closed: {e}"),
         );
@@ -408,10 +399,10 @@ fn close_usage(site: &Site) {
 /// unless the owner turned it off, the shift policy and the findings.
 fn file_records(site: &Site, id: &str) {
     if decision_pages::build(site).is_err() {
-        log(site, "the decisions pages were not rebuilt");
+        shift_log::note(site, "the decisions pages were not rebuilt");
     }
     if pref(site, "handoff", "enabled") == "false" {
-        log(
+        shift_log::note(
             site,
             "morning receipt disabled by the owner (handoff.enabled) - every record stands",
         );
@@ -421,7 +412,7 @@ fn file_records(site: &Site, id: &str) {
     let project = project_arg(site);
     if site.path("shift-policy").is_some_and(|p| is_plain_file(&p)) {
         if let Err(e) = run_verb(site, &["shift-policy", "--project", &project, "archive"]) {
-            log(site, &format!("shift policy archive failed: {e}"));
+            shift_log::note(site, &format!("shift policy archive failed: {e}"));
         }
     }
     let shift = if id.is_empty() { "unknown" } else { id };
@@ -435,6 +426,6 @@ fn file_records(site: &Site, id: &str) {
             shift,
         ],
     ) {
-        log(site, &format!("findings archive failed: {e}"));
+        shift_log::note(site, &format!("findings archive failed: {e}"));
     }
 }

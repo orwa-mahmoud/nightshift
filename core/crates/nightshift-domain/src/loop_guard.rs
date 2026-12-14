@@ -35,7 +35,7 @@ pub fn fingerprint(parts: &[&str]) -> String {
         .take(16)
         .fold(String::new(), |mut out, byte| {
             use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
+            put!(out, "{byte:02x}");
             out
         })
 }

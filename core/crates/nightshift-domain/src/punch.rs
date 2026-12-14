@@ -89,6 +89,30 @@ pub fn item_id(line: &str) -> String {
     id_comment(strip_cr(line)).map_or_default(|(_, id)| id)
 }
 
+/// An item line's state, id and title: the text after its checkbox, without the id comment or
+/// the bold around a whole title. A staged item carries no id yet.
+#[must_use]
+pub fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
+    let state = box_state(line)?;
+    let body = line[5..].trim_start_matches([' ', '\t']);
+    let id = Some(item_id(body)).filter(|i| !i.is_empty());
+    let raw = without_id(body).trim();
+    let title = raw
+        .strip_prefix("**")
+        .and_then(|t| t.strip_suffix("**"))
+        .map_or(raw, str::trim);
+    Some((state, id, title.to_owned()))
+}
+
+/// Whether `id` has an item id's shape: lowercase letters and digits, at least one.
+#[must_use]
+pub fn is_item_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
 /// The index just past a whitespace run starting at `at`, when there is at least one.
 fn after_spaces(s: &str, at: usize) -> usize {
     at + s[at..]

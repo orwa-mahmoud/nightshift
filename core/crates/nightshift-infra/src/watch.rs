@@ -16,12 +16,6 @@ pub const HOOKS_SILENT_MARK: &str = "ran without Nightshift hooks";
 /// How long a worker may be active with no hook before the owner is told, in seconds.
 const HOOKS_SILENT_AFTER: i64 = 600;
 
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("nightshift: the shift log was not written ({line}): {e}");
-    }
-}
-
 /// A folder's canonical path, or the path itself when it cannot be resolved.
 fn canon_dir(p: &Path) -> PathBuf {
     fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
@@ -296,7 +290,7 @@ fn hooks_notice(site: &Site, host: &str, since: i64, span: i64, now: i64) {
         .unwrap_or_else(|| {
             "Trust Nightshift hooks on this host and start the conversation again.".into()
         });
-    log(site, &format!("watchman: the worker has been active for 10 minutes and no Nightshift hook ran — {trust}"));
+    shift_log::note(site, &format!("watchman: the worker has been active for 10 minutes and no Nightshift hook ran — {trust}"));
     park(site, &format!("The worker {HOOKS_SILENT_MARK}, so the gate, the guards and live receipts were off for that stretch. {trust}"));
 }
 

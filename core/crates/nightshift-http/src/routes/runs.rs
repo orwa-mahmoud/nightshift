@@ -18,7 +18,7 @@ use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
 
-use super::{internal, Call};
+use super::{internal, item_state, Call};
 use crate::Answer;
 
 /// A receipt image opened on its own runs no script and loads nothing.
@@ -56,14 +56,6 @@ pub(super) fn ready_project(id: &str) -> Result<PathBuf, Answer> {
         Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
         Ok(_) => Err(Answer::not_found()),
         Err(e) => Err(internal("reading the project list", &e)),
-    }
-}
-
-fn item_state(s: ItemState) -> &'static str {
-    match s {
-        ItemState::Open => value("ITEM_STATES", "open"),
-        ItemState::Ticked => value("ITEM_STATES", "ticked"),
-        ItemState::Stopped => value("ITEM_STATES", "stopped"),
     }
 }
 

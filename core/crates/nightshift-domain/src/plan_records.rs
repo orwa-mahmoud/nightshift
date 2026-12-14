@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::punch::{box_state, item_id, without_id, ItemState};
+use crate::punch::{item_line, ItemState};
 use crate::worker_seats::{self, Seat};
 
 static PLAN_TITLE: LazyLock<Regex> =
@@ -123,20 +123,6 @@ pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {
         .take_while(|l| !l.starts_with("## "))
         .collect();
     (markdown[..heading.start()].to_owned(), Some(lines))
-}
-
-/// An item line's state, id and title: the bold around a whole title dropped. A staged item
-/// carries no id yet.
-fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
-    let state = box_state(line)?;
-    let body = line[5..].trim_start_matches([' ', '\t']);
-    let id = Some(item_id(body)).filter(|i| !i.is_empty());
-    let raw = without_id(body).trim();
-    let title = raw
-        .strip_prefix("**")
-        .and_then(|t| t.strip_suffix("**"))
-        .map_or(raw, str::trim);
-    Some((state, id, title.to_owned()))
 }
 
 fn plan_items(lines: &[String]) -> Vec<PlanItem> {

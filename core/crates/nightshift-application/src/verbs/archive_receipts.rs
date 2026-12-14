@@ -645,10 +645,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, o: &Opts) {
 
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_run().unwrap_or_default();
-    if let Some(parent) = (!run.is_empty())
-        .then(|| site.layout().helper_field(&run, "parent"))
-        .flatten()
-    {
+    if let Some(parent) = site.parent_run() {
         println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
         return Ok(());
     }

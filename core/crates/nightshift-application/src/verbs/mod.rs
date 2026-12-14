@@ -197,3 +197,21 @@ pub fn known_run(site: &nightshift_infra::site::Site, named: &str) -> Result<(),
     };
     Err(format!("no run named {named}; runs: {list}"))
 }
+
+/// Print a refused verdict and, when there is one, the repair that follows it; the exit status a
+/// refusal returns.
+fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
+    println!("refuse {verdict}");
+    if let Some(r) = repair {
+        println!("repair {r}");
+    }
+    1
+}
+
+/// What a `--host` that names no registered host is told, with the hosts there are.
+fn unknown_host() -> String {
+    let names = nightshift_infra::hosts::names()
+        .iter()
+        .fold(String::new(), |s, n| s + n + " ");
+    format!("--host must name a host in hosts/: {names}")
+}

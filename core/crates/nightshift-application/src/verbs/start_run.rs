@@ -4,13 +4,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::shift_name;
 use nightshift_domain::worker_choice::launch_choice;
-use nightshift_infra::process::{pid_alive, recorded, Alive};
+use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
@@ -93,25 +92,12 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         return Err(usage_error("--plan is required"));
     }
     if !hosts::known(&o.host) {
-        let names = hosts::names()
-            .iter()
-            .fold(String::new(), |s, n| s + n + " ");
-        return Err(usage_error(&format!(
-            "--host must name a host in hosts/: {names}"
-        )));
+        return Err(usage_error(&super::unknown_host()));
     }
     Ok(o)
 }
 
 /// A refusal: the verdict, its repair, and the exit status 1.
-fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
-    println!("refuse {verdict}");
-    if let Some(r) = repair {
-        println!("repair {r}");
-    }
-    1
-}
-
 fn ok(line: &str) {
     println!("ok {line}");
 }
@@ -221,7 +207,7 @@ impl Run<'_> {
             return Ok(());
         }
         if fs::remove_file(&self.plan_file).is_err() {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!(
                     "plan could not take {} out of staging",
                     self.plan_file.display()
@@ -311,14 +297,14 @@ fn find_run(
         }
     }
     if !staged {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
             Some("list the waiting plans with ns plan-enter, or open the plan room to write one"),
         ));
     }
     let name = shift_name(&fs::read_to_string(plan_file).unwrap_or_default());
     let dir = runs::claim(site, &clock::today(), "unknown", &name).map_err(|_| {
-        refuse(
+        super::refuse(
             &format!(
                 "run could not claim a run folder under {}/runs",
                 ns.display()
@@ -327,7 +313,7 @@ fn find_run(
         )
     })?;
     if !nightshift_infra::state_dir::is_plain_folder(&dir) {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("run {} is not a plain folder", dir.display()),
             Some("move it aside, then run this again"),
         ));
@@ -352,14 +338,14 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             &o.effort,
             &o.extra,
         ) {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("worker {e}"),
                 Some("change the model or the effort, then run this again"),
             ));
         }
     }
     let Ok(ws) = workspace::workspace_root(&o.project) else {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("workspace no workspace at {}", o.project.display()),
             Some("run Setup in the project first"),
         ));
@@ -370,13 +356,13 @@ fn opening(o: &Opts) -> Result<Site, u8> {
         .then(|| Site::open(&ws, None).ok())
         .flatten();
     let Some(site) = site else {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("workspace no .nightshift/ at {}", ws.display()),
             Some("run Setup in the project first"),
         ));
     };
     if !site.keeps_runs() {
-        return Err(refuse(
+        return Err(super::refuse(
             "layout this workspace keeps one shift at a time",
             Some("preview the move to run folders with ns migrate-state, make it with --apply, then run this again"),
         ));
@@ -403,7 +389,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             .status()
             .is_ok_and(|s| s.success());
         if !ok_name {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("branch {} is not a branch name", o.branch),
                 Some("pass a branch name Git accepts"),
             ));
@@ -428,7 +414,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     }
     if !o.branch.is_empty() {
         if write_line(&branch_file, &o.branch).is_err() {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("branch could not write {}", branch_file.display()),
                 Some("check that .nightshift/ is writable, then run this again"),
             ));
@@ -456,7 +442,7 @@ fn same_branch(r: &Run, branch_file: &Path, pid: &str) -> Result<(), u8> {
     } else {
         recorded
     };
-    Err(refuse(
+    Err(super::refuse(
         &format!(
             "branch run {} already works on {shown} (worker pid {pid})",
             r.name
@@ -475,7 +461,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
         return Ok(selected);
     }
     if !selected.is_empty() && selected != o.settings {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!(
                 "settings run {} already uses settings/{selected}.json",
                 r.name
@@ -484,7 +470,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
         ));
     }
     if selected.is_empty() && write_line(&selection, &o.settings).is_err() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("settings could not write {}", selection.display()),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
@@ -497,7 +483,7 @@ fn place(r: &Run) -> Result<(), u8> {
     place_punch_list(r)?;
     if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
         let last = message.lines().last().unwrap_or("").to_owned();
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("scaffold {last}"),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
@@ -523,7 +509,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
         let same = is_plain_file(&punch)
             && slug(&shift_name(&fs::read_to_string(&punch).unwrap_or_default())) == r.key;
         if !same {
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("run {} already holds another punch list", r.name),
                 Some("pick another plan name, or file that run with Archive first"),
             ));
@@ -545,7 +531,7 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
     };
     let text = owner_template(&source, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
     if nightshift_infra::write::replace(&punch, &text).is_err() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("punch-list could not write {name}"),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
@@ -562,7 +548,7 @@ fn isolate_run(r: &Run) -> Result<(), u8> {
         .path_at(nightshift_domain::layout::LAYOUT_VERSION, "rules")
         .map(str::to_owned);
     let Some(rules_rel) = rules_rel else {
-        return Err(refuse(
+        return Err(super::refuse(
             "rules this layout names no rules file",
             Some("run ns doctor, then run this again"),
         ));
@@ -575,7 +561,7 @@ fn isolate_run(r: &Run) -> Result<(), u8> {
         )
         .is_err()
     {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("rules could not write {}", run_rules.display()),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
@@ -585,7 +571,7 @@ fn isolate_run(r: &Run) -> Result<(), u8> {
 
 fn phases(r: &Run) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
-        return Err(refuse(
+        return Err(super::refuse(
             "preflight the run was not started",
             Some("fix what the preflight named, then run this again"),
         ));
@@ -598,13 +584,13 @@ fn phases(r: &Run) -> Result<(), u8> {
         warn("permissions in the background nobody can answer a prompt: the first one stops the worker at once");
     }
     if r.phase("snapshot").is_none() {
-        return Err(refuse(
+        return Err(super::refuse(
             "snapshot the run's shift policy could not be recorded",
             Some("run ns doctor, then run this again"),
         ));
     }
     if r.phase("worktree").is_none() {
-        return Err(refuse(
+        return Err(super::refuse(
             "worktree the run has no worktree",
             Some("fix what the worktree step named, then run this again"),
         ));
@@ -656,7 +642,7 @@ fn launch(
     let site = &r.site;
     let armed = site.path("armed").unwrap_or_default();
     if fs::write(&armed, "").is_err() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("armed could not write {}", armed.display()),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
@@ -689,7 +675,7 @@ fn launch(
                 worker::Refused::NoCommand(m) if !m.is_empty() => m,
                 _ => format!("the {} CLI could not be started headless", o.host),
             };
-            return Err(refuse(
+            return Err(super::refuse(
                 &format!("worker {msg}"),
                 Some(&format!(
                     "check that {program} is installed and signed in, then run this again"
@@ -697,20 +683,9 @@ fn launch(
             ));
         }
     };
-    let settle: u64 = std::env::var("NIGHTSHIFT_WORKER_SETTLE_SECONDS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(5);
-    let alive = || pid_alive(&pid.to_string()) == Alive::Yes;
-    for _ in 0..settle {
-        if !alive() {
-            break;
-        }
-        std::thread::sleep(Duration::from_secs(1));
-    }
-    if !alive() {
+    if !nightshift_infra::worker::stays_up(pid) {
         disarm();
-        return Err(refuse(
+        return Err(super::refuse(
             &format!(
                 "worker the {} CLI exited at once: {}",
                 o.host,
@@ -748,7 +723,7 @@ fn background(r: &mut Run) -> Result<(), u8> {
         &fresh,
     );
     if prompt.is_empty() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!(
                 "rules freshRevivalPrompt is missing from {}",
                 site.name("rules")
@@ -760,12 +735,12 @@ fn background(r: &mut Run) -> Result<(), u8> {
     let program = match worker::program(site, &o.host, &scope) {
         Ok(p) => p,
         Err(e) => {
-            let repair = recovery_repair(site, &scope);
-            return Err(refuse(&format!("worker {e}"), Some(&repair)));
+            let repair = recovery::repair(site, &scope);
+            return Err(super::refuse(&format!("worker {e}"), Some(&repair)));
         }
     };
     if hosts::on_path(&program).is_none() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("worker {program} is not installed or not on PATH"),
             Some(&format!(
                 "install and sign in to the {} CLI, then run this again",
@@ -774,7 +749,7 @@ fn background(r: &mut Run) -> Result<(), u8> {
         ));
     }
     let Ok(work) = work_target::work_target(site) else {
-        return Err(refuse(
+        return Err(super::refuse(
             "worktree the run's work target cannot be resolved",
             Some("run ns doctor, then run this again"),
         ));
@@ -794,17 +769,6 @@ fn background(r: &mut Run) -> Result<(), u8> {
     r.record_start();
     watchman(r);
     Ok(())
-}
-
-fn recovery_repair(site: &Site, scope: &str) -> String {
-    let rules = site.name("rules");
-    if let Some(f) = scope.strip_prefix("unavailable:missing-file:") {
-        return format!("Nightshift file missing: {f}");
-    }
-    match recovery::launch_scope(site).as_str() {
-        "host-default" => format!("recovery.launchScope is already host-default in {rules}"),
-        _ => format!("Resume the shift yourself, or configure permissions directly in the host and set recovery.launchScope to host-default in {rules}"),
-    }
 }
 
 fn watchman(r: &Run) {
@@ -847,7 +811,7 @@ fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
     let key = slug(&o.plan);
     if key.is_empty() {
-        return Err(refuse(
+        return Err(super::refuse(
             &format!("plan {} has no letters or digits to name it by", o.plan),
             None,
         ));
@@ -880,7 +844,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         match fs::read_to_string(&r.plan_file) {
             Ok(t) => r.snapshot = t,
             Err(_) => {
-                return Err(refuse(
+                return Err(super::refuse(
                     &format!("plan could not read {}", r.plan_file.display()),
                     Some("check that the plan is readable, then run this again"),
                 ))

@@ -26,13 +26,6 @@ fn px(h: i64) -> String {
     format!("{}.{:02}", h / 100, h % 100)
 }
 
-fn xml(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 fn pretty(m: &str) -> String {
     let Some(rest) = m.strip_prefix("claude-") else {
         return m.to_owned();
@@ -560,7 +553,7 @@ impl Chart<'_> {
         put!(
             out,
             "<text x=\"20.00\" y=\"30.00\" font-size=\"16\" font-weight=\"600\">{}</text>\n",
-            xml(&title)
+            crate::xml_text::escape(&title)
         );
         out.push_str("<text x=\"20.00\" y=\"52.00\" fill=\"#666\">Work done one after another sits on one line; work done at the same time stacks.</text>\n");
         let step = step_of(g.span);
@@ -592,7 +585,7 @@ impl Chart<'_> {
                 "<text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#222\">{}</text>\n",
                 px(g.label_right),
                 px(row + nl * 600 + 400),
-                xml(&it.label)
+                crate::xml_text::escape(&it.label)
             );
             let mut extent = (i64::MAX, i64::MIN);
             match self.lanes {
@@ -633,7 +626,7 @@ impl Chart<'_> {
                     hhmm(st.to, self.tzoff),
                     st.reason
                 );
-                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), xml(&tip));
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), fill(st.state, model, self.colours), crate::xml_text::escape(&tip));
             }
         }
     }
@@ -655,7 +648,7 @@ impl Chart<'_> {
                 let w = (xat(g, p.d) - x).max(0);
                 widen(extent, x, w);
                 let tip = self.piece_tip(it, p);
-                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), xml(&tip));
+                put!(out, "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"><title>{}</title></rect>\n", px(x), px(row + n(l) * LANE_H), px(w), px(LANE_H), self.colours.of(&p.name), crate::xml_text::escape(&tip));
             }
         }
     }
@@ -691,7 +684,7 @@ impl Chart<'_> {
                 put!(totals, " · {} out", scale(m.tout));
             }
             put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\"/><text x=\"{}\" y=\"{}\" font-weight=\"600\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
-                px(g.legend_x + 1200), px(sy), self.colours.of(name), px(g.legend_x + 3000), px(sy + 1000), xml(name), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), xml(&totals));
+                px(g.legend_x + 1200), px(sy), self.colours.of(name), px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(name), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
         }
         for (i, (state, wall, worker)) in self.state_rows().into_iter().enumerate() {
             let sy = LEGEND_Y + 1000 + n(self.legend.len() + i) * 2200;
@@ -706,7 +699,7 @@ impl Chart<'_> {
                 legtime(worker)
             );
             put!(out, "<rect x=\"{}\" y=\"{}\" width=\"12.00\" height=\"12.00\" rx=\"2\" fill=\"{}\" stroke=\"#9ca3af\" stroke-width=\"0.6\"/><text x=\"{}\" y=\"{}\">{}</text><text x=\"{}\" y=\"{}\" text-anchor=\"end\" fill=\"#444\">{}</text>\n",
-                px(g.legend_x + 1200), px(sy), swatch, px(g.legend_x + 3000), px(sy + 1000), xml(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), xml(&totals));
+                px(g.legend_x + 1200), px(sy), swatch, px(g.legend_x + 3000), px(sy + 1000), crate::xml_text::escape(state.label()), px(g.legend_x + LEGEND_W - 1000), px(sy + 1000), crate::xml_text::escape(&totals));
         }
         out
     }

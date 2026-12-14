@@ -6,7 +6,7 @@
 //! council's own record is kept in the app's store, beside the conversations.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 
 use serde_json::{json, Map, Value};
@@ -22,6 +22,10 @@ use nightshift_infra::app_store::{AppStore, Lazy};
 use super::catalog::Sink;
 use super::chat::{Chat, ChatError, SessionTools};
 use super::contract::value;
+
+mod plan_files;
+mod record;
+pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
 
 /// Why a council request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,120 +43,6 @@ fn from_chat(e: ChatError) -> CouncilError {
         ChatError::Unknown(id) => CouncilError::Unknown(id),
         ChatError::Invalid(why) => CouncilError::Invalid(why),
         other => CouncilError::Store(format!("{other:?}")),
-    }
-}
-
-/// A plan's text and the revision it is at.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PlanText {
-    pub text: String,
-    pub revision: String,
-}
-
-/// How a write went.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Written {
-    /// Written, at this revision.
-    Saved(String),
-    /// The plan had moved on from the revision the write was made on; this is it now.
-    Stale(PlanText),
-}
-
-/// Where a council reads and writes its plan, and records the owner's decisions.
-pub trait PlanFiles: Send + Sync {
-    /// # Errors
-    /// No such plan, or it cannot be read.
-    fn read(&self, project: &Path, key: &str) -> Result<PlanText, String>;
-    /// Replace the plan's text, only while it is still at `base`.
-    ///
-    /// # Errors
-    /// The write cannot be made for any reason but a newer revision.
-    fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String>;
-    /// Record the decision `by` made on the plan's record.
-    ///
-    /// # Errors
-    /// The record cannot be written.
-    fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String>;
-}
-
-/// The plan files as `ns` keeps them: read from the plans folder, written through `plan-write`,
-/// and decisions recorded through `plan-record`.
-pub struct NsPlans;
-
-impl PlanFiles for NsPlans {
-    fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
-        let rel = super::plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
-        let text = std::fs::read_to_string(project.join(&rel))
-            .map_err(|e| format!("reading the plan {rel} failed: {e}"))?;
-        Ok(PlanText {
-            revision: nightshift_infra::plan_record::revision(&text),
-            text,
-        })
-    }
-
-    fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String> {
-        let from = std::env::temp_dir().join(format!(
-            "ns-council-{}-{}.md",
-            std::process::id(),
-            nightshift_infra::ids::random_id()
-        ));
-        std::fs::write(&from, text)
-            .map_err(|e| format!("writing {} failed: {e}", from.display()))?;
-        let args = [
-            "plan-write".to_owned(),
-            "--project".to_owned(),
-            project.display().to_string(),
-            "--plan".to_owned(),
-            key.to_owned(),
-            "--revision".to_owned(),
-            base.to_owned(),
-            "--from".to_owned(),
-            from.display().to_string(),
-        ];
-        let ran = super::verbs::run_accepted(project, &args, &[], |c| c == 0 || c == 1);
-        if let Err(e) = std::fs::remove_file(&from) {
-            eprintln!("ns ui: the council's draft {} stayed: {e}", from.display());
-        }
-        let out = ran.map_err(|e| format!("{e:?}"))?;
-        if let Some(rev) = out
-            .lines()
-            .find_map(|l| l.strip_prefix("ok written revision "))
-        {
-            return Ok(Written::Saved(rev.trim().to_owned()));
-        }
-        if out.lines().any(|l| l.starts_with("current ")) {
-            return self.read(project, key).map(Written::Stale);
-        }
-        Err(format!("ns plan-write refused: {}", out.trim()))
-    }
-
-    fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String> {
-        // The person at the app is the project's Git user when it has one.
-        let named = nightshift_infra::site::Site::open(project, None).map_or_else(
-            |_| String::new(),
-            |site| nightshift_infra::git::user_name(&site),
-        );
-        let by = if named.trim().is_empty() {
-            by.to_owned()
-        } else {
-            named
-        };
-        let args = [
-            "plan-record".to_owned(),
-            "--project".to_owned(),
-            project.display().to_string(),
-            "--plan".to_owned(),
-            key.to_owned(),
-            "--action".to_owned(),
-            "decided".to_owned(),
-            "--by".to_owned(),
-            by,
-            "--note".to_owned(),
-            note.to_owned(),
-        ];
-        super::verbs::run_accepted(project, &args, &[], |c| c == 0)
-            .map(drop)
-            .map_err(|e| format!("{e:?}"))
     }
 }
 
@@ -258,123 +148,6 @@ fn tools() -> Tools {
     }
 }
 
-fn context_key(c: Context) -> &'static str {
-    match c {
-        Context::Changes => "changes",
-        Context::Transcript => "transcript",
-    }
-}
-
-fn entry_json(e: &Entry, at: &str) -> Value {
-    let mut v = match e {
-        Entry::Asked {
-            question,
-            by,
-            action,
-            to,
-            text,
-        } => {
-            json!({ "kind": "asked", "question": question, "by": by, "action": action.key(), "to": to, "text": text })
-        }
-        Entry::Answered {
-            question,
-            participant,
-            independent,
-            changed,
-            text,
-        } => json!({
-            "kind": "answered", "question": question, "participant": participant,
-            "independent": independent, "changed": changed, "text": text,
-        }),
-        Entry::Edited {
-            participant,
-            from,
-            to,
-        } => {
-            json!({ "kind": "edited", "participant": participant, "from": from, "to": to })
-        }
-        Entry::Verified {
-            participant,
-            revision,
-            text,
-        } => {
-            json!({ "kind": "verified", "participant": participant, "revision": revision, "text": text })
-        }
-        Entry::Decided { question, by, text } => {
-            json!({ "kind": "decided", "question": question, "by": by, "text": text })
-        }
-        Entry::Joined { participant } => json!({ "kind": "joined", "participant": participant }),
-        Entry::Left { participant } => json!({ "kind": "left", "participant": participant }),
-        Entry::Usage {
-            participant,
-            tokens,
-            budget,
-        } => {
-            json!({ "kind": "usage", "participant": participant, "tokens": tokens, "budget": budget })
-        }
-    };
-    v["at"] = json!(at);
-    v
-}
-
-fn entry_of(v: &Value) -> Option<(Entry, String)> {
-    let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
-    let n = |k: &str| {
-        v.get(k)
-            .and_then(Value::as_u64)
-            .and_then(|n| usize::try_from(n).ok())
-    };
-    let entry = match s("kind")?.as_str() {
-        "asked" => Entry::Asked {
-            question: n("question")?,
-            by: s("by")?,
-            action: Action::of(&s("action")?)?,
-            to: v
-                .get("to")?
-                .as_array()?
-                .iter()
-                .filter_map(|t| t.as_str().map(str::to_owned))
-                .collect(),
-            text: s("text")?,
-        },
-        "answered" => Entry::Answered {
-            question: n("question")?,
-            participant: s("participant")?,
-            independent: v.get("independent")?.as_bool()?,
-            changed: v.get("changed").and_then(Value::as_bool),
-            text: s("text")?,
-        },
-        "edited" => Entry::Edited {
-            participant: s("participant")?,
-            from: s("from")?,
-            to: s("to"),
-        },
-        "verified" => Entry::Verified {
-            participant: s("participant")?,
-            revision: s("revision")?,
-            text: s("text")?,
-        },
-        "decided" => Entry::Decided {
-            question: n("question")?,
-            by: s("by")?,
-            text: s("text")?,
-        },
-        "joined" => Entry::Joined {
-            participant: s("participant")?,
-        },
-        "left" => Entry::Left {
-            participant: s("participant")?,
-        },
-        "usage" => Entry::Usage {
-            participant: s("participant")?,
-            tokens: v.get("tokens")?.as_u64()?,
-            budget: v.get("budget")?.as_bool()?,
-        },
-        _ => return None,
-    };
-    Some((entry, s("at")?))
-}
-
 impl Council {
     fn to_json(&self) -> Value {
         json!({
@@ -383,12 +156,12 @@ impl Council {
             "settings": self.settings.to_json(), "questions": self.questions,
             "participants": self.members.iter().map(|m| json!({
                 "id": m.p.id, "label": m.p.label, "groups": m.p.groups,
-                "context": m.p.context.map(context_key), "left": m.p.left, "seen": m.p.seen,
+                "context": m.p.context.map(record::context_key), "left": m.p.left, "seen": m.p.seen,
                 "seat": m.seat.to_json(), "sessionId": m.session, "introduced": m.introduced,
                 "usedTokens": m.used, "warned": m.warned, "spent": m.spent,
                 "character": m.character.as_ref().map(|b| json!({ "id": b.id, "name": b.name, "at": b.at })),
             })).collect::<Vec<_>>(),
-            "entries": self.entries.iter().map(|(e, at)| entry_json(e, at)).collect::<Vec<_>>(),
+            "entries": self.entries.iter().map(|(e, at)| record::entry_json(e, at)).collect::<Vec<_>>(),
         })
     }
 
@@ -449,7 +222,7 @@ impl Council {
                 .get("entries")?
                 .as_array()?
                 .iter()
-                .map(entry_of)
+                .map(record::entry_of)
                 .collect::<Option<Vec<_>>>()?,
             questions: usize::try_from(v.get("questions")?.as_u64()?).ok()?,
         })
@@ -837,7 +610,7 @@ impl Councils {
                 }
                 Ok(json!({
                     "id": m.p.id, "label": m.p.label, "seat": m.seat.to_json(), "sessionId": m.session,
-                    "groups": m.p.groups, "context": m.p.context.map(context_key),
+                    "groups": m.p.groups, "context": m.p.context.map(record::context_key),
                     "state": value("PARTICIPANT_STATES", state), "edits": editors.contains(&m.p.id),
                     "usedTokens": m.used, "character": character.to_json(),
                 }))
@@ -858,7 +631,7 @@ impl Councils {
             "council": summary,
             "settings": council.settings.to_json(),
             "participants": participants,
-            "entries": council.entries.iter().map(|(e, at)| entry_json(e, at)).collect::<Vec<_>>(),
+            "entries": council.entries.iter().map(|(e, at)| record::entry_json(e, at)).collect::<Vec<_>>(),
             "planRevision": revision,
             "capacity": {
                 "cpus": std::thread::available_parallelism().map_or(1, std::num::NonZero::get),

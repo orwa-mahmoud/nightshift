@@ -161,7 +161,7 @@ fn one_line(text: &str) -> String {
 pub fn render(label: &str, review: &Review) -> String {
     let mut out = format!("# Review of {label}\n");
     for c in &review.comments {
-        let _ = write!(
+        put!(
             out,
             "\n## Comment {}\n- kind: {}\n- by: {}\n- at: {}\n- on: {}\n- state: {}\n\n{}\n",
             c.id,
@@ -177,17 +177,17 @@ pub fn render(label: &str, review: &Review) -> String {
             guarded(&c.text)
         );
         for r in &c.replies {
-            let _ = write!(out, "\n### Reply\n- at: {}\n", r.at);
+            put!(out, "\n### Reply\n- at: {}\n", r.at);
             if !r.commit.is_empty() {
                 let _ = writeln!(out, "- commit: {}", one_line(&r.commit));
             }
-            let _ = write!(out, "\n{}\n", guarded(&r.text));
+            put!(out, "\n{}\n", guarded(&r.text));
         }
     }
     for v in &review.verdicts {
         match v {
             Verdict::Accepted { by, at } => {
-                let _ = write!(out, "\n## Accepted\n- by: {}\n- at: {at}\n", one_line(by));
+                put!(out, "\n## Accepted\n- by: {}\n- at: {at}\n", one_line(by));
             }
             Verdict::SentBack {
                 by,
@@ -196,7 +196,7 @@ pub fn render(label: &str, review: &Review) -> String {
                 to,
                 revision,
             } => {
-                let _ = write!(
+                put!(
                     out,
                     "\n## Sent back\n- by: {}\n- at: {at}\n- to: {}\n- revision: {revision}\n\n{}\n",
                     one_line(by),

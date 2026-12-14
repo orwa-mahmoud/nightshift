@@ -240,13 +240,6 @@ pub fn helper_role_ok(role: &str) -> bool {
     role == "helper" || role == "review" || lane("attempt") || lane("judge")
 }
 
-fn item_id_ok(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-}
-
 /// Every run name, in byte order: each folder under `runs/`, and each helper kept inside a shift
 /// at `runs/<run>/helpers/<role>-<item>/`, named `<run>-<role>-<item>`.
 #[must_use]
@@ -260,7 +253,7 @@ pub fn runs(view: &dyn StateView) -> Vec<String> {
             let Some((role, item)) = helper.split_once('-') else {
                 continue;
             };
-            if helper_role_ok(role) && item_id_ok(item) {
+            if helper_role_ok(role) && crate::punch::is_item_id(item) {
                 names.insert(format!("{run}-{helper}"));
             }
         }
@@ -281,7 +274,7 @@ pub fn run_dir(view: &dyn StateView, name: &str) -> Option<String> {
         return Some(top);
     }
     let (rest, item) = name.rsplit_once('-')?;
-    if !item_id_ok(item) {
+    if !crate::punch::is_item_id(item) {
         return None;
     }
     let (parent, role) = rest.rsplit_once('-')?;

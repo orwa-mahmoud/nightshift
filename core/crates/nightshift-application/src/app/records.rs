@@ -233,11 +233,7 @@ pub fn record_text(project: &Path, path: &str) -> Result<String, RunError> {
         .strip_prefix(STATE_FOLDER)
         .and_then(|rest| rest.strip_prefix('/'))
         .unwrap_or(path);
-    let plain = !inside.is_empty()
-        && !inside.contains(['\\', '\0'])
-        && inside
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..");
+    let plain = nightshift_domain::path_text::is_plain_relative(inside);
     if !plain || !has_extension(inside, RECORD_EXTENSION) {
         return Err(RunError::NotFound);
     }

@@ -1,5 +1,6 @@
 //! JSON as Nightshift writes it: canonical (sorted keys, compact, ASCII with `\uXXXX` escapes) for
-//! what programs compare, and pretty (sorted keys, two-space indent, UTF-8) for files people read.
+//! what programs compare, and pretty (sorted keys, two-space indent, UTF-8) for files people read;
+//! and its text fields read back, each one that is wrong named.
 
 use std::fmt::Write as _;
 
@@ -204,5 +205,28 @@ mod pretty_tests {
             pretty_ascii(&v),
             "{\n  \"a\": {},\n  \"b\": [\n    1,\n    {\n      \"a\": [],\n      \"z\": \"\\u00e9\"\n    }\n  ]\n}"
         );
+    }
+}
+
+/// The text field `field` of `v`, which must be there.
+///
+/// # Errors
+/// The field is missing or is not text.
+pub fn text_field(v: &Value, field: &str) -> Result<String, String> {
+    v.get(field)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| format!("{field} must be text"))
+}
+
+/// The text field `field` of `v`, which may be missing or null.
+///
+/// # Errors
+/// The field is there and is neither text nor null.
+pub fn optional_text_field(v: &Value, field: &str) -> Result<Option<String>, String> {
+    match v.get(field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(format!("{field} must be text or null")),
     }
 }

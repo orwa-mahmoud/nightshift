@@ -19,12 +19,6 @@ use crate::{
     receipt_files, receipt_ledger, receipts_index, shift_log, shift_records as records, usage,
 };
 
-fn punch_text(site: &Site) -> String {
-    site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default()
-}
-
 fn open_labels(text: &str) -> Vec<String> {
     punch::items(text)
         .into_iter()
@@ -37,12 +31,6 @@ fn marks_text(site: &Site) -> String {
     usage::dir(site)
         .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
         .unwrap_or_default()
-}
-
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("ns: the shift log was not written: {e}");
-    }
 }
 
 /// The shift's own start mark, written before any reading, with each transcript given a baseline
@@ -410,13 +398,15 @@ pub fn handoff_log(site: &Site, label: &str, prev: &str, hosts: &str) {
     if !note.is_empty() {
         put!(line, " · last note: {note}");
     }
-    log(site, &line);
+    shift_log::note(site, &line);
 }
 
 /// Whether the item is still an open box.
 #[must_use]
 pub fn item_is_open(site: &Site, label: &str) -> bool {
-    open_labels(&punch_text(site)).iter().any(|l| l == label)
+    open_labels(&crate::punch_file::text(site))
+        .iter()
+        .any(|l| l == label)
 }
 
 /// Whether an armed shift with receipts on is keeping marks.
@@ -446,7 +436,7 @@ pub fn usage_tick(site: &Site, label: &str) {
         return;
     }
     let receipt = crate::receipts::path(site, label, None);
-    let stopped = punch::items(&punch_text(site))
+    let stopped = punch::items(&crate::punch_file::text(site))
         .iter()
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
@@ -486,7 +476,7 @@ fn late_tick(
     let when = at
         .and_then(|a| local_time(a, Precision::Second))
         .unwrap_or_default();
-    log(site, &format!("gate: \"{label}\" was ticked at {when} and recorded late; its time and tokens come from the session transcript"));
+    shift_log::note(site, &format!("gate: \"{label}\" was ticked at {when} and recorded late; its time and tokens come from the session transcript"));
     (at, total, hosts)
 }
 
@@ -585,7 +575,7 @@ pub fn uncharged_labels(site: &Site, observe: bool) -> std::io::Result<Vec<Strin
     } else {
         String::new()
     };
-    let text = punch_text(site);
+    let text = crate::punch_file::text(site);
     let (labels, added) = gate::uncharged(
         &marks,
         &known,
@@ -614,7 +604,10 @@ pub fn start(site: &Site, prior_end: Option<i64>) -> std::io::Result<()> {
     if !records::receipts_enabled(site) {
         return Ok(());
     }
-    let Some(first) = open_labels(&punch_text(site)).into_iter().next() else {
+    let Some(first) = open_labels(&crate::punch_file::text(site))
+        .into_iter()
+        .next()
+    else {
         return Ok(());
     };
     let reference =
@@ -655,10 +648,7 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if usage::mark_count(site) == 0 {
         mark_arm(site, transcripts)?;
     }
-    let helper = site
-        .selected_run()
-        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
-    if helper {
+    if site.parent_run().is_some() {
         return Ok(());
     }
     let mut labels = uncharged_labels(site, true)?;
@@ -764,7 +754,7 @@ fn close_from_transcript(
         Some(&host_totals),
     )
     .ok()?;
-    log(site, &format!("usage: \"{label}\" had no hook mark in its span; its time and tokens come from the session transcript"));
+    shift_log::note(site, &format!("usage: \"{label}\" had no hook mark in its span; its time and tokens come from the session transcript"));
     session_row(site, label, ended);
     Some((total, host_totals))
 }
@@ -786,7 +776,7 @@ pub fn rebuild_unhooked(site: &Site) -> std::io::Result<bool> {
     {
         return Ok(false);
     }
-    let text = punch_text(site);
+    let text = crate::punch_file::text(site);
     if text.is_empty() {
         return Ok(false);
     }

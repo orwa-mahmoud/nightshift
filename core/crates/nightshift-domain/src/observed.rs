@@ -215,7 +215,7 @@ pub fn describe(command: &str) -> String {
     let text = USER_FLAG.replace_all(&text, format!("${{1}}{LEFT_OUT}"));
     let mut shown = clipped(&without_secrets(&text), SHOWN_MAX);
     if more > 0 {
-        let _ = write!(shown, " (+{more} lines)");
+        put!(shown, " (+{more} lines)");
     }
     shown
 }
@@ -441,10 +441,10 @@ impl Group {
             .count();
         let mut words = last.outcome.word().to_owned();
         if let (Outcome::Failed, Some(exit)) = (last.outcome, last.exit) {
-            let _ = write!(words, " (exit {exit})");
+            put!(words, " (exit {exit})");
         }
         if failures > 0 && last.outcome == Outcome::Passed {
-            let _ = write!(
+            put!(
                 words,
                 " after {failures} failed attempt{}",
                 if failures == 1 { "" } else { "s" }
@@ -619,10 +619,10 @@ fn attempt_line(
         attempt.outcome.word()
     );
     if let Some(exit) = attempt.exit.filter(|e| *e != 0) {
-        let _ = write!(line, " (exit {exit})");
+        put!(line, " (exit {exit})");
     }
     if !attempt.result.is_empty() {
-        let _ = write!(line, ": {}", attempt.result);
+        put!(line, ": {}", attempt.result);
     }
     match (change, &attempt.failed_tests) {
         (Some(change), _) => {
@@ -632,12 +632,12 @@ fn attempt_line(
                 ("still failing", &change.persisted),
             ] {
                 if !list.is_empty() {
-                    let _ = write!(line, "; {word}: {}", names(list));
+                    put!(line, "; {word}: {}", names(list));
                 }
             }
         }
         (None, Some(failed)) if !failed.is_empty() => {
-            let _ = write!(line, "; failing: {}", names(failed));
+            put!(line, "; failing: {}", names(failed));
         }
         _ => {}
     }

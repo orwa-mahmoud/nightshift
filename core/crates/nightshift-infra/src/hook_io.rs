@@ -267,7 +267,7 @@ pub fn json_string(text: &str) -> String {
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
             c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                write!(out, "\\u{:04x}", c as u32).expect("a String takes any text");
+                nightshift_domain::put!(out, "\\u{:04x}", c as u32);
             }
             c => out.push(c),
         }

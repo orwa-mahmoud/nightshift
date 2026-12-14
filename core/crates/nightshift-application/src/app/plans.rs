@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 use nightshift_domain::layout::{LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan_records::{self as records, Decision, Plan};
+use nightshift_domain::punch::is_item_id;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 
 use super::records::{folder_names, has_extension, layout, text, RunError};
@@ -285,13 +286,6 @@ fn line(v: &Value) -> Result<String, PlansError> {
         Value::String(s) if !s.contains(['\n', '\r']) => Ok(s.clone()),
         _ => Err(PlansError::Invalid),
     }
-}
-
-fn is_item_id(id: &str) -> bool {
-    !id.is_empty()
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
 fn run(project: &Path, args: &[String]) -> Result<(), PlansError> {

@@ -31,19 +31,7 @@ pub fn slug(text: &str) -> String {
 /// The item number as written: leading digits, or letters then digits such as `P03`.
 #[must_use]
 pub fn number(label: &str) -> String {
-    let digits = label.bytes().take_while(u8::is_ascii_digit).count();
-    if digits > 0 {
-        return label[..digits].to_owned();
-    }
-    let letters = label.bytes().take_while(u8::is_ascii_alphabetic).count();
-    let numbers = label[letters..]
-        .bytes()
-        .take_while(u8::is_ascii_digit)
-        .count();
-    if letters > 0 && numbers > 0 {
-        return label[..letters + numbers].to_owned();
-    }
-    String::new()
+    crate::punch::item_number(label).to_owned()
 }
 
 static NUMBERED: LazyLock<[Regex; 3]> = LazyLock::new(|| {

@@ -10,12 +10,6 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{shift_log, write};
 
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("ns: the shift log was not written: {e}");
-    }
-}
-
 /// Note how the list moved since the recorded view. Returns whether anything moved; with no view
 /// recorded yet the list is recorded and nothing is logged.
 #[must_use]
@@ -34,7 +28,7 @@ pub fn note(site: &Site) -> bool {
         if let Err(e) = fs::remove_file(&seen) {
             eprintln!("ns: {} was not removed: {e}", seen.display());
         }
-        log(site, "punch list changed: the punch list is gone");
+        shift_log::note(site, "punch list changed: the punch list is gone");
         return true;
     };
     let now = list_view(&text);
@@ -59,6 +53,6 @@ pub fn note(site: &Site) -> bool {
             _ => None,
         })
         .collect();
-    log(site, &format!("punch list changed: {}", summary.join("; ")));
+    shift_log::note(site, &format!("punch list changed: {}", summary.join("; ")));
     true
 }

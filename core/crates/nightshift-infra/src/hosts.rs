@@ -123,6 +123,15 @@ pub fn field(host: &str, name: &str) -> Option<String> {
     Some(assigned(source, &format!("NS_HOST_{name}=")).unwrap_or_default())
 }
 
+/// Whether the descriptor's `NS_HOST_<FIELD>` list, words separated by spaces, holds `word`.
+#[must_use]
+pub fn listed(host: &str, name: &str, word: &str) -> bool {
+    field(host, name)
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|w| w == word)
+}
+
 /// The host a record written before hosts were named belongs to: the one whose descriptor says
 /// so, else the first registered.
 #[must_use]

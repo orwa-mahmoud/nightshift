@@ -302,13 +302,6 @@ impl Column {
     }
 }
 
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 fn chars(s: &str) -> i64 {
     i64::try_from(s.chars().count()).unwrap_or(i64::MAX)
 }
@@ -439,7 +432,7 @@ fn draw_box(out: &mut String, t: &mut Table, x: i64, y: i64) {
         "<text x=\"{}\" y=\"{}\" class=\"h\"{strike}>{}</text>\n",
         x + 10,
         y + 20,
-        esc(&cut(&format!("{}{}{note}", st.mark, t.name), 38))
+        crate::xml_text::escape(&cut(&format!("{}{}{note}", st.mark, t.name), 38))
     );
     let mut ry = y + HEAD;
     let table_state = t.state.clone();
@@ -460,14 +453,14 @@ fn draw_box(out: &mut String, t: &mut Table, x: i64, y: i64) {
             "<text x=\"{}\" y=\"{}\" class=\"c\"{strike}>{}</text>\n",
             x + 10,
             ry + 15,
-            esc(&left)
+            crate::xml_text::escape(&left)
         );
         put!(
             out,
             "<text x=\"{}\" y=\"{}\" class=\"t\" text-anchor=\"end\"{strike}>{}</text>\n",
             x + BOX - 10,
             ry + 15,
-            esc(&cut(&right, room(chars(&left))))
+            crate::xml_text::escape(&cut(&right, room(chars(&left))))
         );
         ry += ROW;
     }
@@ -596,7 +589,7 @@ fn render(m: &mut Model) -> String {
             out,
             "<text x=\"{EDGE}\" y=\"{}\" class=\"d\">{}</text>\n",
             y + 18,
-            esc(name)
+            crate::xml_text::escape(name)
         );
     }
     for db in &mut m.dbs {

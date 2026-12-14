@@ -121,3 +121,38 @@ pub fn tool_state(file: &Path, tool: &str) -> &'static str {
         "deny"
     }
 }
+
+/// The settings the watchman refuses to arm without: each rule key, the session variable that
+/// overrides it, and whether the watchman expands it as a prompt it injects.
+const WATCH_SETTINGS: [(&str, &str, bool); 3] = [
+    ("watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY", false),
+    ("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT", true),
+    ("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT", true),
+];
+
+/// The watch settings that read empty for `site`, as the watchman would read them: each from its
+/// session variable or the rules file, a prompt expanded as the watchman injects it.
+#[must_use]
+pub fn empty_watch_settings(site: &Site) -> Vec<&'static str> {
+    let ws = site.workspace().display().to_string();
+    let run = site.selected_run().unwrap_or_default();
+    WATCH_SETTINGS
+        .into_iter()
+        .filter(|(key, var, injected)| {
+            let value = rule(site, key, std::env::var(var).ok().as_deref());
+            let value = if *injected {
+                nightshift_domain::layout::expand_injected(
+                    site.table(),
+                    &ws,
+                    nightshift_domain::layout::layout_version(site.state()),
+                    &run,
+                    &value,
+                )
+            } else {
+                value
+            };
+            value.is_empty()
+        })
+        .map(|(key, _, _)| key)
+        .collect()
+}

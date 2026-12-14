@@ -13,6 +13,17 @@ pub fn is_absolute(path: &str) -> bool {
             && matches!(b[2], b'/' | b'\\'))
 }
 
+/// Whether `path` is a plain relative path written with `/`: not empty, no backslash or NUL, and
+/// every part a name, never empty, `.` or `..`, so it cannot step out of the folder it is read in.
+#[must_use]
+pub fn is_plain_relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['\\', '\0'])
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_absolute;

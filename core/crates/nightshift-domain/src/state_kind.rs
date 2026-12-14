@@ -18,6 +18,20 @@ pub enum StateKind {
     Malformed,
 }
 
+impl StateKind {
+    /// The kind's name, as status lines and the support bundle print it.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            StateKind::Absent => "absent",
+            StateKind::Legacy => "legacy",
+            StateKind::Current => "current",
+            StateKind::Future => "future",
+            StateKind::Malformed => "malformed",
+        }
+    }
+}
+
 /// The kind a marker gives: `None` when there is no marker, `Some(None)` when something other
 /// than a readable plain file stands there, else its text.
 #[must_use]

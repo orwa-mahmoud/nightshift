@@ -119,13 +119,7 @@ fn bundle(site: &Site, host: &Path, link: &str) -> (String, String) {
     let target = work_target::work_target(site).map_or_default(|t| canonical(&t));
     let (name, version) = manifest();
     let kind = state_dir::kind(site.workspace());
-    let state = match kind {
-        StateKind::Absent => "absent",
-        StateKind::Legacy => "legacy",
-        StateKind::Current => "current",
-        StateKind::Future => "future",
-        StateKind::Malformed => "malformed",
-    };
+    let state = kind.key();
     let uname = nightshift_infra::process::system_name();
     let mut out = format!(
         "Nightshift support bundle\nGenerated: {stamp}\n\n== plugin ==\nname: {name}\nversion: {version}\n\n== host ==\nuname: {uname}\nlink: {link}\n\n== state ==\nkind: {state}\n"

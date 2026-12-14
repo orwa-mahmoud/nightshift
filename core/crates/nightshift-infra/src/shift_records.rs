@@ -25,17 +25,11 @@ pub fn receipts_enabled(site: &Site) -> bool {
     receipts(site, "enabled") != "false"
 }
 
-fn punch_text(site: &Site) -> String {
-    site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default()
-}
-
 /// When an item reached its budget's `soft` or `hard` limit, as the budget state records it.
 #[must_use]
 pub fn budget_reached(site: &Site, label: &str, kind: &str) -> Option<String> {
     let file = site.path("budget").filter(|f| is_plain_file(f))?;
-    let id = punch::item_id_for(&punch_text(site), label);
+    let id = punch::item_id_for(&crate::punch_file::text(site), label);
     fs::read_to_string(file)
         .ok()?
         .split_terminator('\n')
@@ -51,7 +45,7 @@ pub fn budget_reached(site: &Site, label: &str, kind: &str) -> Option<String> {
 /// The budget an item works under: its own line, else the shift's item budget.
 #[must_use]
 pub fn budget_text(site: &Site, label: &str) -> String {
-    let own = punch::item_budget(&punch_text(site), label);
+    let own = punch::item_budget(&crate::punch_file::text(site), label);
     if own.is_empty() {
         pref(site, "shift", "itemBudget")
     } else {
@@ -67,7 +61,7 @@ pub fn budget_forget(site: &Site, label: &str) -> io::Result<()> {
     let Some(file) = site.path("budget").filter(|f| is_plain_file(f)) else {
         return Ok(());
     };
-    let id = punch::item_id_for(&punch_text(site), label);
+    let id = punch::item_id_for(&crate::punch_file::text(site), label);
     let text = fs::read_to_string(&file)?;
     let kept: String = text
         .split_inclusive('\n')
@@ -371,7 +365,7 @@ pub fn pulse_epoch(site: &Site) -> Option<i64> {
 pub fn budget_hard_open(site: &Site) -> Option<String> {
     let file = site.path("budget").filter(|f| is_plain_file(f))?;
     let text = fs::read_to_string(file).ok()?;
-    let items = punch::items(&punch_text(site));
+    let items = punch::items(&crate::punch_file::text(site));
     for line in text.lines() {
         let c: Vec<&str> = line.split('\t').collect();
         let cell = |n: usize| c.get(n).copied().unwrap_or("");

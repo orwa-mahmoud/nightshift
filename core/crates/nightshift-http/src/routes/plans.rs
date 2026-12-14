@@ -8,10 +8,9 @@ use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::projects;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat};
-use nightshift_domain::punch::ItemState;
 use nightshift_infra::record_index::{Query, Sort};
 
-use super::{internal, Call};
+use super::{internal, item_state, Call};
 use crate::Answer;
 
 /// The one contract template there is, and where it comes from, as the contract types them.
@@ -57,14 +56,6 @@ fn seat_json(s: &HostSeat) -> Value {
         out["effort"] = json!(e);
     }
     out
-}
-
-fn item_state(s: ItemState) -> &'static str {
-    match s {
-        ItemState::Open => value("ITEM_STATES", "open"),
-        ItemState::Ticked => value("ITEM_STATES", "ticked"),
-        ItemState::Stopped => value("ITEM_STATES", "stopped"),
-    }
 }
 
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {

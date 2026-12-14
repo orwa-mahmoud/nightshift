@@ -86,6 +86,13 @@ impl Site {
         selected_run(&self.state, self.named_run.as_deref())
     }
 
+    /// The shift the selected run helps, when it is a helper run; `None` for a shift's own run.
+    #[must_use]
+    pub fn parent_run(&self) -> Option<String> {
+        let run = self.selected_run().filter(|r| !r.is_empty())?;
+        self.layout().helper_field(&run, "parent")
+    }
+
     /// The site a command acts on: in a workspace that keeps runs, the run `named`, else the one
     /// `NIGHTSHIFT_RUN` names, else the only run.
     ///

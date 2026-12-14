@@ -24,3 +24,11 @@ pub fn append(site: &Site, line: &str) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(&log)?;
     writeln!(file, "{} · {line}", local_now(Precision::Second))
 }
+
+/// Append `line`, saying on stderr when the log could not take it: a lost line never stops the
+/// work that wrote it.
+pub fn note(site: &Site, line: &str) {
+    if let Err(e) = append(site, line) {
+        eprintln!("nightshift: the shift log was not written ({line}): {e}");
+    }
+}

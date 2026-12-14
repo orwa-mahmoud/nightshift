@@ -31,6 +31,24 @@ pub enum Refused {
     NotStarted(String),
 }
 
+/// Whether the worker `pid` is still running once it has had its settle time
+/// (`NIGHTSHIFT_WORKER_SETTLE_SECONDS`, 5 by default): a host CLI that exits at once never worked.
+#[must_use]
+pub fn stays_up(pid: u32) -> bool {
+    let settle: u64 = std::env::var("NIGHTSHIFT_WORKER_SETTLE_SECONDS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5);
+    let alive = || process::pid_alive(&pid.to_string()) == process::Alive::Yes;
+    for _ in 0..settle {
+        if !alive() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    alive()
+}
+
 /// A random version-4 UUID in lower case.
 #[must_use]
 pub fn new_uuid() -> String {

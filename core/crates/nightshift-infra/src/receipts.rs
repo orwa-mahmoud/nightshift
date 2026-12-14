@@ -59,17 +59,11 @@ pub fn legacy_file(dir: &Path, label: &str) -> Option<PathBuf> {
     (!nn.is_empty() && is_plain_file(&file)).then_some(file)
 }
 
-fn punch_text(site: &Site) -> String {
-    site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default()
-}
-
 /// The name an item's receipt carries now: its number (two digits at least, or its place in the
 /// list), its title's slug, then its id.
 #[must_use]
 pub fn want(site: &Site, label: &str, id: &str) -> String {
-    let punch = punch_text(site);
+    let punch = crate::punch_file::text(site);
     let mut nn = number(label);
     let mut words = title(label);
     if !nn.is_empty() && words == label {
@@ -112,7 +106,7 @@ pub fn want(site: &Site, label: &str, id: &str) -> String {
 pub fn base(site: &Site, label: &str, id: Option<&str>) -> String {
     let id = id.map_or_else(
         || {
-            items(&punch_text(site))
+            items(&crate::punch_file::text(site))
                 .into_iter()
                 .find(|i| i.label == label)
                 .map_or_default(|i| i.id)
@@ -148,7 +142,7 @@ pub fn path(site: &Site, label: &str, id: Option<&str>) -> PathBuf {
 #[must_use]
 pub fn item_names(site: &Site, ticked: bool) -> Vec<String> {
     let in_hand = |s: &str| if ticked { s == "ticked" } else { s != "ticked" };
-    items(&punch_text(site))
+    items(&crate::punch_file::text(site))
         .into_iter()
         .filter(|i| !i.label.is_empty() && in_hand(i.state.as_str()))
         .map(|i| {

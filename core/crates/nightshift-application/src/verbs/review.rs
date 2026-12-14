@@ -124,12 +124,13 @@ fn item(a: &Args) -> Result<Item, Stop> {
     })?;
     let site = Site::choose(&workspace, Some(a.run.clone()))
         .map_err(|e| refuse(format!("run {e}"), "name a run of this project with --run"))?;
+    let run = site.selected_run().unwrap_or_default();
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .ok_or_else(|| {
             refuse(
-                format!("run {} has no punch list", a.run),
+                format!("run {run} has no punch list"),
                 "name a run of this project with --run",
             )
         })?;
@@ -138,7 +139,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .find(|i| i.id == a.item)
         .ok_or_else(|| {
             refuse(
-                format!("item no item {} in run {}", a.item, a.run),
+                format!("item no item {} in run {run}", a.item),
                 "name the item by the id on its line",
             )
         })?;

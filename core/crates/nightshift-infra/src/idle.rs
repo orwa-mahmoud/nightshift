@@ -297,7 +297,7 @@ pub fn mark_quiet(site: &Site, transcript: &str, fresh: bool) -> Idle {
             if v == Verdict::Pending {
                 return Idle::Quiet;
             }
-            log(
+            shift_log::note(
                 site,
                 &format!(
                     "watchman: worker quiet for {} min — {} — reviving",
@@ -335,12 +335,6 @@ fn start_episode(site: &Site, r: &mut Record) {
     r.episode = true;
     if let Err(e) = save(site, r) {
         eprintln!("nightshift: the idle record was not saved: {e}");
-    }
-}
-
-fn log(site: &Site, line: &str) {
-    if let Err(e) = shift_log::append(site, line) {
-        eprintln!("nightshift: the shift log was not written ({line}): {e}");
     }
 }
 
@@ -430,7 +424,7 @@ fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i
             Idle::Unstoppable
         };
     }
-    log(
+    shift_log::note(
         site,
         &format!(
             "watchman: worker alive but idle for {} min — {} — stopping it and reviving",
@@ -442,7 +436,7 @@ fn stop_idle(site: &Site, r: &mut Record, pids: &[u32], purpose: Purpose, now: i
         start_episode(site, r);
         return Idle::Revive;
     }
-    log(
+    shift_log::note(
         site,
         "watchman: idle worker could not be stopped — not reviving beside it",
     );

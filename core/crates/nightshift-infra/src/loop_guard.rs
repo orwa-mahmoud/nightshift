@@ -89,13 +89,6 @@ fn save(session: &str, streak: Option<&Streak>) {
     }
 }
 
-fn listed(host: &str, name: &str, word: &str) -> bool {
-    hosts::field(host, name)
-        .unwrap_or_default()
-        .split_whitespace()
-        .any(|w| w == word)
-}
-
 /// The fingerprint of a request: its tool, its input and where it runs.
 fn input_of(host: &str, doc: &Value, tool: &str) -> String {
     let of = |name: &str| field(doc, &hosts::field(host, name).unwrap_or_default());
@@ -109,7 +102,7 @@ fn seen(host: &str, doc: &Value) -> Option<(String, Seen)> {
     if tool.is_empty() {
         return None;
     }
-    if listed(host, "READ_TOOLS", &tool) {
+    if hosts::listed(host, "READ_TOOLS", &tool) {
         return Some((tool, Seen::Outside));
     }
     let call = of("IN_CALL");
@@ -120,15 +113,15 @@ fn seen(host: &str, doc: &Value) -> Option<(String, Seen)> {
         .collect::<Vec<_>>()
         .join("\n");
     let (outcome, exit) = observed::outcome(&Reported {
-        failure_event: listed(host, "FAILED_EVENTS", &event),
-        success_event: listed(host, "SUCCESS_EVENTS", &event),
+        failure_event: hosts::listed(host, "FAILED_EVENTS", &event),
+        success_event: hosts::listed(host, "SUCCESS_EVENTS", &event),
         interrupted: of("IN_INTERRUPTED") == "true",
         output: &output,
         exit: of("IN_EXIT").parse().ok(),
     });
     // A wait or a poll is a planned pause, and a result the host did not report cannot be
     // matched: both are something else that was done.
-    let planned = listed(host, "SHELL_TOOLS", &tool) && loop_guard::waits(&of("IN_COMMAND"));
+    let planned = hosts::listed(host, "SHELL_TOOLS", &tool) && loop_guard::waits(&of("IN_COMMAND"));
     if outcome != Outcome::Failed || planned {
         return Some((tool, Seen::Other { call }));
     }

@@ -427,9 +427,9 @@ impl Sched {
         }
         writeln!(out, "---\n# {}", self.get("name")).expect("a String takes any text");
         if self.get("kind") == "prompt" {
-            write!(out, "\n## Prompt\n\n{}", self.prompt).expect("a String takes any text");
+            nightshift_domain::put!(out, "\n## Prompt\n\n{}", self.prompt);
             if !self.context.is_empty() {
-                write!(out, "\n## Context\n\n{}", self.context).expect("a String takes any text");
+                nightshift_domain::put!(out, "\n## Context\n\n{}", self.context);
             }
         }
         out.push('\n');
@@ -456,7 +456,7 @@ impl Sched {
         if runs.is_empty() {
             out.push_str("runs: none\n");
         } else {
-            write!(out, "runs:\n{runs}\n").expect("a String takes any text");
+            nightshift_domain::put!(out, "runs:\n{runs}\n");
         }
         out
     }
