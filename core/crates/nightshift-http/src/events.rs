@@ -36,10 +36,11 @@ impl Hub {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Send `event` to every open stream; a stream that has closed is dropped.
+    /// Send `event` to every open stream, named by its `type` so a screen's listener for that type
+    /// hears it; a stream that has closed is dropped.
     pub fn publish(&self, event: &Value) {
-        let text = event.to_string();
-        self.all().retain(|(_, tx)| tx.send(text.clone()).is_ok());
+        let frame = frame_of(event);
+        self.all().retain(|(_, tx)| tx.send(frame.clone()).is_ok());
     }
 
     fn listen(&self) -> (u64, Receiver<String>) {
@@ -71,6 +72,15 @@ impl nightshift_application::app::catalog::Sink for Hub {
     }
 }
 
+/// One server-sent event: `event: <type>` and the event as its data, ended by a blank line.
+fn frame_of(event: &Value) -> String {
+    let kind = event
+        .get("type")
+        .and_then(Value::as_str)
+        .unwrap_or("message");
+    format!("event: {kind}\ndata: {event}\n\n")
+}
+
 fn now() -> String {
     nightshift_infra::clock::utc_millis()
 }
@@ -97,7 +107,7 @@ fn serve_stream(request: Request, rx: &Receiver<String>) {
     }
     loop {
         let frame = match rx.recv_timeout(KEEPALIVE) {
-            Ok(text) => format!("data: {text}\n\n"),
+            Ok(frame) => frame,
             Err(RecvTimeoutError::Timeout) => ": keepalive\n\n".to_owned(),
             Err(RecvTimeoutError::Disconnected) => return,
         };
@@ -424,5 +434,27 @@ fn projects_changed(shared: &Shared, w: &Watched, sent: &mut Sent) {
         if !sent.keys().any(|k| k.starts_with(&format!("{}/", p.id))) {
             remember_shifts(&p.id, Path::new(&p.path), sent);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    /// A browser hands a named event only to listeners for that name, and the app listens by type.
+    #[test]
+    fn each_event_is_named_by_its_type() {
+        let frame = super::frame_of(&json!({ "type": "chat", "sessionId": "s1" }));
+        let mut lines = frame.lines();
+        assert_eq!(lines.next(), Some("event: chat"));
+        let data = lines
+            .next()
+            .and_then(|l| l.strip_prefix("data: "))
+            .expect("a data line");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(data).expect("json")["sessionId"],
+            "s1"
+        );
+        assert!(frame.ends_with("\n\n"));
     }
 }

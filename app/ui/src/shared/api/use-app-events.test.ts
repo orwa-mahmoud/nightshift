@@ -6,12 +6,19 @@ import { createStream, type StreamSource } from "./use-app-events";
 const fakeSource = () => {
   const handlers = new Map<string, ((message: MessageEvent<string>) => void)[]>();
   let closed = false;
+  let readyState = 1;
   const source: StreamSource = {
     addEventListener: (type, listener) => { handlers.set(type, [...(handlers.get(type) ?? []), listener]); },
     close: () => { closed = true; },
+    get readyState() { return readyState; },
   };
   const fire = (type: string, data = "") => { for (const handler of handlers.get(type) ?? []) handler(new MessageEvent(type, { data })); };
-  return { source, fire, isClosed: () => closed };
+  /** The browser gives up on the stream, as it does when the server refuses it. */
+  const fail = () => {
+    readyState = 2;
+    fire("error");
+  };
+  return { source, fire, fail, isClosed: () => closed };
 };
 
 /** One lock at a time, granted in the order asked, as the browser's Web Locks are. */
@@ -75,5 +82,30 @@ describe("the live stream", () => {
     await settle();
     expect(sources[0]?.isClosed()).toBe(true);
     expect(sources).toHaveLength(2);
+  });
+
+  it("hands the stream to another tab when the one keeping it loses it for good", async () => {
+    const sources: ReturnType<typeof fakeSource>[] = [];
+    const open = () => {
+      const made = fakeSource();
+      sources.push(made);
+      return made.source;
+    };
+    const [first, second] = [createStream(open, true), createStream(open, true)];
+    const heard: string[] = [];
+    first.subscribe(() => undefined);
+    second.subscribe((event) => heard.push(event.type));
+    await settle();
+    expect(sources).toHaveLength(1);
+
+    sources[0]?.fail();
+    await settle();
+    expect(sources[0]?.isClosed()).toBe(true);
+    expect(sources).toHaveLength(2);
+
+    const type = EVENT_TYPES.chat;
+    sources[1]?.fire(type, JSON.stringify({ type }));
+    await settle();
+    expect(heard).toEqual([type]);
   });
 });

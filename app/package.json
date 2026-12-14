@@ -19,7 +19,7 @@
     "build": "vite build",
     "build:ui": "vite build",
     "dev:ui": "vite",
-    "start": "cargo build --quiet --locked --manifest-path ../core/Cargo.toml && ../plugins/nightshift/runtime/ns ui",
+    "start": "cargo build --quiet --locked --release --manifest-path ../core/Cargo.toml && ../plugins/nightshift/runtime/ns ui",
     "typecheck": "tsc -p tsconfig.test.json && tsc -p tsconfig.ui.json --noEmit && tsc -p tsconfig.ui-test.json --noEmit && tsc -p tsconfig.tools.json",
     "lint": "eslint .",
     "test": "vitest run",

@@ -16,19 +16,36 @@ type Passed = { readonly kind: "event"; readonly data: string } | { readonly kin
 export interface StreamSource {
   readonly addEventListener: (type: string, listener: (message: MessageEvent<string>) => void) => void;
   readonly close: () => void;
+  /** `EventSource.CLOSED` once the browser has given up reconnecting. */
+  readonly readyState: number;
 }
 
+/** `EventSource.CLOSED`: the stream failed in a way the browser will not retry, such as a refused sign-in. */
+const SOURCE_CLOSED = 2;
+
+/** How long a tab whose stream failed waits before asking to keep it again, so a tab whose stream works takes over. */
+const LOST_RETRY_MS = 5000;
+
+/** Keeps the stream in one tab: `pass` hears what every other tab should hear too, and `onLost` hears when it fails for good. */
+type Keep = (pass: (passed: Passed) => void, onLost: () => void) => () => void;
+
 /**
- * The task a tab runs while it holds the stream's lock: keep the stream, pass what it hears to the
- * other tabs, and hand the lock back once `onRelease`'s function is called.
+ * The task a tab runs while it holds the stream's lock: keep the stream and pass what it hears to
+ * the other tabs. The lock goes back when `onHeld`'s function is called, or by itself when the
+ * stream fails for good, after which `onLost` runs.
  */
-const holdStream = (keep: (pass: (passed: Passed) => void) => () => void, channel: BroadcastChannel, onRelease: (release: () => void) => void) => (): Promise<void> =>
+const holdStream = (keep: Keep, channel: BroadcastChannel, onHeld: (handBack: () => void) => void, onLost: () => void) => (): Promise<void> =>
   new Promise<void>((resolve) => {
-    const close = keep((passed) => { channel.postMessage(passed); });
-    onRelease(() => {
+    let close = (): void => undefined;
+    const handBack = (): void => {
       close();
       resolve();
+    };
+    close = keep((passed) => { channel.postMessage(passed); }, () => {
+      handBack();
+      onLost();
     });
+    onHeld(handBack);
   });
 
 const openSource = (): EventSource => new EventSource(API_PATHS.events, { withCredentials: true });
@@ -59,8 +76,11 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
   };
 
   /** Keeps the stream in this tab, calling `pass` with what every other tab should hear too. */
-  const keep = (pass: (passed: Passed) => void): (() => void) => {
+  const keep: Keep = (pass, onLost) => {
     const source = open();
+    source.addEventListener("error", () => {
+      if (source.readyState === SOURCE_CLOSED) onLost();
+    });
     source.addEventListener("open", () => {
       onOpen();
       pass({ kind: "open" });
@@ -75,7 +95,7 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
   };
 
   const start = (): (() => void) => {
-    if (!share) return keep(() => undefined);
+    if (!share) return keep(() => undefined, () => undefined);
     const channel = new BroadcastChannel(STREAM_SHARING.channel);
     channel.addEventListener("message", (message: MessageEvent<Passed>) => {
       if (message.data.kind === "open") onOpen();
@@ -83,14 +103,24 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
     });
     const quit = new AbortController();
     let release: (() => void) | null = null;
-    navigator.locks
-      .request(STREAM_SHARING.lock, { signal: quit.signal }, holdStream(keep, channel, (handBack) => { release = handBack; }))
-      .catch((error: unknown) => {
-        // Leaving before this tab's turn to keep the stream withdraws the request; anything else is a failure.
-        if (!(error instanceof DOMException && error.name === "AbortError")) reportError(error, "live stream");
-      });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const ask = (): void => {
+      const held = (handBack: () => void): void => { release = handBack; };
+      const lost = (): void => {
+        release = null;
+        retry = setTimeout(ask, LOST_RETRY_MS);
+      };
+      navigator.locks
+        .request(STREAM_SHARING.lock, { signal: quit.signal }, holdStream(keep, channel, held, lost))
+        .catch((error: unknown) => {
+          // Leaving before this tab's turn to keep the stream withdraws the request; anything else is a failure.
+          if (!(error instanceof DOMException && error.name === "AbortError")) reportError(error, "live stream");
+        });
+    };
+    ask();
     return () => {
       quit.abort();
+      clearTimeout(retry);
       release?.();
       channel.close();
     };
