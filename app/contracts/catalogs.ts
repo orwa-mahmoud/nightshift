@@ -1,16 +1,23 @@
 /**
- * The catalogs a project reads: shifts, evidence, gates and edge cases, each a tree of Markdown
- * entries from three places (shipped with the plugin, the team's in the project, the person's own
- * for every project). The app reads them here and changes them only through `ns catalog`.
+ * The catalogs: shifts, evidence, gates, edge cases and receipt templates, each a tree of Markdown
+ * entries. Every project reads the shipped entries and the person's own; a project may add its
+ * team's, kept in its repository. The app reads them here and changes them only through
+ * `ns catalog`.
  */
 
 export const CATALOGS_PATHS = {
-  /** GET: every catalog as its tree. */
+  /** GET: every catalog as its tree, with the project's team entries. */
   catalogs: "/api/projects/:projectId/catalogs",
   /** GET `?key=`: one entry's text and fields. */
   entry: "/api/projects/:projectId/catalogs/:catalog/entry",
   /** POST a `CatalogChange`. */
   changes: "/api/projects/:projectId/catalogs/:catalog/changes",
+  /** GET: the catalogs every project reads, shipped and the person's own. */
+  common: "/api/catalogs",
+  /** GET `?key=`: one entry of the catalogs every project reads. */
+  commonEntry: "/api/catalogs/:catalog/entry",
+  /** POST a `CatalogChange` to the person's own catalog. */
+  commonChanges: "/api/catalogs/:catalog/changes",
 } as const;
 
 /** The query parameter that names an entry. */

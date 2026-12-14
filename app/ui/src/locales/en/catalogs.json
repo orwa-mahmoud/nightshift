@@ -46,7 +46,6 @@
   },
   "card": {
     "open": "Open {{title}}",
-    "when": "When to use it",
     "use": "Use",
     "hours": "{{hours}} hours"
   },
@@ -102,7 +101,6 @@
     "delete": "Delete",
     "use": "Put into a plan",
     "hunt": "Start a hunt from it",
-    "loading": "Reading the entry",
     "failed": "The entry could not be read.",
     "preview": "How it lands in a plan",
     "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:"
@@ -141,7 +139,8 @@
     "deleteFolder": "Delete the folder {{title}}?",
     "deleteFolderBody": "Only an empty folder can be deleted.",
     "delete": "Delete",
-    "hideInstead": "Hide it"
+    "hideInstead": "Hide it",
+    "project": "Project"
   },
   "refused": {
     "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
@@ -160,11 +159,8 @@
   },
   "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
   "page": {
-    "intro": "Everything a shift draws on, in one place: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take.",
-    "kinds": "Kinds of catalog",
-    "project": "The team's entries from",
-    "projectHelp": "The team's entries live in a project. Shipped entries and yours show for every project.",
-    "needsProject": "The catalogs are read through a project that is set up. Add one on the Projects page."
+    "intro": "Everything a shift draws on, in one place for every project: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. A plan takes what it needs from here.",
+    "kinds": "Kinds of catalog"
   },
   "search": {
     "everywhere": "Search every catalog",
@@ -185,13 +181,13 @@
     "removeSection": "Remove the section {{heading}}",
     "addSection": "Add a section"
   },
-  "project": {
-    "title": "Catalogs",
-    "none": "This project uses the shipped entries and yours as they are.",
-    "open": "Open its catalogs",
-    "own_one": "{{count}} of its own",
-    "own_other": "{{count}} of its own",
-    "hidden_one": "{{count}} hidden",
-    "hidden_other": "{{count}} hidden"
+  "carousel": {
+    "show": "Show {{title}}",
+    "example": "Example result",
+    "noExample": "This entry has no section to show yet.",
+    "position": "{{index}} of {{count}}",
+    "previous": "Previous entry",
+    "next": "Next entry",
+    "close": "Close"
   }
 }

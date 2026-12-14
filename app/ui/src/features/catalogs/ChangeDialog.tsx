@@ -3,12 +3,14 @@ import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
 import { usePlans } from "@shared/plans/use-plans";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCatalogChange } from "./api";
 import { Refusal } from "./Refusal";
-import { joinKey, leafOf, parentOf, scopeOf } from "./tree";
+import { type CatalogPlace, DEFAULT_SCOPE, joinKey, leafOf, parentOf, scopeOf, scopesFor } from "./tree";
+import { ScopeSelect } from "./ScopeSelect";
 
 /** A change the page asks about before making it. */
 export type Ask =
@@ -25,7 +27,7 @@ export type Ask =
 const TOP = "/";
 
 interface Props {
-  readonly projectId: string;
+  readonly place: CatalogPlace;
   readonly catalog: Catalog;
   readonly ask: Ask;
   readonly onClose: () => void;
@@ -46,7 +48,8 @@ const subjectKey = (ask: Ask): string => {
   }
 };
 
-type CatalogsT = TFunction<typeof NAMESPACES.catalogs>;
+/** The page's translate function, typed to its namespace. */
+export type CatalogsT = TFunction<typeof NAMESPACES.catalogs>;
 
 /** What the person filled in the dialog, which the change is made from. */
 interface Answers {
@@ -98,7 +101,7 @@ const changeOf = (ask: Ask, { scope, key, target, groupTitle, groupDescription, 
       return { action: CATALOG_ACTIONS.use, scope: CATALOG_SCOPES.team, key, plan: plan.trim() };
     case "deleteEntry":
       // An entry that comes with Nightshift is not the page's to delete: it is hidden for the team.
-      return shipped ? { action: CATALOG_ACTIONS.hide, scope: CATALOG_SCOPES.team, key } : { action: CATALOG_ACTIONS.remove, scope: scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team, key };
+      return shipped ? { action: CATALOG_ACTIONS.hide, scope: DEFAULT_SCOPE, key } : { action: CATALOG_ACTIONS.remove, scope: scopeOf(ask.entry.source) ?? CATALOG_SCOPES.team, key };
     case "deleteFolder":
       return { action: CATALOG_ACTIONS.remove, scope: ask.scope, key, folder: true };
   }
@@ -117,15 +120,21 @@ const confirmLabelOf = (t: CatalogsT, shipped: boolean, destructive: boolean): s
 };
 
 /** One question before a change: where a new or moved thing goes, which plan takes an item, or whether to delete. */
-export const ChangeDialog = ({ projectId, catalog, ask, onClose, onDone }: Readonly<Props>) => {
+export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const send = useCatalogChange(projectId, catalog.name);
-  const plans = usePlans(projectId, ask.kind === "use");
+  const projects = useProjects();
+  const ready = readyProjects(projects.data);
+  // An item goes into a project's plan: the page's project, or, on the catalogs every project reads, the one chosen here.
+  const [chosenProject, setChosenProject] = useState<string | null>(place);
+  const planProject = chosenProject ?? ready[0]?.id ?? null;
+  const send = useCatalogChange(ask.kind === "use" ? planProject : place, catalog.name);
+  const plans = usePlans(planProject, ask.kind === "use");
   const key = subjectKey(ask);
   const creating = ask.kind === "newFolder" || ask.kind === "newEntry";
   const [inside, setInside] = useState(creating ? ask.inside : parentOf(key));
   const [name, setName] = useState(creating ? "" : leafOf(key));
-  const [scope, setScope] = useState<CatalogScope>("scope" in ask ? ask.scope : CATALOG_SCOPES.team);
+  const scopes = scopesFor(place);
+  const [scope, setScope] = useState<CatalogScope>("scope" in ask ? ask.scope : DEFAULT_SCOPE);
   const [groupTitle, setGroupTitle] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
   const [plan, setPlan] = useState("");
@@ -134,7 +143,7 @@ export const ChangeDialog = ({ projectId, catalog, ask, onClose, onDone }: Reado
 
   const placed = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "moveEntry" || ask.kind === "moveFolder" || ask.kind === "copy";
   const chooseScope = ask.kind === "newFolder" || ask.kind === "newEntry" || ask.kind === "copy";
-  const ready = ask.kind === "use" ? plan.trim() !== "" : !placed || name.trim() !== "";
+  const canConfirm = ask.kind === "use" ? plan.trim() !== "" && planProject !== null : !placed || name.trim() !== "";
   const confirm = () => {
     send.mutate(changeOf(ask, { scope, key, target, groupTitle, groupDescription, plan, shipped }), { onSuccess: () => { onDone(ask, placed ? target : null); } });
   };
@@ -146,21 +155,12 @@ export const ChangeDialog = ({ projectId, catalog, ask, onClose, onDone }: Reado
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready) confirm();
+          if (canConfirm) confirm();
         }}
       >
         <Stack gap="sm">
           {chooseScope && (
-            <Select
-              label={t("dialog.where")}
-              value={scope}
-              onChange={(value) => { setScope(value === CATALOG_SCOPES.person ? CATALOG_SCOPES.person : CATALOG_SCOPES.team); }}
-              data={[
-                { value: CATALOG_SCOPES.team, label: t("scopes.team") },
-                { value: CATALOG_SCOPES.person, label: t("scopes.me") },
-              ]}
-              allowDeselect={false}
-            />
+            <ScopeSelect label={t("dialog.where")} scopes={scopes} value={scope} onChange={setScope} />
           )}
           {placed && (
             <>
@@ -173,6 +173,9 @@ export const ChangeDialog = ({ projectId, catalog, ask, onClose, onDone }: Reado
               <TextInput label={t("dialog.groupTitle")} value={groupTitle} onChange={(event) => { setGroupTitle(event.currentTarget.value); }} />
               <TextInput label={t("dialog.groupDescription")} value={groupDescription} onChange={(event) => { setGroupDescription(event.currentTarget.value); }} />
             </>
+          )}
+          {ask.kind === "use" && place === null && (
+            <Select label={t("dialog.project")} value={planProject} onChange={setChosenProject} data={ready.map((project) => ({ value: project.id, label: project.name }))} allowDeselect={false} searchable />
           )}
           {ask.kind === "use" && (
             <TextInput
@@ -198,7 +201,7 @@ export const ChangeDialog = ({ projectId, catalog, ask, onClose, onDone }: Reado
             <Button variant="default" onClick={onClose}>
               {t("dialog.cancel")}
             </Button>
-            <Button type="submit" {...(destructive && !shipped ? { color: "red" } : {})} disabled={!ready} loading={send.isPending}>
+            <Button type="submit" {...(destructive && !shipped ? { color: "red" } : {})} disabled={!canConfirm} loading={send.isPending}>
               {confirmLabelOf(t, shipped, destructive)}
             </Button>
           </Group>

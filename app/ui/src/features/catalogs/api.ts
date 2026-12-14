@@ -5,28 +5,46 @@ import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CatalogPlace } from "./tree";
 
-/** Every catalog of the project, each as its tree. */
-export const useCatalogs = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.catalogs(projectId), queryFn: () => getJson<CatalogsResponse>(fillPath(CATALOGS_PATHS.catalogs, { projectId })) });
+/** The key the catalogs every project reads are cached under. */
+const COMMON = "common";
+
+const placeKey = (place: CatalogPlace): string => place ?? COMMON;
+
+/** Each catalogs route, as a project's route and the common one every project reads. */
+const ROUTES = {
+  catalogs: { project: CATALOGS_PATHS.catalogs, common: CATALOGS_PATHS.common },
+  entry: { project: CATALOGS_PATHS.entry, common: CATALOGS_PATHS.commonEntry },
+  changes: { project: CATALOGS_PATHS.changes, common: CATALOGS_PATHS.commonChanges },
+} as const;
+
+/** The address of `route` for the place: the project's own, or the common one when no project is named. */
+const pathFor = (route: keyof typeof ROUTES, place: CatalogPlace, params: Readonly<Record<string, string>> = {}): string =>
+  place === null ? fillPath(ROUTES[route].common, params) : fillPath(ROUTES[route].project, { ...params, projectId: place });
+
+/** Every catalog, each as its tree. */
+export const useCatalogs = (place: CatalogPlace) =>
+  useQuery({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: () => getJson<CatalogsResponse>(pathFor("catalogs", place)) });
 
 /** One entry's text and fields, read when it opens. */
-export const useCatalogEntry = (projectId: string, catalog: string, key: string) =>
+export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) =>
   useQuery({
-    queryKey: QUERY_KEYS.catalogEntry(projectId, catalog, key),
-    queryFn: () =>
-      getJson<CatalogEntryDetail>(`${fillPath(CATALOGS_PATHS.entry, { projectId, catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`),
+    queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key),
+    queryFn: () => getJson<CatalogEntryDetail>(`${pathFor("entry", place, { catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`),
   });
 
-export const changeCatalog = (projectId: string, catalog: string, change: CatalogChange) =>
-  sendJson<CatalogChangeResult>(fillPath(CATALOGS_PATHS.changes, { projectId, catalog }), "POST", change);
+export const changeCatalog = (place: CatalogPlace, catalog: string, change: CatalogChange) => sendJson<CatalogChangeResult>(pathFor("changes", place, { catalog }), "POST", change);
+
+/** Has every read of the catalogs fetched again: a change shows wherever they are listed. */
+export const refreshCatalogs = (queryClient: ReturnType<typeof useQueryClient>) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.allCatalogs });
 
 /** Makes one change to a catalog and has the trees read again, so the page shows the files as they now are. */
-export const useCatalogChange = (projectId: string, catalog: string) => {
+export const useCatalogChange = (place: CatalogPlace, catalog: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (change: CatalogChange) => changeCatalog(projectId, catalog, change),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.catalogs(projectId) }),
+    mutationFn: (change: CatalogChange) => changeCatalog(place, catalog, change),
+    onSuccess: () => refreshCatalogs(queryClient),
   });
 };
 

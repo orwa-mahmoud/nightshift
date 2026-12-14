@@ -40,6 +40,18 @@ const WRITABLE_SCOPES: Readonly<Record<CatalogSource, CatalogScope | null>> = {
 /** The scope that owns an entry or a folder from `source`; null for a shipped or configured one, which the page cannot write. */
 export const scopeOf = (source: CatalogSource): CatalogScope | null => WRITABLE_SCOPES[source];
 
+/**
+ * Whose catalogs a page reads: a project's id, with its team's entries, or null for the ones every
+ * project reads, shipped and the person's own.
+ */
+export type CatalogPlace = string | null;
+
+/** The folder a new entry or a change is written to unless the person picks another: their own, read by every project. */
+export const DEFAULT_SCOPE: CatalogScope = CATALOG_SCOPES.person;
+
+/** The folders a place can write: the person's own everywhere, and a project's team folder when a project is named. */
+export const scopesFor = (place: CatalogPlace): readonly CatalogScope[] => (place === null ? [CATALOG_SCOPES.person] : Object.values(CATALOG_SCOPES));
+
 const words = (text: string): readonly string[] => text.toLowerCase().split(/\s+/).filter((word) => word !== "");
 
 const holds = (haystack: readonly string[], needles: readonly string[]): boolean => {
@@ -96,23 +108,6 @@ export const findFolder = (root: FolderNode, key: string): FolderNode | null => 
     if (found !== null) return found;
   }
   return null;
-};
-
-/**
- * The list the full view's arrows move through for the open entry: every entry the filter left
- * while one is set, else the entries of the open entry's own folder.
- */
-export const readingList = (root: FolderNode, filter: TreeFilter, openKey: string): readonly CatalogEntry[] => {
-  if (filter.text.trim() !== "" || filter.sources.length > 0) return entriesUnder(root);
-  const home = (folder: FolderNode): FolderNode | null => {
-    if (folder.entries.some((entry) => entry.key === openKey)) return folder;
-    for (const child of folder.folders) {
-      const found = home(child);
-      if (found !== null) return found;
-    }
-    return null;
-  };
-  return home(root)?.entries ?? [];
 };
 
 /** An entry's text as a form edits it: the heading's own line apart from everything around it. */

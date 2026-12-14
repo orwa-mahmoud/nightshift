@@ -76,7 +76,7 @@ const serve = (refuse?: (body: unknown) => Response | null) => {
 };
 
 const show = async (catalog = new ActionCatalog()) => {
-  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }], { initialEntries: [`/?catalog=gates&project=${PROJECT}`] });
+  const router = createMemoryRouter([{ path: "/", element: <CatalogsPage /> }], { initialEntries: ["/?catalog=gates"] });
   renderWithProviders(<RouterProvider router={router} />, { catalog });
   await screen.findByTestId("catalog-tree");
   return catalog;
@@ -153,20 +153,24 @@ describe("the catalogs page", () => {
     expect(await screen.findByTestId("entry-problems")).toHaveTextContent("Line 5: invalid match");
   });
 
-  it("opens an entry in the full view and moves through its folder with the arrows", async () => {
+  it("opens an entry in the carousel and moves through the catalog with the buttons and the arrows", async () => {
     const { read } = serve();
     await show();
     await openEntry("Go");
-    expect(screen.getByTestId("record-full")).toBeInTheDocument();
-    expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 2");
-    fireEvent.click(screen.getByRole("button", { name: "Next record" }));
+    expect(screen.getByTestId("entry-carousel")).toBeInTheDocument();
+    const slides = screen.getAllByTestId("carousel-slide").map((slide) => slide.getAttribute("data-key"));
+    const at = slides.indexOf("languages/go");
+    expect(slides[at + 1]).toBe("languages/php");
+    expect(screen.getByTestId("carousel-position")).toHaveTextContent(`${String(at + 1)} of ${String(slides.length)}`);
+    fireEvent.click(screen.getByRole("button", { name: "Next entry" }));
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/php"); });
-    expect(screen.getByTestId("record-place")).toHaveTextContent("2 of 2");
+    expect(screen.getByTestId("carousel-position")).toHaveTextContent(`${String(at + 2)} of ${String(slides.length)}`);
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/go"); });
-    // Each entry is read when it opens, never the whole folder ahead of time.
-    expect(read.slice(0, 2)).toEqual(["languages/go", "languages/php"]);
-    expect(new Set(read)).toEqual(new Set(["languages/go", "languages/php"]));
+    // The entry in hand and the ones beside it are read for their pictures, never the whole catalog.
+    const beside = new Set(slides.slice(Math.max(at - 1, 0), at + 3));
+    expect(read).toContain("languages/php");
+    expect(read.filter((key) => !beside.has(key))).toEqual([]);
   });
 
   it("edits an entry in place as a form and its text, and saves it through one change", async () => {
@@ -204,19 +208,19 @@ describe("the catalogs page", () => {
     expect(screen.getByTestId("entry-form")).toBeInTheDocument();
   });
 
-  it("offers to save a shipped entry as a copy, for the team or for the person", async () => {
+  it("saves a shipped entry as a copy in the person's own catalog, the one every project reads", async () => {
     const { sent } = serve();
     await show();
     const view = await openEntry("No gates");
     fireEvent.click(view.getByRole("button", { name: "Edit" }));
     const form = within(await screen.findByTestId("entry-form"));
-    expect(form.getByRole("combobox", { name: "Save to" })).toHaveValue("The team's catalog");
+    expect(form.getByRole("combobox", { name: "Save to" })).toHaveValue("Your own catalog");
     fireEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
-    expect(sent[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.team, key: "none" });
+    expect(sent[0]).toMatchObject({ action: "save", scope: CATALOG_SCOPES.person, key: "none" });
   });
 
-  it("deletes the team's entry after asking once, and hides a shipped one instead", async () => {
+  it("deletes the team's entry after asking once, and hides a shipped one for the person instead", async () => {
     const { sent } = serve();
     await show();
     const team = await openEntry("House lint");
@@ -234,7 +238,7 @@ describe("the catalogs page", () => {
     const hide = within(await screen.findByRole("dialog", { name: "Hide No gates?" }));
     expect(hide.getByText(/cannot be deleted/)).toBeInTheDocument();
     fireEvent.click(hide.getByRole("button", { name: "Hide it" }));
-    await waitFor(() => { expect(again.sent).toEqual([{ action: "hide", scope: CATALOG_SCOPES.team, key: "none" }]); });
+    await waitFor(() => { expect(again.sent).toEqual([{ action: "hide", scope: CATALOG_SCOPES.person, key: "none" }]); });
   });
 
   it("hides an entry for the person alone and moves the team's entry to another folder", async () => {

@@ -1,9 +1,9 @@
 import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
-import { CATALOG_ACTIONS, CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
+import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Code, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon } from "@mantine/core";
-import { useAgents } from "@shared/agents/use-agents";
+import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useChatPanel } from "@shared/chat/panel";
 import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
@@ -21,8 +21,10 @@ import { Refusal } from "./Refusal";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
 import { type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
-import { joinHeading, scopeOf, splitHeading } from "./tree";
+import { isExampleHeading } from "./example";
+import { type CatalogPlace, DEFAULT_SCOPE, joinHeading, scopeOf, scopesFor, splitHeading } from "./tree";
 import { choicesOf, isFactChoice, isFactName } from "./words";
+import { ScopeSelect } from "./ScopeSelect";
 
 const ICON = 14;
 
@@ -70,9 +72,11 @@ const KindMark = ({ name }: Readonly<{ name: string }>) => {
  * The entry's text read as a page: each section as its own part, under its own heading. A shift's
  * ready item shows as it lands in a plan, and a receipt template says how to put it in force.
  */
-const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
+const EntrySections = ({ catalog, text, location, captioned }: Readonly<{ catalog: Catalog; text: string; location: string; captioned: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const parts = splitSections(text);
+  const all = splitSections(text);
+  // Under its picture the entry's Example is already shown, so the details leave it out.
+  const parts = captioned ? { ...all, sections: all.sections.filter((section) => !isExampleHeading(section.heading)) } : all;
   return (
     <Stack gap="md" data-testid="entry-text">
       {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
@@ -117,7 +121,7 @@ const withIds = (parts: EntryParts): EditedParts => ({ ...parts, sections: parts
 const nextId = (parts: EditedParts): number => Math.max(-1, ...parts.sections.map((section) => section.id)) + 1;
 
 interface FormProps {
-  readonly projectId: string;
+  readonly place: CatalogPlace;
   readonly catalog: Catalog;
   readonly entry: CatalogEntry;
   readonly text: string;
@@ -125,10 +129,10 @@ interface FormProps {
 }
 
 /** An entry open for editing in place: its fields as a form, its text beside them. Saving checks it first. */
-const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormProps>) => {
+const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
-  const send = useCatalogChange(projectId, catalog.name);
+  const send = useCatalogChange(place, catalog.name);
   const own = scopeOf(entry.source);
   const [split] = useState(() => splitHeading(text));
   const [title, setTitle] = useState(entry.title);
@@ -146,7 +150,8 @@ const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormPro
       setRaw(null);
     }
   };
-  const [scope, setScope] = useState<CatalogScope>(own ?? CATALOG_SCOPES.team);
+  const scopes = scopesFor(place);
+  const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
   const [facts, setFacts] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(entry.facts.map((fact) => [fact.name, fact.value])));
   const save = () => {
     send.mutate(
@@ -179,16 +184,7 @@ const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormPro
             })}
             {own === null ? (
               <>
-                <Select
-                  label={t("form.saveTo")}
-                  value={scope}
-                  onChange={(value) => { setScope(value === CATALOG_SCOPES.person ? CATALOG_SCOPES.person : CATALOG_SCOPES.team); }}
-                  data={[
-                    { value: CATALOG_SCOPES.team, label: t("scopes.team") },
-                    { value: CATALOG_SCOPES.person, label: t("scopes.me") },
-                  ]}
-                  allowDeselect={false}
-                />
+                <ScopeSelect label={t("form.saveTo")} scopes={scopes} value={scope} onChange={setScope} />
                 <Text size="xs" c="dimmed">
                   {t("form.copyNote")}
                 </Text>
@@ -244,31 +240,34 @@ const EntryForm = ({ projectId, catalog, entry, text, onDone }: Readonly<FormPro
 };
 
 interface Props {
-  readonly projectId: string;
+  readonly place: CatalogPlace;
   readonly catalog: Catalog;
   readonly entryKey: string;
   /** Asks the page for a change that needs a question first: a move, a copy, a plan, a delete. */
   readonly onAsk: (ask: Ask) => void;
+  /** Shown under a picture that already says what the entry is for, so its description is not said twice. */
+  readonly captioned?: boolean;
 }
 
 /**
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, entryKey, onAsk, captioned = false }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
-  const detail = useCatalogEntry(projectId, catalog.name, entryKey);
-  const send = useCatalogChange(projectId, catalog.name);
+  const detail = useCatalogEntry(place, catalog.name, entryKey);
+  const send = useCatalogChange(place, catalog.name);
   const panel = useChatPanel();
   const { agents } = useAgents();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<"huntStarted" | "needsAgent" | null>(null);
   const hunt = useMutation({
     mutationFn: async () => {
-      const host = agents.find((agent) => agent.installed && agent.plugin.installed)?.host;
-      if (host === undefined) return "needsAgent" as const;
-      const session = await startSession({ host, purpose: SESSION_PURPOSES.plan, projectId });
+      const host = pluginHost(agents);
+      if (host === null) return "needsAgent" as const;
+      // With no project the planning session asks which project the hunt is for.
+      const session = await startSession({ host, purpose: SESSION_PURPOSES.plan, ...(place === null ? {} : { projectId: place }) });
       await sendMessage(session.id, t("hunt.message", { key: entryKey }));
       panel.open({ sessionId: session.id });
       return "huntStarted" as const;
@@ -302,7 +301,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
             ))}
             <Code dir="ltr">{entry.key}</Code>
           </Group>
-          {entry.description !== "" && <Text size="md">{withoutEnding(entry)}</Text>}
+          {entry.description !== "" && !captioned && <Text size="md">{withoutEnding(entry)}</Text>}
           {broken && (
             <Alert color="orange" variant="light" role="alert" data-testid="entry-problems">
               <Text size="sm">{t("problems.inEntry")}</Text>
@@ -338,7 +337,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
                     </Button>
                   </Menu.Target>
                   <Menu.Dropdown>
-                    {Object.values(CATALOG_SCOPES).map((scope) => (
+                    {scopesFor(place).map((scope) => (
                       <Menu.Item key={scope} onClick={() => { toggleHidden(scope); }} data-testid={`entry-hide-${scope}`}>
                         {t(entry.hiddenFor.includes(scope) ? "entry.show" : "entry.hide")}: {t(`scopes.${scope}`)}
                       </Menu.Item>
@@ -368,7 +367,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
             </Alert>
           )}
           {editing ? (
-            <EntryForm projectId={projectId} catalog={catalog} entry={entry} text={detail.data.text} onDone={() => { setEditing(false); void detail.refetch(); }} />
+            <EntryForm place={place} catalog={catalog} entry={entry} text={detail.data.text} onDone={() => { setEditing(false); void detail.refetch(); }} />
           ) : (
             <>
               {entry.facts.length > 0 && (
@@ -382,7 +381,7 @@ export const EntryView = ({ projectId, catalog, entryKey, onAsk }: Readonly<Prop
                   </Group>
                 </RecordPart>
               )}
-              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />
+              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} captioned={captioned} />
               <RecordPart title={t("entry.where")} part="where">
                 <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
                   {entry.location}

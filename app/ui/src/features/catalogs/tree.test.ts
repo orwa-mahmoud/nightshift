@@ -1,7 +1,7 @@
 import type { Catalog, CatalogEntry, CatalogGroup } from "@contracts/catalogs";
 import { CATALOG_SCOPES, CATALOG_SOURCES } from "@contracts/catalogs";
 import { describe, expect, it } from "vitest";
-import { buildTree, entriesUnder, joinHeading, NO_FILTER, readingList, splitHeading } from "./tree";
+import { buildTree, entriesUnder, joinHeading, NO_FILTER, splitHeading } from "./tree";
 
 const entry = (key: string, over: Partial<CatalogEntry> = {}): CatalogEntry => ({
   key,
@@ -62,13 +62,6 @@ describe("a catalog's tree", () => {
     const team = buildTree(catalog, { text: "", sources: [CATALOG_SOURCES.team], showHidden: true });
     expect(keys(entriesUnder(team))).toEqual(["house/lint"]);
     expect(team.folders.map((folder) => folder.key)).toEqual(["house"]);
-  });
-
-  it("moves through the open entry's folder, or through the filtered list while a filter is set", () => {
-    const root = buildTree(catalog, NO_FILTER);
-    expect(keys(readingList(root, NO_FILTER, "languages/php/laravel"))).toEqual(["languages/php", "languages/php/laravel"]);
-    const filter = { ...NO_FILTER, text: "languages" };
-    expect(keys(readingList(buildTree(catalog, filter), filter, "languages/go"))).toEqual(["languages/go", "languages/php", "languages/php/laravel"]);
   });
 
   it("takes an entry's heading line out for the form and puts one back", () => {

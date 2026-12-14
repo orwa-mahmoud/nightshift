@@ -59,7 +59,18 @@ fn hidden_for(s: &Survey, key: &str) -> Vec<&'static str> {
     .collect()
 }
 
-fn entry_json(project: &Path, s: &Survey, rule: &str, e: &catalog::Entry, text: &str) -> Value {
+/// Where `file` is, from the project when there is one; with none, its whole path.
+fn located(project: Option<&Path>, file: &Path) -> String {
+    records::relative(project.unwrap_or_else(|| Path::new("")), file)
+}
+
+fn entry_json(
+    project: Option<&Path>,
+    s: &Survey,
+    rule: &str,
+    e: &catalog::Entry,
+    text: &str,
+) -> Value {
     let folder = source_of(&e.source) == value("CATALOG_SOURCES", "folder");
     json!({
         "key": e.key,
@@ -74,21 +85,21 @@ fn entry_json(project: &Path, s: &Survey, rule: &str, e: &catalog::Entry, text: 
         "sourceLabel": folder.then(|| e.source.clone()),
         "replaced": sources_of(&e.replaced),
         "hiddenFor": hidden_for(s, &e.key),
-        "location": records::relative(project, &e.file),
+        "location": located(project, &e.file),
     })
 }
 
-fn problem_json(project: &Path, p: &Problem) -> Value {
+fn problem_json(project: Option<&Path>, p: &Problem) -> Value {
     json!({
         "key": p.entry.as_ref().map(|(key, _)| key),
         "source": p.entry.as_ref().map(|(_, label)| source_of(label)),
-        "location": p.file.as_ref().map(|f| records::relative(project, f)),
+        "location": p.file.as_ref().map(|f| located(project, f)),
         "line": p.line,
         "text": p.text,
     })
 }
 
-fn catalog_json(project: &Path, name: &str, s: &Survey) -> Value {
+fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
     let rule = catalog::row(name).map_or_default(|c| c.rule);
     let held_by = |key: &str| {
         s.folders
@@ -116,17 +127,22 @@ fn catalog_json(project: &Path, name: &str, s: &Survey) -> Value {
     })
 }
 
-/// The plugin root the catalogs are read from, and the project's site.
-fn ground(project: &Path) -> Result<(PathBuf, Option<Site>), CatalogsError> {
+/// The plugin root the catalogs are read from, and the project's site when a project is named.
+/// With none, the catalogs are the ones every project reads: shipped, and the person's own.
+fn ground(project: Option<&Path>) -> Result<(PathBuf, Option<Site>), CatalogsError> {
     let installed = plugin::locate().ok_or(CatalogsError::PluginMissing)?;
-    Ok((installed.root, Site::open(project, None).ok()))
+    Ok((
+        installed.root,
+        project.and_then(|p| Site::open(p, None).ok()),
+    ))
 }
 
-/// Every catalog as its tree.
+/// Every catalog as its tree: for `project`, with its team's entries and its rules' folders; with
+/// none, the entries every project reads.
 ///
 /// # Errors
 /// No plugin copy is installed.
-pub fn all(project: &Path) -> Result<Value, CatalogsError> {
+pub fn all(project: Option<&Path>) -> Result<Value, CatalogsError> {
     let (root, site) = ground(project)?;
     let catalogs: Vec<Value> = catalog::names()
         .iter()
@@ -140,7 +156,7 @@ pub fn all(project: &Path) -> Result<Value, CatalogsError> {
 ///
 /// # Errors
 /// No such catalog or entry, no plugin, or the entry's file cannot be read.
-pub fn entry(project: &Path, name: &str, key: &str) -> Result<Value, CatalogsError> {
+pub fn entry(project: Option<&Path>, name: &str, key: &str) -> Result<Value, CatalogsError> {
     let row = catalog::row(name).ok_or(CatalogsError::NotFound)?;
     let (root, site) = ground(project)?;
     let s = catalog::survey(&root, site.as_ref(), name);
@@ -205,7 +221,7 @@ fn line(f: &Map<String, Value>, name: &str) -> Result<Option<String>, CatalogsEr
 
 /// The command's arguments for one change, and the entry text a save carries.
 fn arguments(
-    project: &Path,
+    project: Option<&Path>,
     name: &str,
     body: &Value,
 ) -> Result<(Vec<String>, Option<String>), CatalogsError> {
@@ -233,8 +249,12 @@ fn arguments(
         return invalid(format!("{action} is not a change to a catalog"));
     }
     let scope = need("scope")?;
-    if Scope::named(&scope).is_none() {
-        return invalid(format!("{scope} is not a scope"));
+    match Scope::named(&scope) {
+        None => return invalid(format!("{scope} is not a scope")),
+        Some(Scope::Team) if project.is_none() => {
+            return invalid("the team's catalog belongs to a project: name the project");
+        }
+        Some(_) => {}
     }
     let mut args: Vec<String> = [
         "catalog",
@@ -243,13 +263,14 @@ fn arguments(
         name,
         "--for",
         &scope,
-        "--project",
-        &project.to_string_lossy(),
         "--key",
         &need("key")?,
     ]
     .map(str::to_owned)
     .into();
+    if let Some(p) = project {
+        args.extend(["--project".to_owned(), p.to_string_lossy().into_owned()]);
+    }
     for (field, flag) in [
         ("to", "--to"),
         ("title", "--title"),
@@ -352,14 +373,19 @@ fn outcome(ran: &verbs::Ran) -> Result<Value, CatalogsError> {
 /// # Errors
 /// No such catalog, the request is not one, no plugin, the command refused, or the text fails
 /// its check.
-pub fn change(project: &Path, name: &str, body: &Value) -> Result<Value, CatalogsError> {
+pub fn change(project: Option<&Path>, name: &str, body: &Value) -> Result<Value, CatalogsError> {
     catalog::row(name).ok_or(CatalogsError::NotFound)?;
     let (mut args, text) = arguments(project, name, body)?;
+    // With no project the command runs from the plugin's folder, and writes only the person's own.
+    let cwd = match project {
+        Some(p) => p.to_path_buf(),
+        None => plugin::locate().ok_or(CatalogsError::PluginMissing)?.root,
+    };
     let held = text.as_deref().map(draft).transpose()?;
     if let Some(file) = &held {
         args.extend(["--from".to_owned(), file.to_string_lossy().into_owned()]);
     }
-    let ran = verbs::run(project, &args, &[]);
+    let ran = verbs::run(&cwd, &args, &[]);
     if let Some(file) = &held {
         if let Err(e) = std::fs::remove_file(file) {
             eprintln!("ns ui: the draft {} was not removed: {e}", file.display());

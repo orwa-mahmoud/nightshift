@@ -1,7 +1,6 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
-import { catalogsPath } from "@features/catalogs/paths";
-import { ProjectCatalogsSummary } from "@features/catalogs/ProjectCatalogsSummary";
+import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
 import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
@@ -21,7 +20,7 @@ import { StateView } from "@shared/ui/StateView";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useParams, useSearchParams } from "react-router";
-import { useProjects } from "@shared/projects/use-projects";
+import { projectById, useProjects } from "@shared/projects/use-projects";
 
 const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   runs: <IconListCheck size={16} />,
@@ -39,7 +38,7 @@ export const ProjectPage = () => {
   const requested = search.get(PROJECT_TAB_PARAM);
   const tab: ProjectTab = isProjectTab(requested) ? requested : "runs";
   const projects = useProjects();
-  const project = projects.data?.projects.find((candidate) => candidate.id === projectId);
+  const project = projectById(projects.data, projectId);
   const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
   const { t: tChat } = useTranslation(NAMESPACES.chat);
   const panel = useChatPanel();
@@ -83,8 +82,8 @@ export const ProjectPage = () => {
     [setSearch],
   );
 
-  // A saved link to the project's old catalogs tab opens the catalogs page on this project.
-  if (requested === FORMER_CATALOGS_TAB) return <Navigate to={catalogsPath(projectId)} replace />;
+  // A saved link to the project's old catalogs tab opens the catalogs page.
+  if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
   return (
     <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
       {project === undefined ? (
@@ -109,12 +108,7 @@ export const ProjectPage = () => {
             />
           ))}
           {tab === "runs" && <RunsPanel projectId={projectId} />}
-          {tab === "plans" && (
-            <Stack gap="md">
-              <ProjectCatalogsSummary projectId={projectId} />
-              <PlansPanel projectId={projectId} />
-            </Stack>
-          )}
+          {tab === "plans" && <PlansPanel projectId={projectId} />}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}

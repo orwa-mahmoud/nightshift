@@ -45,7 +45,6 @@
   },
   "card": {
     "open": "打开 {{title}}",
-    "when": "何时使用",
     "use": "使用",
     "hours": "{{hours}} 小时"
   },
@@ -100,7 +99,6 @@
     "delete": "删除",
     "use": "放进一个计划",
     "hunt": "从它开始一次搜寻",
-    "loading": "正在读取条目",
     "failed": "这条条目无法读取。",
     "preview": "放入计划后的样子",
     "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json："
@@ -139,7 +137,8 @@
     "deleteFolder": "删除文件夹 {{title}}？",
     "deleteFolderBody": "只有空文件夹可以删除。",
     "delete": "删除",
-    "hideInstead": "改为隐藏"
+    "hideInstead": "改为隐藏",
+    "project": "项目"
   },
   "refused": {
     "key": "不能使用那个名字。请用连字符连接的小写词，文件夹之间用 /。",
@@ -158,11 +157,8 @@
   },
   "pluginMissing": "目录随 Nightshift 插件而来，而它没有任何一份被安装。请从代理页安装它。",
   "page": {
-    "intro": "班次所依赖的一切都在这里：现成的工作、要收集的内容、必须通过的检查、值得测试的情况，以及回执的形式。",
-    "kinds": "目录种类",
-    "project": "团队条目来自",
-    "projectHelp": "团队的条目保存在项目中。随附的条目和你的条目对每个项目都显示。",
-    "needsProject": "目录需要通过已设置的项目读取。请在“项目”页面添加一个项目。"
+    "intro": "班次所依赖的一切，集中在一个地方，供所有项目使用：现成的工作、要收集的证据、要通过的检查、值得测试的情况以及回执的格式。计划从这里取用所需内容。",
+    "kinds": "目录种类"
   },
   "search": {
     "everywhere": "搜索所有目录",
@@ -182,11 +178,13 @@
     "removeSection": "删除章节 {{heading}}",
     "addSection": "添加章节"
   },
-  "project": {
-    "title": "目录",
-    "none": "此项目按原样使用随附的条目和你的条目。",
-    "open": "打开它的目录",
-    "own_other": "{{count}} 个自有条目",
-    "hidden_other": "{{count}} 个已隐藏"
+  "carousel": {
+    "show": "显示 {{title}}",
+    "example": "结果示例",
+    "noExample": "此条目还没有可显示的部分。",
+    "position": "第 {{index}} / {{count}}",
+    "previous": "上一条",
+    "next": "下一条",
+    "close": "关闭"
   }
 }

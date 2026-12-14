@@ -22,7 +22,8 @@ export const READER_SURFACES = { drawer: "drawer", dialog: "dialog", full: "full
 export type ReaderSurface = (typeof READER_SURFACES)[keyof typeof READER_SURFACES];
 
 interface Props {
-  readonly projectId: string;
+  /** The project whose files the entries are; null for records outside a project, which open no file. */
+  readonly projectId: string | null;
   /** The list the open record came from, in the order the page shows it. */
   readonly entries: readonly RecordEntry[];
   /** The open record's key; null when none is open. */
@@ -93,7 +94,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   );
   const actions = (
     <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
-      {filePath !== null && (
+      {filePath !== null && projectId !== null && (
         <Tooltip label={t("record.openFile")}>
           <ActionIcon component="a" href={recordFileUrl(projectId, filePath)} target="_blank" rel="noreferrer" variant="subtle" aria-label={t("record.openFile")}>
             <IconFileText size={18} />
