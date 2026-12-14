@@ -150,7 +150,8 @@
   "meta": {
     "crew": "{{coordinator}} coordinating",
     "helpers": "helpers on {{hosts}}",
-    "decisions": "{{answered}} of {{total}} decisions answered"
+    "decisions_one": "{{answered}} of {{count}} decision answered",
+    "decisions_other": "{{answered}} of {{count}} decisions answered"
   },
   "tabs": {
     "timeline": "Timeline",

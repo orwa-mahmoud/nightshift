@@ -147,7 +147,7 @@
   "meta": {
     "crew": "{{coordinator}} が調整",
     "helpers": "ヘルパーは {{hosts}}",
-    "decisions": "{{total}} 件中 {{answered}} 件の判断に回答済み"
+    "decisions_other": "{{count}} 件中 {{answered}} 件の判断に回答済み"
   },
   "tabs": {
     "timeline": "タイムライン",

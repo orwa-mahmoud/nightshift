@@ -64,7 +64,7 @@ export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
       {decisions > 0 && (
         <Group gap={6}>
           <IconGavel size={14} />
-          <Text size="sm">{t("meta.decisions", { answered: Math.min(pace.decisionsAnswered, decisions), total: decisions })}</Text>
+          <Text size="sm">{t("meta.decisions", { answered: Math.min(pace.decisionsAnswered, decisions), count: decisions })}</Text>
         </Group>
       )}
     </Group>

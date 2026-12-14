@@ -147,7 +147,7 @@
   "meta": {
     "crew": "{{coordinator}} 负责协调",
     "helpers": "助手在 {{hosts}} 上",
-    "decisions": "已回答 {{answered}} / {{total}} 个决定"
+    "decisions_other": "已回答 {{answered}} / {{count}} 个决定"
   },
   "tabs": {
     "timeline": "时间线",

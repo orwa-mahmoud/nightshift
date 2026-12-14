@@ -150,7 +150,8 @@
   "meta": {
     "crew": "{{coordinator}} समन्वय कर रहा है",
     "helpers": "सहायक {{hosts}} पर",
-    "decisions": "{{total}} में से {{answered}} फ़ैसलों का जवाब दिया गया"
+    "decisions_one": "{{count}} में से {{answered}} फ़ैसले का जवाब दिया गया",
+    "decisions_other": "{{count}} में से {{answered}} फ़ैसलों का जवाब दिया गया"
   },
   "tabs": {
     "timeline": "टाइमलाइन",
