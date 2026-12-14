@@ -69,15 +69,20 @@ describe("the Health page", () => {
     );
     const projects = await screen.findAllByTestId("health-project");
     expect(projects.map((project) => [project.getAttribute("data-project"), project.getAttribute("data-state")])).toEqual([["p1", "read"], ["p2", "not-set-up"], ["p3", "failed"]]);
+    // What is found about the computer's agents shows once, above the projects, with its fix.
+    const computer = within(screen.getByTestId("health-computer"));
+    expect(computer.getAllByTestId("health-finding")).toHaveLength(1);
+    expect(computer.getByText(/has no Nightshift plugin installed/)).toBeInTheDocument();
+    expect(computer.getByTestId("health-command")).toHaveTextContent("ns repair hooks --host claude");
     const harbor = within(projects[0] ?? document.body);
-    expect(harbor.getByTestId("health-worst")).toHaveTextContent("Broken");
-    expect(harbor.getByTestId("health-counts")).toHaveTextContent("1 broken · 1 need attention · 2 work");
+    expect(harbor.getByTestId("health-worst")).toHaveTextContent("Needs attention");
+    expect(harbor.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 2 work");
     // What works is counted, and shown on request.
-    expect(harbor.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["broken", "attention"]);
+    expect(harbor.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
     fireEvent.click(harbor.getByRole("button", { name: "Show what works (2)" }));
-    expect(harbor.getAllByTestId("health-finding")).toHaveLength(4);
+    expect(harbor.getAllByTestId("health-finding")).toHaveLength(3);
     // A finding with no command shows what to do, and no button.
-    const inbox = within(harbor.getAllByTestId("health-finding")[1] ?? document.body);
+    const inbox = within(harbor.getAllByTestId("health-finding")[0] ?? document.body);
     expect(inbox.getByText(/What to do: rewrite each inbox entry/)).toBeInTheDocument();
     expect(inbox.queryByRole("button", { name: "Fix it" })).toBeNull();
     expect(within(projects[1] ?? document.body).getByText("This project is not set up yet.")).toBeInTheDocument();

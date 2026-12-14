@@ -33,6 +33,10 @@
   "setUp": "Set it up",
   "unread": "Its health could not be read. The other projects are not affected.",
   "open": "Open the project",
+  "computer": {
+    "title": "This computer's agents",
+    "intro": "What is found about the agents on this computer is the same for every project, so it shows once here."
+  },
   "none": "No project is on your list yet.",
   "refresh": "Check again",
   "maintenance": {

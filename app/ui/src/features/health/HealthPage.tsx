@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useHealth } from "./api";
 import { Findings } from "./Findings";
-import { LEVEL_COLOURS, worstOf } from "./health";
+import { LEVEL_COLOURS, splitComputer, worstOf } from "./health";
 
 
 /** One project on the Health page: how it stands at a glance, then its findings. */
@@ -48,7 +48,7 @@ const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) =
 export const HealthPage = () => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useHealth();
-  const projects = health.data?.projects ?? [];
+  const { computer, projects } = splitComputer(health.data?.projects ?? []);
   return (
     <Stack gap="lg">
       <PageHeading name={t("title")} info={t("intro")} />
@@ -58,6 +58,16 @@ export const HealthPage = () => {
         </Button>
       </Group>
       <QueryState isPending={health.isPending} error={health.error} hasData={health.data !== undefined} onRetry={() => void health.refetch()}>
+        {computer !== null && (
+          <Section title={t("computer.title")}>
+            <Stack gap="sm" data-testid="health-computer">
+              <Text size="sm" c="dimmed">
+                {t("computer.intro")}
+              </Text>
+              <Findings health={computer} />
+            </Stack>
+          </Section>
+        )}
         {projects.length === 0 ? <StateView state={{ kind: "empty", message: t("none") }} /> : projects.map((project) => <ProjectHealthSection key={project.projectId} health={project} />)}
       </QueryState>
     </Stack>

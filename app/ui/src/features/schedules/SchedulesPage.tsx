@@ -369,6 +369,9 @@ export const SchedulesPage = () => {
           ))}
         </Alert>
       )}
+      <Text size="sm" c="dimmed">
+        {t("onlyWhileOpen")}
+      </Text>
       <QueryState isPending={schedules.isPending} error={schedules.error} hasData={schedules.data !== undefined} onRetry={() => void schedules.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add"), onClick: () => { setAdding(true); } } }} />
@@ -384,9 +387,6 @@ export const SchedulesPage = () => {
           />
         )}
       </QueryState>
-      <Alert color="blue" variant="light">
-        <Text size="sm">{t("onlyWhileOpen")}</Text>
-      </Alert>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
       {adding && (
         <AddScheduleDrawer

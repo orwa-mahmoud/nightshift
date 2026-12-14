@@ -26,6 +26,21 @@ export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
   return LEVEL_ORDER.flatMap((level) => once.filter(({ finding }) => finding.level === level));
 };
 
+/** Whether a finding is about the computer, such as an agent's hooks, rather than the project. */
+const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks;
+
+/**
+ * The findings about the computer, which every project's report repeats, split from each project's
+ * own: the page shows them once, as one report of the first project read, so a fix runs there.
+ */
+export const splitComputer = (projects: readonly ProjectHealth[]): { readonly computer: ProjectHealth | null; readonly projects: readonly ProjectHealth[] } => {
+  const own = projects.map((health) => ({ ...health, reports: health.reports.map((report) => ({ ...report, findings: report.findings.filter((finding) => !aboutComputer(finding)) })) }));
+  const first = projects.find((health) => health.reports.some((report) => report.findings.some(aboutComputer)));
+  if (first === undefined) return { computer: null, projects: own };
+  const findings = projects.flatMap((health) => health.reports.flatMap((report) => report.findings.filter(aboutComputer)));
+  return { computer: { ...first, reports: [{ run: null, findings }] }, projects: own };
+};
+
 /** How many findings a project has at each level. */
 export const countsOf = (health: ProjectHealth): Readonly<Record<HealthLevel, number>> => {
   const counts = { [HEALTH_LEVELS.works]: 0, [HEALTH_LEVELS.attention]: 0, [HEALTH_LEVELS.broken]: 0 };
