@@ -318,7 +318,7 @@ export const RunPage = () => {
                         {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags, true); })}
                       </Group>
                     )}
-                    <Snags run={data} />
+                    <Snags projectId={projectId} run={data} />
                   </Section>
                   <Section title={t("sections.log")}>
                     {data.shiftLog !== null && (

@@ -7,7 +7,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import { parseBlocks, parseInline } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
-import { MARKDOWN_FILE, recordFileUrl } from "@shared/records/paths";
+import { MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import type { ReceiptNeighbour } from "@shared/records/ReceiptView";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { ReaderSurface, RecordEntry } from "@shared/records/RecordReader";
@@ -116,15 +116,17 @@ export const LOG_RECORDS = { snags: "snags", shiftLog: "shift-log" } as const;
 export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
 /** The snags a run logged, each on its own card. */
-export const Snags = ({ run }: Readonly<{ run: RunDetail }>) => {
+export const Snags = ({ projectId, run }: Readonly<{ projectId: string; run: RunDetail }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const entries = run.snags?.entries ?? [];
+  const path = run.snags?.path ?? null;
+  const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
   if (entries.length === 0) return <Text c="dimmed">{t("none")}</Text>;
   return (
     <Stack gap="xs" data-testid="run-snags">
       {withKeys(entries, (entry) => entry.text).map(({ key, item: entry }) => (
         <Paper key={key} withBorder radius="md" p="sm" data-testid="snag-card">
-          <Blocks blocks={parseBlocks(entry.text)} />
+          <Blocks blocks={parseBlocks(entry.text)} context={links} />
         </Paper>
       ))}
     </Stack>
@@ -136,7 +138,7 @@ export const LogReader = ({ projectId, run, open, onOpen, surface }: Readonly<{ 
   const { t } = useTranslation(NAMESPACES.runs);
   const entries = useMemo<readonly RecordEntry[]>(
     () => [
-      ...(run.snags === null ? [] : [{ key: LOG_RECORDS.snags, title: t("sections.snags"), filePath: run.snags.path, render: () => <Snags run={run} /> }]),
+      ...(run.snags === null ? [] : [{ key: LOG_RECORDS.snags, title: t("sections.snags"), filePath: run.snags.path, render: () => <Snags projectId={projectId} run={run} /> }]),
       ...(run.shiftLog === null ? [] : [{ key: LOG_RECORDS.shiftLog, title: t("sections.log"), filePath: run.shiftLog.path, render: () => <ShiftLogView lines={run.shiftLog?.lines ?? []} /> }]),
     ],
     [run, t],
