@@ -110,7 +110,7 @@
       "failed": "失敗",
       "retried": "やり直した",
       "finished": "完了",
-      "nothing": "この時点ではまだ何も起きていません。"
+      "nothing": "この時点で進行中のものはありません。"
     },
     "atOnce_other": "同時に手にある項目は {{count}} 件",
     "betweenItems": "項目の間",

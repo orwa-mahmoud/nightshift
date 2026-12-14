@@ -110,7 +110,7 @@
       "failed": "失败",
       "retried": "又试了一次",
       "finished": "已完成",
-      "nothing": "这一刻还什么都没发生。"
+      "nothing": "此刻没有进行中的事项。"
     },
     "atOnce_other": "同时手上有 {{count}} 项",
     "betweenItems": "在条目之间",

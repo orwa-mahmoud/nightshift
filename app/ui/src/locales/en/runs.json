@@ -110,7 +110,7 @@
       "failed": "Failed",
       "retried": "Tried again",
       "finished": "Finished",
-      "nothing": "Nothing has happened yet at this moment."
+      "nothing": "Nothing is in hand at this moment."
     },
     "atOnce_one": "{{count}} item in hand",
     "atOnce_other": "{{count}} items in hand at once",
