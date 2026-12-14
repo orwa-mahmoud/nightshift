@@ -1,0 +1,27 @@
+import type { SettingsResponse } from "@contracts/settings";
+import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
+import { screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../test/render";
+import { stubFetch } from "../../test/fetch-stub";
+import { router } from "./router";
+
+const SETTINGS: SettingsResponse = { settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT }, hasOwnBackground: false };
+
+describe("an address no page answers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says the page does not exist, inside the app, and logs no failure", async () => {
+    const reported: string[] = [];
+    stubFetch(({ url, method }) => {
+      if (method === "POST") reported.push(url);
+      if (url === "/api/settings") return Response.json(SETTINGS);
+      return new Response(null, { status: 404 });
+    });
+    renderWithProviders(<RouterProvider router={createMemoryRouter(router.routes, { initialEntries: ["/signatures"] })} />);
+    expect(await screen.findByText("That page does not exist.")).toBeInTheDocument();
+    expect(screen.queryByText(/This page failed to show/)).toBeNull();
+    expect(reported.filter((url) => url.includes("client-errors"))).toEqual([]);
+  });
+});

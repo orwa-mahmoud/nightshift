@@ -14,6 +14,7 @@ import { schedulesRoutes } from "@features/schedules/routes";
 import { sessionsRoutes, sessionWindowRoute } from "@features/chat/routes";
 import { PROJECTS_PATHS } from "@features/projects/paths";
 import { createBrowserRouter } from "react-router";
+import { NotFound } from "./errors/NotFound";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
 import { StateView } from "@shared/ui/StateView";
@@ -41,6 +42,8 @@ export const router = createBrowserRouter([
       ...schedulesRoutes,
       ...sessionsRoutes,
       ...settingsRoutes,
+      // An address no page answers is not a failure: it says so, and the dock stays.
+      { path: "*", element: <NotFound /> },
     ],
   },
   { ...sessionWindowRoute, errorElement: <RouteError /> },
