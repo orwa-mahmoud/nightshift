@@ -13,7 +13,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { acceptPulled, changeSharing, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
-import { Part, PathText, Row } from "./parts";
+import { Folded, Part, PathText, Row } from "./parts";
 import { RoomPanel } from "./Room";
 import { type SharingSetting, pathsArgument, personalPaths, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
 import { useClick } from "./use-click";
@@ -407,7 +407,8 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
               {applied !== null && <AppliedView answer={applied} where={where} />}
               {state.unfollowable.length > 0 && (
                 <Part title={t("sharing.unfollowable")}>
-                  {state.unfollowable.map((link) => (
+                  <Folded items={state.unfollowable}>
+                  {(link) => (
                     <Row key={`${link.from} ${link.to}`} testId="sharing-unfollowable">
                       <Group gap="xs" wrap="wrap">
                         <PathText path={where(link.from)} />
@@ -420,16 +421,19 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                         {t(`sharing.why.${link.why}`)}
                       </Text>
                     </Row>
-                  ))}
+                  )}
+                  </Folded>
                 </Part>
               )}
               {state.reconstructable.length > 0 && (
                 <Part title={t("sharing.reconstructable")}>
-                  {state.reconstructable.map((path) => (
-                    <Row key={path} testId="sharing-reconstructable">
-                      <PathText path={where(path)} />
-                    </Row>
-                  ))}
+                  <Folded items={state.reconstructable}>
+                    {(path) => (
+                      <Row key={path} testId="sharing-reconstructable">
+                        <PathText path={where(path)} />
+                      </Row>
+                    )}
+                  </Folded>
                 </Part>
               )}
               <SensitiveList paths={state.sensitive} where={where} />

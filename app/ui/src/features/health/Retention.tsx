@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bytesOf } from "./clean";
-import { Part, PathText, Row } from "./parts";
+import { Folded, Part, PathText, Row } from "./parts";
 import { applyRetention, exportRetention, previewRetention, restoreRetention, retentionKey, useRetentionPreview } from "./retention-api";
 import { pathsArgument } from "./sharing-choices";
 import { useClick } from "./use-click";
@@ -254,7 +254,8 @@ const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPreview; wher
       )}
       {preview.missing.length > 0 && (
         <Part title={t("retention.missing")}>
-          {preview.missing.map((one) => (
+          <Folded items={preview.missing}>
+          {(one) => (
             <Row key={`${one.from} ${one.to}`} testId="retention-missing">
               <Group gap="xs" wrap="wrap">
                 <PathText path={where(one.from)} />
@@ -267,7 +268,8 @@ const KeptView = ({ preview, where }: Readonly<{ preview: RetentionPreview; wher
                 {one.expiredOn === null ? t("retention.evidenceMissing") : t("retention.expiredOn", { date: one.expiredOn })}
               </Text>
             </Row>
-          ))}
+          )}
+          </Folded>
         </Part>
       )}
     </>

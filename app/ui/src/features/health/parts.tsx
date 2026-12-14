@@ -1,5 +1,7 @@
-import { Code, Paper, Stack, Title } from "@mantine/core";
-import type { ReactNode } from "react";
+import { NAMESPACES } from "@core/constants";
+import { Button, Code, Paper, Stack, Title } from "@mantine/core";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 /** A path, read left to right in every language, wrapped anywhere. */
 export const PathText = ({ path }: Readonly<{ path: string }>) => (
@@ -24,3 +26,23 @@ export const Part = ({ title, children }: Readonly<{ title: string; children: Re
     {children}
   </Stack>
 );
+
+/** How many rows a long list shows before the rest wait behind a click. */
+const FOLDED_ROWS = 5;
+
+/** A list's first rows, and the rest one click away; each rendered row carries its own key. */
+export const Folded = <T,>({ items, children }: Readonly<{ items: readonly T[]; children: (item: T) => ReactNode }>) => {
+  const { t } = useTranslation(NAMESPACES.common);
+  const [all, setAll] = useState(false);
+  const shown = all ? items : items.slice(0, FOLDED_ROWS);
+  return (
+    <>
+      {shown.map(children)}
+      {items.length > FOLDED_ROWS && (
+        <Button variant="subtle" size="xs" style={{ alignSelf: "flex-start" }} onClick={() => { setAll((open) => !open); }}>
+          {all ? t("longText.less") : t("longText.all", { count: items.length })}
+        </Button>
+      )}
+    </>
+  );
+};

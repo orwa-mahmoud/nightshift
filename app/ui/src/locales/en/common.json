@@ -153,6 +153,7 @@
   },
   "longText": {
     "more": "Show all",
-    "less": "Show less"
+    "less": "Show less",
+    "all": "Show all {{count}}"
   }
 }
