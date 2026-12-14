@@ -259,7 +259,8 @@ export const RunPage = () => {
               )}
               {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
               {section === SECTIONS.receipts && (
-                <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+                // A run with no evidence gives its receipts the whole width.
+                <SimpleGrid cols={{ base: 1, md: data.evidence.length === 0 ? 1 : 2 }} spacing="md">
                   <Section title={t("sections.receipts")}>
                     {data.receipts.length === 0 && <Text c="dimmed">{t("none")}</Text>}
                     {receiptOrder(data).map((receipt) => (
@@ -271,8 +272,8 @@ export const RunPage = () => {
                       </Group>
                     ))}
                   </Section>
+                  {data.evidence.length > 0 && (
                   <Section title={t("sections.evidence")}>
-                    {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
                     <Stack gap="sm">
                       {evidenceGroups(data).map((group) => (
                         <Stack key={group.folder} gap={2} data-testid="evidence-group">
@@ -290,6 +291,7 @@ export const RunPage = () => {
                       ))}
                     </Stack>
                   </Section>
+                  )}
                 </SimpleGrid>
               )}
               {section === SECTIONS.gates && (
