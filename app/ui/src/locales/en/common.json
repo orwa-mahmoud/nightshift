@@ -23,6 +23,7 @@
     "unknown-project": "That project is not in your project list.",
     "plugin-missing": "The Nightshift plugin is not installed yet. Install it in your agent, then try again.",
     "ns-refused": "Nightshift refused that change. The reason is in the terminal where the app runs.",
+    "run-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
     "decision-answered": "Another answer to this decision took effect first.",
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",

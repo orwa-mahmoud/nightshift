@@ -313,7 +313,7 @@ export const PlanPage = () => {
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
-        const result = await startPlan(projectId, plan.data?.plan.name ?? planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null });
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },

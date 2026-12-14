@@ -175,7 +175,7 @@ describe("the plan screen", () => {
     });
     expect(screen.getByText("Alpha")).toBeInTheDocument();
     await catalog.execute(clickCall("plan.start", { seat: "codex model gpt-5" }));
-    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/runs", body: { plan: "Alpha", host: "codex", background: true, model: "gpt-5" } }); });
+    await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/projects/p1/runs", body: { plan: "alpha", host: "codex", background: true, model: "gpt-5" } }); });
     await catalog.execute(clickCall("workers.set", { role: "reviewer", seat: "codex" }));
     await waitFor(() => { expect(posts[2]).toEqual({ url: "/api/projects/p1/workers", body: { role: "reviewer", host: "codex", model: "", effort: "" } }); });
     expect(router.state.location.pathname).toBe("/projects/p1/plans/alpha");

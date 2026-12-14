@@ -23,6 +23,7 @@
     "unknown-project": "そのプロジェクトはプロジェクト一覧にありません。",
     "plugin-missing": "Nightshift プラグインはまだインストールされていません。エージェントにインストールしてから、もう一度試してください。",
     "ns-refused": "Nightshift がその変更を拒否しました。理由はアプリを動かしているターミナルにあります。",
+    "run-action-failed": "Nightshift はそれを行いませんでした。理由はアプリを動かしているターミナルにあります。",
     "decision-answered": "この判断には、別の回答が先に効きました。",
     "line-changed": "待っているメッセージが別のウィンドウで変わりました。",
     "catalog-refused": "Nightshift はカタログにその変更をしませんでした。",

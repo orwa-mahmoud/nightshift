@@ -26,7 +26,7 @@ const MIXED: readonly PlanItem[] = [
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "Draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null });
 
 let items: readonly PlanItem[];
 let workers: WorkerDefaults;
@@ -152,7 +152,7 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Settings" }));
     await userEvent.click(await screen.findByRole("option", { name: "one-core" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "Draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "claude", background: true, model: "opus", effort: "high", branch: "shift/retry-the-export", settings: "one-core" } }]); });
     await waitFor(() => { expect(router.state.location).toMatchObject({ pathname: "/projects/p1", search: "?tab=runs" }); });
   });
 
@@ -168,7 +168,7 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "Draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
   });
 
   it("starts on the coordinator the plan names, even when the project names none", async () => {
@@ -180,6 +180,6 @@ describe("a plan's view", () => {
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
-    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "Draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
   });
 });
