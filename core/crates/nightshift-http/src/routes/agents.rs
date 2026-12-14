@@ -114,6 +114,15 @@ fn configured(call: &Call, path: &str) -> Option<Answer> {
 /// The answer when `call` is an agents route; `None` when it is not one.
 #[must_use]
 pub fn route(call: &Call) -> Option<Answer> {
+    let answer = routed(call);
+    // A change to an agent shows on its next reading, once it is written.
+    if answer.is_some() && call.method != "GET" {
+        agents::forget_answers();
+    }
+    answer
+}
+
+fn routed(call: &Call) -> Option<Answer> {
     let path = crate::path_of(call.url);
     if path == value("AGENT_PATHS", "agents") && call.method == "GET" {
         return Some(Answer::json(status("ok"), &agents::overview()));

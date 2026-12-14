@@ -3,7 +3,9 @@
 //! Each fact is found on its own. A connection's key lives in the system keychain and leaves it
 //! only as the environment of that connection's own launches.
 
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -229,11 +231,46 @@ fn plugin_json(host: &str) -> Value {
     })
 }
 
-/// One agent: its CLI, its connections and their models, what it offers, and its plugin.
+/// Each agent's last reading and when it finished, behind its own lock: callers that arrive while
+/// an agent's CLI is being read wait for that reading and share it, and different agents never wait
+/// on each other. A caller that arrives after a reading finished reads the agent again.
+type Readings = Mutex<HashMap<String, Arc<Mutex<Option<(Instant, Value)>>>>>;
+static READINGS: LazyLock<Readings> = LazyLock::new(Readings::default);
+
+/// Drops every agent's last reading, after a change that the next reading must show.
+pub fn forget_answers() {
+    READINGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
+/// One agent: its CLI, its connections and their models, what it offers, and its plugin. Callers
+/// that ask while the same agent is being read share that reading.
 ///
 /// # Errors
 /// No such agent, or a configuration that cannot be read.
 pub fn agent(host: &str) -> Result<Value, AgentError> {
+    let arrived = Instant::now();
+    let slot = Arc::clone(
+        READINGS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(host.to_owned())
+            .or_default(),
+    );
+    let mut last = slot.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((finished, answer)) = last.as_ref() {
+        if *finished > arrived {
+            return Ok(answer.clone());
+        }
+    }
+    let answer = read_agent(host)?;
+    *last = Some((Instant::now(), answer.clone()));
+    Ok(answer)
+}
+
+fn read_agent(host: &str) -> Result<Value, AgentError> {
     let host = known(host)?;
     let config = config()?;
     let mut agent = report(host, &config, true).ok_or_else(|| {

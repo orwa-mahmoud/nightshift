@@ -183,24 +183,34 @@ pub fn plannable(adapter: &dyn crate::host_adapter::HostAdapter) -> bool {
 /// # Errors
 /// The host has no copy installed and no session loader.
 fn load_plugin(host: &str, argv: &mut Vec<String>) -> Result<(), Refused> {
-    if crate::installs::current(host).is_some() {
+    let found = crate::installs::integration(host);
+    if matches!(found, crate::installs::Integration::Installed { .. }) {
         return Ok(());
     }
     let loader = crate::hosts::field(host, "SESSION_LOADER").filter(|f| !f.is_empty());
-    with_loader(host, loader, crate::plugin::root().as_deref(), argv)
+    with_loader(host, &found, loader, crate::plugin::root().as_deref(), argv)
 }
 
-/// `argv` loading the plugin at `root` through `loader`, for a host with no copy installed.
+/// `argv` loading the plugin at `root` through `loader`, for a host whose own copy, `found`, cannot
+/// run a shift.
 fn with_loader(
     host: &str,
+    found: &crate::installs::Integration,
     loader: Option<String>,
     root: Option<&Path>,
     argv: &mut Vec<String>,
 ) -> Result<(), Refused> {
     let (Some(flag), Some(root)) = (loader, root) else {
-        return Err(Refused::NoCommand(format!(
-            "{host} has no Nightshift plugin installed and cannot load one for a session: install the plugin in {host}, then start again"
-        )));
+        let why = match found {
+            crate::installs::Integration::Unusable { root, why } => format!(
+                "{host}'s Nightshift copy at {} cannot run a shift ({why}), and {host} cannot load another for a session",
+                root.display()
+            ),
+            _ => format!(
+                "{host} has no Nightshift plugin installed and cannot load one for a session: install the plugin in {host}, then start again"
+            ),
+        };
+        return Err(Refused::NoCommand(why));
     };
     argv.splice(1..1, [flag, root.display().to_string()]);
     Ok(())
@@ -772,6 +782,7 @@ mod tests {
         let mut argv = vec!["claude".to_owned(), "-p".to_owned(), "go".to_owned()];
         with_loader(
             "claude",
+            &crate::installs::Integration::Absent,
             Some("--plugin-dir".to_owned()),
             Some(Path::new("/p/nightshift")),
             &mut argv,
@@ -783,11 +794,37 @@ mod tests {
         );
 
         let mut argv = vec!["codex".to_owned(), "exec".to_owned()];
-        let refused = with_loader("codex", None, Some(Path::new("/p/nightshift")), &mut argv);
+        let absent = crate::installs::Integration::Absent;
+        let refused = with_loader(
+            "codex",
+            &absent,
+            None,
+            Some(Path::new("/p/nightshift")),
+            &mut argv,
+        );
         assert!(
             matches!(refused, Err(Refused::NoCommand(ref why)) if why.contains("install the plugin in codex")),
             "{refused:?}"
         );
         assert_eq!(argv, ["codex", "exec"]);
+
+        // A copy that is there and cannot run is named, with what to do about it.
+        let old = crate::installs::Integration::Unusable {
+            root: std::path::PathBuf::from(
+                "/home/ana/.codex/plugins/cache/nightshift/nightshift/0.56.0",
+            ),
+            why: "it has no native core: update Nightshift in this agent".to_owned(),
+        };
+        let refused = with_loader(
+            "codex",
+            &old,
+            None,
+            Some(Path::new("/p/nightshift")),
+            &mut argv,
+        );
+        assert!(
+            matches!(refused, Err(Refused::NoCommand(ref why)) if why.contains("0.56.0") && why.contains("update Nightshift in this agent")),
+            "{refused:?}"
+        );
     }
 }
