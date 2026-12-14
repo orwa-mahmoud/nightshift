@@ -183,7 +183,7 @@ const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) =
 /** Every agent on the computer: installed or not, how it is connected, its models, and Nightshift in it. */
 export const AgentsPage = () => {
   const { t } = useTranslation(NAMESPACES.agents);
-  const { overview, entries, agents: list } = useAgents();
+  const { overview, entries, agents: list } = useAgents({ fresh: true });
   const store = useStoreAgent();
   const title = useAgentTitle();
   const [openHost, setOpenHost] = useState<string | null>(null);

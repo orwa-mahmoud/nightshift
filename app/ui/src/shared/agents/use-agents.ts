@@ -15,7 +15,21 @@ export interface AgentEntry {
   readonly query: UseQueryResult<AgentInfo>;
 }
 
-export const useAgentsOverview = () => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: () => getJson<AgentsOverview>(AGENT_PATHS.agents) });
+/**
+ * How long an agent's answer stands before a screen asks again. Asking runs the agent's CLI, which
+ * takes seconds, and every picker reads the agents, so each new one asking at once would fill the
+ * browser's few connections to the app. The Agents page asks afresh each time it opens.
+ */
+const AGENT_ANSWER_MS = 60_000;
+
+/** How a screen reads the agents: from the last minute's answer, or afresh. */
+interface AgentReading {
+  readonly fresh?: boolean;
+}
+
+const reading = ({ fresh = false }: AgentReading) => (fresh ? { staleTime: AGENT_ANSWER_MS, refetchOnMount: "always" as const } : { staleTime: AGENT_ANSWER_MS });
+
+export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: () => getJson<AgentsOverview>(AGENT_PATHS.agents), ...reading(how) });
 
 /** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
 export const useAgentTitle = (): ((host: string) => string) => {
@@ -24,11 +38,11 @@ export const useAgentTitle = (): ((host: string) => string) => {
 };
 
 /** Every agent, each read on its own, so a slow CLI holds back only its own row. */
-export const useAgents = () => {
-  const overview = useAgentsOverview();
+export const useAgents = (how: AgentReading = {}) => {
+  const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: () => getJson<AgentInfo>(AGENT_PATHS.agent(host)) })),
+    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: () => getJson<AgentInfo>(AGENT_PATHS.agent(host)), ...reading(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {
