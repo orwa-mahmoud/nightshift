@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.56.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.1...v0.56.0) (2026-12-14)
+
+
+### Features
+
+* add a numbers edge-case pack for rounding, money and limits ([0798157](https://github.com/orwa-mahmoud/nightshift/commit/07981578a386bb5236ef20e6ad23f5d8fd963d30))
+* add a numbers edge-case pack for rounding, money and limits ([#379](https://github.com/orwa-mahmoud/nightshift/issues/379)) ([6e8b7d8](https://github.com/orwa-mahmoud/nightshift/commit/6e8b7d82ca64bc86b01082ba44e789f10d9c6a1b))
+
 ## [0.55.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.0...v0.55.1) (2026-12-14)
 
 
