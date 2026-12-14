@@ -1,9 +1,8 @@
 import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
-import { DIFF_PROBLEMS } from "@contracts/runs";
+import { DIFF_PROBLEMS, RUN_PATHS } from "@contracts/runs";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
-import { RUN_PATHS } from "@contracts/runs";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
