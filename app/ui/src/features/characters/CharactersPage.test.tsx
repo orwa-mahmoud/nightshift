@@ -73,6 +73,13 @@ describe("the characters page", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
+  it("offers no picker to choose from until there is a character, and says where one will apply", async () => {
+    state = charactersOf([]);
+    open();
+    expect(await screen.findByTestId("character-choices-empty")).toHaveTextContent("Once you have a character, choose here where it applies");
+    expect(screen.queryByTestId("character-choice")).toBeNull();
+  });
+
   it("makes a character from an example with the example's name, starter description and example", async () => {
     open();
     await userEvent.click(within(await screen.findByTestId("character-examples")).getByRole("button", { name: "Architect" }));

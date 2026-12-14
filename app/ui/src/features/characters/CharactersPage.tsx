@@ -111,6 +111,16 @@ const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse;
   const personal: EffectiveCharacter = { character: response.personDefault, from: response.personDefault === null ? null : CHARACTER_SCOPES.person };
   const choose = (choice: CharacterChoice) => { void call.run(() => changes.choose(choice)); };
   const defaultName = lookup(response.personDefault)?.name ?? t("pick.none");
+  // With no character and no choice made, every picker would open onto nothing.
+  if (response.characters.length === 0 && response.personDefault === null && Object.keys(response.projects).length === 0) {
+    return (
+      <Section title={t("choices.label")}>
+        <Text size="sm" c="dimmed" data-testid="character-choices-empty">
+          {t("choices.none")}
+        </Text>
+      </Section>
+    );
+  }
   return (
     <Section title={t("choices.label")}>
       <Stack gap="sm">

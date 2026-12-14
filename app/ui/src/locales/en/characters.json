@@ -115,6 +115,7 @@
     "projects": "Projects",
     "followsDefault": "Your default applies: {{name}}",
     "noProjects": "No projects yet.",
+    "none": "Once you have a character, choose here where it applies: by default, or for a project.",
     "projectOf": "Character for {{project}}"
   },
   "pick": {

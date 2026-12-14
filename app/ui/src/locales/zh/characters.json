@@ -115,6 +115,7 @@
     "projects": "项目",
     "followsDefault": "适用你的默认：{{name}}",
     "noProjects": "还没有项目。",
+    "none": "有了角色后，在这里选择它的适用范围：作为默认，或用于某个项目。",
     "projectOf": "{{project}} 的角色"
   },
   "pick": {
