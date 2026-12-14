@@ -78,6 +78,8 @@
     "listHint": "Separate with commas.",
     "save": "Save the model",
     "edit": "Edit",
+    "showIds": "Show each id",
+    "hideIds": "Hide the ids",
     "forget": "Forget your settings",
     "configured": "Added by hand",
     "windowOf": "{{tokens}} tokens",

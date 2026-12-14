@@ -77,6 +77,8 @@
     "listHint": "用逗号分隔。",
     "save": "保存模型",
     "edit": "编辑",
+    "showIds": "显示每个 ID",
+    "hideIds": "隐藏 ID",
     "forget": "忘记你的设置",
     "configured": "手工添加",
     "windowOf": "{{tokens}} 个词元",

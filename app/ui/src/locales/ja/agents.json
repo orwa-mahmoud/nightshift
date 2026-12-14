@@ -77,6 +77,8 @@
     "listHint": "カンマで区切ります。",
     "save": "モデルを保存",
     "edit": "編集",
+    "showIds": "各 ID を表示",
+    "hideIds": "ID を隠す",
     "forget": "設定を忘れる",
     "configured": "手で追加",
     "windowOf": "{{tokens}} トークン",

@@ -197,6 +197,19 @@ describe("the agents screen", () => {
     expect(within(work).getByText(/Provider not stated/)).toBeInTheDocument();
   });
 
+  it("lists a model the agent names once per effort as one line, and each id on asking", async () => {
+    const codex = [model("gpt-5.3-codex"), model("gpt-5.3-codex-high", { carriedEffort: "high" }), model("gpt-5.3-codex-low", { carriedEffort: "low" })];
+    agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in", { models: [model("auto", { default: true }), ...codex] })] } : entry));
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const card = await screen.findByTestId("agent-connection-card");
+    expect(within(card).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["auto"]);
+    const family = within(card).getByTestId("agent-model-family");
+    expect(family).toHaveTextContent("gpt-5.3-codex");
+    await userEvent.click(within(family).getByRole("button", { name: "Show each id" }));
+    expect(within(family).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["gpt-5.3-codex", "gpt-5.3-codex-high", "gpt-5.3-codex-low"]);
+  });
+
   it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
     start();
     await userEvent.click(await screen.findByText("Codex"));

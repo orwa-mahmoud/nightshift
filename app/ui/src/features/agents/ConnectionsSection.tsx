@@ -2,9 +2,10 @@ import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, NumberInput, Paper, PasswordInput, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
 import { connectionLabel, isSetUp } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { removeConnection, removeKey, removeModel, saveConnection, saveKey, saveModel, setDefaultConnection } from "./api";
 import { Failure, Section, useAgentChange } from "./parts";
@@ -125,12 +126,43 @@ const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; con
   );
 };
 
+/** A model the agent lists under one id per effort: one line with its name, and each id's row when the person opens it. */
+const FamilyRow = ({ agent, connection, family }: Readonly<{ agent: AgentInfo; connection: AgentConnection; family: ModelFamily }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const [open, setOpen] = useState(false);
+  return (
+    <Stack gap={4} data-testid="agent-model-family">
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+          <Text size="sm" fw={500} truncate>
+            {family.label}
+          </Text>
+          <Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>
+            {family.members.length}
+          </Badge>
+        </Group>
+        <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={open} onClick={() => { setOpen((shown) => !shown); }}>
+          {open ? t("models.hideIds") : t("models.showIds")}
+        </Button>
+      </Group>
+      {open && (
+        <Stack gap={4} ps="md">
+          {family.members.map((model) => (
+            <ModelRow key={model.id} agent={agent} connection={connection} model={model} />
+          ))}
+        </Stack>
+      )}
+    </Stack>
+  );
+};
+
 /** One connection: how it reaches its provider, its key, and its models. */
 const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
   const [adding, setAdding] = useState(false);
   const settings = Object.keys(connection.environment);
+  const families = useMemo(() => familiesOf(connection.models), [connection.models]);
   return (
     <Paper withBorder p="sm" radius="md" data-testid="agent-connection-card">
       <Stack gap="xs">
@@ -162,9 +194,13 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
             {agent.installed && !agent.listsModels ? t("models.cannotList", { agent: agent.title }) : t("models.none")}
           </Text>
         )}
-        {connection.models.map((model) => (
-          <ModelRow key={model.id} agent={agent} connection={connection} model={model} />
-        ))}
+        {families.map((family) =>
+          family.members.length === 1 && family.members[0] !== undefined ? (
+            <ModelRow key={family.id} agent={agent} connection={connection} model={family.members[0]} />
+          ) : (
+            <FamilyRow key={family.id} agent={agent} connection={connection} family={family} />
+          ),
+        )}
         <Group>
           <Button size="compact-xs" variant="light" onClick={() => { setAdding((open) => !open); }}>
             {t("models.add")}
