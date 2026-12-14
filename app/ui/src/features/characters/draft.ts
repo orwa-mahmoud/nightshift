@@ -1,5 +1,6 @@
 import type { Character, CharacterChange, CharacterSeat } from "@contracts/characters";
 import { characterSeatOf, seatChoiceOf } from "@shared/characters/characters";
+import { sameList } from "@core/lists";
 
 /** One preferred seat as the form holds it: a model picker's value and an effort. */
 export interface SeatRow {
@@ -44,8 +45,6 @@ export const seatsOf = (rows: readonly SeatRow[]): CharacterSeat[] =>
   });
 
 const sameSeats = (left: readonly CharacterSeat[], right: readonly CharacterSeat[]): boolean => JSON.stringify(left) === JSON.stringify(right);
-
-const sameList = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every((value, index) => value === right[index]);
 
 /** A new character: its name and every other field the person filled in. */
 export const creationOf = (draft: CharacterDraft): CharacterChange => {

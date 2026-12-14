@@ -46,7 +46,7 @@ const runChoices = (run: RunDetail, named: (run: string, name: string) => string
  */
 const useRecordChoices = (projectId: string, runId: string | null, open: boolean) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const runs = useProjectRuns(open && runId === null ? projectId : "");
+  const runs = useProjectRuns(open && runId === null ? projectId : null);
   const runIds = runId === null ? (runs.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null).map((run) => run.id) : [runId];
   const details = useQueries({ queries: runIds.map((id) => ({ ...runQuery(projectId, id), enabled: open })) });
   const decisions = useQuery({ ...decisionsQuery(projectId), enabled: open });

@@ -19,7 +19,6 @@
     "missing": "Плагин Nightshift ещё не установлен.",
     "install": "Как его установить"
   },
-  "lastChange": "Последнее изменение {{time}}",
   "columns": {
     "name": "Проект",
     "path": "Папка",

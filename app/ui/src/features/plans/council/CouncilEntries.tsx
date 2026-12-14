@@ -10,14 +10,15 @@ import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { isParticipant, nameIn } from "./requests";
-import { CouncilProblem, useCouncilCall } from "./use-council-call";
+import { CouncilProblem } from "./CouncilProblem";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /** The owner's answer to one question, written where the question was asked. */
 const DecideForm = ({ question, onDecide }: Readonly<{ question: number; onDecide: (question: number, text: string) => Promise<unknown> }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const call = useCouncilCall("council.decide");
+  const call = usePendingCall("council.decide");
   if (!open) {
     return (
       <Button size="compact-xs" variant="light" onClick={() => { setOpen(true); }} style={{ alignSelf: "flex-start" }}>

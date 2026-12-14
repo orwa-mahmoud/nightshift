@@ -1,5 +1,5 @@
 import type { ProjectHealth } from "@contracts/health";
-import { HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
+import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { projectTabPath } from "@shared/project-tabs";
@@ -12,9 +12,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useHealth } from "./api";
 import { Findings } from "./Findings";
-import { worstOf } from "./health";
+import { LEVEL_COLOURS, worstOf } from "./health";
 
-const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
 
 /** One project on the Health page: how it stands at a glance, then its findings. */
 const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) => {

@@ -1,26 +1,12 @@
 import type { CharacterChange, CharacterChoice, CharacterScope, CharacterSeat } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
+import { isRecord, nullableTextArgument } from "@shared/catalog/arguments";
 
 // What the assistant's calls carry, read loudly: a wrong shape says which argument and why.
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-const textOrNull = (value: unknown, name: string): string | null => {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "string") throw new Error(`${name} must be text or null`);
-  return value;
-};
-
 const seatArgument = (value: unknown, name: string): CharacterSeat => {
   if (!isRecord(value) || typeof value.host !== "string" || value.host === "") throw new Error(`${name} must name its host`);
-  return { host: value.host, connection: textOrNull(value.connection, `${name}.connection`), model: textOrNull(value.model, `${name}.model`), effort: textOrNull(value.effort, `${name}.effort`) };
-};
-
-/** A text argument that must be there and not be empty. */
-export const requiredText = (args: Readonly<Record<string, unknown>>, name: string): string => {
-  const value = args[name];
-  if (typeof value !== "string" || value.trim() === "") throw new Error(`${name} must be non-empty text`);
-  return value;
+  return { host: value.host, connection: nullableTextArgument(value.connection, `${name}.connection`), model: nullableTextArgument(value.model, `${name}.model`), effort: nullableTextArgument(value.effort, `${name}.effort`) };
 };
 
 const TEXT_FIELDS = ["name", "description", "instructions", "style", "avatar"] as const;
@@ -45,7 +31,7 @@ export const characterChangeArgument = (args: Readonly<Record<string, unknown>>)
     change.preferredSeats = seats.map((seat, index) => seatArgument(seat, `preferredSeats[${String(index)}]`));
   }
   if (args.example !== undefined) {
-    const example = textOrNull(args.example, "example");
+    const example = nullableTextArgument(args.example, "example");
     if (example !== null && !Object.values<string>(CHARACTER_EXAMPLES).includes(example)) throw new Error(`example must be one of ${Object.values(CHARACTER_EXAMPLES).join(", ")}, or null`);
     change.example = example;
   }
@@ -58,9 +44,9 @@ const isScope = (value: unknown): value is CharacterScope => Object.values<unkno
 export const characterChoiceArgument = (args: Readonly<Record<string, unknown>>): CharacterChoice => {
   const scope = args.scope;
   if (!isScope(scope)) throw new Error(`scope must be one of ${Object.values(CHARACTER_SCOPES).join(", ")}`);
-  const character = textOrNull(args.character, "character");
-  const target = textOrNull(args.target, "target");
-  const council = textOrNull(args.council, "council");
+  const character = nullableTextArgument(args.character, "character");
+  const target = nullableTextArgument(args.target, "target");
+  const council = nullableTextArgument(args.council, "council");
   if (scope !== CHARACTER_SCOPES.person && target === null) throw new Error(`a ${scope} choice must name its target`);
   if (scope === CHARACTER_SCOPES.participant && council === null) throw new Error("a participant choice must name its council");
   return { scope, character, ...(target === null ? {} : { target }), ...(council === null ? {} : { council }) };

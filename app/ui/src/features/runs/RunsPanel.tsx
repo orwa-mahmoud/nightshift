@@ -20,6 +20,7 @@ import { useRuns } from "./api";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { newestFirst, withHelpers } from "./run-insights";
 import { InlineText } from "@shared/markdown/InlineText";
+import { enumOf, projectIdField } from "@shared/catalog/arguments";
 
 export const RUN_STATE_COLORS: Readonly<Record<RunState, string>> = {
   [RUN_STATES.armed]: "teal",
@@ -115,8 +116,8 @@ export const RunsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         arguments: {
           type: "object",
           properties: {
-            projectId: { type: "string", description: "The project's id." },
-            runId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The run to open." },
+            projectId: projectIdField(),
+            runId: { type: "string", enum: enumOf(ids), description: "The run to open." },
           },
           required: ["projectId", "runId"],
           additionalProperties: false,

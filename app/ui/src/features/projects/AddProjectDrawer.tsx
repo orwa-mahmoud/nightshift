@@ -1,7 +1,7 @@
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Drawer, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -10,11 +10,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolders } from "./api";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-
-const useFailure = () => {
-  const { t } = useTranslation();
-  return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
-};
+import { RECEIPT_STATUSES } from "@contracts/catalog";
 
 const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOpen: () => void; onAdd: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -48,7 +44,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
   const { t } = useTranslation(NAMESPACES.projects);
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
-  const failure = useFailure();
+  const failure = useFailureText();
   const [path, setPath] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +59,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
     setError(null);
     catalog.execute(clickCall("project.add", { path: folder })).then(
       (receipt) => {
-        if (receipt.status !== "executed") {
+        if (receipt.status !== RECEIPT_STATUSES.executed) {
           setError(problemOf(receipt));
           return;
         }

@@ -1,5 +1,6 @@
 import { USAGE_QUERY, type UsageFilter } from "@contracts/history";
 import { modelNameOf } from "@shared/models/models";
+import { SECOND_MS } from "@core/time";
 
 /** The periods a person picks usage by; `custom` takes its own first and last day. */
 export const PERIODS = { all: "all", today: "today", week: "week", month: "month", custom: "custom" } as const;
@@ -11,7 +12,7 @@ const PERIOD_DAYS = { [PERIODS.today]: 1, [PERIODS.week]: 7, [PERIODS.month]: 30
 /** A day as the date input spells it: `YYYY-MM-DD`. */
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const epochSeconds = (date: Date): number => Math.floor(date.getTime() / 1000);
+const epochSeconds = (date: Date): number => Math.floor(date.getTime() / SECOND_MS);
 
 /** Midnight at the start of a local day, `offset` days after `day`. */
 const startOfDay = (day: Date, offset = 0): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate() + offset);

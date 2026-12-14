@@ -21,7 +21,6 @@
   "effort": "力度",
   "defaultEffort": "模型自己的",
   "effortInModel": "由模型指名",
-  "moveFailed": "对话无法转到那个代理。",
   "actions": {
     "popOut": "在独立窗口中打开",
     "fullPage": "作为页面打开",
@@ -144,8 +143,7 @@
       },
       "autoRead": {
         "label": "朗读答案",
-        "hint": "每个答案一到就朗读。",
-        "on": "每个答案一到就朗读"
+        "hint": "每个答案一到就朗读。"
       }
     }
   },

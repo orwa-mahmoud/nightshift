@@ -1,10 +1,10 @@
-import type { PulledChange, SensitivePath, SharingCategoryState, SharingChangeAnswer, SharingChoice, SharingSetChoice, SharingState } from "@contracts/sharing";
+import type { PulledChange, SharingCategoryState, SharingChangeAnswer, SharingChoice, SharingSetChoice, SharingState } from "@contracts/sharing";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { FOLLOW_CATEGORY, SHARING_CHOICES } from "@contracts/sharing";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Badge, Button, Checkbox, Code, Group, NativeSelect, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
-import { useProjects } from "@shared/projects/use-projects";
+import { projectById, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -13,10 +13,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { acceptPulled, changeSharing, readSharing, useSharing } from "./api";
 import { pathInProject } from "./clean";
-import { Folded, Part, PathText, Row } from "./parts";
+import { Folded, Part, PathText, Row, SensitiveList, type Where } from "./parts";
 import { RoomPanel } from "./Room";
 import { type SharingSetting, pathsArgument, personalPaths, sharingSetArgument, shownChoice, targetsOf, withChoice } from "./sharing-choices";
-import { useClick } from "./use-click";
+import { useClick } from "@shared/catalog/use-click";
+import { projectArguments } from "./health";
+import { projectIdField } from "@shared/catalog/arguments";
 
 const READ_KEY = "sharing.read";
 const PREVIEW_KEY = "sharing.preview";
@@ -26,9 +28,6 @@ const ACCEPT_KEY = "sharing.accept";
 const CHOICES: readonly SharingChoice[] = Object.values(SHARING_CHOICES);
 /** A path may also follow its category again; a category may not. */
 const PATH_CHOICES: readonly SharingSetChoice[] = [FOLLOW_CATEGORY, ...CHOICES];
-
-/** A path as the project names it. */
-type Where = (path: string) => string;
 
 /** Paths, one per row, or a quiet "none". */
 const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[]; where: Where; testId: string }>) => {
@@ -48,26 +47,6 @@ const PathList = ({ paths, where, testId }: Readonly<{ paths: readonly string[];
         </Group>
       ))}
     </Stack>
-  );
-};
-
-/** Paths that would be shared and should not be, each with what it is. */
-const SensitiveList = ({ paths, where }: Readonly<{ paths: readonly SensitivePath[]; where: Where }>) => {
-  const { t } = useTranslation(NAMESPACES.health);
-  if (paths.length === 0) return null;
-  return (
-    <Part title={t("sharing.sensitive")}>
-      {paths.map((one) => (
-        <Row key={one.path} testId="sharing-sensitive">
-          <Group gap="xs" wrap="wrap">
-            <PathText path={where(one.path)} />
-            <Badge size="sm" color="red" variant="light" tt="none">
-              {t(`sharing.sensitiveKinds.${one.kind}`)}
-            </Badge>
-          </Group>
-        </Row>
-      ))}
-    </Part>
   );
 };
 
@@ -164,7 +143,7 @@ const ChangeView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; w
           </Stack>
         </Alert>
       )}
-      <SensitiveList paths={answer.sensitive} where={where} />
+      <SensitiveList testId="sharing-sensitive" paths={answer.sensitive} where={where} />
     </Stack>
   );
 };
@@ -189,7 +168,7 @@ const AppliedView = ({ answer, where }: Readonly<{ answer: SharingChangeAnswer; 
           </Stack>
         </Alert>
       )}
-      <SensitiveList paths={answer.sensitive} where={where} />
+      <SensitiveList testId="sharing-sensitive" paths={answer.sensitive} where={where} />
     </Stack>
   );
 };
@@ -249,13 +228,13 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [preview, setPreview] = useState<{ set: readonly SharingSetting[]; answer: SharingChangeAnswer } | null>(null);
   const [applied, setApplied] = useState<SharingChangeAnswer | null>(null);
   const [accepted, setAccepted] = useState(false);
-  const projectPath = projects.data?.projects.find((project) => project.id === projectId)?.path ?? null;
+  const projectPath = projectById(projects.data, projectId)?.path ?? null;
   const where: Where = (path) => pathInProject(projectPath, path);
   const state = sharing.data;
   const targets = state === undefined ? [] : targetsOf(state);
   const pulledPaths = (state?.pulled ?? []).map((one) => one.path);
 
-  const project = { type: "string" as const, enum: [projectId], description: "The project's id." };
+  const project = projectIdField(projectId);
   const setSchema = {
     type: "array",
     minItems: 1,
@@ -276,7 +255,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
         kind: ACTION_KINDS.read,
         description: "Read the project's sharing: each category and path, shared or personal, what Git holds for it, links others cannot follow, sensitive paths that would be shared, and pulled changes awaiting acceptance.",
         projectArgument: "projectId",
-        arguments: { type: "object", properties: { projectId: project }, required: ["projectId"], additionalProperties: false },
+        arguments: projectArguments(projectId),
       },
       run: () => queryClient.query({ queryKey: QUERY_KEYS.sharing(projectId), queryFn: () => readSharing(projectId) }),
     }),
@@ -436,7 +415,7 @@ export const Sharing = ({ projectId }: Readonly<{ projectId: string }>) => {
                   </Folded>
                 </Part>
               )}
-              <SensitiveList paths={state.sensitive} where={where} />
+              <SensitiveList testId="sharing-sensitive" paths={state.sensitive} where={where} />
               {accepted && (
                 <Alert color="teal" variant="light" role="status" data-testid="sharing-accepted">
                   {t("sharing.accepted")}

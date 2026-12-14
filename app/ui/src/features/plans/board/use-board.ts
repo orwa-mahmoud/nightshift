@@ -3,11 +3,11 @@ import { BOARD_DISPATCH_ACTION, BOARD_ERROR_CODES, PROPOSAL_SCOPES, PROPOSAL_STA
 import { ACTION_KINDS, type ArgumentField, type ArgumentSchema, NO_ARGUMENTS } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { useAction } from "@shared/catalog/context";
-import { textArgument } from "@shared/catalog/catalog";
+import { enumOf, requiredTextArgument, textArgument, wholeNumberArgument } from "@shared/catalog/arguments";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { startSeatOfChoice } from "../api";
-import { numberOf, optionalTexts, requiredText } from "../council/requests";
+import { optionalTexts } from "../council/requests";
 import { changeBoard, refusalOf } from "./api";
 import { type BoardEdit, modeArgument, scopeArgument, STAGES, stageArgument, stagesArgument, stateArgument } from "./requests";
 
@@ -57,7 +57,7 @@ const optionalText = (args: Readonly<Record<string, unknown>>, name: string): st
 /** The board's changes for the assistant, the same ones the screen's controls send. */
 export const useBoardActions = (board: BoardDetail | undefined, change: BoardChanger, startValues: readonly string[]) => {
   const ids = board?.proposals.map((proposal) => proposal.id) ?? [];
-  const idArg = { type: "string" as const, enum: ids.length === 0 ? [""] : ids, description: "The proposal's id." };
+  const idArg = { type: "string" as const, enum: enumOf(ids), description: "The proposal's id." };
   const known = board !== undefined;
   const hasProposals = ids.length > 0;
   const planRevision = board?.planRevision ?? null;
@@ -86,7 +86,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       isAvailable: () => known,
       run: (args) => {
         const target = optionalText(args, "target");
-        return change({ op: "add", title: requiredText(args, "title"), text: requiredText(args, "text"), scope: scopeArgument(args.scope), ...(target === undefined ? {} : { target }) });
+        return change({ op: "add", title: requiredTextArgument(args, "title"), text: requiredTextArgument(args, "text"), scope: scopeArgument(args.scope), ...(target === undefined ? {} : { target }) });
       },
     }),
     [change, known],
@@ -96,7 +96,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
     () => ({
       descriptor: { key: "board.revise", kind: write, description: "Write a new revision of a proposal on the board; earlier revisions stay to compare.", arguments: object({ id: idArg, text: { type: "string", description: "The revision's whole text." } }, ["id", "text"]) },
       isAvailable: () => hasProposals,
-      run: (args) => change({ op: "revise", id: requiredText(args, "id"), text: requiredText(args, "text") }),
+      run: (args) => change({ op: "revise", id: requiredTextArgument(args, "id"), text: requiredTextArgument(args, "text") }),
     }),
     [change, ids.join("|")],
   );
@@ -113,7 +113,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       run: (args) => {
         const to = optionalTexts(args, "to") ?? [];
         if (to.length === 0) throw new Error("to must name at least one participant");
-        return change({ op: "route", id: requiredText(args, "id"), stage: stageArgument(args.stage, "stage"), to, mode: modeArgument(args.mode) });
+        return change({ op: "route", id: requiredTextArgument(args, "id"), stage: stageArgument(args.stage, "stage"), to, mode: modeArgument(args.mode) });
       },
     }),
     [change, ids.join("|"), board?.councilId],
@@ -131,7 +131,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       run: (args) => {
         const state = stateArgument(args.state);
         if (state === PROPOSAL_STATES.accepted) throw new Error("a proposal is accepted with board.accept, which writes it into the plan");
-        return change({ op: "state", id: requiredText(args, "id"), state });
+        return change({ op: "state", id: requiredTextArgument(args, "id"), state });
       },
     }),
     [change, ids.join("|")],
@@ -141,7 +141,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
     () => ({
       descriptor: { key: "board.move", kind: write, description: "Move a proposal to another place in the board's order; only positions change.", arguments: object({ id: idArg, to: { type: "number", minimum: 0, description: "The position it takes." } }, ["id", "to"]) },
       isAvailable: () => hasProposals,
-      run: (args) => change({ op: "move", id: requiredText(args, "id"), to: numberOf(args, "to") }),
+      run: (args) => change({ op: "move", id: requiredTextArgument(args, "id"), to: wholeNumberArgument(args, "to") }),
     }),
     [change, ids.join("|")],
   );
@@ -169,7 +169,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
     () => ({
       descriptor: { key: "board.moveItem", kind: write, description: "Move one of the plan's open items to another place among the open items, by its item id. Its id, what it waits on, its assignments and links stay as written; the proposed order then flags what the new place leaves unmet.", arguments: object({ itemId: { type: "string", description: "The item's id." }, to: { type: "number", minimum: 0, description: "The place it takes among the plan's open items, from 0." } }, ["itemId", "to"]) },
       isAvailable: () => planRevision !== null,
-      run: (args) => change({ op: "moveItem", itemId: requiredText(args, "itemId"), to: numberOf(args, "to"), planRevision: needsPlan() }),
+      run: (args) => change({ op: "moveItem", itemId: requiredTextArgument(args, "itemId"), to: wholeNumberArgument(args, "to"), planRevision: needsPlan() }),
     }),
     [change, planRevision],
   );
@@ -178,7 +178,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
     () => ({
       descriptor: { key: "board.accept", kind: write, description: "Accept a proposal: its latest revision is written into the plan at the plan's revision now, keeping item ids.", arguments: object({ id: idArg }, ["id"]) },
       isAvailable: () => hasProposals && planRevision !== null,
-      run: (args) => change({ op: "accept", id: requiredText(args, "id"), planRevision: needsPlan() }),
+      run: (args) => change({ op: "accept", id: requiredTextArgument(args, "id"), planRevision: needsPlan() }),
     }),
     [change, ids.join("|"), planRevision],
   );
@@ -195,7 +195,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
       run: (args) => {
         const combined = optionalTexts(args, "ids") ?? [];
         if (combined.length < 2) throw new Error("ids must name at least two proposals");
-        return change({ op: "combine", ids: combined, title: requiredText(args, "title"), text: requiredText(args, "text") });
+        return change({ op: "combine", ids: combined, title: requiredTextArgument(args, "title"), text: requiredTextArgument(args, "text") });
       },
     }),
     [change, ids.join("|")],
@@ -216,7 +216,7 @@ export const useBoardActions = (board: BoardDetail | undefined, change: BoardCha
         key: BOARD_DISPATCH_ACTION,
         kind: write,
         description: "Dispatch the approved revision of the plan once, through its Start, on the seat named. Refused when the plan changed since the approval; a repeat answers the run already started.",
-        arguments: object({ seat: { type: "string", enum: startValues.length === 0 ? [""] : [...startValues], description: "`host`, then `model <id>` and `effort <level>` when chosen; the shift runs on the agent's default connection." } }, ["seat"]),
+        arguments: object({ seat: { type: "string", enum: enumOf(startValues), description: "`host`, then `model <id>` and `effort <level>` when chosen; the shift runs on the agent's default connection." } }, ["seat"]),
       },
       isAvailable: () => board?.approved !== null && known,
       run: (args, _signal, onBehalf) => {

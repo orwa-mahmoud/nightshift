@@ -23,9 +23,6 @@ export const RUN_PATHS = {
   recordFile: "/api/projects/:projectId/record-files/*",
 } as const;
 
-/** The run folder that holds receipts and the images they show. */
-export const RECEIPTS_FOLDER = "receipts";
-
 /** The images a run serves from its receipts folder, by file extension. Nothing else is served as a file. */
 export const RECEIPT_IMAGE_TYPES = {
   svg: "image/svg+xml",
@@ -38,14 +35,6 @@ export const RECEIPT_IMAGE_TYPES = {
 
 /** The largest receipt image the server sends. */
 export const RECEIPT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
-
-/** The type a receipts-relative image path is served as; undefined for a path with parent steps or an unknown extension. */
-export const receiptImageType = (path: string): string | undefined => {
-  if (path === "" || path.includes("\\") || path.includes("\0") || path.startsWith("/")) return undefined;
-  if (path.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
-  const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-  return Object.hasOwn(RECEIPT_IMAGE_TYPES, extension) ? RECEIPT_IMAGE_TYPES[extension as keyof typeof RECEIPT_IMAGE_TYPES] : undefined;
-};
 
 export const RUN_PLACES = {
   live: "live",
@@ -132,7 +121,6 @@ export const RUN_ERROR_CODES = {
   actionFailed: "run-action-failed",
 } as const;
 
-export type RunErrorCode = (typeof RUN_ERROR_CODES)[keyof typeof RUN_ERROR_CODES];
 
 /** Token counts as the plugin's usage segments record them. */
 export interface TokenCount {

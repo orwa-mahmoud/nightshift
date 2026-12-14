@@ -19,7 +19,6 @@
     "missing": "إضافة Nightshift غير مثبّتة بعد.",
     "install": "كيفية تثبيتها"
   },
-  "lastChange": "آخر تغيير {{time}}",
   "columns": {
     "name": "المشروع",
     "path": "المجلد",

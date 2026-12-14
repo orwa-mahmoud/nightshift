@@ -1,0 +1,46 @@
+import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
+import type { RunSummary } from "@contracts/runs";
+
+/** What a conversation not started yet will start on. */
+export interface Chosen {
+  readonly host: string | null;
+  readonly connection: string | null;
+  readonly model: string | null;
+  readonly effort: string | null;
+}
+
+export const NOTHING_CHOSEN: Chosen = { host: null, connection: null, model: null, effort: null };
+
+/**
+ * The run a new run session is for: the one its place named, the one the person picked while it is
+ * still going, or the only one going; null while the person still has to pick.
+ */
+export const runFor = (runId: string | undefined, going: readonly RunSummary[], pickedRun: string | null): string | null => {
+  if (runId !== undefined) return runId;
+  if (going.some((run) => run.id === pickedRun)) return pickedRun;
+  return going.length === 1 ? (going[0]?.id ?? null) : null;
+};
+
+/**
+ * What a conversation not started yet starts on after `update`. Another agent starts on its own
+ * default connection, model and effort; another connection on its own models.
+ */
+export const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen => {
+  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host };
+  if (update.connection !== undefined) return { ...chosen, connection: update.connection, model: null, effort: null };
+  return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
+};
+
+/** The connection a switch lands on: the new agent's default, the connection asked for, or the one the conversation has. */
+export const destinationConnection = (update: ChangeSessionRequest, session: ChatSessionSummary | null): string | null => {
+  if (update.host !== undefined) return null;
+  if (update.connection !== undefined) return update.connection;
+  return session?.connection ?? null;
+};
+
+/** The model a switch lands on: the model asked for, the destination's default when the agent or connection moves, or the one the conversation has. */
+export const destinationModel = (update: ChangeSessionRequest, moves: boolean, session: ChatSessionSummary | null): string | null => {
+  if (update.model !== undefined) return update.model;
+  if (moves) return null;
+  return session?.model ?? null;
+};

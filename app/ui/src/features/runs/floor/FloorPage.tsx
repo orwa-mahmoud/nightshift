@@ -12,7 +12,7 @@ import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useAction } from "@shared/catalog/context";
 import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
-import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
+import { useOpenDecisions, useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -30,13 +30,13 @@ import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
-import { useFloorDecisions } from "./use-floor-decisions";
+import { SECOND_MS } from "@core/time";
+import { enumOf } from "@shared/catalog/arguments";
 
 /** How much shift time one second of playback covers. */
 const SPEEDS = { minute: 60, tenMinutes: 600, hour: 3600 } as const;
 type Speed = keyof typeof SPEEDS;
 const TICK_MS = 100;
-const MS_PER_SECOND = 1000;
 
 /** The floor's colours from the app's theme, so it follows light and dark. */
 const usePalette = (): FloorPalette => {
@@ -114,7 +114,7 @@ export const FloorPage = () => {
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
   const decisions = useOpenDecisions(projectId);
-  const floorDecisions = useFloorDecisions(projectId);
+  const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
   const { dir } = useDirection();
   const side = dir === "rtl" ? "left" : "right";
@@ -259,7 +259,7 @@ export const FloorPage = () => {
         key: "floor.station",
         kind: ACTION_KINDS.navigate,
         description: "Open one station of the floor: its item and receipt.",
-        arguments: { type: "object", properties: { itemId: { type: "string", enum: stationIds.length === 0 ? [""] : stationIds, description: "The item." } }, required: ["itemId"], additionalProperties: false },
+        arguments: { type: "object", properties: { itemId: { type: "string", enum: enumOf(stationIds), description: "The item." } }, required: ["itemId"], additionalProperties: false },
       },
       isAvailable: () => stationIds.length > 0,
       run: (args) => { setPicked({ kind: "station", itemId: String(args.itemId) }); },
@@ -272,7 +272,7 @@ export const FloorPage = () => {
         key: "floor.decision",
         kind: ACTION_KINDS.navigate,
         description: "Open a decision lit on the floor, to read and answer it.",
-        arguments: { type: "object", properties: { decisionId: { type: "string", enum: decisionIds.length === 0 ? [""] : decisionIds, description: "The decision." } }, required: ["decisionId"], additionalProperties: false },
+        arguments: { type: "object", properties: { decisionId: { type: "string", enum: enumOf(decisionIds), description: "The decision." } }, required: ["decisionId"], additionalProperties: false },
       },
       isAvailable: () => decisionIds.length > 0,
       run: (args) => { setPicked({ kind: "decision", decisionId: String(args.decisionId) }); },
@@ -364,7 +364,7 @@ export const FloorPage = () => {
                   style={{ flex: 1 }}
                   min={span.from}
                   max={span.to}
-                  step={MS_PER_SECOND}
+                  step={SECOND_MS}
                   value={at}
                   onChange={seek}
                   label={(value) => format.dateTime(new Date(value).toISOString())}

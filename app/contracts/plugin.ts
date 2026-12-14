@@ -1,5 +1,4 @@
 export const NIGHTSHIFT_PLUGIN = { name: "nightshift", marketplace: "nightshift" } as const;
-export const PLUGIN_ID = `${NIGHTSHIFT_PLUGIN.name}@${NIGHTSHIFT_PLUGIN.marketplace}`;
 
 /** How the app's runtime was found, when it is not the copy of an agent, which is named by the agent. */
 export const PLUGIN_SOURCES = { environment: "environment", packaged: "packaged" } as const;

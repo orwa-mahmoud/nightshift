@@ -44,12 +44,6 @@ export const useCallHistory = (): readonly CallRecord[] => {
   return useSyncExternalStore((listener) => catalog.subscribe(listener), () => catalog.history());
 };
 
-/** The app's state revision now, kept current: it moves whenever the screen does. */
-export const useRevision = (): number => {
-  const catalog = useCatalog();
-  return useSyncExternalStore((listener) => catalog.subscribe(listener), () => catalog.state().revision);
-};
-
 let counter = 0;
 /** A replay id for a call a person's click makes. */
 export const clickCallId = (key: string): string => {

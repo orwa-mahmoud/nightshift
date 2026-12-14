@@ -53,14 +53,12 @@
     "guide": "打开 {{agent}} 的步骤"
   },
   "key": {
-    "title": "API 密钥",
     "saved": "已为 {{agent}} 保存 API 密钥。它会代替登录使用。",
     "label": "{{agent}} 的 API 密钥",
     "hint": "一行，8 到 512 个字符，不能有空格。它保存在这台电脑的密钥库里，并且只交给 {{agent}}。",
     "save": "保存密钥",
     "remove": "移除密钥",
-    "noKeychain": "这台电脑没有应用能使用的密钥库，所以无法保存 API 密钥。",
-    "notTaken": "{{agent}} 不通过应用接受 API 密钥。"
+    "noKeychain": "这台电脑没有应用能使用的密钥库，所以无法保存 API 密钥。"
   },
   "models": {
     "title": "模型",
@@ -118,7 +116,6 @@
     "title": "连接",
     "default": "默认连接",
     "defaultHint": "没有指名连接的对话、计划或日程在这个连接上运行。",
-    "defaultOwn": "它自己的选择",
     "isDefault": "默认",
     "kind": {
       "sign-in": "它自己的登录",
@@ -152,8 +149,7 @@
   "scheduleDefault": {
     "title": "日程默认",
     "hint": "没有指名代理的日程在什么上运行：一个代理，然后在选了的时候是一个模型和力度。留空时，它是第一个能做日程所要求之事的已安装代理。",
-    "save": "保存",
-    "saved": "已保存"
+    "save": "保存"
   },
   "configProblem": "你的代理配置无法使用，所以应用在没有它的情况下显示代理。",
   "done": "完成",

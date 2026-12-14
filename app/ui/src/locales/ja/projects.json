@@ -19,7 +19,6 @@
     "missing": "Nightshift プラグインはまだインストールされていません。",
     "install": "インストール方法"
   },
-  "lastChange": "最終変更 {{time}}",
   "columns": {
     "name": "プロジェクト",
     "path": "フォルダー",

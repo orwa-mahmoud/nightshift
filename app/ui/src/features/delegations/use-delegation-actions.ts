@@ -1,9 +1,9 @@
 import type { Delegation } from "@contracts/delegation";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { useAction } from "@shared/catalog/context";
-import { requiredText } from "@shared/characters/requests";
 import { delegationChangeArgument, delegationFieldsSchema } from "./requests";
 import type { DelegationChanges } from "./DelegationsPage";
+import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
 
 /**
  * The delegations' actions. Grant, change and revoke run only from the person's own click; an
@@ -12,7 +12,7 @@ import type { DelegationChanges } from "./DelegationsPage";
 export const useDelegationActions = (delegations: readonly Delegation[] | undefined, changes: DelegationChanges): void => {
   const known = delegations !== undefined;
   const live = (delegations ?? []).filter((delegation) => delegation.revokedAt === null).map((delegation) => delegation.id);
-  const idOf = { type: "string", enum: live.length === 0 ? [""] : live, description: "The delegation's id." } as const;
+  const idOf = { type: "string", enum: enumOf(live), description: "The delegation's id." } as const;
 
   useAction(
     () => ({
@@ -55,7 +55,7 @@ export const useDelegationActions = (delegations: readonly Delegation[] | undefi
       },
       personOnly: true,
       isAvailable: () => live.length > 0,
-      run: (args) => changes.change(requiredText(args, "id"), delegationChangeArgument(args)),
+      run: (args) => changes.change(requiredTextArgument(args, "id"), delegationChangeArgument(args)),
     }),
     [live.join("|")],
   );
@@ -70,7 +70,7 @@ export const useDelegationActions = (delegations: readonly Delegation[] | undefi
       },
       personOnly: true,
       isAvailable: () => live.length > 0,
-      run: (args) => changes.revoke(requiredText(args, "id")),
+      run: (args) => changes.revoke(requiredTextArgument(args, "id")),
     }),
     [live.join("|")],
   );

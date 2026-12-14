@@ -7,7 +7,8 @@ import { IconArrowsMaximize, IconArrowsMinimize, IconListDetails, IconMapSearch,
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { type ChatPlace, ChatView } from "./ChatView";
+import type { ChatPlace } from "./chat-place";
+import { ChatView } from "./ChatView";
 import classes from "./assistant.module.css";
 import { EDGE_ROOM, panelStyle } from "./assistant-place";
 import { SESSIONS_PAGE_PATHS, sessionPath, sessionWindowPath } from "./paths";

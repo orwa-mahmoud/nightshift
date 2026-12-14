@@ -33,7 +33,6 @@
     "evidence": "Evidence",
     "snags": "Snags",
     "log": "Shift log",
-    "helpers": "Helpers",
     "messages": "Messages",
     "changes": "What changed",
     "gates": "Gates"
@@ -46,13 +45,6 @@
   "from": {
     "owner": "You",
     "worker": "The shift"
-  },
-  "stats": {
-    "working": "Working time",
-    "paused": "Paused",
-    "input": "Input tokens",
-    "output": "Output tokens",
-    "models": "Models"
   },
   "actions": {
     "stop": "Stop the shift",

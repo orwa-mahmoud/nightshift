@@ -4,7 +4,6 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Modal, Paper, Stack, Text } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { errorCodeOf } from "@shared/api/client";
-import { reportError } from "@shared/api/report-error";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
 import { useProjects } from "@shared/projects/use-projects";
@@ -15,12 +14,13 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { StateView } from "@shared/ui/StateView";
 import { IconHistory, IconPencil, IconPlus } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CharacterForm } from "./CharacterForm";
 import { type CharacterDraft, changeOf, creationOf, draftOf, EMPTY_DRAFT } from "./draft";
 import { useCharacterActions } from "./use-character-actions";
 import { WorkHistory } from "./WorkHistory";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 type ExampleKey = keyof typeof CHARACTER_EXAMPLES;
 const EXAMPLE_KEYS = Object.keys(CHARACTER_EXAMPLES) as ExampleKey[];
@@ -49,29 +49,11 @@ export const useCharacterChanges = () => {
 
 export type CharacterChanges = ReturnType<typeof useCharacterChanges>;
 
-/** Runs one click's call and keeps its outcome: pending while it runs, and what went wrong afterwards. */
+/** Runs one click's call and keeps its outcome, its failure in the person's words. */
 const useCall = (place: string) => {
   const { t } = useTranslation();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(
-    async (call: () => Promise<unknown>): Promise<boolean> => {
-      setPending(true);
-      setError(null);
-      try {
-        await call();
-        return true;
-      } catch (cause) {
-        reportError(cause, place);
-        setError(t(`errors.${errorCodeOf(cause)}`));
-        return false;
-      } finally {
-        setPending(false);
-      }
-    },
-    [place, t],
-  );
-  return { run, pending, error };
+  const call = usePendingCall(place);
+  return { ...call, error: call.error === null ? null : t(`errors.${errorCodeOf(call.error)}`) };
 };
 
 /** One character: its mark, name, what it is for, and what the person can do with it. */

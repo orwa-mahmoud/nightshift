@@ -9,9 +9,10 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { schedulePlanPath } from "@shared/schedules/paths";
 import { startSeatOfChoice } from "../api";
-import { useCouncilCall } from "../council/use-council-call";
+
 import { BoardProblem } from "./BoardProblem";
 import type { BoardChanger } from "./use-board";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /**
  * Approval and launch, kept apart: approving a revision launches nothing, and a dispatch starts the
@@ -22,8 +23,8 @@ export const LaunchPanel = ({ projectId, board, change, choices }: Readonly<{ pr
   const { t } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const [seat, setSeat] = useState<string | null>(null);
-  const approve = useCouncilCall("board.approve");
-  const dispatch = useCouncilCall("board.dispatch");
+  const approve = usePendingCall("board.approve");
+  const dispatch = usePendingCall("board.dispatch");
   const { approved, dispatched, planRevision } = board;
   const planName = usePlans(projectId).data?.plans.find((plan) => plan.key === board.planKey)?.name ?? null;
   const moved = approved !== null && planRevision !== null && approved.revision !== planRevision;

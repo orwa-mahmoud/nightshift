@@ -1,10 +1,11 @@
-import type { BoardChange, BoardDetail, BoardRefusal } from "@contracts/board";
-import { BOARD_ERROR_CODES, BOARD_PATHS } from "@contracts/board";
+import type { BoardChange, BoardDetail, BoardRefusal, PlanChange } from "@contracts/board";
+import { BOARD_ERROR_CODES, BOARD_PATHS, PLAN_CHANGE_KINDS } from "@contracts/board";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError, getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { useQuery } from "@tanstack/react-query";
+import { isRecord } from "@shared/catalog/arguments";
 
 const boardPath = (projectId: string, planKey: string) => fillPath(BOARD_PATHS.board, { projectId, planKey });
 
@@ -16,16 +17,34 @@ export const useBoard = (projectId: string, planKey: string) =>
 export const changeBoard = (projectId: string, planKey: string, change: BoardChange, byPerson: boolean) =>
   sendJson<BoardDetail>(boardPath(projectId, planKey), "POST", change, undefined, byPerson ? PERSON_CLICK : {});
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
 export const isBoard = (value: unknown): value is BoardDetail => isRecord(value) && typeof value.revision === "number" && Array.isArray(value.proposals);
 
-const REFUSAL_CODES: readonly string[] = Object.values(BOARD_ERROR_CODES);
+const isPlanChange = (value: unknown): value is PlanChange =>
+  isRecord(value) &&
+  Object.values<unknown>(PLAN_CHANGE_KINDS).includes(value.kind) &&
+  (value.itemId === null || typeof value.itemId === "string") &&
+  typeof value.title === "string";
 
-/** Why the board refused a change, with the board as it stands; null for any other failure. */
+/** Why the board refused a change, with the board as it stands; null for any other failure, or a refusal missing what its kind carries. */
 export const refusalOf = (error: unknown): BoardRefusal | null => {
   if (!(error instanceof ApiError) || !isRecord(error.body)) return null;
   const { body } = error;
-  if (typeof body.error !== "string" || !REFUSAL_CODES.includes(body.error) || !isBoard(body.board)) return null;
-  return body as unknown as BoardRefusal;
+  const board = body.board;
+  if (!isBoard(board)) return null;
+  switch (body.error) {
+    case BOARD_ERROR_CODES.boardChanged:
+      return { error: body.error, board };
+    case BOARD_ERROR_CODES.planChanged: {
+      const plan = body.plan;
+      return isRecord(plan) && typeof plan.revision === "string" && typeof plan.text === "string" ? { error: body.error, board, plan: { revision: plan.revision, text: plan.text } } : null;
+    }
+    case BOARD_ERROR_CODES.approvalOutdated: {
+      const changes = body.changes;
+      return Array.isArray(changes) && changes.every(isPlanChange) ? { error: body.error, board, changes } : null;
+    }
+    case BOARD_ERROR_CODES.notAuthorized:
+      return typeof body.detail === "string" ? { error: body.error, board, detail: body.detail } : null;
+    default:
+      return null;
+  }
 };

@@ -10,6 +10,7 @@ import type { ActionCatalog, CallOrigin } from "@shared/catalog/catalog";
 import type { SessionsResponse } from "@shared/chat/api";
 import { useCatalog } from "@shared/catalog/context";
 import { useCallback, useEffect, useRef } from "react";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
 
 /** One id per open screen, so the server can send an agent's call to exactly one of them. */
 const SCREEN_ID = crypto.randomUUID();
@@ -86,7 +87,7 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
       const previous = placeNow();
       runForwarded(catalog, { ...event.call, byPerson: false }, event.by?.sessionId)
         .then((receipt) => {
-          if (receipt.status === "executed" && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
+          if (receipt.status === RECEIPT_STATUSES.executed && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
           return sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt });
         })
         .catch((error: unknown) => { reportError(error, `catalog:${event.call.key}`); });

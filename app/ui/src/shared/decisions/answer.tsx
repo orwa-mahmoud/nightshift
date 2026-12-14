@@ -12,7 +12,7 @@ import { reportError } from "../api/report-error";
 import { clickCall, useAction, useCatalog } from "../catalog/context";
 import { QueryState } from "../ui/QueryState";
 import { StateView } from "../ui/StateView";
-import { textArgument } from "@shared/catalog/catalog";
+import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useReceiptProblem } from "../catalog/receipt-problem";
 import { usePlans } from "../plans/use-plans";
 
@@ -163,8 +163,8 @@ export const useDecisionAnswer = (decisions: readonly ProjectDecision[]): void =
         arguments: {
           type: "object",
           properties: {
-            projectId: { type: "string", description: "The project's id." },
-            decisionId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The decision." },
+            projectId: projectIdField(),
+            decisionId: { type: "string", enum: enumOf(ids), description: "The decision." },
             answer: { type: "string", enum: [...ANSWERS], description: "The answer." },
             note: { type: "string", description: "A note kept with the answer." },
             plan: { type: "string", description: "For a follow-up, the plan it joins." },

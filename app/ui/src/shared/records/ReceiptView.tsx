@@ -1,31 +1,31 @@
 import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
-import { CRITERION_ANSWERS, EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
+import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, List, Paper, SimpleGrid, Spoiler, Stack, Table, Text, Tooltip } from "@mantine/core";
+import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
-import type { Block, Inline, RecordSection } from "@shared/markdown/parse";
-import { plainText, sectionKey } from "@shared/markdown/parse";
+import { Blocks } from "@shared/markdown/Blocks";
+import type { RecordSection } from "@shared/markdown/parse";
+import { sectionKey } from "@shared/markdown/parse";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { withKeys } from "@shared/ui/keys";
-import { IconAlertTriangle, IconArrowDownRight, IconArrowUpRight, IconChevronLeft, IconChevronRight, IconFile, IconFileOff, IconGitCommit, IconMovie } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { byCategory } from "./check-categories";
 import { EvidenceImage } from "./EvidenceImage";
-import { CheckBadge, GateChecks } from "./GateChecks";
+import { GateChecks } from "./GateChecks";
 import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
 import { receiptImageUrl, recordFileUrl } from "./paths";
-import type { AnsweredCriterion, EvidenceFile, ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
-import { answeredCriteria, evidenceParts, isCommit, RECEIPT_SECTIONS, receiptParts, receiptRelative, statedChecks } from "./receipt-parts";
+import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
+import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative } from "./receipt-parts";
 import { ReviewBar, SectionComments } from "./ReceiptReview";
 import { WhatRan } from "./WhatRan";
+import { isoOfEpoch } from "@core/time";
+import { ReceiptEvidence } from "./ReceiptEvidence";
+import { Cards, Criteria, Outputs, StatedChecks, Steps } from "./ReceiptSections";
 
 const PERCENT = 100;
-const SECOND_MS = 1000;
 const MARKDOWN_FILE = /\.md$/i;
 
 const STATE_COLOURS: Readonly<Record<ItemState, string>> = {
@@ -100,7 +100,7 @@ const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt 
   const start = parts.sessions.length === 0 ? null : Math.min(...parts.sessions.map((session) => session.start));
   const end = parts.sessions.length === 0 ? null : Math.max(...parts.sessions.map((session) => session.end));
   const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${session.host ?? ""}/${session.model ?? ""}`, session])).values()];
-  const span = (from: number, to: number) => format.range(new Date(from * SECOND_MS).toISOString(), new Date(to * SECOND_MS).toISOString());
+  const span = (from: number, to: number) => format.range(isoOfEpoch(from), isoOfEpoch(to));
   const worker = (session: ReceiptSession): string => {
     const host = session.host ?? "";
     const hostName = tAgents(`hosts.${host}`, { defaultValue: host });
@@ -172,7 +172,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
   const from = Math.min(...sessions.map((session) => session.start));
   const to = Math.max(...sessions.map((session) => session.end));
   const span = Math.max(1, to - from);
-  const between = (start: number, end: number) => format.range(new Date(start * SECOND_MS).toISOString(), new Date(end * SECOND_MS).toISOString());
+  const between = (start: number, end: number) => format.range(isoOfEpoch(start), isoOfEpoch(end));
   const who = (session: ReceiptSession) =>
     [session.host === null ? null : tAgents(`hosts.${session.host}`, { defaultValue: session.host }), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
   const pausedText = (session: ReceiptSession): string => {
@@ -210,250 +210,6 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
           </Group>
         ))}
       </Stack>
-    </Stack>
-  );
-};
-
-/** The checks the receipt lists, by category: each with its command, what the receipt says, its time and its output folded away. */
-const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const { checks, notes } = statedChecks(blocks);
-  return (
-    <Stack gap="sm">
-      {byCategory(checks, (check) => check.command ?? plainText(check.said)).map(([category, own]) => (
-        <Stack key={category} gap={6} data-category={category}>
-          <Text size="xs" c="dimmed" tt="uppercase" fw={500}>
-            {t(`checks.categories.${category}`)}
-          </Text>
-          {withKeys(own, (check) => check.command ?? plainText(check.said)).map(({ key, item: check }) => (
-            <Stack key={key} gap={4} data-testid="stated-check">
-              <Group gap="xs" wrap="nowrap" justify="space-between" align="flex-start">
-                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                  <Inlines inline={check.said} context={context} />
-                </Text>
-                <Group gap={6} wrap="nowrap" style={{ flex: "none" }}>
-                  {check.duration !== null && (
-                    <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-                      {check.duration}
-                    </Text>
-                  )}
-                  {check.stated !== null && (
-                    <Tooltip label={t("checks.stated")}>
-                      <span>
-                        <CheckBadge result={check.stated} stated />
-                      </span>
-                    </Tooltip>
-                  )}
-                </Group>
-              </Group>
-              {check.output.length > 0 && (
-                <Spoiler maxHeight={0} showLabel={t("checks.showOutput")} hideLabel={t("checks.hideOutput")}>
-                  <Blocks blocks={check.output} context={context} />
-                </Spoiler>
-              )}
-            </Stack>
-          ))}
-        </Stack>
-      ))}
-      {notes.length > 0 && <Blocks blocks={notes} context={context} />}
-    </Stack>
-  );
-};
-
-/** The icon of a file the receipt names: a missing file, a clip, or any other file. */
-const fileIcon = (file: EvidenceFile, present: boolean) => {
-  if (!present) return IconFileOff;
-  return file.form === "clip" ? IconMovie : IconFile;
-};
-
-/** A file the receipt names that the app does not draw: its name, where it is, and whether the run still has it. */
-const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const Icon = fileIcon(file, present);
-  return (
-    <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
-      <Icon size={16} color={present ? "var(--mantine-color-dimmed)" : "var(--mantine-color-orange-6)"} style={{ flex: "none" }} />
-      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-        {file.label === "" ? file.path : file.label}
-      </Text>
-      <Code dir="ltr">{file.path}</Code>
-      {!present && (
-        <Badge color="orange" variant="light" style={{ flex: "none" }}>
-          {t("receipt.evidence.missing")}
-        </Badge>
-      )}
-    </Group>
-  );
-};
-
-/** The arrow by a measure's change: up for a rise, down for a fall, none when it held. */
-const ChangeArrow = ({ change }: Readonly<{ change: number }>) => {
-  if (change > 0) return <IconArrowUpRight size={14} />;
-  return change < 0 ? <IconArrowDownRight size={14} /> : null;
-};
-
-/** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
-const Evidence = ({ blocks, context, projectId, runId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; runId: string; hasFile: (path: string) => boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const format = useFormat();
-  const evidence = evidenceParts(blocks);
-  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, runId, file.path)} label={label} fileName={file.path} />;
-  return (
-    <Stack gap="md">
-      {evidence.pairs.map((pair) => (
-        <SimpleGrid key={pair.before.path} cols={{ base: 1, sm: 2 }} spacing="sm" data-testid="evidence-pair">
-          {picture(pair.before, pair.before.label === "" ? t("receipt.evidence.before") : pair.before.label)}
-          {picture(pair.after, pair.after.label === "" ? t("receipt.evidence.after") : pair.after.label)}
-        </SimpleGrid>
-      ))}
-      {evidence.images.length > 0 && (
-        <SimpleGrid cols={{ base: 1, sm: evidence.images.length > 1 ? 2 : 1 }} spacing="sm" data-testid="evidence-gallery">
-          {evidence.images.map((file) => (
-            <div key={file.path}>{picture(file, file.label)}</div>
-          ))}
-        </SimpleGrid>
-      )}
-      {evidence.measures.length > 0 && (
-        <Table.ScrollContainer minWidth={360}>
-          <Table fz="sm" data-testid="evidence-measures">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>{t("receipt.evidence.measure")}</Table.Th>
-                <Table.Th ta="end">{t("receipt.evidence.before")}</Table.Th>
-                <Table.Th ta="end">{t("receipt.evidence.after")}</Table.Th>
-                <Table.Th ta="end">{t("receipt.evidence.change")}</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {evidence.measures.map((measure) => (
-                <Table.Tr key={measure.name}>
-                  <Table.Td>{measure.name}</Table.Td>
-                  <Table.Td ta="end">{measure.before}</Table.Td>
-                  <Table.Td ta="end">{measure.after}</Table.Td>
-                  <Table.Td ta="end" data-testid="measure-change">
-                    {measure.change === null ? "—" : (
-                      <Group gap={2} justify="flex-end" wrap="nowrap">
-                        <ChangeArrow change={measure.change} />
-                        {`${measure.change > 0 ? "+" : ""}${format.percent(measure.change)}`}
-                      </Group>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Table.ScrollContainer>
-      )}
-      {[...evidence.clips, ...evidence.files].length > 0 && (
-        <Stack gap={4}>
-          {[...evidence.clips, ...evidence.files].map((file) => (
-            <FileEntry key={file.path} file={file} present={hasFile(file.path)} />
-          ))}
-        </Stack>
-      )}
-      {withKeys(evidence.unavailable, plainText).map(({ key, item: line }) => (
-        <Alert key={key} color="orange" variant="light" icon={<IconFileOff size={16} />} data-testid="evidence-unavailable">
-          <Text size="sm">
-            <Inlines inline={line} context={context} />
-          </Text>
-        </Alert>
-      ))}
-      {evidence.rest.length > 0 && <Blocks blocks={evidence.rest} context={context} />}
-    </Stack>
-  );
-};
-
-/** The lines of a section as cards, one a decision or a snag; anything that is not a list stays text. */
-const Cards = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => (
-  <Stack gap="xs">
-    {withKeys(blocks, (block) => JSON.stringify(block)).map(({ key, item: block }) =>
-      block.kind === "list" ? (
-        withKeys(block.items, (item) => JSON.stringify(item)).map(({ key: itemKey, item }) => (
-          <Paper key={`${key}-${itemKey}`} withBorder radius="md" p="sm" data-testid="receipt-card">
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <Inlines inline={item.inline} context={context} />
-            </Text>
-            {item.children.length > 0 && <Blocks blocks={item.children} context={context} gap={4} />}
-          </Paper>
-        ))
-      ) : (
-        <Blocks key={key} blocks={[block]} context={context} />
-      ),
-    )}
-  </Stack>
-);
-
-/** The steps to see the result working, numbered, whether the receipt numbered them or not. */
-const Steps = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const steps = blocks.flatMap((block): { inline: readonly Inline[]; children: readonly Block[] }[] => {
-    if (block.kind === "list") return block.items.map((item) => ({ inline: item.inline, children: item.children }));
-    return block.kind === "paragraph" ? [{ inline: block.inline, children: [] }] : [{ inline: [], children: [block] }];
-  });
-  return (
-    <List type="ordered" size="sm" spacing="xs" data-testid="receipt-steps">
-      {withKeys(steps, (step) => JSON.stringify(step)).map(({ key, item: step }) => (
-        <List.Item key={key}>
-          <Inlines inline={step.inline} context={context} />
-          {step.children.length > 0 && <Blocks blocks={step.children} context={context} gap={4} />}
-        </List.Item>
-      ))}
-    </List>
-  );
-};
-
-/** The lines of a block the outputs list: each item of a list, a paragraph as one line, nothing of any other block. */
-const outputLines = (block: Block): (readonly Inline[])[] => {
-  if (block.kind === "list") return block.items.map((item) => item.inline);
-  return block.kind === "paragraph" ? [block.inline] : [];
-};
-
-/** What the item left behind: each commit by its hash, each file by its path, each link where it leads. */
-const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const lines = blocks.flatMap(outputLines);
-  const other = blocks.filter((block) => block.kind !== "list" && block.kind !== "paragraph");
-  return (
-    <Stack gap={6} data-testid="receipt-outputs">
-      {withKeys(lines, (line) => JSON.stringify(line)).map(({ key, item: line }) => {
-        const commit = line.find((run) => run.kind === "code" && isCommit(run.text));
-        return (
-          <Group key={key} gap="xs" wrap="nowrap" align="flex-start" data-output={commit === undefined ? "file" : "commit"}>
-            {commit === undefined ? <IconFile size={16} style={{ flex: "none", marginTop: 2 }} /> : <IconGitCommit size={16} style={{ flex: "none", marginTop: 2 }} aria-label={t("receipt.commit")} />}
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              <Inlines inline={line} context={context} />
-            </Text>
-          </Group>
-        );
-      })}
-      {other.length > 0 && <Blocks blocks={other} context={context} />}
-    </Stack>
-  );
-};
-
-const CRITERION_COLOURS = { [CRITERION_ANSWERS.met]: "teal", [CRITERION_ANSWERS.notMet]: "red", [CRITERION_ANSWERS.notChecked]: "gray" } as const;
-
-/** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. */
-const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  return (
-    <Stack gap="xs" data-testid="receipt-criteria">
-      {criteria.map((criterion) => (
-        <Group key={criterion.number} gap="xs" wrap="nowrap" align="flex-start" data-testid="receipt-criterion" data-answer={criterion.answer}>
-          <Badge variant="light" color={CRITERION_COLOURS[criterion.answer]} style={{ flex: "none" }}>
-            {t(`receipt.criteria.${criterion.answer}`)}
-          </Badge>
-          <Stack gap={2} style={{ minWidth: 0 }}>
-            <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-              {criterion.text === "" ? t("receipt.criteria.numbered", { number: criterion.number }) : `${String(criterion.number)}. ${criterion.text}`}
-            </Text>
-            {criterion.proof.length > 0 && (
-              <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }} data-testid="criterion-proof">
-                <Inlines inline={criterion.proof} context={context} />
-              </Text>
-            )}
-          </Stack>
-        </Group>
-      ))}
     </Stack>
   );
 };
@@ -536,7 +292,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
       case "evidence":
         return (
           <RecordPart key={key} title={section.heading} part="evidence">
-            <Evidence blocks={section.blocks} context={context} projectId={projectId} runId={runId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
+            <ReceiptEvidence blocks={section.blocks} context={context} projectId={projectId} runId={runId} hasFile={(path) => evidencePaths.has(`${folder}/${path}`)} />
           </RecordPart>
         );
       case "steps":

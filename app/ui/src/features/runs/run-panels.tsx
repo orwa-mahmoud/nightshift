@@ -1,10 +1,10 @@
 import type { RunDetail, RunMessage } from "@contracts/runs";
-import { MESSAGE_SENDERS, RUN_STATES } from "@contracts/runs";
+import { MESSAGE_SENDERS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
-import { ApiError } from "@shared/api/client";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -13,19 +13,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { messageRun, stopRun } from "./api";
 import { withKeys } from "@shared/ui/keys";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 
 /** Message or stop a running shift, and its thread of messages. */
 export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  const { t: tCommon } = useTranslation();
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
   const queryClient = useQueryClient();
   const [message, setMessage] = useState("");
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const live = run.place === "live" && run.state === RUN_STATES.armed;
+  const { call, error } = useClick();
+  const live = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
   const refresh = () =>
     void queryClient.invalidateQueries({
       queryKey: QUERY_KEYS.runs(projectId),
@@ -78,16 +74,6 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
     [projectId, run.id, live],
   );
 
-  const call = (key: string, args: Record<string, unknown>, after: () => void) => {
-    setError(null);
-    catalog.execute(clickCall(key, args)).then(
-      (receipt) => {
-        if (receipt.status === "executed") after();
-        else setError(problemOf(receipt));
-      },
-      (cause: unknown) => { setError(cause instanceof ApiError ? tCommon(`errors.${cause.code}`) : String(cause)); },
-    );
-  };
 
   const messages = run.messages?.messages ?? [];
   if (!live && messages.length === 0) return null;

@@ -53,14 +53,12 @@
     "guide": "Open {{agent}}'s steps"
   },
   "key": {
-    "title": "API key",
     "saved": "An API key is saved for {{agent}}. It is used instead of the sign-in.",
     "label": "API key for {{agent}}",
     "hint": "One line, 8 to 512 characters, no spaces. It is kept in this computer's keychain and given only to {{agent}}.",
     "save": "Save the key",
     "remove": "Remove the key",
-    "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key.",
-    "notTaken": "{{agent}} does not take an API key through the app."
+    "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key."
   },
   "models": {
     "title": "Models",
@@ -119,7 +117,6 @@
     "title": "Connections",
     "default": "Default connection",
     "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
-    "defaultOwn": "Its own choice",
     "isDefault": "Default",
     "kind": {
       "sign-in": "Its own sign-in",
@@ -153,8 +150,7 @@
   "scheduleDefault": {
     "title": "Schedule default",
     "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
-    "save": "Save",
-    "saved": "Saved"
+    "save": "Save"
   },
   "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
   "done": "Done",

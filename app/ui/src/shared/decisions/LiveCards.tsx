@@ -14,13 +14,9 @@ import { Inlines } from "../markdown/Blocks";
 import { parseInline, plainText } from "../markdown/parse";
 import type { CardAnswer } from "./ask-owner";
 import { answerOnce, useCardDecisions } from "./ask-owner";
+import { clockOf, SECOND_MS } from "@core/time";
 
-const SECOND_MS = 1000;
-const MINUTE_S = 60;
 const CARD_WIDTH = 380;
-
-/** The time left as minutes and seconds, such as 4:07. */
-const clock = (seconds: number): string => `${String(Math.floor(seconds / MINUTE_S))}:${String(seconds % MINUTE_S).padStart(2, "0")}`;
 
 const canNotify = (): boolean => typeof Notification !== "undefined";
 
@@ -39,8 +35,8 @@ const Standing = ({ decision, now }: Readonly<{ decision: ProjectDecision; now: 
   const left = Math.ceil((card.until * SECOND_MS - now) / SECOND_MS);
   if (left > 0) {
     return (
-      <Badge variant="light" data-testid="card-countdown" aria-label={t("live.left", { time: clock(left) })}>
-        {t("live.left", { time: clock(left) })}
+      <Badge variant="light" data-testid="card-countdown" aria-label={t("live.left", { time: clockOf(left) })}>
+        {t("live.left", { time: clockOf(left) })}
       </Badge>
     );
   }

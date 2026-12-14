@@ -1,22 +1,13 @@
-import type { Cadence, ScheduleFields, ScheduleRunSummary, ScheduleSummary, ScheduleTarget } from "@contracts/schedules";
-import { CADENCES, RUN_OUTCOMES, SCHEDULE_SCOPES, WEEKDAYS } from "@contracts/schedules";
-import type { AgentInfo, EffortSupport } from "@contracts/agents";
-import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
+import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
+import { CADENCES, RUN_OUTCOMES, WEEKDAYS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { PROJECT_STATES } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Autocomplete, Badge, Button, Chip, Collapse, Drawer, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
-import { isSetUp, useAgents } from "@shared/agents/use-agents";
-import { useModelPreferences } from "@shared/settings/use-settings";
-import { ModelFlag } from "@shared/agents/ModelFlag";
-import { pickable } from "@shared/agents/model-choices";
-import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
-import { ApiError } from "@shared/api/client";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { Alert, Anchor, Badge, Button, Drawer, Group, Modal, Stack, Text, Title } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
-import { usePlans } from "@shared/plans/use-plans";
 import { projectRunPath } from "@shared/project-tabs";
-import { useProjects } from "@shared/projects/use-projects";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -26,22 +17,17 @@ import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
 import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
 import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { SECOND_MS } from "@core/time";
+import { AddScheduleDrawer, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDrawer";
+import { enumOf } from "@shared/catalog/arguments";
 
-const OVERLAPS = ["skip", "queue"] as const;
-/** What a cleanup schedule does each time: preview records what Cleaner finds, apply removes it. */
-const CLEAN_MODES = ["preview", "apply"] as const;
-type CleanMode = (typeof CLEAN_MODES)[number];
-type Kind = ScheduleSummary["kind"];
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
 type Format = ReturnType<typeof useFormat>;
-const MISSED = ["run", "skip"] as const;
-const PERSON = "";
 const OUTCOME_COLORS: Readonly<Record<string, string>> = {
   [RUN_OUTCOMES.done]: "teal",
   [RUN_OUTCOMES.stopped]: "orange",
@@ -49,308 +35,8 @@ const OUTCOME_COLORS: Readonly<Record<string, string>> = {
   [RUN_OUTCOMES.missed]: "orange",
   [RUN_OUTCOMES.failed]: "red",
 };
-const MS_PER_SECOND = 1000;
 
-/** The text fields of `schedule.add`, which the form and an agent fill alike. */
-const TEXT_FIELDS = ["name", "time", "date", "prompt", "plan", "skill", "context", "host", "model", "effort", "timezone"] as const;
-const NUMBER_FIELDS = ["every", "monthday", "limit"] as const;
-
-const filledText = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined);
-
-/** The schedule's own fields from a `schedule.add` call; empty values are left out. */
-const fieldsOf = (args: Readonly<Record<string, unknown>>): Record<string, unknown> => {
-  const fields: Record<string, unknown> = { cadence: args.cadence };
-  for (const name of TEXT_FIELDS) {
-    const value = filledText(args[name]);
-    if (value !== undefined) fields[name] = value;
-  }
-  for (const name of NUMBER_FIELDS) {
-    const value = args[name];
-    if (typeof value === "number" && Number.isFinite(value)) fields[name] = value;
-  }
-  const weekdays = filledText(args.weekdays);
-  if (weekdays !== undefined) fields.weekdays = weekdays.split(",").map((day) => day.trim());
-  for (const name of ["overlap", "missed", "clean"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
-  return fields;
-};
-
-/** A `schedule.add` call's arguments as the server's target and fields. */
-const requestOf = (args: Readonly<Record<string, unknown>>): { target: ScheduleTarget; fields: ScheduleFields } => {
-  const projectId = typeof args.projectId === "string" ? args.projectId : PERSON;
-  return { target: projectId === PERSON ? { scope: SCHEDULE_SCOPES.person } : { scope: SCHEDULE_SCOPES.project, projectId }, fields: fieldsOf(args) };
-};
-
-const useFailure = () => {
-  const { t } = useTranslation();
-  return (cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause));
-};
-
-/** Runs a click through the catalog and keeps its outcome for the part of the screen that made it. */
-const useClick = () => {
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const failure = useFailure();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const call = (key: string, args: Record<string, unknown>, onDone?: () => void) => {
-    setError(null);
-    setBusy(true);
-    catalog
-      .execute(clickCall(key, args))
-      .then(
-        (receipt) => {
-          if (receipt.status === "executed") onDone?.();
-          else setError(problemOf(receipt));
-        },
-        (cause: unknown) => { setError(failure(cause)); },
-      )
-      .finally(() => { setBusy(false); });
-  };
-  return { call, error, busy };
-};
-
-const Field = ({ label, children }: Readonly<{ label: string; children: ReactNode }>) => (
-  <Stack gap={4}>
-    <Text size="sm" fw={500}>
-      {label}
-    </Text>
-    {children}
-  </Stack>
-);
-
-/** The plan a schedule starts; only a project has plans to choose from. */
-const PlanChoice = ({ plans, plan, onChange }: Readonly<{ plans: readonly string[] | null; plan: string | null; onChange: (plan: string | null) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.schedules);
-  if (plans === null) {
-    return (
-      <Text size="sm" c="dimmed">
-        {t("form.planOnlyProject")}
-      </Text>
-    );
-  }
-  return <Select label={t("form.planLabel")} data={[...plans]} value={plan} onChange={onChange} searchable />;
-};
-
-/** The note under the effort field where the agent takes no level of its own: it has none, or it reads it from the model. */
-const EFFORT_NOTES: Readonly<Partial<Record<EffortSupport, "form.effortNone" | "form.effortInModel">>> = {
-  [EFFORT_SUPPORT.none]: "form.effortNone",
-  [EFFORT_SUPPORT.model]: "form.effortInModel",
-};
-
-/** How the agent takes an effort level for this kind of schedule: a plan's workers or a prompt's conversation. */
-const effortSupportOf = (agent: AgentInfo, plan: boolean): EffortSupport => (plan ? agent.capabilities.workerEffort : agent.capabilities.chatEffort);
-
-/**
- * The agent a schedule runs on, with its model and effort. Each takes what the agents list and
- * anything typed: an agent as `host` or `host/connection`, a model the agent did not list, a level
- * of its own. Left empty, the schedule runs on the schedule default. What the agent cannot apply to
- * this kind of schedule is said under the field, before the schedule is saved.
- */
-const SeatFields = ({ plan, seat, onChange }: Readonly<{ plan: boolean; seat: { host: string; model: string; effort: string }; onChange: (change: Partial<{ host: string; model: string; effort: string }>) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.schedules);
-  const { agents, overview } = useAgents();
-  const fits = agents.filter((agent) => (plan ? agent.capabilities.worker : agent.capabilities.chat));
-  const named = seatOf(seat.host);
-  const agent = agents.find((candidate) => candidate.host === named?.host);
-  const connection = agent?.connections.find((candidate) => candidate.id === (named?.connection ?? agent.defaultConnection));
-  const preferences = useModelPreferences();
-  // A scheduled plan picks for the coordinator, a scheduled prompt for a conversation: each in the person's order.
-  const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: plan ? MODEL_ROLES.coordinator : MODEL_ROLES.chat }, [seat.model]);
-  const efforts = [...new Set((models.find((model) => model.id === seat.model)?.efforts ?? models.flatMap((model) => model.efforts)))];
-  const noteKey = agent === undefined ? undefined : EFFORT_NOTES[effortSupportOf(agent, plan)];
-  const cannot = agent !== undefined && !(plan ? agent.capabilities.worker : agent.capabilities.chat);
-  const effortNote = noteKey === undefined ? undefined : t(noteKey, { agent: agent?.title ?? "" });
-  const noSeatKey = plan ? "form.hostNoWorker" : "form.hostNoChat";
-  return (
-    <>
-      <Autocomplete
-        label={t("form.host")}
-        description={overview.data?.scheduleDefault == null ? t("form.hostDefaultInstalled") : t("form.hostDefault", { seat: overview.data.scheduleDefault })}
-        error={cannot ? t(noSeatKey, { agent: agent.title }) : undefined}
-        data={fits.flatMap((candidate) => candidate.connections.filter(isSetUp).map((entry) => seatText(entry.id === candidate.defaultConnection ? { host: candidate.host } : { host: candidate.host, connection: entry.id })))}
-        value={seat.host}
-        onChange={(host) => { onChange({ host }); }}
-        dir="ltr"
-      />
-      <Autocomplete label={t("form.model")} data={models.map((model) => model.id)} value={seat.model} onChange={(model) => { onChange({ model }); }} dir="ltr" />
-      <ModelFlag seat={named === null || seat.model === "" ? null : { ...named, model: seat.model }} />
-      <Autocomplete label={t("form.effort")} description={effortNote} data={efforts} value={seat.effort} onChange={(effort) => { onChange({ effort }); }} dir="ltr" />
-    </>
-  );
-};
-
-/** What an agent's schedule does each time: the prompt it is given, or the plan it starts. */
-const PromptOrPlan = ({ kind, prompt, onPrompt, plans, plan, onPlan }: Readonly<{ kind: Kind; prompt: string; onPrompt: (prompt: string) => void; plans: readonly string[] | null; plan: string | null; onPlan: (plan: string | null) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.schedules);
-  if (kind === "prompt") {
-    return <Textarea label={t("form.promptLabel")} placeholder={t("form.promptPlaceholder")} value={prompt} onChange={(event) => { onPrompt(event.currentTarget.value); }} autosize minRows={3} />;
-  }
-  return <PlanChoice plans={plans} plan={plan} onChange={onPlan} />;
-};
-
-/** A new schedule already set to start one project's plan. */
-interface PlanPreset {
-  readonly projectId: string;
-  readonly plan: string;
-}
-
-/** Whether the schedule still lacks what it does: a prompt's words, or a plan on a project. A cleanup needs nothing more. */
-const whatIsMissing = ({ cleaning, kind, prompt, onProject, plan }: Readonly<{ cleaning: boolean; kind: Kind; prompt: string; onProject: boolean; plan: string | null }>): boolean => {
-  if (cleaning) return false;
-  if (kind === "prompt") return prompt.trim() === "";
-  return !onProject || plan === null;
-};
-
-const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
-  const { t } = useTranslation(NAMESPACES.schedules);
-  const projects = useProjects();
-  const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
-  const { call, error, busy } = useClick();
-  const [more, setMore] = useState(false);
-  const [name, setName] = useState("");
-  const [where, setWhere] = useState<string>(preset?.projectId ?? PERSON);
-  const [cadence, setCadence] = useState<Cadence>("daily");
-  const [every, setEvery] = useState<number | string>(30);
-  const [time, setTime] = useState("09:00");
-  const [weekdays, setWeekdays] = useState<string[]>(["mon"]);
-  const [monthday, setMonthday] = useState<number | string>(1);
-  const [date, setDate] = useState("");
-  const [kind, setKind] = useState<Kind>(preset === null ? "prompt" : "plan");
-  const [cleanMode, setCleanMode] = useState<CleanMode>("preview");
-  const [prompt, setPrompt] = useState("");
-  const [plan, setPlan] = useState<string | null>(preset?.plan ?? null);
-  const [extra, setExtra] = useState({ skill: "", context: "", host: "", model: "", effort: "", timezone: "" });
-  const [overlap, setOverlap] = useState<string>("");
-  const [missed, setMissed] = useState<string>("");
-  const [limit, setLimit] = useState<number | string>("");
-  const plans = usePlans(where);
-  const onProject = where !== PERSON;
-  // Cleaner runs on a project; a schedule of the person's cannot be a cleanup.
-  const cleaning = kind === "clean" && onProject;
-  const usesTime = cadence !== "minutes" && cadence !== "hours";
-  const number = (value: number | string) => (typeof value === "number" ? value : undefined);
-
-  /** What the schedule does each time; a cleanup starts no agent, so it names none. */
-  const whatOf = (): Record<string, unknown> => {
-    if (cleaning) return { clean: cleanMode };
-    const agent = { skill: extra.skill, context: extra.context, host: extra.host, model: extra.model, effort: extra.effort };
-    return { ...(kind === "plan" && onProject ? { plan: plan ?? "" } : { prompt }), ...agent };
-  };
-
-  const save = () => {
-    const args: Record<string, unknown> = {
-      name,
-      cadence,
-      projectId: where,
-      ...(usesTime ? { time } : { every: number(every) }),
-      ...(cadence === "weekly" ? { weekdays: weekdays.join(",") } : {}),
-      ...(cadence === "monthly" ? { monthday: number(monthday) } : {}),
-      ...(cadence === "once" ? { date } : {}),
-      ...whatOf(),
-      timezone: extra.timezone,
-      overlap,
-      missed,
-      limit: number(limit),
-    };
-    call("schedule.add", Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)), onClose);
-  };
-
-  return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="lg" title={t("form.title")}>
-      <Stack gap="md">
-        <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
-        <Select
-          label={t("form.where")}
-          data={[{ value: PERSON, label: t("person") }, ...ready.map((project) => ({ value: project.id, label: project.name }))]}
-          value={where}
-          onChange={(value) => {
-            setWhere(value ?? PERSON);
-            if ((value ?? PERSON) === PERSON && kind === "clean") setKind("prompt");
-          }}
-          allowDeselect={false}
-        />
-        <Select
-          label={t("form.repeats")}
-          data={CADENCES.map((value) => ({ value, label: t(`cadence.${value}`) }))}
-          value={cadence}
-          onChange={(value) => { if (value !== null) setCadence(value); }}
-          allowDeselect={false}
-        />
-        {usesTime ? (
-          <TextInput type="time" label={t("form.time")} value={time} onChange={(event) => { setTime(event.currentTarget.value); }} />
-        ) : (
-          <NumberInput label={t("form.every")} suffix={` ${cadence === "minutes" ? t("form.everyMinutes") : t("form.everyHours")}`} min={1} value={every} onChange={setEvery} />
-        )}
-        {cadence === "weekly" && (
-          <Field label={t("form.weekdays")}>
-            <Chip.Group multiple value={weekdays} onChange={setWeekdays}>
-              <Group gap={4}>
-                {WEEKDAYS.map((day) => (
-                  <Chip key={day} value={day} size="xs">
-                    {t(`weekdays.${day}`)}
-                  </Chip>
-                ))}
-              </Group>
-            </Chip.Group>
-          </Field>
-        )}
-        {cadence === "monthly" && <NumberInput label={t("form.monthday")} min={1} max={31} value={monthday} onChange={setMonthday} />}
-        {cadence === "once" && <TextInput type="date" label={t("form.date")} value={date} onChange={(event) => { setDate(event.currentTarget.value); }} />}
-        <Field label={t("form.what")}>
-          <SegmentedControl
-            value={kind}
-            onChange={(value) => { setKind(value === "plan" || value === "clean" ? value : "prompt"); }}
-            data={[
-              { value: "prompt", label: t("form.prompt") },
-              { value: "plan", label: t("form.plan") },
-              ...(onProject ? [{ value: "clean", label: t("form.clean") }] : []),
-            ]}
-          />
-        </Field>
-        {cleaning ? (
-          <Field label={t("form.cleanMode")}>
-            <SegmentedControl
-              value={cleanMode}
-              onChange={(value) => { setCleanMode(value === "apply" ? "apply" : "preview"); }}
-              data={CLEAN_MODES.map((mode) => ({ value: mode, label: t(`cleanMode.${mode}`) }))}
-            />
-            <Text size="xs" c="dimmed">
-              {t(`form.cleanHint.${cleanMode}`)}
-            </Text>
-          </Field>
-        ) : (
-          <PromptOrPlan kind={kind} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
-        )}
-        <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
-          {more ? t("form.less") : t("form.more")}
-        </Anchor>
-        <Collapse expanded={more}>
-          <Stack gap="sm">
-            {!cleaning && (
-              <>
-                <TextInput label={t("form.skill")} value={extra.skill} onChange={(event) => { setExtra({ ...extra, skill: event.currentTarget.value }); }} dir="ltr" />
-                <SeatFields plan={kind === "plan"} seat={extra} onChange={(change) => { setExtra({ ...extra, ...change }); }} />
-              </>
-            )}
-            <TextInput label={t("form.timezone")} value={extra.timezone} onChange={(event) => { setExtra({ ...extra, timezone: event.currentTarget.value }); }} dir="ltr" />
-            {!cleaning && <Textarea label={t("form.context")} value={extra.context} onChange={(event) => { setExtra({ ...extra, context: event.currentTarget.value }); }} autosize minRows={2} />}
-            <Select label={t("form.overlap")} data={OVERLAPS.map((value) => ({ value, label: t(value === "skip" ? "form.overlapSkip" : "form.overlapQueue") }))} value={overlap || null} onChange={(value) => { setOverlap(value ?? ""); }} clearable />
-            <Select label={t("form.missed")} data={MISSED.map((value) => ({ value, label: t(value === "run" ? "form.missedRun" : "form.missedSkip") }))} value={missed || null} onChange={(value) => { setMissed(value ?? ""); }} clearable />
-            <NumberInput label={t("form.limit")} min={1} value={limit} onChange={setLimit} />
-          </Stack>
-        </Collapse>
-        <Group justify="flex-end">
-          <Button onClick={save} loading={busy} disabled={name.trim() === "" || whatIsMissing({ cleaning, kind, prompt, onProject, plan })}>
-            {t("form.save")}
-          </Button>
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      </Stack>
-    </Drawer>
-  );
-};
-
-const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / MS_PER_SECOND)));
+const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / SECOND_MS)));
 
 const RunOutcome = ({ run }: Readonly<{ run: ScheduleRunSummary }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
@@ -421,7 +107,7 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
         <Group gap="xs">
           <Button
             size="xs"
-            loading={busy}
+            loading={busy !== null}
             disabled={schedule.running}
             onClick={() => {
               setStarted(false);
@@ -430,7 +116,7 @@ const ScheduleDrawer = ({ schedule, onClose }: Readonly<{ schedule: ScheduleSumm
           >
             {t("actions.runNow")}
           </Button>
-          <Button size="xs" variant="light" loading={busy} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
+          <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
             {schedule.active ? t("actions.pause") : t("actions.resume")}
           </Button>
           <Button size="xs" variant="light" color="red" onClick={() => { setRemoving(true); }}>
@@ -557,14 +243,13 @@ export const SchedulesPage = () => {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
-  const readyIds = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready).map((project) => project.id);
+  const readyIds = readyProjects(projects.data).map((project) => project.id);
   const projectList = projects.data?.projects;
   const projectName = useCallback(
     (schedule: ScheduleSummary) => (schedule.projectId === null ? t("person") : (projectList?.find((project) => project.id === schedule.projectId)?.name ?? schedule.projectPath ?? "")),
     [t, projectList],
   );
   const scheduleCard = useCallback((schedule: ScheduleSummary) => <ScheduleCard schedule={schedule} where={projectName(schedule)} />, [projectName]);
-  const enumOf = (values: readonly string[]) => (values.length === 0 ? [""] : [...values]);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.schedules });
   const find = (key: unknown) => {
     const schedule = list.find((candidate) => scheduleKeyOf(candidate) === key);

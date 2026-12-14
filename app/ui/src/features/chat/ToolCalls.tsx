@@ -4,13 +4,12 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
 import { withKeys } from "@shared/ui/keys";
 import { IconAlertTriangle, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolCall, ToolKind } from "./chat-thread";
 import { commandOf, diffLines, editOf, filesFound, toolKind, toolSummary } from "./chat-thread";
+import { clockOf, SECOND_MS } from "@core/time";
+import { useNow } from "@shared/hooks/use-now";
 
-const SECOND_MS = 1000;
-const MINUTE_S = 60;
 const ICON = 14;
 const RESULT_MAX_HEIGHT = 240;
 
@@ -36,20 +35,6 @@ const labelOf = (call: ToolCall): string => {
   return summary === "" ? call.name : `${call.name} · ${summary}`;
 };
 
-/** Seconds as 0:07 or 3:12. */
-const clock = (seconds: number): string => `${String(Math.floor(seconds / MINUTE_S))}:${String(seconds % MINUTE_S).padStart(2, "0")}`;
-
-/** The time now, ticking each second while something is running. */
-const useNow = (ticking: boolean): number => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) return undefined;
-    const timer = window.setInterval(() => { setNow(Date.now()); }, SECOND_MS);
-    return () => { window.clearInterval(timer); };
-  }, [ticking]);
-  return now;
-};
-
 /** How long a call has run, or took. */
 const elapsedOf = (call: ToolCall, now: number): number => {
   const from = Date.parse(call.at);
@@ -65,7 +50,7 @@ const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
       <Group gap={4} wrap="nowrap" data-testid="tool-running">
         <Loader size={10} />
         <Text size="xs" c="dimmed">
-          {t("tools.running", { time: clock(elapsedOf(call, now)) })}
+          {t("tools.running", { time: clockOf(elapsedOf(call, now)) })}
         </Text>
       </Group>
     );

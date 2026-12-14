@@ -4,6 +4,7 @@ import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
 import { type AlertsResponse, refreshAttestation, sendDispute } from "./api";
 import { actionIdArgument, disputeArgument } from "./requests";
+import { enumOf } from "@shared/catalog/arguments";
 
 const LIMITS = "A signature says who signed an action, not that the work is complete; this clone knows only the revocations it has seen.";
 
@@ -15,7 +16,7 @@ const LIMITS = "A signature says who signed an action, not that the work is comp
 export const useAttestationActions = (projectId: string, verification: VerifyResponse | undefined, alerts: AlertsResponse | undefined, keys: KeysResponse | undefined): void => {
   const queryClient = useQueryClient();
   const known = (verification?.actions ?? []).map((action) => action.payload.actionId);
-  const actionIdOf = { type: "string", enum: known.length === 0 ? [""] : known, description: "The action's id." } as const;
+  const actionIdOf = { type: "string", enum: enumOf(known), description: "The action's id." } as const;
 
   useAction(
     () => ({

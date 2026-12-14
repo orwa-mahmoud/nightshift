@@ -3,15 +3,16 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Autocomplete, Badge, Button, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
-import { requiredText } from "@shared/characters/requests";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { keepRoomHistory, promoteRecord, useRoom } from "./api";
-import { Part, PathText, Row } from "./parts";
-import { useClick } from "./use-click";
+import { Part, PathText, SensitiveList } from "./parts";
+import { useClick } from "@shared/catalog/use-click";
+import { projectIdField, requiredTextArgument } from "@shared/catalog/arguments";
+import { projectArguments } from "./health";
 
 const HISTORY_KEY = "room.history";
 const PROMOTE_PREVIEW_KEY = "room.promotePreview";
@@ -41,20 +42,7 @@ const PromoteView = ({ answer, where }: Readonly<{ answer: PromoteAnswer; where:
           ))}
         </Part>
       )}
-      {answer.sensitive.length > 0 && (
-        <Part title={t("sharing.sensitive")}>
-          {answer.sensitive.map((one) => (
-            <Row key={one.path} testId="room-sensitive">
-              <Group gap="xs" wrap="wrap">
-                <PathText path={where(one.path)} />
-                <Badge size="sm" color="red" variant="light" tt="none">
-                  {t(`sharing.sensitiveKinds.${one.kind}`)}
-                </Badge>
-              </Group>
-            </Row>
-          ))}
-        </Part>
-      )}
+      <SensitiveList testId="room-sensitive" paths={answer.sensitive} where={where} />
     </Stack>
   );
 };
@@ -71,7 +59,7 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
   const [path, setPath] = useState("");
   const [preview, setPreview] = useState<{ path: string; answer: PromoteAnswer } | null>(null);
   const [promoted, setPromoted] = useState<PromoteAnswer | null>(null);
-  const project = { type: "string" as const, enum: [projectId], description: "The project's id." };
+  const project = projectIdField(projectId);
   const promoteSchema = {
     type: "object",
     properties: { projectId: project, path: { type: "string", description: "The personal record to promote, as the project names it." } },
@@ -86,7 +74,7 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
         kind: ACTION_KINDS.write,
         description: "Make the person's room its own Git repository, local only with no remote, so personal records keep their own history.",
         projectArgument: "projectId",
-        arguments: { type: "object", properties: { projectId: project }, required: ["projectId"], additionalProperties: false },
+        arguments: projectArguments(projectId),
       },
       personOnly: true,
       isAvailable: () => room.data?.history === false,
@@ -110,7 +98,7 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
         jsonSchema: promoteSchema,
       },
       run: async (args) => {
-        const named = requiredText(args, "path");
+        const named = requiredTextArgument(args, "path");
         const answer = await promoteRecord(projectId, { path: named, apply: false });
         setPath(named);
         setPromoted(null);
@@ -133,7 +121,7 @@ export const RoomPanel = ({ projectId, personal, where }: Readonly<{ projectId: 
       },
       personOnly: true,
       run: async (args) => {
-        const answer = await promoteRecord(projectId, { path: requiredText(args, "path"), apply: true });
+        const answer = await promoteRecord(projectId, { path: requiredTextArgument(args, "path"), apply: true });
         setPreview(null);
         setPromoted(answer);
         await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.sharing(projectId) });

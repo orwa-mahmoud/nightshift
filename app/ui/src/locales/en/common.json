@@ -47,18 +47,12 @@
     "close": "Close",
     "save": "Save",
     "remove": "Remove",
-    "cancel": "Cancel",
-    "leave": "Leave without saving",
-    "stay": "Stay"
+    "cancel": "Cancel"
   },
   "states": {
     "loading": "Loading…",
     "empty": "Nothing here yet.",
     "noAccess": "You do not have access to this."
-  },
-  "unsaved": {
-    "title": "Unsaved changes",
-    "body": "You have changes that are not saved. Leaving now loses them."
   },
   "dock": {
     "label": "Main",

@@ -6,10 +6,11 @@ import { ActionIcon, Badge, Group, List, Stack, Text } from "@mantine/core";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { useCouncilCall } from "../council/use-council-call";
+
 import { BoardProblem } from "./BoardProblem";
 import type { BoardChanger } from "./use-board";
 import { InlineText } from "@shared/markdown/InlineText";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /**
  * The plan's open items in the order they are written, each moved by hand one place at a time. A
@@ -18,7 +19,7 @@ import { InlineText } from "@shared/markdown/InlineText";
  */
 const WrittenOrder = ({ items, planRevision, change }: Readonly<{ items: readonly PlanItem[]; planRevision: string; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const move = useCouncilCall("board.moveItem");
+  const move = usePendingCall("board.moveItem");
   const open = items.filter((item): item is PlanItem & { id: string } => item.state === ITEM_STATES.open && item.id !== null);
   const to = (itemId: string, place: number) => void move.run(() => change({ op: "moveItem", itemId, to: place, planRevision }));
   return (

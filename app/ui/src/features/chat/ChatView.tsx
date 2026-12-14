@@ -1,333 +1,41 @@
-import { EFFORT_SUPPORT } from "@contracts/agents";
-import type { ChangeSessionRequest, ChatSessionSummary, PendingAsk, SessionPurpose, TranscriptEntry } from "@contracts/chat";
-import { ATTACHMENT_KINDS, CHAT_PATHS, PERMISSION_DECISIONS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
-import type { RunSummary } from "@contracts/runs";
+import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
-import { DEFAULT_TOOL_DENSITY, MODEL_ROLES, modelConnectionKey, TOOL_DENSITIES } from "@contracts/settings";
+import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { ActionIcon, Alert, Badge, Button, Code, FileButton, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { modelLabel, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
-import { ModelFlag } from "@shared/agents/ModelFlag";
-import { pickable } from "@shared/agents/model-choices";
-import { ApiError, sendJson } from "@shared/api/client";
+import { Alert, Button, Group, Loader, Modal, ScrollArea, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { sendJson } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
-import { useModelPreferences, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
-import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPaperclip, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { answerAsk, attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
-import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
+import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
 import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
 import { ContextRing } from "./ContextRing";
 import { ACTION_KINDS } from "@contracts/catalog";
-import { textArgument } from "@shared/catalog/catalog";
+import { textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { DraftAttachmentList, type DraftAttachments, useDraftAttachments } from "./attachments";
+import { useDraftAttachments } from "./attachments";
 import { type RecordChoice, RecordMenu } from "./RecordMenu";
 import { QueueLine, useQueueActions } from "./QueueLine";
 import { SessionCharacter } from "./SessionCharacter";
 import { Thread } from "./Thread";
 import { threadOf } from "./chat-thread";
 import { useLiveSession } from "./use-live-session";
-import { SESSION_STATE_COLORS } from "./session-state";
 import { withKeys } from "@shared/ui/keys";
-import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
-import { ReadAloudButton, ReadingBar, readKeyOf, useAutoRead } from "./voice/ReadAloud";
-import { useDictation } from "./voice/use-dictation";
+import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
+import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, NOTHING_CHOSEN, runFor } from "./session-choice";
+import { SeatPicker } from "./SeatPicker";
+import { ChatHeader } from "./ChatHeader";
+import { AskCard, Entry } from "./ChatEntry";
+import type { ChatPlace } from "./chat-place";
 
-/** Where a conversation is shown; it moves between them without losing anything. */
-export type ChatPlace = "panel" | "page" | "window";
-
-const useFailure = () => {
-  const { t } = useTranslation();
-  return useCallback((cause: unknown) => (cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause)), [t]);
-};
-
-/** Whether a drag carries files, as opposed to text or a link. */
-const carriesFiles = (event: DragEvent<HTMLElement>): boolean => [...event.dataTransfer.types].includes("Files");
-
-/** One turn of the conversation; an agent's finished reply, named by `readKey`, can be read aloud. */
-const Entry = ({ entry, host, readKey }: Readonly<{ entry: TranscriptEntry; host: string; readKey?: string }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  const format = useFormat();
-  if (entry.kind === "note") {
-    return (
-      <Text size="xs" c="dimmed" data-testid="chat-note">
-        {entry.text}
-      </Text>
-    );
-  }
-  const person = entry.role === "person";
-  return (
-    <Paper p="xs" radius="md" withBorder={!person} {...(person ? { bg: "var(--mantine-primary-color-light)" } : {})} data-testid={`chat-${entry.role}`}>
-      <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Text size="xs" c="dimmed">
-          {person ? t("you") : t("agent", { host: entry.host ?? host })} · {format.dateTime(entry.at)}
-        </Text>
-        {!person && readKey !== undefined && <ReadAloudButton readKey={readKey} text={entry.text} />}
-      </Group>
-      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
-        {entry.text}
-      </Text>
-    </Paper>
-  );
-};
-
-/** A permission or a question the agent waits on, answered in place. */
-const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string; ask: PendingAsk; agent: string }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  const failure = useFailure();
-  const queryClient = useQueryClient();
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const send = (decision: "allow" | "deny") => {
-    setError(null);
-    answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
-      () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
-      (cause: unknown) => { setError(failure(cause)); },
-    );
-  };
-  const questions = ask.questions;
-  return (
-    <Paper p="sm" radius="md" withBorder style={{ borderColor: "var(--mantine-color-orange-5)" }} data-testid="chat-ask">
-      <Stack gap="xs">
-        <Text size="sm" fw={600}>
-          {questions === null ? t("ask.permission", { agent, tool: ask.tool }) : t("ask.question", { agent })}
-        </Text>
-        {questions === null ? (
-          <Code block dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>
-            {JSON.stringify(ask.input, null, 2)}
-          </Code>
-        ) : (
-          questions.map((question) => (
-            <Radio.Group key={question.question} label={question.question} value={chosen[question.question] ?? null} onChange={(value) => { setChosen({ ...chosen, [question.question]: value }); }}>
-              <Stack gap={4} mt={4}>
-                {question.options.map((option) => (
-                  <Radio key={option} value={option} label={option} />
-                ))}
-              </Stack>
-            </Radio.Group>
-          ))
-        )}
-        <Group justify="flex-end" gap="xs">
-          <Button size="xs" variant="default" onClick={() => { send(PERMISSION_DECISIONS.deny); }}>
-            {t("ask.deny")}
-          </Button>
-          <Button size="xs" onClick={() => { send(PERMISSION_DECISIONS.allow); }} disabled={questions?.some((question) => chosen[question.question] === undefined) === true}>
-            {questions === null ? t("ask.allow") : t("ask.answer")}
-          </Button>
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      </Stack>
-    </Paper>
-  );
-};
-
-/** What a conversation runs on: its agent, the connection it reaches a provider through, its model and its effort. */
-interface ChatSeat {
-  readonly host: string;
-  readonly connection: string | null;
-  readonly model: string | null;
-  readonly effort: string | null;
-}
-
-/**
- * The agent, model and effort a conversation runs on; changing one moves the conversation, keeping
- * it. The connection is the one Settings names for the agent, and a model left empty is its
- * default. The effort is offered as the model takes it, and where an agent has no way to apply
- * one the picker says so instead.
- */
-const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatSeat; projectId: string | null; onChange: (change: ChangeSessionRequest) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  const sessions = useSessions();
-  const { agents } = useAgents();
-  const title = useAgentTitle();
-  const hosts = sessions.data?.hosts ?? [];
-  const usable = hosts.filter((candidate) => agents.find((agent) => agent.host === candidate)?.installed ?? true);
-  const agent = agents.find((candidate) => candidate.host === seat.host);
-  const connection = agent?.connections.find((candidate) => candidate.id === (seat.connection ?? agent.defaultConnection));
-  const preferences = useModelPreferences();
-  // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
-  const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: MODEL_ROLES.chat, projectId }, [seat.model]);
-  const efforts = models.find((model) => model.id === seat.model)?.efforts ?? [];
-  const known = [...new Set([...(efforts.length > 0 ? efforts : models.flatMap((model) => model.efforts)), ...(seat.effort === null ? [] : [seat.effort])])];
-  const effortSupport = agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native;
-  return (
-    <Stack gap={4}>
-      <Group gap="xs" grow>
-        <Select
-          size="xs"
-          aria-label={t("host")}
-          data={usable.map((value) => ({ value, label: title(value) }))}
-          value={seat.host}
-          onChange={(value) => { if (value !== null && value !== seat.host) onChange({ host: value }); }}
-          allowDeselect={false}
-        />
-        <Select
-          size="xs"
-          aria-label={t("model")}
-          placeholder={t("defaultModel")}
-          data={models.map((model) => ({ value: model.id, label: modelLabel(model) }))}
-          value={seat.model}
-          onChange={(value) => { if (value !== seat.model) onChange({ model: value }); }}
-          searchable
-          clearable
-        />
-        <Select
-          size="xs"
-          aria-label={t("effort")}
-          placeholder={effortSupport === EFFORT_SUPPORT.none ? t("effortInModel") : t("defaultEffort")}
-          data={known}
-          value={seat.effort}
-          onChange={(value) => { if (value !== seat.effort) onChange({ effort: value }); }}
-          disabled={effortSupport === EFFORT_SUPPORT.none}
-          clearable
-        />
-      </Group>
-      <ModelFlag seat={seat.model === null ? null : { host: seat.host, ...(seat.connection === null ? {} : { connection: seat.connection }), model: seat.model }} />
-    </Stack>
-  );
-};
-
-/** What a message being written answers and quotes. */
-interface Attached {
-  readonly reply: ReplyTarget | null;
-  readonly quotes: readonly string[];
-}
-
-const NOTHING_ATTACHED: Attached = { reply: null, quotes: [] };
-
-/** One thing attached to the message being written, with a way to take it off again. */
-const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: string; removeLabel: string; onRemove: () => void; testId: string }>) => (
-  <Group gap={4} wrap="nowrap" data-testid={testId}>
-    <Text size="xs" c="dimmed" truncate style={{ flex: 1, minWidth: 0 }}>
-      {text}
-    </Text>
-    <ActionIcon size="xs" variant="subtle" color="gray" aria-label={removeLabel} onClick={onRemove}>
-      <IconX size={12} />
-    </ActionIcon>
-  </Group>
-);
-
-interface ComposerProps {
-  readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
-  readonly busy: boolean;
-  readonly blocked?: boolean;
-  readonly aside?: ReactNode;
-  readonly attached: Attached;
-  readonly onAttached: (attached: Attached) => void;
-  /** The files and records the message carries. */
-  readonly files: DraftAttachments;
-  /** The conversation the attachments belong to, once it has started. */
-  readonly sessionId: string | null;
-  readonly onFiles: (files: readonly File[]) => void;
-  /** The way to attach one of the project's records, for a project's conversation. */
-  readonly records?: ReactNode;
-}
-
-/**
- * Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the
- * text, to edit before sending. What the message answers and quotes sits above the text, each with
- * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
- * into it or picked join the message as they are attached, each shown with how it goes.
- */
-const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  const [text, setText] = useState("");
-  const [dragging, setDragging] = useState(false);
-  const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
-  const carries = files.items.length > 0;
-  const sendable = (text.trim() !== "" || carries) && files.ready && !blocked;
-  const send = () => {
-    if (!sendable) return;
-    void onSend(composeMessage({ ...attached, body: text.trim() }), files.ids).then((sent) => {
-      if (!sent) return;
-      setText("");
-      onAttached(NOTHING_ATTACHED);
-      files.clear();
-    });
-  };
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const pasted = [...event.clipboardData.files];
-    if (pasted.length === 0 || blocked) return;
-    // A screenshot comes as a file alone; words pasted with it still go into the text.
-    if (event.clipboardData.getData("text/plain") === "") event.preventDefault();
-    onFiles(pasted);
-  };
-  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!carriesFiles(event) || blocked) return;
-    event.preventDefault();
-    setDragging(true);
-  };
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    setDragging(false);
-    if (!carriesFiles(event) || blocked) return;
-    event.preventDefault();
-    onFiles([...event.dataTransfer.files]);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      send();
-    }
-  };
-  return (
-    <div
-      onDragOver={onDragOver}
-      onDragLeave={() => { setDragging(false); }}
-      onDrop={onDrop}
-      data-testid="chat-composer"
-      data-dragging={dragging}
-      style={dragging ? { outline: "2px dashed var(--mantine-primary-color-filled)", outlineOffset: 2, borderRadius: "var(--mantine-radius-md)" } : undefined}
-    >
-      {dragging && (
-        <Text size="xs" c="dimmed" ta="center" mb={4}>
-          {t("attachments.dropHere")}
-        </Text>
-      )}
-      <ReadingBar />
-      <DictationStatus dictation={dictation} />
-      {(attached.reply !== null || attached.quotes.length > 0) && (
-        <Stack gap={2} mb={4} data-testid="chat-attached">
-          {attached.reply !== null && (
-            <AttachedLine text={t("compose.replyingTo", { excerpt: attached.reply.excerpt })} removeLabel={t("compose.removeReply")} onRemove={() => { onAttached({ ...attached, reply: null }); }} testId="chat-attached-reply" />
-          )}
-          {withKeys(attached.quotes, (quote) => quote).map(({ key, item: quote }, index) => (
-            <AttachedLine
-              key={key}
-              text={t("compose.quoted", { excerpt: excerptOf(quote) })}
-              removeLabel={t("compose.removeQuote")}
-              onRemove={() => { onAttached({ ...attached, quotes: attached.quotes.filter((_, at) => at !== index) }); }}
-              testId="chat-attached-quote"
-            />
-          ))}
-        </Stack>
-      )}
-      <DraftAttachmentList files={files} sessionId={sessionId} />
-      <Group align="flex-end" gap="xs" wrap="nowrap">
-        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={8} />
-        <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
-          {(props) => (
-            <Tooltip label={t("attachments.attachFiles")}>
-              <ActionIcon {...props} variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachFiles")} disabled={blocked}>
-                <IconPaperclip size={18} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </FileButton>
-        {records}
-        <DictationButton dictation={dictation} />
-        {aside}
-        <Button onClick={send} loading={busy} disabled={!sendable}>
-          {t("send")}
-        </Button>
-      </Group>
-    </div>
-  );
-};
 
 interface Props {
   /** The conversation to show; null shows an empty one that starts on the first message. */
@@ -345,118 +53,10 @@ interface Props {
 /** What makes a transcript entry itself: when it was, what kind, and what it says. */
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
-/** What a conversation not started yet will start on. */
-interface Chosen {
-  readonly host: string | null;
-  readonly connection: string | null;
-  readonly model: string | null;
-  readonly effort: string | null;
-}
-
-const NOTHING_CHOSEN: Chosen = { host: null, connection: null, model: null, effort: null };
-
-/**
- * The run a new run session is for: the one its place named, the one the person picked while it is
- * still going, or the only one going; null while the person still has to pick.
- */
-const runFor = (runId: string | undefined, going: readonly RunSummary[], pickedRun: string | null): string | null => {
-  if (runId !== undefined) return runId;
-  if (going.some((run) => run.id === pickedRun)) return pickedRun;
-  return going.length === 1 ? (going[0]?.id ?? null) : null;
-};
-
-/**
- * What a conversation not started yet starts on after `update`. Another agent starts on its own
- * default connection, model and effort; another connection on its own models.
- */
-const nextChosen = (chosen: Chosen, update: ChangeSessionRequest): Chosen => {
-  if (update.host !== undefined) return { ...NOTHING_CHOSEN, host: update.host };
-  if (update.connection !== undefined) return { ...chosen, connection: update.connection, model: null, effort: null };
-  return { ...chosen, ...(update.model === undefined ? {} : { model: update.model }), ...(update.effort === undefined ? {} : { effort: update.effort }) };
-};
-
-/** The connection a switch lands on: the new agent's default, the connection asked for, or the one the conversation has. */
-const destinationConnection = (update: ChangeSessionRequest, session: ChatSessionSummary | null): string | null => {
-  if (update.host !== undefined) return null;
-  if (update.connection !== undefined) return update.connection;
-  return session?.connection ?? null;
-};
-
-/** The model a switch lands on: the model asked for, the destination's default when the agent or connection moves, or the one the conversation has. */
-const destinationModel = (update: ChangeSessionRequest, moves: boolean, session: ChatSessionSummary | null): string | null => {
-  if (update.model !== undefined) return update.model;
-  if (moves) return null;
-  return session?.model ?? null;
-};
-
-/** The conversation's name and state, and the ways to move it to another place or stop it. */
-const ChatHeader = ({ session, sessionId, place, purpose, working, onMove, onStop }: Readonly<{
-  session: ChatSessionSummary | null;
-  sessionId: string | null;
-  place: ChatPlace;
-  purpose: SessionPurpose;
-  working: boolean;
-  onMove: ((place: ChatPlace, sessionId: string) => void) | undefined;
-  onStop: (sessionId: string) => void;
-}>) => {
-  const { t } = useTranslation(NAMESPACES.chat);
-  return (
-    <Group justify="space-between" gap="xs" wrap="nowrap">
-      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-        <Text fw={600} size="sm" truncate>
-          {session?.title ?? t(`purpose.${purpose}`)}
-        </Text>
-        {session !== null && (
-          <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
-            {t(`state.${session.state}`)}
-          </Badge>
-        )}
-        {session?.runId != null && (
-          <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
-            {t("run.bound", { run: session.runId })}
-          </Badge>
-        )}
-      </Group>
-      {sessionId !== null && (
-        <Group gap={2} wrap="nowrap">
-          {place !== "panel" && (
-            <Tooltip label={t("actions.toPanel")}>
-              <ActionIcon variant="subtle" aria-label={t("actions.toPanel")} onClick={() => onMove?.("panel", sessionId)}>
-                <IconLayoutSidebarRight size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {place === "panel" && (
-            <Tooltip label={t("actions.fullPage")}>
-              <ActionIcon variant="subtle" aria-label={t("actions.fullPage")} onClick={() => onMove?.("page", sessionId)}>
-                <IconMaximize size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {place !== "window" && (
-            <Tooltip label={t("actions.popOut")}>
-              <ActionIcon variant="subtle" aria-label={t("actions.popOut")} onClick={() => onMove?.("window", sessionId)}>
-                <IconExternalLink size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {working && (
-            <Tooltip label={t("actions.stop")}>
-              <ActionIcon variant="subtle" color="red" aria-label={t("actions.stop")} onClick={() => { onStop(sessionId); }}>
-                <IconPlayerStop size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-      )}
-    </Group>
-  );
-};
-
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
 export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, runId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const failure = useFailure();
+  const failure = useFailureText();
   const queryClient = useQueryClient();
   const sessions = useSessions();
   const { detail, events, partial, thinking } = useLiveSession(sessionId);
@@ -474,7 +74,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
   // A run session is about one run. A project alone does not say which, so with several going the person picks.
   const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.run && runId === undefined;
-  const projectRuns = useProjectRuns(choosesRun ? (projectId ?? "") : "");
+  const projectRuns = useProjectRuns(choosesRun ? (projectId ?? null) : null);
   const going = (projectRuns.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
   const [pickedRun, setPickedRun] = useState<string | null>(null);
   const forRun = runFor(runId, going, pickedRun);
@@ -490,7 +90,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   /** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
   const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => {
     const agent = agents.find((candidate) => candidate.host === agentHost);
-    const connection = agent?.connections.find((candidate) => candidate.id === (connectionId ?? agent.defaultConnection));
+    const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
     return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
   };
   /** Where the conversation sits: on what it was started on, or on what the person chose for it before it starts. */

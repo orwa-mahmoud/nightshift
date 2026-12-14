@@ -1,38 +1,8 @@
-import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import { HTTP_STATUS } from "@contracts/api";
 import { NAMESPACES } from "@core/constants";
 import { ApiError } from "@shared/api/client";
-import { reportError } from "@shared/api/report-error";
 import { StateView } from "@shared/ui/StateView";
-import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-
-/**
- * Runs one of the council's calls for a click and keeps its outcome for the part of the screen
- * that made it: pending while it runs, and the reason it was refused afterwards.
- */
-export const useCouncilCall = (place: string) => {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const run = useCallback(
-    async (call: () => Promise<unknown>): Promise<boolean> => {
-      setPending(true);
-      setError(null);
-      try {
-        await call();
-        return true;
-      } catch (cause) {
-        // A refusal the server explained is the owner's to read; anything else is also the log's.
-        if (!(cause instanceof ApiError) || cause.code === ERROR_CODES.internal) reportError(cause, place);
-        setError(cause);
-        return false;
-      } finally {
-        setPending(false);
-      }
-    },
-    [place],
-  );
-  return { run, pending, error, clear: () => { setError(null); } };
-};
 
 /** Why a council call did not go through: a round going on, the server's own reason for a refusal, or the app's words for the failure. */
 export const CouncilProblem = ({ error }: Readonly<{ error: unknown }>) => {

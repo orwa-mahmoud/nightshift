@@ -6,8 +6,8 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCommandOutput } from "./api";
+import { isoOfEpoch } from "@core/time";
 
-const SECOND_MS = 1000;
 
 const OUTCOME_COLOURS: Readonly<Record<CommandOutcome, string>> = {
   passed: "teal",
@@ -88,7 +88,7 @@ const Attempt = ({ attempt, before, projectId, runId }: Readonly<{ attempt: Comm
           {attempt.exit !== null && attempt.exit !== 0 ? ` · ${t("receipt.ran.exit", { code: attempt.exit })}` : ""}
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: "none" }}>
-          {format.dateTime(new Date(attempt.at * SECOND_MS).toISOString())}
+          {format.dateTime(isoOfEpoch(attempt.at))}
         </Text>
         <Text size="xs" style={{ overflowWrap: "anywhere", flex: 1 }}>
           {attempt.result}

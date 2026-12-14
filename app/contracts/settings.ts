@@ -320,7 +320,6 @@ export const SETTINGS_PATHS = {
 
 /** Image types and the largest file a person can set as their own background. */
 export const BACKGROUND_IMAGE_TYPES = ["image/webp", "image/png", "image/jpeg"] as const;
-export type BackgroundImageType = (typeof BACKGROUND_IMAGE_TYPES)[number];
 export const BACKGROUND_MAX_BYTES = 15 * 1024 * 1024;
 
 export interface ClientErrorReport {

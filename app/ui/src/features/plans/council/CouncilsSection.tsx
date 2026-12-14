@@ -15,10 +15,12 @@ import { Link, useNavigate } from "react-router";
 import { councilPagePath } from "../paths";
 import { refreshCouncil, startCouncil, useCouncils } from "./api";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
-import { EMPTY_SEAT, participantRequestOf, participantsArgument, requiredText, type SeatDraft, settingsArgument } from "./requests";
+import { EMPTY_SEAT, participantRequestOf, participantsArgument, type SeatDraft, settingsArgument } from "./requests";
 import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
 import { SeatFields } from "./SeatFields";
-import { CouncilProblem, useCouncilCall } from "./use-council-call";
+import { CouncilProblem } from "./CouncilProblem";
+import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 /** Starts a council and opens it: the one way both a click and the assistant start one. */
 const useStartCouncil = (projectId: string, planKey: string) => {
@@ -44,7 +46,7 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
   const [seats, setSeats] = useState<readonly { key: number; seat: SeatDraft }[]>([{ key: 0, seat: EMPTY_SEAT }]);
   const [nextKey, setNextKey] = useState(1);
   const [settings, setSettings] = useState<CouncilSettingsChange>({});
-  const call = useCouncilCall("council.start");
+  const call = usePendingCall("council.start");
   const requests = seats.flatMap(({ seat }) => {
     const request = participantRequestOf(seat);
     return request === null ? [] : [request];
@@ -133,10 +135,10 @@ export const CouncilsSection = ({ projectId, planKey }: Readonly<{ projectId: st
         key: "council.open",
         kind: ACTION_KINDS.navigate,
         description: "Open one of the open plan's councils.",
-        arguments: { type: "object", properties: { councilId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The council's id." } }, required: ["councilId"], additionalProperties: false },
+        arguments: { type: "object", properties: { councilId: { type: "string", enum: enumOf(ids), description: "The council's id." } }, required: ["councilId"], additionalProperties: false },
       },
       isAvailable: () => ids.length > 0,
-      run: (args) => { void navigate(councilPagePath(projectId, planKey, requiredText(args, "councilId"))); },
+      run: (args) => { void navigate(councilPagePath(projectId, planKey, requiredTextArgument(args, "councilId"))); },
     }),
     [projectId, planKey, ids.join("|")],
   );

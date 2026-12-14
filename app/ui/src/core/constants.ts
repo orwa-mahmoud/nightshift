@@ -32,8 +32,9 @@ export const QUERY_KEYS = {
   cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
   sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
   room: (projectId: string) => ["health", projectId, "room"] as const,
-  catalogs: (projectId: string) => ["catalogs", projectId] as const,
-  catalogEntry: (projectId: string, catalog: string, key: string) => ["catalogs", projectId, catalog, key] as const,
+  allCatalogs: ["catalogs"],
+  catalogs: (place: string) => ["catalogs", place] as const,
+  catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
   usage: ["usage"],
   schedules: ["schedules"],
   runDiff: (projectId: string, runId: string) => ["runs", projectId, runId, "diff"] as const,
@@ -79,9 +80,4 @@ export const LAYOUT = {
   /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */
   dragStartPx: 4,
   contentMaxWidth: 1440,
-} as const;
-
-export const MOTION = {
-  fastMs: 120,
-  menuMs: 160,
 } as const;

@@ -1,13 +1,10 @@
-import type { CouncilAction, CouncilDetail, CouncilParticipant, CouncilSettingsChange, ParticipantChange, ParticipantRequest } from "@contracts/council";
-import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, COUNCIL_ENTRY_KINDS } from "@contracts/council";
+import type { CouncilAction, CouncilDetail, CouncilParticipant } from "@contracts/council";
+import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS } from "@contracts/council";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { SESSION_PURPOSES } from "@contracts/chat";
-import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Paper, Select, Stack, TagsInput, Text, Textarea, TextInput } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
-import { useAction } from "@shared/catalog/context";
-import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
 import { CharacterPicker, EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
 import { useChatPanel } from "@shared/chat/panel";
 import { useFormat } from "@shared/format";
@@ -17,67 +14,26 @@ import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconMessages, IconPlayerStop, IconUserMinus } from "@tabler/icons-react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router";
 import { usePlan } from "../api";
 import { planPagePath } from "../paths";
-import { addParticipant, changeParticipant, changeSettings, decide, refreshCouncil, removeParticipant, sendMessage, stopCouncil, useCouncil } from "./api";
+import { useCouncil } from "./api";
 import { CouncilEntries } from "./CouncilEntries";
 import { CouncilSettingsForm } from "./CouncilSettingsForm";
-import {
-  actionOf,
-  EMPTY_SEAT,
-  groupsOf,
-  isPresent,
-  messageRequestOf,
-  numberOf,
-  oneOf,
-  optionalTexts,
-  participantArgument,
-  participantChangeArgument,
-  participantRequestOf,
-  requiredText,
-  type SeatDraft,
-  settingsArgument,
-} from "./requests";
-import { PARTICIPANT_SCHEMA, SETTINGS_SCHEMA } from "./schemas";
+import { EMPTY_SEAT, groupsOf, isPresent, oneOf, participantRequestOf, type SeatDraft } from "./requests";
 import { RecipientPicker } from "./RecipientPicker";
 import { SeatFields } from "./SeatFields";
-import { CouncilProblem, useCouncilCall } from "./use-council-call";
+import { CouncilProblem } from "./CouncilProblem";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
+import { type Changes, useCouncilChanges } from "./use-council-changes";
+import { useCouncilActions } from "./use-council-actions";
 
 const STATE_COLOURS = { idle: "gray", answering: "blue", stopped: "red", left: "gray" } as const;
 
 /** The owner's buttons, in the order they are offered; each sends the message with its action. */
 const ACTION_ORDER: readonly CouncilAction[] = [COUNCIL_ACTIONS.ask, COUNCIL_ACTIONS.challenge, COUNCIL_ACTIONS.verify, COUNCIL_ACTIONS.compare, COUNCIL_ACTIONS.apply];
-
-/** Every change the council takes, each the same for a click and for the assistant, followed by reading the council again. */
-const useCouncilChanges = (projectId: string, councilId: string) => {
-  const queryClient = useQueryClient();
-  const after = async <T,>(change: Promise<T>): Promise<T> => {
-    const result = await change;
-    refreshCouncil(queryClient, projectId, councilId);
-    return result;
-  };
-  return {
-    message: (text: string, action: CouncilAction, picked: readonly string[]) => after(sendMessage(councilId, messageRequestOf(text, action, picked))),
-    /** A message whose recipients are named as the council takes them, by participant id, label or group. */
-    messageTo: (text: string, action: CouncilAction, to: readonly string[] | undefined) => after(sendMessage(councilId, { text, action, ...(to === undefined ? {} : { to }) })),
-    join: (request: ParticipantRequest) => after(addParticipant(councilId, request)),
-    leave: (participantId: string) => after(removeParticipant(councilId, participantId)),
-    participant: (participantId: string, change: ParticipantChange) => after(changeParticipant(councilId, participantId, change)),
-    /** A character for one participant alone; null follows the project's or the person's choice again. */
-    character: async (participantId: string, character: string | null) => {
-      refreshCharacters(queryClient, await after(chooseCharacter({ scope: CHARACTER_SCOPES.participant, target: participantId, council: councilId, character })));
-    },
-    settings: (change: CouncilSettingsChange) => after(changeSettings(councilId, change)),
-    decide: (question: number, text: string) => after(decide(councilId, { question, text })),
-    stop: () => after(stopCouncil(councilId)),
-  };
-};
-
-type Changes = ReturnType<typeof useCouncilChanges>;
 
 /** One participant: its seat, where it stands, its usage, its conversation, and what the owner can change about it. */
 const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ projectId: string; participant: CouncilParticipant; groups: readonly string[]; changes: Changes }>) => {
@@ -85,8 +41,8 @@ const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ 
   const title = useAgentTitle();
   const format = useFormat();
   const panel = useChatPanel();
-  const call = useCouncilCall("council.participant");
-  const characterCall = useCouncilCall("council.character");
+  const call = usePendingCall("council.participant");
+  const characterCall = usePendingCall("council.character");
   const plain = usePlainView();
   const [label, setLabel] = useState(participant.label);
   const present = isPresent(participant);
@@ -192,7 +148,7 @@ const ParticipantRow = ({ projectId, participant, groups, changes }: Readonly<{ 
 const JoinForm = ({ projectId, groups, changes }: Readonly<{ projectId: string; groups: readonly string[]; changes: Changes }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [seat, setSeat] = useState<SeatDraft>(EMPTY_SEAT);
-  const call = useCouncilCall("council.join");
+  const call = usePendingCall("council.join");
   const request = participantRequestOf(seat);
   return (
     <Stack gap="xs" data-testid="council-join">
@@ -220,8 +176,8 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   const { t } = useTranslation(NAMESPACES.plans);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
-  const call = useCouncilCall("council.message");
-  const stop = useCouncilCall("council.stop");
+  const call = usePendingCall("council.message");
+  const stop = usePendingCall("council.stop");
   const busy = detail.council.busy;
   return (
     <Stack gap="xs" data-testid="council-composer">
@@ -263,156 +219,6 @@ const Composer = ({ detail, changes }: Readonly<{ detail: CouncilDetail; changes
   );
 };
 
-/** The council's actions for the assistant, the same changes the screen's own controls make. */
-const useCouncilActions = (detail: CouncilDetail | undefined, changes: Changes) => {
-  const ids = detail?.participants.filter(isPresent).map((participant) => participant.id) ?? [];
-  const questions = detail?.entries.flatMap((entry) => (entry.kind === COUNCIL_ENTRY_KINDS.asked ? [entry.question] : [])) ?? [];
-  const id = detail?.council.id ?? "";
-  const known = detail !== undefined;
-  const participantArg = { type: "string" as const, enum: ids.length === 0 ? [""] : ids, description: "The participant's id." };
-  const write = ACTION_KINDS.write;
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.message",
-        kind: write,
-        description: "Say something to the open council with one of the owner's actions: ask, challenge, verify independently, compare answers, or apply to the plan. Without `to`, the `@names` in the text decide (`@all`, a label, a group) and a text naming nobody reaches everyone.",
-        arguments: NO_ARGUMENTS,
-        jsonSchema: {
-          type: "object",
-          properties: {
-            text: { type: "string" },
-            action: { type: "string", enum: Object.values(COUNCIL_ACTIONS) },
-            to: { type: "array", items: { type: "string" }, description: "Participants or groups by id or label." },
-          },
-          required: ["text"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => known,
-      run: (args) => changes.messageTo(requiredText(args, "text"), actionOf(args.action), optionalTexts(args, "to")),
-    }),
-    [id, known],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.join",
-        kind: write,
-        description: "Seat another participant in the open council while the discussion goes on.",
-        arguments: NO_ARGUMENTS,
-        jsonSchema: PARTICIPANT_SCHEMA,
-      },
-      isAvailable: () => known,
-      run: (args) => changes.join(participantArgument(args, "participant")),
-    }),
-    [id, known],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.leave",
-        kind: write,
-        description: "Take a participant out of the open council; what it said stays in the record.",
-        arguments: { type: "object", properties: { participant: participantArg }, required: ["participant"], additionalProperties: false },
-      },
-      isAvailable: () => ids.length > 0,
-      run: (args) => changes.leave(requiredText(args, "participant")),
-    }),
-    [id, ids.join("|")],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.participant",
-        kind: write,
-        description: "Change one participant of the open council: its label, its groups, or what it is told (null follows the council).",
-        arguments: NO_ARGUMENTS,
-        jsonSchema: {
-          type: "object",
-          properties: {
-            participant: { type: "string", enum: ids, description: "The participant's id." },
-            label: { type: "string" },
-            groups: { type: "array", items: { type: "string" } },
-            context: { type: ["string", "null"], enum: [...Object.values(COUNCIL_CONTEXTS), null] },
-          },
-          required: ["participant"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => ids.length > 0,
-      run: (args) => changes.participant(requiredText(args, "participant"), participantChangeArgument(args)),
-    }),
-    [id, ids.join("|")],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.character",
-        kind: write,
-        description: "Choose the character one participant of the open council acts as, for it alone; an empty character clears it so the project's or the person's choice applies. Its seat stays as it is.",
-        arguments: {
-          type: "object",
-          properties: { participant: participantArg, character: { type: "string", description: "The character's id; empty clears the participant's own choice." } },
-          required: ["participant", "character"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => ids.length > 0,
-      run: (args) => changes.character(requiredText(args, "participant"), typeof args.character === "string" && args.character !== "" ? args.character : null),
-    }),
-    [id, ids.join("|")],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.settings",
-        kind: write,
-        description: "Change the open council's settings; only the settings named change, and the council names a field it refuses.",
-        arguments: NO_ARGUMENTS,
-        jsonSchema: SETTINGS_SCHEMA,
-      },
-      isAvailable: () => known,
-      run: (args) => changes.settings(settingsArgument(args, "the settings")),
-    }),
-    [id, known],
-  );
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "council.decide",
-        kind: write,
-        description: "Record the owner's decision on one of the open council's questions, with every participant's position.",
-        arguments: {
-          type: "object",
-          properties: { question: { type: "number", minimum: 1, description: `The question's number; asked so far: ${questions.join(", ")}.` }, text: { type: "string", description: "The decision, in the owner's words." } },
-          required: ["question", "text"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => questions.length > 0,
-      run: (args) => changes.decide(numberOf(args, "question"), requiredText(args, "text")),
-    }),
-    [id, questions.join("|")],
-  );
-
-  useAction(
-    () => ({
-      descriptor: { key: "council.stop", kind: write, description: "Stop the round going on in the open council.", arguments: NO_ARGUMENTS },
-      isAvailable: () => detail?.council.busy === true,
-      run: () => changes.stop(),
-    }),
-    [id, detail?.council.busy],
-  );
-};
-
 /** One planning council: who sits in it, what was said and done, its settings, and what the owner says and decides. */
 export const CouncilPage = () => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -422,7 +228,7 @@ export const CouncilPage = () => {
   const projectTrail = useProjectTrail(projectId, "plans");
   const trail = [...projectTrail, { label: plan.data?.plan.name ?? planKey, to: planPagePath(projectId, planKey) }];
   const changes = useCouncilChanges(projectId, councilId);
-  const settingsCall = useCouncilCall("council.settings");
+  const settingsCall = usePendingCall("council.settings");
   useCouncilActions(council.data, changes);
   const detail = council.data;
   const groups = detail === undefined ? [] : groupsOf(detail.participants);

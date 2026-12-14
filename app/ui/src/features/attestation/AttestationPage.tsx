@@ -1,9 +1,8 @@
 import type { VerifiedAction, VerifyResponse } from "@contracts/attestation";
 import { VERIFICATIONS } from "@contracts/attestation";
-import { PROJECT_STATES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
-import { useProjects } from "@shared/projects/use-projects";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -150,7 +149,7 @@ export const AttestationPage = () => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const projects = useProjects();
   const [params, setParams] = useSearchParams();
-  const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
+  const ready = readyProjects(projects.data);
   const asked = params.get(PROJECT_PARAM);
   const projectId = ready.find((project) => project.id === asked)?.id ?? ready[0]?.id;
   const choose = (id: string | null) => {

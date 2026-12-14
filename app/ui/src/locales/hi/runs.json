@@ -33,7 +33,6 @@
     "evidence": "साक्ष्य",
     "snags": "अड़चनें",
     "log": "शिफ्ट लॉग",
-    "helpers": "सहयोगी",
     "messages": "संदेश",
     "changes": "क्या बदला",
     "gates": "गेट"
@@ -46,13 +45,6 @@
   "from": {
     "owner": "आप",
     "worker": "शिफ्ट"
-  },
-  "stats": {
-    "working": "काम का समय",
-    "paused": "रुकावट",
-    "input": "इनपुट टोकन",
-    "output": "आउटपुट टोकन",
-    "models": "मॉडल"
   },
   "actions": {
     "stop": "शिफ्ट रोकें",

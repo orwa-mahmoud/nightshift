@@ -14,20 +14,6 @@ import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/del
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError } from "../api/client";
 
-/** An action's text argument; one left out reads as empty. */
-export const textArgument = (value: unknown): string => (typeof value === "string" ? value : "");
-
-/** A whole-number argument an action takes, read loudly. */
-export const wholeNumberArgument = (args: Readonly<Record<string, unknown>>, name: string): number => {
-  const value = args[name];
-  if (typeof value !== "number" || !Number.isInteger(value)) throw new Error(`${name} must be a whole number`);
-  return value;
-};
-
-/** A whole-number argument an action may leave out. */
-export const optionalWholeNumberArgument = (args: Readonly<Record<string, unknown>>, name: string): number | undefined =>
-  args[name] === undefined ? undefined : wholeNumberArgument(args, name);
-
 export interface ActionDefinition {
   readonly descriptor: ActionDescriptor;
   /** False while the action makes no sense on the current screen; it then leaves the list. */

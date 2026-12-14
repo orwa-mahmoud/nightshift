@@ -10,9 +10,8 @@ import { addParticipant, startCouncil } from "@features/plans/council/api";
 import { startPlan } from "@features/plans/api";
 import { stopRun } from "@features/runs/api";
 import { getJson } from "@shared/api/client";
-import { textArgument } from "@shared/catalog/catalog";
+import { isRecord, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction, useCatalog } from "@shared/catalog/context";
-import { requiredText } from "@shared/characters/requests";
 import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/api";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { findDestinations } from "@shared/delegation/api";
@@ -35,8 +34,6 @@ const sessionIn = async (projectId: string, sessionId: string): Promise<ChatSess
   if ((session.projectId ?? "") !== projectId) throw new Error(`the session ${sessionId} belongs to ${session.projectId ?? "no project"}, not ${projectId === "" ? "no project" : projectId}`);
   return session;
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A participant as a convene or a join names it. */
 const participantOf = (value: unknown, name: string): ParticipantRequest => {
@@ -89,7 +86,7 @@ export const RepresentativeActions = () => {
         description: "Find the places a request in the person's words may mean: projects, runs, items, receipts, evidence, decisions, plans, sessions and councils, best first, each with its path and when it happened. Several mean the person picks.",
         arguments: schema({ request: { type: "string", description: "The request, in the person's words." } }, ["request"]),
       },
-      run: (args) => findDestinations(requiredText(args, "request")),
+      run: (args) => findDestinations(requiredTextArgument(args, "request")),
     }),
     [],
   );
@@ -104,7 +101,7 @@ export const RepresentativeActions = () => {
       },
       requiresRevision: true,
       run: async (args) => {
-        const path = requiredText(args, "path");
+        const path = requiredTextArgument(args, "path");
         if (!isAppPath(path)) throw new Error(`${path} is not a path inside the app`);
         const pathname = new URL(path, window.location.origin).pathname;
         await navigate(path);
@@ -157,8 +154,8 @@ export const RepresentativeActions = () => {
       },
       isAvailable: () => allowed,
       run: async (args) => {
-        const session = await sessionIn(textArgument(args.projectId), requiredText(args, "sessionId"));
-        return sendMessage(session.id, requiredText(args, "text"));
+        const session = await sessionIn(textArgument(args.projectId), requiredTextArgument(args, "sessionId"));
+        return sendMessage(session.id, requiredTextArgument(args, "text"));
       },
     }),
     [allowed],
@@ -188,7 +185,7 @@ export const RepresentativeActions = () => {
         const listed = args.participants;
         if (!Array.isArray(listed) || listed.length === 0) throw new Error("participants must name at least one participant");
         const participants = listed.map((entry, index) => participantOf(entry, `participants[${String(index)}]`));
-        const result = await startCouncil({ projectId: requiredText(args, "projectId"), planKey: requiredText(args, "planKey"), participants });
+        const result = await startCouncil({ projectId: requiredTextArgument(args, "projectId"), planKey: requiredTextArgument(args, "planKey"), participants });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.everyCouncilList });
         return { councilId: result.council.id };
       },
@@ -210,8 +207,8 @@ export const RepresentativeActions = () => {
       },
       isAvailable: () => allowed,
       run: async (args) => {
-        const councilId = requiredText(args, "councilId");
-        const projectId = requiredText(args, "projectId");
+        const councilId = requiredTextArgument(args, "councilId");
+        const projectId = requiredTextArgument(args, "projectId");
         const detail = await getJson<CouncilDetail>(COUNCIL_PATHS.council(councilId));
         if (detail.council.projectId !== projectId) throw new Error(`the council ${councilId} belongs to ${detail.council.projectId}, not ${projectId}`);
         const result = await addParticipant(councilId, participantOf(args, "the participant"));
@@ -236,8 +233,8 @@ export const RepresentativeActions = () => {
       },
       isAvailable: () => allowed,
       run: async (args) => {
-        const session = await startSession({ host: requiredText(args, "host"), purpose: SESSION_PURPOSES.plan, projectId: requiredText(args, "projectId") });
-        await sendMessage(session.id, requiredText(args, "instructions"));
+        const session = await startSession({ host: requiredTextArgument(args, "host"), purpose: SESSION_PURPOSES.plan, projectId: requiredTextArgument(args, "projectId") });
+        await sendMessage(session.id, requiredTextArgument(args, "instructions"));
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
         return { sessionId: session.id };
       },
@@ -255,7 +252,7 @@ export const RepresentativeActions = () => {
         projectArgument: "projectId",
       },
       isAvailable: () => allowed,
-      run: async (args) => progressOf(await readRun(requiredText(args, "projectId"), requiredText(args, "runId"))),
+      run: async (args) => progressOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
     }),
     [allowed],
   );
@@ -280,10 +277,10 @@ export const RepresentativeActions = () => {
       },
       isAvailable: () => allowed,
       run: async (args) => {
-        const projectId = requiredText(args, "projectId");
+        const projectId = requiredTextArgument(args, "projectId");
         const model = textArgument(args.model);
-        const seat = { host: requiredText(args, "host"), ...(model === "" ? {} : { model }) };
-        const result = await startPlan(projectId, requiredText(args, "planKey"), { seat, branch: requiredText(args, "branch"), settings: null });
+        const seat = { host: requiredTextArgument(args, "host"), ...(model === "" ? {} : { model }) };
+        const result = await startPlan(projectId, requiredTextArgument(args, "planKey"), { seat, branch: requiredTextArgument(args, "branch"), settings: null });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },
@@ -301,7 +298,7 @@ export const RepresentativeActions = () => {
         projectArgument: "projectId",
       },
       isAvailable: () => allowed,
-      run: async (args) => reportOf(await readRun(requiredText(args, "projectId"), requiredText(args, "runId"))),
+      run: async (args) => reportOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
     }),
     [allowed],
   );
@@ -317,9 +314,9 @@ export const RepresentativeActions = () => {
       },
       isAvailable: () => allowed,
       run: async (args) => {
-        const projectId = requiredText(args, "projectId");
+        const projectId = requiredTextArgument(args, "projectId");
         const reason = textArgument(args.reason);
-        const result = await stopRun(projectId, requiredText(args, "runId"), reason === "" ? null : reason);
+        const result = await stopRun(projectId, requiredTextArgument(args, "runId"), reason === "" ? null : reason);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },

@@ -29,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
 import { type DecisionFilters, decisionQuery, type Group as Grouping, useDecisionFilters } from "./filters";
+import { enumOf } from "@shared/catalog/arguments";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
 type QuickAnswer = Extract<Answer, "approve" | "ignore">;
@@ -244,7 +245,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         description: "Open a decision that is listed, to read it and, when it is open, answer it.",
         arguments: {
           type: "object",
-          properties: { decisionId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The decision." } },
+          properties: { decisionId: { type: "string", enum: enumOf(ids), description: "The decision." } },
           required: ["decisionId"],
           additionalProperties: false,
         },

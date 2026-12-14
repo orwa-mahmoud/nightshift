@@ -9,13 +9,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { oneOf, recipientsOf } from "../council/requests";
 import { RecipientPicker } from "../council/RecipientPicker";
-import { useCouncilCall } from "../council/use-council-call";
+
 import { BoardProblem } from "./BoardProblem";
 import { CompareRevisions } from "./CompareRevisions";
 import { authorIn, latestRevision, nextStage, STAGES, stagesOf, withEditBlock, writtenAsEdits } from "./requests";
 import type { BoardChanger } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { InlineText } from "@shared/markdown/InlineText";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 const STATE_COLOURS = { open: "blue", accepted: "teal", "set-aside": "gray", later: "yellow" } as const;
 const PANELS = { revise: "revise", route: "route", compare: "compare", workflow: "workflow" } as const;
@@ -28,7 +29,7 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
   const [stage, setStage] = useState<ProposalStage | null>(nextStage(stagesOf(board, proposal), proposal.stage));
   const [picked, setPicked] = useState<string[]>([]);
   const [mode, setMode] = useState<RouteMode>(ROUTE_MODES.independent);
-  const call = useCouncilCall("board.route");
+  const call = usePendingCall("board.route");
   if (board.councilId === null) return <Text size="xs" c="dimmed">{t("board.route.alone")}</Text>;
   const place = { title: proposal.title };
   return (
@@ -76,7 +77,7 @@ const RouteForm = ({ board, proposal, participants, change }: Readonly<{ board: 
 const ReviseForm = ({ proposal, change }: Readonly<{ proposal: Proposal; change: BoardChanger }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [text, setText] = useState(latestRevision(proposal)?.text ?? "");
-  const call = useCouncilCall("board.revise");
+  const call = usePendingCall("board.revise");
   const unchanged = text.trim() === "" || text === latestRevision(proposal)?.text;
   return (
     <Stack gap="xs">
@@ -115,7 +116,7 @@ export const ProposalCard = ({ board, proposal, participants, change, earlier, l
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const [panel, setPanel] = useState<Panel | null>(null);
-  const call = useCouncilCall("board.proposal");
+  const call = usePendingCall("board.proposal");
   const latest = latestRevision(proposal);
   const parted = proposal.disagreement;
   const names = (ids: readonly string[]) => ids.map((id) => authorIn(participants, id, t("council.entries.owner"))).join(", ");

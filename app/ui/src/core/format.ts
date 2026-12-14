@@ -1,3 +1,4 @@
+import { MINUTE_MS } from "./time";
 /** Dates, numbers and durations in the active language, always with the digits 0–9. */
 const LATIN_DIGITS = { numberingSystem: "latn" } as const;
 
@@ -49,7 +50,6 @@ export const formatSpan = (language: string, value: string): string => {
   return start !== undefined && end !== undefined && rest.length === 0 && isTime(start) && isTime(end) ? formatDateRange(language, start, end) : value;
 };
 
-const MINUTE_MS = 60_000;
 const HOUR_MINUTES = 60;
 
 /** A duration as hours and minutes, in the language's own unit words. */

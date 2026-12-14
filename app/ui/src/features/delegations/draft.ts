@@ -1,6 +1,7 @@
 import type { Delegation, DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { isoTimeOf } from "@shared/local-time";
+import { sameList } from "@core/lists";
 
 /** A delegation as the form holds it while the person writes it. */
 export interface DelegationDraft {
@@ -48,8 +49,6 @@ export const grantOf = (draft: DelegationDraft): DelegationChange => ({
   level: draft.level,
   until: isoTimeOf(draft.until),
 });
-
-const sameList = (left: readonly string[], right: readonly string[]): boolean => left.length === right.length && left.every((value, index) => value === right[index]);
 
 /** A change to a delegation: only the fields the person changed. */
 export const changeOf = (delegation: Delegation, draft: DelegationDraft): DelegationChange => {

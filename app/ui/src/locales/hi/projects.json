@@ -19,7 +19,6 @@
     "missing": "Nightshift प्लगइन अभी इंस्टॉल नहीं है।",
     "install": "इसे कैसे इंस्टॉल करें"
   },
-  "lastChange": "अंतिम बदलाव {{time}}",
   "columns": {
     "name": "परियोजना",
     "path": "फ़ोल्डर",

@@ -4,8 +4,8 @@ import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { SECOND_MS } from "@core/time";
 
-const SECOND_MS = 1000;
 
 /** How a run's night went, read from its timeline. */
 export interface RunPace {

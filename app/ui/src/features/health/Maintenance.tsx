@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Code, Group, Modal, Select, Spoiler, Stack, Text 
 import { useAction } from "@shared/catalog/context";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
-import { useProjects } from "@shared/projects/use-projects";
+import { projectById, useProjects } from "@shared/projects/use-projects";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
@@ -17,7 +17,9 @@ import { applyClean, previewClean, useCleanHistory, useCleanPreview } from "./ap
 import { bytesOf, pathInProject } from "./clean";
 import { Part, PathText, Row } from "./parts";
 import { Retention } from "./Retention";
-import { useClick } from "./use-click";
+import { useClick } from "@shared/catalog/use-click";
+import { projectIdField } from "@shared/catalog/arguments";
+
 
 /** The run picker's value for every run of the project. */
 const ALL_RUNS = "";
@@ -201,7 +203,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [applied, setApplied] = useState<CleanPass | null>(null);
   const chosen = runOf(run);
   const preview = useCleanPreview(projectId, chosen);
-  const projectPath = projects.data?.projects.find((project) => project.id === projectId)?.path ?? null;
+  const projectPath = projectById(projects.data, projectId)?.path ?? null;
   const shifts = (runs.data?.runs ?? []).filter((one) => one.role === RUN_ROLES.shift);
   const ids = shifts.map((one) => one.id);
   const candidates = preview.data?.candidates ?? [];
@@ -209,7 +211,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const runArguments = {
     type: "object" as const,
     properties: {
-      projectId: { type: "string" as const, enum: [projectId], description: "The project's id." },
+      projectId: projectIdField(projectId),
       run: { type: "string" as const, enum: [ALL_RUNS, ...ids], description: "One run of the project, or empty for every run." },
     },
     required: ["projectId"],

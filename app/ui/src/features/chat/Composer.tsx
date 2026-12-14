@@ -1,0 +1,151 @@
+import { NAMESPACES } from "@core/constants";
+import { ActionIcon, Button, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { IconPaperclip, IconX } from "@tabler/icons-react";
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
+import { DraftAttachmentList, type DraftAttachments } from "./attachments";
+import { withKeys } from "@shared/ui/keys";
+import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
+import { ReadingBar } from "./voice/ReadAloud";
+import { useDictation } from "./voice/use-dictation";
+
+/** Whether a drag carries files, as opposed to text or a link. */
+const carriesFiles = (event: DragEvent<HTMLElement>): boolean => [...event.dataTransfer.types].includes("Files");
+
+/** What a message being written answers and quotes. */
+export interface Attached {
+  readonly reply: ReplyTarget | null;
+  readonly quotes: readonly string[];
+}
+
+export const NOTHING_ATTACHED: Attached = { reply: null, quotes: [] };
+
+/** One thing attached to the message being written, with a way to take it off again. */
+const AttachedLine = ({ text, removeLabel, onRemove, testId }: Readonly<{ text: string; removeLabel: string; onRemove: () => void; testId: string }>) => (
+  <Group gap={4} wrap="nowrap" data-testid={testId}>
+    <Text size="xs" c="dimmed" truncate style={{ flex: 1, minWidth: 0 }}>
+      {text}
+    </Text>
+    <ActionIcon size="xs" variant="subtle" color="gray" aria-label={removeLabel} onClick={onRemove}>
+      <IconX size={12} />
+    </ActionIcon>
+  </Group>
+);
+
+interface ComposerProps {
+  readonly onSend: (text: string, attachments: readonly string[]) => Promise<boolean>;
+  readonly busy: boolean;
+  readonly blocked?: boolean;
+  readonly aside?: ReactNode;
+  readonly attached: Attached;
+  readonly onAttached: (attached: Attached) => void;
+  /** The files and records the message carries. */
+  readonly files: DraftAttachments;
+  /** The conversation the attachments belong to, once it has started. */
+  readonly sessionId: string | null;
+  readonly onFiles: (files: readonly File[]) => void;
+  /** The way to attach one of the project's records, for a project's conversation. */
+  readonly records?: ReactNode;
+}
+
+/**
+ * Keeps the text until the message is sent, so a failed send loses nothing. Dictated words join the
+ * text, to edit before sending. What the message answers and quotes sits above the text, each with
+ * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
+ * into it or picked join the message as they are attached, each shown with how it goes.
+ */
+export const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const [text, setText] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const dictation = useDictation((words) => { setText((current) => withWords(current, words)); });
+  const carries = files.items.length > 0;
+  const sendable = (text.trim() !== "" || carries) && files.ready && !blocked;
+  const send = () => {
+    if (!sendable) return;
+    void onSend(composeMessage({ ...attached, body: text.trim() }), files.ids).then((sent) => {
+      if (!sent) return;
+      setText("");
+      onAttached(NOTHING_ATTACHED);
+      files.clear();
+    });
+  };
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = [...event.clipboardData.files];
+    if (pasted.length === 0 || blocked) return;
+    // A screenshot comes as a file alone; words pasted with it still go into the text.
+    if (event.clipboardData.getData("text/plain") === "") event.preventDefault();
+    onFiles(pasted);
+  };
+  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!carriesFiles(event) || blocked) return;
+    event.preventDefault();
+    setDragging(true);
+  };
+  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+    setDragging(false);
+    if (!carriesFiles(event) || blocked) return;
+    event.preventDefault();
+    onFiles([...event.dataTransfer.files]);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      send();
+    }
+  };
+  return (
+    <div
+      onDragOver={onDragOver}
+      onDragLeave={() => { setDragging(false); }}
+      onDrop={onDrop}
+      data-testid="chat-composer"
+      data-dragging={dragging}
+      style={dragging ? { outline: "2px dashed var(--mantine-primary-color-filled)", outlineOffset: 2, borderRadius: "var(--mantine-radius-md)" } : undefined}
+    >
+      {dragging && (
+        <Text size="xs" c="dimmed" ta="center" mb={4}>
+          {t("attachments.dropHere")}
+        </Text>
+      )}
+      <ReadingBar />
+      <DictationStatus dictation={dictation} />
+      {(attached.reply !== null || attached.quotes.length > 0) && (
+        <Stack gap={2} mb={4} data-testid="chat-attached">
+          {attached.reply !== null && (
+            <AttachedLine text={t("compose.replyingTo", { excerpt: attached.reply.excerpt })} removeLabel={t("compose.removeReply")} onRemove={() => { onAttached({ ...attached, reply: null }); }} testId="chat-attached-reply" />
+          )}
+          {withKeys(attached.quotes, (quote) => quote).map(({ key, item: quote }, index) => (
+            <AttachedLine
+              key={key}
+              text={t("compose.quoted", { excerpt: excerptOf(quote) })}
+              removeLabel={t("compose.removeQuote")}
+              onRemove={() => { onAttached({ ...attached, quotes: attached.quotes.filter((_, at) => at !== index) }); }}
+              testId="chat-attached-quote"
+            />
+          ))}
+        </Stack>
+      )}
+      <DraftAttachmentList files={files} sessionId={sessionId} />
+      <Group align="flex-end" gap="xs" wrap="nowrap">
+        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={8} />
+        <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
+          {(props) => (
+            <Tooltip label={t("attachments.attachFiles")}>
+              <ActionIcon {...props} variant="subtle" color="gray" size="lg" aria-label={t("attachments.attachFiles")} disabled={blocked}>
+                <IconPaperclip size={18} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </FileButton>
+        {records}
+        <DictationButton dictation={dictation} />
+        {aside}
+        <Button onClick={send} loading={busy} disabled={!sendable}>
+          {t("send")}
+        </Button>
+      </Group>
+    </div>
+  );
+};

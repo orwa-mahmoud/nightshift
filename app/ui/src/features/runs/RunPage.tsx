@@ -9,7 +9,7 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { optionalWholeNumberArgument } from "@shared/catalog/catalog";
+import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -158,7 +158,7 @@ export const RunPage = () => {
         description: "Open one of the open run's receipts: what was done for an item, how it was checked, and what is still open.",
         arguments: {
           type: "object",
-          properties: { receiptId: { type: "string", enum: receiptIds.length === 0 ? [""] : receiptIds, description: "The receipt." } },
+          properties: { receiptId: { type: "string", enum: enumOf(receiptIds), description: "The receipt." } },
           required: ["receiptId"],
           additionalProperties: false,
         },

@@ -1,5 +1,6 @@
-import type { HealthArea, HealthFinding, HealthLevel, ProjectHealth } from "@contracts/health";
+import type { HealthFinding, HealthLevel, ProjectHealth } from "@contracts/health";
 import { HEALTH_AREAS, HEALTH_LEVELS } from "@contracts/health";
+import { projectIdField } from "@shared/catalog/arguments";
 
 /** A finding with the run its report is about. */
 export interface PlacedFinding {
@@ -39,11 +40,15 @@ export const worstOf = (health: ProjectHealth): HealthLevel => {
   return counts.attention > 0 ? HEALTH_LEVELS.attention : HEALTH_LEVELS.works;
 };
 
-/** The findings about one part of a project. */
-export const inArea = (findings: readonly PlacedFinding[], area: HealthArea): readonly PlacedFinding[] => findings.filter(({ finding }) => finding.area === area);
 
 /** A single quote inside a single-quoted shell word: close the quote, an escaped quote, open it again. */
 const QUOTED_QUOTE = String.raw`'\''`;
 
 /** The command a finding's fix is, as a person would type it. */
 export const commandOf = (fix: readonly string[]): string => ["ns", ...fix.map((word) => (/^[\w./:@-]+$/.test(word) ? word : `'${word.replaceAll("'", QUOTED_QUOTE)}'`))].join(" ");
+
+/** The colour each health level shows in. */
+export const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
+
+/** The arguments of an action that names the open project and nothing else. */
+export const projectArguments = (projectId: string) => ({ type: "object" as const, properties: { projectId: projectIdField(projectId) }, required: ["projectId"], additionalProperties: false as const });

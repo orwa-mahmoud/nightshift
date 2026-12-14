@@ -6,13 +6,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRepair } from "./api";
 import type { PlacedFinding } from "./health";
-import { commandOf, countsOf, findingsOf } from "./health";
+import { commandOf, countsOf, findingsOf, LEVEL_COLOURS } from "./health";
 import { InlineText } from "@shared/markdown/InlineText";
 
 /** Three lines of small text; a longer "what to do" folds to them, the rest one click away. */
 const LONG_TEXT_HEIGHT = 66;
 
-const LEVEL_COLOURS = { [HEALTH_LEVELS.works]: "teal", [HEALTH_LEVELS.attention]: "yellow", [HEALTH_LEVELS.broken]: "red" } as const;
 
 /** One finding: how it stands, what was found, what to do, and the button or the command that does it. */
 const FindingRow = ({ placed, onFix, fixing }: Readonly<{ placed: PlacedFinding; onFix: (fix: readonly string[]) => void; fixing: boolean }>) => {

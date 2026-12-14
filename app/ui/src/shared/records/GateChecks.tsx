@@ -5,8 +5,8 @@ import { Badge, Code, Group, Stack, Table, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
+import { isoOfEpoch } from "@core/time";
 
-const SECOND_MS = 1000;
 
 export const CHECK_COLOURS: Readonly<Record<CheckResult, string>> = {
   [CHECK_RESULTS.passed]: "teal",
@@ -43,7 +43,7 @@ export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
       {check.attempts.map((attempt, index) => (
         <Group key={`${String(attempt.at)}-${String(index)}`} component="li" gap="xs" wrap="nowrap">
           <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums", flex: "none" }}>
-            {t("checks.attempt", { number: index + 1 })} · {format.dateTime(new Date(attempt.at * SECOND_MS).toISOString())}
+            {t("checks.attempt", { number: index + 1 })} · {format.dateTime(isoOfEpoch(attempt.at))}
           </Text>
           <CheckBadge result={attempt.result} />
           <Text size="xs" c="dimmed" truncate>

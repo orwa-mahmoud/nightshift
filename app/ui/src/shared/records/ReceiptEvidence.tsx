@@ -1,0 +1,117 @@
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Code, Group, SimpleGrid, Stack, Table, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import type { BlockContext } from "@shared/markdown/Blocks";
+import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import type { Block } from "@shared/markdown/parse";
+import { plainText } from "@shared/markdown/parse";
+import { withKeys } from "@shared/ui/keys";
+import { IconArrowDownRight, IconArrowUpRight, IconFile, IconFileOff, IconMovie } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
+import { EvidenceImage } from "./EvidenceImage";
+import { receiptImageUrl } from "./paths";
+import type { EvidenceFile } from "./receipt-parts";
+import { evidenceParts } from "./receipt-parts";
+
+/** The icon of a file the receipt names: a missing file, a clip, or any other file. */
+const fileIcon = (file: EvidenceFile, present: boolean) => {
+  if (!present) return IconFileOff;
+  return file.form === "clip" ? IconMovie : IconFile;
+};
+
+/** A file the receipt names that the app does not draw: its name, where it is, and whether the run still has it. */
+const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const Icon = fileIcon(file, present);
+  return (
+    <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
+      <Icon size={16} color={present ? "var(--mantine-color-dimmed)" : "var(--mantine-color-orange-6)"} style={{ flex: "none" }} />
+      <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+        {file.label === "" ? file.path : file.label}
+      </Text>
+      <Code dir="ltr">{file.path}</Code>
+      {!present && (
+        <Badge color="orange" variant="light" style={{ flex: "none" }}>
+          {t("receipt.evidence.missing")}
+        </Badge>
+      )}
+    </Group>
+  );
+};
+
+/** The arrow by a measure's change: up for a rise, down for a fall, none when it held. */
+const ChangeArrow = ({ change }: Readonly<{ change: number }>) => {
+  if (change > 0) return <IconArrowUpRight size={14} />;
+  return change < 0 ? <IconArrowDownRight size={14} /> : null;
+};
+
+/** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
+export const ReceiptEvidence = ({ blocks, context, projectId, runId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; runId: string; hasFile: (path: string) => boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const evidence = evidenceParts(blocks);
+  const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, runId, file.path)} label={label} fileName={file.path} />;
+  return (
+    <Stack gap="md">
+      {evidence.pairs.map((pair) => (
+        <SimpleGrid key={pair.before.path} cols={{ base: 1, sm: 2 }} spacing="sm" data-testid="evidence-pair">
+          {picture(pair.before, pair.before.label === "" ? t("receipt.evidence.before") : pair.before.label)}
+          {picture(pair.after, pair.after.label === "" ? t("receipt.evidence.after") : pair.after.label)}
+        </SimpleGrid>
+      ))}
+      {evidence.images.length > 0 && (
+        <SimpleGrid cols={{ base: 1, sm: evidence.images.length > 1 ? 2 : 1 }} spacing="sm" data-testid="evidence-gallery">
+          {evidence.images.map((file) => (
+            <div key={file.path}>{picture(file, file.label)}</div>
+          ))}
+        </SimpleGrid>
+      )}
+      {evidence.measures.length > 0 && (
+        <Table.ScrollContainer minWidth={360}>
+          <Table fz="sm" data-testid="evidence-measures">
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("receipt.evidence.measure")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.before")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.after")}</Table.Th>
+                <Table.Th ta="end">{t("receipt.evidence.change")}</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {evidence.measures.map((measure) => (
+                <Table.Tr key={measure.name}>
+                  <Table.Td>{measure.name}</Table.Td>
+                  <Table.Td ta="end">{measure.before}</Table.Td>
+                  <Table.Td ta="end">{measure.after}</Table.Td>
+                  <Table.Td ta="end" data-testid="measure-change">
+                    {measure.change === null ? "—" : (
+                      <Group gap={2} justify="flex-end" wrap="nowrap">
+                        <ChangeArrow change={measure.change} />
+                        {`${measure.change > 0 ? "+" : ""}${format.percent(measure.change)}`}
+                      </Group>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+      {[...evidence.clips, ...evidence.files].length > 0 && (
+        <Stack gap={4}>
+          {[...evidence.clips, ...evidence.files].map((file) => (
+            <FileEntry key={file.path} file={file} present={hasFile(file.path)} />
+          ))}
+        </Stack>
+      )}
+      {withKeys(evidence.unavailable, plainText).map(({ key, item: line }) => (
+        <Alert key={key} color="orange" variant="light" icon={<IconFileOff size={16} />} data-testid="evidence-unavailable">
+          <Text size="sm">
+            <Inlines inline={line} context={context} />
+          </Text>
+        </Alert>
+      ))}
+      {evidence.rest.length > 0 && <Blocks blocks={evidence.rest} context={context} />}
+    </Stack>
+  );
+};

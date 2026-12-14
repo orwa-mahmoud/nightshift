@@ -33,7 +33,6 @@
     "evidence": "证据",
     "snags": "障碍",
     "log": "班次日志",
-    "helpers": "助手",
     "messages": "消息",
     "changes": "更改了什么",
     "gates": "门禁"
@@ -46,13 +45,6 @@
   "from": {
     "owner": "你",
     "worker": "班次"
-  },
-  "stats": {
-    "working": "工作时间",
-    "paused": "暂停",
-    "input": "输入令牌",
-    "output": "输出令牌",
-    "models": "模型"
   },
   "actions": {
     "stop": "停止班次",

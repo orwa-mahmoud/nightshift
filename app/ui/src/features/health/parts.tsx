@@ -1,7 +1,11 @@
+import type { SensitivePath } from "@contracts/sharing";
 import { NAMESPACES } from "@core/constants";
-import { Button, Code, Paper, Stack, Title } from "@mantine/core";
+import { Badge, Button, Code, Group, Paper, Stack, Title } from "@mantine/core";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+/** Where a path the server names shows on screen: its place in the project, as the person reads it. */
+export type Where = (path: string) => string;
 
 /** A path, read left to right in every language, wrapped anywhere. */
 export const PathText = ({ path }: Readonly<{ path: string }>) => (
@@ -44,5 +48,25 @@ export const Folded = <T,>({ items, children }: Readonly<{ items: readonly T[]; 
         </Button>
       )}
     </>
+  );
+};
+
+/** Paths that would be shared and should not be, each with what it is. */
+export const SensitiveList = ({ paths, where, testId }: Readonly<{ paths: readonly SensitivePath[]; where: Where; testId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.health);
+  if (paths.length === 0) return null;
+  return (
+    <Part title={t("sharing.sensitive")}>
+      {paths.map((one) => (
+        <Row key={one.path} testId={testId}>
+          <Group gap="xs" wrap="wrap">
+            <PathText path={where(one.path)} />
+            <Badge size="sm" color="red" variant="light" tt="none">
+              {t(`sharing.sensitiveKinds.${one.kind}`)}
+            </Badge>
+          </Group>
+        </Row>
+      ))}
+    </Part>
   );
 };

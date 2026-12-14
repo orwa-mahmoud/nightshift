@@ -47,18 +47,12 @@
     "close": "关闭",
     "save": "保存",
     "remove": "移除",
-    "cancel": "取消",
-    "leave": "不保存并离开",
-    "stay": "留下"
+    "cancel": "取消"
   },
   "states": {
     "loading": "正在加载…",
     "empty": "这里还没有内容。",
     "noAccess": "你无权访问这里。"
-  },
-  "unsaved": {
-    "title": "未保存的更改",
-    "body": "有更改还没保存。现在离开会丢掉它们。"
   },
   "dock": {
     "label": "主导航",

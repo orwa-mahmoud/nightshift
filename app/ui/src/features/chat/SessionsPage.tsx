@@ -17,9 +17,11 @@ import { useNavigate, useParams } from "react-router";
 import { useSessions } from "@shared/chat/api";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
-import { type ChatPlace, ChatView } from "./ChatView";
+import type { ChatPlace } from "./chat-place";
+import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
 import { SESSION_STATE_COLORS } from "./session-state";
+import { enumOf } from "@shared/catalog/arguments";
 
 /** The sessions table's columns. */
 const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>): ColumnInput<ChatSessionSummary>[] => [
@@ -56,7 +58,7 @@ export const SessionsPage = () => {
         description: "Open a conversation as a page.",
         arguments: {
           type: "object",
-          properties: { sessionId: { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The conversation." } },
+          properties: { sessionId: { type: "string", enum: enumOf(ids), description: "The conversation." } },
           required: ["sessionId"],
           additionalProperties: false,
         },

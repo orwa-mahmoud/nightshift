@@ -104,7 +104,7 @@ export const AskOwnerSection = () => {
   const listed = projects.data?.projects ?? [];
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = chosen !== null && listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? "");
-  const runs = useProjectRuns(projectId);
+  const runs = useProjectRuns(projectId === "" ? null : projectId);
   const live = (runs.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
 
   return (

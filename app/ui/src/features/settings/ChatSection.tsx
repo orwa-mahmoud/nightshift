@@ -1,13 +1,11 @@
 import type { ChatSettings } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { NumberInput } from "@mantine/core";
-import { errorCodeOf } from "@shared/api/client";
 import { useChatSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
-import { StateView } from "@shared/ui/StateView";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";
+import { SaveProblem, SavingNumberInput } from "./SettingInputs";
 
 /** One whole-number chat setting: it saves when the box is left or Enter is pressed, and 0 sets no limit. */
 const ChatNumber = ({ field, suffix }: Readonly<{ field: keyof ChatSettings; suffix: string }>) => {
@@ -27,12 +25,11 @@ const ChatNumber = ({ field, suffix }: Readonly<{ field: keyof ChatSettings; suf
   return (
     <SettingRow label={t(`chat.${field}.label`)} hint={t(`chat.${field}.hint`)}>
       {(labelId) => (
-        <NumberInput
+        <SavingNumberInput
           aria-labelledby={labelId}
           value={value}
           onChange={setValue}
-          onBlur={save}
-          onKeyDown={(event) => { if (event.key === "Enter") save(); }}
+          onSave={save}
           suffix={` ${suffix}`}
           min={0}
           allowDecimal={false}
@@ -49,13 +46,12 @@ const ChatNumber = ({ field, suffix }: Readonly<{ field: keyof ChatSettings; suf
  */
 export const ChatSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const { t: tCommon } = useTranslation();
   const update = useUpdateSettings();
   return (
     <Section title={t("chat.title")}>
       <ChatNumber field="idleStopMinutes" suffix={t("chat.idleStopMinutes.unit")} />
       <ChatNumber field="handoffChars" suffix={t("chat.handoffChars.unit")} />
-      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${errorCodeOf(update.error)}`) }} />}
+      <SaveProblem error={update.error} />
     </Section>
   );
 };

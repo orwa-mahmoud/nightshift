@@ -1,0 +1,84 @@
+import type { AgentInfo, AgentRefusal } from "@contracts/agents";
+import { AGENT_REFUSALS, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES } from "@contracts/agents";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Badge, Stack, Title } from "@mantine/core";
+import { ApiError } from "@shared/api/client";
+import { useFailureText } from "@shared/api/failure";
+import { StateView } from "@shared/ui/StateView";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
+
+export type AgentsT = TFunction<typeof NAMESPACES.agents>;
+
+export const installedText = (t: AgentsT, agent: AgentInfo): string => {
+  if (!agent.installed) return t("installed.no");
+  return agent.version === null ? t("installed.noVersion") : t("installed.version", { version: agent.version });
+};
+
+/** Keeps an agent's row current from an answer that already carries it. */
+export const useStoreAgent = () => {
+  const queryClient = useQueryClient();
+  return (agent: AgentInfo) => queryClient.setQueryData(QUERY_KEYS.agent(agent.host), agent);
+};
+
+export const Section = ({ title, children }: Readonly<{ title: string; children: ReactNode }>) => (
+  <Stack gap={6}>
+    <Title order={3} size="h5">
+      {title}
+    </Title>
+    {children}
+  </Stack>
+);
+
+export const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const { plugin } = agent;
+  if (plugin.state === PLUGIN_STATES.skillsOnly) return <Badge variant="light" color="orange">{t("plugin.skillsOnly")}</Badge>;
+  if (plugin.state === PLUGIN_STATES.unusable) return <Badge variant="light" color="orange">{t("plugin.unusable")}</Badge>;
+  if (plugin.state === PLUGIN_STATES.unknown) return <Badge variant="light" color="yellow">{t("plugin.unknown")}</Badge>;
+  if (!plugin.installed) return <Badge variant="light" color="gray">{t("plugin.missing")}</Badge>;
+  if (!plugin.compatible) return <Badge variant="light" color="orange">{t("plugin.old", { min: PLUGIN_COMPATIBLE_FROM })}</Badge>;
+  return (
+    <Badge variant="light" color="teal">
+      {plugin.version === null ? t("plugin.currentNoVersion") : t("plugin.current", { version: plugin.version })}
+    </Badge>
+  );
+};
+
+/** The reason a refused change names, when the page has words for it. */
+export const refusalOf = (cause: unknown): AgentRefusal | null => {
+  if (!(cause instanceof ApiError) || typeof cause.body !== "object" || cause.body === null || !("reason" in cause.body)) return null;
+  const { reason } = cause.body;
+  return Object.values(AGENT_REFUSALS).find((candidate) => candidate === reason) ?? null;
+};
+
+/** A call's failure in the person's words: why the change was refused when the server named a reason, else what went wrong. */
+export const Failure = ({ cause }: Readonly<{ cause: unknown }>) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  const failure = useFailureText();
+  const reason = refusalOf(cause);
+  return <StateView state={{ kind: "failed", message: reason === null ? failure(cause) : t(`refused.${reason}`) }} />;
+};
+
+/** Runs one change to an agent, keeps its row current from the answer, and holds the failure for the form that asked. */
+export const useAgentChange = () => {
+  const store = useStoreAgent();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const run = (work: () => Promise<AgentInfo>, then?: () => void) => {
+    setFailed(null);
+    setBusy(true);
+    work()
+      .then(
+        (agent) => {
+          store(agent);
+          then?.();
+        },
+        (cause: unknown) => { setFailed(cause); },
+      )
+      .finally(() => { setBusy(false); });
+  };
+  return { run, busy, failed };
+};

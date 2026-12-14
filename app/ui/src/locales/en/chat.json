@@ -21,7 +21,6 @@
   "effort": "Effort",
   "defaultEffort": "The model's own",
   "effortInModel": "Named by the model",
-  "moveFailed": "The conversation could not move to that agent.",
   "actions": {
     "popOut": "Open in its own window",
     "fullPage": "Open as a page",
@@ -145,8 +144,7 @@
       },
       "autoRead": {
         "label": "Read answers aloud",
-        "hint": "Read each answer as it arrives.",
-        "on": "Read each answer as it arrives"
+        "hint": "Read each answer as it arrives."
       }
     }
   },

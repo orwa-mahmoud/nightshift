@@ -2,8 +2,9 @@ import type { CharactersResponse } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { useAction } from "@shared/catalog/context";
-import { characterChangeArgument, characterChoiceArgument, characterFieldsSchema, requiredText } from "@shared/characters/requests";
+import { characterChangeArgument, characterChoiceArgument, characterFieldsSchema } from "@shared/characters/requests";
 import type { CharacterChanges } from "./CharactersPage";
+import { enumOf, requiredTextArgument } from "@shared/catalog/arguments";
 
 /** The characters' actions for the assistant, the same changes the page's own controls make. */
 export const useCharacterActions = (response: CharactersResponse | undefined, changes: CharacterChanges): void => {
@@ -11,7 +12,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
   const active = characters.filter((character) => !character.retired).map((character) => character.id);
   const retired = characters.filter((character) => character.retired).map((character) => character.id);
   const known = response !== undefined;
-  const idOf = (ids: readonly string[]) => ({ type: "string", enum: ids.length === 0 ? [""] : [...ids], description: "The character's id." }) as const;
+  const idOf = (ids: readonly string[]) => ({ type: "string", enum: enumOf(ids), description: "The character's id." }) as const;
 
   useAction(
     () => ({
@@ -29,7 +30,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
       },
       isAvailable: () => known,
       run: (args) => {
-        requiredText(args, "name");
+        requiredTextArgument(args, "name");
         return changes.create(characterChangeArgument(args));
       },
     }),
@@ -47,7 +48,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
       },
       isAvailable: () => active.length > 0,
       // Only a character's own fields are read from the call, so its id is never taken for one.
-      run: (args) => changes.change(requiredText(args, "id"), characterChangeArgument(args)),
+      run: (args) => changes.change(requiredTextArgument(args, "id"), characterChangeArgument(args)),
     }),
     [active.join("|")],
   );
@@ -61,7 +62,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
         arguments: { type: "object", properties: { id: idOf(active) }, required: ["id"], additionalProperties: false },
       },
       isAvailable: () => active.length > 0,
-      run: (args) => changes.retire(requiredText(args, "id")),
+      run: (args) => changes.retire(requiredTextArgument(args, "id")),
     }),
     [active.join("|")],
   );
@@ -75,7 +76,7 @@ export const useCharacterActions = (response: CharactersResponse | undefined, ch
         arguments: { type: "object", properties: { id: idOf(retired) }, required: ["id"], additionalProperties: false },
       },
       isAvailable: () => retired.length > 0,
-      run: (args) => changes.restore(requiredText(args, "id")),
+      run: (args) => changes.restore(requiredTextArgument(args, "id")),
     }),
     [retired.join("|")],
   );

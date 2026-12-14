@@ -6,8 +6,8 @@ import { Autocomplete, Badge, Button, Group, Modal, MultiSelect, Paper, Select, 
 import { useModelChoices } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { MODEL_ROLES } from "@contracts/settings";
-import { ApiError } from "@shared/api/client";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
 import { projectTabPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
@@ -23,8 +23,7 @@ import { useNavigate, useParams } from "react-router";
 import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useStartOptions, useWorkers } from "./api";
 import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
-import { textArgument } from "@shared/catalog/catalog";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -38,29 +37,6 @@ const Saved = ({ shown }: Readonly<{ shown: boolean }>) => {
       {t("saved")}
     </Text>
   ) : null;
-};
-
-/** Runs a click through the catalog and keeps its outcome for the part of the screen that made it. */
-const useClick = () => {
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const { t } = useTranslation();
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const call = (key: string, args: Record<string, unknown>, onDone?: () => void) => {
-    setError(null);
-    setDone(false);
-    catalog.execute(clickCall(key, args)).then(
-      (receipt) => {
-        if (receipt.status === "executed") {
-          setDone(true);
-          onDone?.();
-        } else setError(problemOf(receipt));
-      },
-      (cause: unknown) => { setError(cause instanceof ApiError ? t(`errors.${cause.code}`) : String(cause)); },
-    );
-  };
-  return { call, error, done };
 };
 
 /** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
@@ -272,7 +248,7 @@ export const PlanPage = () => {
           type: "object",
           properties: {
             role: { type: "string", enum: Object.values(WORKER_ROLES), description: "Which default." },
-            seat: { type: "string", enum: choiceValues.length === 0 ? [""] : choiceValues, description: "`host` or `host model <id>`." },
+            seat: { type: "string", enum: enumOf(choiceValues), description: "`host` or `host model <id>`." },
           },
           required: ["role", "seat"],
           additionalProperties: false,
@@ -296,7 +272,7 @@ export const PlanPage = () => {
         arguments: {
           type: "object",
           properties: {
-            seat: { type: "string", enum: startValues.length === 0 ? [""] : startValues, description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
+            seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
             branch: { type: "string", description: "The branch the shift works on." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
           },

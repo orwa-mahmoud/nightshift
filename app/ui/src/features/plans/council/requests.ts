@@ -9,6 +9,7 @@ import type {
 } from "@contracts/council";
 import { COUNCIL_ACTIONS, COUNCIL_CONTEXTS, PARTICIPANT_STATES } from "@contracts/council";
 import { seatOf } from "@contracts/agents";
+import { isRecord, textListArgument } from "@shared/catalog/arguments";
 
 /** One seat as the owner fills it in before it joins: the picked agent, connection and model, its effort, and its optional label, groups and context. */
 export interface SeatDraft {
@@ -88,22 +89,7 @@ export const isParticipant = (participants: readonly CouncilParticipant[], id: s
 
 // What the assistant's calls carry, read loudly: a wrong shape says which argument and why.
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-
-export const requiredText = (args: Readonly<Record<string, unknown>>, name: string): string => {
-  const value = args[name];
-  if (typeof value !== "string" || value.trim() === "") throw new Error(`${name} must be non-empty text`);
-  return value;
-};
-
-export { wholeNumberArgument as numberOf } from "@shared/catalog/catalog";
-
-const textsOf = (value: unknown, name: string): string[] => {
-  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) throw new Error(`${name} must be a list of text`);
-  return value;
-};
-
-export const optionalTexts = (args: Readonly<Record<string, unknown>>, name: string): string[] | undefined => (args[name] === undefined ? undefined : textsOf(args[name], name));
+export const optionalTexts = (args: Readonly<Record<string, unknown>>, name: string): string[] | undefined => (args[name] === undefined ? undefined : textListArgument(args[name], name));
 
 const isContext = (value: unknown): value is CouncilContext => Object.values<unknown>(COUNCIL_CONTEXTS).includes(value);
 
@@ -131,7 +117,7 @@ export const participantArgument = (value: unknown, name: string): ParticipantRe
     ...text("effort"),
     ...text("label"),
     ...text("character"),
-    ...(value.groups === undefined ? {} : { groups: textsOf(value.groups, `${name}.groups`) }),
+    ...(value.groups === undefined ? {} : { groups: textListArgument(value.groups, `${name}.groups`) }),
     ...(value.context === undefined ? {} : { context: value.context }),
   };
 };

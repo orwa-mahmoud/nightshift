@@ -19,7 +19,6 @@
     "missing": "Nightshift 插件还没有安装。",
     "install": "如何安装"
   },
-  "lastChange": "最近更改 {{time}}",
   "columns": {
     "name": "项目",
     "path": "文件夹",

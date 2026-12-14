@@ -36,7 +36,6 @@
       "ignore": "Close as ignored"
     }
   },
-  "openReceipt": "Open the receipt it came from",
   "card": {
     "question": "The question",
     "options": "What it offers",

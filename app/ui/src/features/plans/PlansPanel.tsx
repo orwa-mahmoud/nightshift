@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useContractTemplates } from "./api";
 import { PLANS_PAGE_PATHS } from "./paths";
+import { enumOf, projectIdField } from "@shared/catalog/arguments";
 
 const PERCENT = 100;
 
@@ -86,8 +87,8 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         arguments: {
           type: "object",
           properties: {
-            projectId: { type: "string", description: "The project's id." },
-            planKey: { type: "string", enum: keys.length === 0 ? [""] : keys, description: "The plan to open." },
+            projectId: projectIdField(),
+            planKey: { type: "string", enum: enumOf(keys), description: "The plan to open." },
           },
           required: ["projectId", "planKey"],
           additionalProperties: false,

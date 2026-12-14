@@ -7,7 +7,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Button, Group, Paper, SegmentedControl, Stack, Text, Textarea, Tooltip } from "@mantine/core";
 import { errorCodeOf, sendJson } from "@shared/api/client";
 import type { ActionDefinition } from "@shared/catalog/catalog";
-import { textArgument } from "@shared/catalog/catalog";
+import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { IconArrowDown, IconArrowUp, IconPencil, IconSend, IconTrash } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -33,7 +33,7 @@ export const useQueueActions = (sessionId: string | null, queue: MessageQueue | 
   const queryClient = useQueryClient();
   const ids = (queue?.messages ?? []).map((message) => message.id);
   const revision = queue?.revision ?? 0;
-  const idOf: ArgumentField = { type: "string", enum: ids.length === 0 ? [""] : ids, description: "The waiting message." };
+  const idOf: ArgumentField = { type: "string", enum: enumOf(ids), description: "The waiting message." };
   const run = async (change: QueueChange) => {
     if (sessionId === null) throw new Error("no conversation is open");
     const result = await changeQueue(sessionId, change);

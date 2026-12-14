@@ -33,7 +33,6 @@
     "evidence": "証拠",
     "snags": "障害",
     "log": "シフトの記録",
-    "helpers": "ヘルパー",
     "messages": "メッセージ",
     "changes": "変わったこと",
     "gates": "ゲート"
@@ -46,13 +45,6 @@
   "from": {
     "owner": "あなた",
     "worker": "シフト"
-  },
-  "stats": {
-    "working": "作業時間",
-    "paused": "一時停止",
-    "input": "入力トークン",
-    "output": "出力トークン",
-    "models": "モデル"
   },
   "actions": {
     "stop": "シフトを止める",

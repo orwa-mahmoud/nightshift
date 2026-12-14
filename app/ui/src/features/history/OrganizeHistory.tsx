@@ -2,7 +2,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Paper, Stack, Text } from "@mantine/core";
-import { useAgents } from "@shared/agents/use-agents";
+import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { ApiError } from "@shared/api/client";
 import { useAction } from "@shared/catalog/context";
 import { sendMessage, startSession } from "@shared/chat/api";
@@ -29,8 +29,8 @@ const useHistorySession = (projectId: string) => {
   const panel = useChatPanel();
   return useMutation({
     mutationFn: async (skill: HistorySkill) => {
-      const host = agents.find((agent) => agent.installed && agent.plugin.installed)?.host;
-      if (host === undefined) throw new Error(t("organize.needsAgent"));
+      const host = pluginHost(agents);
+      if (host === null) throw new Error(t("organize.needsAgent"));
       const session = await startSession({ host, purpose: SESSION_PURPOSES.review, projectId });
       await sendMessage(session.id, t(`organize.message.${skill}`));
       panel.open({ sessionId: session.id });

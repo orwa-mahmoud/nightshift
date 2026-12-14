@@ -1,28 +1,18 @@
 import type { DelegationChange, DelegationLevel } from "@contracts/delegation";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
+import { nullableTextArgument, textListArgument } from "@shared/catalog/arguments";
 
 // What a delegation call carries, read loudly: a wrong shape says which argument and why.
 
 const isLevel = (value: unknown): value is DelegationLevel => Object.values<unknown>(DELEGATION_LEVELS).includes(value);
 
-const listArgument = (value: unknown, name: string): string[] => {
-  if (!Array.isArray(value) || !value.every((entry) => typeof entry === "string")) throw new Error(`${name} must be a list of ids`);
-  return [...value];
-};
-
-const nullableText = (value: unknown, name: string): string | null => {
-  if (value === null) return null;
-  if (typeof value !== "string") throw new Error(`${name} must be text or null`);
-  return value;
-};
-
 /** A new delegation or a change to one from a call: only the fields it names. */
 export const delegationChangeArgument = (args: Readonly<Record<string, unknown>>): DelegationChange => {
   const change: { -readonly [K in keyof DelegationChange]: DelegationChange[K] } = {};
-  if (args.representative !== undefined) change.representative = nullableText(args.representative, "representative");
-  if (args.projects !== undefined) change.projects = listArgument(args.projects, "projects");
-  if (args.actions !== undefined) change.actions = listArgument(args.actions, "actions");
-  if (args.sessions !== undefined) change.sessions = listArgument(args.sessions, "sessions");
+  if (args.representative !== undefined) change.representative = nullableTextArgument(args.representative, "representative");
+  if (args.projects !== undefined) change.projects = textListArgument(args.projects, "projects");
+  if (args.actions !== undefined) change.actions = textListArgument(args.actions, "actions");
+  if (args.sessions !== undefined) change.sessions = textListArgument(args.sessions, "sessions");
   if (args.decisions !== undefined) {
     if (typeof args.decisions !== "boolean") throw new Error("decisions must be true or false");
     change.decisions = args.decisions;
@@ -32,7 +22,7 @@ export const delegationChangeArgument = (args: Readonly<Record<string, unknown>>
     change.level = args.level;
   }
   if (args.until !== undefined) {
-    const until = nullableText(args.until, "until");
+    const until = nullableTextArgument(args.until, "until");
     if (until !== null && Number.isNaN(new Date(until).getTime())) throw new Error("until must be an ISO time or null");
     change.until = until;
   }

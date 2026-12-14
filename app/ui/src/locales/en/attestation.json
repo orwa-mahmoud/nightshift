@@ -90,8 +90,7 @@
     "title": "Dispute this action",
     "body": "Say why. The dispute is recorded as a new signed action; the original record is kept as it is.",
     "reason": "Reason",
-    "send": "Record the dispute",
-    "sent": "Dispute recorded."
+    "send": "Record the dispute"
   },
   "keys": {
     "label": "Keys",

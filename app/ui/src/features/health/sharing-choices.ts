@@ -1,5 +1,6 @@
 import type { SharingChange, SharingChoice, SharingSetChoice, SharingState } from "@contracts/sharing";
 import { FOLLOW_CATEGORY, SHARING_CHOICES } from "@contracts/sharing";
+import { isRecord } from "@shared/catalog/arguments";
 
 /** One choice a person made: a category or a path, and where it should live. */
 export type SharingSetting = SharingChange["set"][number];
@@ -16,16 +17,6 @@ const pathsOf = (state: SharingState): string[] => state.categories.flatMap((cat
 
 /** Everything a change may name: every category, then every path a category covers. */
 export const targetsOf = (state: SharingState): string[] => [...categoriesOf(state), ...pathsOf(state)];
-
-/** Where a category or path lives now, as `ns share` read it. */
-export const currentChoice = (state: SharingState, target: string): SharingChoice | undefined => {
-  for (const category of state.categories) {
-    if (category.category === target) return category.choice;
-    const path = category.paths.find((one) => one.path === target);
-    if (path !== undefined) return path.choice;
-  }
-  return undefined;
-};
 
 /** What is set for a target now: a category's choice, a path's own choice, or a path that follows its category. */
 const setNow = (state: SharingState, target: string): SharingSetChoice | undefined => {
@@ -50,8 +41,6 @@ export const withChoice = (state: SharingState, draft: readonly SharingSetting[]
 /** The paths kept personal now, which the room may promote. */
 export const personalPaths = (state: SharingState): string[] =>
   state.categories.flatMap((category) => category.paths.filter((path) => path.choice === SHARING_CHOICES.personal).map((path) => path.path));
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The choices an assistant's call carries, read loudly: each names a known category or path and a known choice. */
 export const sharingSetArgument = (value: unknown, state: SharingState): SharingSetting[] => {

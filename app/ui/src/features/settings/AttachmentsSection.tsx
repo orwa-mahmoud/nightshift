@@ -1,13 +1,12 @@
 import { NAMESPACES } from "@core/constants";
 import { BYTES_IN } from "@core/format";
-import { Button, Group, NumberInput } from "@mantine/core";
-import { errorCodeOf } from "@shared/api/client";
+import { Button, Group } from "@mantine/core";
 import { useAttachmentSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
-import { StateView } from "@shared/ui/StateView";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";
+import { SaveProblem, SavingNumberInput } from "./SettingInputs";
 
 /** The unit the limit is written in. */
 const MEGABYTE = BYTES_IN.megabyte;
@@ -21,7 +20,6 @@ const shown = (maxBytes: number | null): number | string => (maxBytes === null ?
  */
 export const AttachmentsSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const { t: tCommon } = useTranslation();
   const { maxBytes } = useAttachmentSettings();
   const update = useUpdateSettings();
   const [value, setValue] = useState<number | string>(shown(maxBytes));
@@ -43,12 +41,11 @@ export const AttachmentsSection = () => {
       <SettingRow label={t("attachments.maxBytes.label")} hint={t("attachments.maxBytes.hint")}>
         {(labelId) => (
           <Group gap="xs" wrap="nowrap">
-            <NumberInput
+            <SavingNumberInput
               aria-labelledby={labelId}
               value={value}
               onChange={setValue}
-              onBlur={save}
-              onKeyDown={(event) => { if (event.key === "Enter") save(); }}
+              onSave={save}
               placeholder={t("attachments.maxBytes.placeholder")}
               suffix={` ${t("attachments.maxBytes.unit")}`}
               min={0}
@@ -63,7 +60,7 @@ export const AttachmentsSection = () => {
           </Group>
         )}
       </SettingRow>
-      {update.error !== null && <StateView state={{ kind: "failed", message: tCommon(`errors.${errorCodeOf(update.error)}`) }} />}
+      <SaveProblem error={update.error} />
     </Section>
   );
 };

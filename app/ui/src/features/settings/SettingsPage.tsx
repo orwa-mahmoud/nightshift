@@ -16,9 +16,7 @@ import { NAMESPACES } from "@core/constants";
 import { LANGUAGES } from "@core/languages";
 import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
-import { reportError } from "@shared/api/report-error";
-import { clickCall, useCatalog } from "@shared/catalog/context";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
+import { useClick } from "@shared/catalog/use-click";
 import { useRemoveBackground, useSetBackground, useSettings } from "@shared/settings/use-settings";
 import { useCallback, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -79,25 +77,8 @@ export const SettingsPage = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   const settings = useSettings();
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const [callProblem, setCallProblem] = useState<string | null>(null);
   /** Each control calls the same catalog action an agent would; true once the action is done. */
-  const run = (key: string, args: Record<string, unknown>): Promise<boolean> => {
-    setCallProblem(null);
-    return catalog.execute(clickCall(key, args)).then(
-      (receipt) => {
-        const refused = receipt.status === "failed" || receipt.status === "rejected";
-        if (refused) setCallProblem(problemOf(receipt));
-        return !refused;
-      },
-      (error: unknown) => {
-        reportError(error, key);
-        setCallProblem(tCommon("errors.internal"));
-        return false;
-      },
-    );
-  };
+  const { click: run, error: callProblem } = useClick();
   const call = (key: string, args: Record<string, unknown>): void => { void run(key, args); };
   const setBackground = useSetBackground();
   const removeBackground = useRemoveBackground();

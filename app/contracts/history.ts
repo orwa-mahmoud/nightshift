@@ -107,14 +107,3 @@ export interface ProjectHistory {
   readonly subjects: readonly HistorySubject[];
   readonly usage: UsageOverview;
 }
-
-export const EMPTY_USAGE: UsageTotals = Object.freeze({
-  workingSeconds: null,
-  pausedSeconds: null,
-  pauses: Object.freeze([]),
-  input: null,
-  cacheWrite: null,
-  cacheRead: null,
-  output: null,
-  reasoning: null,
-});

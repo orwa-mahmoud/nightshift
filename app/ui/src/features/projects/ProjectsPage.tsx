@@ -5,7 +5,7 @@ import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Checkbox, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { SESSION_PURPOSES } from "@contracts/chat";
-import { useAgents } from "@shared/agents/use-agents";
+import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
@@ -25,10 +25,12 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
-import { useProjects } from "@shared/projects/use-projects";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { SetupDialog } from "./SetupDialog";
 import { PROJECTS_PATHS } from "./paths";
+import { enumOf } from "@shared/catalog/arguments";
+import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
 
 const STATE_COLORS: Readonly<Record<ProjectState, string>> = {
   [PROJECT_STATES.ready]: "teal",
@@ -218,7 +220,7 @@ export const ProjectsPage = () => {
   const { t } = useTranslation(NAMESPACES.projects);
   const projects = useProjects();
   const navigate = useNavigate();
-  const ready = (projects.data?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);
+  const ready = readyProjects(projects.data);
   const open = useCallback((projectId: string) => navigate(fillPath(PROJECTS_PATHS.project, { projectId })), [navigate]);
   const all = projects.data?.projects ?? [];
   const waiting = all.filter((project) => project.state === PROJECT_STATES.notSetUp);
@@ -229,9 +231,9 @@ export const ProjectsPage = () => {
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<{ kind: "added" | "settingUp" | "needsPlugin" | "setUpDone"; name: string } | null>(null);
   const [settingUp, setSettingUp] = useState<ProjectSummary | null>(null);
-  const setupHost = agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
+  const setupHost = pluginHost(agents);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
-  const idEnum = (values: readonly ProjectSummary[]) => (values.length === 0 ? [""] : values.map((project) => project.id));
+  const idEnum = (values: readonly ProjectSummary[]) => enumOf(values.map((project) => project.id));
 
   /** A setup session for a project not set up yet, on an agent that has the plugin, opened in the panel. */
   const setUp = async (project: Pick<ProjectSummary, "id" | "name">) => {
@@ -372,7 +374,7 @@ export const ProjectsPage = () => {
         projectArgument: "projectId",
         arguments: {
           type: "object",
-          properties: { projectId: { type: "string", enum: ready.length === 0 ? [""] : ready.map((project) => project.id), description: "The project to open." } },
+          properties: { projectId: { type: "string", enum: idEnum(ready), description: "The project to open." } },
           required: ["projectId"],
           additionalProperties: false,
         },
@@ -420,7 +422,7 @@ export const ProjectsPage = () => {
           <Group gap="xs">
             <Text size="sm">{t(`add.${notice.kind}`, { name: notice.name })}</Text>
             {notice.kind === "needsPlugin" && (
-              <Anchor component={Link} to="/agents" size="sm">
+              <Anchor component={Link} to={AGENTS_PAGE_PATHS.all} size="sm">
                 {t("add.toAgents")}
               </Anchor>
             )}

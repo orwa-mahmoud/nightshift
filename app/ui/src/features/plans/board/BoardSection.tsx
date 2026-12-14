@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { usePlan } from "../api";
 import { useCouncil } from "../council/api";
 import { oneOf } from "../council/requests";
-import { useCouncilCall } from "../council/use-council-call";
+
 import { useBoard } from "./api";
 import { BoardProblem } from "./BoardProblem";
 import { LaunchPanel } from "./LaunchPanel";
@@ -23,6 +23,7 @@ import { offBoard, onBoard, withEditBlock, writtenAsEdits } from "./requests";
 import { SequencePreview } from "./SequencePreview";
 import { type BoardChanger, useBoardActions, useBoardChange } from "./use-board";
 import { WorkflowEditor } from "./WorkflowEditor";
+import { usePendingCall } from "@shared/hooks/use-pending-call";
 
 const SCOPES: readonly ProposalScope[] = Object.values(PROPOSAL_SCOPES);
 
@@ -42,7 +43,7 @@ const AddProposal = ({ change }: Readonly<{ change: BoardChanger }>) => {
   const [text, setText] = useState("");
   const [scope, setScope] = useState<ProposalScope>(PROPOSAL_SCOPES.idea);
   const [target, setTarget] = useState("");
-  const call = useCouncilCall("board.add");
+  const call = usePendingCall("board.add");
   const ready = title.trim() !== "" && text.trim() !== "" && (scope !== PROPOSAL_SCOPES.section || target.trim() !== "");
   return (
     <Stack gap="xs" data-testid="board-add">
@@ -92,7 +93,7 @@ const CombineForm = ({ ids, change, onDone }: Readonly<{ ids: readonly string[];
   const { t } = useTranslation(NAMESPACES.plans);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
-  const call = useCouncilCall("board.combine");
+  const call = usePendingCall("board.combine");
   return (
     <Stack gap="xs" data-testid="board-combine">
       <Text size="xs" c="dimmed">{t("board.combine.hint", { count: ids.length })}</Text>
@@ -117,7 +118,7 @@ const BoardView = ({ projectId, board, participants, change }: Readonly<{ projec
   const plan = usePlan(projectId, board.planKey);
   const { t } = useTranslation(NAMESPACES.plans);
   const [picked, setPicked] = useState<readonly string[]>([]);
-  const workflow = useCouncilCall("board.workflow");
+  const workflow = usePendingCall("board.workflow");
   /** A dispatch runs on the agent's default connection, on an agent that works unattended. */
   const choices = useModelChoices({ needs: "worker", role: MODEL_ROLES.coordinator, projectId });
   useBoardActions(board, change, choices.map((choice) => choice.value));

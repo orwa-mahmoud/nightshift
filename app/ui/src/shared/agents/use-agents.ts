@@ -57,8 +57,11 @@ export const connectionLabel = (connection: AgentConnection): string => connecti
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
 export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
 
-/** The connection of an agent a launch that names none runs on. */
-export const defaultConnectionOf = (agent: AgentInfo): AgentConnection | undefined => agent.connections.find((connection) => connection.id === agent.defaultConnection);
+/** The first agent with Nightshift installed, which can run a skill of the plugin; null when none has it. */
+export const pluginHost = (agents: readonly Pick<AgentInfo, "host" | "installed" | "plugin">[]): string | null => agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
+
+/** The connection a launch runs on: the one it names, else the agent's default. */
+export const connectionOf = (agent: AgentInfo, named?: string | null): AgentConnection | undefined => agent.connections.find((connection) => connection.id === (named ?? agent.defaultConnection));
 
 export interface ModelChoice {
   readonly value: string;

@@ -3,7 +3,7 @@ import { ASK_OWNER_RUN, PLAN_PATHS } from "@contracts/plans";
 import type { RunsResponse } from "@contracts/runs";
 import { RUN_PATHS } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getJson, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
@@ -68,9 +68,8 @@ export const useSetAskOwner = (projectId: string, runId: string | null = null) =
 };
 
 /** A project's runs, for the settings each one keeps for itself. */
-export const useProjectRuns = (projectId: string) =>
+export const useProjectRuns = (projectId: string | null) =>
   useQuery({
-    queryKey: QUERY_KEYS.runs(projectId),
-    queryFn: () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })),
-    enabled: projectId !== "",
+    queryKey: QUERY_KEYS.runs(projectId ?? ""),
+    queryFn: projectId === null ? skipToken : () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })),
   });
