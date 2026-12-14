@@ -24,7 +24,7 @@ import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff, useTimeline } from "./api";
-import { paceOf } from "./run-insights";
+import { neverWorked, paceOf } from "./run-insights";
 import { AttemptLanes } from "./AttemptLanes";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
@@ -249,7 +249,8 @@ export const RunPage = () => {
           <RunHero run={data} pace={pace} />
           <div className={layout.split}>
             <aside className={layout.aside}>
-              <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />
+              {/* A run no agent has worked has nothing to review until something is parked on it. */}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />}
               <RunActions run={data} projectId={projectId} />
             </aside>
             <Stack gap="lg" className={layout.main}>

@@ -181,5 +181,7 @@ describe("a run no agent has worked yet", () => {
     expect(screen.getByText("No agent has worked on it yet.")).toBeInTheDocument();
     expect(screen.queryByText("11 min")).toBeNull();
     expect(screen.queryByText("Model not recorded")).toBeNull();
+    // With nothing parked on it there is nothing to review yet.
+    expect(screen.queryByText("Morning review")).toBeNull();
   });
 });
