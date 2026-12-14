@@ -4,6 +4,7 @@ import { useFormat } from "@shared/format";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import type { Block, Inline } from "@shared/markdown/parse";
 import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
+import { recordLinks } from "@shared/records/paths";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
@@ -41,6 +42,7 @@ export const DecisionView = ({ decision, onAnswered, initial }: Readonly<{ decis
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const parts = useMemo(() => decisionParts(decision.text), [decision.text]);
+  const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
   const open = decision.state === DECISION_STATES.open && !decision.notice;
   return (
     <Stack gap="md" data-testid="decision-view">
@@ -50,7 +52,7 @@ export const DecisionView = ({ decision, onAnswered, initial }: Readonly<{ decis
         </Text>
         {parts.question.length > 0 && (
           <div data-testid="decision-text" className={classes.question}>
-            <Blocks blocks={parts.question} />
+            <Blocks blocks={parts.question} context={links} />
           </div>
         )}
       </section>
@@ -68,7 +70,7 @@ export const DecisionView = ({ decision, onAnswered, initial }: Readonly<{ decis
             {parts.options.map((option) => (
               <Paper key={option.label} withBorder radius="md" p="sm" data-testid="decision-option">
                 <Fact label={option.label}>
-                  <Inlines inline={option.text} />
+                  <Inlines inline={option.text} context={links} />
                 </Fact>
               </Paper>
             ))}

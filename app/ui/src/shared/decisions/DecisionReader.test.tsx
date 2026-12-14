@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import type { ProjectDecision } from "./answer";
 import { decisionKey } from "./answer";
-import { DecisionReader } from "./DecisionView";
+import { DecisionReader, DecisionView } from "./DecisionView";
 
 const DECISION: ProjectDecision = {
   id: "k7qm",
@@ -53,5 +53,19 @@ describe("a decision open in its dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "answered elsewhere in the list", hidden: true }));
     expect(within(await screen.findByRole("dialog")).getByTestId("decision-view")).toHaveTextContent("Keep the column name");
     expect(screen.queryByText("This record is no longer in the list it was opened from.")).toBeNull();
+  });
+});
+
+describe("a decision sent to a plan as a follow-up", () => {
+  it("opens the plan its answer links to, read from the decision's own folder", () => {
+    const followUp: ProjectDecision = {
+      ...DECISION,
+      status: "follow-up",
+      state: DECISION_STATES.followUp,
+      path: "runs/word-tools/inbox/decisions/show-a-tie-e2e4.md",
+      text: "Show a tie?\n\n## Answer\n\nfollow-up by mina\n\n[Word tools](../../../../staging/plans/word-tools.md)",
+    };
+    renderWithProviders(<DecisionView decision={followUp} onAnswered={() => undefined} />);
+    expect(screen.getByRole("link", { name: "Word tools" })).toHaveAttribute("href", "/api/projects/p1/record-files/staging/plans/word-tools.md");
   });
 });

@@ -1,5 +1,6 @@
 import { RUN_PATHS } from "@contracts/runs";
 import { fillPath } from "@shared/api/paths";
+import type { BlockContext } from "@shared/markdown/Blocks";
 
 const encodeSegments = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
 
@@ -23,3 +24,12 @@ export const linkedPath = (from: string, href: string): string | null => {
   }
   return parts.join("/");
 };
+
+/** Where the links of the record at `from` lead: another Markdown record it names opens as that file; a link out of the project stays text. */
+export const recordLinks = (projectId: string, from: string | null): BlockContext => ({
+  link: (href) => {
+    if (from === null || !MARKDOWN_FILE.test(href)) return null;
+    const path = linkedPath(from, href);
+    return path === null ? null : { href: recordFileUrl(projectId, path) };
+  },
+});

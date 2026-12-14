@@ -10,8 +10,8 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice } from "./api";
 import { ITEM_STATE_COLOURS, seatLabel } from "@shared/records/PlanView";
-import { type BlockContext, Blocks } from "@shared/markdown/Blocks";
-import { linkedPath, MARKDOWN_FILE, recordFileUrl } from "@shared/records/paths";
+import { Blocks } from "@shared/markdown/Blocks";
+import { recordLinks } from "@shared/records/paths";
 import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
@@ -54,15 +54,6 @@ const useWhoWorks = (item: PlanItem, roles: PlanRoles) => {
  * One item: what it says, and who builds it, reviews it and takes over. The roles read as one line;
  * changing them opens the pickers, and Save keeps them together.
  */
-/** Where a link in a plan item leads: a Markdown record it names, read from the plan's own folder, opens as that file. */
-const planLinks = (projectId: string, planPath: string | null): BlockContext => ({
-  link: (href) => {
-    if (planPath === null || !MARKDOWN_FILE.test(href)) return null;
-    const path = linkedPath(planPath, href);
-    return path === null ? null : { href: recordFileUrl(projectId, path) };
-  },
-});
-
 export const PlanItemCard = ({ projectId, planPath, item, roles, choices, reviewChoices }: Readonly<{ projectId: string; planPath: string | null; item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const inherited = useInherited(roles);
@@ -71,7 +62,7 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
   const blocks = useMemo(() => parseBlocks(item.body), [item.body]);
-  const links = useMemo(() => planLinks(projectId, planPath), [projectId, planPath]);
+  const links = useMemo(() => recordLinks(projectId, planPath), [projectId, planPath]);
   const [changing, setChanging] = useState(false);
   const saved = {
     worker: choiceOfSeat(item.worker),
