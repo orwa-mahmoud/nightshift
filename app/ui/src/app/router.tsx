@@ -16,12 +16,15 @@ import { PROJECTS_PATHS } from "@features/projects/paths";
 import { createBrowserRouter } from "react-router";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
+import { StateView } from "@shared/ui/StateView";
 
 /** Every feature's routes, inside the frame. A feature adds its routes file and one line here. */
 export const router = createBrowserRouter([
   {
     element: <Frame />,
     errorElement: <RouteError />,
+    // While a page's code first loads, the shared loading view shows rather than a blank window.
+    hydrateFallbackElement: <StateView state={{ kind: "loading" }} />,
     children: [
       ...projectsRoutes,
       { path: PROJECTS_PATHS.project, lazy: async () => ({ Component: (await import("./project/ProjectPage")).ProjectPage }) },
