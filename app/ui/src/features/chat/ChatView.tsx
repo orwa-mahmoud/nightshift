@@ -6,7 +6,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Loader, Modal, ScrollArea, SegmentedControl, Select, Stack, Text } from "@mantine/core";
 import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
-import { useFailureText } from "@shared/api/failure";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
 import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
@@ -161,6 +161,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       await work();
       return true;
     } catch (cause) {
+      reportUnexplained(cause, "chat");
       setError(failure(cause));
       return false;
     } finally {

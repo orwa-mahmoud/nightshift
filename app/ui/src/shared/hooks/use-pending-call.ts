@@ -1,6 +1,4 @@
-import { ERROR_CODES } from "@contracts/api";
-import { ApiError } from "@shared/api/client";
-import { reportError } from "@shared/api/report-error";
+import { reportUnexplained } from "@shared/api/failure";
 import { useCallback, useState } from "react";
 
 /**
@@ -19,7 +17,7 @@ export const usePendingCall = (place: string) => {
         await call();
         return true;
       } catch (cause) {
-        if (!(cause instanceof ApiError) || cause.code === ERROR_CODES.internal) reportError(cause, place);
+        reportUnexplained(cause, place);
         setError(cause);
         return false;
       } finally {

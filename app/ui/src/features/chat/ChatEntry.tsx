@@ -2,7 +2,7 @@ import type { PendingAsk, TranscriptEntry } from "@contracts/chat";
 import { PERMISSION_DECISIONS } from "@contracts/chat";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Button, Code, Group, Paper, Radio, Stack, Text } from "@mantine/core";
-import { useFailureText } from "@shared/api/failure";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useFormat } from "@shared/format";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,7 +49,10 @@ export const AskCard = ({ sessionId, ask, agent }: Readonly<{ sessionId: string;
     setError(null);
     answerAsk(sessionId, { requestId: ask.requestId, decision, ...(ask.questions !== null && decision === PERMISSION_DECISIONS.allow ? { answers: chosen } : {}) }).then(
       () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) }),
-      (cause: unknown) => { setError(failure(cause)); },
+      (cause: unknown) => {
+        reportUnexplained(cause, "chat.answer");
+        setError(failure(cause));
+      },
     );
   };
   const questions = ask.questions;

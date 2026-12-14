@@ -1,7 +1,7 @@
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Drawer, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
-import { useFailureText } from "@shared/api/failure";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -67,7 +67,10 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
         if (project !== undefined) onAdded(project);
         onClose();
       },
-      (cause: unknown) => { setError(failure(cause)); },
+      (cause: unknown) => {
+        reportUnexplained(cause, "project.add");
+        setError(failure(cause));
+      },
     );
   };
 

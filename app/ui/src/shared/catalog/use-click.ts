@@ -1,8 +1,5 @@
-import { ERROR_CODES } from "@contracts/api";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
-import { ApiError } from "@shared/api/client";
-import { useFailureText } from "@shared/api/failure";
-import { reportError } from "@shared/api/report-error";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useState } from "react";
 import { clickCall, useCatalog } from "./context";
 import { useReceiptProblem } from "./receipt-problem";
@@ -36,7 +33,7 @@ export const useClick = () => {
           return false;
         },
         (cause: unknown) => {
-          if (!(cause instanceof ApiError) || cause.code === ERROR_CODES.internal) reportError(cause, key);
+          reportUnexplained(cause, key);
           setError(failure(cause));
           return false;
         },
