@@ -36,8 +36,6 @@ static SESSION_RUN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\brun=(\S+)").expect("compiles"));
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^##\s+(Owner|Worker)\s+·\s(.+)$").expect("compiles"));
-static SNAG_DIVIDER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\r?\n---\r?\n").expect("compiles"));
 
 /// Where a run is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
 /// archive folder is named as the project's layout names it: a date, the shift's name, the date
@@ -428,27 +426,15 @@ fn filed_pointer(line: &str) -> Option<(String, String)> {
     (!label.is_empty() && !path.is_empty()).then(|| (label.to_owned(), path.to_owned()))
 }
 
-/// A snag log's entries, the lines after its `---` divider that open with `- `, and where it was
-/// filed.
+/// A snag log's entries, the bullets after its `---` divider, each with the wrapped and indented
+/// lines that belong to it, and where it was filed.
 #[must_use]
 pub fn snags(text: &str) -> (Vec<String>, Option<(String, String)>) {
-    let parts: Vec<&str> = SNAG_DIVIDER.split(text).collect();
-    let body = if parts.len() > 1 {
-        parts[1..].join("\n---\n")
-    } else {
-        text.to_owned()
-    };
-    let (mut entries, mut filed) = (Vec::new(), None);
-    for line in body.lines() {
-        let t = line.trim();
-        if let Some(entry) = t.strip_prefix("- ") {
-            entries.push(entry.to_owned());
-        }
-        if let Some(p) = filed_pointer(t) {
-            filed = Some(p);
-        }
-    }
-    (entries, filed)
+    let filed = text
+        .lines()
+        .rev()
+        .find_map(|line| filed_pointer(line.trim()));
+    (crate::morning_read::snag_entries(text), filed)
 }
 
 /// Who wrote a message.
@@ -667,6 +653,20 @@ mod tests {
             snags("# Snags\n\nintro\n\n---\n- one\nFiled: archive; archive/x.md\n");
         assert_eq!(entries, ["one"]);
         assert_eq!(filed, Some(("archive".into(), "archive/x.md".into())));
+    }
+
+    #[test]
+    fn a_snag_keeps_the_wrapped_lines_that_belong_to_it() {
+        let (entries, _) = snags(
+            "# Snags\n\n---\n- The contract names one branch; Start gave\n  the run its own · accepted\n- Second\n\nA paragraph after.\n",
+        );
+        assert_eq!(
+            entries,
+            [
+                "The contract names one branch; Start gave the run its own · accepted",
+                "Second"
+            ]
+        );
     }
 
     #[test]

@@ -237,13 +237,22 @@ fn snag_row(entry: &str, day: &str) -> Option<(String, String)> {
 /// on or after `day` (every entry when `day` is empty). An entry without a disposition is open.
 #[must_use]
 pub fn snags(log: &str, day: &str) -> Vec<(String, String)> {
+    snag_entries(log)
+        .iter()
+        .filter_map(|entry| snag_row(entry, day))
+        .collect()
+}
+
+/// Each snag-log entry below the rule: a `- ` bullet with the wrapped and indented lines that
+/// belong to it.
+#[must_use]
+pub fn snag_entries(log: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut started = false;
     let mut entry = String::new();
     let mut flush = |entry: &mut String| {
         if !entry.is_empty() {
-            out.extend(snag_row(entry, day));
-            entry.clear();
+            out.push(std::mem::take(entry));
         }
     };
     for raw in scrub(log) {
