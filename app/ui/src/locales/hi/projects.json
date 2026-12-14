@@ -36,6 +36,7 @@
     "pick": "जोड़ें",
     "hasNightshift": "Nightshift",
     "empty": "यहाँ कोई फ़ोल्डर नहीं।",
+    "unreadable": "Nightshift वह फ़ोल्डर नहीं खोल सकता। जाँचें कि वह मौजूद है और पथ पूरा है, / या ~ से शुरू होता है।",
     "added": "{{name}} आपकी सूची में है।",
     "setUp": "{{name}} में Nightshift सेट अप करें",
     "settingUp": "{{name}} का सेटअप सत्र पैनल में खुला है।",

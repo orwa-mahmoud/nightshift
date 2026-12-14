@@ -36,6 +36,7 @@
     "pick": "Add",
     "hasNightshift": "Nightshift",
     "empty": "No folders here.",
+    "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~.",
     "added": "{{name}} is on your list.",
     "setUp": "Set up Nightshift in {{name}}",
     "settingUp": "A setup session for {{name}} is open in the panel.",

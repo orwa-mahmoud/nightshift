@@ -91,6 +91,28 @@ describe("the projects screen", () => {
     expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
   });
 
+  it("keeps a path typed before the listing arrives, and says plainly when that folder cannot be opened", async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    const late = new Promise<Response>((resolve) => { arrive = resolve; });
+    stubFetch(({ url }) => {
+      if (url === "/api/projects/folders") return late;
+      if (url.startsWith("/api/projects/folders?path=")) return new Response(JSON.stringify({ error: "invalid-request", detail: "the folder /work/nope cannot be read" }), { status: 400 });
+      if (url === "/api/agents") return json(NO_PLUGIN);
+      if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      return json(listed);
+    });
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    const box = await screen.findByRole("textbox", { name: /Folder/ });
+    await userEvent.type(box, "/work/nope");
+    arrive(json(FOLDERS));
+    await screen.findAllByTestId("folder-row");
+    expect(box).toHaveValue("/work/nope");
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByText(/Nightshift cannot open that folder/)).toBeInTheDocument();
+    expect(box).toHaveValue("/work/nope");
+  });
+
   it("sends a person to the agents screen when no agent can set a project up", async () => {
     start();
     await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));

@@ -36,6 +36,7 @@
     "pick": "إضافة",
     "hasNightshift": "Nightshift",
     "empty": "لا مجلدات هنا.",
+    "unreadable": "لا يستطيع Nightshift فتح هذا المجلد. تأكد أنه موجود وأن المسار كامل يبدأ بـ / أو ~.",
     "added": "{{name}} في قائمتك.",
     "setUp": "إعداد Nightshift في {{name}}",
     "settingUp": "جلسة إعداد لـ {{name}} مفتوحة في اللوحة.",

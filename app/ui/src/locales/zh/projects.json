@@ -36,6 +36,7 @@
     "pick": "添加",
     "hasNightshift": "Nightshift",
     "empty": "这里没有文件夹。",
+    "unreadable": "Nightshift 打不开这个文件夹。请确认它存在，并且路径完整，以 / 或 ~ 开头。",
     "added": "{{name}} 已在你的列表里。",
     "setUp": "在 {{name}} 中设置 Nightshift",
     "settingUp": "{{name}} 的设置会话已在面板中打开。",

@@ -8,7 +8,13 @@
   "allSessions": "全部会话",
   "newAssistant": "新对话",
   "sessions": "会话",
-  "empty": "可以询问你的项目的任何事。助理能在应用里把意思指给你看。",
+  "empty": {
+    "assistant": "可以询问你的项目的任何事。助理能在应用里把意思指给你看。",
+    "plan": "说出你想在这个项目里完成什么。代理和你一起做计划并写下来；计划运行之前什么都不会动。",
+    "run": "代理逐项运行这个项目的一个计划，并为每一项留下凭据。",
+    "review": "代理阅读这个项目已结束的一次运行，告诉你哪些站得住、哪些站不住。",
+    "setup": "代理在这个项目里设置 Nightshift，并询问它需要的内容。"
+  },
   "noSessions": "还没有对话。",
   "placeholder": "写一条消息",
   "send": "发送",
@@ -20,7 +26,7 @@
   "defaultModel": "它的默认",
   "effort": "力度",
   "defaultEffort": "模型自己的",
-  "effortInModel": "由模型指名",
+  "effortInModel": "由代理设定",
   "actions": {
     "popOut": "在独立窗口中打开",
     "fullPage": "作为页面打开",

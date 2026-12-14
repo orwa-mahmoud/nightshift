@@ -8,7 +8,13 @@
   "allSessions": "All sessions",
   "newAssistant": "New conversation",
   "sessions": "Sessions",
-  "empty": "Ask anything about your projects. The assistant can show you what it means in the app.",
+  "empty": {
+    "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
+    "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
+    "run": "The agent runs a plan of this project item by item and leaves a receipt for each.",
+    "review": "The agent reads a finished run of this project and tells you what holds up and what does not.",
+    "setup": "The agent sets Nightshift up in this project and asks for what it needs."
+  },
   "noSessions": "No conversations yet.",
   "placeholder": "Write a message",
   "send": "Send",
@@ -20,7 +26,7 @@
   "defaultModel": "Its default",
   "effort": "Effort",
   "defaultEffort": "The model's own",
-  "effortInModel": "Named by the model",
+  "effortInModel": "Set by the agent",
   "actions": {
     "popOut": "Open in its own window",
     "fullPage": "Open as a page",

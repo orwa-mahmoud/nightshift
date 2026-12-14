@@ -36,6 +36,7 @@
     "pick": "追加",
     "hasNightshift": "Nightshift",
     "empty": "ここにはフォルダーがありません。",
+    "unreadable": "Nightshift はそのフォルダーを開けません。フォルダーがあること、パスが / か ~ から始まる完全なものであることを確かめてください。",
     "added": "{{name}} が一覧に入りました。",
     "setUp": "{{name}} で Nightshift をセットアップ",
     "settingUp": "{{name}} のセットアップセッションがパネルで開いています。",

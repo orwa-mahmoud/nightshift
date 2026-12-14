@@ -1,12 +1,14 @@
+import { ERROR_CODES } from "@contracts/api";
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Drawer, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
+import { errorCodeOf } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconArrowUp, IconFolder, IconHome } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFolders } from "./api";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
@@ -46,14 +48,16 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
   const problemOf = useReceiptProblem();
   const failure = useFailureText();
   const [path, setPath] = useState<string | null>(null);
-  const [typed, setTyped] = useState("");
+  // What the person wrote in the path box; until they write, it shows the folder listed.
+  const [typed, setTyped] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const folders = useFolders(path, opened);
   const listing = folders.data;
-
-  useEffect(() => {
-    if (listing !== undefined) setTyped(listing.path);
-  }, [listing?.path]);
+  const written = typed ?? listing?.path ?? "";
+  const go = (folder: string | null) => {
+    setTyped(null);
+    setPath(folder);
+  };
 
   const add = (folder: string) => {
     setError(null);
@@ -82,23 +86,23 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
             style={{ flex: 1 }}
             label={t("add.path")}
             description={t("add.pathHint")}
-            value={typed}
+            value={written}
             onChange={(event) => { setTyped(event.currentTarget.value); }}
-            onKeyDown={(event) => { if (event.key === "Enter") setPath(typed); }}
+            onKeyDown={(event) => { if (event.key === "Enter") setPath(written); }}
             dir="ltr"
           />
-          <Button variant="default" onClick={() => { setPath(typed); }}>
+          <Button variant="default" onClick={() => { setPath(written); }}>
             {t("add.go")}
           </Button>
         </Group>
         <Group gap="xs">
           <Tooltip label={t("add.home")}>
-            <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => { setPath(listing?.home ?? null); }}>
+            <ActionIcon variant="subtle" aria-label={t("add.home")} onClick={() => { go(listing?.home ?? null); }}>
               <IconHome size={16} />
             </ActionIcon>
           </Tooltip>
           <Tooltip label={t("add.up")}>
-            <ActionIcon variant="subtle" aria-label={t("add.up")} disabled={listing?.parent == null} onClick={() => { setPath(listing?.parent ?? null); }}>
+            <ActionIcon variant="subtle" aria-label={t("add.up")} disabled={listing?.parent == null} onClick={() => { go(listing?.parent ?? null); }}>
               <IconArrowUp size={16} />
             </ActionIcon>
           </Tooltip>
@@ -106,7 +110,13 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
             {t("add.here")}
           </Button>
         </Group>
-        <QueryState isPending={folders.isPending} error={folders.error} hasData={folders.data !== undefined} onRetry={() => void folders.refetch()}>
+        <QueryState
+          isPending={folders.isPending}
+          error={folders.error}
+          hasData={folders.data !== undefined}
+          onRetry={() => void folders.refetch()}
+          {...(errorCodeOf(folders.error) === ERROR_CODES.invalidRequest ? { failureMessage: t("add.unreadable") } : {})}
+        >
           {listing !== undefined && (
             <ScrollArea.Autosize mah="60vh">
               <Stack gap={6}>
@@ -116,7 +126,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
                   </Text>
                 )}
                 {listing.entries.map((entry) => (
-                  <FolderRow key={entry.path} entry={entry} onOpen={() => { setPath(entry.path); }} onAdd={() => { add(entry.path); }} />
+                  <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onAdd={() => { add(entry.path); }} />
                 ))}
               </Stack>
             </ScrollArea.Autosize>

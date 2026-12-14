@@ -364,7 +364,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
         <Stack gap="xs" pr="xs">
           {entries.length === 0 && thread.length === 0 && streaming === "" && (
             <Text size="sm" c="dimmed">
-              {t("empty")}
+              {t(`empty.${session?.purpose ?? purpose}`)}
             </Text>
           )}
           {fromEvents && (
