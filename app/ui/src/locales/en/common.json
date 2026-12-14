@@ -108,8 +108,7 @@
     "summary": "Summary",
     "image": {
       "missing": "This file is not in the run's records.",
-      "failed": "The image is there but did not load.",
-      "absent": "This shift has no {{name}} picture."
+      "failed": "The image is there but did not load."
     }
   },
   "models": {

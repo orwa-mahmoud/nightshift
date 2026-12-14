@@ -41,13 +41,8 @@ const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
     setState(IMAGE_STATES.loading);
     setAttempt((count) => count + 1);
   };
-  if (state === IMAGE_STATES.missing && optional) {
-    return (
-      <Text size="sm" c="dimmed" data-testid="evidence-image" data-state={state}>
-        {t("record.image.absent", { name: label === "" ? fileName : label })}
-      </Text>
-    );
-  }
+  // An optional image that was never made is not a problem, so nothing is said about it.
+  if (state === IMAGE_STATES.missing && optional) return null;
   const broken = state === IMAGE_STATES.missing || state === IMAGE_STATES.failed;
   return (
     <Paper withBorder radius="md" p="sm" component="figure" m={0} data-testid="evidence-image" data-state={state}>

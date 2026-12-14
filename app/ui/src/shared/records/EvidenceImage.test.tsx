@@ -79,15 +79,15 @@ describe("an image a record names", () => {
     expect(within(next).getByRole("img")).toHaveAttribute("src", "/img/second.png");
   });
 
-  it("treats an optional image that was never made as absent, and one that failed to load as a failure", async () => {
+  it("shows nothing for an optional image that was never made, and a failure for one that did not load", async () => {
     let status = 404;
     stubFetch(() => new Response(null, { status }));
     renderWithProviders(<Switching optional images={[{ src: "/img/timeline.svg", label: "Timeline", fileName: "timeline.svg" }, { src: "/img/other/timeline.svg", label: "Timeline", fileName: "timeline.svg" }]} />);
     const absent = await screen.findByTestId("evidence-image");
     fireEvent.error(within(absent).getByRole("img"));
-    await waitFor(() => { expect(stateOf(screen.getByTestId("evidence-image"))).toBe("missing"); });
+    // Never made, so nothing is shown and nothing is said.
+    await waitFor(() => { expect(screen.queryByTestId("evidence-image")).toBeNull(); });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByTestId("evidence-image")).toHaveTextContent("This shift has no Timeline picture.");
 
     status = 500;
     await userEvent.click(screen.getByRole("button", { name: "Next record" }));

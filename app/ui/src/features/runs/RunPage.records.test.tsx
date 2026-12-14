@@ -376,9 +376,8 @@ describe("a run's records, opened organised", () => {
     await screen.findByText("Keel export");
     const other = await pageOf("export-notes");
     fireEvent.error(within(await within(other).findByTestId("evidence-image")).getByRole("img"));
-    await waitFor(() => { expect(within(other).getByTestId("evidence-image")).toHaveAttribute("data-state", "missing"); });
+    await waitFor(() => { expect(within(other).queryByTestId("evidence-image")).toBeNull(); });
     expect(within(other).queryByRole("alert")).toBeNull();
-    expect(within(other).getByText("This shift has no Timeline picture.")).toBeInTheDocument();
     expect(within(other).getByText("Shift started")).toBeInTheDocument();
     expect(within(other).getByText("Item finished")).toBeInTheDocument();
   });
