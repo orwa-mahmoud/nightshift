@@ -11,8 +11,9 @@ import { characterOf, charactersOf, NO_CHARACTER } from "../../../../test/charac
 import { type StubRequest, stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { CouncilPage } from "./CouncilPage";
+import { NO_ROLES } from "../../../../test/plans";
 
-const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], items: [], record: null };
+const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null };
 const AT = "2026-12-12T10:00:00Z";
 const participantOf = (id: string, label: string, character: CouncilParticipant["character"]): CouncilParticipant => ({
   id,

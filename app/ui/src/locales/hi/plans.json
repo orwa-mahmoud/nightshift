@@ -13,6 +13,8 @@
   "fallback": "इसे सँभालता है",
   "reviewNone": "कोई समीक्षा नहीं",
   "inherit": "परियोजना का डिफ़ॉल्ट",
+  "fromPlan": "योजना से: {{seat}}",
+  "then": " फिर ",
   "defaults": {
     "label": "परियोजना के डिफ़ॉल्ट",
     "coordinator": "समन्वयक",

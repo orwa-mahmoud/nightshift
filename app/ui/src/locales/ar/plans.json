@@ -13,6 +13,8 @@
   "fallback": "يتولاه",
   "reviewNone": "بلا مراجعة",
   "inherit": "افتراضي المشروع",
+  "fromPlan": "من الخطة: {{seat}}",
+  "then": " ثم ",
   "defaults": {
     "label": "افتراضيات المشروع",
     "coordinator": "المنسّق",

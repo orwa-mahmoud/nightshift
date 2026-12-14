@@ -11,6 +11,13 @@ export interface Seat {
 
 export type ReviewSeat = Seat | "none";
 
+/** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
+export interface PlanRoles {
+  readonly worker: Seat | null;
+  readonly review: ReviewSeat | null;
+  readonly fallback: readonly Seat[];
+}
+
 export interface PlanItem {
   /** Null until Start, or a write that needs one, gives the item its id. */
   readonly id: string | null;
@@ -47,6 +54,8 @@ export interface Plan {
   readonly contract: string;
   /** The commands the contract's gates block names, each once. */
   readonly gates: readonly string[];
+  /** The roles the contract names for every item; an item's own lines replace them for that item. */
+  readonly roles: PlanRoles;
   readonly items: readonly PlanItem[];
   readonly record: string | null;
 }

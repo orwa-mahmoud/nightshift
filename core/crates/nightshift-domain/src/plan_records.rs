@@ -12,6 +12,9 @@ static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
 static ITEM_FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- (Worker|Review|Fallback):(.*)$").expect("compiles"));
+/// The same lines written in the contract, where they name the roles of every item.
+static PLAN_FIELD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(Worker|Review|Fallback):(.*)$").expect("compiles"));
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 static FIELD: LazyLock<Regex> =
@@ -35,6 +38,14 @@ pub enum Review {
     Seat(HostSeat),
 }
 
+/// Who builds, who reviews and what takes over, as a plan's lines name them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Roles {
+    pub worker: Option<HostSeat>,
+    pub review: Option<Review>,
+    pub fallback: Vec<HostSeat>,
+}
+
 /// One item of a plan and who it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanItem {
@@ -44,9 +55,8 @@ pub struct PlanItem {
     pub number: usize,
     pub title: String,
     pub state: ItemState,
-    pub worker: Option<HostSeat>,
-    pub review: Option<Review>,
-    pub fallback: Vec<HostSeat>,
+    /// The roles its own lines name; the plan's roles stand for the rest.
+    pub roles: Roles,
     /// The several attempts it asks for; `None` for an item worked once.
     pub attempts: Option<crate::attempts::Plan>,
     /// The lines under its item line, as written.
@@ -60,6 +70,8 @@ pub struct Plan {
     pub name: String,
     /// The text above `## Items`.
     pub contract: String,
+    /// The roles the contract names for every item.
+    pub roles: Roles,
     pub items: Vec<PlanItem>,
     /// The plan's attribution record, when it has one.
     pub record: Option<String>,
@@ -88,27 +100,37 @@ fn host_seat(s: Seat) -> Option<HostSeat> {
     }
 }
 
-fn apply_field(item: &mut PlanItem, line: &str) {
-    let Some(c) = ITEM_FIELD.captures(line) else {
+/// Reads one `Worker:`, `Review:` or `Fallback:` line that `field` matches into `roles`.
+fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
+    let Some(c) = field.captures(line) else {
         return;
     };
     let value = c[2].trim_start();
     match &c[1] {
-        "Worker" => item.worker = seat(value).and_then(host_seat),
+        "Worker" => roles.worker = seat(value).and_then(host_seat),
         "Review" => {
-            item.review = seat(value).map(|s| match s {
+            roles.review = seat(value).map(|s| match s {
                 Seat::None => Review::None,
                 host @ Seat::Host { .. } => host_seat(host).map_or(Review::None, Review::Seat),
             });
         }
         _ => {
-            item.fallback = value
+            roles.fallback = value
                 .replace(" then ", ";")
                 .split(';')
                 .filter_map(|p| seat(p).and_then(host_seat))
                 .collect();
         }
     }
+}
+
+/// The roles a contract names for every item, from its lines that start with the field.
+fn contract_roles(contract: &str) -> Roles {
+    let mut roles = Roles::default();
+    for line in contract.lines() {
+        apply_field(&mut roles, &PLAN_FIELD, line.trim_end_matches('\r'));
+    }
+    roles
 }
 
 /// The contract above `## Items` and the lines of the Items section, when the list has one.
@@ -146,16 +168,14 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 number: out.len() + 1,
                 title,
                 state,
-                worker: None,
-                review: None,
-                fallback: Vec::new(),
+                roles: Roles::default(),
                 attempts: None,
                 body: Vec::new(),
             });
         } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
             close(&mut current, &mut body, &mut out);
         } else if let Some(item) = current.as_mut() {
-            apply_field(item, line);
+            apply_field(&mut item.roles, &ITEM_FIELD, line);
             body.push(line);
         }
     }
@@ -176,6 +196,7 @@ pub fn plan(key: &str, markdown: &str, record: Option<String>) -> Plan {
     Plan {
         key: key.to_owned(),
         name,
+        roles: contract_roles(&contract),
         contract,
         items: plan_items(&lines.unwrap_or_default()),
         record,
@@ -413,12 +434,12 @@ mod tests {
             ]
         );
         assert_eq!(
-            p.items[0].worker.as_ref().map(|w| w.host.as_str()),
+            p.items[0].roles.worker.as_ref().map(|w| w.host.as_str()),
             Some("cursor")
         );
-        assert_eq!(p.items[1].review, Some(Review::None));
-        assert_eq!(p.items[1].worker, None);
-        assert_eq!(p.items[3].review, None);
+        assert_eq!(p.items[1].roles.review, Some(Review::None));
+        assert_eq!(p.items[1].roles.worker, None);
+        assert_eq!(p.items[3].roles.review, None);
     }
 
     #[test]
@@ -432,15 +453,34 @@ mod tests {
             [Some("aa11"), Some("bb22")]
         );
         assert_eq!(
-            p.items[0].worker,
+            p.items[0].roles.worker,
             Some(HostSeat {
                 host: "cursor".into(),
                 model: Some("grok".into()),
                 effort: Some("xhigh".into())
             })
         );
-        assert_eq!(p.items[0].review, Some(Review::None));
-        assert_eq!(p.items[0].fallback.len(), 2);
+        assert_eq!(p.items[0].roles.review, Some(Review::None));
+        assert_eq!(p.items[0].roles.fallback.len(), 2);
+    }
+
+    #[test]
+    fn the_contracts_role_lines_name_who_works_every_item() {
+        let text = "# Punch List — Word tools\n\n## Workers\n\nWorker: codex model gpt-6.2-sol\nFallback: cursor model composer-2.5; antigravity\nReview: cursor model composer-2.5\n\n## Items\n\n- [ ] **1. Add it.**\n  - Worker: claude\n";
+        let p = plan("word-tools", text, None);
+        let host = |s: Option<&HostSeat>| s.map(|s| s.host.clone());
+        assert_eq!(host(p.roles.worker.as_ref()).as_deref(), Some("codex"));
+        assert_eq!(
+            p.roles.worker.as_ref().and_then(|s| s.model.as_deref()),
+            Some("gpt-6.2-sol")
+        );
+        let fallback: Vec<_> = p.roles.fallback.iter().map(|s| s.host.as_str()).collect();
+        assert_eq!(fallback, ["cursor", "antigravity"]);
+        assert!(matches!(&p.roles.review, Some(Review::Seat(s)) if s.host == "cursor"));
+        assert_eq!(
+            host(p.items[0].roles.worker.as_ref()).as_deref(),
+            Some("claude")
+        );
     }
 
     #[test]

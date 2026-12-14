@@ -14,11 +14,12 @@ import { agentOf, overviewOf } from "../../../../test/agents";
 import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
+import { NO_ROLES } from "../../../../test/plans";
 
 const AT = "2026-12-13T09:00:00Z";
 const BOARD_URL = "/api/projects/p1/plans/alpha/board";
 const ITEM: PlanItem = { id: "aa11", number: 1, title: "Keep this.", state: "open", worker: null, review: null, fallback: [], attempts: null };
-const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], items: [ITEM], record: null };
+const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [ITEM], record: null };
 
 const proposalOf = (id: string, title: string, position: number, overrides: Partial<Proposal> = {}): Proposal => ({
   id,

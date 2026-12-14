@@ -11,13 +11,14 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanPage } from "./PlanPage";
 import { agentOf, overviewOf } from "../../../test/agents";
+import { NO_ROLES } from "../../../test/plans";
 
 const PLAN: Plan = {
   key: "alpha",
   name: "Alpha",
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
-  gates: [],
+  gates: [], roles: NO_ROLES,
   items: [{ id: "aa11", number: 1, title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null }],
   record: null,
 };
@@ -27,6 +28,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 let posts: { url: string; body: unknown }[];
 let refuseAssignment: boolean;
+let shown: Plan;
 let workerDefaultsAvailable: boolean;
 
 const start = () => {
@@ -48,6 +50,7 @@ let modelChoices: ModelPreferences;
 describe("the plan screen", () => {
   beforeEach(() => {
     posts = [];
+    shown = PLAN;
     refuseAssignment = false;
     workerDefaultsAvailable = true;
     claudeModels = ["opus"];
@@ -70,11 +73,26 @@ describe("the plan screen", () => {
       if (url.endsWith("/workers")) {
         return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }
-      return json({ plan: PLAN });
+      return json({ plan: shown });
     });
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("says which roles an item takes from the plan's own lines, and which from the project", async () => {
+    const [item] = PLAN.items;
+    if (item === undefined) throw new Error("the plan has no item");
+    shown = {
+      ...PLAN,
+      roles: { worker: { host: "codex", model: "gpt-6.2-sol" }, review: null, fallback: [{ host: "cursor", model: "composer-2.5" }, { host: "antigravity" }] },
+      items: [{ ...item, worker: null, review: null, fallback: [] }],
+    };
+    start();
+    const row = await screen.findByTestId("plan-item");
+    expect(within(row).getByRole("combobox", { name: "Builds it" })).toHaveAttribute("placeholder", "From the plan: codex model gpt-6.2-sol");
+    expect(within(row).getByRole("combobox", { name: "Reviews it" })).toHaveAttribute("placeholder", "Project default");
+    expect(within(row).getByPlaceholderText(/^From the plan: cursor/)).toHaveAttribute("placeholder", "From the plan: cursor model composer-2.5 then antigravity");
+  });
 
   it("shows the contract and saves an item's seats as they stand", async () => {
     start();

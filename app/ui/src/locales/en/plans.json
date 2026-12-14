@@ -13,6 +13,8 @@
   "fallback": "Takes over",
   "reviewNone": "No review",
   "inherit": "Project default",
+  "fromPlan": "From the plan: {{seat}}",
+  "then": " then ",
   "defaults": {
     "label": "Project defaults",
     "coordinator": "Coordinator",

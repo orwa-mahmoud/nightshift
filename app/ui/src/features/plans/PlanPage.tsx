@@ -1,4 +1,5 @@
-import type { PlanItem, Seat, WorkerRole } from "@contracts/plans";
+import type { PlanItem, PlanRoles, Seat, WorkerRole } from "@contracts/plans";
+import { seatText } from "@contracts/agents";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -39,9 +40,21 @@ const Saved = ({ shown }: Readonly<{ shown: boolean }>) => {
   ) : null;
 };
 
-/** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
-const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
+/** What a role left empty on an item falls back to: the plan's own line for it, else the project's default. */
+const useInherited = (roles: PlanRoles) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const fromPlan = (text: string | null) => (text === null ? t("inherit") : t("fromPlan", { seat: text }));
+  return {
+    worker: fromPlan(roles.worker === null ? null : seatText(roles.worker)),
+    review: fromPlan(roles.review === null ? null : roles.review === "none" ? t("reviewNone") : seatText(roles.review)),
+    fallback: fromPlan(roles.fallback.length === 0 ? null : roles.fallback.map(seatText).join(t("then"))),
+  };
+};
+
+/** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
+const ItemSeats = ({ item, roles, choices, reviewChoices }: Readonly<{ item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const inherited = useInherited(roles);
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
@@ -65,9 +78,9 @@ const ItemSeats = ({ item, choices, reviewChoices }: Readonly<{ item: PlanItem; 
           </Badge>
         </Group>
         <Group grow align="flex-end">
-          <Select label={t("worker")} placeholder={t("inherit")} data={choices} value={worker} onChange={setWorker} clearable searchable />
-          <Select label={t("review")} placeholder={t("inherit")} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...reviewChoices]} value={review} onChange={setReview} clearable searchable />
-          <MultiSelect label={t("fallback")} placeholder={t("inherit")} data={choices} value={fallback} onChange={setFallback} searchable />
+          <Select label={t("worker")} placeholder={inherited.worker} data={choices} value={worker} onChange={setWorker} clearable searchable />
+          <Select label={t("review")} placeholder={inherited.review} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...reviewChoices]} value={review} onChange={setReview} clearable searchable />
+          <MultiSelect label={t("fallback")} placeholder={fallback.length === 0 ? inherited.fallback : undefined} data={choices} value={fallback} onChange={setFallback} searchable />
           <Button
             size="xs"
             variant={changed ? "filled" : "light"}
@@ -316,7 +329,7 @@ export const PlanPage = () => {
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} choices={choices} reviewChoices={reviewChoices} />
+              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
             ))}
           </Section>
           <Section title={t("gates.label")}>

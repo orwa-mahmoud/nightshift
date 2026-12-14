@@ -13,6 +13,8 @@
   "fallback": "引き継ぐ人",
   "reviewNone": "レビューなし",
   "inherit": "プロジェクトの既定",
+  "fromPlan": "計画から: {{seat}}",
+  "then": " → ",
   "defaults": {
     "label": "プロジェクトの既定",
     "coordinator": "コーディネーター",

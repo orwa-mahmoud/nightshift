@@ -13,6 +13,8 @@
   "fallback": "由谁接手",
   "reviewNone": "不复查",
   "inherit": "项目默认",
+  "fromPlan": "来自计划：{{seat}}",
+  "then": " 然后 ",
   "defaults": {
     "label": "项目默认",
     "coordinator": "协调者",

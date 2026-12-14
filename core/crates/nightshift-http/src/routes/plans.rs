@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::projects;
-use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat};
+use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
 use nightshift_infra::record_index::{Query, Sort};
 
 use super::{internal, item_state, Call};
@@ -58,6 +58,17 @@ fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
+fn roles_json(r: &Roles) -> Value {
+    json!({
+        "worker": r.worker.as_ref().map(seat_json),
+        "review": r.review.as_ref().map(|r| match r {
+            Review::None => json!("none"),
+            Review::Seat(s) => seat_json(s),
+        }),
+        "fallback": r.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+    })
+}
+
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
     json!({
         "key": p.key,
@@ -65,17 +76,15 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
-        "items": p.items.iter().map(|i| json!({
+        "roles": roles_json(&p.roles),
+        "items": p.items.iter().map(|i| (i, roles_json(&i.roles))).map(|(i, roles)| json!({
             "id": i.id,
             "number": i.number,
             "title": i.title,
             "state": item_state(i.state),
-            "worker": i.worker.as_ref().map(seat_json),
-            "review": i.review.as_ref().map(|r| match r {
-                Review::None => json!("none"),
-                Review::Seat(s) => seat_json(s),
-            }),
-            "fallback": i.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+            "worker": roles["worker"],
+            "review": roles["review"],
+            "fallback": roles["fallback"],
             "attempts": i.attempts.as_ref().map(|a| json!({
                 "count": a.count,
                 "pace": a.pace.word(),
