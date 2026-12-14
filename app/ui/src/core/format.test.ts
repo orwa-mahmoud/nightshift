@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatDuration, formatNumber, formatSpan, parseRecordTime } from "./format";
+import { formatBytes, formatDateTime, formatDuration, formatNumber, formatSpan, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -29,5 +29,11 @@ describe("formats", () => {
     const twoDays = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-20T12:00:00Z");
     expect(twoDays.match(/Nov \d+/g)).toHaveLength(2);
     expect(formatSpan("en", "about two hours")).toBe("about two hours");
+  });
+
+  it("counts single bytes in the plural the language uses, and larger sizes in their short unit", () => {
+    expect(formatBytes("en", 0)).toBe("0 bytes");
+    expect(formatBytes("en", 1)).toBe("1 byte");
+    expect(formatBytes("en", 2_400_000)).toMatch(/^2\.4 MB$/);
   });
 });

@@ -71,5 +71,7 @@ const BYTE_UNITS = (Object.entries(BYTES_IN) as [keyof typeof BYTES_IN, number][
 /** A size in bytes in the largest unit it fills, such as 2.4 MB, in the language's own unit words. */
 export const formatBytes = (language: string, bytes: number): string => {
   const fitting = BYTE_UNITS.findLast((entry) => entry.bytes <= Math.abs(bytes)) ?? { unit: "byte", bytes: BYTES_IN.byte };
-  return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: "short", maximumFractionDigits: 1 });
+  // A count of single bytes takes the unit's word, which the language puts in the plural; larger units keep their short symbol.
+  const display = fitting.unit === "byte" ? "long" : "short";
+  return formatNumber(language, bytes / fitting.bytes, { style: "unit", unit: fitting.unit, unitDisplay: display, maximumFractionDigits: 1 });
 };
