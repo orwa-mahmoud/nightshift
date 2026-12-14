@@ -16,7 +16,7 @@ import { EvidenceImage } from "./EvidenceImage";
 import { GateChecks } from "./GateChecks";
 import { useReceiptCommands } from "./api";
 import { Fact, RecordPart } from "./RecordPart";
-import { MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./paths";
+import { linkedPath, MARKDOWN_FILE, receiptImageUrl, recordFileUrl } from "./paths";
 import type { ReceiptParts, ReceiptSectionKind, ReceiptSession } from "./receipt-parts";
 import { answeredCriteria, RECEIPT_SECTIONS, receiptParts, receiptRelative } from "./receipt-parts";
 import { ReviewBar, SectionComments } from "./ReceiptReview";
@@ -231,10 +231,11 @@ const receiptContext = ({ projectId, runId, folder, receiptIds, onOpenReceipt }:
   image: (src, alt) => <EvidenceImage src={receiptImageUrl(projectId, runId, receiptRelative(src))} label={alt} fileName={receiptRelative(src)} />,
   link: (href) => {
     const path = receiptRelative(href);
-    if (!MARKDOWN_FILE.test(path) || path.includes("..")) return null;
+    if (!MARKDOWN_FILE.test(path)) return null;
     const sibling = path.replace(MARKDOWN_FILE, "");
     if (onOpenReceipt !== undefined && receiptIds.has(sibling)) return { onClick: () => { onOpenReceipt(sibling); } };
-    return { href: recordFileUrl(projectId, `${folder}/${path}`) };
+    const named = linkedPath(`${folder}/`, path);
+    return named === null ? null : { href: recordFileUrl(projectId, named) };
   },
 });
 

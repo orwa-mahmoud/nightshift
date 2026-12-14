@@ -7,7 +7,7 @@ import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import { parseBlocks, parseInline } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
-import { MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
+import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import type { ReceiptNeighbour } from "@shared/records/ReceiptView";
 import { ReceiptView } from "@shared/records/ReceiptView";
 import type { ReaderSurface, RecordEntry } from "@shared/records/RecordReader";
@@ -72,9 +72,11 @@ const ReceiptRecord = ({ projectId, run, receiptId, neighbours, onOpen }: Readon
     () => ({
       link: (href) => {
         const path = href.replace(/^\.\//, "");
-        if (!MARKDOWN_FILE.test(path) || path.includes("..")) return null;
+        if (!MARKDOWN_FILE.test(path)) return null;
         const sibling = path.replace(MARKDOWN_FILE, "");
-        return run.receipts.some((entry) => entry.id === sibling) ? { onClick: () => { onOpen(sibling); } } : { href: recordFileUrl(projectId, `${folder}/${path}`) };
+        if (run.receipts.some((entry) => entry.id === sibling)) return { onClick: () => { onOpen(sibling); } };
+        const named = linkedPath(`${folder}/`, path);
+        return named === null ? null : { href: recordFileUrl(projectId, named) };
       },
     }),
     [run.receipts, projectId, folder, onOpen],

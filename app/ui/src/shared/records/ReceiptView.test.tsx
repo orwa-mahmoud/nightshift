@@ -171,6 +171,13 @@ describe("a receipt laid out by its parts", () => {
     expect([...signatures.querySelectorAll("[data-verification]")].map((badge) => badge.getAttribute("data-verification"))).toEqual(["verified", "disputed"]);
   });
 
+  it("opens a record the receipt links to outside its folder, and leaves a link out of the project as text", async () => {
+    stubFetch(() => new Response(null, { status: 404 }));
+    await show("# 2. Keep the heading.\n\n## Parked decisions and snags\n\n- [Keep the name](../inbox/decisions/keep-the-name-k7qm.md)\n- [Away](../../../../../../secrets.md)\n");
+    expect(screen.getByRole("link", { name: "Keep the name" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/runs/export-notes/inbox/decisions/keep-the-name-k7qm.md");
+    expect(screen.queryByRole("link", { name: "Away" })).toBeNull();
+  });
+
   it("shows no database part for a receipt without that section, and an owner's section as readable text", async () => {
     stubFetch(() => new Response(null, { status: 404 }));
     const withoutDatabase = shippedReceipt("## Rollout notes\n\nShip it behind the flag.\n\n| Step | Owner |\n| --- | --- |\n| Flip the flag | Mina |").replace(/## Database changes[\s\S]*?(?=## Not verified)/, "");
