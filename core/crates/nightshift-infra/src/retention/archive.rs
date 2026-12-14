@@ -9,7 +9,8 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::retention::{self as rules, LogLine, Logged, MANIFEST_FILE};
 
-use super::{append_log, inside, line, rel_of, walk, Unit, ITEMS_FILE};
+use super::apply::{append_log, line};
+use super::{inside, rel_of, walk, Unit, ITEMS_FILE};
 use crate::lock::PidLock;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
