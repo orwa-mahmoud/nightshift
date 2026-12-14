@@ -1,4 +1,5 @@
 import { NAMESPACES } from "@core/constants";
+import { InlineText } from "@shared/markdown/InlineText";
 import { Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import type { ReactNode } from "react";
@@ -30,7 +31,10 @@ const Section = ({ name, children }: Readonly<{ name: keyof Glance; children: Re
 
 const Row = ({ label, detail, onClick }: Readonly<{ label: string; detail: string; onClick: () => void }>) => (
   <UnstyledButton onClick={onClick} data-testid="floor-glance-row">
-    <Text size="xs">{detail === "" ? label : `${label} · ${detail}`}</Text>
+    {/* Titles come from records: read as Markdown, and a long one kept to three lines. */}
+    <Text size="xs" lineClamp={3}>
+      <InlineText text={detail === "" ? label : `${label} · ${detail}`} />
+    </Text>
   </UnstyledButton>
 );
 
