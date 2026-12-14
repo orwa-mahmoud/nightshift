@@ -24,6 +24,8 @@ export interface PlanItem {
   /** The item's place in the list, from 1. */
   readonly number: number;
   readonly title: string;
+  /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
+  readonly body: string;
   readonly state: ItemState;
   readonly worker: Seat | null;
   readonly review: ReviewSeat | null;

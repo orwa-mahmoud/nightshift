@@ -19,7 +19,7 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null }],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null }],
   record: null,
 };
 const SEAT = { host: "", model: "", effort: "" };
@@ -89,18 +89,29 @@ describe("the plan screen", () => {
     };
     start();
     const row = await screen.findByTestId("plan-item");
+    const line = within(row).getByTestId("plan-item-roles");
+    expect(line).toHaveTextContent("Builds it: codex · gpt-6.2-sol");
+    expect(line).toHaveTextContent("Reviews it: Project default");
+    expect(line).toHaveTextContent("Takes over: cursor · composer-2.5 then antigravity");
+    await userEvent.click(within(row).getByRole("button", { name: "Change" }));
     expect(within(row).getByRole("combobox", { name: "Builds it" })).toHaveAttribute("placeholder", "From the plan: codex model gpt-6.2-sol");
     expect(within(row).getByRole("combobox", { name: "Reviews it" })).toHaveAttribute("placeholder", "Project default");
     expect(within(row).getByPlaceholderText(/^From the plan: cursor/)).toHaveAttribute("placeholder", "From the plan: cursor model composer-2.5 then antigravity");
   });
 
-  it("shows the contract and saves an item's seats as they stand", async () => {
+  it("shows an item's text and the contract, and saves an item's changed seats", async () => {
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
     const item = await screen.findByTestId("plan-item");
-    await userEvent.click(within(item).getByRole("button", { name: "Save" }));
+    expect(within(item).getByTestId("plan-item-body")).toHaveTextContent("Keep it short.");
+    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
+    const save = within(item).getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    await userEvent.click(within(item).getByRole("combobox", { name: "Reviews it" }));
+    await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
+    await userEvent.click(save);
     await waitFor(() => {
-      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }] } }]);
+      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
     });
     expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
   });
@@ -114,6 +125,7 @@ describe("the plan screen", () => {
     };
     start();
     const item = await screen.findByTestId("plan-item");
+    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
     const listed = async (label: string): Promise<string[]> => {
       await userEvent.click(within(item).getByRole("combobox", { name: label }));
       const all = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -129,6 +141,9 @@ describe("the plan screen", () => {
     refuseAssignment = true;
     start();
     const item = await screen.findByTestId("plan-item");
+    await userEvent.click(within(item).getByRole("button", { name: "Change" }));
+    await userEvent.click(within(item).getByRole("combobox", { name: "Reviews it" }));
+    await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
     await userEvent.click(within(item).getByRole("button", { name: "Save" }));
     expect(await within(item).findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
   });
@@ -137,6 +152,7 @@ describe("the plan screen", () => {
     start();
     const defaults = (await screen.findByRole("heading", { name: "Project defaults" })).closest("section");
     if (defaults === null) throw new Error("no project defaults section");
+    await userEvent.click(await within(defaults).findByRole("button", { name: "Change" }));
     const saves = await within(defaults).findAllByRole("button", { name: "Save" });
     const [coordinator, helper] = saves;
     expect(helper).toBeDisabled();
@@ -153,7 +169,7 @@ describe("the plan screen", () => {
 
     workerDefaultsAvailable = true;
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await waitFor(() => { expect(screen.getByRole("combobox", { name: "Coordinator" })).toHaveValue("claude · opus"); });
+    await waitFor(() => { expect(screen.getByTestId("project-defaults")).toHaveTextContent("Coordinator: claude · opus"); });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

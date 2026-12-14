@@ -15,6 +15,7 @@
   "inherit": "افتراضي المشروع",
   "fromPlan": "من الخطة: {{seat}}",
   "then": " ثم ",
+  "changeRoles": "غيّر",
   "defaults": {
     "label": "افتراضيات المشروع",
     "coordinator": "المنسّق",

@@ -19,11 +19,13 @@ import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { assignItem, assignItemIds, choiceOfSeat, leavePlanRoom, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useStartOptions, useWorkers } from "./api";
-import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView } from "@shared/records/PlanView";
+import { ITEM_STATE_COLOURS, PlanContract, PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
+import { Blocks } from "@shared/markdown/Blocks";
+import { parseBlocks } from "@shared/markdown/parse";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { BoardSection } from "./board/BoardSection";
@@ -52,51 +54,113 @@ const useInherited = (roles: PlanRoles) => {
   };
 };
 
-/** One item's builder, reviewer and fallback, each picked from the agents' models, saved together. */
-const ItemSeats = ({ item, roles, choices, reviewChoices }: Readonly<{ item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
+/** Who works an item, each role as the item names it, else as the plan does, else the project's default. */
+const useWhoWorks = (item: PlanItem, roles: PlanRoles) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const review = item.review ?? roles.review;
+  const fallback = item.fallback.length > 0 ? item.fallback : roles.fallback;
+  const worker = item.worker ?? roles.worker;
+  return [
+    { label: t("worker"), value: worker === null ? t("inherit") : seatLabel(worker) },
+    { label: t("review"), value: review === null ? t("inherit") : review === "none" ? t("reviewNone") : seatLabel(review) },
+    { label: t("fallback"), value: fallback.length === 0 ? t("inherit") : fallback.map(seatLabel).join(t("then")) },
+  ];
+};
+
+/**
+ * One item: what it says, and who builds it, reviews it and takes over. The roles read as one line;
+ * changing them opens the pickers, and Save keeps them together.
+ */
+const PlanItemCard = ({ item, roles, choices, reviewChoices }: Readonly<{ item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const inherited = useInherited(roles);
+  const whoWorks = useWhoWorks(item, roles);
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
-  const [worker, setWorker] = useState<string | null>(choiceOfSeat(item.worker));
-  const [review, setReview] = useState<string | null>(item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review));
-  const [fallback, setFallback] = useState<string[]>(item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""));
-  // Save stands out only once a seat differs from what the plan holds.
-  const changed =
-    worker !== choiceOfSeat(item.worker) ||
-    review !== (item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review)) ||
-    fallback.join(";") !== item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== "").join(";");
+  const blocks = useMemo(() => parseBlocks(item.body), [item.body]);
+  const [changing, setChanging] = useState(false);
+  const saved = {
+    worker: choiceOfSeat(item.worker),
+    review: item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review),
+    fallback: item.fallback.map((seat) => choiceOfSeat(seat) ?? "").filter((value) => value !== ""),
+  };
+  const [worker, setWorker] = useState<string | null>(saved.worker);
+  const [review, setReview] = useState<string | null>(saved.review);
+  const [fallback, setFallback] = useState<string[]>(saved.fallback);
+  const changed = worker !== saved.worker || review !== saved.review || fallback.join(";") !== saved.fallback.join(";");
+  const cancel = () => {
+    setWorker(saved.worker);
+    setReview(saved.review);
+    setFallback(saved.fallback);
+    setChanging(false);
+  };
   return (
-    <Paper p="sm" radius="lg" className={surfaces.solid} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
-      <Stack gap="xs">
+    <Paper p="md" radius="lg" className={surfaces.solid} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
+      <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Text fw={600} size="sm" style={{ overflowWrap: "anywhere" }}>
+          <Text fw={600} style={{ overflowWrap: "anywhere" }}>
             <InlineText text={item.title} />
           </Text>
           <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
             {tRuns(`item.${item.state}`)}
           </Badge>
         </Group>
-        <Group grow align="flex-end">
-          <Select label={t("worker")} placeholder={inherited.worker} data={choices} value={worker} onChange={setWorker} clearable searchable />
-          <Select label={t("review")} placeholder={inherited.review} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...reviewChoices]} value={review} onChange={setReview} clearable searchable />
-          <MultiSelect label={t("fallback")} placeholder={fallback.length === 0 ? inherited.fallback : undefined} data={choices} value={fallback} onChange={setFallback} searchable />
-          <Button
-            size="xs"
-            variant={changed ? "filled" : "light"}
-            onClick={() => { call("plan.assign", {
-                ...(item.id === null ? {} : { itemId: item.id }),
-                number: item.number,
-                worker: worker ?? "",
-                review: review ?? "",
-                fallback: fallback.join(";"),
-              }); }
-            }
-          >
-            {tCommon("actions.save")}
-          </Button>
+        {blocks.length > 0 && (
+          <Text component="div" size="sm" data-testid="plan-item-body">
+            <Blocks blocks={blocks} />
+          </Text>
+        )}
+        <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+          <Group gap="lg" data-testid="plan-item-roles">
+            {whoWorks.map((role) => (
+              <Text key={role.label} size="xs">
+                <Text span size="xs" c="dimmed">
+                  {role.label}:
+                </Text>{" "}
+                {role.value}
+              </Text>
+            ))}
+          </Group>
+          {!changing && (
+            <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setChanging(true); }}>
+              {t("changeRoles")}
+            </Button>
+          )}
         </Group>
+        {changing && (
+          <Stack gap="xs">
+            <Group grow align="flex-end">
+              <Select label={t("worker")} placeholder={inherited.worker} data={choices} value={worker} onChange={setWorker} clearable searchable />
+              <Select label={t("review")} placeholder={inherited.review} data={[{ value: NO_REVIEW, label: t("reviewNone") }, ...reviewChoices]} value={review} onChange={setReview} clearable searchable />
+              <MultiSelect label={t("fallback")} placeholder={fallback.length === 0 ? inherited.fallback : undefined} data={choices} value={fallback} onChange={setFallback} searchable />
+            </Group>
+            <Group gap="xs" justify="flex-end">
+              <Button size="xs" variant="default" onClick={cancel}>
+                {tCommon("actions.cancel")}
+              </Button>
+              <Button
+                size="xs"
+                disabled={!changed}
+                onClick={() => {
+                  call(
+                    "plan.assign",
+                    {
+                      ...(item.id === null ? {} : { itemId: item.id }),
+                      number: item.number,
+                      worker: worker ?? "",
+                      review: review ?? "",
+                      fallback: fallback.join(";"),
+                    },
+                    () => { setChanging(false); },
+                  );
+                }}
+              >
+                {tCommon("actions.save")}
+              </Button>
+            </Group>
+          </Stack>
+        )}
         {/* A model the person turned off, or one its agent no longer lists, is said where it is still chosen. */}
         {[worker, review === NO_REVIEW ? null : review, ...fallback].map((value, index) => (value === null ? null : <ModelFlag key={`${String(index)}-${value}`} seat={seatOfChoice(value)} />))}
         <Saved shown={done} />
@@ -230,6 +294,7 @@ export const PlanPage = () => {
   /** The start dialog is open, to confirm the branch and the settings the plan starts with. */
   const [starting, setStarting] = useState(false);
   const [fullView, setFullView] = useState(false);
+  const [changingDefaults, setChangingDefaults] = useState(false);
   const items = plan.data?.plan.items ?? [];
   // Every seat the plan and the project's defaults already name: a model one of them uses stays in its picker.
   const keep = [
@@ -356,7 +421,6 @@ export const PlanPage = () => {
       {plan.data !== undefined && (
         <Stack gap="lg">
           <PageHeading name={plan.data.plan.name} trail={trail} />
-          <PageAction label={t("start.label")} icon={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }} />
           <PageAction label={tCommon("record.full")} icon={<IconArrowsMaximize size={16} />} onClick={() => { setFullView(true); }} />
           <StartDialog
             projectId={projectId}
@@ -367,11 +431,16 @@ export const PlanPage = () => {
             error={start.error}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
           />
-          {plan.data.plan.path !== null && <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
+          <Group justify="space-between" align="center">
+            {plan.data.plan.path === null ? <span /> : <OpenFileLink projectId={projectId} path={plan.data.plan.path} />}
+            <Button leftSection={<IconPlayerPlay size={16} />} onClick={() => { setStarting(true); }}>
+              {t("start.label")}
+            </Button>
+          </Group>
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <ItemSeats key={`${String(item.number)}-${item.id ?? ""}`} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
+              <PlanItemCard key={`${String(item.number)}-${item.id ?? ""}`} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
             ))}
           </Section>
           <Section title={t("gates.label")}>
@@ -391,12 +460,39 @@ export const PlanPage = () => {
                 </Group>
               )}
             >
-              {workers.data !== undefined && (
-                <Group grow align="flex-start">
-                  {Object.values(WORKER_ROLES).map((role) => (
-                    <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={roleChoices[role]} />
-                  ))}
+              {workers.data !== undefined && !changingDefaults && (
+                <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
+                  <Group gap="lg" data-testid="project-defaults">
+                    {Object.values(WORKER_ROLES).map((role) => {
+                      const seat = workers.data.workers[role];
+                      return (
+                        <Text key={role} size="xs">
+                          <Text span size="xs" c="dimmed">
+                            {t(`defaults.${role}`)}:
+                          </Text>{" "}
+                          {seat.host === "" ? t("defaults.notSet") : seatLabel(seat)}
+                        </Text>
+                      );
+                    })}
+                  </Group>
+                  <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setChangingDefaults(true); }}>
+                    {t("changeRoles")}
+                  </Button>
                 </Group>
+              )}
+              {workers.data !== undefined && changingDefaults && (
+                <Stack gap="xs">
+                  <Group grow align="flex-start">
+                    {Object.values(WORKER_ROLES).map((role) => (
+                      <RoleDefault key={role} role={role} seat={workers.data.workers[role]} choices={roleChoices[role]} />
+                    ))}
+                  </Group>
+                  <Group justify="flex-end">
+                    <Button size="xs" variant="default" onClick={() => { setChangingDefaults(false); }}>
+                      {tCommon("actions.close")}
+                    </Button>
+                  </Group>
+                </Stack>
               )}
             </QueryState>
           </Section>

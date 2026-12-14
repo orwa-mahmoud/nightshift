@@ -58,6 +58,29 @@ fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
+/// What an item says under its line, as Markdown: its lines unindented, without the role lines the
+/// screen shows on their own.
+fn item_text(body: &[String]) -> String {
+    let indent = body
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    body.iter()
+        .filter(|l| {
+            let t = l.trim_start().trim_start_matches("- ");
+            !["Worker:", "Review:", "Fallback:"]
+                .iter()
+                .any(|f| t.starts_with(f))
+        })
+        .map(|l| l.get(indent..).unwrap_or(l.trim_start()))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
 fn roles_json(r: &Roles) -> Value {
     json!({
         "worker": r.worker.as_ref().map(seat_json),
@@ -81,6 +104,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "id": i.id,
             "number": i.number,
             "title": i.title,
+            "body": item_text(&i.body),
             "state": item_state(i.state),
             "worker": roles["worker"],
             "review": roles["review"],

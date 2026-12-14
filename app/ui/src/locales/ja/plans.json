@@ -15,6 +15,7 @@
   "inherit": "プロジェクトの既定",
   "fromPlan": "計画から: {{seat}}",
   "then": " → ",
+  "changeRoles": "変更",
   "defaults": {
     "label": "プロジェクトの既定",
     "coordinator": "コーディネーター",

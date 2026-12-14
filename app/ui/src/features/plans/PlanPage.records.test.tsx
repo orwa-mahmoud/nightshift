@@ -13,7 +13,7 @@ import { NO_ROLES } from "../../../test/plans";
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));
@@ -103,28 +103,32 @@ describe("a plan's view", () => {
     items = MIXED;
     start();
     const before = await screen.findAllByTestId("plan-item");
-    const read = (cards: HTMLElement[]) => cards.map((card) => [card.getAttribute("data-number"), card.textContent.includes("Done"), [...card.querySelectorAll<HTMLInputElement>("input:not([type=hidden])")].map((box) => box.value)]);
-    // The pickers name each seat once the agents' models have loaded.
-    await waitFor(() => { expect(read(before)[0]?.[2]).toEqual([expect.stringContaining("opus"), "", ""]); });
+    const read = (cards: HTMLElement[]) => cards.map((card) => [card.getAttribute("data-number"), card.textContent.includes("Done"), within(card).getByTestId("plan-item-roles").textContent]);
     const shown = read(before);
-    expect(shown[2]?.[2]).toEqual(["", "No review", ""]);
+    expect(shown[0]?.[2]).toContain("Builds it: claude · opus");
+    expect(shown[2]?.[2]).toContain("Reviews it: No review");
     expect(before.map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "", "cc33", ""]);
     expect(shown.map(([, done]) => done)).toEqual([true, false, false, false]);
+    const noReview = async (card: HTMLElement) => {
+      await userEvent.click(within(card).getByRole("button", { name: "Change" }));
+      await userEvent.click(within(card).getByRole("combobox", { name: "Reviews it" }));
+      await userEvent.click(await screen.findByRole("option", { name: "No review" }));
+      await userEvent.click(within(card).getByRole("button", { name: "Save" }));
+    };
 
     // The fourth item shares its title with the first two and has no id yet.
-    const fourth = before[3] ?? document.body;
-    await userEvent.click(within(fourth).getByRole("button", { name: "Save" }));
+    await noReview(before[3] ?? document.body);
     await waitFor(() => { expect(posts).toHaveLength(2); });
     expect(posts[0]).toEqual({ url: "/api/projects/p1/plans/draft/item-ids", body: {} });
     expect(posts[1]?.url).toBe("/api/projects/p1/plans/draft/items/n004/assignment");
-    expect(posts[1]?.body).toEqual({ worker: null, review: null, fallback: [{ host: "codex" }] });
+    expect(posts[1]?.body).toEqual({ worker: null, review: "none", fallback: [{ host: "codex" }] });
 
     // The plan as it stands after the ids: the same items in the same places.
     await waitFor(() => { expect(screen.getAllByTestId("plan-item").map((card) => card.getAttribute("data-item"))).toEqual(["aa11", "n002", "cc33", "n004"]); });
     expect(read(screen.getAllByTestId("plan-item"))).toEqual(shown);
 
     // An item that has its id is saved by it, with no second assignment.
-    await userEvent.click(within(screen.getAllByTestId("plan-item")[1] ?? document.body).getByRole("button", { name: "Save" }));
+    await noReview(screen.getAllByTestId("plan-item")[1] ?? document.body);
     await waitFor(() => { expect(posts).toHaveLength(3); });
     expect(posts[2]?.url).toBe("/api/projects/p1/plans/draft/items/n002/assignment");
   });

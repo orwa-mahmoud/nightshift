@@ -15,6 +15,7 @@
   "inherit": "परियोजना का डिफ़ॉल्ट",
   "fromPlan": "योजना से: {{seat}}",
   "then": " फिर ",
+  "changeRoles": "बदलें",
   "defaults": {
     "label": "परियोजना के डिफ़ॉल्ट",
     "coordinator": "समन्वयक",

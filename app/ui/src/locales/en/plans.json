@@ -15,6 +15,7 @@
   "inherit": "Project default",
   "fromPlan": "From the plan: {{seat}}",
   "then": " then ",
+  "changeRoles": "Change",
   "defaults": {
     "label": "Project defaults",
     "coordinator": "Coordinator",

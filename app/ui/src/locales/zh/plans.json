@@ -15,6 +15,7 @@
   "inherit": "项目默认",
   "fromPlan": "来自计划：{{seat}}",
   "then": " 然后 ",
+  "changeRoles": "更改",
   "defaults": {
     "label": "项目默认",
     "coordinator": "协调者",

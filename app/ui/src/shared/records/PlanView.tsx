@@ -3,7 +3,7 @@ import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Code, Group, Stack, Text } from "@mantine/core";
 import { Blocks } from "@shared/markdown/Blocks";
-import type { RecordSection } from "@shared/markdown/parse";
+import type { Block, RecordSection } from "@shared/markdown/parse";
 import { recordParts, sectionKey } from "@shared/markdown/parse";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,14 +27,21 @@ export const planContractParts = (contract: string): { readonly sections: readon
   return { sections: [...lead, ...parts.sections.filter((section) => section !== gates)], gates };
 };
 
+/** Whether `block` is a list of commands that `commands` already holds, each item one code span. */
+const listsOnly = (block: Block, commands: readonly string[]): boolean =>
+  block.kind === "list" &&
+  block.items.every((item) => item.children.length === 0 && item.inline.length === 1 && item.inline[0]?.kind === "code" && commands.includes(item.inline[0].text));
+
 /** A plan's gates: what the contract says about them, and each command it names by category. */
 export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { gates } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
+  // What the gates section says beyond the commands, which are listed below by category.
+  const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
   return (
     <Stack gap="sm" data-testid="plan-gates">
-      {gates !== null && <Blocks blocks={gates.blocks} />}
+      {said.length > 0 && <Blocks blocks={said} />}
       {plan.gates.length === 0 ? (
         <Text size="sm" c="dimmed">
           {t("gates.none")}
@@ -72,7 +79,7 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
     );
   }
   return (
-    <Accordion multiple variant="separated" defaultValue={sections.slice(0, 1).map((section, index) => keyOf(section, index))} data-testid="plan-contract">
+    <Accordion multiple variant="separated" defaultValue={[]} data-testid="plan-contract">
       {sections.map((section, index) => (
         <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
           <Accordion.Control>{section.heading === "" ? t("contractOpening") : section.heading}</Accordion.Control>
@@ -85,10 +92,11 @@ export const PlanContract = ({ plan }: Readonly<{ plan: Plan }>) => {
   );
 };
 
-const seatText = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
+/** A seat as the screens show it: its host, model and effort joined by dots. */
+export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
 
 /** Who reviews an item: its seat, or `none` in words when the plan names no review. */
-const reviewText = (review: NonNullable<PlanItem["review"]>, none: string): string => (review === "none" ? none : seatText(review));
+const reviewText = (review: NonNullable<PlanItem["review"]>, none: string): string => (review === "none" ? none : seatLabel(review));
 
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
@@ -107,9 +115,9 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             </Text>
             <Text size="xs" c="dimmed">
               {[
-                item.worker === null ? null : `${t("worker")}: ${seatText(item.worker)}`,
+                item.worker === null ? null : `${t("worker")}: ${seatLabel(item.worker)}`,
                 item.review === null ? null : `${t("review")}: ${reviewText(item.review, t("reviewNone"))}`,
-                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatText).join(", ")}`,
+                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatLabel).join(", ")}`,
                 item.attempts === null ? null : t("attempts", { count: item.attempts.count, pace: item.attempts.paceWords }),
                 item.attempts === null ? null : t("attemptLanes", { lanes: item.attempts.lanes.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
                 item.attempts === null ? null : t("attemptJudge", { judge: item.attempts.judge }),
