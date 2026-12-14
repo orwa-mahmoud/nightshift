@@ -38,12 +38,22 @@ const turnAt = (index: number): KeptEvent => {
 };
 
 const order = (): string[] =>
-  [...document.querySelectorAll('[data-testid="chat-person"], [data-testid="chat-thinking"], [data-testid="chat-agent"] > div > p, [data-testid="tool-call"], [data-testid="chat-note"]')].map(
+  [...document.querySelectorAll('[data-testid="chat-person"], [data-testid="chat-thinking"], [data-testid="chat-agent-text"], [data-testid="tool-call"], [data-testid="chat-note"]')].map(
     (node) => node.getAttribute("data-kind") ?? node.getAttribute("data-note") ?? (node.getAttribute("data-testid") === "chat-thinking" ? "thinking" : node.getAttribute("data-testid") === "chat-person" ? "person" : "text"),
   );
 
 describe("a conversation as it happened", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("draws an agent's answer as the Markdown it writes, its line breaks kept", async () => {
+    const text = "The **Word tools** shift is unarmed.\nRun this:\n\n```sh\nns plan-exit\n```";
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "message", role: "user", text: "How do I close it?" }), kept(2, { kind: "message", role: "assistant", text }), kept(3, { kind: "turn-end", isError: false, text: "" })])} host="codex" density="list" />);
+    const answer = await screen.findByTestId("chat-agent-text");
+    expect(within(answer).getByText("Word tools")).toBeInTheDocument();
+    expect(answer.textContent).not.toContain("**");
+    expect(answer.textContent).not.toContain("```");
+    expect(within(answer).getByText("ns plan-exit").closest("pre, code")).not.toBeNull();
+  });
 
   it("draws thinking, an edit, a command, a search, a compaction and a switch in order, in every density", async () => {
     for (const density of Object.values(TOOL_DENSITIES)) {

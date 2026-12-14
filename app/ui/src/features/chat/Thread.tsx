@@ -6,10 +6,12 @@ import { useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
+import { Blocks } from "@shared/markdown/Blocks";
+import { parseBlocks } from "@shared/markdown/parse";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { withKeys } from "@shared/ui/keys";
 import { IconArrowBackUp, IconPencil, IconQuote } from "@tabler/icons-react";
-import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
@@ -97,6 +99,8 @@ const Agent = ({ block, host, density, readKey, actions, selected, highlighted, 
   const format = useFormat();
   const { seq } = block;
   const said = !block.live && block.text !== "" && seq !== null;
+  // An agent answers in Markdown: its emphasis, code and lists are drawn, and its line breaks kept.
+  const written = useMemo(() => parseBlocks(block.text), [block.text]);
   return (
     <Paper p="xs" radius="md" withBorder data-testid="chat-agent" data-live={block.live} {...(seq === null ? {} : { "data-seq": seq })} data-highlighted={seq !== null && highlighted === seq} {...(seq !== null && highlighted === seq ? { style: MARKED } : {})}>
       <Stack gap={6}>
@@ -109,9 +113,9 @@ const Agent = ({ block, host, density, readKey, actions, selected, highlighted, 
         </Group>
         <Thinking thoughts={block.thinking} live={block.live && block.text === ""} />
         {block.text !== "" && (
-          <Text size="sm" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-            {block.text}
-          </Text>
+          <div data-testid="chat-agent-text" style={{ overflowWrap: "anywhere" }}>
+            <Blocks blocks={written} />
+          </div>
         )}
         <ToolCalls tools={block.tools} density={density} />
         {said && (actions.onReply !== undefined || actions.onQuote !== undefined) && (
