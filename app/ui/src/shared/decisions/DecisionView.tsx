@@ -7,7 +7,7 @@ import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
 import { Fact, RecordPart } from "@shared/records/RecordPart";
 import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { DECISION_STATES } from "@contracts/plans";
 import classes from "./decision-view.module.css";
@@ -137,8 +137,15 @@ export const DecisionReader = ({
   surface = READER_SURFACES.dialog,
   startAnswer,
 }: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined }>) => {
-  const opened = decisions.find((decision) => decisionKey(decision) === openKey);
+  const found = decisions.find((decision) => decisionKey(decision) === openKey);
+  // An answer can take the open decision out of the list before its form hears back; the reader
+  // keeps it until it closes, so the person's own answer never reads as the record going away.
+  const held = useRef<ProjectDecision | undefined>(undefined);
+  if (found !== undefined) held.current = found;
+  else if (held.current !== undefined && decisionKey(held.current) !== openKey) held.current = undefined;
+  const opened = found ?? held.current;
+  const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
   const headingOf = useDecisionHeading();
-  const entries = useMemo<readonly RecordEntry[]>(() => decisions.map((decision, index) => decisionEntry(decision, decisions[index + 1] ?? decisions[index - 1], onOpen, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [decisions, onOpen, openKey, startAnswer, headingOf]);
+  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown[index + 1] ?? shown[index - 1], onOpen, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [shown, onOpen, openKey, startAnswer, headingOf]);
   return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} />;
 };
