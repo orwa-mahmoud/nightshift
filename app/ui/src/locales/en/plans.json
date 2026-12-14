@@ -26,6 +26,7 @@
     "label": "Start this plan",
     "host": "On",
     "hostHint": "The project has no coordinator default, so pick the agent the shift starts on.",
+    "hostFromPlan": "The plan names the agent the shift starts on. Change it here for this start.",
     "go": "Start in the background",
     "branch": "Branch",
     "branchHint": "The branch the shift works on. The one the project is on now is filled in.",

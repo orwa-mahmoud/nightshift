@@ -1,5 +1,5 @@
 import { agentOf, overviewOf } from "../../../test/agents";
-import type { Plan, PlanItem, WorkerDefaults } from "@contracts/plans";
+import type { Plan, PlanItem, PlanRoles, WorkerDefaults } from "@contracts/plans";
 import { ITEM_STATES } from "@contracts/plans";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -26,12 +26,13 @@ const MIXED: readonly PlanItem[] = [
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "Draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles: NO_ROLES, items, record: null });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "Draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null });
 
 let items: readonly PlanItem[];
 let workers: WorkerDefaults;
 let posts: { url: string; body: unknown }[];
 let branch: string | null;
+let roles: PlanRoles;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -53,6 +54,7 @@ const start = () => {
 describe("a plan's view", () => {
   beforeEach(() => {
     posts = [];
+    roles = NO_ROLES;
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, helper: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
@@ -166,6 +168,18 @@ describe("a plan's view", () => {
     await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "Draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
+  });
+
+  it("starts on the coordinator the plan names, even when the project names none", async () => {
+    items = MIXED;
+    roles = { ...NO_ROLES, worker: { host: "codex", model: "gpt-5" } };
+    workers = { coordinator: SEAT, helper: SEAT, reviewer: SEAT };
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/runs", body: { plan: "Draft", host: "codex", background: true, model: "gpt-5", branch: "shift/2026-12-06-a-local-ui" } }]); });
   });
 });

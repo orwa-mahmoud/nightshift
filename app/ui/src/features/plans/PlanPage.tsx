@@ -130,13 +130,16 @@ const NO_SETTINGS = "";
 
 /**
  * Start asks for the branch and the settings only, each with today's choice already in place: the
- * branch the checkout is on, and the project's own rules. A project with no coordinator default
- * also picks the agent the shift starts on.
+ * branch the checkout is on, and the project's own rules. The agent the shift starts on is the one
+ * the plan names, which the person may change; with none, a project with no coordinator default
+ * picks it here.
  */
-const StartDialog = ({ projectId, opened, onClose, choices, onStart, error }: Readonly<{
+const StartDialog = ({ projectId, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
   projectId: string;
   opened: boolean;
   onClose: () => void;
+  /** The coordinator the plan's own Worker line names, as a picker value. */
+  planSeat: string | null;
   choices: { value: string; label: string }[];
   onStart: (args: Record<string, unknown>) => void;
   error: string | null;
@@ -147,7 +150,8 @@ const StartDialog = ({ projectId, opened, onClose, choices, onStart, error }: Re
   const [settings, setSettings] = useState<string>(NO_SETTINGS);
   const [seat, setSeat] = useState<string | null>(null);
   const data = options.data;
-  const needsSeat = data?.coordinator.host === "";
+  const needsSeat = planSeat === null && data?.coordinator.host === "";
+  const chosenSeat = seat ?? planSeat;
   const chosenBranch = branch ?? data?.branch ?? "";
   return (
     <Modal opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
@@ -163,8 +167,18 @@ const StartDialog = ({ projectId, opened, onClose, choices, onStart, error }: Re
               allowDeselect={false}
               comboboxProps={{ withinPortal: false }}
             />
-            {needsSeat && <Select label={t("start.host")} description={t("start.hostHint")} data={choices} value={seat} onChange={setSeat} searchable comboboxProps={{ withinPortal: false }} />}
-            <Button fullWidth disabled={needsSeat && seat === null} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(seat === null ? {} : { seat }) }); }}>
+            {(needsSeat || planSeat !== null) && (
+              <Select
+                label={t("start.host")}
+                description={planSeat === null ? t("start.hostHint") : t("start.hostFromPlan")}
+                data={planSeat === null || choices.some((choice) => choice.value === planSeat) ? choices : [{ value: planSeat, label: planSeat }, ...choices]}
+                value={chosenSeat}
+                onChange={setSeat}
+                searchable
+                comboboxProps={{ withinPortal: false }}
+              />
+            )}
+            <Button fullWidth disabled={needsSeat && chosenSeat === null} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }) }); }}>
               {t("start.go")}
             </Button>
             {error !== null && <StateView state={{ kind: "failed", message: error }} />}
@@ -281,7 +295,7 @@ export const PlanPage = () => {
       descriptor: {
         key: "plan.start",
         kind: ACTION_KINDS.write,
-        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the project's coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
+        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the coordinator the plan names, else the project's coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
         arguments: {
           type: "object",
           properties: {
@@ -295,7 +309,7 @@ export const PlanPage = () => {
       },
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
-        const named = textArgument(args.seat);
+        const named = textArgument(args.seat) || (choiceOfSeat(plan.data?.plan.roles.worker) ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
@@ -304,7 +318,7 @@ export const PlanPage = () => {
         return result;
       },
     }),
-    [projectId, planKey, plan.data?.plan.name, startValues.join("|")],
+    [projectId, planKey, plan.data?.plan.name, choiceOfSeat(plan.data?.plan.roles.worker), startValues.join("|")],
   );
 
   const shown = plan.data?.plan;
@@ -321,6 +335,7 @@ export const PlanPage = () => {
             projectId={projectId}
             opened={starting}
             onClose={() => { setStarting(false); }}
+            planSeat={choiceOfSeat(plan.data.plan.roles.worker)}
             choices={startChoices}
             error={start.error}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
