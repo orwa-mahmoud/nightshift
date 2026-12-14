@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, seatOf, seatText } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, seatOf, seatText } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
@@ -40,6 +40,15 @@ export const useAgents = () => {
 };
 
 /** A model as a picker names it: the person's alias for it, else its id. */
+/**
+ * The agent a new conversation starts with when the person has chosen none: the first of `hosts`
+ * that is installed and connected, then the first installed, then the first listed.
+ */
+export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentInfo, "host" | "installed" | "connection">[]): string | null => {
+  const of = (host: string) => agents.find((agent) => agent.host === host);
+  return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
+};
+
 export const modelLabel = (model: AgentModel): string => model.alias ?? model.id;
 
 /** A connection as a picker names it: the person's label for it, else its id. */

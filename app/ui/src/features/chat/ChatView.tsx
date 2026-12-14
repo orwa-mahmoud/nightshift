@@ -6,7 +6,7 @@ import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_TOOL_DENSITY, MODEL_ROLES, modelConnectionKey, TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Code, FileButton, Group, Loader, Modal, Paper, Radio, ScrollArea, SegmentedControl, Select, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { modelLabel, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { modelLabel, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { pickable } from "@shared/agents/model-choices";
 import { ApiError, sendJson } from "@shared/api/client";
@@ -481,8 +481,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const needsRun = choosesRun && going.length > 1 && forRun === null;
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
-  const host = session?.host ?? chosen.host ?? sessions.data?.hosts[0] ?? null;
   const { agents } = useAgents();
+  const host = session?.host ?? chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents);
   const agentTitle = useAgentTitle();
   const format = useFormat();
   // The room the conversation takes, from what its host reported, against the window that applies.
