@@ -182,3 +182,18 @@ pub fn integrations() -> Vec<&'static str> {
         .filter(|host| nightshift_infra::installs::current(host).is_some())
         .collect()
 }
+
+/// The agents whose own Nightshift copy is there and cannot run a shift, such as one from before
+/// the native core.
+#[must_use]
+pub fn unusable_integrations() -> Vec<&'static str> {
+    nightshift_infra::hosts::names()
+        .into_iter()
+        .filter(|host| {
+            matches!(
+                nightshift_infra::installs::integration(host),
+                nightshift_infra::installs::Integration::Unusable { .. }
+            )
+        })
+        .collect()
+}

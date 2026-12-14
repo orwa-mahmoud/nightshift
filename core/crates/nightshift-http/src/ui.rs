@@ -354,7 +354,12 @@ pub fn start_lines(screens: &[String]) -> Vec<String> {
     if plugin::locate().is_none() {
         lines.push(format!("The Nightshift plugin is not installed yet. Install it in your agent, then reload the page: {install}"));
     } else if plugin::integrations().is_empty() {
-        lines.push(format!("No agent has the Nightshift plugin installed. The app reads records, plans and chats without it; a shift that works unattended and recovers from a crash or a usage limit needs the plugin in the agent that works it: {install}"));
+        let old = plugin::unusable_integrations();
+        if old.is_empty() {
+            lines.push(format!("No agent has the Nightshift plugin installed. The app reads records, plans and chats without it; a shift that works unattended and recovers from a crash or a usage limit needs the plugin in the agent that works it: {install}"));
+        } else {
+            lines.push(format!("The Nightshift copy in {} cannot run a shift: update Nightshift in the agent that will work it. The app reads records, plans and chats meanwhile: {install}", old.join(", ")));
+        }
     }
     lines
 }
