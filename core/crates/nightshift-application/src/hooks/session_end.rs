@@ -9,7 +9,7 @@ use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::clock::plain_now;
 use nightshift_infra::lease::{self, Allows, Claimant};
 use nightshift_infra::site::Site;
-use nightshift_infra::{hosts, process, punch_file, state_dir, usage};
+use nightshift_infra::{hosts, process, punch_file, state_dir, usage, write};
 
 use super::Hook;
 
@@ -58,19 +58,9 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(reason) = owner_reason(hook) else {
         return 0;
     };
-    if std::fs::symlink_metadata(&end_file).is_ok_and(|m| m.file_type().is_symlink()) {
-        // A link left in its place would carry the write to wherever it points.
-        if let Err(e) = std::fs::remove_file(&end_file) {
-            eprintln!(
-                "nightshift: the link {} was not removed, so it was not written: {e}",
-                end_file.display()
-            );
-            return 0;
-        }
-    }
-    if let Err(e) = std::fs::write(
+    if let Err(e) = write::marker(
         &end_file,
-        format!("{} · clean session end ({reason})\n", plain_now()),
+        &format!("{} · clean session end ({reason})\n", plain_now()),
     ) {
         eprintln!("nightshift: {} was not written: {e}", end_file.display());
         return 0;

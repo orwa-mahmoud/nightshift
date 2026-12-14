@@ -70,44 +70,53 @@ pub struct Tree {
     pub dirs: Vec<String>,
 }
 
+/// What a folder or an entry that cannot be read is reported as.
+fn unreadable(path: &Path, e: &std::io::Error) -> String {
+    format!("{} cannot be read: {e}", path.display())
+}
+
+/// `name` inside the folder `rel` names, `/`-separated; `rel` empty is the state folder itself.
+fn joined(rel: &str, name: String) -> String {
+    if rel.is_empty() {
+        name
+    } else {
+        format!("{rel}/{name}")
+    }
+}
+
+/// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
+/// its own, such as a run's worktree, is listed but not walked: its files are that repository's.
+fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
+        let entry = entry.map_err(|e| unreadable(dir, &e))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if rel.is_empty() && name == git::GIT_FOLDER {
+            continue;
+        }
+        let path = joined(rel, name);
+        let kind = entry
+            .file_type()
+            .map_err(|e| unreadable(&entry.path(), &e))?;
+        if !kind.is_dir() {
+            out.files.push(path);
+            continue;
+        }
+        out.dirs.push(path.clone());
+        if !git::holds_repository(&entry.path()) {
+            walk_tree(&entry.path(), &path, out)?;
+        }
+    }
+    Ok(())
+}
+
 /// The state folder's tree.
 ///
 /// # Errors
 /// A folder that cannot be read.
 pub fn tree(state: &Path) -> Result<Tree, String> {
-    fn walk(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
-        let entries =
-            fs::read_dir(dir).map_err(|e| format!("{} cannot be read: {e}", dir.display()))?;
-        for entry in entries {
-            let entry = entry.map_err(|e| format!("{} cannot be read: {e}", dir.display()))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if rel.is_empty() && name == git::GIT_FOLDER {
-                continue;
-            }
-            let path = if rel.is_empty() {
-                name
-            } else {
-                format!("{rel}/{name}")
-            };
-            let kind = entry
-                .file_type()
-                .map_err(|e| format!("{} cannot be read: {e}", entry.path().display()))?;
-            if kind.is_dir() {
-                out.dirs.push(path.clone());
-                // A folder that holds a repository of its own, such as a run's worktree, is listed
-                // but not walked: its files are that repository's, not the state folder's.
-                if !git::holds_repository(&entry.path()) {
-                    walk(&entry.path(), &path, out)?;
-                }
-            } else {
-                out.files.push(path);
-            }
-        }
-        Ok(())
-    }
     let mut out = Tree::default();
     if is_plain_folder(state) {
-        walk(state, "", &mut out)?;
+        walk_tree(state, "", &mut out)?;
     }
     out.files.sort();
     out.dirs.sort();

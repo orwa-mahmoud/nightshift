@@ -38,6 +38,18 @@ pub fn replace(path: &Path, text: &str) -> io::Result<()> {
     replace_bytes(path, text.as_bytes())
 }
 
+/// Write a marker file: a link planted where it goes is removed first, then the marker is written
+/// beside its place and renamed in.
+///
+/// # Errors
+/// The link cannot be removed, or the write or rename failing.
+pub fn marker(path: &Path, text: &str) -> io::Result<()> {
+    if path.is_symlink() {
+        fs::remove_file(path)?;
+    }
+    replace(path, text)
+}
+
 /// Replace `path` with `bytes`, atomically, whatever they hold. A link at `path` is refused.
 ///
 /// # Errors

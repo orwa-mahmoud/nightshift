@@ -4,7 +4,6 @@
 //! once the ended marker is a real file and the armed marker is gone.
 
 use std::fs;
-use std::path::Path;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::punch;
@@ -35,14 +34,6 @@ pub fn rule(site: &Site, key: &str, env: &str) -> String {
     .ok()
     .and_then(|r| r.get_scalar(key))
     .unwrap_or_default()
-}
-
-/// Remove a link planted where a marker goes, then write the marker.
-fn marker(path: &Path, text: &str) -> std::io::Result<()> {
-    if path.is_symlink() {
-        fs::remove_file(path)?;
-    }
-    fs::write(path, text)
 }
 
 /// Release the lease, retrying once when its lock is busy.
@@ -82,7 +73,7 @@ fn record_ending(site: &Site, id: &str) {
             pref(site, "archive", "layout"),
             epoch_now()
         );
-        if let Err(e) = marker(&ended, &record) {
+        if let Err(e) = crate::write::marker(&ended, &record) {
             shift_log::note(site, &format!("the ending record was not written: {e}"));
         }
     }
@@ -90,7 +81,8 @@ fn record_ending(site: &Site, id: &str) {
         return;
     }
     if let Some(pending) = site.path("pending-filing") {
-        if let Err(e) = marker(&pending, &format!("date={}\nshiftId={id}\n", today())) {
+        if let Err(e) = crate::write::marker(&pending, &format!("date={}\nshiftId={id}\n", today()))
+        {
             shift_log::note(
                 site,
                 &format!("the pending-filing marker was not written: {e}"),
@@ -302,7 +294,7 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
-    if marker(&ended, "").is_err() {
+    if crate::write::marker(&ended, "").is_err() {
         shift_log::note(
             site,
             &format!("clock-out refused: cannot write {}", site.name("ended")),
@@ -347,7 +339,7 @@ pub fn end(site: &Site, summary: &str) -> bool {
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
-    if marker(&ended, "").is_err() {
+    if crate::write::marker(&ended, "").is_err() {
         shift_log::note(
             site,
             &format!("clock-out refused: cannot write {}", site.name("ended")),

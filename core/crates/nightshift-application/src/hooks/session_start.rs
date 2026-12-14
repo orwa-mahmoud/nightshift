@@ -6,7 +6,7 @@
 use std::fmt::Write as _;
 
 use nightshift_domain::state_kind::StateKind;
-use nightshift_infra::{active, hook_io, receipts, shift_records, state_dir};
+use nightshift_infra::{active, hook_io, receipts, shift_records, state_dir, write};
 
 use super::Hook;
 
@@ -38,17 +38,7 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     }
     if let Some(reset) = site.path("context-reset") {
-        if std::fs::symlink_metadata(&reset).is_ok_and(|m| m.file_type().is_symlink()) {
-            // A link left in its place would carry the write to wherever it points.
-            if let Err(e) = std::fs::remove_file(&reset) {
-                eprintln!(
-                    "nightshift: the link {} was not removed, so it was not written: {e}",
-                    reset.display()
-                );
-                return 0;
-            }
-        }
-        if let Err(e) = std::fs::write(&reset, "") {
+        if let Err(e) = write::marker(&reset, "") {
             eprintln!("nightshift: {} was not written: {e}", reset.display());
         }
     }
