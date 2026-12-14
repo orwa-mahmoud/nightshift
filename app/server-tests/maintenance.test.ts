@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { CleanHistoryEntry, CleanPass } from "../contracts/health.js";
 import { HEALTH_PATHS } from "../contracts/health.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -28,9 +28,7 @@ describe("Cleaner from the app", () => {
     await writeFile(join(run, "punch-list.md"), "# Punch List — swept\n\n## Items\n\n- [x] **1. Done.** <!-- id: sw11 -->\n");
     await writeFile(join(run, "run", ".shift-pulse"), "pulse\n");
     await writeFile(join(run, "run", "shift-log.md"), "# Shift log\n");
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
   });
 

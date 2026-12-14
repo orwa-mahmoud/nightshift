@@ -3,15 +3,9 @@
 //! conversation's ordinary commands are refused; Purge passes only with its confirmation path; a
 //! helper aimed at another workspace, or followed by another command, does not.
 
-use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::support::Fixture;
-
-fn plugin() -> std::path::PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
+use crate::support::{plugin_root, Fixture};
 
 /// A single-shift site whose lease a live recovery process holds, recorded for `shift-session`.
 fn recovered() -> Fixture {
@@ -38,7 +32,7 @@ fn refused(f: &Fixture, command: &str) -> bool {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ns"))
         .args(["hook", "claude", "hardhat"])
         .env("CLAUDE_PROJECT_DIR", &f.project)
-        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin())
+        .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root())
         .env("HOME", f.project.join(".home"))
         .env_remove("NIGHTSHIFT_RUN")
         .env_remove("NIGHTSHIFT_LEASE_NONCE")
@@ -63,7 +57,7 @@ fn refused(f: &Fixture, command: &str) -> bool {
 fn the_launcher_runs_the_emergency_helpers_on_this_workspace() {
     let f = recovered();
     let other = Fixture::new("hardhat-control-other");
-    let launcher = plugin().join("runtime/ns").display().to_string();
+    let launcher = plugin_root().join("runtime/ns").display().to_string();
     let ws = f.project.display().to_string();
     assert!(
         refused(&f, "echo hi"),

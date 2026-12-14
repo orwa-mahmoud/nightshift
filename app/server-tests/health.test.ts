@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_PATHS, HEALTH_STATES } from "../contracts/health.js";
 import type { HealthFinding, HealthResponse, ProjectHealth, RepairResponse } from "../contracts/health.js";
 import { PROJECT_PATHS, PROJECT_STATES } from "../contracts/projects.js";
 import type { SetupResponse } from "../contracts/projects.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { call, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
@@ -23,11 +22,7 @@ describe("the projects' health over HTTP", () => {
   let bare: string;
 
   const send = (path: string, body?: unknown) =>
-    fetch(`${app.url}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { [AUTH.headerName]: app.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    call(app, path, body);
   const findingsOf = (health: ProjectHealth): HealthFinding[] => health.reports.flatMap((report) => report.findings);
 
   beforeEach(async () => {
@@ -47,9 +42,7 @@ describe("the projects' health over HTTP", () => {
     // A folder on the list that holds no Nightshift state yet.
     bare = join(root, "bare");
     await mkdir(bare, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${ended}\n${bare}\n`);
+    const config = await registerProjects(root, [ended, bare]);
     // No agent's CLI is on the path, so the report is the project's own.
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, PATH: "/usr/bin:/bin" });
   });

@@ -172,3 +172,11 @@ export const claudeMcpOf = async (argsFile: string): Promise<{ url: string; toke
   }
   throw new Error(`the fake agent never wrote ${argsFile}`);
 };
+
+/** Puts `projects` on the app's project list in a config folder under `root`, and answers that config folder. */
+export const registerProjects = async (root: string, projects: readonly string[]): Promise<string> => {
+  const config = join(root, "config");
+  await mkdir(join(config, "nightshift"), { recursive: true });
+  await writeFile(join(config, "nightshift", "projects.md"), projects.map((project) => `${project}\n`).join(""));
+  return config;
+};

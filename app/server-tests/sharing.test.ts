@@ -9,7 +9,7 @@ import { AUTH, HTTP_STATUS } from "../contracts/api.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
 import type { PromoteAnswer, Room, SharingChangeAnswer, SharingState } from "../contracts/sharing.js";
 import { FOLLOW_CATEGORY, SHARING_CATEGORIES, SHARING_PATHS } from "../contracts/sharing.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const run = promisify(execFile);
@@ -35,9 +35,7 @@ describe("sharing and the room from the app", () => {
     await git("init", "-q");
     await git("add", "-A");
     await git("commit", "-q", "-m", "records");
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
   });
 

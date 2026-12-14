@@ -3,13 +3,13 @@
 //! answered decisions, a broken pointer named as a snag, and the open decisions and snags carried
 //! to the project.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_infra::archive_files as files;
 use nightshift_infra::site::Site;
 
-use crate::support::Fixture;
+use crate::support::{plugin_root, Fixture};
 
 const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
 - [x] **1. One.** <!-- id: aa11 -->\n  - Gate: `true`\n\
@@ -57,11 +57,6 @@ Filed: [gone](../../../archive/nowhere/snag-log.md)\n"
     f.file("archive/g/.shift-id", "abcdef0123456789\n");
 }
 
-fn plugin() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
-
 /// The shell's status for each step, in order.
 fn shell(f: &Fixture) -> Vec<i32> {
     let script = "p=\"$1\"; g=\"$p/.nightshift/archive/g\"; \
@@ -78,7 +73,7 @@ ns_carry_open_snags \"$p/.nightshift\"; echo $?";
             .arg("-c")
             .arg(format!(
                 ". '{}'; {script}",
-                plugin().join("lib/lib.sh").display()
+                plugin_root().join("lib/lib.sh").display()
             ))
             .arg("bash")
             .arg(&f.project)
@@ -158,7 +153,7 @@ fn twin(name: &str, list: &str) {
 
 #[test]
 fn filing_matches_the_shell() {
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin());
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     twin("file-open", LIST);
     twin("file-done", &LIST.replace("- [ ] **2.", "- [x] **2."));
     twin("file-none", &LIST.replace("- [x]", "- [ ]"));

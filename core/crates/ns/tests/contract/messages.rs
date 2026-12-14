@@ -7,7 +7,7 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, compare_writes_named, Fixture};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -20,14 +20,6 @@ fn normal(t: &str) -> String {
         .expect("compiles")
         .replace_all(&t, "produced-<id>")
         .into_owned()
-}
-
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
 }
 
 fn runs(f: &Fixture) {
@@ -44,7 +36,7 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-new",
         runs,
-        args(&["--text", "Is the flag ready?\n\nTwo lines."]),
+        project_args(&["--text", "Is the flag ready?\n\nTwo lines."]),
         &normal,
     );
     let existing = |f: &Fixture| {
@@ -58,7 +50,7 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-existing",
         existing,
-        args(&["--text", "answer"]),
+        project_args(&["--text", "answer"]),
         &normal,
     );
     let two = |f: &Fixture| {
@@ -69,21 +61,21 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-several",
         two,
-        args(&["--text", "x"]),
+        project_args(&["--text", "x"]),
         &normal,
     );
     compare_writes_as(
         "send-message",
         "sm-named",
         two,
-        args(&["--run", "day", "--text", "x"]),
+        project_args(&["--run", "day", "--text", "x"]),
         &normal,
     );
     compare_writes_as(
         "send-message",
         "sm-unknown",
         two,
-        args(&["--run", "nope", "--text", "x"]),
+        project_args(&["--run", "nope", "--text", "x"]),
         &normal,
     );
     compare_writes_named(
@@ -91,7 +83,7 @@ fn send_message_answers_as_the_shell_does() {
         "sm-env",
         Some("day"),
         two,
-        args(&["--text", "x"]),
+        project_args(&["--text", "x"]),
         &normal,
     );
     let single = |f: &Fixture| f.file("punch-list.md", "## Items\n");
@@ -99,7 +91,7 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-single",
         single,
-        args(&["--text", "x"]),
+        project_args(&["--text", "x"]),
         &normal,
     );
     for (name, rest) in [
@@ -108,13 +100,13 @@ fn send_message_answers_as_the_shell_does() {
         ("sm-help", &["--help"][..]),
         ("sm-no-value", &["--text"][..]),
     ] {
-        compare_writes_as("send-message", name, runs, args(rest), &normal);
+        compare_writes_as("send-message", name, runs, project_args(rest), &normal);
     }
     compare_writes_as(
         "send-message",
         "sm-no-state",
         |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("removed"),
-        args(&["--text", "x"]),
+        project_args(&["--text", "x"]),
         &normal,
     );
 }
@@ -183,7 +175,7 @@ fn evidence_unavailable_answers_as_the_shell_does() {
             name,
             Some("night"),
             items,
-            args(rest),
+            project_args(rest),
             &normal,
         );
     }
@@ -192,7 +184,13 @@ fn evidence_unavailable_answers_as_the_shell_does() {
         ("eu-help", &["--help"][..]),
         ("eu-no-value", &["--item"][..]),
     ] {
-        compare_writes_as("evidence-unavailable", name, items, args(rest), &normal);
+        compare_writes_as(
+            "evidence-unavailable",
+            name,
+            items,
+            project_args(rest),
+            &normal,
+        );
     }
     compare_writes_as(
         "evidence-unavailable",
@@ -205,7 +203,7 @@ fn evidence_unavailable_answers_as_the_shell_does() {
         "evidence-unavailable",
         "eu-no-item-flag",
         items,
-        args(&[]),
+        project_args(&[]),
         &normal,
     );
 }

@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { BOARD_ERROR_CODES, BOARD_PATHS, PLAN_CHANGE_KINDS } from "../contracts/
 import type { CouncilDetail } from "../contracts/council.js";
 import { COUNCIL_PATHS } from "../contracts/council.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
-import { fakeAgentPath, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const PLAN = "label-the-folders";
@@ -55,9 +55,7 @@ describe("a plan's proposal board over HTTP", () => {
     await writeFile(script, JSON.stringify([reply("Looks right.\nHolds: yes"), reply("It misses the PDF export.\nHolds: no"), reply(""), reply("")]));
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_FAKE_AGENT_SCRIPT: script, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
   });
 

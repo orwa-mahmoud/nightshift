@@ -10,7 +10,7 @@ import type { Plan, StartOptions } from "../contracts/plans.js";
 import type { ReceiptDocument, RunDetail, RunsResponse } from "../contracts/runs.js";
 import { CHECK_RESULTS, FINDING_KINDS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES } from "../contracts/runs.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -67,9 +67,7 @@ describe("records over HTTP", () => {
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     projectId = projectIdOf(project);
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
   });
 

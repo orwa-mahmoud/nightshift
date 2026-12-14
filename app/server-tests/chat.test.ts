@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
+import { API_PATHS, AUTH } from "../contracts/api.js";
 import type { Receipt } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
@@ -13,7 +13,7 @@ import { claudeMcpOf, fakeAgentPath, type RunningServer, startServer } from "./s
 
 /** Reads the live stream as the screen would, keeping every event. */
 const openStream = async (app: RunningServer) => {
-  const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
+  const response = await fetch(`${app.url}${API_PATHS.events}`, { headers: { [AUTH.headerName]: app.key } });
   const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
   if (reader === undefined) throw new Error("the live stream has no body");
   const events: AppEvent[] = [];

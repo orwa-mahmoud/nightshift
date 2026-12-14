@@ -4,9 +4,7 @@
 //! holding the same or other content; the refusals for an armed shift, a live watchman and a held
 //! lock; several runs; a current workspace; and the usage errors.
 
-use std::path::Path;
-
-use crate::support::{compare_writes_as, Fixture};
+use crate::support::{compare_writes_as, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -14,14 +12,6 @@ const OLD_SCHEMA: &str = "https://raw.githubusercontent.com/orwa-mahmoud/nightsh
 
 fn same(t: &str) -> String {
     t.to_owned()
-}
-
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
 }
 
 /// A workspace written before layouts had version markers.
@@ -60,22 +50,21 @@ fn legacy(f: &Fixture) {
     );
 }
 
+/// `migrate-state` with `rest`, checked against the shell's answer recorded as `name`.
+fn migrate(name: &str, build: impl Fn(&Fixture), rest: &'static [&'static str]) {
+    compare_writes_as("migrate-state", name, build, project_args(rest), &same);
+}
+
 #[test]
 fn migrate_state_plans_and_applies_as_the_shell_does() {
     for rest in [&[][..], &["--apply"][..]] {
-        compare_writes_as("migrate-state", "ms-legacy", legacy, args(rest), &same);
+        migrate("ms-legacy", legacy, rest);
     }
     let same_there = |f: &Fixture| {
         legacy(f);
         f.file("inbox/snag-log.md", "# Snags\n\n- one, see shift-log.md.\n");
     };
-    compare_writes_as(
-        "migrate-state",
-        "ms-same",
-        same_there,
-        args(&["--apply"]),
-        &same,
-    );
+    migrate("ms-same", same_there, &["--apply"]);
     let conflict = |f: &Fixture| {
         legacy(f);
         f.file("inbox/snag-log.md", "# Snags\n\n- another\n");
@@ -84,19 +73,13 @@ fn migrate_state_plans_and_applies_as_the_shell_does() {
             "{\"report\": {\"enabled\": true}, \"receipts\": {\"enabled\": false}}\n",
         );
     };
-    compare_writes_as(
-        "migrate-state",
-        "ms-conflict",
-        conflict,
-        args(&["--apply"]),
-        &same,
-    );
+    migrate("ms-conflict", conflict, &["--apply"]);
     let empty_dir = |f: &Fixture| {
         legacy(f);
         std::fs::create_dir_all(f.project.join(".nightshift/run/evidence")).expect("a folder");
         std::fs::create_dir_all(f.project.join(".nightshift/evidence")).expect("a folder");
     };
-    compare_writes_as("migrate-state", "ms-empty", empty_dir, args(&[]), &same);
+    migrate("ms-empty", empty_dir, &[]);
     let staged = |f: &Fixture| {
         f.file("state-version", "2\n");
         f.file("run/shift-log.md", "- 2026 · shift started\n");
@@ -106,14 +89,8 @@ fn migrate_state_plans_and_applies_as_the_shell_does() {
         );
         f.file("inbox/parking-lot.md", "# Parking lot\n");
     };
-    compare_writes_as("migrate-state", "ms-v2", staged, args(&[]), &same);
-    compare_writes_as(
-        "migrate-state",
-        "ms-v2-apply",
-        staged,
-        args(&["--apply"]),
-        &same,
-    );
+    migrate("ms-v2", staged, &[]);
+    migrate("ms-v2-apply", staged, &["--apply"]);
     let record = |f: &Fixture| {
         f.file("state-version", "2\n");
         f.file(
@@ -127,20 +104,20 @@ fn migrate_state_plans_and_applies_as_the_shell_does() {
         );
     };
     for rest in [&[][..], &["--apply"][..]] {
-        compare_writes_as("migrate-state", "ms-record", record, args(rest), &same);
+        migrate("ms-record", record, rest);
     }
     let current = |f: &Fixture| {
         f.file("state-version", "3\n");
         f.file("runs/night/punch-list.md", "# Punch List — night\n");
     };
-    compare_writes_as("migrate-state", "ms-current", current, args(&[]), &same);
+    migrate("ms-current", current, &[]);
     let several = |f: &Fixture| {
         f.file("state-version", "2\n");
         f.file("runs/a/punch-list.md", "# a\n");
         f.file("runs/b/punch-list.md", "# b\n");
         f.file("run/shift-log.md", "- x\n");
     };
-    compare_writes_as("migrate-state", "ms-several", several, args(&[]), &same);
+    migrate("ms-several", several, &[]);
 }
 
 #[test]
@@ -151,43 +128,37 @@ fn migrate_state_refuses_as_the_shell_refuses() {
         f.file(".lock.d/owner", "1\n");
         f.file(".watchman", &format!("{}\n", std::process::id()));
     };
-    compare_writes_as(
-        "migrate-state",
-        "ms-armed",
-        armed,
-        args(&["--apply"]),
-        &same,
-    );
+    migrate("ms-armed", armed, &["--apply"]);
     compare_writes_as(
         "migrate-state",
         "ms-absent",
         |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("removed"),
-        args(&[]),
+        project_args(&[]),
         &same,
     );
     compare_writes_as(
         "migrate-state",
         "ms-future",
         |f| f.file("state-version", "9\n"),
-        args(&[]),
+        project_args(&[]),
         &same,
     );
     compare_writes_as(
         "migrate-state",
         "ms-malformed",
         |f| f.file("state-version", "two\n"),
-        args(&[]),
+        project_args(&[]),
         &same,
     );
     compare_writes_as(
         "migrate-state",
         "ms-bad-link",
         |f| f.file(".nightshift-link", "relative\n"),
-        args(&[]),
+        project_args(&[]),
         &same,
     );
     for (name, rest) in [("ms-bogus", &["--bogus"][..]), ("ms-help", &["--help"][..])] {
-        compare_writes_as("migrate-state", name, legacy, args(rest), &same);
+        compare_writes_as("migrate-state", name, legacy, project_args(rest), &same);
     }
     compare_writes_as(
         "migrate-state",

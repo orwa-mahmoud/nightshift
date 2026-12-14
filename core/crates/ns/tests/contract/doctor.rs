@@ -5,12 +5,10 @@
 //! errors. Commands are compared by verb: the native core names `ns <verb>` where the shell named
 //! its own script.
 
-use std::path::Path;
-
 use regex::Regex;
 
 use crate::status::{full, helpers, now};
-use crate::support::{compare_writes_as, compare_writes_named, Fixture};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -40,20 +38,19 @@ fn normal(t: &str) -> String {
     t.into_owned()
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 fn night(name: &str, build: &dyn Fn(&Fixture)) {
-    compare_writes_named("doctor", name, Some("night"), build, args(&[]), &normal);
+    compare_writes_named(
+        "doctor",
+        name,
+        Some("night"),
+        build,
+        project_args(&[]),
+        &normal,
+    );
 }
 
 fn plain(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
-    compare_writes_as("doctor", name, build, args(rest), &normal);
+    compare_writes_as("doctor", name, build, project_args(rest), &normal);
 }
 
 #[test]

@@ -856,3 +856,53 @@ pub fn sample_states() -> Vec<PathBuf> {
 pub fn sample_transcripts() -> PathBuf {
     repo().join("tests/fixtures/usage")
 }
+
+/// A verb's arguments for the fixture's project: `--project <dir>` and then `rest`.
+pub fn project_args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
+    move |p| {
+        let mut v = vec!["--project".to_owned(), p.display().to_string()];
+        v.extend(rest.iter().map(|s| (*s).to_owned()));
+        v
+    }
+}
+
+/// The plugin folder of the repository, resolved.
+pub fn plugin_root() -> PathBuf {
+    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
+        .expect("the plugin resolves")
+}
+
+/// `call` run by bash with the plugin's shell library sourced, after `args`, answered from its
+/// recorded fixture; its standard output.
+fn lib_call(call: &str, args: &[std::ffi::OsString], run: Option<&str>) -> String {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
+    let mut command = Command::new("bash");
+    command
+        .arg("-c")
+        .arg(format!(". '{}'; {call}", lib.display()))
+        .arg("bash")
+        .args(args);
+    if let Some(run) = run {
+        command.env("NIGHTSHIFT_RUN", run);
+    }
+    String::from_utf8_lossy(&crate::recorded::shell(&mut command).stdout).into_owned()
+}
+
+/// A shell library function called with `args` alone.
+pub fn lib_shell(call: &str, args: &[&str]) -> String {
+    lib_call(
+        call,
+        &args
+            .iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>(),
+        None,
+    )
+}
+
+/// A shell library function called on the fixture's site, for its run `night`, with `args` after it.
+pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
+    let mut all = vec![site.project.join(".nightshift").into_os_string()];
+    all.extend(args.iter().map(std::ffi::OsString::from));
+    lib_call(call, &all, Some("night"))
+}

@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH } from "../contracts/api.js";
 import type { PlanResponse } from "../contracts/plans.js";
 import { ATTEMPT_PACES, LANE_STATES, VERDICT_STANDINGS } from "../contracts/runs.js";
 import type { AttemptChoiceResponse, RunDetail, RunsResponse } from "../contracts/runs.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { call, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 
@@ -50,11 +49,7 @@ describe("several attempts at one item, over HTTP", () => {
   let receipts: string;
 
   const send = (path: string, body?: unknown) =>
-    fetch(`${app.url}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { [AUTH.headerName]: app.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    call(app, path, body);
   const detail = async (): Promise<RunDetail> => {
     const all = (await (await send(`/api/projects/${projectId}/runs`)).json()) as RunsResponse;
     const night = all.runs.find((candidate) => candidate.id.includes("night"));
@@ -78,9 +73,7 @@ describe("several attempts at one item, over HTTP", () => {
     await writeFile(join(receipts, BASE, "attempts.md"), RECORD);
     await writeFile(join(receipts, BASE, "attempts/attempt-1.md"), "# Attempt 1\n\nBuilt it with a cache.\n");
     await writeFile(join(state, "staging/plans/next.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     projectId = projectIdOf(project);
   });

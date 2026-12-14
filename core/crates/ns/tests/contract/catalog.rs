@@ -1,18 +1,13 @@
 //! Catalogs read as the shell reads them: every catalog's index with its stderr, and the file in
 //! force for a key, across shipped, user, configured and project folders.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use nightshift_infra::catalog;
 use nightshift_infra::site::Site;
 
-use crate::support::Fixture;
-
-fn plugin() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
+use crate::support::{plugin_root, Fixture};
 
 fn site(f: &Fixture, user: &Path) {
     f.file("state-version", "2\n");
@@ -52,14 +47,14 @@ fn site(f: &Fixture, user: &Path) {
 }
 
 fn shell(f: &Fixture, user: &Path, call: &str, args: &[&str]) -> (String, String) {
-    let lib = plugin().join("lib/lib.sh");
+    let lib = plugin_root().join("lib/lib.sh");
     let out = {
         let mut command = Command::new("bash");
         command
             .arg("-c")
             .arg(format!(". '{}'; {call}", lib.display()))
             .arg("bash")
-            .arg(plugin())
+            .arg(plugin_root())
             .arg(&f.project)
             .args(args)
             .env("XDG_CONFIG_HOME", user);
@@ -85,7 +80,7 @@ fn catalogs_read_as_the_shell_reads_them() {
             "_ns_catalog_index test \"$1\" \"$3\" \"$2\" 2>/dev/null",
             &[name],
         );
-        let ours: String = catalog::index("test", &plugin(), Some(&native), name)
+        let ours: String = catalog::index("test", &plugin_root(), Some(&native), name)
             .iter()
             .map(|e| {
                 [
@@ -118,7 +113,7 @@ fn catalogs_read_as_the_shell_reads_them() {
                 "ns_catalog_file test \"$1\" \"$3\" \"$2\" \"$4\"",
                 &[name, key],
             );
-            let ours = catalog::file("test", &plugin(), Some(&native), name, key)
+            let ours = catalog::file("test", &plugin_root(), Some(&native), name, key)
                 .map_or_default(|p| p.display().to_string());
             assert_eq!(ours, expected, "{name} {key}");
         }

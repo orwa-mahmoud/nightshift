@@ -2,13 +2,12 @@
 //! named files present, missing, empty or of the wrong type, catalog kinds met or not, the check
 //! off, the database facts a Database changes section needs, and each unavailable mode.
 
-use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_infra::evidence;
 use nightshift_infra::site::Site;
 
-use crate::support::Fixture;
+use crate::support::{plugin_root, Fixture};
 
 const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -22,11 +21,6 @@ const LIST: &str = "# Punch List — night\n\n## Items\n\n\
 - [ ] **7. Hold.** <!-- id: gg77 -->\n  - Evidence: `h.txt` check: block\n\
 - [ ] **8. Park.** <!-- id: hh88 -->\n  - Evidence: `p.txt` unavailable: park\n\
 - [ ] **9. Note.** <!-- id: ii99 -->\n  - Evidence: check: report\n";
-
-fn plugin() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
 
 fn site(f: &Fixture) {
     f.file("state-version", "3\n");
@@ -68,7 +62,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
             .arg("-c")
             .arg(format!(
                 ". '{}'; {call}",
-                plugin().join("lib/lib.sh").display()
+                plugin_root().join("lib/lib.sh").display()
             ))
             .arg("bash")
             .arg(f.project.join(".nightshift"))
@@ -115,7 +109,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
 #[test]
 fn evidence_is_checked_as_the_shell_checks_it() {
     std::env::set_var("NIGHTSHIFT_RUN", "night");
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin());
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     let (theirs, ours) = (
         Fixture::new("evidence-shell"),
         Fixture::new("evidence-native"),

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "../contracts/plans.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
-import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -84,9 +84,7 @@ describe("decisions in every state over HTTP", () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-decisions-"));
     project = await workspace(root);
     id = projectIdOf(project);
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(root, "data") });
   });
 

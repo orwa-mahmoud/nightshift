@@ -1,30 +1,15 @@
 //! `ns start-watchman` refuses, and finds a watchman already at work, as the shell does.
 
-use std::path::Path;
-
-use crate::support::{compare_writes, Fixture};
-
-fn plugin() -> std::path::PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
+use crate::support::{compare_writes, plugin_root, project_args, Fixture};
 
 fn site(f: &Fixture) {
     f.file("state-version", "3\n");
     f.file("runs/night/punch-list.md", "# Punch List — night\n");
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 #[test]
 fn start_watchman_matches_the_shell() {
-    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin());
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     for (name, rest) in [
         ("sw-no-host", &[][..]),
         ("sw-bad-host", &["--host", "nobody"][..]),
@@ -32,7 +17,7 @@ fn start_watchman_matches_the_shell() {
         ("sw-no-value", &["--host"][..]),
     ] {
         let rest: &'static [&'static str] = rest;
-        compare_writes("start-watchman", name, site, args(rest));
+        compare_writes("start-watchman", name, site, project_args(rest));
     }
     compare_writes("start-watchman", "sw-no-project", site, |_| {
         vec!["--host".into(), "claude".into()]
@@ -41,7 +26,7 @@ fn start_watchman_matches_the_shell() {
         "start-watchman",
         "sw-no-state",
         |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("the state goes"),
-        args(&["--host", "claude"]),
+        project_args(&["--host", "claude"]),
     );
     compare_writes(
         "start-watchman",
@@ -50,7 +35,7 @@ fn start_watchman_matches_the_shell() {
             site(f);
             f.file("runs/day/punch-list.md", "# Punch List — day\n");
         },
-        args(&["--host", "claude"]),
+        project_args(&["--host", "claude"]),
     );
     let mut sleeper = crate::support::sleeper();
     let pid = sleeper.id().to_string();
@@ -72,7 +57,7 @@ fn start_watchman_matches_the_shell() {
                 &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
             );
         },
-        args(&["--host", "claude"]),
+        project_args(&["--host", "claude"]),
         &held,
     );
     sleeper.kill().expect("the sleeper stops");

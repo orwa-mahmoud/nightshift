@@ -2,9 +2,7 @@
 //! stopped boxes skipped, work orders under any heading, owner patterns old and new, a pattern
 //! `grep -E` refuses, policy verdicts, both formats, and the usage errors.
 
-use std::path::Path;
-
-use crate::support::{compare_writes, compare_writes_named, Fixture};
+use crate::support::{compare_writes, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -33,14 +31,6 @@ fn site(f: &Fixture) {
     f.file("staging/work-orders.md", ORDERS);
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 #[test]
 fn preflight_needs_reads_the_open_items_as_the_shell_does() {
     let night = |name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]| {
@@ -49,14 +39,14 @@ fn preflight_needs_reads_the_open_items_as_the_shell_does() {
             name,
             Some("night"),
             build,
-            args(rest),
+            project_args(rest),
             &str::to_owned,
         );
     };
     for rest in [&[][..], &["--json"][..], &["--json", "--text"][..]] {
         night("pn-plain", &site, rest);
     }
-    compare_writes("preflight-needs", "pn-unnamed", site, args(&[]));
+    compare_writes("preflight-needs", "pn-unnamed", site, project_args(&[]));
     let owner = |f: &Fixture| {
         site(f);
         rules(
@@ -85,19 +75,29 @@ fn preflight_needs_reads_the_open_items_as_the_shell_does() {
         );
     };
     night("pn-exact", &exact, &[]);
-    compare_writes("preflight-needs", "pn-empty", |_| {}, args(&[]));
+    compare_writes("preflight-needs", "pn-empty", |_| {}, project_args(&[]));
     compare_writes(
         "preflight-needs",
         "pn-orders-only",
         |f| f.file("work-orders.md", ORDERS),
-        args(&["--json"]),
+        project_args(&["--json"]),
     );
 }
 
 #[test]
 fn preflight_needs_refuses_as_the_shell_refuses() {
-    compare_writes("preflight-needs", "pn-bogus", site, args(&["--bogus"]));
-    compare_writes("preflight-needs", "pn-help", site, args(&["--help"]));
+    compare_writes(
+        "preflight-needs",
+        "pn-bogus",
+        site,
+        project_args(&["--bogus"]),
+    );
+    compare_writes(
+        "preflight-needs",
+        "pn-help",
+        site,
+        project_args(&["--help"]),
+    );
     compare_writes("preflight-needs", "pn-no-value", site, |_| {
         vec!["--project".to_owned()]
     });
@@ -105,7 +105,7 @@ fn preflight_needs_refuses_as_the_shell_refuses() {
         "preflight-needs",
         "pn-bad-link",
         |f| f.file(".nightshift-link", "relative/path\n"),
-        args(&[]),
+        project_args(&[]),
     );
     compare_writes("preflight-needs", "pn-no-project", site, |p| {
         vec![

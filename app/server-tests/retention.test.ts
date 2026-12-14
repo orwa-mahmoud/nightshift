@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { RetentionApplied, RetentionExported, RetentionPreview, RetentionRestored } from "../contracts/health.js";
 import { HEALTH_PATHS } from "../contracts/health.js";
-import { coreBinary, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { coreBinary, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -43,9 +43,7 @@ describe("history retention from the app", () => {
     const rules = JSON.parse(await readFile(state("rules.json"), "utf8")) as Record<string, unknown>;
     rules.retention = { runtimeLogDays: 0, archiveDays: 365 };
     await writeFile(state("rules.json"), `${JSON.stringify(rules, null, 2)}\n`);
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
   });
 

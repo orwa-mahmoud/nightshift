@@ -3,12 +3,11 @@
 //! finding none; `plan-record` reading a plan's record and adding attributed lines; and every
 //! refusal and usage error.
 
-use std::path::Path;
 use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, compare_writes_named, Fixture};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
@@ -18,14 +17,6 @@ fn normal(t: &str) -> String {
         .expect("compiles")
         .replace_all(&t, "<epoch>")
         .into_owned()
-}
-
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
 }
 
 fn git(f: &Fixture, a: &[&str]) {
@@ -75,7 +66,14 @@ fn site(f: &Fixture) {
 }
 
 fn night(verb: &str, name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
-    compare_writes_named(verb, name, Some("night"), build, args(rest), &normal);
+    compare_writes_named(
+        verb,
+        name,
+        Some("night"),
+        build,
+        project_args(rest),
+        &normal,
+    );
 }
 
 #[test]
@@ -114,14 +112,14 @@ fn plan_enter_and_exit_answer_as_the_shell_does() {
             verb,
             &format!("{verb}-no-state"),
             |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("removed"),
-            args(&[]),
+            project_args(&[]),
             &normal,
         );
         compare_writes_as(
             verb,
             &format!("{verb}-bad-link"),
             |f| f.file(".nightshift-link", "relative\n"),
-            args(&[]),
+            project_args(&[]),
             &normal,
         );
     }
@@ -187,14 +185,14 @@ fn plan_record_answers_as_the_shell_does() {
         "plan-record",
         "pr-legacy",
         legacy,
-        args(&["--plan", "x"]),
+        project_args(&["--plan", "x"]),
         &normal,
     );
     compare_writes_as(
         "plan-record",
         "pr-bad-link",
         |f| f.file(".nightshift-link", "relative\n"),
-        args(&["--plan", "x"]),
+        project_args(&["--plan", "x"]),
         &normal,
     );
 }

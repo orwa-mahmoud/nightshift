@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
 import type { ActionCall, ActionDescriptor, AppState, Receipt } from "../contracts/catalog.js";
 import {
   ACTION_KINDS,
@@ -132,7 +132,7 @@ describe("the catalog over MCP", () => {
     expect(refused.isError).toBe(true);
     expect(toolValue(refused)).toContain("open the app");
 
-    const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
+    const response = await fetch(`${app.url}${API_PATHS.events}`, { headers: { [AUTH.headerName]: app.key } });
     const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
     if (reader === undefined) throw new Error("the live stream has no body");
     const decoder = new TextDecoder();

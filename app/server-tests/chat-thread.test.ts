@@ -1,14 +1,14 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
 import type { ChatEvent, ChatSessionSummary, MessageAccepted, MessageQueue, QueueResponse, SessionDetail } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AppEvent } from "../contracts/events.js";
 import { SETTINGS_PATHS, type SettingsResponse } from "../contracts/settings.js";
-import { fakeAgentPath, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -71,13 +71,11 @@ describe("a conversation's events", () => {
     await writeFile(script, JSON.stringify(turns(gate)));
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_FAKE_AGENT_SCRIPT: script, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) };
     app = await startServer(env);
     seen = [];
-    const response = await fetch(`${app.url}/api/events`, { headers: { [AUTH.headerName]: app.key } });
+    const response = await fetch(`${app.url}${API_PATHS.events}`, { headers: { [AUTH.headerName]: app.key } });
     const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
     if (reader === undefined) throw new Error("the live stream has no body");
     stop = () => void reader.cancel();

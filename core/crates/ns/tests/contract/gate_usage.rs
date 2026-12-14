@@ -3,7 +3,6 @@
 //! another item, and a flush at the end. Clock values are compared as placeholders, since the two
 //! runs read the clock seconds apart.
 
-use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::usage::Reading;
@@ -11,12 +10,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::{gate_usage, usage};
 use regex::Regex;
 
-use crate::support::Fixture;
-
-fn plugin() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
-}
+use crate::support::{plugin_root, Fixture};
 
 fn shell(f: &Fixture, call: &str, args: &[&str]) {
     let out = {
@@ -25,8 +19,8 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .arg("-c")
             .arg(format!(
                 ". '{}'; . '{}'; {call}",
-                plugin().join("lib/lib.sh").display(),
-                plugin().join("hooks/shared/gate-core.sh").display()
+                plugin_root().join("lib/lib.sh").display(),
+                plugin_root().join("hooks/shared/gate-core.sh").display()
             ))
             .arg("bash")
             .arg(f.project.join(".nightshift"))

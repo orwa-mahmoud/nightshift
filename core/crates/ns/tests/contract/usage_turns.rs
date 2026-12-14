@@ -3,26 +3,10 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::support::Fixture;
+use crate::support::{lib_shell_on, Fixture};
 use nightshift_domain::usage_turns::{bound_source, dec, enc, span_fields};
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
-
-fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = {
-        let mut command = Command::new("bash");
-        command
-            .arg("-c")
-            .arg(format!(". '{}'; {call}", lib.display()))
-            .arg("bash")
-            .arg(site.project.join(".nightshift"))
-            .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command)
-    };
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
 
 fn read(site: &Fixture, name: &str) -> String {
     std::fs::read_to_string(
@@ -49,7 +33,7 @@ fn the_turn_ledger_matches_the_shell() {
     for id in ["t1", "t1", "t2", "t1"] {
         assert_eq!(
             usage::cursor_turn(&native, id),
-            shell(&shell_site, "ns_usage_cursor_turn \"$1\" \"$2\"", &[id]),
+            lib_shell_on(&shell_site, "ns_usage_cursor_turn \"$1\" \"$2\"", &[id]),
             "the turn {id}"
         );
         assert_eq!(
@@ -65,7 +49,7 @@ fn the_turn_ledger_matches_the_shell() {
         ("t1", "input=9", "ignored"),
         ("t3", "output=1", ""),
     ] {
-        shell(&shell_site, "ns_usage_turn_note \"$@\"", &[id, fields, cov]);
+        lib_shell_on(&shell_site, "ns_usage_turn_note \"$@\"", &[id, fields, cov]);
         usage::turn_note(&native, id, fields, cov).expect("the turn is noted");
         assert_eq!(
             read(&native_site, "turns.tsv"),
@@ -75,10 +59,10 @@ fn the_turn_ledger_matches_the_shell() {
     }
     assert_eq!(
         usage::turn_covered(&native, "t1"),
-        shell(&shell_site, "ns_usage_turn_covered \"$1\" \"$2\"", &["t1"])
+        lib_shell_on(&shell_site, "ns_usage_turn_covered \"$1\" \"$2\"", &["t1"])
     );
     for (l, m) in [("2. Two", "4"), (label, "2")] {
-        shell(&shell_site, "ns_usage_turn_resolve \"$@\"", &[l, m]);
+        lib_shell_on(&shell_site, "ns_usage_turn_resolve \"$@\"", &[l, m]);
         usage::turn_resolve(&native, l, m).expect("the turns resolve");
         assert_eq!(
             read(&native_site, "turns.tsv"),
@@ -87,7 +71,7 @@ fn the_turn_ledger_matches_the_shell() {
         );
         assert_eq!(
             usage::turns_for(&native, l, m),
-            shell(&shell_site, "ns_usage_turns_for \"$@\"", &[l, m]),
+            lib_shell_on(&shell_site, "ns_usage_turns_for \"$@\"", &[l, m]),
             "the turns for {l}"
         );
     }
@@ -101,7 +85,7 @@ fn the_span_helpers_match_the_shell() {
     let odd = "a %b/c;d@e\tf";
     assert_eq!(
         enc(odd),
-        shell(&shell_site, "ns_usage_turn_enc \"$2\"", &[odd])
+        lib_shell_on(&shell_site, "ns_usage_turn_enc \"$2\"", &[odd])
     );
     assert_eq!(dec(&enc(odd)), odd);
     let (earlier, later) = (
@@ -116,7 +100,7 @@ fn the_span_helpers_match_the_shell() {
     ] {
         assert_eq!(
             span_fields(earlier, later, skip, sources),
-            shell(
+            lib_shell_on(
                 &shell_site,
                 "ns_usage_span_fields \"$2\" \"$3\" \"$4\" \"$5\"",
                 &[earlier, later, skip, sources]

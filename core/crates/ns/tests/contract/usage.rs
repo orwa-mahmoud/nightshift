@@ -2,30 +2,11 @@
 //! host totals, marks and the active item read back the same. A new segment's epoch suffix is
 //! compared as a placeholder.
 
-use std::path::Path;
-use std::process::Command;
-
-use crate::support::Fixture;
+use crate::support::{lib_shell_on, Fixture};
 use nightshift_domain::usage::{span_hosts, Reading};
 use nightshift_infra::site::Site;
 use nightshift_infra::usage;
 use regex::Regex;
-
-fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = {
-        let mut command = Command::new("bash");
-        command
-            .arg("-c")
-            .arg(format!(". '{}'; {call}", lib.display()))
-            .arg("bash")
-            .arg(site.project.join(".nightshift"))
-            .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
-        crate::recorded::shell(&mut command)
-    };
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
 
 fn file(site: &Fixture, name: &str) -> String {
     let text = std::fs::read_to_string(
@@ -152,7 +133,7 @@ fn one_reading(
     r: [&str; 7],
     earlier: &str,
 ) -> String {
-    shell(shell_site, "ns_usage_record \"$@\"", &r);
+    lib_shell_on(shell_site, "ns_usage_record \"$@\"", &r);
     let reading = Reading {
         host: r[0],
         model: r[1],
@@ -170,24 +151,24 @@ fn one_reading(
     );
     assert_eq!(
         usage::total(native).unwrap_or_default(),
-        shell(shell_site, "ns_usage_total \"$1\"", &[]),
+        lib_shell_on(shell_site, "ns_usage_total \"$1\"", &[]),
         "the total after {r:?}"
     );
     assert_eq!(
         usage::segments(native).to_string(),
-        shell(shell_site, "ns_usage_segments \"$1\"", &[]).trim_end()
+        lib_shell_on(shell_site, "ns_usage_segments \"$1\"", &[]).trim_end()
     );
     assert_eq!(
         usage::hosts(native).unwrap_or_default(),
-        shell(shell_site, "ns_usage_hosts \"$1\"", &[])
+        lib_shell_on(shell_site, "ns_usage_hosts \"$1\"", &[])
     );
     let later = usage::host_totals(native).unwrap_or_default();
     assert_eq!(
         later,
-        shell(shell_site, "ns_usage_host_totals \"$1\"", &[]),
+        lib_shell_on(shell_site, "ns_usage_host_totals \"$1\"", &[]),
         "the host totals after {r:?}"
     );
-    let expected = shell(
+    let expected = lib_shell_on(
         shell_site,
         "ns_usage_span_hosts \"$2\" \"$3\"",
         &[earlier, later.as_str()],
@@ -206,7 +187,7 @@ fn marks_and_active(shell_site: &Fixture, native_site: &Fixture, native: &Site) 
         ("1. First", "tick", "200"),
         ("2. Second", "switch", ""),
     ] {
-        shell(shell_site, "ns_usage_mark \"$@\"", &[label, kind, at]);
+        lib_shell_on(shell_site, "ns_usage_mark \"$@\"", &[label, kind, at]);
         usage::mark(native, label, kind, at.parse().ok(), None, None).expect("the mark is written");
     }
     let marks = |site: &Fixture| {
@@ -218,10 +199,10 @@ fn marks_and_active(shell_site: &Fixture, native_site: &Fixture, native: &Site) 
     assert_eq!(marks(native_site), marks(shell_site));
     assert_eq!(
         usage::mark_count(native).to_string(),
-        shell(shell_site, "ns_usage_mark_count \"$1\"", &[]).trim_end()
+        lib_shell_on(shell_site, "ns_usage_mark_count \"$1\"", &[]).trim_end()
     );
     for label in [Some("3. Third"), None] {
-        shell(
+        lib_shell_on(
             shell_site,
             "ns_usage_set_active \"$@\"",
             &[label.unwrap_or("")],
@@ -229,7 +210,7 @@ fn marks_and_active(shell_site: &Fixture, native_site: &Fixture, native: &Site) 
         usage::set_active(native, label).expect("the active item is set");
         assert_eq!(
             usage::active(native).unwrap_or_default(),
-            shell(shell_site, "ns_usage_active \"$1\"", &[])
+            lib_shell_on(shell_site, "ns_usage_active \"$1\"", &[])
         );
     }
 }

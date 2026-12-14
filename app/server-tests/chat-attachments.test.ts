@@ -8,7 +8,7 @@ import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import type { AttachmentsRefused, ChatAttachment, ChatSessionSummary, SessionDetail } from "../contracts/chat.js";
 import { ATTACHMENT_NAME_PARAM, CHAT_PATHS } from "../contracts/chat.js";
 import { SETTINGS_PATHS } from "../contracts/settings.js";
-import { fakeAgentPath, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const END = { type: "result", subtype: "success", is_error: false, result: "" };
@@ -48,9 +48,7 @@ describe("files, images and records in a message", () => {
     await writeFile(script, JSON.stringify([reply("A picture of a harbor."), reply("Read it.")]));
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_FAKE_AGENT_SCRIPT: script, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
   });
 

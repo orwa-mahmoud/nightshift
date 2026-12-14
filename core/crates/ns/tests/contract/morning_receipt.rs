@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::support::{compare_writes, Fixture};
+use crate::support::{compare_writes, project_args, Fixture};
 
 const T0: i64 = 1_797_000_000;
 
@@ -105,14 +105,6 @@ fn site(f: &Fixture) {
     commit(&f.project, "c.txt", "c\nc\n", T0 + 5000, "after every mark");
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 #[test]
 fn every_view_matches_the_shell() {
     for (name, flags) in [
@@ -123,7 +115,7 @@ fn every_view_matches_the_shell() {
         ("mr-default", &[][..]),
     ] {
         let flags: &'static [&'static str] = flags;
-        compare_writes("morning-receipt", name, site, args(flags));
+        compare_writes("morning-receipt", name, site, project_args(flags));
     }
 }
 
@@ -139,7 +131,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
                 r#"{"handoff": {"view": "reviewer", "sections": ["next", "items", "snags"]}}"#,
             );
         },
-        args(&[]),
+        project_args(&[]),
     );
     compare_writes(
         "morning-receipt",
@@ -148,7 +140,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
             site(f);
             f.file("runs/night/run/STOP", "deadline — the clock ran out\n");
         },
-        args(&["--view", "owner"]),
+        project_args(&["--view", "owner"]),
     );
     compare_writes("morning-receipt", "mr-out", site, |p| {
         vec![
@@ -170,13 +162,13 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
                 &format!("{LEDGER}not json\n"),
             );
         },
-        args(&["--view", "owner"]),
+        project_args(&["--view", "owner"]),
     );
     compare_writes(
         "morning-receipt",
         "mr-bare",
         |f| f.file("state-version", "3\n"),
-        args(&["--view", "owner"]),
+        project_args(&["--view", "owner"]),
     );
 }
 
@@ -189,13 +181,13 @@ fn refusals_match_the_shell() {
         ("mr-help", &["--help"][..]),
     ] {
         let flags: &'static [&'static str] = flags;
-        compare_writes("morning-receipt", name, site, args(flags));
+        compare_writes("morning-receipt", name, site, project_args(flags));
     }
     compare_writes(
         "morning-receipt",
         "mr-absent",
         |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("the state goes"),
-        args(&[]),
+        project_args(&[]),
     );
     compare_writes(
         "morning-receipt",

@@ -9,7 +9,7 @@ import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { ASK_OWNER_RUN } from "../contracts/plans.js";
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults } from "../contracts/plans.js";
 import type { RunsResponse } from "../contracts/runs.js";
-import { projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -122,9 +122,7 @@ describe("plans and decisions", () => {
     project = await seedProject(root);
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${harbor}\n${project}\n`);
+    const config = await registerProjects(root, [harbor, project]);
     const env = { HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: plugin };
     app = await startServer(env);
     harborId = projectIdOf(harbor);

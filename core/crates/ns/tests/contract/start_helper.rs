@@ -1,12 +1,11 @@
 //! `ns start-helper` refuses as the shell does, and takes back what it claimed when the helper
 //! cannot get a worktree of its own.
 
-use std::path::Path;
 use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, Fixture};
+use crate::support::{compare_writes_as, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -33,16 +32,8 @@ fn site(f: &Fixture) {
     assert!(ok);
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 fn case(name: &str, build: impl Fn(&Fixture), rest: &'static [&'static str]) {
-    compare_writes_as("start-helper", name, build, args(rest), &normal);
+    compare_writes_as("start-helper", name, build, project_args(rest), &normal);
 }
 
 #[test]
@@ -124,7 +115,9 @@ fn a_helper_that_gets_no_worktree_is_taken_back() {
     site(&f);
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-helper")
-        .args(args(&["--item", "aa11", "--worker", "echoer"])(&f.project))
+        .args(project_args(&["--item", "aa11", "--worker", "echoer"])(
+            &f.project,
+        ))
         .env_remove("NIGHTSHIFT_RUN")
         .env_remove("CLAUDE_PROJECT_DIR")
         .output()

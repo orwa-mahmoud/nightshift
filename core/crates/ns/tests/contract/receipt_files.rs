@@ -3,23 +3,9 @@
 //! evidence folder carried with a rename. Each write keeps the receipt's modification time.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+use crate::support::lib_shell;
 use nightshift_infra::receipt_files;
-
-fn shell(call: &str, args: &[&str]) -> String {
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = {
-        let mut command = Command::new("bash");
-        command
-            .arg("-c")
-            .arg(format!(". '{}'; {call}", lib.display()))
-            .arg("bash")
-            .args(args);
-        crate::recorded::shell(&mut command)
-    };
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
 
 fn copy(from: &Path, to: &Path) {
     let dest = if to.is_dir() {
@@ -110,31 +96,31 @@ fn receipt_writes_match_the_shell() {
                 ours.join(name),
             );
             for _ in 0..2 {
-                shell(
+                lib_shell(
                     "ns_receipt_write_block \"$1\" usage \"$2\"",
                     &[&t, &body.to_string_lossy()],
                 );
                 receipt_files::write_block(&o, "usage", "| Tokens | 12 |\n| Time | 3m |\n")
                     .expect("the block is written");
             }
-            shell(
+            lib_shell(
                 "NS_FIXED_DAY=1 ns_receipt_track_label \"$1\" \"$2\"",
                 &[&t, "9. Renamed item"],
             );
             receipt_files::track_label(
                 &o,
                 "9. Renamed item",
-                shell("date +%Y-%m-%d", &[]).trim_end(),
+                lib_shell("date +%Y-%m-%d", &[]).trim_end(),
             )
             .expect("the label is tracked");
-            shell(
+            lib_shell(
                 "_ns_replace_links \"$1\" \"$2\" \"$3\"",
                 &[&t, "](./", "](./x/"],
             );
             receipt_files::replace_links(&o, "](./", "](./x/").expect("the links are replaced");
             assert_eq!(
                 receipt_files::cell(&ours, name),
-                shell(
+                lib_shell(
                     "ns_receipt_cell \"$1\" \"$2\"",
                     &[&folder.to_string_lossy(), name]
                 )
@@ -182,7 +168,7 @@ fn an_evidence_folder_moves_with_its_receipt() {
     }
     let (theirs, ours) = (temp.join("shell"), temp.join("native"));
     let t = theirs.to_string_lossy().into_owned();
-    shell(
+    lib_shell(
         "ns_receipt_evidence_move \"$1\" \"$2\" \"$3\" && ns_receipts_relink \"$1\" \"$2\" \"$3\"",
         &[&t, "01-old-aa11.md", "01-new-aa11.md"],
     );
@@ -192,7 +178,7 @@ fn an_evidence_folder_moves_with_its_receipt() {
     assert_eq!(snapshot(&ours), snapshot(&theirs));
     assert_eq!(
         receipt_files::cell(&ours, "01-new-aa11.md"),
-        shell("ns_receipt_cell \"$1\" \"$2\"", &[&t, "01-new-aa11.md"])
+        lib_shell("ns_receipt_cell \"$1\" \"$2\"", &[&t, "01-new-aa11.md"])
     );
     crate::support::clean(&temp);
 }

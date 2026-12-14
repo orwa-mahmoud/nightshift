@@ -2,25 +2,11 @@
 //! moment cuts at, what was spent between two moments, and the usage-limit pauses, including the
 //! transcripts on the developer's laptop that hit a limit.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
+use crate::support::lib_shell;
 use nightshift_domain::usage_scan;
 use nightshift_infra::usage;
-
-fn shell(call: &str, args: &[&str]) -> String {
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = {
-        let mut command = Command::new("bash");
-        command
-            .arg("-c")
-            .arg(format!(". '{}'; {call}", lib.display()))
-            .arg("bash")
-            .args(args);
-        crate::recorded::shell(&mut command)
-    };
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
 
 fn transcripts() -> Vec<(PathBuf, &'static str)> {
     let samples = crate::support::sample_transcripts();
@@ -63,7 +49,7 @@ fn transcript_scans_match_the_shell() {
         let name = path.to_string_lossy().into_owned();
         let text = String::from_utf8_lossy(&std::fs::read(&path).expect("the transcript reads"))
             .into_owned();
-        let last = shell("_ns_usage_last_epoch \"$1\"", &[&name]);
+        let last = lib_shell("_ns_usage_last_epoch \"$1\"", &[&name]);
         assert_eq!(
             usage::last_epoch(&path).map_or_default(|e| e.to_string()),
             last,
@@ -76,13 +62,13 @@ fn transcript_scans_match_the_shell() {
             let b = bound.to_string();
             assert_eq!(
                 usage_scan::cut(&text, bound).to_string(),
-                shell("_ns_usage_cut_line \"$1\" \"$2\"", &[&name, &b]),
+                lib_shell("_ns_usage_cut_line \"$1\" \"$2\"", &[&name, &b]),
                 "{name} cut at {bound}"
             );
         }
         for (start, stop) in [(0, end), (first, middle), (middle, end), (middle, middle)] {
             let (s, e) = (start.to_string(), stop.to_string());
-            let expected = shell("ns_usage_transcript_spent \"$@\"", &[&name, kind, &s, &e]);
+            let expected = lib_shell("ns_usage_transcript_spent \"$@\"", &[&name, kind, &s, &e]);
             assert_eq!(
                 usage::transcript_spent(&path, kind, start, stop).unwrap_or_default(),
                 expected,
@@ -91,7 +77,7 @@ fn transcript_scans_match_the_shell() {
         }
         assert_eq!(
             usage::limit_intervals(&path, kind),
-            shell("_ns_usage_limit_intervals \"$1\" \"$2\"", &[&name, kind]),
+            lib_shell("_ns_usage_limit_intervals \"$1\" \"$2\"", &[&name, kind]),
             "the pauses in {name}"
         );
     }

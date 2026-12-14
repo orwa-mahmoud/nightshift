@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { CouncilDetail } from "../contracts/council.js";
 import { COUNCIL_PATHS } from "../contracts/council.js";
-import { fakeAgentPath, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const END = { type: "result", subtype: "success", is_error: false, result: "" };
@@ -36,9 +36,7 @@ describe("a planning council over HTTP", () => {
     await writeFile(script, JSON.stringify([reply("Use SQLite."), reply("Use Postgres."), reply("Still SQLite.\nPosition: kept"), reply("SQLite after all.\nPosition: changed")]));
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const config = join(root, "config");
-    await mkdir(join(config, "nightshift"), { recursive: true });
-    await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
+    const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_FAKE_AGENT_SCRIPT: script, ...(await fakeAgentPath(join(root, "bin"), "claude", join(root, "args.json"))) });
   });
 

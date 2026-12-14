@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use crate::support::{compare_writes, Fixture};
+use crate::support::{compare_writes, project_args, Fixture};
 
 const LEDGER: &str = "runs/night/run/evidence/findings.jsonl";
 
@@ -75,14 +75,6 @@ fn site(ledger: String, policy: Option<(&'static str, &'static str)>) -> impl Fn
     }
 }
 
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
-}
-
 #[test]
 fn every_class_scores_as_the_shell_scores_it() {
     for (name, flags) in [
@@ -95,7 +87,7 @@ fn every_class_scores_as_the_shell_scores_it() {
             "evidence-compare",
             name,
             site(every_class(), None),
-            args(flags),
+            project_args(flags),
         );
     }
     let moved = [
@@ -108,7 +100,7 @@ fn every_class_scores_as_the_shell_scores_it() {
         "evidence-compare",
         "cmp-moved",
         site(moved, None),
-        args(&["--baseline", "b1", "--md"]),
+        project_args(&["--baseline", "b1", "--md"]),
     );
     let failed = [
         baseline("b1", "open", "env-1", &[("a1", "da1")]),
@@ -119,20 +111,20 @@ fn every_class_scores_as_the_shell_scores_it() {
         "evidence-compare",
         "cmp-failed",
         site(failed, None),
-        args(&["--baseline", "b1", "--md"]),
+        project_args(&["--baseline", "b1", "--md"]),
     );
     let none = baseline("b1", "open", "env-1", &[]);
     compare_writes(
         "evidence-compare",
         "cmp-empty",
         site(none.clone(), None),
-        args(&["--baseline", "b1", "--md"]),
+        project_args(&["--baseline", "b1", "--md"]),
     );
     compare_writes(
         "evidence-compare",
         "cmp-empty-json",
         site(none, None),
-        args(&["--baseline", "b1"]),
+        project_args(&["--baseline", "b1"]),
     );
 }
 
@@ -165,7 +157,7 @@ fn the_modes_and_selected_debt_score_as_the_shell_scores_them() {
                 "evidence-compare",
                 &format!("{name}{flag}"),
                 site(debt.clone(), Some(policy)),
-                args(flags),
+                project_args(flags),
             );
         }
     }
@@ -186,20 +178,20 @@ fn refusals_match_the_shell() {
             "evidence-compare",
             name,
             site(ledger.clone(), None),
-            args(flags),
+            project_args(flags),
         );
     }
     compare_writes(
         "evidence-compare",
         "cmp-bad-line",
         site(format!("{}\nnot json\n", finding("a", "open", "d")), None),
-        args(&["--baseline", "b1"]),
+        project_args(&["--baseline", "b1"]),
     );
     compare_writes(
         "evidence-compare",
         "cmp-no-class",
         site(r#"{"id":"b1","domain":"baseline"}"#.to_owned(), None),
-        args(&["--baseline", "b1"]),
+        project_args(&["--baseline", "b1"]),
     );
     compare_writes(
         "evidence-compare",
@@ -213,7 +205,7 @@ fn refusals_match_the_shell() {
             .join("\n"),
             None,
         ),
-        args(&["--baseline", "b1"]),
+        project_args(&["--baseline", "b1"]),
     );
     compare_writes(
         "evidence-compare",
@@ -222,7 +214,7 @@ fn refusals_match_the_shell() {
             f.file("state-version", "3\n");
             f.file("runs/night/punch-list.md", "# Punch List — night\n");
         },
-        args(&["--baseline", "b1"]),
+        project_args(&["--baseline", "b1"]),
     );
     compare_writes(
         "evidence-compare",

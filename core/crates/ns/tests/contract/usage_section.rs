@@ -2,28 +2,14 @@
 //! every real item ledger on the developer's laptop, and session lines made to cover shared and
 //! legacy Cursor turns, handoffs, a budget's events and a helper's blank zeros.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
+use crate::support::lib_shell;
 use nightshift_domain::budget;
 use nightshift_domain::session_words as words;
 use nightshift_domain::usage_section::{section, Context};
 use nightshift_infra::clock::{local_time, Precision};
 use nightshift_infra::hosts;
-
-fn shell(call: &str, args: &[&str]) -> String {
-    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
-    let out = {
-        let mut command = Command::new("bash");
-        command
-            .arg("-c")
-            .arg(format!(". '{}'; {call}", lib.display()))
-            .arg("bash")
-            .args(args);
-        crate::recorded::shell(&mut command)
-    };
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
 
 fn native(data: &str) -> String {
     let lt = |e: &str| {
@@ -92,7 +78,7 @@ fn usage_sections_match_the_shell() {
     for data in cases {
         assert_eq!(
             native(&data),
-            shell("ns_receipt_usage_section \"$1\"", &[&data]),
+            lib_shell("ns_receipt_usage_section \"$1\"", &[&data]),
             "{data}"
         );
     }
@@ -116,21 +102,21 @@ fn formatters_match_the_shell() {
     ] {
         assert_eq!(
             words::scale(n),
-            shell("ns_usage_scale \"$1\"", &[n]),
+            lib_shell("ns_usage_scale \"$1\"", &[n]),
             "scale {n}"
         );
     }
     for s in ["", "0", "59", "60", "3599", "3600", "86399", "off"] {
         assert_eq!(
             words::duration(s),
-            shell("ns_usage_duration \"$1\"", &[s]),
+            lib_shell("ns_usage_duration \"$1\"", &[s]),
             "duration {s}"
         );
     }
     for t in ["3h 20m 5s", "45m", "1.5h 2s", "12", "2s 3m"] {
         assert_eq!(
             words::parse_seconds(t).to_string(),
-            shell("ns_usage_parse_seconds \"$1\"", &[t]),
+            lib_shell("ns_usage_parse_seconds \"$1\"", &[t]),
             "seconds {t}"
         );
     }
@@ -143,36 +129,36 @@ fn formatters_match_the_shell() {
         let line = format!("{hosts}\t{effort}\n");
         assert_eq!(
             words::ran_words(&line),
-            shell("ns_session_ran_words \"$1\" \"$2\"", &[hosts, effort]),
+            lib_shell("ns_session_ran_words \"$1\" \"$2\"", &[hosts, effort]),
             "ran {hosts}"
         );
         assert_eq!(
             words::host_words(hosts),
-            shell("ns_session_host_words \"$1\"", &[hosts]),
+            lib_shell("ns_session_host_words \"$1\"", &[hosts]),
             "hosts {hosts}"
         );
     }
     for f in ["input=1200,output=30000", "cache_read=7", ""] {
         assert_eq!(
             words::turn_words(f),
-            shell("ns_receipt_turn_words \"$1\"", &[f]),
+            lib_shell("ns_receipt_turn_words \"$1\"", &[f]),
             "turn {f}"
         );
     }
     let odd = "a b\tc%d";
     assert_eq!(
         words::encode(odd),
-        shell("ns_receipt_encode \"$1\"", &[odd])
+        lib_shell("ns_receipt_encode \"$1\"", &[odd])
     );
     assert_eq!(words::decode(&words::encode(odd)), odd);
     let line = "s 1 2 3 4 5 ticked host=x/y turn=a turn=b why=w%20x";
     assert_eq!(
         words::extra(line, "why"),
-        shell("ns_session_extra \"$1\" why", &[line]).trim_end()
+        lib_shell("ns_session_extra \"$1\" why", &[line]).trim_end()
     );
     assert_eq!(
         words::turns(line).join("\n"),
-        shell("ns_session_turns \"$1\"", &[line]).trim_end()
+        lib_shell("ns_session_turns \"$1\"", &[line]).trim_end()
     );
     for text in [
         "soft 30m, hard 2M",
@@ -185,7 +171,7 @@ fn formatters_match_the_shell() {
         let ours = budget::parse(text).map_or_default(|b| b.line());
         assert_eq!(
             ours,
-            shell("ns_budget_parse \"$1\"", &[text]).trim_end(),
+            lib_shell("ns_budget_parse \"$1\"", &[text]).trim_end(),
             "budget {text:?}"
         );
     }

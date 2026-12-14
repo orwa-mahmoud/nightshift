@@ -2,11 +2,9 @@
 //! a run with every record filled in, helpers, a live watchman from a removed install, an idle
 //! worker, an artifact workspace, several runs named and unnamed, and the usage errors.
 
-use std::path::Path;
-
 use regex::Regex;
 
-use crate::support::{compare_writes_as, compare_writes_named, Fixture};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -34,14 +32,6 @@ static START: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
 
 pub fn now() -> u64 {
     *START
-}
-
-fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
-    move |p| {
-        let mut v = vec!["--project".to_owned(), p.display().to_string()];
-        v.extend(rest.iter().map(|s| (*s).to_owned()));
-        v
-    }
 }
 
 /// A run with every record status reads.
@@ -148,7 +138,14 @@ pub fn helpers(f: &Fixture) {
 }
 
 fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
-    compare_writes_named("status", name, Some("night"), build, args(rest), &normal);
+    compare_writes_named(
+        "status",
+        name,
+        Some("night"),
+        build,
+        project_args(rest),
+        &normal,
+    );
 }
 
 #[test]
@@ -194,7 +191,7 @@ fn status_reports_a_run_as_the_shell_does() {
         );
     };
     night("st-bare", &bare, &[]);
-    compare_writes_as("status", "st-only-run", bare, args(&[]), &normal);
+    compare_writes_as("status", "st-only-run", bare, project_args(&[]), &normal);
 }
 
 #[test]
@@ -203,7 +200,7 @@ fn status_reads_other_layouts_as_the_shell_does() {
         "status",
         "st-missing",
         |f| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("removed"),
-        args(&[]),
+        project_args(&[]),
         &normal,
     );
     let legacy = |f: &Fixture| {
@@ -215,7 +212,7 @@ fn status_reads_other_layouts_as_the_shell_does() {
         f.file("deadline", "12\n");
         f.file("STOP", "");
     };
-    compare_writes_as("status", "st-legacy", legacy, args(&[]), &normal);
+    compare_writes_as("status", "st-legacy", legacy, project_args(&[]), &normal);
     let two = |f: &Fixture| {
         f.file("state-version", "3\n");
         f.file(
@@ -235,14 +232,21 @@ fn status_reads_other_layouts_as_the_shell_does() {
         ("st-two-named", &["--run", "b"][..]),
         ("st-two-unknown", &["--run", "c"][..]),
     ] {
-        compare_writes_as("status", name, two, args(rest), &normal);
+        compare_writes_as("status", name, two, project_args(rest), &normal);
     }
-    compare_writes_named("status", "st-two-env", Some("a"), two, args(&[]), &normal);
+    compare_writes_named(
+        "status",
+        "st-two-env",
+        Some("a"),
+        two,
+        project_args(&[]),
+        &normal,
+    );
     let none = |f: &Fixture| {
         f.file("state-version", "3\n");
         std::fs::create_dir_all(f.project.join(".nightshift/runs")).expect("runs");
     };
-    compare_writes_as("status", "st-no-runs", none, args(&[]), &normal);
+    compare_writes_as("status", "st-no-runs", none, project_args(&[]), &normal);
 }
 
 #[test]
@@ -253,7 +257,7 @@ fn status_refuses_as_the_shell_refuses() {
         ("st-help", &["--help"][..]),
         ("st-run-no-value", &["--run"][..]),
     ] {
-        compare_writes_as("status", name, site, args(rest), &normal);
+        compare_writes_as("status", name, site, project_args(rest), &normal);
     }
     compare_writes_as(
         "status",

@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import { ERROR_CODES } from "../contracts/api.js";
 import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "../contracts/catalogs.js";
 import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "../contracts/catalogs.js";
-import { pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { call, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
@@ -22,11 +22,7 @@ describe("the catalogs page", () => {
   let myGates: string;
 
   const send = (path: string, body?: unknown) =>
-    fetch(`${app.url}${path}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { [AUTH.headerName]: app.key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    call(app, path, body);
   const catalogOf = async (name: string): Promise<Catalog> => {
     const all = (await (await send(`/api/projects/${projectId}/catalogs`)).json()) as CatalogsResponse;
     const found = all.catalogs.find((catalog) => catalog.name === name);
@@ -64,7 +60,7 @@ describe("the catalogs page", () => {
 
   it("shows each catalog as a tree from its three sources, with a broken entry's problem and line", async () => {
     const all = (await (await send(`/api/projects/${projectId}/catalogs`)).json()) as CatalogsResponse;
-    expect(all.catalogs.map((catalog) => catalog.name)).toEqual(["shifts", "evidence", "gates", "edge-cases"]);
+    expect(all.catalogs.map((catalog) => catalog.name)).toEqual(["shifts", "evidence", "gates", "edge-cases", "receipts"]);
     for (const catalog of all.catalogs) expect(catalog.entries.some((entry) => entry.source === CATALOG_SOURCES.shipped)).toBe(true);
     const gates = await catalogOf("gates");
     const sources = new Set(gates.entries.map((entry) => entry.source));
