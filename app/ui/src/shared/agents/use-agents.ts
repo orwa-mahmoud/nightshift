@@ -6,6 +6,7 @@ import { QUERY_KEYS } from "@core/constants";
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
 import { getJson } from "../api/client";
 import { useModelPreferences } from "../settings/use-settings";
+import { familiesOf } from "./model-families";
 import { pickable } from "./model-choices";
 
 /** One agent and its own request: pending until that agent's CLI answers, failed on its own. */
@@ -50,6 +51,18 @@ export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentI
 };
 
 export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? model.id;
+
+/** A model's name by its id, as the pickers show it, from any agent's lists; the id itself when no agent lists it. */
+export const useModelName = (): ((id: string) => string) => {
+  const { agents } = useAgents();
+  return (id) => {
+    const families = agents.flatMap((agent) => agent.connections.flatMap((connection) => familiesOf(connection.models)));
+    const family = families.find((each) => each.members.some((member) => member.id === id));
+    const model = family?.members.find((member) => member.id === id);
+    if (family === undefined || model === undefined) return id;
+    return family.members.length > 1 ? family.label : modelLabel(model);
+  };
+};
 
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;

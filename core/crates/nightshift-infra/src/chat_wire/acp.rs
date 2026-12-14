@@ -5,6 +5,7 @@
 use serde_json::{json, Map, Value};
 
 use nightshift_domain::chat::{question_ask, Answer, Event, Question, State};
+use nightshift_domain::worker_choice::carried_effort;
 
 pub const PROTOCOL_VERSION: u64 = 1;
 /// Cursor's own method for putting questions to the person.
@@ -133,6 +134,31 @@ pub fn session_id(result: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
+}
+
+/// The value a session takes for `wanted`: the id itself when the session lists it, else the
+/// session's entry for the same model, named without the effort the id carries. Cursor's ACP takes
+/// one entry per model, with the variant its own settings chose, not the ids its CLI lists.
+#[must_use]
+pub fn session_model(opened: &Value, wanted: &str) -> Option<String> {
+    let listed = opened.pointer("/models/availableModels")?.as_array()?;
+    let field =
+        |entry: &Value, key: &str| entry.get(key).and_then(Value::as_str).map(str::to_owned);
+    if listed
+        .iter()
+        .any(|entry| field(entry, "modelId").as_deref() == Some(wanted))
+    {
+        return Some(wanted.to_owned());
+    }
+    let effort = carried_effort(wanted);
+    let base = wanted
+        .strip_suffix(&format!("-{effort}"))
+        .filter(|_| !effort.is_empty())
+        .unwrap_or(wanted);
+    listed
+        .iter()
+        .find(|entry| field(entry, "name").as_deref() == Some(base))
+        .and_then(|entry| field(entry, "modelId"))
 }
 
 fn text_block(content: Option<&Value>) -> String {
@@ -549,8 +575,38 @@ pub fn turn_end(host: Host, stop_reason: &str, text: &str) -> Vec<Event> {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::{form_questions, form_reply, permission, permission_reply, update_events, Host};
+    use super::{
+        form_questions, form_reply, permission, permission_reply, session_model, update_events,
+        Host,
+    };
     use nightshift_domain::chat::{Answer, Event};
+
+    #[test]
+    fn a_chosen_model_is_sent_as_the_entry_the_session_lists_for_it() {
+        let opened = json!({ "models": { "availableModels": [
+            { "modelId": "composer-2.5[fast=true]", "name": "composer-2.5" },
+            { "modelId": "gpt-6.2-sol[context=272k,reasoning=high,fast=false]", "name": "gpt-6.2-sol" },
+        ] } });
+        let pick = |wanted| session_model(&opened, wanted);
+        assert_eq!(
+            pick("composer-2.5").as_deref(),
+            Some("composer-2.5[fast=true]")
+        );
+        assert_eq!(
+            pick("composer-2.5-fast").as_deref(),
+            Some("composer-2.5[fast=true]")
+        );
+        assert_eq!(
+            pick("gpt-6.2-sol-xhigh-fast").as_deref(),
+            Some("gpt-6.2-sol[context=272k,reasoning=high,fast=false]")
+        );
+        assert_eq!(
+            pick("composer-2.5[fast=true]").as_deref(),
+            Some("composer-2.5[fast=true]")
+        );
+        assert_eq!(pick("grok-4.7"), None);
+        assert_eq!(session_model(&json!({}), "composer-2.5"), None);
+    }
 
     fn lines(recording: &str) -> Vec<Value> {
         recording

@@ -940,12 +940,10 @@ fn a_scheduled_plan_carries_its_model_and_effort_in_the_hosts_own_spelling() {
         "host: antigravity\nmodel: gemini-high\neffort: high\n",
     )))
     .expect_err("a conversation with Antigravity takes no separate effort");
-    assert!(
-        antigravity.contains("model whose id names the level"),
-        "{antigravity}"
-    );
-    let joined = host_registry::chat_choice("cursor", Some("gpt-5"), Some("high")).expect("joined");
-    assert_eq!(joined, (Some("gpt-5-high".to_owned()), None));
+    assert!(antigravity.contains("takes no effort"), "{antigravity}");
+    let refused = host_registry::chat_choice("cursor", Some("gpt-5"), Some("high"))
+        .expect_err("a conversation with Cursor takes no effort");
+    assert!(refused.contains("takes no effort"), "{refused}");
 }
 
 #[test]

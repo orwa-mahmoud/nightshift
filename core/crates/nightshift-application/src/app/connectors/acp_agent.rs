@@ -119,7 +119,7 @@ impl AcpAgent {
     fn handshake(self: &Arc<Self>) {
         let l = &self.launch;
         let cwd = l.cwd.to_string_lossy();
-        let opened = (|| -> Result<String, String> {
+        let opened = (|| -> Result<(String, Value), String> {
             let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
             self.takes_images.store(
                 acp::takes_images(&initialized),
@@ -139,16 +139,18 @@ impl AcpAgent {
                 Host::Cursor => l.resume.clone().or_else(|| acp::session_id(&reply)),
                 Host::Antigravity => acp::session_id(&reply),
             };
-            id.ok_or_else(|| format!("{} did not name the conversation", self.name()))
+            let id = id.ok_or_else(|| format!("{} did not name the conversation", self.name()))?;
+            Ok((id, reply))
         })();
         match opened {
-            Ok(id) => {
+            Ok((id, reply)) => {
                 lock(&self.state).session = Some(id.clone());
                 (self.hooks.host_session)(id.clone());
                 if let Some(model) = &l.model {
+                    let value = acp::session_model(&reply, model).unwrap_or_else(|| model.clone());
                     if let Err(e) = self.call(
                         "session/set_model",
-                        &json!({ "sessionId": id, "modelId": model }),
+                        &json!({ "sessionId": id, "modelId": value }),
                     ) {
                         (self.hooks.event)(Event::Error(format!(
                             "{} kept its current model, not {model}: {e}",

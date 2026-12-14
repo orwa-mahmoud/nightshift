@@ -102,7 +102,7 @@
     "hostNoWorker": "{{agent}} 不能在无人值守时执行计划。请选一个能做的代理。",
     "model": "模型",
     "effort": "力度",
-    "effortNone": "{{agent}} 在这里不单独接受力度。请选一个标识里写明力度的模型，并把这里留空。",
+    "effortNone": "{{agent}} 在这里不接受力度：每个模型都按它自己的力度运行，所以请把这里留空。",
     "effortInModel": "{{agent}} 把力度写在模型标识里，所以力度需要一个模型。",
     "overlap": "如果它还在运行",
     "overlapSkip": "跳过新的一次",

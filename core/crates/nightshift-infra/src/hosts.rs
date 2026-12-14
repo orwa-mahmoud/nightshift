@@ -545,8 +545,13 @@ pub fn worker_name_ok(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '+' | '-'))
 }
 
+/// The mark a model list puts after the model it runs when none is named.
+const DEFAULT_MARK: &str = "(default)";
+/// The mark a model list puts after the model in use: state that goes stale, not the name.
+const CURRENT_MARK: &str = "(current)";
+
 /// The models a model-list probe printed, one per line as `<id>\t<label>` or `<id> - <label>`,
-/// each once, the one the CLI marks `(default)` as the default.
+/// each once, the one the CLI marks `(default)` as the default, and the names without the marks.
 #[must_use]
 pub fn listed_models(text: &str) -> Vec<Model> {
     let mut out: Vec<Model> = Vec::new();
@@ -557,8 +562,8 @@ pub fn listed_models(text: &str) -> Vec<Model> {
         if !worker_name_ok(id) || out.iter().any(|m| m.id == id) {
             continue;
         }
-        let default = label.contains("(default)");
-        let label = label.replace("(default)", "");
+        let default = label.contains(DEFAULT_MARK);
+        let label = label.replace(DEFAULT_MARK, "").replace(CURRENT_MARK, "");
         out.push(Model {
             label: Some(label.trim().to_owned()).filter(|l| !l.is_empty()),
             default,
@@ -703,4 +708,18 @@ pub fn env_host() -> String {
         })
         .or(named.first())
         .map_or_default(|h| (*h).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::listed_models;
+
+    #[test]
+    fn a_listed_name_drops_the_marks_that_say_which_model_is_in_use() {
+        let models =
+            listed_models("auto - Auto (default)\ncomposer-2.5 - Composer 2.5 (current)\n");
+        let names: Vec<_> = models.iter().map(|m| m.label.as_deref()).collect();
+        assert_eq!(names, [Some("Auto"), Some("Composer 2.5")]);
+        assert!(models[0].default && !models[1].default);
+    }
 }

@@ -2,7 +2,7 @@ import { ATTACHMENT_DELIVERIES } from "@contracts/chat";
 import type { ToolDensity } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Blockquote, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
-import { useAgentTitle } from "@shared/agents/use-agents";
+import { useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
@@ -214,9 +214,20 @@ type NoteItem = Extract<ThreadItem, { kind: "note" }>;
 const characterText = (t: ChatT, item: Extract<NoteItem, { note: "character" }>): string =>
   item.character === null ? t("thread.character.none") : t("thread.character.now", { name: item.name ?? item.character });
 
+/** The names a note gives what switched: an agent by its title, a model by the name its agent lists. */
+interface Names {
+  readonly agent: (host: string) => string;
+  readonly model: (id: string) => string;
+}
+
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" }>): string => {
-  const named = (value: string) => (value === "" ? t("thread.theDefault") : value);
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" }>, names: Names): string => {
+  const named = (value: string) => {
+    if (value === "") return t("thread.theDefault");
+    if (item.note === "switch" && item.what === "host") return names.agent(value);
+    if (item.note === "switch" && item.what === "model") return names.model(value);
+    return value;
+  };
   switch (item.note) {
     case "switch":
       return t(`thread.switch.${item.what}`, { from: named(item.from), to: named(item.to) });
@@ -249,6 +260,8 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
 const Note = ({ item, onOpenSession }: Readonly<{ item: NoteItem; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
+  const agent = useAgentTitle();
+  const model = useModelName();
   if (item.note === "compaction") {
     return item.summary === "" ? (
       <Text size="xs" c="dimmed" data-testid="chat-note" data-note="compaction">
@@ -278,7 +291,7 @@ const Note = ({ item, onOpenSession }: Readonly<{ item: NoteItem; onOpenSession:
       </Text>
     );
   }
-  const said = noteText(t, item);
+  const said = noteText(t, item, { agent, model });
   return (
     <Text size="xs" c={item.note === "error" || item.note === "failed" ? "red" : "dimmed"} data-testid="chat-note" data-note={item.note} style={{ overflowWrap: "anywhere" }}>
       {said}

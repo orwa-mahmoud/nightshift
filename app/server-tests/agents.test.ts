@@ -210,7 +210,7 @@ describe("agents, their connections and their models", () => {
 
     const refused = await api("POST", SCHEDULE_PATHS.schedules, { target: person, fields: { ...daily, host: "antigravity", model: "gemini-high", effort: "high" } });
     expect(refused.status).toBe(400);
-    expect(((await refused.json()) as ErrorBody).detail).toContain("model whose id names the level");
+    expect(((await refused.json()) as ErrorBody).detail).toContain("takes no effort");
     const unattended = await api("POST", SCHEDULE_PATHS.schedules, { target: person, fields: { ...daily, host: "nobody" } });
     expect(unattended.status).toBe(400);
 

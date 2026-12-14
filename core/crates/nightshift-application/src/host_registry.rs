@@ -320,7 +320,7 @@ pub fn chat_choice(
             Ok((Some(choice.model), None))
         }
         EffortSupport::Unavailable => Err(format!(
-            "{} takes no separate effort in a conversation: choose a model whose id names the level, or leave the effort empty",
+            "{} takes no effort in a conversation: it runs each model at its own level, so leave the effort empty",
             title(host)
         )),
     }

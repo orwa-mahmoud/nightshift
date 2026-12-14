@@ -87,7 +87,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   // The models in the person's order for conversations, without the ones hidden or turned off, save the one in use.
   const models = agent === undefined || connection === undefined ? [] : pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: MODEL_ROLES.chat, projectId }, [seat.model]);
   const effortSupport = agent?.capabilities.chatEffort ?? EFFORT_SUPPORT.native;
-  const choices = effortSupport === EFFORT_SUPPORT.model ? carriedChoices(models, seat) : nativeChoices(models, seat);
+  const choices = effortSupport === EFFORT_SUPPORT.native ? nativeChoices(models, seat) : carriedChoices(models, seat);
   return (
     <Stack gap={4}>
       <Group gap="xs" grow>

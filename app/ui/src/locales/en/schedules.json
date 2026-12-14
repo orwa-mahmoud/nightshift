@@ -102,7 +102,7 @@
     "hostNoWorker": "{{agent}} cannot work a plan unattended. Choose an agent that can.",
     "model": "Model",
     "effort": "Effort",
-    "effortNone": "{{agent}} takes no separate effort here. Choose a model whose id names the level, and leave this empty.",
+    "effortNone": "{{agent}} takes no effort here: it runs each model at its own level, so leave this empty.",
     "effortInModel": "{{agent}} carries the effort in the model's id, so an effort needs a model.",
     "overlap": "If it is still running",
     "overlapSkip": "Skip the new run",

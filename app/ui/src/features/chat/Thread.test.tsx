@@ -3,7 +3,7 @@ import { DEFAULT_VOICE, TOOL_DENSITIES } from "@contracts/settings";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { overviewOf } from "../../../test/agents";
+import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
@@ -68,6 +68,24 @@ describe("a conversation as it happened", () => {
     expect(notes[0]?.tagName).toBe("DETAILS");
     expect(notes[0]).toHaveTextContent("So far: the heading is fixed in one file.");
     expect(notes[1]).toHaveTextContent("Model changed from the default to opus.");
+  });
+
+  it("names the models a switch moved between as the picker does, an agent's variants as their one model", async () => {
+    const cursor = agentOf("cursor", [], {
+      connections: [connectionOf("sign-in", { models: [
+        modelOf("composer-2.5", { label: "Composer 2.5" }),
+        modelOf("gpt-5.5-high", { label: "GPT-5.5 1M High", carriedEffort: "high" }),
+        modelOf("gpt-5.5-none", { label: "GPT-5.5 1M None", carriedEffort: "none" }),
+      ] })],
+    });
+    stubFetch(({ url }) => {
+      if (url === "/api/agents") return Response.json(overviewOf(["cursor"], { titles: { cursor: "Cursor" } }));
+      if (url === "/api/agents/cursor") return Response.json(cursor);
+      return new Response(null, { status: 404 });
+    });
+    const turn: KeptEvent[] = [kept(1, { kind: "switch", what: "model", from: "composer-2.5", to: "gpt-5.5-none" })];
+    renderWithProviders(<Thread items={threadOf(turn)} host="cursor" density="list" />);
+    await waitFor(() => { expect(screen.getByTestId("chat-note")).toHaveTextContent("Model changed from Composer 2.5 to GPT-5.5 1M."); });
   });
 
   it("shows a line for each call, and opens each with what it is: a diff, a command's output, a search's files", async () => {
