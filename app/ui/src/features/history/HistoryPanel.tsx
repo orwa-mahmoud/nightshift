@@ -81,7 +81,8 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
             <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(data.usage.total.input)} />
             <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(data.usage.total.output)} />
           </StatTiles>
-          <OrganizeHistory projectId={projectId} />
+          {/* With nothing filed there is no history to organize or clean up. */}
+          {data.entries.length > 0 && <OrganizeHistory projectId={projectId} />}
           <ViewSwitch label={t("filed")} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
           {view === VIEWS.shifts &&
             (data.entries.length === 0 ? (

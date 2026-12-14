@@ -1,6 +1,8 @@
 import { fillPath } from "@shared/api/paths";
 
 export const PROJECTS_LIST_PATH = "/";
+/** The folder every project sits under; on its own it leads to the list. */
+export const PROJECTS_FOLDER_PATH = "/projects";
 export const PROJECT_PATH = "/projects/:projectId";
 export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
 export const PROJECT_TABS = ["runs", "plans", "decisions", "history", "health"] as const;

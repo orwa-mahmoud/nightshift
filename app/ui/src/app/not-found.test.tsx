@@ -1,6 +1,6 @@
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../test/render";
@@ -23,5 +23,13 @@ describe("an address no page answers", () => {
     expect(await screen.findByText("That page does not exist.")).toBeInTheDocument();
     expect(screen.queryByText(/This page failed to show/)).toBeNull();
     expect(reported.filter((url) => url.includes("client-errors"))).toEqual([]);
+  });
+
+  it("leads the folder every project sits under to the project list", async () => {
+    stubFetch(({ url }) => (url === "/api/settings" ? Response.json(SETTINGS) : new Response(null, { status: 404 })));
+    const memory = createMemoryRouter(router.routes, { initialEntries: ["/projects"] });
+    renderWithProviders(<RouterProvider router={memory} />);
+    await waitFor(() => { expect(memory.state.location.pathname).toBe("/"); });
+    expect(screen.queryByText("That page does not exist.")).toBeNull();
   });
 });
