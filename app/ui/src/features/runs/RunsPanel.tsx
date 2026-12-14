@@ -58,6 +58,10 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const total = run.open + run.ticked + run.stopped;
+  const filedText = (): string => {
+    if (run.filedOn !== null) return format.calendarDate(run.filedOn);
+    return run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow");
+  };
   const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
   return (
     <Stack gap="xs" data-testid="run-card">
@@ -72,7 +76,7 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
       <Progress value={total === 0 ? 0 : (run.ticked / total) * PERCENT} color="teal" size="sm" radius="xl" />
       <Group justify="space-between" c="dimmed" gap="xs">
         <Text size="xs">{t("itemCount", { ticked: run.ticked, total })}</Text>
-        <Text size="xs">{run.filedOn !== null ? format.calendarDate(run.filedOn) : run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow")}</Text>
+        <Text size="xs">{filedText()}</Text>
       </Group>
       <Text size="xs" c="dimmed">
         {/* A run that worked and counted no tokens kept no usage record; it did not work for free. */}

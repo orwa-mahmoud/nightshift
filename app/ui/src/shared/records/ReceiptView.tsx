@@ -179,6 +179,10 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
     const reason = session.pauseReason === null ? "" : ` (${session.pauseReason})`;
     return ` · ${t("receipt.paused", { time: format.duration(session.pausedSeconds) })}${reason}`;
   };
+  const endedText = (session: ReceiptSession): string => {
+    const how = t(`receipt.ended.${session.ended}`, { defaultValue: session.ended.replaceAll("-", " ") });
+    return ` · ${how}`;
+  };
   return (
     <Stack gap="xs" data-testid="receipt-sessions">
       <div style={{ position: "relative", height: 14, borderRadius: 7, background: "color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent)" }} dir="ltr">
@@ -205,7 +209,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
             <Text size="xs" style={{ overflowWrap: "anywhere" }}>
               {between(session.start, session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
               {session.pausedSeconds > 0 && pausedText(session)}
-              {session.ended !== "" && ` · ${t(`receipt.ended.${session.ended}`, { defaultValue: session.ended.replaceAll("-", " ") })}`}
+              {session.ended !== "" && endedText(session)}
             </Text>
           </Group>
         ))}

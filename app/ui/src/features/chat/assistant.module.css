@@ -7,6 +7,14 @@
 .panel {
   position: fixed;
   z-index: var(--layer-assistant);
+  /* A non-modal dialog: none of the browser's own dialog box, the panel draws its own. */
+  inset: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
 }
 
 .launcher {

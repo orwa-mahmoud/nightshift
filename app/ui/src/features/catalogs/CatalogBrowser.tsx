@@ -17,12 +17,18 @@ import { EntryView } from "./EntryView";
 import { Refusal } from "./Refusal";
 import type { CatalogPlace, TreeFilter } from "./tree";
 import { buildTree, entriesUnder, parentOf, scopesFor } from "./tree";
-import { isCatalogName } from "./words";
+import { useCatalogTitle } from "./words";
 import { useCatalogActions } from "./use-catalog-actions";
 import { CardGrid, FolderBody, Problems, type Sort, SORTS } from "./CatalogTree";
 
 /** The sources the filter offers, in the order it lists them; a folder a project's rules add shows as its own badge, not here. */
 const FILTER_SOURCES = [CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person] as const;
+
+/** The filter's sources that some entry of `catalogs` comes from. */
+const sourcesIn = (catalogs: readonly Catalog[]): CatalogSource[] => {
+  const held = new Set(catalogs.flatMap((catalog) => catalog.entries.map((entry) => entry.source)));
+  return FILTER_SOURCES.filter((source) => held.has(source));
+};
 
 /** The entry open in the full view: its catalog and its key. */
 interface Open {
@@ -38,17 +44,18 @@ interface Open {
  */
 export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ place: CatalogPlace; catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const titleOf = useCatalogTitle();
   const catalog = catalogs.find((candidate) => candidate.name === name);
   const [text, setText] = useState("");
   const [sources, setSources] = useState<CatalogSource[]>([]);
   const [showHidden, setShowHidden] = useState(false);
   const [sort, setSort] = useState<Sort>("name");
-  const [foldedKeys, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [foldedKeys, setFoldedKeys] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const [ask, setAsk] = useState<{ readonly catalog: string; readonly ask: Ask } | null>(null);
   const send = useCatalogChange(place, name);
   const scopes = scopesFor(place);
-  const present = useMemo(() => FILTER_SOURCES.filter((source) => catalogs.some((each) => each.entries.some((entry) => entry.source === source))), [catalogs]);
+  const present = useMemo(() => sourcesIn(catalogs), [catalogs]);
   const filter = useMemo<TreeFilter>(() => ({ text, sources, showHidden }), [text, sources, showHidden]);
   const searching = text.trim() !== "";
   const root = useMemo(() => (catalog === undefined ? null : buildTree(catalog, filter)), [catalog, filter]);
@@ -82,7 +89,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const openInCatalog = (key: string | null) => { setOpen(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
 
   const toggle = (key: string) => {
-    setFolded((current) => {
+    setFoldedKeys((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -94,7 +101,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     setAsk(null);
     if (made.kind === "deleteEntry") setOpen(null);
     if ((made.kind === "moveEntry" || made.kind === "copy" || made.kind === "newEntry") && key !== null && askCatalog !== undefined) {
-      setFolded((current) => new Set([...current].filter((folded) => !ancestors(key).includes(folded))));
+      setFoldedKeys((current) => new Set([...current].filter((folded) => !ancestors(key).includes(folded))));
       setOpen({ catalog: askCatalog.name, key });
     }
   };
@@ -151,7 +158,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
             everywhere.map((found) => (
               <section key={found.catalog.name} className={classes.folder} data-testid="catalog-search-kind" data-catalog={found.catalog.name}>
                 <Title order={3} size="h5" className={classes.folderHead}>
-                  {isCatalogName(found.catalog.name) ? t(`names.${found.catalog.name}`) : found.catalog.name}
+                  {titleOf(found.catalog.name)}
                 </Title>
                 <CardGrid catalog={found.catalog} entries={found.entries} sort={sort} onOpen={openEntry} onAsk={onAsk} />
               </section>

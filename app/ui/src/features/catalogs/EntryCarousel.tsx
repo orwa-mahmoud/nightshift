@@ -15,7 +15,7 @@ import { EntryView, SourceBadge, withoutEnding } from "./EntryView";
 import { type EntryExample, exampleOf } from "./example";
 import { kindColour, kindIcon } from "./kinds";
 import type { CatalogPlace } from "./tree";
-import { isCatalogName } from "./words";
+import { useCatalogTitle } from "./words";
 
 /** How many slides on each side of the one shown read their entry, so a step lands on a drawn picture. */
 const NEARBY = 1;
@@ -96,6 +96,14 @@ const Picture = ({ place, catalog, entryKey }: Readonly<{ place: CatalogPlace; c
   );
 };
 
+/** How far an arrow key moves along the strip: one slide forward or back in the page's own direction, else none. */
+const stepOf = (key: string, rightToLeft: boolean): number => {
+  const forward = rightToLeft ? -1 : 1;
+  if (key === "ArrowRight") return forward;
+  if (key === "ArrowLeft") return -forward;
+  return 0;
+};
+
 /**
  * The entries of one list as a strip of pictures, the one in hand in the middle with its neighbours
  * beside it. Arrow keys, the side slides and the buttons move along it; under the strip the entry in
@@ -122,8 +130,7 @@ export const EntryCarousel = ({
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable=true]") !== null) return;
-      const forward = document.documentElement.dir === "rtl" ? -1 : 1;
-      const by = event.key === "ArrowRight" ? forward : event.key === "ArrowLeft" ? -forward : 0;
+      const by = stepOf(event.key, document.documentElement.dir === "rtl");
       const next = entries[index + by];
       if (by !== 0 && next !== undefined) onOpen(next.key);
     };
@@ -149,11 +156,12 @@ export const EntryCarousel = ({
     });
     return () => { cancelAnimationFrame(frame); };
   }, [open, index]);
-  const title = catalog === undefined ? "" : isCatalogName(catalog.name) ? t(`names.${catalog.name}`) : catalog.name;
+  const nameOf = useCatalogTitle();
+  const title = catalog === undefined ? "" : nameOf(catalog.name);
   return (
     <Modal opened={open} onClose={() => { onOpen(null); }} fullScreen withCloseButton={false} padding={0} data-testid="entry-carousel">
       {open && (
-        <div className={classes.page} role="region" aria-roledescription="carousel" aria-label={title}>
+        <section className={classes.page} aria-roledescription="carousel" aria-label={title}>
           <Group justify="space-between" className={classes.top}>
             <Title order={2} size="h5">
               {title}
@@ -181,7 +189,7 @@ export const EntryCarousel = ({
           <div className={classes.details}>
             <EntryView key={shown.key} place={place} catalog={catalog} entryKey={shown.key} onAsk={onAsk} captioned />
           </div>
-        </div>
+        </section>
       )}
     </Modal>
   );

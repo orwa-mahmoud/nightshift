@@ -11,7 +11,7 @@ import { useCatalogs } from "./api";
 import { CatalogBrowser } from "./CatalogBrowser";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
-import { CATALOG_NAMES, isCatalogName } from "./words";
+import { CATALOG_NAMES, isCatalogName, useCatalogTitle } from "./words";
 
 /** How many entries of a catalog show without the hidden ones. */
 const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) => entry.hiddenFor.length === 0).length;
@@ -19,6 +19,7 @@ const shownCount = (catalog: Catalog): number => catalog.entries.filter((entry) 
 /** The kinds of catalog, each a press that shows it, with how many entries it holds and what it is for. */
 const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Catalog[]; name: string; onName: (name: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
+  const titleOf = useCatalogTitle();
   return (
     <nav className={classes.rail} aria-label={t("page.kinds")} data-testid="catalog-kinds">
       {catalogs.map((catalog) => {
@@ -30,7 +31,7 @@ const KindRail = ({ catalogs, name, onName }: Readonly<{ catalogs: readonly Cata
               <KindIcon size={16} />
             </ThemeIcon>
             <Text size="sm" fw={600}>
-              {known ? t(`names.${catalog.name}`) : catalog.name}
+              {titleOf(catalog.name)}
             </Text>
             <Badge size="sm" variant="light" color="gray">
               {shownCount(catalog)}

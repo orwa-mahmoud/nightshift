@@ -94,15 +94,19 @@ export const DecisionView = ({ decision, onAnswered, initial }: Readonly<{ decis
 /** A decision's title as a person reads it: its Markdown marks taken out. */
 export const decisionTitle = (decision: ProjectDecision): string => plainText(parseInline(decision.title));
 
-/** The item a decision belongs to, as its short name: the part of its item line before the title. */
-const ITEM_NAME = /^(.+?)\s+—\s+/;
+/** The item a decision belongs to, as its short name: the part of its item line before the dash that starts the title. */
+const itemNameOf = (line: string): string | undefined => {
+  const dash = line.search(/\s—\s/);
+  const name = dash < 0 ? "" : line.slice(0, dash).trimEnd();
+  return name === "" ? undefined : name;
+};
 
 /** The reader's short heading for a decision: which item it is about, when it names one. */
 const useDecisionHeading = () => {
   const { t } = useTranslation(NAMESPACES.decisions);
   return useCallback(
     (decision: ProjectDecision): string => {
-      const item = ITEM_NAME.exec(decision.item)?.[1];
+      const item = itemNameOf(decision.item);
       return item === undefined ? t("reader.heading") : t("reader.headingOn", { item });
     },
     [t],

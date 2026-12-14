@@ -25,7 +25,7 @@ export const kindIcon = (name: string): Icon => (isCatalogName(name) ? KIND_ICON
 /** A kind's colour; one the plugin adds later wears gray. */
 export const kindColour = (name: string): string => (isCatalogName(name) ? KIND_COLOURS[name] : "gray");
 
-const HOURS = /Typical hours:\s*([0-9][0-9–\-. ]*[0-9])/i;
+const HOURS = /Typical hours:\s*(\d[\d–\-. ]*\d)/i;
 
 /** The typical hours an entry's "when to use" text names, such as 2–4; null when it names none. */
 export const typicalHours = (when: string): string | null => HOURS.exec(when)?.[1]?.trim() ?? null;

@@ -1,32 +1,18 @@
 import { Text, type TextProps, UnstyledButton } from "@mantine/core";
-import { createContext, type MouseEvent, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import classes from "./catalog-table.module.css";
 
 /** What opening the card being drawn does; null when its list opens nothing. */
 const CardOpen = createContext<(() => void) | null>(null);
 
-/** Where a press inside a card belongs to a control of its own, which keeps its own behaviour. */
-const CONTROLS = "button, a, input, select, textarea, label, [role='button'], [role='checkbox'], [role='menuitem']";
-
-/** True when a click started on one of the card's own controls rather than on the card. */
-const fromControl = (event: MouseEvent<HTMLElement>): boolean => event.target instanceof Element && event.target.closest(CONTROLS) !== null;
-
 /**
- * A card of a list that opens its row. A click anywhere on the card opens it, and its title is the
- * button the keyboard reaches, so every card is a Tab stop of its own beside the controls it holds.
+ * A card of a list that opens its row. Its title is the card's button and stretches over the whole
+ * card, so a press anywhere on it opens the row and the keyboard reaches it as one Tab stop; the
+ * card's own controls sit above it and keep their own behaviour.
  */
 export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => void) | undefined; children: ReactNode }>) => (
   <CardOpen.Provider value={onOpen ?? null}>
-    <div
-      className={classes.cardBody}
-      data-opens={onOpen !== undefined}
-      onClick={(event) => {
-        if (onOpen === undefined || fromControl(event)) return;
-        // The list's own row press would open the row a second time.
-        event.stopPropagation();
-        onOpen();
-      }}
-    >
+    <div className={classes.cardBody} data-opens={onOpen !== undefined}>
       {children}
     </div>
   </CardOpen.Provider>
@@ -40,7 +26,14 @@ export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProp
   const open = useContext(CardOpen);
   if (open === null || !opens) return <Text {...text}>{children}</Text>;
   return (
-    <UnstyledButton className={classes.cardTitle} onClick={open}>
+    <UnstyledButton
+      className={classes.cardTitle}
+      onClick={(event) => {
+        // The list's own row press would open the row a second time.
+        event.stopPropagation();
+        open();
+      }}
+    >
       {/* The button is the block; the text keeps its own display, so a line clamp it asks for holds. */}
       <Text component="span" {...text}>
         {children}

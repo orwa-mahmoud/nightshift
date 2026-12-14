@@ -18,6 +18,19 @@ export interface StreamSource {
   readonly close: () => void;
 }
 
+/**
+ * The task a tab runs while it holds the stream's lock: keep the stream, pass what it hears to the
+ * other tabs, and hand the lock back once `onRelease`'s function is called.
+ */
+const holdStream = (keep: (pass: (passed: Passed) => void) => () => void, channel: BroadcastChannel, onRelease: (release: () => void) => void) => (): Promise<void> =>
+  new Promise<void>((resolve) => {
+    const close = keep((passed) => { channel.postMessage(passed); });
+    onRelease(() => {
+      close();
+      resolve();
+    });
+  });
+
 const openSource = (): EventSource => new EventSource(API_PATHS.events, { withCredentials: true });
 
 /** Whether this browser can share one stream between its tabs. */
@@ -71,15 +84,7 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
     const quit = new AbortController();
     let release: (() => void) | null = null;
     navigator.locks
-      .request(STREAM_SHARING.lock, { signal: quit.signal }, () =>
-        new Promise<void>((resolve) => {
-          const close = keep((passed) => { channel.postMessage(passed); });
-          release = () => {
-            close();
-            resolve();
-          };
-        }),
-      )
+      .request(STREAM_SHARING.lock, { signal: quit.signal }, holdStream(keep, channel, (handBack) => { release = handBack; }))
       .catch((error: unknown) => {
         // Leaving before this tab's turn to keep the stream withdraws the request; anything else is a failure.
         if (!(error instanceof DOMException && error.name === "AbortError")) reportError(error, "live stream");

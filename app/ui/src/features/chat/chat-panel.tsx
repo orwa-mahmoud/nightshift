@@ -54,7 +54,9 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
   return (
     // Across the whole window the panel covers the page, so the focus stays inside it until it shrinks or closes.
     <FocusTrap active={panel.expanded}>
-      <aside
+      <dialog
+        open
+        aria-modal={panel.expanded}
         aria-label={t("assistant")}
         className={classes.panel}
         data-expanded={panel.expanded}
@@ -117,7 +119,7 @@ export const ChatPanel = ({ place }: Readonly<{ place: AssistantPlace }>) => {
             onMove={move}
           />
         </div>
-      </aside>
+      </dialog>
     </FocusTrap>
   );
 };

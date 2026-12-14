@@ -143,12 +143,13 @@ const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>)
   const setSection = (id: number, change: Partial<{ heading: string; body: string }>) => {
     setParts((current) => ({ ...current, sections: current.sections.map((section) => (section.id === id ? { ...section, ...change } : section)) }));
   };
-  const toggleRaw = (on: boolean) => {
-    if (on) setRaw(joinSections(parts));
-    else {
-      setParts(withIds(splitSections(raw ?? "")));
-      setRaw(null);
-    }
+  const showRaw = () => { setRaw(joinSections(parts)); };
+  const showFields = () => {
+    setParts(withIds(splitSections(raw ?? "")));
+    setRaw(null);
+  };
+  const removeSection = (id: number) => {
+    setParts((current) => ({ ...current, sections: current.sections.filter((each) => each.id !== id) }));
   };
   const scopes = scopesFor(place);
   const [scope, setScope] = useState<CatalogScope>(own ?? DEFAULT_SCOPE);
@@ -196,7 +197,7 @@ const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>)
               <Text fw={600} size="sm">
                 {t("editor.sections")}
               </Text>
-              <Switch size="sm" label={t("editor.raw")} checked={raw !== null} onChange={(event) => { toggleRaw(event.currentTarget.checked); }} />
+              <Switch size="sm" label={t("editor.raw")} checked={raw !== null} onChange={(event) => { if (event.currentTarget.checked) showRaw(); else showFields(); }} />
             </Group>
             {raw === null ? (
               <>
@@ -207,7 +208,7 @@ const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>)
                   <div key={section.id} className={classes.section} data-testid="entry-section">
                     <Group gap="xs" wrap="nowrap">
                       <TextInput aria-label={t("editor.heading")} placeholder={t("editor.heading")} value={section.heading} onChange={(event) => { setSection(section.id, { heading: event.currentTarget.value }); }} style={{ flex: 1 }} fw={600} />
-                      <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} onClick={() => { setParts((current) => ({ ...current, sections: current.sections.filter((each) => each.id !== section.id) })); }}>
+                      <ActionIcon variant="subtle" color="red" aria-label={t("editor.removeSection", { heading: section.heading })} onClick={() => { removeSection(section.id); }}>
                         <IconX size={ICON} />
                       </ActionIcon>
                     </Group>

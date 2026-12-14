@@ -209,7 +209,7 @@ const ItemCard = ({ run, item, seconds, since, onOpen }: Readonly<{ run: RunDeta
         {helpers.flatMap((helper) => helper.models.map((model) => <Chip key={`${helper.id}-${model.model}`} model={model.model} host={model.host} />))}
         {coordinatorModel !== undefined && <Chip model={coordinatorModel.model} host={coordinatorModel.host} />}
         <Text size="xs" c="dimmed" ms="auto">
-          {working ? t("item.since", { time: format.time(since) }) : seconds === undefined ? "—" : format.duration(seconds)}
+          {working ? t("item.since", { time: format.time(since) }) : format.duration(seconds)}
         </Text>
       </Group>
     </>

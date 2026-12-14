@@ -70,8 +70,21 @@
 
 /* The card's own content fills it edge to edge, so a press anywhere on the card lands on it. */
 .cardBody {
+  position: relative;
   height: 100%;
   padding: var(--mantine-spacing-md);
+}
+
+/* The title's button stretches over the whole card; the card's other controls stay above it. */
+.cardBody[data-opens="true"] .cardTitle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cardBody[data-opens="true"] :is(button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="menuitem"]):not(.cardTitle) {
+  position: relative;
+  z-index: 1;
 }
 
 .cardBody[data-opens="true"] {
