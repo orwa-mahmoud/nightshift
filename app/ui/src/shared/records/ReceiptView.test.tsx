@@ -121,7 +121,6 @@ describe("a receipt laid out by its parts", () => {
 
     const header = part("header");
     expect(header.getByText("Item 2")).toBeInTheDocument();
-    expect(header.getByTestId("receipt-title")).toHaveTextContent("Keep the column heading.");
     expect(header.getByTestId("receipt-state")).toHaveTextContent("Done");
     expect(header.getByTestId("receipt-tokens")).toHaveAccessibleName(/Input 800.*Cache read 2,000.*Output 300/);
     expect(header.getByText(/Cursor · Composer 2\.5, Claude Code · Opus 5/)).toBeInTheDocument();

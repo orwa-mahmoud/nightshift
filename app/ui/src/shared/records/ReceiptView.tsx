@@ -100,7 +100,7 @@ const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt 
   const start = parts.sessions.length === 0 ? null : Math.min(...parts.sessions.map((session) => session.start));
   const end = parts.sessions.length === 0 ? null : Math.max(...parts.sessions.map((session) => session.end));
   const workers = [...new Map(parts.sessions.filter((session) => session.host !== null).map((session) => [`${session.host ?? ""}/${session.model ?? ""}`, session])).values()];
-  const time = (seconds: number) => format.dateTime(new Date(seconds * SECOND_MS).toISOString());
+  const span = (from: number, to: number) => format.range(new Date(from * SECOND_MS).toISOString(), new Date(to * SECOND_MS).toISOString());
   const worker = (session: ReceiptSession): string => {
     const host = session.host ?? "";
     const hostName = tAgents(`hosts.${host}`, { defaultValue: host });
@@ -116,9 +116,6 @@ const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt 
                 {t("floor.item", { number })}
               </Text>
             )}
-            <Text fw={600} style={{ overflowWrap: "anywhere" }} data-testid="receipt-title">
-              {parts.title === "" ? receipt.id : parts.title}
-            </Text>
           </Stack>
           {item !== undefined && (
             <Badge variant="light" color={STATE_COLOURS[item.state]} style={{ flex: "none" }} data-testid="receipt-state">
@@ -131,7 +128,7 @@ const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt 
           <Stack gap="xs">
             {start !== null && end !== null && (
               <Fact label={t("receipt.when")}>
-                {time(start)} → {time(end)}
+                {span(start, end)}
               </Fact>
             )}
             {parts.sessions.length > 0 && (
@@ -175,7 +172,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
   const from = Math.min(...sessions.map((session) => session.start));
   const to = Math.max(...sessions.map((session) => session.end));
   const span = Math.max(1, to - from);
-  const time = (seconds: number) => format.dateTime(new Date(seconds * SECOND_MS).toISOString());
+  const between = (start: number, end: number) => format.range(new Date(start * SECOND_MS).toISOString(), new Date(end * SECOND_MS).toISOString());
   const who = (session: ReceiptSession) =>
     [session.host === null ? null : tAgents(`hosts.${session.host}`, { defaultValue: session.host }), modelNameOf(session.model ?? "") ?? t("modelNotRecorded")].filter((part) => part !== null).join(" · ");
   const pausedText = (session: ReceiptSession): string => {
@@ -206,7 +203,7 @@ const SessionsBar = ({ sessions }: Readonly<{ sessions: readonly ReceiptSession[
           <Group key={session.id} component="li" gap="xs" wrap="nowrap">
             <span style={{ width: 8, height: 8, borderRadius: "50%", flex: "none", background: modelColourOf(session.model ?? "") }} />
             <Text size="xs" style={{ overflowWrap: "anywhere" }}>
-              {time(session.start)} → {time(session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
+              {between(session.start, session.end)} · {who(session)} · {t("receipt.worked", { time: format.duration(session.workingSeconds) })}
               {session.pausedSeconds > 0 && pausedText(session)}
               {session.ended !== "" && ` · ${session.ended}`}
             </Text>
