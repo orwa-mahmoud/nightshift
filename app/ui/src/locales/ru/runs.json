@@ -23,7 +23,9 @@
   },
   "itemCount": "{{ticked}} из {{total}} готово",
   "liveNow": "Идёт",
+  "notFiled": "Ещё не убрано в архив",
   "timeAndTokens": "{{time}} работы · токенов: {{tokens}}",
+  "timeNoTokens": "{{time}} работы · токены не записаны",
   "empty": "В этом проекте запусков пока нет.",
   "sections": {
     "items": "Пункты",

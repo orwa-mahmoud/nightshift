@@ -71,10 +71,13 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
       <Progress value={total === 0 ? 0 : (run.ticked / total) * PERCENT} color="teal" size="sm" radius="xl" />
       <Group justify="space-between" c="dimmed" gap="xs">
         <Text size="xs">{t("itemCount", { ticked: run.ticked, total })}</Text>
-        <Text size="xs">{run.filedOn === null ? t("liveNow") : format.calendarDate(run.filedOn)}</Text>
+        <Text size="xs">{run.filedOn !== null ? format.calendarDate(run.filedOn) : run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow")}</Text>
       </Group>
       <Text size="xs" c="dimmed">
-        {t("timeAndTokens", { time: format.duration(run.time.workingSeconds), tokens: format.compact(tokensOf(run)) })}
+        {/* A run that worked and counted no tokens kept no usage record; it did not work for free. */}
+        {tokensOf(run) === 0 && run.time.workingSeconds > 0
+          ? t("timeNoTokens", { time: format.duration(run.time.workingSeconds) })
+          : t("timeAndTokens", { time: format.duration(run.time.workingSeconds), tokens: format.compact(tokensOf(run)) })}
       </Text>
       <Group gap={10}>
         {names.map(([name, model]) => (

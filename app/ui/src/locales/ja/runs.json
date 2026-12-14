@@ -23,7 +23,9 @@
   },
   "itemCount": "{{ticked}} / {{total}} 完了",
   "liveNow": "進行中",
+  "notFiled": "未保管",
   "timeAndTokens": "作業 {{time}} · {{tokens}} トークン",
+  "timeNoTokens": "作業 {{time}} · トークン未記録",
   "empty": "このプロジェクトにはまだ実行がありません。",
   "sections": {
     "items": "項目",

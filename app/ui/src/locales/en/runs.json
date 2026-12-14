@@ -23,7 +23,9 @@
   },
   "itemCount": "{{ticked}} of {{total}} done",
   "liveNow": "Live",
+  "notFiled": "Not filed yet",
   "timeAndTokens": "{{time}} working · {{tokens}} tokens",
+  "timeNoTokens": "{{time}} working · tokens not recorded",
   "empty": "No runs in this project yet.",
   "sections": {
     "items": "Items",

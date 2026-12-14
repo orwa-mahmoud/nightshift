@@ -23,7 +23,9 @@
   },
   "itemCount": "{{ticked}} من {{total}} تم",
   "liveNow": "مباشر",
+  "notFiled": "لم يُؤرشف بعد",
   "timeAndTokens": "{{time}} من العمل · {{tokens}} رمز",
+  "timeNoTokens": "{{time}} من العمل · الرموز غير مسجلة",
   "empty": "لا تشغيلات في هذا المشروع بعد.",
   "sections": {
     "items": "البنود",

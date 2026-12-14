@@ -107,4 +107,17 @@ describe("a project's runs", () => {
     expect(newer).toBeDefined();
     if (newer !== undefined) expect(within(newer).getByText("Dec 13, 2026")).toBeInTheDocument();
   });
+
+  it("says an ended run is not filed yet, and that a run with no token record recorded none", async () => {
+    const listed: RunsResponse = { projectId: "p1", runs: [{ ...SHIFT, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 } }] };
+    stubFetch(() => new Response(JSON.stringify(listed), { status: 200 }));
+    renderWithProviders(
+      <MemoryRouter>
+        <RunsPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    const card = within(await screen.findByTestId("run-card"));
+    expect(card.getByText("Not filed yet")).toBeInTheDocument();
+    expect(card.getByText("30 min working · tokens not recorded")).toBeInTheDocument();
+  });
 });

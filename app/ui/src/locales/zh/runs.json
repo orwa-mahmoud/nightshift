@@ -23,7 +23,9 @@
   },
   "itemCount": "{{ticked}} / {{total}} 已完成",
   "liveNow": "进行中",
+  "notFiled": "尚未归档",
   "timeAndTokens": "工作 {{time}} · {{tokens}} 令牌",
+  "timeNoTokens": "工作 {{time}} · 未记录令牌",
   "empty": "这个项目还没有运行。",
   "sections": {
     "items": "条目",
