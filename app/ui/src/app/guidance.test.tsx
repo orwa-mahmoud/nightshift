@@ -135,6 +135,21 @@ describe("finding and guided navigation", () => {
     expect(window.view.getByRole("textbox", { name: "Write a message" })).toHaveValue("half a thought");
   });
 
+  it("shows the closest ten places first, and ten more on each ask", async () => {
+    answerFind = () => Promise.resolve(json({ destinations: Array.from({ length: 25 }, (_, index) => inspection(`r-${String(index)}`, `day ${String(index)}`)) }));
+    const window = openWindow();
+    await settled(window);
+    await openSearch(window, "");
+    await userEvent.click(window.view.getByRole("button", { name: "Find" }));
+    expect(await window.view.findAllByTestId("guidance-match")).toHaveLength(10);
+    expect(window.view.getByText("25 places match. Pick the one you mean.")).toBeInTheDocument();
+    await userEvent.click(window.view.getByRole("button", { name: "Show 10 more" }));
+    expect(window.view.getAllByTestId("guidance-match")).toHaveLength(20);
+    await userEvent.click(window.view.getByRole("button", { name: "Show 5 more" }));
+    expect(window.view.getAllByTestId("guidance-match")).toHaveLength(25);
+    expect(window.view.queryByRole("button", { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
   it("never moves the window for an answer that arrives after the person moved", async () => {
     let arrive: (response: Response) => void = () => undefined;
     answerFind = () => new Promise((resolve) => { arrive = resolve; });

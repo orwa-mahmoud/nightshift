@@ -116,6 +116,8 @@
     "previewOf": "Preview {{title}}",
     "failed": "The search did not go through. Try again.",
     "none": "Nothing matches that.",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show {{count}} more",
     "several_one": "{{count}} place matches. Pick the one you mean.",
     "several_other": "{{count}} places match. Pick the one you mean."
   },

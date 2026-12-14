@@ -17,6 +17,8 @@ import { Link, useNavigate } from "react-router";
 import { GUIDE_ENDINGS, useGuide } from "./use-guide";
 
 const MODES = Object.values(GUIDANCE_MODES);
+/** How many matches show at first, and how many more each "Show more" adds: the closest come first. */
+const MATCHES_AT_ONCE = 10;
 
 type Found = { readonly kind: "idle" } | { readonly kind: "finding" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "found"; readonly destinations: readonly Destination[] };
 
@@ -90,18 +92,18 @@ const Match = ({ destination, mode, previewed, onPreview, onGuide }: Readonly<{ 
   return (
     <Stack gap={4} data-testid="guidance-match">
       <Group justify="space-between" wrap="nowrap">
-        <Stack gap={0} style={{ minInlineSize: 0 }}>
+        <Stack gap={0} style={{ minInlineSize: 0, flex: 1 }}>
           <Text size="sm" truncate>
             {destination.title}
           </Text>
           {line}
         </Stack>
         {mode === GUIDANCE_MODES.guide ? (
-          <Button size="compact-xs" variant="light" aria-label={t("find.guideTo", { title: destination.title })} onClick={onGuide}>
+          <Button size="compact-xs" variant="light" style={{ flex: "none" }} aria-label={t("find.guideTo", { title: destination.title })} onClick={onGuide}>
             {t("find.guide")}
           </Button>
         ) : (
-          <Button size="compact-xs" variant="subtle" aria-label={t("find.previewOf", { title: destination.title })} aria-pressed={previewed} onClick={onPreview}>
+          <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-label={t("find.previewOf", { title: destination.title })} aria-pressed={previewed} onClick={onPreview}>
             {t("find.preview")}
           </Button>
         )}
@@ -125,6 +127,7 @@ export const GuidanceSearch = () => {
   const [request, setRequest] = useState("");
   const [mode, setMode] = useState<GuidanceMode>(GUIDANCE_MODES.guide);
   const [found, setFound] = useState<Found>({ kind: "idle" });
+  const [shown, setShown] = useState(MATCHES_AT_ONCE);
   const [previewed, setPreviewed] = useState<string | null>(null);
 
   const find = async (): Promise<void> => {
@@ -139,6 +142,7 @@ export const GuidanceSearch = () => {
       return;
     }
     const destinations = receipt.result.destinations;
+    setShown(MATCHES_AT_ONCE);
     setFound({ kind: "found", destinations });
     const only = destinations.length === 1 ? destinations[0] : undefined;
     // One clear place is guided to from the window as it was when the person asked.
@@ -212,7 +216,7 @@ export const GuidanceSearch = () => {
       {found.kind === "found" && found.destinations.length > 0 && (
         <Stack gap={6} data-testid="guidance-matches">
           {found.destinations.length > 1 && <Text size="xs">{t("find.several", { count: found.destinations.length })}</Text>}
-          {found.destinations.map((destination) => (
+          {found.destinations.slice(0, shown).map((destination) => (
             <Match
               key={destination.path}
               destination={destination}
@@ -222,6 +226,11 @@ export const GuidanceSearch = () => {
               onGuide={() => { guide.start(destination, catalog.state().revision); }}
             />
           ))}
+          {found.destinations.length > shown && (
+            <Button size="compact-xs" variant="subtle" style={{ alignSelf: "flex-start" }} onClick={() => { setShown(shown + MATCHES_AT_ONCE); }}>
+              {t("find.more", { count: Math.min(MATCHES_AT_ONCE, found.destinations.length - shown) })}
+            </Button>
+          )}
         </Stack>
       )}
     </Stack>

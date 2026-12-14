@@ -1,6 +1,6 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import { QUERY_KEYS } from "@core/constants";
+import { NOT_RECORD_KEYS, QUERY_KEYS } from "@core/constants";
 import { useAppEvents } from "@shared/api/use-app-events";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -11,7 +11,8 @@ export const LiveUpdates = () => {
   const onEvent = useCallback(
     (event: AppEvent) => {
       if (event.type === EVENT_TYPES.projectsChanged) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
-      if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries();
+      // A shift writes its records often: refresh what reads them, never the agents or the settings.
+      if (event.type === EVENT_TYPES.recordsChanged) void queryClient.invalidateQueries({ predicate: (query) => !NOT_RECORD_KEYS.has(String(query.queryKey[0])) });
       if (event.type === EVENT_TYPES.councilChanged) {
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.councils(event.projectId) });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.council(event.councilId) });

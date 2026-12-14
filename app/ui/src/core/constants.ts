@@ -53,6 +53,13 @@ export const QUERY_KEYS = {
   scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
 } as const;
 
+/**
+ * The first parts of the query keys that read no project records: the person's settings, the
+ * agents on the computer, the plugin, conversations and schedules (which have their own events),
+ * folders, characters and delegations. A change to a project's records leaves these as they are.
+ */
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
+
 /** Word files: one per feature area, plus `common`. */
 export const NAMESPACES = {
   common: "common",
