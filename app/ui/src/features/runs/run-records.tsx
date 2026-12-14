@@ -1,4 +1,4 @@
-import type { FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
+import type { EvidenceLink, FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
 import { FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Drawer, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
@@ -41,6 +41,26 @@ export const receiptOrder = (run: RunDetail): readonly ReceiptLink[] => {
 export const receiptLabel = (run: RunDetail, receipt: ReceiptLink): string => {
   const item = run.items.find((candidate) => candidate.id === receipt.itemId);
   return item === undefined ? receipt.id : `${String(item.number)}. ${item.title}`;
+};
+
+/** A receipt's evidence: the files in the folder named after it, which may have no receipt of its own. */
+export interface EvidenceGroup {
+  readonly folder: string;
+  readonly receipt: ReceiptLink | null;
+  readonly files: readonly EvidenceLink[];
+}
+
+/** The run's evidence by the receipt whose folder holds it, in the receipts' order; other folders after. */
+export const evidenceGroups = (run: RunDetail): readonly EvidenceGroup[] => {
+  const byFolder = new Map<string, EvidenceLink[]>();
+  for (const file of run.evidence) {
+    const folder = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 0));
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), file]);
+  }
+  const ordered = receiptOrder(run);
+  const receiptOf = (folder: string) => ordered.find((receipt) => receipt.path === `${folder}.md`) ?? null;
+  const rank = (group: EvidenceGroup) => (group.receipt === null ? ordered.length : ordered.indexOf(group.receipt));
+  return [...byFolder.entries()].map(([folder, files]) => ({ folder, receipt: receiptOf(folder), files })).toSorted((a, b) => rank(a) - rank(b));
 };
 
 /** One file of the run's receipts folder, read and laid out for what it is. */

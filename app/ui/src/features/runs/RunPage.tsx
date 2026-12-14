@@ -28,7 +28,8 @@ import { AttemptLanes } from "./AttemptLanes";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
-import { LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, RunReviewCard, Snags } from "./run-records";
+import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, RunReviewCard, Snags } from "./run-records";
+import { PathText } from "@shared/ui/PathText";
 import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
@@ -271,11 +272,22 @@ export const RunPage = () => {
                   </Section>
                   <Section title={t("sections.evidence")}>
                     {data.evidence.length === 0 && <Text c="dimmed">{t("none")}</Text>}
-                    {data.evidence.map((item) => (
-                      <Text key={item.id} size="sm" ff="monospace" dir="ltr">
-                        {item.path}
-                      </Text>
-                    ))}
+                    <Stack gap="sm">
+                      {evidenceGroups(data).map((group) => (
+                        <Stack key={group.folder} gap={2} data-testid="evidence-group">
+                          {group.receipt === null ? (
+                            <PathText path={group.folder} size="xs" fw={600} />
+                          ) : (
+                            <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { if (group.receipt !== null) setReceiptId(group.receipt.id); }}>
+                              {receiptLabel(data, group.receipt)}
+                            </Button>
+                          )}
+                          {group.files.map((file) => (
+                            <PathText key={file.id} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
+                          ))}
+                        </Stack>
+                      ))}
+                    </Stack>
                   </Section>
                 </SimpleGrid>
               )}
