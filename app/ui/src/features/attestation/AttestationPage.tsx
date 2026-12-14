@@ -30,10 +30,11 @@ export const VerificationLimits = () => {
   );
 };
 
-/** How many actions each classification holds, each named, so nothing reads as all verified by omission. */
+/** How many actions each classification holds, each named, so nothing reads as all verified by omission; with no action there is nothing to count. */
 const Summary = ({ actions }: Readonly<{ actions: readonly VerifiedAction[] }>) => {
   const { t } = useTranslation(NAMESPACES.attestation);
   const counts = countsOf(actions);
+  if (actions.length === 0) return null;
   return (
     <Group gap="xs" wrap="wrap" data-testid="verification-summary">
       {VERIFICATIONS.map((verification) => (
