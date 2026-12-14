@@ -24,6 +24,7 @@ use super::chat::{Chat, ChatError, SessionTools};
 use super::contract::value;
 
 mod asking;
+mod members;
 mod plan_files;
 mod record;
 pub use plan_files::{NsPlans, PlanFiles, PlanText, Written};
@@ -654,93 +655,6 @@ impl Councils {
                 .map_err(|f| CouncilError::Invalid(format!("the setting {f} is not one")))?;
             Ok(())
         })?;
-        self.keep(id);
-        Ok(())
-    }
-
-    /// A participant joins at any point; its first message tells it what its context setting names.
-    ///
-    /// # Errors
-    /// No such council, or a seat that cannot hold a conversation.
-    pub fn join(&self, id: &str, joining: &Joining) -> Result<String, CouncilError> {
-        let (project_id, taken) = self.with_council(id, |l| {
-            Ok((l.council.project_id.clone(), l.council.members.clone()))
-        })?;
-        let m = self.member(&project_id, joining, &taken)?;
-        let pid = m.p.id.clone();
-        self.with_council(id, |l| {
-            l.council.members.push(m);
-            Ok(())
-        })?;
-        self.record(
-            id,
-            Entry::Joined {
-                participant: pid.clone(),
-            },
-        );
-        Ok(pid)
-    }
-
-    /// A participant leaves; what it said stays in the council's record.
-    ///
-    /// # Errors
-    /// No such council or participant.
-    pub fn leave(&self, id: &str, participant: &str) -> Result<(), CouncilError> {
-        let session = self.with_council(id, |l| {
-            let m = l
-                .council
-                .members
-                .iter_mut()
-                .find(|m| m.p.id == participant && !m.p.left)
-                .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
-            m.p.left = true;
-            Ok(m.session.clone())
-        })?;
-        self.record(
-            id,
-            Entry::Left {
-                participant: participant.to_owned(),
-            },
-        );
-        match self.chat.stop_session(&session) {
-            Ok(()) | Err(ChatError::Unknown(_)) => Ok(()),
-            Err(e) => Err(from_chat(e)),
-        }
-    }
-
-    /// Rename a participant, put it in groups, or set what it alone is told.
-    ///
-    /// # Errors
-    /// No such council or participant, or a label another participant has.
-    pub fn rename(
-        &self,
-        id: &str,
-        participant: &str,
-        change: &Renaming,
-    ) -> Result<(), CouncilError> {
-        let character = match &change.character {
-            None => None,
-            Some(None) => Some(None),
-            Some(Some(c)) => Some(Some(self.bound(c)?)),
-        };
-        let session = self.with_council(id, |l| {
-            if let Some(label) = &change.label {
-                label_free(&l.council.members, participant, label)?;
-            }
-            let m = l
-                .council
-                .members
-                .iter_mut()
-                .find(|m| m.p.id == participant)
-                .ok_or_else(|| CouncilError::Unknown(participant.to_owned()))?;
-            m.rename(change, character.as_ref());
-            Ok(m.session.clone())
-        })?;
-        if let Some(bound) = character {
-            self.chat
-                .choose_character(&session, bound.map(|b| b.id))
-                .map_err(from_chat)?;
-        }
         self.keep(id);
         Ok(())
     }
