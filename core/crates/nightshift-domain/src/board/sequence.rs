@@ -1,7 +1,7 @@
 //! The order a plan's open items are proposed in: each one after the items it names as waiting
 //! on, the rest in plan order, and any circle of waits named rather than broken.
 
-use super::item_key;
+use super::plan_changes::item_key;
 use crate::plan_records::{self, PlanItem};
 use crate::punch::ItemState;
 use std::collections::{BTreeMap, BTreeSet};
