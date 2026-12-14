@@ -16,7 +16,7 @@ import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { type Icon, IconBolt, IconCalendarTime, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserPlus, IconUsers } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
-import { crewOf, type RunPace } from "./run-insights";
+import { crewOf, neverWorked, type RunPace, workersOf } from "./run-insights";
 import moments from "./moments.module.css";
 import classes from "./run.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -44,7 +44,7 @@ export const RunMeta = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
   const decisions = pace.decisionsParked;
   return (
     <Group gap="lg" c="dimmed">
-      {pace.startAt !== null && pace.endAt !== null && (
+      {pace.startAt !== null && pace.endAt !== null && !neverWorked(run) && (
         <Group gap={6}>
           <IconCalendarTime size={14} />
           <Text size="sm">
@@ -78,9 +78,9 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
   const format = useFormat();
   const total = run.items.length;
   const done = run.ticked;
-  const crew = crewOf(run);
+  const crew = workersOf(run);
   const longest = Math.max(1, ...crew.map((group) => group.seconds));
-  const took = pace.tookSeconds;
+  const took = neverWorked(run) ? null : pace.tookSeconds;
   const sequential = pace.oneAfterAnotherSeconds;
   const saving = took !== null && sequential !== null && sequential > took ? 1 - took / sequential : null;
   return (
@@ -113,7 +113,7 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
       </Section>
       <Section title={t("hero.time")}>
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
-          {format.duration(took)}
+          {took === null && neverWorked(run) ? t("hero.notStarted") : format.duration(took)}
         </Text>
         {pace.peak > 1 && (
           <Text size="sm" c="dimmed">
@@ -142,6 +142,11 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
       </Section>
       <Section title={t("hero.agents")}>
         <Stack gap="sm">
+          {crew.length === 0 && (
+            <Text size="sm" c="dimmed">
+              {t("hero.noAgent")}
+            </Text>
+          )}
           {crew.map((group) => (
             <div key={group.key} className={classes.agent} data-testid="crew-group">
               <Group gap={8} wrap="nowrap">

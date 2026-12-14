@@ -139,7 +139,9 @@
     "saved": "{{percent}} less time",
     "agents": "Agents",
     "out": "{{amount}} out",
-    "coordinator": "coordinator"
+    "coordinator": "coordinator",
+    "notStarted": "Not started yet",
+    "noAgent": "No agent has worked on it yet."
   },
   "meta": {
     "crew": "{{coordinator}} coordinating",

@@ -1,5 +1,5 @@
 import type { RunDetail, RunModel, RunSummary, TokenCount } from "@contracts/runs";
-import { RUN_PLACES } from "@contracts/runs";
+import { RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { parseRecordTime } from "@core/format";
@@ -89,6 +89,12 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
     decisionsAnswered: decisions.answered,
   };
 };
+
+/** A run no agent has worked yet: never started and no working time on record. Its only events are the person's own. */
+export const neverWorked = (run: RunDetail): boolean => run.state === RUN_STATES.notArmed && run.time.workingSeconds === 0;
+
+/** The groups that did some work: a coordinator with no model, no time and no output has not worked yet. */
+export const workersOf = (run: RunDetail): readonly CrewGroup[] => crewOf(run).filter((group) => group.name !== null || group.seconds > 0 || group.output > 0);
 
 /** One kind of worker in a run: the coordinator, or the helpers that ran one model. */
 export interface CrewGroup {

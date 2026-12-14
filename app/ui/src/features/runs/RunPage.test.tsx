@@ -1,5 +1,6 @@
 import type { RunDetail } from "@contracts/runs";
 import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -145,5 +146,40 @@ describe("the run page", () => {
     const receipt = await catalog.execute({ key: "run.message", args: { text: "From an agent." }, idempotencyKey: "agent-1" });
     expect(receipt.status).toBe("awaiting-approval");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("a run no agent has worked yet", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says it has not started instead of timing the decisions parked on it, and names no agent", async () => {
+    const waiting: RunDetail = {
+      ...RUN,
+      id: "word-tools",
+      state: RUN_STATES.notArmed,
+      ticked: 0,
+      open: 2,
+      models: [],
+      tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 },
+      time: { workingSeconds: 0, pausedSeconds: 0 },
+      messages: null,
+      receipts: [],
+    };
+    stubFetch(({ url }) => {
+      if (url.endsWith("/runs/word-tools")) return json(waiting);
+      if (url.endsWith("/runs/word-tools/timeline")) {
+        return json({ projectId: "p1", runId: "word-tools", after: {}, decisions: { parked: 2, answered: 2 }, events: [
+          { id: "e1", kind: TIMELINE_KINDS.decisionParked, at: "2026-12-15T01:24:00+04:00", itemId: null, decisionId: "e2e1", title: null, role: null, lane: null, failed: false },
+          { id: "e2", kind: TIMELINE_KINDS.decisionParked, at: "2026-12-15T01:35:00+04:00", itemId: null, decisionId: "e2e2", title: null, role: null, lane: null, failed: false },
+        ] });
+      }
+      return new Response(null, { status: 204 });
+    });
+    const router = createMemoryRouter([{ path: RUNS_PAGE_PATHS.run, element: <RunPage /> }], { initialEntries: ["/projects/p1/runs/word-tools"] });
+    renderWithProviders(<RouterProvider router={router} />);
+    expect(await screen.findByText("Not started yet")).toBeInTheDocument();
+    expect(screen.getByText("No agent has worked on it yet.")).toBeInTheDocument();
+    expect(screen.queryByText("11 min")).toBeNull();
+    expect(screen.queryByText("Model not recorded")).toBeNull();
   });
 });

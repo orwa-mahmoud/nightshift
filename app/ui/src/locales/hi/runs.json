@@ -139,7 +139,9 @@
     "saved": "{{percent}} कम समय",
     "agents": "एजेंट",
     "out": "{{amount}} आउटपुट",
-    "coordinator": "समन्वयक"
+    "coordinator": "समन्वयक",
+    "notStarted": "अभी शुरू नहीं हुआ",
+    "noAgent": "अभी तक किसी एजेंट ने इस पर काम नहीं किया।"
   },
   "meta": {
     "crew": "{{coordinator}} समन्वय कर रहा है",

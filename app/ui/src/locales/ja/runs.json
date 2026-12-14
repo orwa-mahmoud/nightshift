@@ -136,7 +136,9 @@
     "saved": "時間を {{percent}} 短縮",
     "agents": "エージェント",
     "out": "出力 {{amount}}",
-    "coordinator": "コーディネーター"
+    "coordinator": "コーディネーター",
+    "notStarted": "まだ始まっていません",
+    "noAgent": "まだどのエージェントも作業していません。"
   },
   "meta": {
     "crew": "{{coordinator}} が調整",

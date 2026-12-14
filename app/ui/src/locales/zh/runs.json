@@ -136,7 +136,9 @@
     "saved": "节省 {{percent}} 的时间",
     "agents": "代理",
     "out": "输出 {{amount}}",
-    "coordinator": "协调者"
+    "coordinator": "协调者",
+    "notStarted": "尚未开始",
+    "noAgent": "还没有代理处理过它。"
   },
   "meta": {
     "crew": "{{coordinator}} 负责协调",
