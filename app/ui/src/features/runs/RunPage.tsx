@@ -1,4 +1,5 @@
 import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
+import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { RUN_PATHS } from "@contracts/runs";
@@ -264,7 +265,7 @@ export const RunPage = () => {
                     {receiptOrder(data).map((receipt) => (
                       <Group key={receipt.id} gap={4} wrap="nowrap" data-testid="receipt-row" {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.receipt, receipt.id) }}>
                         <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
-                          {receiptLabel(data, receipt)}
+                          <InlineText text={receiptLabel(data, receipt)} />
                         </Button>
                         {fullView(receiptLabel(data, receipt), () => { openReceiptFull(receipt.id); })}
                       </Group>
@@ -279,7 +280,7 @@ export const RunPage = () => {
                             <PathText path={group.folder} size="xs" fw={600} />
                           ) : (
                             <Button variant="subtle" size="xs" justify="flex-start" onClick={() => { if (group.receipt !== null) setReceiptId(group.receipt.id); }}>
-                              {receiptLabel(data, group.receipt)}
+                              <InlineText text={receiptLabel(data, group.receipt)} />
                             </Button>
                           )}
                           {group.files.map((file) => (

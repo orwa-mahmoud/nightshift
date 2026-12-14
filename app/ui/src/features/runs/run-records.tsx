@@ -1,4 +1,5 @@
 import type { EvidenceLink, FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
+import { InlineText } from "@shared/markdown/InlineText";
 import { FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Drawer, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
@@ -316,7 +317,10 @@ export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<R
                 {first.map((receipt) => (
                   <li key={receipt.id} className={review.step}>
                     <UnstyledButton className={review.stepButton} onClick={() => { onOpenReceipt(receipt.id); }} data-testid="review-step">
-                      {receiptLabel(run, receipt)}
+                      {/* The step is a flex row beside its number; the label stays one run of text. */}
+                      <span>
+                        <InlineText text={receiptLabel(run, receipt)} />
+                      </span>
                     </UnstyledButton>
                   </li>
                 ))}
