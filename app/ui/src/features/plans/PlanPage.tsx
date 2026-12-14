@@ -1,4 +1,4 @@
-import type { PlanItem, PlanRoles, Seat, WorkerRole } from "@contracts/plans";
+import type { PlanItem, PlanRoles, ReviewSeat, Seat, WorkerRole } from "@contracts/plans";
 import { seatText } from "@contracts/agents";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -43,13 +43,19 @@ const Saved = ({ shown }: Readonly<{ shown: boolean }>) => {
   ) : null;
 };
 
+/** A review seat in words: "No review", or the seat as `words` names it; null when none is named. */
+const reviewText = (review: ReviewSeat | null, noReview: string, words: (seat: Seat) => string): string | null => {
+  if (review === null) return null;
+  return review === "none" ? noReview : words(review);
+};
+
 /** What a role left empty on an item falls back to: the plan's own line for it, else the project's default. */
 const useInherited = (roles: PlanRoles) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const fromPlan = (text: string | null) => (text === null ? t("inherit") : t("fromPlan", { seat: text }));
   return {
     worker: fromPlan(roles.worker === null ? null : seatText(roles.worker)),
-    review: fromPlan(roles.review === null ? null : roles.review === "none" ? t("reviewNone") : seatText(roles.review)),
+    review: fromPlan(reviewText(roles.review, t("reviewNone"), seatText)),
     fallback: fromPlan(roles.fallback.length === 0 ? null : roles.fallback.map(seatText).join(t("then"))),
   };
 };
@@ -62,7 +68,7 @@ const useWhoWorks = (item: PlanItem, roles: PlanRoles) => {
   const worker = item.worker ?? roles.worker;
   return [
     { label: t("worker"), value: worker === null ? t("inherit") : seatLabel(worker) },
-    { label: t("review"), value: review === null ? t("inherit") : review === "none" ? t("reviewNone") : seatLabel(review) },
+    { label: t("review"), value: reviewText(review, t("reviewNone"), seatLabel) ?? t("inherit") },
     { label: t("fallback"), value: fallback.length === 0 ? t("inherit") : fallback.map(seatLabel).join(t("then")) },
   ];
 };

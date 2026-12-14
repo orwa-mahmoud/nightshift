@@ -48,7 +48,8 @@
 
 .root :global([data-adapttable-part="cards"]) {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* A screen whose cards carry sentences sets a wider --card-min so they read. */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min, 260px), 100%), 1fr));
   gap: var(--mantine-spacing-sm);
   background: transparent;
   border: none;

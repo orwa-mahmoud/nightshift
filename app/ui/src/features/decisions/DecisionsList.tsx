@@ -28,6 +28,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
+import styles from "./decisions.module.css";
 import { type DecisionFilters, decisionQuery, type Group as Grouping, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
 
@@ -107,7 +108,7 @@ const DecisionCard = ({
         <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
           <IconGavel size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />
           {/* A long question shows its first lines; the whole of it is one press away, in the decision. */}
-          <CardTitle fw={600} lineClamp={3}>
+          <CardTitle fw={600} lineClamp={4}>
             <Inlines inline={parseInline(decision.title)} />
           </CardTitle>
         </Group>
@@ -299,7 +300,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open ? t("empty") : t("emptyFound") }} />
       ) : (
         groups.map((group) => (
-          <Stack key={group.key} gap="xs" data-testid="decision-group" data-group={group.title ?? ""}>
+          <Stack key={group.key} gap="xs" className={styles.cards} data-testid="decision-group" data-group={group.title ?? ""}>
             {group.title !== null && (
               <Title order={3} size="h5">
                 {group.title === "" ? t("group.unnamed") : group.title} <Text span c="dimmed" size="sm">{group.rows.length}</Text>

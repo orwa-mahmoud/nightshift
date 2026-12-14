@@ -1,0 +1,4 @@
+/* A decision card carries the whole question, so the cards stand wide enough to read it. */
+.cards {
+  --card-min: 380px;
+}
