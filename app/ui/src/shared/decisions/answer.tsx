@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Select, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -89,7 +89,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
     <Stack gap="sm" data-testid="decision-answer">
       <Stack gap={6}>
         {/* Each answer is its own button, so Tab and Shift+Tab step through them; the one chosen is pressed. */}
-        <Group gap="xs" grow role="group" aria-label={t("answer.label")}>
+        <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="xs" role="group" aria-label={t("answer.label")}>
           {ANSWERS.map((value) => (
             <Button
               key={value}
@@ -97,13 +97,18 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
               radius="md"
               color={ANSWER_COLOURS[value]}
               variant={value === answer ? "filled" : "default"}
+              // A long answer wraps onto a second line rather than losing its end in a narrow dialog.
+              h="100%"
+              mih={36}
+              py={6}
+              styles={{ label: { whiteSpace: "normal", textAlign: "center", lineHeight: 1.25 } }}
               aria-pressed={value === answer}
               onClick={() => { setAnswer(value); }}
             >
               {t(`answer.${value}`)}
             </Button>
           ))}
-        </Group>
+        </SimpleGrid>
         <Text size="xs" c="dimmed" data-testid="answer-hint">
           {t(`answer.hints.${answer}`)}
         </Text>
