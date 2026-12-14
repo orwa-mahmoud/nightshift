@@ -15,6 +15,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { useSessions } from "@shared/chat/api";
+import { useAgents, useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
 import type { ChatPlace } from "./chat-place";
@@ -23,10 +24,24 @@ import { sessionPath, sessionWindowPath } from "./paths";
 import { SESSION_STATE_COLORS } from "./session-state";
 import { enumOf } from "@shared/catalog/arguments";
 
+/** How the agent column names an agent and a model: as the pickers do. */
+interface SeatNames {
+  readonly agent: (host: string) => string;
+  readonly model: (id: string) => string;
+}
+
 /** The sessions table's columns. */
-const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>): ColumnInput<ChatSessionSummary>[] => [
+const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>, names: SeatNames): ColumnInput<ChatSessionSummary>[] => [
   { key: "title", header: t("columns.title"), sortable: true },
-  { key: "host", header: t("columns.host"), sortable: true, accessor: (session) => [session.connection === null ? session.host : `${session.host}/${session.connection}`, session.model, session.effort].filter((part) => part !== null).join(" · ") },
+  {
+    key: "host",
+    header: t("columns.host"),
+    sortable: true,
+    accessor: (session) =>
+      [session.connection === null ? names.agent(session.host) : `${names.agent(session.host)}/${session.connection}`, session.model === null ? null : names.model(session.model), session.effort]
+        .filter((part) => part !== null)
+        .join(" · "),
+  },
   {
     key: "state",
     header: t("columns.state"),
@@ -43,7 +58,12 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
 export const SessionsPage = () => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
-  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format), [t, format]);
+  const agent = useAgentTitle();
+  const model = useModelName();
+  const { agents } = useAgents();
+  // The names change only when an agent or its models answer, so the columns are rebuilt then.
+  const named = agents.map((each) => `${each.host}:${String(each.models.length)}`).join(",");
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, { agent, model }), [t, format, named]);
   const sessions = useSessions();
   const navigate = useNavigate();
   const panel = useChatPanel();
