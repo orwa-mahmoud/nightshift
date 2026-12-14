@@ -1,5 +1,5 @@
 import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
-import { createTheme, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
+import { Badge, createTheme, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
 import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
 import { darkerShade, shadesOf } from "./palette";
 
@@ -94,6 +94,10 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     /** Animations already stop when the system asks for less motion; the person's own choice adds to that. */
     respectReducedMotion: true,
     other: { latinStack: SCRIPT_FONTS.latin.stack },
+    components: {
+      /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
+      Badge: Badge.extend({ styles: { root: { flexShrink: 0 } } }),
+    },
   });
 };
 
