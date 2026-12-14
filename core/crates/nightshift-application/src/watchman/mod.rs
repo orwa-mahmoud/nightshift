@@ -228,9 +228,7 @@ pub fn clock_out_pending(w: &Watch) -> Clocked {
 
 impl Watch {
     pub fn log(&self, line: &str) {
-        if let Err(e) = shift_log::append(&self.site, line) {
-            eprintln!("nightshift: the shift log was not written ({line}): {e}");
-        }
+        shift_log::note(&self.site, line);
     }
 
     pub fn note(&self, code: &str, detail: &str) {
@@ -263,12 +261,7 @@ impl Watch {
     }
 
     fn deadline_passed(&self) -> bool {
-        let file = self
-            .path("deadline")
-            .filter(|p| is_plain_file(p))
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
-            .and_then(|t| t.parse::<i64>().ok());
+        let file = nightshift_infra::fence::deadline_file(&self.site);
         let policy = nightshift_infra::work_target::policy_deadline(&self.site);
         let target = match (file, policy) {
             (Some(f), Some(p)) => Some(f.min(p)),

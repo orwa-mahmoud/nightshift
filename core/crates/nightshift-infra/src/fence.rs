@@ -21,20 +21,30 @@ pub fn site_paused(site: &Site) -> bool {
     plain(site, "stop") || plain(site, "ended")
 }
 
+/// The deadline on file as an epoch: whole seconds, or a local time the clock reads; `None` when
+/// none is set or it cannot be read.
+#[must_use]
+pub fn deadline_file(site: &Site) -> Option<i64> {
+    let text: String = site
+        .path("deadline")
+        .filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())?
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if text.is_empty() {
+        None
+    } else if text.bytes().all(|b| b.is_ascii_digit()) {
+        text.parse().ok()
+    } else {
+        clock::parse_local(&text)
+    }
+}
+
 /// Whether the deadline on file has passed.
 #[must_use]
 pub fn deadline_passed(site: &Site) -> bool {
-    let Some(text) = site
-        .path("deadline")
-        .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
-    else {
-        return false;
-    };
-    let dl: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    !dl.is_empty()
-        && dl.bytes().all(|b| b.is_ascii_digit())
-        && dl.parse::<i64>().is_ok_and(|d| clock::epoch_now() >= d)
+    deadline_file(site).is_some_and(|d| clock::epoch_now() >= d)
 }
 
 /// Why Start must not arm a paused shift; `None` when it may.
@@ -207,4 +217,42 @@ fn recorded_session(site: &Site) -> SessionRecord {
         return SessionRecord::Unusable;
     }
     SessionRecord::Process(pid, start)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A single-shift site with `deadline` written as its deadline file.
+    fn with_deadline(name: &str, deadline: &str) -> (std::path::PathBuf, Site) {
+        let dir = std::env::temp_dir().join(format!("ns-fence-{name}-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).expect("the old fixture is removed");
+        }
+        fs::create_dir_all(dir.join(nightshift_domain::layout::STATE_FOLDER))
+            .expect("the fixture is made");
+        let site = Site::open(&dir, None).expect("the site opens");
+        let file = site.path("deadline").expect("the layout keeps a deadline");
+        fs::create_dir_all(file.parent().expect("the deadline has a folder"))
+            .expect("the run folder is made");
+        fs::write(&file, deadline).expect("the deadline is written");
+        (dir, site)
+    }
+
+    #[test]
+    fn a_hand_written_local_deadline_ends_the_shift_like_an_epoch_one() {
+        for (name, written) in [("epoch", "946684800\n"), ("local", "2000-01-01T00:00:00\n")] {
+            let (dir, site) = with_deadline(name, written);
+            assert!(deadline_file(&site).is_some(), "{name}: the deadline reads");
+            assert!(
+                deadline_passed(&site),
+                "{name}: a deadline in 2000 has passed"
+            );
+            fs::remove_dir_all(&dir).expect("the fixture is removed");
+        }
+        let (dir, site) = with_deadline("unreadable", "next tuesday\n");
+        assert_eq!(deadline_file(&site), None);
+        assert!(!deadline_passed(&site));
+        fs::remove_dir_all(&dir).expect("the fixture is removed");
+    }
 }

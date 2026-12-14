@@ -49,9 +49,7 @@ struct Gate<'a> {
 
 impl Gate<'_> {
     fn log(&self, line: &str) {
-        if let Err(e) = shift_log::append(&self.site, line) {
-            eprintln!("nightshift: the shift log was not written ({line}): {e}");
-        }
+        shift_log::note(&self.site, line);
     }
 
     fn total(&self) -> usize {
@@ -207,19 +205,7 @@ impl Gate<'_> {
     /// The earlier of the deadline file and the shift policy's `deadlineEpoch`; a mismatch
     /// between them is logged, naming both.
     fn deadline_passed(&self) -> bool {
-        let file_target = self
-            .path("deadline")
-            .filter(|p| is_plain_file(p))
-            .and_then(|p| fs::read_to_string(p).ok())
-            .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
-            .filter(|t| !t.is_empty())
-            .and_then(|t| {
-                if t.bytes().all(|b| b.is_ascii_digit()) {
-                    t.parse::<i64>().ok()
-                } else {
-                    clock::parse_local(&t)
-                }
-            });
+        let file_target = nightshift_infra::fence::deadline_file(&self.site);
         let policy_target = nightshift_infra::work_target::policy_deadline(&self.site);
         // The gate reads the earlier of the two: a deadline on either one is the whistle.
         let target = match (file_target, policy_target) {

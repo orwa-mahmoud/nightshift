@@ -248,13 +248,8 @@ pub fn start_snapshot(site: &Site) -> Result<String, Refusal> {
         return Err((1, "a shift policy is already there".to_owned()));
     }
     let id = new_shift_id(site).ok_or_else(|| (1, "no shift id could be drawn".to_owned()))?;
-    let deadline = site
-        .path("deadline")
-        .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
-        .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
-        .unwrap_or_else(|| "null".to_owned());
+    let deadline =
+        crate::fence::deadline_file(site).map_or_else(|| "null".to_owned(), |d| d.to_string());
     let (defaults, _) = policy_view::defaults(site);
     let level = profile_level(defaults.profile.trim_matches('"'))
         .map(str::to_owned)
