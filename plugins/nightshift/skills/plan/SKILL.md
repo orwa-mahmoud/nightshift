@@ -270,8 +270,14 @@ Estimate: <the shift-estimate figures for these items, or "no history yet">
     - WHEN <edge or failure case> THEN <observable result>
     - <the commands that check them>
   - Evidence: <only when the owner takes evidence lines: what shows the work at a glance>
+  - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
   - Commit: `<type: message>`
 ```
+
+The catalogs are one set for every project: shipped entries and the owner's own, with any a
+project's team keeps. A plan takes from them per item: `Evidence:` lines from the evidence kinds,
+the Gates section from the gate stacks, and a `Receipt:` key from the receipt templates when an
+item's receipt should take a shape other than the shift's.
 
 - **Commits follow the owner's contract.** Under the shipped contract each item is one commit, so an
   item that would need two is two items. Order is dependency order: nothing is built twice. When an

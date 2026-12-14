@@ -25,3 +25,13 @@ type: text
 ## Never
 
 No secrets, tokens, or personal data in the command line or its output. No live token passed as an argument.
+
+## Example
+
+`receipts/03-clear-config-error-k2m4/command.txt`:
+
+```text
+$ tool build --config missing.yml
+before: Error: ENOENT
+after:  Error: missing.yml was not found. Pass --config with the path to your config file.
+```

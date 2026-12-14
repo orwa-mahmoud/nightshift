@@ -51,12 +51,6 @@ fn exists(path: Option<PathBuf>) -> bool {
     path.is_some_and(|p| fs::symlink_metadata(p).is_ok())
 }
 
-fn punch_text(site: &Site) -> String {
-    site.path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .unwrap_or_default()
-}
-
 fn armed(site: &Site) -> bool {
     site.path("armed").is_some_and(|a| a.is_file())
 }
@@ -463,20 +457,47 @@ fn strip_dot(s: &mut String) {
     }
 }
 
-/// The approach clause on an item-start notice: the sections to write, or the owner's template,
-/// and where large evidence goes when the item or the shift asks for evidence.
+/// The value of an item's `- <field>: <value>` bullet, one indented under its title line.
+fn bullet<'a>(block: &'a str, field: &str) -> Option<&'a str> {
+    block.lines().skip(1).find_map(|line| {
+        let rest = line.trim_start_matches([' ', '\t']);
+        if line.len() == rest.len() {
+            return None;
+        }
+        let after = rest.strip_prefix('-')?;
+        if !after.starts_with([' ', '\t']) {
+            return None;
+        }
+        after
+            .trim_start()
+            .strip_prefix(field)?
+            .strip_prefix(':')
+            .map(str::trim)
+    })
+}
+
+/// The file of the entry `key` of the catalog `name` this site reads; `None` when it holds none.
+fn entry_file(site: &Site, name: &str, key: &str) -> Option<String> {
+    let root = crate::plugin::root()?;
+    crate::catalog::survey(&root, Some(site), name)
+        .tree
+        .entries
+        .into_iter()
+        .find(|entry| entry.key == key)
+        .map(|entry| entry.file.to_string_lossy().into_owned())
+}
+
+/// The approach clause on an item-start notice: the sections to write, or the template to follow
+/// (the item's own `- Receipt: <key>` entry of the receipts catalog, else the owner's), and where
+/// large evidence goes when the item or the shift asks for evidence.
 fn receipt_sections(site: &Site, label: &str) -> String {
     let base = receipt_paths::base(site, label, None);
     let folder_for = || format!("{}/{base}/", site.name("receipts"));
-    let asked = punch::item_text(&punch_text(site), Some(label)).is_some_and(|block| {
-        block.lines().skip(1).any(|l| {
-            let rest = l.trim_start_matches([' ', '\t']);
-            l.len() > rest.len()
-                && rest.strip_prefix('-').is_some_and(|r| {
-                    r.starts_with([' ', '\t']) && r.trim_start().starts_with("Evidence:")
-                })
-        })
-    });
+    let block = punch::item_text(&crate::punch_file::text(site), Some(label));
+    let asked = block
+        .as_deref()
+        .and_then(|b| bullet(b, "Evidence"))
+        .is_some();
     let mut shift_default = String::new();
     let folder = if asked {
         folder_for()
@@ -488,32 +509,45 @@ fn receipt_sections(site: &Site, label: &str) -> String {
             folder_for()
         }
     };
-    let template = receipts(site, "templatePath");
-    let mut out = if template.is_empty() {
-        if folder.is_empty() {
-            return "sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.".into();
+    let named = block
+        .as_deref()
+        .and_then(|b| bullet(b, "Receipt"))
+        .filter(|key| !key.is_empty());
+    let mut out = String::new();
+    let (template, whose) = match named.map(|key| (key, entry_file(site, "receipts", key))) {
+        Some((_, Some(file))) => (file, "the item's receipt template"),
+        Some((key, None)) => {
+            nightshift_domain::put!(
+                out,
+                "the item names the receipt template {key}, which the receipts catalog does not hold, so "
+            );
+            (receipts(site, "templatePath"), "the owner's template")
         }
-        "sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags".to_owned()
-    } else {
-        let mut s = format!("follow the owner's template at {template}");
-        if folder.is_empty() {
-            return s;
-        }
-        s.push_str(", linking the evidence wherever that template puts it");
-        s
+        None => (receipts(site, "templatePath"), "the owner's template"),
     };
+    if template.is_empty() {
+        if folder.is_empty() {
+            out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Check it yourself · Outputs · Parked decisions and snags.");
+            return out;
+        }
+        out.push_str("sections: What was delivered · Why · Tried and rejected · Verification · Not verified · Evidence · Check it yourself · Outputs · Parked decisions and snags");
+    } else {
+        nightshift_domain::put!(out, "follow {whose} at {template}");
+        if folder.is_empty() {
+            return out;
+        }
+        out.push_str(", linking the evidence wherever that template puts it");
+    }
     if !shift_default.is_empty() {
-        write!(
+        nightshift_domain::put!(
             out,
             "; the shift asks every item for this evidence: {shift_default}"
-        )
-        .expect("a String takes any text");
+        );
     }
-    write!(
+    nightshift_domain::put!(
         out,
         "; short evidence inline, large files in {folder} linked relatively, and evidence that could not be produced written as `unavailable — <reason>`."
-    )
-    .expect("a String takes any text");
+    );
     out
 }
 
@@ -560,21 +594,20 @@ fn start_line(site: &Site, label: &str) -> String {
     if let Some(line) = lane_line(site, label) {
         return line;
     }
-    let text = punch_text(site);
+    let text = crate::punch_file::text(site);
     let mut sections = receipt_sections(site, label);
     let diagram = architecture::notice(site);
     if !diagram.is_empty() {
         strip_dot(&mut sections);
-        write!(sections, "; {diagram}.").expect("a String takes any text");
+        nightshift_domain::put!(sections, "; {diagram}.");
     }
     if receipts(site, "templatePath").is_empty() {
         strip_dot(&mut sections);
-        write!(
+        nightshift_domain::put!(
             sections,
             "; if this item changes a database, write database.md in its receipt folder under {} and add a Database changes section after Verification, as the database-changes guide of the nightshift skill says; Nightshift draws the diagrams from that file.",
             site.name("receipts")
-        )
-        .expect("a String takes any text");
+        );
     }
     let helper_run = site
         .selected_run()
@@ -586,20 +619,19 @@ fn start_line(site: &Site, label: &str) -> String {
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
         strip_dot(&mut sections);
-        write!(
+        nightshift_domain::put!(
             sections,
             "; this item lists {criteria} done criteria: answer each by its number in a Done criteria section placed first in the receipt, as met, not met or not checked, with the check or evidence that shows it."
-        )
-        .expect("a String takes any text");
+        );
     }
     let order = item_order_notice(&text, label);
     if !order.is_empty() {
         strip_dot(&mut sections);
-        write!(sections, "; {order}").expect("a String takes any text");
+        nightshift_domain::put!(sections, "; {order}");
     }
     if let Some(attempts) = attempts_notice(&text, label).filter(|_| !helper_run) {
         strip_dot(&mut sections);
-        write!(sections, "; {attempts}.").expect("a String takes any text");
+        nightshift_domain::put!(sections, "; {attempts}.");
     }
     format!(
         "receipts: item {label} started — open {}/{}.md with one paragraph on the approach; {sections}",
@@ -824,7 +856,7 @@ fn receipts_notice(site: &Site) -> Option<String> {
     let labels_file = dir.join("previous-ticked");
     let now_file = dir.join(".ticked-now");
     best(fs::create_dir_all(&dir), &dir);
-    let now_labels: Vec<String> = punch::items(&punch_text(site))
+    let now_labels: Vec<String> = punch::items(&crate::punch_file::text(site))
         .into_iter()
         .filter(|i| i.state == ItemState::Ticked)
         .map(|i| i.label)
@@ -971,7 +1003,7 @@ fn budget_words(secs: Option<i64>, toks: Option<i64>) -> String {
         if !out.is_empty() {
             out.push_str(" / ");
         }
-        write!(out, "{} tokens", scale(&t.to_string())).expect("a String takes any text");
+        nightshift_domain::put!(out, "{} tokens", scale(&t.to_string()));
     }
     out
 }
@@ -1016,7 +1048,7 @@ fn budget_check(site: &Site) -> Option<String> {
     if file.is_symlink() {
         return None;
     }
-    let id = punch::item_id_for(&punch_text(site), &label);
+    let id = punch::item_id_for(&crate::punch_file::text(site), &label);
     let mut out = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -1117,6 +1149,21 @@ mod tests {
     use super::*;
 
     const LIST: &str = "# P\n\n## Items\n\n- [ ] **1. One.**\n- [x] **2. Two.**\n- [ ] **3. Three.**\n  - After items 1 to 2.\n- [ ] **4. Four.**\n  - after items 1, 2 and 3\n";
+
+    #[test]
+    fn an_item_names_its_receipt_template_in_a_bullet_of_its_own() {
+        let block =
+            "- [ ] **2. Tidy the logs.**\n  - Receipt: release/notes\n  - Evidence: before.png";
+        assert_eq!(bullet(block, "Receipt"), Some("release/notes"));
+        assert_eq!(
+            bullet("- [ ] **2. Tidy.**\n  - Evidence: a.png", "Receipt"),
+            None
+        );
+        assert_eq!(
+            bullet("- [ ] **Receipt: in the title, not a bullet.**", "Receipt"),
+            None
+        );
+    }
 
     #[test]
     fn the_order_notice_names_the_items_still_open() {

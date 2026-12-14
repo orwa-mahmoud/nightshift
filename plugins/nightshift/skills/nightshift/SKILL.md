@@ -193,7 +193,9 @@ means write no receipt files; every other record stays exactly as honest.
 
 The shape of every item file is What was delivered · Why · Tried and rejected · Verification ·
 Not verified · Check it yourself · Outputs · Parked decisions and snags. When the
-`receipts.templatePath` row names the owner's template, follow that template instead.
+`receipts.templatePath` row names the owner's template, follow that template instead. An item
+with a `- Receipt: <key>` bullet takes that entry of the receipts catalog in place of either; the
+start notice names its file.
 
 Write for the owner reading it in the morning, not for another agent: plain sentences, the
 behaviour that changed rather than file names, and nothing the reader gains nothing from. Length

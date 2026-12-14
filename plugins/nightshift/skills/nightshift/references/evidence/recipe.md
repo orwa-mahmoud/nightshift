@@ -30,6 +30,10 @@ The H1 is `# <Title> — <which items this entry fits>`. The body is five sectio
 4. **How to verify.** What to check when reviewing the evidence. For screenshots: the named widths, both themes, no overflow, and no placeholder text.
 5. **Never.** What must not appear. Secrets, tokens, and personal data are never in a screenshot, a recording, or a log.
 
+An optional sixth section, **Example**, shows what the evidence folder holds once the kind is
+collected: the file names and a short excerpt. The app shows it as the entry's picture, and an
+agent reads it as the shape to produce.
+
 ## The evidence-check block
 
 Add one fenced `evidence-check` block, anywhere in the entry, when a file can be counted. With

@@ -7,3 +7,7 @@ The items whose receipts should take this shape, and where `receipts.templatePat
 ## Sections
 
 - **Section name** — what the section says, in one line.
+
+## Example
+
+A short receipt in this shape, filled as an item would fill it, so a reader sees the result before choosing the template. Optional.

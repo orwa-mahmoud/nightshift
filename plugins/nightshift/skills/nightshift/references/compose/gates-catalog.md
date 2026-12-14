@@ -63,7 +63,8 @@ Copy `skills/nightshift/references/templates/gates-stack.md`. The key is the fil
 folder: <name>.md at any depth, or a folder `<name>/` holding general.md with its narrower
 stacks beside it. A folder's `README.md` names its group. The H1 is
 `# <Stack> — <the signal that detects it>`. The body is Detect, Item gate, Site inspection, and
-Notes, in that order. Detect carries one `Match:` line: `stack`, `plugin`, or `fallback`.
+Notes, in that order. Detect carries one `Match:` line: `stack`, `plugin`, or `fallback`. An optional
+Example after Notes shows what a passing item gate prints; the app shows it as the entry's picture.
 
 An owner adds a stack without a pull request: in this project's `.nightshift/catalogs/gates/`,
 in the user folder for every project (`$XDG_CONFIG_HOME/nightshift/catalogs/gates` on POSIX,
