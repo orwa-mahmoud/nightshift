@@ -40,7 +40,9 @@
   "changes": {
     "show": "Show what changed",
     "range": "{{branch}} since {{base}}",
-    "none": "Nothing changed on the branch."
+    "none": "Nothing changed on the branch.",
+    "noBranch": "This run did not record a branch, so there is nothing to compare.",
+    "unreadable": "Git could not read the branch {{branch}} in {{folder}}. Check that the folder is a Git repository and that the branch still exists."
   },
   "from": {
     "owner": "You",

@@ -1,4 +1,5 @@
 import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
+import { DIFF_PROBLEMS } from "@contracts/runs";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
@@ -77,7 +78,12 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
-      {data?.diff === null && <StateView state={{ kind: "failed", message: data.problem ?? "" }} />}
+      {data?.problem?.kind === DIFF_PROBLEMS.noBranch && (
+        <Text size="sm" c="dimmed">
+          {t("changes.noBranch")}
+        </Text>
+      )}
+      {data?.problem?.kind === DIFF_PROBLEMS.unreadable && <StateView state={{ kind: "failed", message: t("changes.unreadable", { branch: data.problem.branch, folder: data.problem.folder }) }} />}
       {data?.diff != null && (
         <Stack gap="xs" data-testid="run-changes">
           <Text size="xs" c="dimmed" dir="ltr">

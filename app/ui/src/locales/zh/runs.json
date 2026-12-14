@@ -40,7 +40,9 @@
   "changes": {
     "show": "显示更改了什么",
     "range": "{{branch}}，自 {{base}} 起",
-    "none": "这个分支上没有更改。"
+    "none": "这个分支上没有更改。",
+    "noBranch": "这次运行没有记录分支，所以没有可比较的内容。",
+    "unreadable": "Git 无法读取 {{folder}} 中的分支 {{branch}}。请确认该文件夹是 Git 仓库，且分支仍然存在。"
   },
   "from": {
     "owner": "你",

@@ -1,5 +1,5 @@
 import type { RunDetail } from "@contracts/runs";
-import { ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -53,6 +53,7 @@ const RUN: RunDetail = {
 const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nA blank line is no longer kept.\n\n<!-- session-data\nb22d 1 2 ticked\n-->\n";
 
 let sent: { url: string; body: unknown }[];
+let diffAnswer: unknown;
 
 /** A patch longer than one part an agent reads at a time. */
 const PATCH = "+line\n".repeat(9_000);
@@ -69,6 +70,7 @@ const start = () => {
 describe("the run page", () => {
   beforeEach(() => {
     sent = [];
+    diffAnswer = { diff: { branch: "night", base: "main", stat: "1 file", patch: PATCH }, problem: null };
     stubFetch(({ url, method, body }) => {
       if (method === "POST") {
         sent.push({ url, body });
@@ -76,7 +78,7 @@ describe("the run page", () => {
       }
       if (url.endsWith("/receipts/01-drop-empty-log-lines-t1dy")) return json({ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt, markdown: RECEIPT });
       if (url.endsWith("/runs/tidy-logs")) return json(RUN);
-      if (url.endsWith("/runs/tidy-logs/diff")) return json({ diff: { branch: "night", base: "main", stat: "1 file", patch: PATCH }, problem: null });
+      if (url.endsWith("/runs/tidy-logs/diff")) return json(diffAnswer);
       return new Response(null, { status: 204 });
     });
   });
@@ -126,6 +128,15 @@ describe("the run page", () => {
       from = result.next;
     }
     expect(read).toBe(PATCH);
+  });
+
+  it("says plainly that a run with no branch has nothing to compare, and names the folder Git could not read", async () => {
+    diffAnswer = { diff: null, problem: { kind: DIFF_PROBLEMS.noBranch, branch: null, folder: null } };
+    start();
+    await userEvent.click(await screen.findByRole("radio", { name: "What changed" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show what changed" }));
+    expect(await screen.findByText("This run did not record a branch, so there is nothing to compare.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("holds an agent's message for the person's approval", async () => {

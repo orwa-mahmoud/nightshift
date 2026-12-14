@@ -432,10 +432,20 @@ export interface RunDiff {
   readonly patch: string;
 }
 
+/** Why a run has no diff to show. */
+export const DIFF_PROBLEMS = {
+  /** The run's records name no branch, so there is nothing to compare. */
+  noBranch: "no-branch",
+  /** Git could not read the branch in the folder; Git's own report is in the log. */
+  unreadable: "unreadable",
+} as const;
+
+export type DiffProblem = (typeof DIFF_PROBLEMS)[keyof typeof DIFF_PROBLEMS];
+
 export interface RunDiffResponse {
   readonly diff: RunDiff | null;
-  /** Why there is no diff: the run records no branch, or Git could not read it. */
-  readonly problem: string | null;
+  /** Why there is no diff, with the branch and the folder Git was asked about when it could not read them. */
+  readonly problem: { readonly kind: DiffProblem; readonly branch: string | null; readonly folder: string | null } | null;
 }
 
 export interface RunActionReceipt {

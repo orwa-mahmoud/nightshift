@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { EVENT_TYPES } from "../contracts/events.js";
-import { ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
+import { DIFF_PROBLEMS, ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
 import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
@@ -195,8 +195,7 @@ describe("runs over HTTP", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as RunDiffResponse;
     expect(body.diff).toBeNull();
-    expect(body.problem).toContain(project);
-    expect(body.problem).not.toMatch(/fatal:|exit \d+/);
+    expect(body.problem).toMatchObject({ kind: DIFF_PROBLEMS.unreadable, folder: project });
     expect(app.log()).toMatch(/fatal:/);
   });
 
