@@ -246,7 +246,14 @@ fn list(project_id: &str) -> Answer {
     match runs::all(&project) {
         Ok(all) => Answer::json(
             status("ok"),
-            &json!({ "projectId": project_id, "runs": all.iter().map(summary).collect::<Vec<_>>() }),
+            &json!({
+                "projectId": project_id,
+                "runs": all
+                    .iter()
+                    .filter(|run| !run.is_empty_and_unstarted())
+                    .map(summary)
+                    .collect::<Vec<_>>(),
+            }),
         ),
         Err(e) => run_error("reading the runs", e),
     }

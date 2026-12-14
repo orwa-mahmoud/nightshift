@@ -129,6 +129,21 @@ describe("runs over HTTP", () => {
     expect((await fetch(`${base}/commands/t2/output?limit=many`, { headers: headers(app) })).status).toBe(400);
   });
 
+  it("leaves out the empty list setup creates, until it holds an item", async () => {
+    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const empty = join(project, ".nightshift", "runs", "2026-12-14");
+    await mkdir(empty, { recursive: true });
+    await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n");
+    app = await startListed(root, project);
+    const ids = async () => ((await (await fetch(`${app?.url}/api/projects/${projectIdOf(project)}/runs`, { headers: headers(app as RunningServer) })).json()) as RunsResponse).runs.map((run) => run.id);
+    expect(await ids()).not.toContain("2026-12-14");
+    expect(await ids()).toContain("tidy-logs");
+    await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n- [ ] **1. Rename the export.** <!-- id: r3nm -->\n");
+    expect(await ids()).toContain("2026-12-14");
+  });
+
   it("returns the fixture run, its receipt and a finding", async () => {
     root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
     app = await startListed(root, harbor);

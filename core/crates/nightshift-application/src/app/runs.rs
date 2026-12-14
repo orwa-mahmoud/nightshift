@@ -156,6 +156,15 @@ impl Run {
         self.items.iter().filter(|i| i.state == state).count()
     }
 
+    /// A live run that never started and holds no item: the empty list setup leaves, with nothing to show.
+    #[must_use]
+    pub fn is_empty_and_unstarted(&self) -> bool {
+        self.archive.is_none()
+            && self.state == RunState::NotArmed
+            && self.items.is_empty()
+            && self.working_seconds == 0
+    }
+
     /// The first open item's id.
     #[must_use]
     pub fn open_item_id(&self) -> Option<&str> {
