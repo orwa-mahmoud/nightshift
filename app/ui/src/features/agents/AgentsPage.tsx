@@ -16,6 +16,8 @@ import { PageHeading } from "@shared/ui/PageActions";
 import { IconRobot } from "@tabler/icons-react";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useTranslation } from "react-i18next";
+import { familiesOf } from "@shared/agents/model-families";
+import { Section } from "@shared/ui/Section";
 import { installPlugin, removeKey, setScheduleDefault } from "./api";
 import { type AgentsT, Failure, installedText, PluginState, useStoreAgent } from "./parts";
 import { AgentDrawer } from "./AgentDrawer";
@@ -49,9 +51,15 @@ const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   );
 };
 
-/** How many models the agent's default connection has; an installed agent with none uses its own default. */
-const modelsText = (t: AgentsT, agent: AgentInfo): string =>
-  agent.models.length === 0 && agent.installed ? t("models.ownDefault") : t("models.count", { count: agent.models.length });
+/**
+ * How many models the agent's default connection has, counted as the pickers show them, each
+ * model's effort variants as one; an installed agent with none uses its own default.
+ */
+const modelsText = (t: AgentsT, agent: AgentInfo): string => {
+  const listed = agent.connections.find((connection) => connection.id === agent.defaultConnection)?.models ?? [];
+  const count = listed.length > 0 ? familiesOf(listed).length : agent.models.length;
+  return count === 0 && agent.installed ? t("models.ownDefault") : t("models.count", { count });
+};
 
 /** One agent's card: its name and Nightshift in it, whether it is installed, how it is connected and its models. */
 const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
@@ -170,7 +178,7 @@ const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) =
   return (
     <Stack gap="xs">
       <Group align="flex-end" gap="xs">
-        <Autocomplete style={{ flex: 1 }} label={t("scheduleDefault.title")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
+        <Autocomplete style={{ flex: 1 }} aria-label={t("scheduleDefault.title")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
         <Button size="sm" variant="light" loading={busy} disabled={seat.trim() === (overview.scheduleDefault ?? "")} onClick={save}>
           {t("scheduleDefault.save")}
         </Button>
@@ -288,7 +296,6 @@ export const AgentsPage = () => {
     <Stack gap="lg">
       <PageHeading name={t("table")} />
       {overview.data !== undefined && <RuntimeNotice overview={overview.data} />}
-      {overview.data !== undefined && <ScheduleDefault overview={overview.data} />}
       <QueryState isPending={overview.isPending} error={overview.error} hasData={overview.data !== undefined} onRetry={() => void overview.refetch()}>
         <CatalogTable<AgentEntry>
           tableId="agents"
@@ -300,6 +307,11 @@ export const AgentsPage = () => {
           card={agentCard}
         />
       </QueryState>
+      {overview.data !== undefined && (
+        <Section title={t("scheduleDefault.title")}>
+          <ScheduleDefault overview={overview.data} />
+        </Section>
+      )}
       <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
     </Stack>
   );

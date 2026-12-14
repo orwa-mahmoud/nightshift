@@ -40,10 +40,10 @@
     "confirmBody": "يشغّل التطبيق أمر الإضافات الخاص بـ {{agent}} لتثبيت أحدث Nightshift من سوقه.",
     "confirm": "تثبيت",
     "skillsOnly": "المهارات فقط",
-    "unusable": "لا يستطيع العمل",
+    "unusable": "يحتاج تحديثًا",
     "unknown": "يتعذّر الجزم",
     "skillsOnlyLine": "مهارات Nightshift فقط هي المثبّتة في {{agent}}. تجيب المهارات، ولا شيء يشرف على وردية حتى تُثبَّت الإضافة كاملة.",
-    "unusableLine": "Nightshift مثبّت في {{agent}} ولا يستطيع وقته التشغيلي أن يعمل.",
+    "unusableLine": "Nightshift في {{agent}} أقدم من أن يشغّل نوبة. حدّثه في {{agent}}.",
     "unknownLine": "لا يستطيع التطبيق أن يرى إن كان Nightshift مثبّتًا في {{agent}}."
   },
   "steps": {

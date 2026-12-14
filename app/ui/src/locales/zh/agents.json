@@ -40,10 +40,10 @@
     "confirmBody": "应用会运行 {{agent}} 自己的插件命令，从它的市场安装最新的 Nightshift。",
     "confirm": "安装",
     "skillsOnly": "仅技能",
-    "unusable": "无法运行",
+    "unusable": "需要更新",
     "unknown": "无法判断",
     "skillsOnlyLine": "{{agent}} 里只安装了 Nightshift 的技能。技能会回答，在完整插件安装之前，没有东西监督班次。",
-    "unusableLine": "Nightshift 已安装在 {{agent}} 中，但它的运行时无法运行。",
+    "unusableLine": "{{agent}} 里的 Nightshift 太旧，不能运行班次。请在 {{agent}} 里更新它。",
     "unknownLine": "应用看不出 Nightshift 是否安装在 {{agent}} 里。"
   },
   "steps": {

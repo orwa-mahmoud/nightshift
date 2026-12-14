@@ -40,10 +40,10 @@
     "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
     "confirm": "Install",
     "skillsOnly": "Skills only",
-    "unusable": "Cannot run",
+    "unusable": "Needs an update",
     "unknown": "Can't tell",
     "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
-    "unusableLine": "Nightshift is installed in {{agent}} and its runtime cannot run.",
+    "unusableLine": "Nightshift in {{agent}} is too old to run a shift. Update it in {{agent}}.",
     "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}."
   },
   "steps": {

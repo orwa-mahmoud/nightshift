@@ -40,10 +40,10 @@
     "confirmBody": "アプリは {{agent}} 自身のプラグインコマンドを実行し、そのマーケットプレイスから最新の Nightshift をインストールします。",
     "confirm": "インストール",
     "skillsOnly": "スキルのみ",
-    "unusable": "実行できない",
+    "unusable": "更新が必要",
     "unknown": "判別できない",
     "skillsOnlyLine": "{{agent}} には Nightshift のスキルだけがインストールされています。スキルは答えますが、完全なプラグインが入るまでシフトを監督するものはありません。",
-    "unusableLine": "{{agent}} に Nightshift はインストールされていますが、そのランタイムは実行できません。",
+    "unusableLine": "{{agent}} の Nightshift は古く、シフトを動かせません。{{agent}} で更新してください。",
     "unknownLine": "アプリは {{agent}} に Nightshift がインストールされているか見えません。"
   },
   "steps": {
