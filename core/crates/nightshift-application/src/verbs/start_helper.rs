@@ -746,13 +746,13 @@ fn launch(
     };
     worker::start_background(&h.site, &spec).map_err(|e| {
         disarm();
-        let msg = match e {
-            worker::Refused::NoCommand(m) if !m.is_empty() => m,
-            _ => format!("the {} CLI could not be started headless", o.host),
-        };
+        let (why, repair) = e.words(&o.host, program);
         super::refuse(
-            &format!("worker {msg}"),
-            Some(&format!("check that {program} is installed and signed in; the helper's worktree {} is left as it is", work.display())),
+            &format!("worker {why}"),
+            Some(&format!(
+                "{repair}; the helper's worktree {} is left as it is",
+                work.display()
+            )),
         )
     })
 }

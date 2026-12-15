@@ -7,12 +7,12 @@ use serde_json::{json, Value};
 
 use nightshift_application::app::commands;
 use nightshift_application::app::contract::{
-    error, number as contract_number, path_match, status, text, value,
+    number as contract_number, path_match, status, text, value,
 };
 use nightshift_application::app::projects;
 use nightshift_application::app::run_actions;
 use nightshift_application::app::runs::{self, Run, RunError};
-use nightshift_application::app::verbs::VerbError;
+use nightshift_application::app::verbs::{self, VerbError};
 use nightshift_domain::observed::Observation;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
@@ -35,11 +35,23 @@ pub(super) fn run_error(what: &str, e: RunError) -> Answer {
 }
 
 fn verb_error(e: &VerbError) -> Answer {
-    let code = match e {
-        VerbError::PluginMissing => value("RUN_ERROR_CODES", "pluginMissing"),
-        VerbError::Refused { .. } => value("RUN_ERROR_CODES", "actionFailed"),
-    };
-    Answer::error(status("conflict"), code, None)
+    match e {
+        VerbError::PluginMissing => Answer::error(
+            status("conflict"),
+            value("RUN_ERROR_CODES", "pluginMissing"),
+            None,
+        ),
+        VerbError::Refused { stderr, .. } => refused(verbs::reason(stderr).as_deref()),
+    }
+}
+
+/// A run action that was not done, with the reason when there is one a person can read.
+fn refused(why: Option<&str>) -> Answer {
+    Answer::error(
+        status("conflict"),
+        value("RUN_ERROR_CODES", "actionFailed"),
+        why,
+    )
 }
 
 fn invalid_action() -> Answer {
@@ -522,9 +534,7 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
     };
     match run_actions::checked_start(&project, &request) {
         Ok(run) => acted("started", &run),
-        Err(run_actions::StartError::Unavailable(why)) => {
-            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
-        }
+        Err(run_actions::StartError::Unavailable(why)) => refused(Some(&why)),
         Err(run_actions::StartError::PlanRoomOpen) => Answer::error(
             status("conflict"),
             value("RUN_ERROR_CODES", "planRoomOpen"),

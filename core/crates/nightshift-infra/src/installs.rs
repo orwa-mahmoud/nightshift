@@ -220,7 +220,7 @@ fn broken(root: &Path) -> Option<Integration> {
             installer.display()
         )
     } else {
-        "it has no native core, as copies from before the native core do not: update Nightshift in this agent".to_owned()
+        "it is an older release without the native core".to_owned()
     };
     Some(Integration::Unusable { root, why })
 }

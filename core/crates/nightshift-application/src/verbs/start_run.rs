@@ -725,15 +725,10 @@ fn launch(
         Ok(pid) => pid,
         Err(e) => {
             disarm();
-            let msg = match e {
-                worker::Refused::NoCommand(m) if !m.is_empty() => m,
-                _ => format!("the {} CLI could not be started headless", o.host),
-            };
+            let (why, repair) = e.words(&o.host, program);
             return Err(super::refuse(
-                &format!("worker {msg}"),
-                Some(&format!(
-                    "check that {program} is installed and signed in, then run this again"
-                )),
+                &format!("worker {why}"),
+                Some(&format!("{repair}, then run this again")),
             ));
         }
     };

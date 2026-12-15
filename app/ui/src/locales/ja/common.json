@@ -7,6 +7,7 @@
   "app": {
     "name": "Nightshift"
   },
+  "runRefused": "Nightshift はそれを行いませんでした。{{why}}",
   "errors": {
     "unauthorized": "このブラウザはアプリにサインインしていません。起動時にターミナルが印刷したリンクで開いてください。",
     "forbidden-origin": "このリクエストは別のサイトから来たため、アプリは拒否しました。",

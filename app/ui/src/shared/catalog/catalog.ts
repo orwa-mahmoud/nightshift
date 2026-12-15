@@ -387,11 +387,11 @@ export class ActionCatalog {
     }
   }
 
-  #failure(error: unknown): { reason: ReceiptReason; detail: string; code?: string } {
+  #failure(error: unknown): { reason: ReceiptReason; detail: string; code?: string; said?: string } {
     return {
       reason: RECEIPT_REASONS.error,
       detail: error instanceof Error ? error.message : String(error),
-      ...(error instanceof ApiError ? { code: error.code } : {}),
+      ...(error instanceof ApiError ? { code: error.code, ...(error.detail === undefined ? {} : { said: error.detail }) } : {}),
     };
   }
 

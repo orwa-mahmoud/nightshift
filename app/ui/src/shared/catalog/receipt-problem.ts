@@ -23,5 +23,5 @@ export const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
 /** Words for a click that did not go through, in the person's language; never a route or a status code. */
 export const useReceiptProblem = (): ((receipt: Receipt) => string) => {
   const { t } = useTranslation();
-  return (receipt) => t(`errors.${problemCodeOf(receipt)}`);
+  return (receipt) => (receipt.code === RUN_ERROR_CODES.actionFailed && receipt.said !== undefined ? t("runRefused", { why: receipt.said }) : t(`errors.${problemCodeOf(receipt)}`));
 };

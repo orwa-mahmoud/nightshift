@@ -7,6 +7,7 @@
   "app": {
     "name": "Nightshift"
   },
+  "runRefused": "Nightshift 没有执行。{{why}}",
   "errors": {
     "unauthorized": "这个浏览器还没有登录到应用。请用启动时终端打印的链接打开它。",
     "forbidden-origin": "这个请求来自另一个网站，应用拒绝了它。",

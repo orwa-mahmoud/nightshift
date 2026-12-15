@@ -101,6 +101,23 @@ fn refusal_words(ran: &Ran) -> String {
         .join("\n")
 }
 
+/// A refused verb's reason and repair as a person reads them, without the words that mark and sort
+/// each verdict; `None` when it printed no verdict.
+#[must_use]
+pub fn reason(said: &str) -> Option<String> {
+    let after = |mark: &str| said.lines().find_map(|line| line.strip_prefix(mark));
+    let sentence = |words: &str| {
+        let mut letters = words.trim().trim_end_matches('.').chars();
+        letters
+            .next()
+            .map(|first| format!("{}{}.", first.to_uppercase(), letters.as_str()))
+    };
+    // A refusal opens with its topic, as in `refuse worker <why>`.
+    let why = after("refuse ")?.split_once(' ')?.1;
+    let parts = [sentence(why), after("repair ").and_then(sentence)];
+    Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
+}
+
 /// Run `ns <args>` and accept it only when `accept` takes its exit code; a refusal goes to the log
 /// with the verb's own words.
 ///
@@ -128,4 +145,19 @@ pub fn run_accepted(
         code: ran.code,
         stderr,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reason;
+
+    #[test]
+    fn a_refusal_gives_its_reason_and_repair_without_the_verdicts_marks() {
+        let said = "explain permissions A prompt could freeze the night.\nrefuse worker codex's own Nightshift copy cannot run a shift\nrepair update Nightshift in codex, then run this again\nrefuse preflight the run was not started\nrepair fix what the preflight named";
+        assert_eq!(
+            reason(said).as_deref(),
+            Some("Codex's own Nightshift copy cannot run a shift. Update Nightshift in codex, then run this again.")
+        );
+        assert_eq!(reason("thread panicked at src/lib.rs"), None);
+    }
 }

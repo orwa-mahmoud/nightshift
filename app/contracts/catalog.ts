@@ -106,6 +106,8 @@ export interface Receipt {
   readonly detail?: string;
   /** For a call the app's server refused, the server's error code. */
   readonly code?: string;
+  /** The server's own reason for that refusal, in words a person reads. */
+  readonly said?: string;
   readonly state: AppState;
   readonly result?: unknown;
 }

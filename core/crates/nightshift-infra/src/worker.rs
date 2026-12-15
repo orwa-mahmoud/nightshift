@@ -25,10 +25,33 @@ pub struct Launch {
 pub enum Refused {
     /// No command to run, and why when it can be said (status 4).
     NoCommand(String),
+    /// The host has no Nightshift copy that can run a shift, and what it has instead (status 4).
+    NoPlugin(String),
     /// The lease could not be taken (status 3).
     Lease,
     /// The worker did not start (status 1).
     NotStarted(String),
+}
+
+impl Refused {
+    /// What stopped the launch of `host`'s CLI, `program`, and what the person does about it.
+    #[must_use]
+    pub fn words(&self, host: &str, program: &str) -> (String, String) {
+        match self {
+            Self::NoPlugin(why) => (
+                why.clone(),
+                format!("install or update Nightshift in {host}, or choose another agent"),
+            ),
+            Self::NoCommand(why) if !why.is_empty() => (
+                why.clone(),
+                format!("check that {program} is installed and signed in"),
+            ),
+            _ => (
+                format!("the {host} CLI could not be started headless"),
+                format!("check that {program} is installed and signed in"),
+            ),
+        }
+    }
 }
 
 /// Whether the worker `pid` is still running once it has had its settle time
@@ -202,15 +225,12 @@ fn with_loader(
 ) -> Result<(), Refused> {
     let (Some(flag), Some(root)) = (loader, root) else {
         let why = match found {
-            crate::installs::Integration::Unusable { root, why } => format!(
-                "{host}'s Nightshift copy at {} cannot run a shift ({why}), and {host} cannot load another for a session",
-                root.display()
-            ),
-            _ => format!(
-                "{host} has no Nightshift plugin installed and cannot load one for a session: install the plugin in {host}, then start again"
-            ),
+            crate::installs::Integration::Unusable { why, .. } => {
+                format!("{host}'s own Nightshift copy cannot run a shift: {why}")
+            }
+            _ => format!("{host} has no Nightshift plugin, so it cannot run a shift"),
         };
-        return Err(Refused::NoCommand(why));
+        return Err(Refused::NoPlugin(why));
     };
     argv.splice(1..1, [flag, root.display().to_string()]);
     Ok(())
@@ -803,7 +823,7 @@ mod tests {
             &mut argv,
         );
         assert!(
-            matches!(refused, Err(Refused::NoCommand(ref why)) if why.contains("install the plugin in codex")),
+            matches!(refused, Err(Refused::NoPlugin(ref why)) if why.contains("codex has no Nightshift plugin")),
             "{refused:?}"
         );
         assert_eq!(argv, ["codex", "exec"]);
@@ -813,7 +833,7 @@ mod tests {
             root: std::path::PathBuf::from(
                 "/home/ana/.codex/plugins/cache/nightshift/nightshift/0.56.0",
             ),
-            why: "it has no native core: update Nightshift in this agent".to_owned(),
+            why: "it is an older release without the native core".to_owned(),
         };
         let refused = with_loader(
             "codex",
@@ -823,7 +843,7 @@ mod tests {
             &mut argv,
         );
         assert!(
-            matches!(refused, Err(Refused::NoCommand(ref why)) if why.contains("0.56.0") && why.contains("update Nightshift in this agent")),
+            matches!(refused, Err(Refused::NoPlugin(ref why)) if why.contains("older release")),
             "{refused:?}"
         );
     }
