@@ -224,6 +224,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
             Err(e) => Err(format!("{path} could not be read: {e:?}")),
         }
     };
+    let held = record_index::hold(&file).map_err(&unreadable)?;
     let found = Index::open(&file)
         .and_then(|mut index| index.refresh(&stamps, read).map(|_| index))
         .and_then(|index| index.decisions(query));
@@ -242,6 +243,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
                 .map_err(&unreadable)?
         }
     };
+    drop(held);
     for d in &mut decisions {
         d.receipt = records::linked_receipt(d, &receipts);
     }

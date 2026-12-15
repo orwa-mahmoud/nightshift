@@ -107,6 +107,23 @@ pub fn remove(file: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Wait for this index to be free and hold it until the answer is dropped. Opening, filling,
+/// reading and rebuilding are one piece of work: another request, or another `ns`, that found the
+/// index half built would empty it or take the file away under this one.
+///
+/// # Errors
+/// The lock beside the index cannot be made or taken, with its path.
+pub fn hold(file: &Path) -> Result<std::fs::File, String> {
+    let path = file.with_extension("lock");
+    let failed = |e: std::io::Error| format!("holding {} failed: {e}", path.display());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(failed)?;
+    }
+    let lock = std::fs::File::create(&path).map_err(failed)?;
+    lock.lock().map_err(failed)?;
+    Ok(lock)
+}
+
 fn failed(what: &str) -> impl Fn(rusqlite::Error) -> String + '_ {
     move |e| format!("the record index could not {what}: {e}")
 }
