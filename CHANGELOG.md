@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.57.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.56.0...v0.57.0) (2026-12-15)
+
+
+### Features
+
+* add a data-pipelines edge-case pack ([124a5fc](https://github.com/orwa-mahmoud/nightshift/commit/124a5fcc1b4546b6415b8636cfb4f53252616672))
+* add a data-pipelines edge-case pack ([#381](https://github.com/orwa-mahmoud/nightshift/issues/381)) ([a965fa5](https://github.com/orwa-mahmoud/nightshift/commit/a965fa5fcb145e25f747b3c335ebb8f76337e2c5))
+
 ## [0.56.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.1...v0.56.0) (2026-12-14)
 
 
