@@ -42,6 +42,19 @@ describe("a run's pace", () => {
     expect(pace.endAt).toBe(at(45));
   });
 
+  it("starts with the shift's own work, not a question parked while its plan was written", () => {
+    const pace = paceOf([
+      event(TIMELINE_KINDS.decisionParked, 0, "a"),
+      event(TIMELINE_KINDS.decisionAnswered, 2, "a"),
+      event(TIMELINE_KINDS.start, 40),
+      event(TIMELINE_KINDS.itemStarted, 40, "a"),
+      event(TIMELINE_KINDS.decisionParked, 42, "a"),
+      event(TIMELINE_KINDS.itemFinished, 45, "a"),
+    ], { parked: 2, answered: 1 });
+    expect(pace.startAt).toBe(at(40));
+    expect(pace.tookSeconds).toBe(5 * 60);
+  });
+
   it("names the items started and not yet finished, with the moment each started", () => {
     const pace = paceOf([event(TIMELINE_KINDS.itemStarted, 0, "a"), event(TIMELINE_KINDS.itemFinished, 10, "a"), event(TIMELINE_KINDS.itemStarted, 12, "b")], { parked: 0, answered: 0 });
     expect([...pace.workingSince.entries()]).toEqual([["b", at(12)]]);

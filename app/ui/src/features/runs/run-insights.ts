@@ -55,6 +55,16 @@ const peakOf = (intervals: readonly (readonly [number, number])[]): number => {
 /** The shift's decisions as the server counted them from its records; an answer with no recorded time has no event, so events cannot count them. */
 export type DecisionCounts = TimelineResponse["decisions"];
 
+/**
+ * The shift's own moments. A person's answer may come days later, and a question parked while the plan was
+ * written came before the shift: neither is the shift at work. A run whose only moments are questions keeps them.
+ */
+const workOf = (moments: readonly Moment[]): readonly Moment[] => {
+  const own = moments.filter((moment) => moment.event.kind !== TIMELINE_KINDS.decisionAnswered);
+  const start = own.findIndex((moment) => moment.event.kind !== TIMELINE_KINDS.decisionParked);
+  return start === -1 ? own : own.slice(start);
+};
+
 /** The time a shift was on, stretch by stretch: each runs from its first moment to its clock-out, and the gap before a resumed stretch is not counted. */
 const stretchesMs = (work: readonly Moment[]): number => {
   let total = 0;
@@ -89,9 +99,8 @@ export const paceOf = (events: readonly TimelineEvent[], decisions: DecisionCoun
       opened.delete(event.itemId);
     }
   }
-  const first = moments.at(0);
-  // The shift's own moments: a person's answer may come days later and is not the shift at work.
-  const work = moments.filter((moment) => moment.event.kind !== TIMELINE_KINDS.decisionAnswered);
+  const work = workOf(moments);
+  const first = work.at(0) ?? moments.at(0);
   const last = work.at(-1) ?? moments.at(-1);
   const oneAfterAnother = [...itemSeconds.values()].reduce((sum, seconds) => sum + seconds, 0);
   return {
