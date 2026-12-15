@@ -67,7 +67,22 @@
     "decisionsYes": "रोके निर्णयों का उत्तर दे सकता है",
     "decisionsNo": "रोके निर्णयों का उत्तर नहीं देता",
     "untilRevoked": "जब तक आप वापस न लें",
-    "until": "{{at}} तक"
+    "until": "{{at}} तक",
+    "columns": {
+      "who": "किसके लिए",
+      "level": "स्तर",
+      "projects": "प्रोजेक्ट",
+      "actions": "क्या कर सकता है",
+      "sessions": "बातचीत",
+      "decisions": "निर्णय",
+      "until": "कब तक",
+      "standing": "स्थिति"
+    },
+    "standings": {
+      "active": "लागू",
+      "revoked": "रद्द",
+      "ended": "समाप्त"
+    }
   },
   "history": {
     "label": "एजेंटों ने क्या माँगा",

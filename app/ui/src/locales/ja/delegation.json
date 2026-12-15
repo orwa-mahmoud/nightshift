@@ -67,7 +67,22 @@
     "decisionsYes": "保留された判断に答えてよい",
     "decisionsNo": "保留された判断には答えない",
     "untilRevoked": "取り消すまで",
-    "until": "{{at}} まで"
+    "until": "{{at}} まで",
+    "columns": {
+      "who": "対象",
+      "level": "レベル",
+      "projects": "プロジェクト",
+      "actions": "できること",
+      "sessions": "会話",
+      "decisions": "判断",
+      "until": "期限",
+      "standing": "状態"
+    },
+    "standings": {
+      "active": "有効",
+      "revoked": "取り消し済み",
+      "ended": "終了"
+    }
   },
   "history": {
     "label": "エージェントが求めたもの",

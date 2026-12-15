@@ -1,7 +1,8 @@
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import type { RetentionApplied, RetentionCandidate, RetentionExported, RetentionRestored } from "@contracts/health";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
@@ -40,7 +41,6 @@ const namedCandidates = (value: unknown, candidates: readonly RetentionCandidate
  */
 export const Retention = ({ projectId, where }: Readonly<{ projectId: string; where: Where }>) => {
   const { t } = useTranslation(NAMESPACES.health);
-  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const queryClient = useQueryClient();
   const { click, busy, error } = useClick();
@@ -218,24 +218,16 @@ export const Retention = ({ projectId, where }: Readonly<{ projectId: string; wh
           {restored !== null && <RestoreResult restored={restored} where={where} />}
         </Part>
       </Stack>
-      <Modal opened={confirming} onClose={() => { setConfirming(false); }} title={t("retention.confirmTitle", { count: approved.length, size: format.bytes(bytesOf(approved)) })} centered>
-        <Stack gap="md">
+      <ConfirmDialog opened={confirming} title={t("retention.confirmTitle", { count: approved.length, size: format.bytes(bytesOf(approved)) })} body={
+        <Stack gap="sm">
           <Text size="sm">{t("retention.confirmBody")}</Text>
           {unrecoverable > 0 && (
             <Text size="sm" c="red" data-testid="retention-confirm-unrecoverable">
               {t("retention.confirmUnrecoverable", { count: unrecoverable })}
             </Text>
           )}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => { setConfirming(false); }}>
-              {tCommon("actions.cancel")}
-            </Button>
-            <Button color="red" onClick={apply}>
-              {t("retention.confirm")}
-            </Button>
-          </Group>
         </Stack>
-      </Modal>
+      } action={t("retention.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
     </Section>
   );
 };

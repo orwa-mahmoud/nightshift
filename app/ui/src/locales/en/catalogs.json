@@ -180,14 +180,5 @@
     "body": "Text of {{heading}}",
     "removeSection": "Remove the section {{heading}}",
     "addSection": "Add a section"
-  },
-  "carousel": {
-    "show": "Show {{title}}",
-    "example": "Example result",
-    "noExample": "This entry has no section to show yet.",
-    "position": "{{index}} of {{count}}",
-    "previous": "Previous entry",
-    "next": "Next entry",
-    "close": "Close"
   }
 }

@@ -10,10 +10,10 @@ import { usageQuery } from "./usage-filter";
 export const useUsage = (filter: UsageFilter | undefined) =>
   useQuery({
     queryKey: [...QUERY_KEYS.usage, filter ?? null],
-    queryFn: () => getJson<UsageOverview>(`${API_PATHS.usage}${usageQuery(filter ?? {})}`),
+    queryFn: ({ signal }) => getJson<UsageOverview>(`${API_PATHS.usage}${usageQuery(filter ?? {})}`, signal),
     enabled: filter !== undefined,
     placeholderData: keepPreviousData,
   });
 
 export const useProjectHistory = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.history(projectId), queryFn: () => getJson<ProjectHistory>(fillPath(API_PATHS.projectHistory, { projectId })) });
+  useQuery({ queryKey: QUERY_KEYS.history(projectId), queryFn: ({ signal }) => getJson<ProjectHistory>(fillPath(API_PATHS.projectHistory, { projectId }), signal) });

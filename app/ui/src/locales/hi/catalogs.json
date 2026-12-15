@@ -180,14 +180,5 @@
     "body": "{{heading}} का पाठ",
     "removeSection": "खंड {{heading}} हटाएँ",
     "addSection": "खंड जोड़ें"
-  },
-  "carousel": {
-    "show": "{{title}} दिखाएँ",
-    "example": "परिणाम का उदाहरण",
-    "noExample": "इस प्रविष्टि में अभी दिखाने को कोई भाग नहीं है।",
-    "position": "{{count}} में से {{index}}",
-    "previous": "पिछली प्रविष्टि",
-    "next": "अगली प्रविष्टि",
-    "close": "बंद करें"
   }
 }

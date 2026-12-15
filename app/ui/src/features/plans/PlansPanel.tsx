@@ -1,7 +1,7 @@
 import { ITEM_STATES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, ActionIcon, Alert, Button, Group, Progress, ScrollArea, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
+import { Accordion, ActionIcon, Alert, Group, Progress, ScrollArea, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
 import { PlanView } from "@shared/records/PlanView";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader } from "@shared/records/RecordReader";
@@ -12,7 +12,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
-import { IconClipboardList, IconLayoutSidebarRightExpand, IconPlus } from "@tabler/icons-react";
+import { IconClipboardList, IconArrowsMaximize } from "@tabler/icons-react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { usePlans } from "@shared/plans/use-plans";
@@ -24,15 +24,34 @@ import { useContractTemplates } from "./api";
 import { PLANS_PAGE_PATHS } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
 import { SESSION_PURPOSES } from "@contracts/chat";
+import { PagePrimary } from "@shared/ui/PageActions";
 import { useProjectSession } from "@shared/chat/use-project-session";
 
 const PERCENT = 100;
 
+const openItemsOf = (plan: Plan): number => plan.items.filter((item) => item.state === ITEM_STATES.open).length;
+
+/** How far a plan is, and how many of its items are left. */
+const PlanProgress = ({ plan }: Readonly<{ plan: Plan }>) => {
+  const total = plan.items.length;
+  return <Progress value={total === 0 ? 0 : ((total - openItemsOf(plan)) / total) * PERCENT} color="teal" size="sm" radius="xl" />;
+};
+
+/** Reads a plan whole, over the list. */
+const ReadPlan = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return (
+    <Tooltip label={t("read")}>
+      <ActionIcon variant="subtle" size="sm" aria-label={`${t("read")}: ${plan.name}`} onClick={(event) => { event.stopPropagation(); onRead(plan); }}>
+        <IconArrowsMaximize size={14} />
+      </ActionIcon>
+    </Tooltip>
+  );
+};
+
 /** One plan's card: its name, and how many of its items are still open. */
 const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const open = plan.items.filter((item) => item.state === ITEM_STATES.open).length;
-  const total = plan.items.length;
   return (
     <Stack gap="xs" data-testid="plan-card">
       <Group gap={8} wrap="nowrap">
@@ -41,16 +60,12 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
           {plan.name}
         </CardTitle>
       </Group>
-      <Progress value={total === 0 ? 0 : ((total - open) / total) * PERCENT} color="teal" size="sm" radius="xl" />
+      <PlanProgress plan={plan} />
       <Group justify="space-between" wrap="nowrap">
         <Text size="xs" c="dimmed">
-          {t("openOfTotal", { open, total })}
+          {t("openOfTotal", { open: openItemsOf(plan), total: plan.items.length })}
         </Text>
-        <Tooltip label={t("read")}>
-          <ActionIcon variant="subtle" size="sm" aria-label={`${t("read")}: ${plan.name}`} onClick={(event) => { event.stopPropagation(); onRead(plan); }}>
-            <IconLayoutSidebarRightExpand size={14} />
-          </ActionIcon>
-        </Tooltip>
+        <ReadPlan plan={plan} onRead={onRead} />
       </Group>
     </Stack>
   );
@@ -59,6 +74,7 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
 /** A project's waiting plans, each with how many items it holds and how many are open. */
 export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tCommon } = useTranslation();
   const plans = usePlans(projectId);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
   const navigate = useNavigate();
@@ -74,10 +90,22 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const planColumns = useMemo<ColumnInput<Plan>[]>(
     () => [
       { key: "name", header: t("columns.name"), sortable: true },
-      { key: "items", header: t("columns.items"), accessor: (plan) => plan.items.length },
-      { key: "open", header: t("columns.open"), accessor: (plan) => plan.items.filter((item) => item.state === ITEM_STATES.open).length },
+      { key: "items", header: t("columns.items"), sortable: true, sortValue: (plan) => plan.items.length, accessor: (plan) => plan.items.length },
+      {
+        key: "open",
+        header: t("columns.open"),
+        sortable: true,
+        sortValue: openItemsOf,
+        accessor: (plan) => (
+          <Stack gap={4} miw={120}>
+            <Text size="xs">{t("openOfTotal", { open: openItemsOf(plan), total: plan.items.length })}</Text>
+            <PlanProgress plan={plan} />
+          </Stack>
+        ),
+      },
+      { key: "actions", header: tCommon("columns.actions"), accessor: (plan) => <ReadPlan plan={plan} onRead={readPlan} /> },
     ],
-    [t],
+    [t, tCommon, readPlan],
   );
 
   useAction(
@@ -105,11 +133,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <Stack gap="md">
-      <Group justify="flex-end" gap="sm">
-        <Button size="sm" leftSection={<IconPlus size={16} />} loading={start.isPending} onClick={() => { start.mutate(t("new.message")); }}>
-          {t("new.label")}
-        </Button>
-      </Group>
+      <PagePrimary label={t("new.label")} loading={start.isPending} onClick={() => { start.mutate(t("new.message")); }} />
       {failure !== null && (
         <Alert color="red" variant="light" role="alert">
           {failure}
@@ -117,7 +141,7 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       )}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
-          <StateView state={{ kind: "empty", message: t("empty") }} />
+          <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("new.label"), onClick: () => { start.mutate(t("new.message")); } } }} />
         ) : (
           <CatalogTable<Plan>
             tableId={`plans-${projectId}`}

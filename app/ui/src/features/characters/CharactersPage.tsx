@@ -1,20 +1,22 @@
+import type { ColumnInput } from "@adapttable/mantine";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import type { TFunction } from "i18next";
 import type { Character, CharacterChange, CharacterChoice, CharactersResponse, EffectiveCharacter } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Modal, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { errorCodeOf } from "@shared/api/client";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
 import { useProjects } from "@shared/projects/use-projects";
-import { PageHeading } from "@shared/ui/PageActions";
+import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
-import surfaces from "@shared/ui/surfaces.module.css";
 import { StateView } from "@shared/ui/StateView";
-import { IconHistory, IconPencil, IconPlus } from "@tabler/icons-react";
+import { IconHistory, IconPencil } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CharacterForm } from "./CharacterForm";
 import { type CharacterDraft, changeOf, creationOf, draftOf, EMPTY_DRAFT } from "./draft";
@@ -56,51 +58,95 @@ const useCall = (place: string) => {
   return { ...call, error: call.error === null ? null : t(`errors.${errorCodeOf(call.error)}`) };
 };
 
-/** One character: its mark, name, what it is for, and what the person can do with it. */
-const CharacterCard = ({ character, onEdit, onWork, changes }: Readonly<{ character: Character; onEdit: () => void; onWork: () => void; changes: CharacterChanges }>) => {
+/** What a person can do with a character: change it, read what it did, retire it or bring it back. */
+interface CharacterActs {
+  readonly changes: CharacterChanges;
+  readonly onEdit: (character: Character) => void;
+  readonly onWork: (character: Character) => void;
+}
+
+/** A character's actions, the same on its card and in its row. */
+const CharacterActions = ({ character, acts }: Readonly<{ character: Character; acts: CharacterActs }>) => {
   const { t } = useTranslation(NAMESPACES.characters);
   const call = useCall(character.retired ? "character.restore" : "character.retire");
   const name = { name: character.name };
   return (
-    <Paper p="sm" radius="md" className={surfaces.solid} data-testid="character" data-character={character.id} style={{ opacity: character.retired ? 0.7 : 1 }}>
-      <Stack gap="xs">
-        <Group gap="xs" wrap="nowrap">
-          <CharacterAvatar character={character} />
-          <Text fw={600} size="sm">
-            {character.name}
-          </Text>
-          {character.retired && <Badge variant="light" color="gray">{t("list.retired")}</Badge>}
-        </Group>
-        {character.description !== "" && <Text size="sm">{character.description}</Text>}
-        {character.specialties.length > 0 && (
-          <Text size="xs" c="dimmed">
-            {t("list.specialties", { list: character.specialties.join(", ") })}
-          </Text>
-        )}
-        <Group gap="xs">
-          {!character.retired && (
-            <Button size="compact-xs" variant="light" leftSection={<IconPencil size={14} />} aria-label={t("actions.editOf", name)} onClick={onEdit}>
-              {t("actions.edit")}
-            </Button>
-          )}
-          <Button size="compact-xs" variant="subtle" leftSection={<IconHistory size={14} />} aria-label={t("actions.workOf", name)} onClick={onWork}>
-            {t("actions.work")}
+    <Stack gap={4}>
+      <Group gap="xs" wrap="nowrap">
+        {!character.retired && (
+          <Button size="compact-xs" variant="light" leftSection={<IconPencil size={14} />} aria-label={t("actions.editOf", name)} onClick={() => { acts.onEdit(character); }}>
+            {t("actions.edit")}
           </Button>
-          {character.retired ? (
-            <Button size="compact-xs" variant="subtle" aria-label={t("actions.restoreOf", name)} loading={call.pending} onClick={() => { void call.run(() => changes.restore(character.id)); }}>
-              {t("actions.restore")}
-            </Button>
-          ) : (
-            <Button size="compact-xs" variant="subtle" color="red" aria-label={t("actions.retireOf", name)} loading={call.pending} onClick={() => { void call.run(() => changes.retire(character.id)); }}>
-              {t("actions.retire")}
-            </Button>
-          )}
-        </Group>
-        {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
-      </Stack>
-    </Paper>
+        )}
+        <Button size="compact-xs" variant="subtle" leftSection={<IconHistory size={14} />} aria-label={t("actions.workOf", name)} onClick={() => { acts.onWork(character); }}>
+          {t("actions.work")}
+        </Button>
+        {/* Retiring takes nothing away for good: the same place brings the character back. */}
+        {character.retired ? (
+          <Button size="compact-xs" variant="subtle" aria-label={t("actions.restoreOf", name)} loading={call.pending} onClick={() => { void call.run(() => acts.changes.restore(character.id)); }}>
+            {t("actions.restore")}
+          </Button>
+        ) : (
+          <Button size="compact-xs" variant="subtle" color="red" aria-label={t("actions.retireOf", name)} loading={call.pending} onClick={() => { void call.run(() => acts.changes.retire(character.id)); }}>
+            {t("actions.retire")}
+          </Button>
+        )}
+      </Group>
+      {call.error !== null && <StateView state={{ kind: "failed", message: call.error }} />}
+    </Stack>
   );
 };
+
+const CharacterName = ({ character }: Readonly<{ character: Character }>) => (
+  <Group gap="xs" wrap="nowrap">
+    <CharacterAvatar character={character} />
+    <Text fw={600} size="sm">
+      {character.name}
+    </Text>
+  </Group>
+);
+
+const CHARACTER_STATES = ["active", "retired"] as const;
+const stateOf = (character: Character): (typeof CHARACTER_STATES)[number] => (character.retired ? "retired" : "active");
+
+const CharacterState = ({ character }: Readonly<{ character: Character }>) => {
+  const { t } = useTranslation(NAMESPACES.characters);
+  return <Badge color={character.retired ? "gray" : "teal"}>{t(`list.states.${stateOf(character)}`)}</Badge>;
+};
+
+const CharacterCard = ({ character, acts }: Readonly<{ character: Character; acts: CharacterActs }>) => {
+  const { t } = useTranslation(NAMESPACES.characters);
+  return (
+    <Stack gap="xs" data-testid="character" data-character={character.id}>
+      <Group justify="space-between" wrap="nowrap">
+        <CharacterName character={character} />
+        <CharacterState character={character} />
+      </Group>
+      {character.description !== "" && <Text size="sm" lineClamp={3}>{character.description}</Text>}
+      {character.specialties.length > 0 && (
+        <Text size="xs" c="dimmed">
+          {t("list.specialties", { list: character.specialties.join(", ") })}
+        </Text>
+      )}
+      <CharacterActions character={character} acts={acts} />
+    </Stack>
+  );
+};
+
+const characterColumns = (t: TFunction<typeof NAMESPACES.characters>, actions: string, acts: CharacterActs): ColumnInput<Character>[] => [
+  { key: "name", header: t("list.columns.name"), sortable: true, sortValue: (character) => character.name, accessor: (character) => <CharacterName character={character} /> },
+  { key: "description", header: t("list.columns.description"), accessor: (character) => <Text size="sm" lineClamp={2}>{character.description}</Text> },
+  { key: "specialties", header: t("list.columns.specialties"), accessor: (character) => character.specialties.join(", ") },
+  {
+    key: "state",
+    header: t("list.columns.state"),
+    sortable: true,
+    sortValue: stateOf,
+    filter: { type: "select", external: true, options: CHARACTER_STATES.map((state) => ({ value: state, label: t(`list.states.${state}`) })), getValue: stateOf },
+    accessor: (character) => <CharacterState character={character} />,
+  },
+  { key: "actions", header: actions, accessor: (character) => <CharacterActions character={character} acts={acts} /> },
+];
 
 /** The person's default, and each project's own choice, each with a reset. */
 const Choices = ({ response, changes }: Readonly<{ response: CharactersResponse; changes: CharacterChanges }>) => {
@@ -183,6 +229,7 @@ type Editing = { readonly kind: "new"; readonly draft: CharacterDraft } | { read
  */
 export const CharactersPage = () => {
   const { t } = useTranslation(NAMESPACES.characters);
+  const { t: tCommon } = useTranslation();
   const characters = useCharacters();
   const changes = useCharacterChanges();
   const plain = usePlainView();
@@ -192,8 +239,11 @@ export const CharactersPage = () => {
   const save = useCall(editing?.kind === "change" ? "character.change" : "character.create");
   useCharacterActions(characters.data, changes);
   const response = characters.data;
-  const active = response?.characters.filter((character) => !character.retired) ?? [];
-  const retired = response?.characters.filter((character) => character.retired) ?? [];
+  const acts = useMemo<CharacterActs>(() => ({ changes, onEdit: (character) => { setEditing({ kind: "change", character }); }, onWork: setWorkOf }), [changes]);
+  const columns = useMemo(() => characterColumns(t, tCommon("columns.actions"), acts), [t, tCommon, acts]);
+  const card = useCallback((character: Character) => <CharacterCard character={character} acts={acts} />, [acts]);
+  // The ones in use come first; a retired one stays listed, to be read or brought back.
+  const rows = useMemo(() => [...(response?.characters ?? [])].sort((left, right) => Number(left.retired) - Number(right.retired)), [response]);
   const fromExample = (key: ExampleKey) => {
     setEditing({ kind: "new", draft: { ...EMPTY_DRAFT, name: t(`examples.${key}.name`), description: t(`examples.${key}.description`), example: CHARACTER_EXAMPLES[key] } });
   };
@@ -202,9 +252,6 @@ export const CharactersPage = () => {
     const work = editing.kind === "new" ? () => changes.create(creationOf(draft)) : () => changes.change(editing.character.id, changeOf(editing.character, draft));
     void save.run(work).then((done) => { if (done) setEditing(null); });
   };
-  const card = (character: Character) => (
-    <CharacterCard key={character.id} character={character} changes={changes} onEdit={() => { setEditing({ kind: "change", character }); }} onWork={() => { setWorkOf(character); }} />
-  );
   return (
     <QueryState isPending={characters.isPending} error={characters.error} hasData={response !== undefined} onRetry={() => void characters.refetch()}>
       {response !== undefined && (
@@ -216,40 +263,25 @@ export const CharactersPage = () => {
               {t("plainNotice")}
             </Text>
           )}
-          <Section title={t("list.label")}>
-            <Stack gap="sm">
-              <Group gap="xs">
-                <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); }}>
-                  {t("new.blank")}
-                </Button>
+          <PagePrimary label={t("new.blank")} onClick={() => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); }} />
+          <Section title={t("new.fromExample")}>
+            <Stack gap={6}>
+              <Text size="xs" c="dimmed">
+                {t("new.examplesHint")}
+              </Text>
+              <Group gap={6} data-testid="character-examples">
+                {EXAMPLE_KEYS.map((key) => (
+                  <Button key={key} size="compact-xs" variant="default" onClick={() => { fromExample(key); }}>
+                    {t(`examples.${key}.name`)}
+                  </Button>
+                ))}
               </Group>
-              <Stack gap={4}>
-                <Text size="sm" fw={500}>
-                  {t("new.fromExample")}
-                </Text>
-                <Text size="xs" c="dimmed">
-                  {t("new.examplesHint")}
-                </Text>
-                <Group gap={6} data-testid="character-examples">
-                  {EXAMPLE_KEYS.map((key) => (
-                    <Button key={key} size="compact-xs" variant="default" onClick={() => { fromExample(key); }}>
-                      {t(`examples.${key}.name`)}
-                    </Button>
-                  ))}
-                </Group>
-              </Stack>
-              {active.length === 0 ? <Text size="sm" c="dimmed">{t("list.empty")}</Text> : active.map(card)}
             </Stack>
           </Section>
-          {retired.length > 0 && (
-            <Section title={t("list.retired")}>
-              <Stack gap="sm">
-                <Text size="xs" c="dimmed">
-                  {t("list.retiredHint")}
-                </Text>
-                {retired.map(card)}
-              </Stack>
-            </Section>
+          {rows.length === 0 ? (
+            <StateView state={{ kind: "empty", message: t("list.empty"), action: { label: t("new.blank"), onClick: () => { setEditing({ kind: "new", draft: EMPTY_DRAFT }); } } }} />
+          ) : (
+            <CatalogTable<Character> tableId="characters" label={t("list.label")} rows={rows} rowKey={(character) => character.id} columns={columns} card={card} />
           )}
           <Choices response={response} changes={changes} />
           <Modal opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">

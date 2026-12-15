@@ -119,6 +119,15 @@ describe("the decisions list", () => {
     expect(sent.every(({ body }) => (body as { answer: string }).answer === "approve")).toBe(true);
   });
 
+  it("says why when Nightshift refuses the answers, and keeps the decisions open", async () => {
+    stubFetch((request) => (request.method === "POST" ? Response.json({ error: ERROR_CODES.nsRefused, detail: "No Git user name." }, { status: HTTP_STATUS.conflict }) : serve([DECISION, SECOND])(request)));
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Approve/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("No Git user name.");
+    expect(titles()).toHaveLength(2);
+  });
+
   it("shows the open decisions first, every state on one click, and keeps the choice in the address", async () => {
     const router = open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await waitFor(() => { expect(titles().sort()).toEqual([DECISION.title, SECOND.title].sort()); });
@@ -255,7 +264,7 @@ describe("the decisions list", () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-all" showProject />);
     await screen.findByText("Keep the column name");
-    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
     await screen.findByRole("combobox", { name: "Project" });
     expect(screen.queryByRole("option")).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Answered by" })).toBeNull();

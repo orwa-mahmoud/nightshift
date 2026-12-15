@@ -1,3 +1,4 @@
+import type { ProjectOverview } from "@contracts/projects";
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
 import type { AddProjectResponse, ProjectState, ProjectSummary, SetupRequest, SetupResponse } from "@contracts/projects";
 import { PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
@@ -10,7 +11,7 @@ import { useChatPanel } from "@shared/chat/panel";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { PathText } from "@shared/ui/PathText";
@@ -19,8 +20,8 @@ import type { TFunction } from "i18next";
 import { AddProjectDrawer } from "./AddProjectDrawer";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
-import { IconFolder, IconPlus } from "@tabler/icons-react";
+import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
+import { IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useTranslation } from "react-i18next";
@@ -29,7 +30,7 @@ import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { SetupDialog } from "./SetupDialog";
 import classes from "./projects.module.css";
-import { ProjectNow } from "./ProjectNow";
+import { ProjectDecisions, ProjectNow, ProjectPlans, ProjectRuns, useProjectsNow } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -174,10 +175,22 @@ const FoundProjects = ({ click }: Readonly<{ click: Click }>) => {
   );
 };
 
+/** A cell about what goes on in a project; empty for one that is not ready. */
+const NowCell = ({ now, children }: Readonly<{ now: ProjectOverview | undefined; children: (now: ProjectOverview) => ReactNode }>) => (now === undefined ? null : <>{children(now)}</>);
+
 /** The projects table's columns. */
-const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Click, onSetUp: (project: ProjectSummary) => void): ColumnInput<ProjectSummary>[] => [
-  { key: "name", header: t("columns.name"), sortable: true },
-  { key: "path", header: t("columns.path"), accessor: (project) => <Text size="xs" ff="monospace" dir="ltr">{project.path}</Text> },
+const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Click, onSetUp: (project: ProjectSummary) => void, nowOf: (projectId: string) => ProjectOverview | undefined): ColumnInput<ProjectSummary>[] => [
+  { key: "name", header: t("columns.name"), sortable: true, sortValue: (project) => project.name, accessor: (project) => <Text size="sm" fw={500} style={{ whiteSpace: "nowrap" }}>{project.name}</Text> },
+  { key: "path", header: t("columns.path"), accessor: (project) => <PathText path={project.path} size="xs" c="dimmed" maw={220} /> },
+  {
+    key: "runs",
+    header: t("columns.runs"),
+    sortable: true,
+    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastRun?.lastActivityAt ?? "",
+    accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectRuns now={now} />}</NowCell>,
+  },
+  { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectDecisions now={now} />}</NowCell> },
+  { key: "plans", header: t("columns.plans"), sortable: true, sortValue: (project) => nowOf(project.id)?.plansWaiting.length ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectPlans now={now} />}</NowCell> },
   {
     key: "state",
     header: t("columns.state"),
@@ -370,7 +383,8 @@ export const ProjectsPage = () => {
     const receipt = await catalog.execute(clickCall("project.setupWithChoices", { ...request }));
     return receipt.status === RECEIPT_STATUSES.executed ? (receipt.result as SetupResponse) : undefined;
   };
-  const projectsColumns = useMemo(() => projectsColumnsOf(t, click, setSettingUp), [t, click]);
+  const now = useProjectsNow();
+  const projectsColumns = useMemo(() => projectsColumnsOf(t, click, setSettingUp, now.of), [t, click, now.of]);
   const projectCard = useCallback((project: ProjectSummary) => <ProjectCard project={project} click={click} onSetUp={setSettingUp} />, [click]);
   const openReady = useCallback((project: ProjectSummary) => { if (project.state === PROJECT_STATES.ready) void open(project.id); }, [open]);
 
@@ -404,7 +418,7 @@ export const ProjectsPage = () => {
   return (
     <Stack gap="lg">
       <PageHeading name={t("title")} info={info} />
-      <PageAction label={t("add.open")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
+      <PagePrimary label={t("add.open")} onClick={() => { setAdding(true); }} />
       <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
         <Stack gap="xs">
           {projects.data?.projects.length === 0 ? (

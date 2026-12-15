@@ -99,7 +99,7 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
 
 /** The agents table's columns; each cell waits for its own agent's answer. */
 const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<AgentEntry>[] => [
-  { key: "host", header: t("columns.agent"), sortable: true, accessor: (entry) => title(entry.host) },
+  { key: "host", header: t("columns.agent"), sortable: true, sortValue: (entry) => title(entry.host), accessor: (entry) => title(entry.host) },
   {
     key: "version",
     header: t("columns.installed"),
@@ -115,6 +115,8 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
   {
     key: "connection",
     header: t("columns.connection"),
+    sortable: true,
+    sortValue: (entry) => entry.query.data?.connection ?? "",
     filter: {
       type: "select",
       external: true,
@@ -131,7 +133,7 @@ const agentColumns = (t: AgentsT, title: (host: string) => string): ColumnInput<
       </AgentCell>
     ),
   },
-  { key: "models", header: t("columns.models"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
+  { key: "models", header: t("columns.models"), sortable: true, sortValue: (entry) => entry.query.data?.models.length ?? 0, accessor: (entry) => <AgentCell entry={entry}>{(agent) => modelsText(t, agent)}</AgentCell> },
   { key: "plugin", header: t("columns.plugin"), accessor: (entry) => <AgentCell entry={entry}>{(agent) => <PluginState agent={agent} />}</AgentCell> },
 ];
 

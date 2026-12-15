@@ -139,7 +139,8 @@ describe("the catalogs page", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "no such thing" } });
     expect(await screen.findByText("Nothing in this catalog matches.")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Yours" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Yours" }));
     await waitFor(() => { expect(screen.getAllByTestId("catalog-folder").map((folder) => folder.getAttribute("data-key"))).toEqual(["house"]); });
   });
 
@@ -153,24 +154,20 @@ describe("the catalogs page", () => {
     expect(await screen.findByTestId("entry-problems")).toHaveTextContent("Line 5: invalid match");
   });
 
-  it("opens an entry in the carousel and moves through the catalog with the buttons and the arrows", async () => {
+  it("opens an entry filling the screen, and moves through the catalog with the side arrows and the keys", async () => {
     const { read } = serve();
     await show();
     await openEntry("Go");
-    expect(screen.getByTestId("entry-carousel")).toBeInTheDocument();
-    const slides = screen.getAllByTestId("carousel-slide").map((slide) => slide.getAttribute("data-key"));
-    const at = slides.indexOf("languages/go");
-    expect(slides[at + 1]).toBe("languages/php");
-    expect(screen.getByTestId("carousel-position")).toHaveTextContent(`${String(at + 1)} of ${String(slides.length)}`);
-    fireEvent.click(screen.getByRole("button", { name: "Next entry" }));
+    expect(screen.getByTestId("record-full")).toBeInTheDocument();
+    const place = () => Number(screen.getByTestId("record-place").textContent.split(" ")[0]);
+    const at = place();
+    fireEvent.click(screen.getByRole("button", { name: "Next record" }));
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/php"); });
-    expect(screen.getByTestId("carousel-position")).toHaveTextContent(`${String(at + 2)} of ${String(slides.length)}`);
+    expect(place()).toBe(at + 1);
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     await waitFor(() => { expect(screen.getByTestId("catalog-entry")).toHaveAttribute("data-key", "languages/go"); });
-    // The entry in hand and the ones beside it are read for their pictures, never the whole catalog.
-    const beside = new Set(slides.slice(Math.max(at - 1, 0), at + 3));
-    expect(read).toContain("languages/php");
-    expect(read.filter((key) => !beside.has(key))).toEqual([]);
+    // Only the entries opened are read, never the whole catalog.
+    expect([...new Set(read)].sort()).toEqual(["languages/go", "languages/php"]);
   });
 
   it("edits an entry in place as a form and its text, and saves it through one change", async () => {

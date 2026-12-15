@@ -67,7 +67,22 @@
     "decisionsYes": "可以回答搁置的决定",
     "decisionsNo": "不回答搁置的决定",
     "untilRevoked": "直到你撤销它",
-    "until": "直到 {{at}}"
+    "until": "直到 {{at}}",
+    "columns": {
+      "who": "授权对象",
+      "level": "级别",
+      "projects": "项目",
+      "actions": "可执行的操作",
+      "sessions": "会话",
+      "decisions": "决定",
+      "until": "截止",
+      "standing": "状态"
+    },
+    "standings": {
+      "active": "生效中",
+      "revoked": "已撤销",
+      "ended": "已结束"
+    }
   },
   "history": {
     "label": "代理请求了什么",

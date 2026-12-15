@@ -266,6 +266,8 @@ describe("a conversation that loses its connection", () => {
     );
     await openTools();
     expect(screen.getAllByTestId("tool-call")).toHaveLength(2);
+    // The app asks the other tabs whether one keeps the stream before it opens its own.
+    await waitFor(() => { expect(SpokenEventSource.last).not.toBeNull(); });
     const say = (event: KeptEvent | { seq: number; event: ChatEvent }) => {
       act(() => {
         SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session, turn: 1, at: AT, ...event }) }));

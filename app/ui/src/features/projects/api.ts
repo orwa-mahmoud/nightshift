@@ -7,12 +7,12 @@ import { getJson, sendJson } from "@shared/api/client";
 import { useQuery } from "@tanstack/react-query";
 
 export const usePlugin = () =>
-  useQuery({ queryKey: QUERY_KEYS.plugin, queryFn: () => getJson<PluginStatus>(API_PATHS.plugin) });
+  useQuery({ queryKey: QUERY_KEYS.plugin, queryFn: ({ signal }) => getJson<PluginStatus>(API_PATHS.plugin, signal) });
 
 export const useFolders = (path: string | null, wanted: boolean) =>
   useQuery({
     queryKey: QUERY_KEYS.folders(path),
-    queryFn: () => getJson<FolderListing>(path === null ? PROJECT_PATHS.folders : `${PROJECT_PATHS.folders}?path=${encodeURIComponent(path)}`),
+    queryFn: ({ signal }) => getJson<FolderListing>(path === null ? PROJECT_PATHS.folders : `${PROJECT_PATHS.folders}?path=${encodeURIComponent(path)}`, signal),
     enabled: wanted,
   });
 
@@ -20,7 +20,7 @@ export const useFolders = (path: string | null, wanted: boolean) =>
 export const useFoundProjects = (wanted: boolean) =>
   useQuery({
     queryKey: QUERY_KEYS.foundProjects,
-    queryFn: () => getJson<FoundProjectsResponse>(PROJECT_PATHS.found),
+    queryFn: ({ signal }) => getJson<FoundProjectsResponse>(PROJECT_PATHS.found, signal),
     enabled: wanted,
   });
 

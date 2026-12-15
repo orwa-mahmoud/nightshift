@@ -17,12 +17,12 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 export const useCouncils = (projectId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.councils(projectId),
-    queryFn: () => getJson<{ councils: CouncilSummary[] }>(`${COUNCIL_PATHS.councils}?${new URLSearchParams({ projectId }).toString()}`),
+    queryFn: ({ signal }) => getJson<{ councils: CouncilSummary[] }>(`${COUNCIL_PATHS.councils}?${new URLSearchParams({ projectId }).toString()}`, signal),
   });
 
 /** One council as it stands: its settings, participants, everything said, the plan's revision and the capacity now. */
 export const useCouncil = (councilId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.council(councilId), queryFn: () => getJson<CouncilDetail>(COUNCIL_PATHS.council(councilId)) });
+  useQuery({ queryKey: QUERY_KEYS.council(councilId), queryFn: ({ signal }) => getJson<CouncilDetail>(COUNCIL_PATHS.council(councilId), signal) });
 
 export const startCouncil = (request: StartCouncilRequest) => sendJson<CouncilDetail>(COUNCIL_PATHS.councils, "POST", request);
 

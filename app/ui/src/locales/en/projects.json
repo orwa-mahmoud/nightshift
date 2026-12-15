@@ -22,7 +22,10 @@
   "columns": {
     "name": "Project",
     "path": "Folder",
-    "state": "State"
+    "state": "State",
+    "runs": "Shifts",
+    "waiting": "Waiting for you",
+    "plans": "Plans"
   },
   "add": {
     "open": "Add a project",

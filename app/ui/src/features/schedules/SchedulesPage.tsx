@@ -1,8 +1,9 @@
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, WEEKDAYS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Drawer, Group, Modal, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Drawer, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -10,8 +11,8 @@ import { projectRunPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
-import { IconCalendarRepeat, IconClock, IconFolder, IconPlus } from "@tabler/icons-react";
+import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
+import { IconCalendarRepeat, IconClock, IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
@@ -123,7 +124,6 @@ const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary
 const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { call, error, busy } = useClick();
-  const [removing, setRemoving] = useState(false);
   const [started, setStarted] = useState(false);
   if (schedule === null) return <Drawer opened={false} onClose={onClose} />;
   const key = scheduleKeyOf(schedule);
@@ -146,9 +146,7 @@ const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: Sched
           <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
             {schedule.active ? t("actions.pause") : t("actions.resume")}
           </Button>
-          <Button size="xs" variant="light" color="red" onClick={() => { setRemoving(true); }}>
-            {t("actions.remove")}
-          </Button>
+          <ConfirmButton size="xs" variant="light" label={t("actions.remove")} title={t("actions.removeTitle", { name: schedule.name })} body={t("actions.removeBody")} onConfirm={() => { call("schedule.remove", { schedule: key }, onClose); }} />
           {started && (
             <Text size="xs" c="teal" role="status">
               {t("actions.started")}
@@ -161,30 +159,13 @@ const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: Sched
         </Title>
         <RunsTable schedule={schedule} />
       </Stack>
-      <Modal opened={removing} onClose={() => { setRemoving(false); }} title={t("actions.removeTitle", { name: schedule.name })} centered>
-        <Stack gap="md">
-          <Text size="sm">{t("actions.removeBody")}</Text>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => { setRemoving(false); }}>
-              {t("actions.cancel", { ns: NAMESPACES.common })}
-            </Button>
-            <Button
-              color="red"
-              onClick={() => {
-                setRemoving(false);
-                call("schedule.remove", { schedule: key }, onClose);
-              }}
-            >
-              {t("actions.remove")}
-            </Button>
-          </Group>
-        </Stack>
-      </Modal>
     </Drawer>
   );
 };
 
 const SCHEDULE_STATE_COLORS = { running: "blue", active: "teal", paused: "gray" } as const;
+
+const SCHEDULE_STATES = ["running", "active", "paused"] as const satisfies readonly (keyof typeof SCHEDULE_STATE_COLORS)[];
 
 const scheduleStateOf = (schedule: ScheduleSummary): keyof typeof SCHEDULE_STATE_COLORS => {
   if (schedule.running) return "running";
@@ -248,11 +229,18 @@ const kindText = (t: SchedulesT, schedule: ScheduleSummary): string => {
 
 const scheduleColumnsOf = (t: SchedulesT, format: Format, projectName: (schedule: ScheduleSummary) => string): ColumnInput<ScheduleSummary>[] => [
   { key: "name", header: t("columns.name"), sortable: true },
-  { key: "where", header: t("columns.where"), accessor: projectName },
+  { key: "where", header: t("columns.where"), sortable: true, sortValue: projectName, accessor: projectName },
   { key: "kind", header: t("columns.kind"), accessor: (schedule) => kindText(t, schedule) },
   { key: "cadence", header: t("columns.repeats"), accessor: (schedule) => t(`cadence.${schedule.cadence}`) },
-  { key: "nextDue", header: t("columns.next"), sortable: true, accessor: (schedule) => nextDueText(t, format, schedule) },
-  { key: "state", header: t("columns.state"), accessor: (schedule) => <ScheduleState schedule={schedule} /> },
+  { key: "nextDue", header: t("columns.next"), sortable: true, sortValue: (schedule) => schedule.nextDue ?? "9999", accessor: (schedule) => nextDueText(t, format, schedule) },
+  {
+    key: "state",
+    header: t("columns.state"),
+    sortable: true,
+    sortValue: scheduleStateOf,
+    filter: { type: "select", external: true, options: SCHEDULE_STATES.map((state) => ({ value: state, label: t(`state.${state}`) })), getValue: scheduleStateOf },
+    accessor: (schedule) => <ScheduleState schedule={schedule} />,
+  },
 ];
 
 /** Every schedule, the person's and each project's, with when it runs next and how its runs ended. */
@@ -385,7 +373,7 @@ export const SchedulesPage = () => {
   return (
     <Stack gap="lg">
       <PageHeading name={t("table")} />
-      <PageAction label={t("add")} icon={<IconPlus size={16} />} onClick={() => { setAdding(true); }} />
+      <PagePrimary label={t("add")} onClick={() => { setAdding(true); }} />
       {(schedules.data?.problems.length ?? 0) > 0 && (
         <Alert color="orange" variant="light">
           <Text size="sm">{t("problems")}</Text>

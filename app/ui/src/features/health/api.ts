@@ -10,7 +10,7 @@ import { fillPath } from "@shared/api/paths";
 import { useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
-const projectHealthQuery = (projectId: string) => ({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: () => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId })) });
+const projectHealthQuery = (projectId: string) => ({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: ({ signal }: { readonly signal: AbortSignal }) => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId }), signal) });
 
 /**
  * Every listed project's health, each read on its own, so one that takes long holds back no other.
@@ -64,7 +64,7 @@ export const applyClean = (projectId: string, run: string | null) =>
 
 /** Every Cleaner pass the project's runs recorded, newest first. */
 export const useCleanHistory = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.cleanHistory(projectId), queryFn: () => getJson<{ entries: CleanHistoryEntry[] }>(fillPath(HEALTH_PATHS.cleanHistory, { projectId })) });
+  useQuery({ queryKey: QUERY_KEYS.cleanHistory(projectId), queryFn: ({ signal }) => getJson<{ entries: CleanHistoryEntry[] }>(fillPath(HEALTH_PATHS.cleanHistory, { projectId }), signal) });
 
 /** The project's sharing as `ns share` reads it. Reading changes nothing. */
 export const readSharing = (projectId: string) => getJson<SharingState>(fillPath(SHARING_PATHS.sharing, { projectId }));
@@ -79,7 +79,7 @@ export const changeSharing = (projectId: string, change: SharingChange) =>
 export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
 
 /** Where the person's room is, and whether it keeps its own history. */
-export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: () => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId })) });
+export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: ({ signal }) => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId }), signal) });
 
 /** Promoting a personal record into the shared tree: its preview, or with `apply` the copy, never staged. */
 export const promoteRecord = (projectId: string, request: PromoteRequest) =>

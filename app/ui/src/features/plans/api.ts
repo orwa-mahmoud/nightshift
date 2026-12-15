@@ -8,13 +8,13 @@ import { fillPath } from "@shared/api/paths";
 import { useQuery } from "@tanstack/react-query";
 
 export const usePlan = (projectId: string, planKey: string) =>
-  useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: () => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey })) });
+  useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: ({ signal }) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }), signal) });
 
 export const useContractTemplates = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: () => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId })) });
+  useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: ({ signal }) => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId }), signal) });
 
 export const useWorkers = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: () => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId })) });
+  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), signal) });
 
 export const assignItem = (projectId: string, planKey: string, itemId: string, update: Partial<ItemAssignment>) =>
   sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
@@ -24,7 +24,7 @@ export const setRoleDefault = (projectId: string, role: WorkerRole, seat: Seat) 
 
 /** What Start offers for the project: its branches, its member settings and the coordinator default. */
 export const useStartOptions = (projectId: string, enabled: boolean) =>
-  useQuery({ queryKey: QUERY_KEYS.startOptions(projectId), queryFn: () => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId })), enabled });
+  useQuery({ queryKey: QUERY_KEYS.startOptions(projectId), queryFn: ({ signal }) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }), signal), enabled });
 
 export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
 

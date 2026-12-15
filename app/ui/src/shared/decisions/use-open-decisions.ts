@@ -10,7 +10,7 @@ import type { ProjectDecision } from "./answer";
 
 /** Every decision record of one project, as each screen that lists them reads it. */
 export const decisionsQuery = (projectId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.decisions(projectId), queryFn: () => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId })) });
+  queryOptions({ queryKey: QUERY_KEYS.decisions(projectId), queryFn: ({ signal }) => getJson<DecisionsResponse>(fillPath(PLAN_PATHS.decisions, { projectId }), signal) });
 
 /** One project's questions, the decisions that are not notices, each with the project it belongs to; `openOnly` keeps those still open. */
 const useQuestions = (projectId: string, openOnly: boolean): readonly ProjectDecision[] => {

@@ -1,8 +1,10 @@
+import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { InPageBar } from "@shared/ui/PageActions";
 import { DECISION_SORTS, DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Chip, Group, Popover, Select, SimpleGrid, Stack, TextInput, Tooltip } from "@mantine/core";
+import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
-import { IconArrowDown, IconArrowUp, IconFilter, IconLayoutGrid, IconSearch, IconTable, IconX } from "@tabler/icons-react";
+import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
@@ -34,8 +36,8 @@ interface Props {
 }
 
 /**
- * The Decisions page's controls: the state first, then the words to find, the narrowing filters,
- * the order, the grouping and the layout. Every choice goes to the page's address.
+ * The Decisions page's controls: the state over the list, and the order, the grouping, the narrowing
+ * filters, the layout and the search in the page's bar, as on every list. Every choice goes to the page's address.
  */
 export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
@@ -76,24 +78,27 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               {t(`state.${state}`)}
             </Chip>
           ))}
+          {changed && (
+            <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} onClick={onClear}>
+              {t("filters.clear")}
+            </Button>
+          )}
         </Group>
       </Chip.Group>
-      <Group gap="xs" align="flex-end" wrap="wrap">
-        <TextInput
-          aria-label={t("filters.search")}
-          placeholder={t("filters.search")}
-          leftSection={<IconSearch size={16} />}
-          value={words}
-          onChange={(event) => { setWords(event.currentTarget.value); }}
-          style={{ flex: "1 1 14rem" }}
-        />
-        <Popover position="bottom-end" withinPortal={false} trapFocus>
-          <Popover.Target>
-            <Button variant="default" leftSection={<IconFilter size={16} />} rightSection={narrowed > 0 ? <Badge size="sm" circle>{narrowed}</Badge> : undefined}>
-              {t("filters.more")}
-            </Button>
-          </Popover.Target>
-          <Popover.Dropdown>
+      <InPageBar slot="tools">
+        <ShapeTools>
+          <SortMenu
+            options={DECISION_SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
+            value={filters.sort}
+            direction={filters.order}
+            onChange={(sort, order) => { onChange({ sort: DECISION_SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
+            group={{
+              options: GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) })),
+              value: filters.group,
+              onChange: (group) => { onChange({ group: GROUPS.find((each) => each === group) ?? DEFAULT_FILTERS.group }); },
+            }}
+          />
+          <FilterPopover active={narrowed > 0}>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
               {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
               {pick("run", options.runs)}
@@ -109,44 +114,20 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
                 </>
               )}
             </SimpleGrid>
-          </Popover.Dropdown>
-        </Popover>
-        <Select
-          aria-label={t("filters.sort")}
-          data={DECISION_SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
-          value={filters.sort}
-          onChange={(value) => { if (value !== null) onChange({ sort: value }); }}
-          allowDeselect={false}
-          w={170}
-          comboboxProps={{ withinPortal: false }}
-        />
-        <Tooltip label={t(`order.${filters.order}`)}>
-          <ActionIcon variant="default" size="lg" aria-label={t(`order.${filters.order}`)} onClick={() => { onChange({ order: filters.order === "asc" ? "desc" : "asc" }); }}>
-            {filters.order === "asc" ? <IconArrowUp size={16} /> : <IconArrowDown size={16} />}
-          </ActionIcon>
-        </Tooltip>
-        <Select
-          aria-label={t("filters.group")}
-          data={GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) }))}
-          value={filters.group}
-          onChange={(value) => { if (value !== null) onChange({ group: value }); }}
-          allowDeselect={false}
-          w={170}
-          comboboxProps={{ withinPortal: false }}
-        />
+          </FilterPopover>
+        </ShapeTools>
         <ViewSwitch
+          inBar
           iconsOnly
           label={t("filters.view")}
           value={filters.view}
           onChange={(view) => { onChange({ view }); }}
           options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
         />
-        {changed && (
-          <Button variant="subtle" leftSection={<IconX size={14} />} onClick={onClear}>
-            {t("filters.clear")}
-          </Button>
-        )}
-      </Group>
+      </InPageBar>
+      <InPageBar slot="search">
+        <SearchField label={t("filters.search")} value={words} onChange={setWords} standing />
+      </InPageBar>
     </Stack>
   );
 };

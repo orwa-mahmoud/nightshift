@@ -21,7 +21,6 @@ import { Refusal } from "./Refusal";
 import classes from "./catalogs.module.css";
 import { kindColour, kindIcon } from "./kinds";
 import { type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
-import { isExampleHeading } from "./example";
 import { type CatalogPlace, DEFAULT_SCOPE, joinHeading, scopeOf, scopesFor, splitHeading } from "./tree";
 import { choicesOf, isFactChoice, isFactName } from "./words";
 import { ScopeSelect } from "./ScopeSelect";
@@ -72,11 +71,9 @@ const KindMark = ({ name }: Readonly<{ name: string }>) => {
  * The entry's text read as a page: each section as its own part, under its own heading. A shift's
  * ready item shows as it lands in a plan, and a receipt template says how to put it in force.
  */
-const EntrySections = ({ catalog, text, location, captioned }: Readonly<{ catalog: Catalog; text: string; location: string; captioned: boolean }>) => {
+const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog; text: string; location: string }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
-  const all = splitSections(text);
-  // Under its picture the entry's Example is already shown, so the details leave it out.
-  const parts = captioned ? { ...all, sections: all.sections.filter((section) => !isExampleHeading(section.heading)) } : all;
+  const parts = splitSections(text);
   return (
     <Stack gap="md" data-testid="entry-text">
       {parts.intro.trim() !== "" && <Blocks blocks={parseBlocks(parts.intro)} context={PROSE} />}
@@ -246,15 +243,13 @@ interface Props {
   readonly entryKey: string;
   /** Asks the page for a change that needs a question first: a move, a copy, a plan, a delete. */
   readonly onAsk: (ask: Ask) => void;
-  /** Shown under a picture that already says what the entry is for, so its description is not said twice. */
-  readonly captioned?: boolean;
 }
 
 /**
  * One catalog entry, open: where it comes from, what Nightshift reads from it, its text laid out,
  * and everything the person can do with it. Edit turns the same view into a form.
  */
-export const EntryView = ({ place, catalog, entryKey, onAsk, captioned = false }: Readonly<Props>) => {
+export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
   const detail = useCatalogEntry(place, catalog.name, entryKey);
@@ -302,7 +297,7 @@ export const EntryView = ({ place, catalog, entryKey, onAsk, captioned = false }
             ))}
             <Code dir="ltr">{entry.key}</Code>
           </Group>
-          {entry.description !== "" && !captioned && <Text size="md">{withoutEnding(entry)}</Text>}
+          {entry.description !== "" && <Text size="md">{withoutEnding(entry)}</Text>}
           {broken && (
             <Alert color="orange" variant="light" role="alert" data-testid="entry-problems">
               <Text size="sm">{t("problems.inEntry")}</Text>
@@ -382,7 +377,7 @@ export const EntryView = ({ place, catalog, entryKey, onAsk, captioned = false }
                   </Group>
                 </RecordPart>
               )}
-              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} captioned={captioned} />
+              <EntrySections catalog={catalog} text={splitHeading(detail.data.text).after} location={entry.location} />
               <RecordPart title={t("entry.where")} part="where">
                 <Code dir="ltr" style={{ overflowWrap: "anywhere" }}>
                   {entry.location}

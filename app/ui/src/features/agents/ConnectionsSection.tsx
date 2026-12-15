@@ -1,3 +1,4 @@
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { AgentConnection, AgentInfo, AgentModel } from "@contracts/agents";
 import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
@@ -24,9 +25,7 @@ const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{
       {connection.hasKey === true ? (
         <Group justify="space-between" align="center">
           <Text size="sm">{connection.id === CONNECTION_IDS.apiKey ? t("key.saved", { agent: agent.title }) : t("connections.keySaved")}</Text>
-          <Button size="xs" color="red" variant="light" loading={change.busy} onClick={() => { change.run(() => removeKey(agent.host, connection.id)); }}>
-            {t("key.remove")}
-          </Button>
+          <ConfirmButton size="xs" variant="light" loading={change.busy} label={t("key.remove")} onConfirm={() => { change.run(() => removeKey(agent.host, connection.id)); }} />
         </Group>
       ) : (
         <Group align="flex-end" gap="xs">
@@ -115,9 +114,7 @@ const ModelRow = ({ agent, connection, model }: Readonly<{ agent: AgentInfo; con
             {t("models.edit")}
           </Button>
           {written && (
-            <Button size="compact-xs" variant="subtle" color="red" loading={change.busy} onClick={() => { change.run(() => removeModel(agent.host, connection.id, model.id)); }}>
-              {t("models.forget")}
-            </Button>
+            <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("models.forget")} onConfirm={() => { change.run(() => removeModel(agent.host, connection.id, model.id)); }} />
           )}
         </Group>
       </Group>
@@ -177,9 +174,7 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
             {connection.id === agent.defaultConnection && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
           </Group>
           {connection.kind === CONNECTION_KINDS.custom && (
-            <Button size="compact-xs" variant="subtle" color="red" loading={change.busy} onClick={() => { change.run(() => removeConnection(agent.host, connection.id)); }}>
-              {t("connections.remove")}
-            </Button>
+            <ConfirmButton size="compact-xs" variant="subtle" loading={change.busy} label={t("connections.remove")} onConfirm={() => { change.run(() => removeConnection(agent.host, connection.id)); }} />
           )}
         </Group>
         <Text size="xs" c="dimmed">

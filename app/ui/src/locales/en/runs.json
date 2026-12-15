@@ -6,7 +6,8 @@
     "items": "Items",
     "working": "Working",
     "tokens": "Tokens",
-    "models": "Models"
+    "models": "Models",
+    "when": "Filed"
   },
   "state": {
     "armed": "Running",
@@ -53,7 +54,8 @@
     "message": "Message the shift",
     "messagePlaceholder": "What should the shift know?",
     "send": "Send",
-    "openReceipt": "Open the receipt"
+    "openReceipt": "Open the receipt",
+    "stopBody": "The agent finishes the step it is on and stops. Open items stay open, and the shift can be started again."
   },
   "filed": "Filed {{date}}",
   "none": "None",

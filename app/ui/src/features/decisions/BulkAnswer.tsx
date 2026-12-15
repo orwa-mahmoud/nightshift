@@ -1,7 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
-import { reportError } from "@shared/api/report-error";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { type Answer, ANSWER_COLOURS, answerDecision, type ProjectDecision } from "@shared/decisions/answer";
@@ -21,24 +21,25 @@ export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly Proj
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
+  const failureText = useFailureText();
   const [asked, setAsked] = useState<BulkAnswer | null>(null);
   const [done, setDone] = useState(0);
   const answering = useMutation({
     // One after another: each is a record of its own, and one that fails leaves the others answered.
     mutationFn: async (answer: BulkAnswer) => {
       setDone(0);
-      let failed = 0;
+      const failures: unknown[] = [];
       for (const decision of decisions) {
         try {
           await answerDecision(decision.projectId, decision.id, answer, "", "");
         } catch (error) {
-          reportError(error, `decision.answer:${decision.id}`);
-          failed += 1;
+          reportUnexplained(error, `decision.answer:${decision.id}`);
+          failures.push(error);
         }
         setDone((count) => count + 1);
       }
       await Promise.all([...new Set(decisions.map((decision) => decision.projectId))].map((projectId) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) })));
-      return { answered: decisions.length - failed, failed };
+      return { answered: decisions.length - failures.length, failed: failures.length, why: failures[0] };
     },
     onSuccess: ({ failed }) => { if (failed === 0) setAsked(null); },
   });
@@ -52,7 +53,10 @@ export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly Proj
         arguments: { type: "object", properties: { answer: { type: "string", enum: enumOf(BULK_ANSWERS), description: "The answer." } }, required: ["answer"], additionalProperties: false },
       },
       isAvailable: () => decisions.length > 1,
-      run: (args) => answering.mutateAsync(args.answer === "approve" ? "approve" : "ignore"),
+      run: async (args) => {
+        const { answered, failed } = await answering.mutateAsync(args.answer === "approve" ? "approve" : "ignore");
+        return { answered, failed };
+      },
     }),
     [decisions.map((decision) => decision.id).join("|")],
   );
@@ -80,7 +84,7 @@ export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly Proj
             {answering.isPending && <Progress value={(done / Math.max(1, count)) * PERCENT} color={ANSWER_COLOURS[asked]} aria-label={t(`bulk.${asked}`)} />}
             {answering.data !== undefined && answering.data.failed > 0 && (
               <Alert color="red" variant="light" role="alert">
-                {t("bulk.failed", { number: answering.data.failed })}
+                {t("bulk.failed", { number: answering.data.failed })} {failureText(answering.data.why)}
               </Alert>
             )}
             <Group justify="flex-end" gap="xs">

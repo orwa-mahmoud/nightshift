@@ -11,7 +11,7 @@ const boardPath = (projectId: string, planKey: string) => fillPath(BOARD_PATHS.b
 
 /** A plan's board as it stands; the server makes it on first read. */
 export const useBoard = (projectId: string, planKey: string) =>
-  useQuery({ queryKey: QUERY_KEYS.board(projectId, planKey), queryFn: () => getJson<BoardDetail>(boardPath(projectId, planKey)) });
+  useQuery({ queryKey: QUERY_KEYS.board(projectId, planKey), queryFn: ({ signal }) => getJson<BoardDetail>(boardPath(projectId, planKey), signal) });
 
 /** Sends one change, made from the board revision it names, and answers the board after it. `byPerson` marks the person's own click, which a dispatch needs unless a delegation allows it. */
 export const changeBoard = (projectId: string, planKey: string, change: BoardChange, byPerson: boolean) =>

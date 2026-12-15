@@ -1,4 +1,4 @@
-import type { OverviewRun, ProjectsOverview } from "@contracts/projects";
+import type { ProjectOverview, ProjectsOverview } from "@contracts/projects";
 import { PROJECT_PATHS } from "@contracts/projects";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
@@ -7,15 +7,21 @@ import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
 import { IconClipboardList, IconGavel, IconHistory, IconPlayerPlay } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 const ICON = 14;
 
-const useOverview = () => useQuery({ queryKey: QUERY_KEYS.projectsOverview, queryFn: () => getJson<ProjectsOverview>(PROJECT_PATHS.overview) });
+/** What goes on in each ready project, by its id; `pending` while it is first read. */
+export const useProjectsNow = () => {
+  const overview = useQuery({ queryKey: QUERY_KEYS.projectsOverview, queryFn: ({ signal }) => getJson<ProjectsOverview>(PROJECT_PATHS.overview, signal) });
+  const byId = useMemo(() => new Map((overview.data?.projects ?? []).map((project) => [project.projectId, project])), [overview.data]);
+  const of = useCallback((projectId: string) => byId.get(projectId), [byId]);
+  return { of, pending: overview.isPending };
+};
 
-/** One line of a project's card: an icon, then a link to what it names. The card opens the project, so a press here stays the link's own. */
+/** One thing a project has going on: an icon, then a link to it. Its row or card opens the project, so a press here stays the link's own. */
 const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode; to: string; strong?: boolean; children: ReactNode }>) => (
   <Group gap={6} wrap="nowrap" {...(strong ? {} : { c: "dimmed" })}>
     {icon}
@@ -25,14 +31,54 @@ const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode
   </Group>
 );
 
-/** What goes on in a ready project: the shifts running, what waits for the person, or when its last shift worked. */
-export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
+/** The shifts running in a project, or when its last one worked. */
+export const ProjectRuns = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const format = useFormat();
-  const overview = useOverview();
-  const now = overview.data?.projects.find((project) => project.projectId === projectId);
+  if (now.running.length > 0) {
+    return now.running.map((run) => (
+      <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
+        {t("now.running", { run: run.run, done: run.itemsDone, total: run.items })}
+      </Line>
+    ));
+  }
+  if (now.lastRun === null) return null;
+  return (
+    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastRun.link}>
+      {[now.lastRun.lastActivityAt === null ? null : format.dateTime(now.lastRun.lastActivityAt), now.lastRun.run].filter((part) => part !== null).join(" · ")}
+    </Line>
+  );
+};
+
+/** The decisions a project has waiting. */
+export const ProjectDecisions = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.openDecisions.total === 0) return null;
+  return (
+    <Line strong icon={<IconGavel size={ICON} color="var(--mantine-color-blue-6)" style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "decisions")}>
+      {t("now.decisions", { count: now.openDecisions.total })}
+    </Line>
+  );
+};
+
+/** The plans a project has ready to start. */
+export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.plansWaiting.length === 0) return null;
+  return (
+    <Line icon={<IconClipboardList size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "plans")}>
+      {t("now.plans", { count: now.plansWaiting.length })}
+    </Line>
+  );
+};
+
+/** What goes on in a ready project, on its card. */
+export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const projects = useProjectsNow();
+  const now = projects.of(projectId);
   if (now === undefined) {
-    if (!overview.isPending) return null;
+    if (!projects.pending) return null;
     return (
       <Stack gap={6} aria-hidden>
         <Skeleton h={12} w="80%" />
@@ -40,30 +86,13 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const progress = (run: OverviewRun) => ({ run: run.run, done: run.itemsDone, total: run.items });
+  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.plansWaiting.length === 0;
   return (
     <Stack gap={4} data-testid="project-now">
-      {now.running.map((run) => (
-        <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
-          {t("now.running", progress(run))}
-        </Line>
-      ))}
-      {now.running.length === 0 && now.lastRun !== null && (
-        <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastRun.link}>
-          {[now.lastRun.lastActivityAt === null ? null : format.dateTime(now.lastRun.lastActivityAt), now.lastRun.run].filter((part) => part !== null).join(" · ")}
-        </Line>
-      )}
-      {now.openDecisions.total > 0 && (
-        <Line strong icon={<IconGavel size={ICON} color="var(--mantine-color-blue-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "decisions")}>
-          {t("now.decisions", { count: now.openDecisions.total })}
-        </Line>
-      )}
-      {now.plansWaiting.length > 0 && (
-        <Line icon={<IconClipboardList size={ICON} style={{ flex: "none" }} />} to={projectTabPath(projectId, "plans")}>
-          {t("now.plans", { count: now.plansWaiting.length })}
-        </Line>
-      )}
-      {now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.plansWaiting.length === 0 && (
+      <ProjectRuns now={now} />
+      <ProjectDecisions now={now} />
+      <ProjectPlans now={now} />
+      {quiet && (
         <Text size="xs" c="dimmed">
           {t("now.nothing")}
         </Text>

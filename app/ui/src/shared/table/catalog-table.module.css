@@ -120,3 +120,8 @@
   border: var(--surface-border);
   box-shadow: var(--surface-shadow);
 }
+
+/* A badge in a cell is read whole: the column grows to it rather than cutting its word. */
+.root td :global(.mantine-Badge-root) {
+  min-width: max-content;
+}

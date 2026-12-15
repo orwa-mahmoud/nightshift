@@ -67,7 +67,22 @@
     "decisionsYes": "Может отвечать на отложенные решения",
     "decisionsNo": "Не отвечает на отложенные решения",
     "untilRevoked": "Пока вы не отзовёте",
-    "until": "До {{at}}"
+    "until": "До {{at}}",
+    "columns": {
+      "who": "Кому",
+      "level": "Уровень",
+      "projects": "Проекты",
+      "actions": "Что разрешено",
+      "sessions": "Беседы",
+      "decisions": "Решения",
+      "until": "До",
+      "standing": "Состояние"
+    },
+    "standings": {
+      "active": "Действует",
+      "revoked": "Отозвано",
+      "ended": "Истекло"
+    }
   },
   "history": {
     "label": "О чём просили агенты",

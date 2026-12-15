@@ -48,7 +48,7 @@ const useDecisionsOf = (projectId: string | undefined, query: string) => {
   const results = useQueries({
     queries: projects.map((project) => ({
       queryKey: [...QUERY_KEYS.decisions(project.id), query] as const,
-      queryFn: () => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId: project.id })}?${query}`),
+      queryFn: ({ signal }) => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId: project.id })}?${query}`, signal),
     })),
   });
   const decisions: ProjectDecision[] = results.flatMap((result, index) => {
@@ -87,16 +87,12 @@ const answeringProblem = (error: Error | null, receipt: Receipt | undefined, pro
   return receipt !== undefined && receipt.status !== RECEIPT_STATUSES.executed ? problemOf(receipt) : null;
 };
 
-/** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
-const DecisionCard = ({
-  decision,
-  showProject,
-  onFull,
-  onOpen,
-}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: (decision: ProjectDecision, answer: Answer) => void }>) => {
+type Opens = (decision: ProjectDecision, answer: Answer) => void;
+
+/** The answers an open decision takes where it is listed, on its card and in its row alike; nothing for an answered one. */
+const DecisionActions = ({ decision, onOpen }: Readonly<{ decision: ProjectDecision; onOpen: Opens }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
-  const format = useFormat();
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
   const answering = useMutation({
@@ -104,6 +100,88 @@ const DecisionCard = ({
     onError: (error) => { reportError(error, "decision.answer"); },
   });
   const problem = answeringProblem(answering.error, answering.data, problemOf, tCommon("errors.internal"));
+  if (decision.state !== DECISION_STATES.open) return null;
+  return (
+    <Stack gap={4}>
+      <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
+        <Button
+          size="xs"
+          px="xs"
+          color={ANSWER_COLOURS.approve}
+          leftSection={<IconCheck size={14} />}
+          loading={answering.isPending && answering.variables === "approve"}
+          disabled={answering.isPending}
+          onClick={() => { answering.mutate("approve"); }}
+        >
+          {t("quick.approve")}
+        </Button>
+        <Tooltip label={t("quick.rejectHint")} openDelay={300}>
+          <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
+            {t("quick.reject")}
+          </Button>
+        </Tooltip>
+        <Menu position="bottom-start" width={260} withinPortal>
+          <Menu.Target>
+            <Tooltip label={t("quick.more")} openDelay={300}>
+              <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={answering.isPending}>
+                <IconDots size={16} />
+              </ActionIcon>
+            </Tooltip>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => { onOpen(decision, "follow-up"); }}>
+              <Text size="sm" fw={500}>{t("answer.follow-up")}</Text>
+              <Text size="xs" c="dimmed">{t("answer.hints.follow-up")}</Text>
+            </Menu.Item>
+            <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => { answering.mutate("ignore"); }}>
+              <Text size="sm" fw={500}>{t("answer.ignore")}</Text>
+              <Text size="xs" c="dimmed">{t("answer.hints.ignore")}</Text>
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </Group>
+      {problem !== null && <Text size="xs" c="red" role="alert">{problem}</Text>}
+    </Stack>
+  );
+};
+
+/** A record's own words in a cell: two lines of them, the rest on hover. */
+const Words = ({ text }: Readonly<{ text: string }>) => (
+  <Text size="sm" lineClamp={2} miw={130} title={text}>
+    {text}
+  </Text>
+);
+
+/** Opens a decision filling the screen. */
+const FullView = ({ decision, onFull }: Readonly<{ decision: ProjectDecision; onFull: (decision: ProjectDecision) => void }>) => {
+  const { t } = useTranslation();
+  return (
+    <Tooltip label={t("record.full")}>
+      <ActionIcon variant="subtle" size="sm" aria-label={`${t("record.full")}: ${decisionTitle(decision)}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
+        <IconArrowsMaximize size={14} />
+      </ActionIcon>
+    </Tooltip>
+  );
+};
+
+const DecisionState = ({ decision }: Readonly<{ decision: ProjectDecision }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  return (
+    <Badge color={STATE_COLOURS[decision.state]} data-testid="decision-state">
+      {t(`state.${decision.state}`)}
+    </Badge>
+  );
+};
+
+/** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
+const DecisionCard = ({
+  decision,
+  showProject,
+  onFull,
+  onOpen,
+}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: Opens }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const format = useFormat();
   const open = decision.state === DECISION_STATES.open;
   return (
     <Stack gap="xs" data-testid="decision-card" data-state={decision.state}>
@@ -116,14 +194,8 @@ const DecisionCard = ({
           </CardTitle>
         </Group>
         <Group gap={2} wrap="nowrap" style={{ flex: "none" }}>
-          <Badge variant="light" color={STATE_COLOURS[decision.state]} data-testid="decision-state">
-            {t(`state.${decision.state}`)}
-          </Badge>
-          <Tooltip label={tCommon("record.full")}>
-            <ActionIcon variant="subtle" size="sm" aria-label={`${tCommon("record.full")}: ${decisionTitle(decision)}`} onClick={(event) => { event.stopPropagation(); onFull(decision); }}>
-              <IconArrowsMaximize size={14} />
-            </ActionIcon>
-          </Tooltip>
+          <DecisionState decision={decision} />
+          <FullView decision={decision} onFull={onFull} />
         </Group>
       </Group>
       <Text size="xs" c="dimmed" lineClamp={2}>
@@ -139,48 +211,7 @@ const DecisionCard = ({
           {decision.answer}
         </Text>
       )}
-      <Group gap={6} wrap="nowrap">
-        {open ? (
-          <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
-            <Button
-              size="xs"
-              px="xs"
-              color={ANSWER_COLOURS.approve}
-              leftSection={<IconCheck size={14} />}
-              loading={answering.isPending && answering.variables === "approve"}
-              disabled={answering.isPending}
-              onClick={() => { answering.mutate("approve"); }}
-            >
-              {t("quick.approve")}
-            </Button>
-            <Tooltip label={t("quick.rejectHint")} openDelay={300}>
-              <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
-                {t("quick.reject")}
-              </Button>
-            </Tooltip>
-            <Menu position="bottom-start" width={260} withinPortal>
-              <Menu.Target>
-                <Tooltip label={t("quick.more")} openDelay={300}>
-                  <ActionIcon variant="default" size={30} radius="md" aria-label={t("quick.more")} disabled={answering.isPending}>
-                    <IconDots size={16} />
-                  </ActionIcon>
-                </Tooltip>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item leftSection={<IconListCheck size={16} />} onClick={() => { onOpen(decision, "follow-up"); }}>
-                  <Text size="sm" fw={500}>{t("answer.follow-up")}</Text>
-                  <Text size="xs" c="dimmed">{t("answer.hints.follow-up")}</Text>
-                </Menu.Item>
-                <Menu.Item leftSection={<IconEyeOff size={16} />} onClick={() => { answering.mutate("ignore"); }}>
-                  <Text size="sm" fw={500}>{t("answer.ignore")}</Text>
-                  <Text size="xs" c="dimmed">{t("answer.hints.ignore")}</Text>
-                </Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          </Group>
-        ) : null}
-      </Group>
-      {problem !== null && <Text size="xs" c="red" role="alert">{problem}</Text>}
+      <DecisionActions decision={decision} onOpen={onOpen} />
     </Stack>
   );
 };
@@ -207,6 +238,7 @@ const grouped = (decisions: readonly ProjectDecision[], by: Grouping, stateName:
  */
 export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ tableId: string; projectId?: string; showProject: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
+  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { filters, set, clear } = useDecisionFilters();
   const found = useProjectDecisions(projectId, filters);
@@ -328,14 +360,38 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
               toolsIn="none"
               layout={filters.view}
               columns={[
-                { key: "title", header: t("columns.title"), accessor: decisionTitle },
-                { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => t(`state.${decision.state}`) },
+                {
+                  key: "title",
+                  header: t("columns.title"),
+                  accessor: (decision: ProjectDecision) => (
+                    <Text size="sm" lineClamp={2} miw={220}>
+                      <Inlines inline={parseInline(decision.title)} />
+                    </Text>
+                  ),
+                },
+                { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => <DecisionState decision={decision} /> },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
-                { key: "run", header: t("columns.run") },
-                { key: "item", header: t("columns.item") },
-                { key: "created", header: t("columns.created"), accessor: (decision: ProjectDecision) => format.dateTime(decision.created) },
-                { key: "by", header: t("card.by") },
-                { key: "answeredAt", header: t("card.answered"), accessor: (decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt)) },
+                { key: "run", header: t("columns.run"), accessor: (decision: ProjectDecision) => <Words text={decision.run} /> },
+                { key: "item", header: t("columns.item"), accessor: (decision: ProjectDecision) => <Words text={decision.item} /> },
+                { key: "created", header: t("columns.created"), accessor: (decision: ProjectDecision) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(decision.created)}</Text> },
+                // Open decisions have no answer, so its columns come only with a list that holds answered ones.
+                ...(filters.state === DECISION_STATES.open
+                  ? []
+                  : [
+                      { key: "answer", header: t("card.answer"), accessor: (decision: ProjectDecision) => <Text size="sm" lineClamp={2}>{decision.answer}</Text> },
+                      { key: "by", header: t("card.by") },
+                      { key: "answeredAt", header: t("card.answered"), accessor: (decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt)) },
+                    ]),
+                {
+                  key: "actions",
+                  header: tCommon("columns.actions"),
+                  accessor: (decision: ProjectDecision) => (
+                    <Group gap={4} wrap="nowrap">
+                      <DecisionActions decision={decision} onOpen={openCard} />
+                      <FullView decision={decision} onFull={openFull} />
+                    </Group>
+                  ),
+                },
               ]}
               card={decisionCard}
             />

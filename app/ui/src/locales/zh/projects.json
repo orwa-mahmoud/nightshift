@@ -22,7 +22,10 @@
   "columns": {
     "name": "项目",
     "path": "文件夹",
-    "state": "状态"
+    "state": "状态",
+    "runs": "班次",
+    "waiting": "等待你处理",
+    "plans": "计划"
   },
   "add": {
     "open": "添加项目",

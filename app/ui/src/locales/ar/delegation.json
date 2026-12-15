@@ -67,7 +67,22 @@
     "decisionsYes": "يجوز أن يجيب القرارات الموقوفة",
     "decisionsNo": "لا يجيب القرارات الموقوفة",
     "untilRevoked": "حتى تلغيه",
-    "until": "حتى {{at}}"
+    "until": "حتى {{at}}",
+    "columns": {
+      "who": "لصالح",
+      "level": "المستوى",
+      "projects": "المشاريع",
+      "actions": "ما يمكنه فعله",
+      "sessions": "المحادثات",
+      "decisions": "القرارات",
+      "until": "حتى",
+      "standing": "الحالة"
+    },
+    "standings": {
+      "active": "سارٍ",
+      "revoked": "ملغى",
+      "ended": "منتهٍ"
+    }
   },
   "history": {
     "label": "ما طلبه الوكلاء",

@@ -6,7 +6,8 @@
     "items": "項目",
     "working": "作業",
     "tokens": "トークン",
-    "models": "モデル"
+    "models": "モデル",
+    "when": "保管日"
   },
   "state": {
     "armed": "実行中",
@@ -53,7 +54,8 @@
     "message": "シフトに伝える",
     "messagePlaceholder": "シフトは何を知るべきですか？",
     "send": "送信",
-    "openReceipt": "レシートを開く"
+    "openReceipt": "レシートを開く",
+    "stopBody": "エージェントは実行中の手順を終えてから停止します。未完了の項目は残り、シフトは再開できます。"
   },
   "filed": "{{date}} に記録",
   "none": "なし",

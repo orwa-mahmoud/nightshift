@@ -7,7 +7,17 @@
     "empty": "No characters yet. Make one from nothing, or start from an example.",
     "retired": "Retired",
     "retiredHint": "Retired characters are not offered for new work. Everything they did keeps their name.",
-    "specialties": "Specialties: {{list}}"
+    "specialties": "Specialties: {{list}}",
+    "columns": {
+      "name": "Character",
+      "description": "What it is for",
+      "specialties": "Specialties",
+      "state": "State"
+    },
+    "states": {
+      "active": "In use",
+      "retired": "Retired"
+    }
   },
   "new": {
     "blank": "New character",

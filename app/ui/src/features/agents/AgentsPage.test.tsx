@@ -157,10 +157,12 @@ describe("the agents screen", () => {
     expect(screen.queryByText(/a brand new refusal/)).toBeNull();
   });
 
-  it("removes a key with one click, and holds an agent's removal for approval", async () => {
+  it("removes a key once the person confirms, and holds an agent's removal for approval", async () => {
     const catalog = start();
     await userEvent.click(await screen.findByText("Codex"));
     await userEvent.click(await screen.findByRole("button", { name: "Remove the key" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Remove the key?" })).getByRole("button", { name: "Remove the key" }));
     await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/key", body: undefined }]); });
     const receipt = await catalog.execute({ key: "agent.key.remove", args: { host: "codex" }, idempotencyKey: "agent-remove" });
     expect(receipt.status).toBe("awaiting-approval");

@@ -5,13 +5,13 @@ import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 
 /** Every character, retired ones included, and the person's own and per-project choices. */
-export const useCharacters = () => useQuery({ queryKey: QUERY_KEYS.characters, queryFn: () => getJson<CharactersResponse>(CHARACTER_PATHS.characters) });
+export const useCharacters = () => useQuery({ queryKey: QUERY_KEYS.characters, queryFn: ({ signal }) => getJson<CharactersResponse>(CHARACTER_PATHS.characters, signal) });
 
 /** What one character did, as it was recorded at the time; read only once asked for. */
 export const useCharacterWork = (characterId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.characterWork(characterId ?? ""),
-    queryFn: () => getJson<CharacterWorkResponse>(CHARACTER_PATHS.work(characterId ?? "")),
+    queryFn: ({ signal }) => getJson<CharacterWorkResponse>(CHARACTER_PATHS.work(characterId ?? ""), signal),
     enabled: characterId !== null,
   });
 

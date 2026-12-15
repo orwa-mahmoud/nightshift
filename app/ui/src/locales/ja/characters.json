@@ -7,7 +7,17 @@
     "empty": "キャラクターはまだありません。何もないところから作るか、例から始めてください。",
     "retired": "引退",
     "retiredHint": "引退したキャラクターは、新しい仕事には出ません。彼らがしたことはすべて、その名前のまま残ります。",
-    "specialties": "専門: {{list}}"
+    "specialties": "専門: {{list}}",
+    "columns": {
+      "name": "キャラクター",
+      "description": "役割",
+      "specialties": "得意分野",
+      "state": "状態"
+    },
+    "states": {
+      "active": "使用中",
+      "retired": "引退"
+    }
   },
   "new": {
     "blank": "新しいキャラクター",

@@ -13,7 +13,7 @@ export interface DelegationsResponse {
 }
 
 /** Every delegation the person granted, revoked ones included. */
-export const useDelegations = () => useQuery({ queryKey: QUERY_KEYS.delegations, queryFn: () => getJson<DelegationsResponse>(DELEGATION_PATHS.delegations) });
+export const useDelegations = () => useQuery({ queryKey: QUERY_KEYS.delegations, queryFn: ({ signal }) => getJson<DelegationsResponse>(DELEGATION_PATHS.delegations, signal) });
 
 /** Each of these is the person's own click; nothing an agent calls reaches them. */
 export const grantDelegation = (change: DelegationChange) => sendJson<unknown>(DELEGATION_PATHS.delegations, "POST", change, undefined, PERSON_CLICK);

@@ -177,14 +177,5 @@
     "body": "{{heading}} の本文",
     "removeSection": "セクション {{heading}} を削除",
     "addSection": "セクションを追加"
-  },
-  "carousel": {
-    "show": "{{title}} を表示",
-    "example": "結果の例",
-    "noExample": "この項目にはまだ表示できる節がありません。",
-    "position": "{{count}} 件中 {{index}} 件目",
-    "previous": "前の項目",
-    "next": "次の項目",
-    "close": "閉じる"
   }
 }

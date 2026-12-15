@@ -25,13 +25,13 @@ const pathFor = (route: keyof typeof ROUTES, place: CatalogPlace, params: Readon
 
 /** Every catalog, each as its tree. */
 export const useCatalogs = (place: CatalogPlace) =>
-  useQuery({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: () => getJson<CatalogsResponse>(pathFor("catalogs", place)) });
+  useQuery({ queryKey: QUERY_KEYS.catalogs(placeKey(place)), queryFn: ({ signal }) => getJson<CatalogsResponse>(pathFor("catalogs", place), signal) });
 
 /** One entry's text and fields, read when it opens. */
 export const useCatalogEntry = (place: CatalogPlace, catalog: string, key: string) =>
   useQuery({
     queryKey: QUERY_KEYS.catalogEntry(placeKey(place), catalog, key),
-    queryFn: () => getJson<CatalogEntryDetail>(`${pathFor("entry", place, { catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`),
+    queryFn: ({ signal }) => getJson<CatalogEntryDetail>(`${pathFor("entry", place, { catalog })}?${new URLSearchParams({ [CATALOG_KEY_PARAM]: key }).toString()}`, signal),
   });
 
 export const changeCatalog = (place: CatalogPlace, catalog: string, change: CatalogChange) => sendJson<CatalogChangeResult>(pathFor("changes", place, { catalog }), "POST", change);

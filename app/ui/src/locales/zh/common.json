@@ -23,7 +23,7 @@
     "no-screen": "没有打开的应用画面可以执行这个操作。请在浏览器里打开应用后再试。",
     "unknown-project": "这个项目不在你的项目列表里。",
     "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
-    "ns-refused": "Nightshift 拒绝了这项更改。原因在运行应用的终端里。",
+    "ns-refused": "Nightshift 拒绝了该更改。",
     "run-action-failed": "Nightshift 没有执行。原因在运行应用的终端里。",
     "plan-room-open": "这个项目的计划室还开着，开着时不会开始班次。请离开计划室，然后再开始计划。",
     "decision-answered": "另一个回答先对这个决定生效了。",
@@ -41,7 +41,8 @@
     "descending": "降序",
     "filter": "筛选",
     "all": "全部",
-    "layout": "布局"
+    "layout": "布局",
+    "group": "分组方式"
   },
   "moreActions": "更多操作",
   "pageInfo": "关于此页面",
@@ -55,7 +56,8 @@
   "states": {
     "loading": "正在加载…",
     "empty": "这里还没有内容。",
-    "noAccess": "你无权访问这里。"
+    "noAccess": "你无权访问这里。",
+    "slow": "加载时间比平时长。"
   },
   "dock": {
     "label": "主导航",
@@ -152,5 +154,12 @@
     "more": "全部显示",
     "less": "收起",
     "all": "全部显示（{{count}}）"
+  },
+  "columns": {
+    "actions": "操作"
+  },
+  "confirm": {
+    "title": "{{action}}？",
+    "irreversible": "此操作无法撤销。"
   }
 }

@@ -1,3 +1,4 @@
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { RunDetail, RunMessage } from "@contracts/runs";
 import { MESSAGE_SENDERS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -86,9 +87,7 @@ export const RunActions = ({ run, projectId }: Readonly<{ run: RunDetail; projec
           <Group justify="space-between">
             <Group gap="xs">
               <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
-              <Button size="xs" color="red" variant="light" onClick={() => { call("run.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }}>
-                {t("actions.stop")}
-              </Button>
+              <ConfirmButton size="xs" variant="light" label={t("actions.stop")} body={t("actions.stopBody")} onConfirm={() => { call("run.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
             </Group>
             <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("run.message", { text: message }, () => { setMessage(""); }); }}>
               {t("actions.send")}

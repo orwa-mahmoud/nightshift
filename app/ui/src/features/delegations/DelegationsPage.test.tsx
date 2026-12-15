@@ -73,6 +73,8 @@ describe("the delegations page", () => {
     expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
 
     await userEvent.click(await screen.findByRole("button", { name: "Revoke the delegation for Ana" }));
+    expect(sent).toHaveLength(1);
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /Revoke/ })).getByRole("button", { name: "Revoke" }));
     await waitFor(() => { expect(sent).toHaveLength(2); });
     expect(sent[1]).toMatchObject({ url: DELEGATION_PATHS.delegation("d1"), method: "DELETE" });
     expect(sent[1]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");

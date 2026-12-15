@@ -33,9 +33,36 @@ const PERCENT = 100;
 
 const tokensOf = (run: RunSummary): number => run.tokens.input + run.tokens.output;
 
+const itemsOf = (run: RunSummary): number => run.open + run.ticked + run.stopped;
+const doneShare = (run: RunSummary): number => (itemsOf(run) === 0 ? 0 : run.ticked / itemsOf(run));
+
+const RunProgress = ({ run }: Readonly<{ run: RunSummary }>) => <Progress value={doneShare(run) * PERCENT} color="teal" size="sm" radius="xl" />;
+
+/** The day a run was filed, or that it is live or waits to be filed. */
+const whenText = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>, run: RunSummary): string => {
+  if (run.filedOn !== null) return format.calendarDate(run.filedOn);
+  return run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow");
+};
+
+/** The models that worked a run, each by its name and in its colour. */
+const RunModels = ({ run }: Readonly<{ run: RunSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
+  return (
+    <Group gap={10}>
+      {names.map(([name, model]) => (
+        <Group key={name} gap={5} wrap="nowrap">
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: modelColourOf(model) }} />
+          <Text size="xs">{name === "" ? t("modelNotRecorded") : name}</Text>
+        </Group>
+      ))}
+    </Group>
+  );
+};
+
 /** The runs table's columns. */
 const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<typeof useFormat>): ColumnInput<RunSummary>[] => [
-  { key: "title", header: t("columns.title"), sortable: true },
+  { key: "title", header: t("columns.title"), sortable: true, sortValue: (run) => run.title, accessor: (run) => <InlineText text={run.title} /> },
   {
     key: "state",
     header: t("columns.state"),
@@ -47,22 +74,28 @@ const runsColumnsOf = (t: TFunction<typeof NAMESPACES.runs>, format: ReturnType<
       </Badge>
     ),
   },
-  { key: "ticked", header: t("columns.items"), accessor: (run) => t("itemCount", { ticked: run.ticked, total: run.open + run.ticked + run.stopped }) },
-  { key: "working", header: t("columns.working"), accessor: (run) => format.duration(run.time.workingSeconds) },
-  { key: "tokens", header: t("columns.tokens"), accessor: (run) => format.number(tokensOf(run)) },
-  { key: "models", header: t("columns.models"), accessor: (run) => run.models.map((model) => model.model).join(", ") || "—" },
+  {
+    key: "ticked",
+    header: t("columns.items"),
+    sortable: true,
+    sortValue: doneShare,
+    accessor: (run) => (
+      <Stack gap={4} miw={110}>
+        <Text size="xs">{t("itemCount", { ticked: run.ticked, total: itemsOf(run) })}</Text>
+        <RunProgress run={run} />
+      </Stack>
+    ),
+  },
+  { key: "when", header: t("columns.when"), sortable: true, sortValue: (run) => run.filedOn ?? "9999", accessor: (run) => whenText(t, format, run) },
+  { key: "working", header: t("columns.working"), sortable: true, sortValue: (run) => run.time.workingSeconds, accessor: (run) => format.duration(run.time.workingSeconds) },
+  { key: "tokens", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (run) => (tokensOf(run) === 0 ? "—" : format.compact(tokensOf(run))) },
+  { key: "models", header: t("columns.models"), accessor: (run) => <RunModels run={run} /> },
 ];
 
 /** One run's card: its name and state, its items done, its time and tokens, and the models that worked it. */
 const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
-  const total = run.open + run.ticked + run.stopped;
-  const filedText = (): string => {
-    if (run.filedOn !== null) return format.calendarDate(run.filedOn);
-    return run.state === RUN_STATES.ended ? t("notFiled") : t("liveNow");
-  };
-  const names = [...new Map(run.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
   return (
     <Stack gap="xs" data-testid="run-card">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -73,10 +106,10 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
           {t(`state.${run.state}`)}
         </Badge>
       </Group>
-      <Progress value={total === 0 ? 0 : (run.ticked / total) * PERCENT} color="teal" size="sm" radius="xl" />
+      <RunProgress run={run} />
       <Group justify="space-between" c="dimmed" gap="xs">
-        <Text size="xs">{t("itemCount", { ticked: run.ticked, total })}</Text>
-        <Text size="xs">{filedText()}</Text>
+        <Text size="xs">{t("itemCount", { ticked: run.ticked, total: itemsOf(run) })}</Text>
+        <Text size="xs">{whenText(t, format, run)}</Text>
       </Group>
       <Text size="xs" c="dimmed">
         {/* A run that worked and counted no tokens kept no usage record; it did not work for free. */}
@@ -84,14 +117,7 @@ const RunCard = ({ run }: Readonly<{ run: RunSummary }>) => {
           ? t("timeNoTokens", { time: format.duration(run.time.workingSeconds) })
           : t("timeAndTokens", { time: format.duration(run.time.workingSeconds), tokens: format.compact(tokensOf(run)) })}
       </Text>
-      <Group gap={10}>
-        {names.map(([name, model]) => (
-          <Group key={name} gap={5}>
-            <span style={{ width: 8, height: 8, borderRadius: "50%", background: modelColourOf(model) }} />
-            <Text size="xs">{name === "" ? t("modelNotRecorded") : name}</Text>
-          </Group>
-        ))}
-      </Group>
+      <RunModels run={run} />
     </Stack>
   );
 };

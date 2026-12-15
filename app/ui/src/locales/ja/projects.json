@@ -22,7 +22,10 @@
   "columns": {
     "name": "プロジェクト",
     "path": "フォルダー",
-    "state": "状態"
+    "state": "状態",
+    "runs": "シフト",
+    "waiting": "あなた待ち",
+    "plans": "計画"
   },
   "add": {
     "open": "プロジェクトを追加",

@@ -54,7 +54,7 @@ const askOwnerPath = (projectId: string, runId: string | null): string => {
 export const useAskOwner = (projectId: string, runId: string | null = null) =>
   useQuery({
     queryKey: QUERY_KEYS.askOwner(projectId, runId),
-    queryFn: () => getJson<AskOwnerSettings>(askOwnerPath(projectId, runId)),
+    queryFn: ({ signal }) => getJson<AskOwnerSettings>(askOwnerPath(projectId, runId), signal),
     enabled: projectId !== "",
   });
 
@@ -71,5 +71,5 @@ export const useSetAskOwner = (projectId: string, runId: string | null = null) =
 export const useProjectRuns = (projectId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.runs(projectId ?? ""),
-    queryFn: projectId === null ? skipToken : () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })),
+    queryFn: projectId === null ? skipToken : ({ signal }) => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId }), signal),
   });

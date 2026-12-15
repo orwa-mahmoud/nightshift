@@ -192,14 +192,5 @@
     "body": "نص {{heading}}",
     "removeSection": "احذف القسم {{heading}}",
     "addSection": "أضف قسمًا"
-  },
-  "carousel": {
-    "show": "اعرض {{title}}",
-    "example": "نتيجة مثال",
-    "noExample": "لا قسم لعرضه في هذا المدخل بعد.",
-    "position": "{{index}} من {{count}}",
-    "previous": "المدخل السابق",
-    "next": "المدخل التالي",
-    "close": "إغلاق"
   }
 }

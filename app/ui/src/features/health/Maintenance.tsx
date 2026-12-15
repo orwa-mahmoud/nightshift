@@ -1,8 +1,9 @@
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import type { CleanHistoryEntry, CleanPass } from "@contracts/health";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { RUN_ROLES } from "@contracts/runs";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Badge, Button, Code, Group, Modal, Select, Spoiler, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Code, Group, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
@@ -192,7 +193,6 @@ const HistoryList = ({ projectId }: Readonly<{ projectId: string }>) => {
  */
 export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.health);
-  const { t: tCommon } = useTranslation();
   const format = useFormat();
   const { click, busy, error } = useClick();
   const queryClient = useQueryClient();
@@ -299,19 +299,7 @@ export const Maintenance = ({ projectId }: Readonly<{ projectId: string }>) => {
           </QueryState>
           <HistoryList projectId={projectId} />
         </Stack>
-        <Modal opened={confirming} onClose={() => { setConfirming(false); }} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} centered>
-          <Stack gap="md">
-            <Text size="sm">{t("maintenance.confirmBody")}</Text>
-            <Group justify="flex-end">
-              <Button variant="default" onClick={() => { setConfirming(false); }}>
-                {tCommon("actions.cancel")}
-              </Button>
-              <Button color="red" onClick={apply}>
-                {t("maintenance.confirm")}
-              </Button>
-            </Group>
-          </Stack>
-        </Modal>
+        <ConfirmDialog opened={confirming} title={t("maintenance.confirmTitle", { count: candidates.length, size: format.bytes(bytesOf(candidates)) })} body={t("maintenance.confirmBody")} action={t("maintenance.confirm")} onClose={() => { setConfirming(false); }} onConfirm={apply} />
       </Section>
       <Retention projectId={projectId} where={(path) => pathInProject(projectPath, path)} />
     </>

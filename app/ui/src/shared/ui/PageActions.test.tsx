@@ -21,7 +21,7 @@ const Framed = ({ calls }: Readonly<{ calls: string[] }>) => {
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const [shown, setShown] = useState(true);
   const menu = usePageMenuRegistry();
-  const bar = useMemo(() => ({ title, tools: null, sections: null, search: null }), [title]);
+  const bar = useMemo(() => ({ title, tools: null, sections: null, search: null, primary: null }), [title]);
   return (
     <MemoryRouter>
       <div data-testid="bar-title" ref={setTitle} />

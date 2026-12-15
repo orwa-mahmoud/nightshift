@@ -7,7 +7,17 @@
     "empty": "还没有角色。从空白做一个，或从一个例子开始。",
     "retired": "已退役",
     "retiredHint": "退役的角色不再提供给新的工作。他们做过的一切仍保留他们的名字。",
-    "specialties": "专长：{{list}}"
+    "specialties": "专长：{{list}}",
+    "columns": {
+      "name": "角色",
+      "description": "用途",
+      "specialties": "专长",
+      "state": "状态"
+    },
+    "states": {
+      "active": "使用中",
+      "retired": "已停用"
+    }
   },
   "new": {
     "blank": "新建角色",

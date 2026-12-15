@@ -1,18 +1,19 @@
+import { CardTitle } from "@shared/table/CardTitle";
 import type { ChatSessionSummary } from "@contracts/chat";
 import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Stack } from "@mantine/core";
+import { Badge, Box, Group, Stack, Text } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconMessagePlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useSessions } from "@shared/chat/api";
@@ -38,6 +39,34 @@ interface SeatNames {
   readonly model: (id: string) => string;
 }
 
+/** Who a conversation is with: its agent, its model and its effort. */
+const seatText = (session: ChatSessionSummary, names: SeatNames): string =>
+  [session.connection === null ? names.agent(session.host) : `${names.agent(session.host)}/${session.connection}`, session.model === null ? null : names.model(session.model), session.effort]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+/** One conversation's card: what it is about, who it is with, where it stands and when it began. */
+const SessionCard = ({ session, names }: Readonly<{ session: ChatSessionSummary; names: SeatNames }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const format = useFormat();
+  return (
+    <Stack gap="xs" data-testid="session-card">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle fw={600} lineClamp={2}>
+          {session.title}
+        </CardTitle>
+        <Badge color={SESSION_STATE_COLORS[session.state]}>{t(`state.${session.state}`)}</Badge>
+      </Group>
+      <Text size="xs" c="dimmed">
+        {seatText(session, names)}
+      </Text>
+      <Text size="xs" c="dimmed">
+        {format.dateTime(session.createdAt)}
+      </Text>
+    </Stack>
+  );
+};
+
 /** The sessions table's columns. */
 const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnType<typeof useFormat>, names: SeatNames): ColumnInput<ChatSessionSummary>[] => [
   { key: "title", header: t("columns.title"), sortable: true },
@@ -46,10 +75,7 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     header: t("columns.host"),
     sortable: true,
     filter: { type: "select", external: true, options: names.hosts.map((host) => ({ value: host, label: names.agent(host) })) },
-    accessor: (session) =>
-      [session.connection === null ? names.agent(session.host) : `${names.agent(session.host)}/${session.connection}`, session.model === null ? null : names.model(session.model), session.effort]
-        .filter((part) => part !== null)
-        .join(" · "),
+    accessor: (session) => seatText(session, names),
   },
   {
     key: "state",
@@ -76,7 +102,9 @@ export const SessionsPage = () => {
   const hosts = [...new Set((sessions.data?.sessions ?? []).map((session) => session.host))].sort((left, right) => left.localeCompare(right));
   // The names change only when an agent or its models answer, so the columns are rebuilt then.
   const named = agents.map((each) => `${each.host}:${String(each.models.length)}`).join(",");
-  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, { hosts, agent, model }), [t, format, named, hosts.join(",")]);
+  const names = useMemo<SeatNames>(() => ({ hosts, agent, model }), [named, hosts.join(",")]);
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, names), [t, format, names]);
+  const sessionCard = useCallback((session: ChatSessionSummary) => <SessionCard session={session} names={names} />, [names]);
   const panel = useChatPanel();
   const list = sessions.data?.sessions ?? [];
   const ids = list.map((session) => session.id);
@@ -103,7 +131,7 @@ export const SessionsPage = () => {
   return (
     <Stack gap="md">
       <PageHeading name={t("sessions")} />
-      <PageAction label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
+      <PagePrimary label={t("newAssistant")} icon={<IconMessagePlus size={16} />} onClick={() => { panel.open({ sessionId: null }); }} />
       <QueryState isPending={sessions.isPending} error={sessions.error} hasData={sessions.data !== undefined} onRetry={() => void sessions.refetch()}>
         {list.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("noSessions"), action: { label: t("newAssistant"), onClick: () => { panel.open({ sessionId: null }); } } }} />
@@ -116,6 +144,7 @@ export const SessionsPage = () => {
             paged
             onRowClick={(session) => { panel.open({ sessionId: session.id }); }}
             columns={sessionsColumns}
+            card={sessionCard}
           />
         )}
       </QueryState>

@@ -81,6 +81,7 @@ const useTableLabels = (language: string): TableLabels | undefined => {
 
 /** The built-in layouts, the app's cards first. */
 const CARDS = "cards";
+const TABLE = "table";
 /** Orders layouts with the app's cards first, the rest as the table lists them. */
 const cardsFirst = (left: { readonly key: string }, right: { readonly key: string }): number => Number(right.key === CARDS) - Number(left.key === CARDS);
 
@@ -89,7 +90,7 @@ const TABLE_CLASSES = Object.fromEntries(Object.entries({ root: classes.root }).
 
 const LAYOUT_ICONS: Readonly<Record<string, ReactNode>> = {
   [CARDS]: <IconLayoutGrid size={16} />,
-  table: <IconTable size={16} />,
+  [TABLE]: <IconTable size={16} />,
 };
 
 /** The keys of every column, nested ones too, that declares a filter. */
@@ -107,7 +108,7 @@ interface Props<TRow> {
   readonly rowKey: (row: TRow) => string;
   readonly onRowClick?: (row: TRow) => void;
   readonly label: string;
-  /** The row as the app's own card. With one, the list opens as cards drawn this way, and the table is a switch away. */
+  /** The row as the app's own card. With one, the list opens as cards drawn this way, and the table, which shows and does the same, is a switch away. */
   readonly card?: (row: TRow) => ReactNode;
   /**
    * Where the list's search, sort, filter and layout tools sit: in the page bar when the list is the
@@ -120,7 +121,7 @@ interface Props<TRow> {
    * its address); the list's own layout switch is then left out.
    */
   readonly layout?: string;
-  /** The list is long and looked through by name: its rows come in pages, and its search stands open. */
+  /** The list is long and looked through by name: it opens as the table, its rows come in pages, and its search stands open. */
   readonly paged?: boolean;
 }
 
@@ -145,9 +146,9 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       link.feature,
       // The filter engine reads each column's own filter; the list declares none beyond them.
       ...(filterKeys.length === 0 ? [] : [filters<TRow>([])]),
-      ...(card === undefined ? [] : [views<TRow>({ defaultMode: CARDS })]),
+      ...(card === undefined ? [] : [views<TRow>({ defaultMode: paged ? TABLE : CARDS })]),
     ],
-    [tableId, card, link.feature, filterKeys.length],
+    [tableId, card, link.feature, filterKeys.length, paged],
   );
   const { ready: layoutsReady, mode: layoutMode, setMode: setLayoutMode } = layouts;
   useEffect(() => {

@@ -9,14 +9,14 @@ import { runQuery } from "@shared/records/api";
 import { useQuery } from "@tanstack/react-query";
 
 export const useRuns = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.runs(projectId), queryFn: () => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId })) });
+  useQuery({ queryKey: QUERY_KEYS.runs(projectId), queryFn: ({ signal }) => getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId }), signal) });
 
 export const useRun = (projectId: string, runId: string) => useQuery(runQuery(projectId, runId));
 
 export const useRunDiff = (projectId: string, runId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.runDiff(projectId, runId),
-    queryFn: () => getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId })),
+    queryFn: ({ signal }) => getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }), signal),
   });
 
 export const stopRun = (projectId: string, runId: string, reason: string | null) =>
@@ -29,4 +29,4 @@ export const startRun = (projectId: string, plan: string, host: string, model: s
   sendJson<RunActionReceipt>(fillPath(RUN_PATHS.runs, { projectId }), "POST", { plan, host, background: true, ...(model === null ? {} : { model }) });
 
 export const useTimeline = (projectId: string, runId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.timeline(projectId, runId), queryFn: () => getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, runId })) });
+  useQuery({ queryKey: QUERY_KEYS.timeline(projectId, runId), queryFn: ({ signal }) => getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, runId }), signal) });

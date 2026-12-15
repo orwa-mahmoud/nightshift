@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 
 type Verb = "pause" | "resume" | "remove" | "run";
 
-export const useSchedules = () => useQuery({ queryKey: QUERY_KEYS.schedules, queryFn: () => getJson<SchedulesResponse>(SCHEDULE_PATHS.schedules) });
+export const useSchedules = () => useQuery({ queryKey: QUERY_KEYS.schedules, queryFn: ({ signal }) => getJson<SchedulesResponse>(SCHEDULE_PATHS.schedules, signal) });
 
 /** Where a schedule's records live, as the server's routes name it. */
 export const targetOf = (schedule: Pick<ScheduleSummary, "scope" | "projectId">): ScheduleTarget =>

@@ -1,6 +1,6 @@
-import { ActionIcon, Anchor, Group, Menu, Text, Tooltip } from "@mantine/core";
-import { IconDots, IconInfoCircle } from "@tabler/icons-react";
-import { createContext, Fragment, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { ActionIcon, Anchor, Button, type ButtonProps, Group, Menu, Text, Tooltip } from "@mantine/core";
+import { IconDots, IconInfoCircle, IconPlus } from "@tabler/icons-react";
+import { createContext, Fragment, type ReactNode, type Ref, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -8,16 +8,18 @@ import bar from "./page-bar.module.css";
 
 /**
  * The frame's bar across the top of every page, in places from start to end: the page's name, its
- * sections, the tools for its list, its menu of actions (the frame draws that one), and the search.
+ * sections, the tools for its list, its menu of actions (the frame draws that one), the search, and the button that adds.
  */
 export interface PageBarSlots {
   readonly title: HTMLElement | null;
   readonly tools: HTMLElement | null;
   readonly sections: HTMLElement | null;
   readonly search: HTMLElement | null;
+  /** The one thing the page adds, such as a plan or a schedule. */
+  readonly primary: HTMLElement | null;
 }
 
-const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search: null };
+const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search: null, primary: null };
 const PageBarContext = createContext<PageBarSlots>(NO_BAR);
 export const PageBarProvider = PageBarContext.Provider;
 
@@ -78,6 +80,20 @@ export const PageAction = (entry: Readonly<PageMenuEntry>) => {
     </Anchor>
   );
 };
+
+/** The look of the button that adds something to a page: in the bar, the same on every page. */
+export const PrimaryButton = ({ label, icon = <IconPlus size={16} />, ref, ...button }: Readonly<Omit<ButtonProps, "children"> & { label: string; icon?: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
+  <Button ref={ref} size="sm" radius="xl" leftSection={icon} {...button}>
+    {label}
+  </Button>
+);
+
+/** The one thing a page adds, as a button in the bar rather than an entry of its menu. */
+export const PagePrimary = (button: Readonly<{ label: string; icon?: ReactNode; loading?: boolean; onClick: () => void }>) => (
+  <InPageBar slot="primary">
+    <PrimaryButton {...button} />
+  </InPageBar>
+);
 
 /** The entries in their groups, the ungrouped ones first, each group under its heading. */
 const groupsOf = (entries: readonly PageMenuEntry[]): readonly { name: string | undefined; entries: PageMenuEntry[] }[] => {

@@ -67,7 +67,22 @@
     "decisionsYes": "May answer parked decisions",
     "decisionsNo": "Does not answer parked decisions",
     "untilRevoked": "Until you revoke it",
-    "until": "Until {{at}}"
+    "until": "Until {{at}}",
+    "columns": {
+      "who": "For",
+      "level": "Level",
+      "projects": "Projects",
+      "actions": "What it may do",
+      "sessions": "Conversations",
+      "decisions": "Decisions",
+      "until": "Until",
+      "standing": "State"
+    },
+    "standings": {
+      "active": "In force",
+      "revoked": "Revoked",
+      "ended": "Ended"
+    }
   },
   "history": {
     "label": "What agents asked for",

@@ -1,10 +1,13 @@
 import { ActionIcon, Anchor, Box, Group, Modal, Text, Title, Tooltip, useDirection } from "@mantine/core";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { classNames } from "@core/class-names";
 import { InlineText } from "@shared/markdown/InlineText";
+import { parseInline, plainText } from "@shared/markdown/parse";
 import { recordFileUrl } from "./paths";
+import classes from "./record-reader.module.css";
 
 /** One record of the list a reader moves through. */
 export interface RecordEntry {
@@ -39,10 +42,19 @@ const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 /** Whether a key press belongs to a field the person is typing in. */
 const isTyping = (target: EventTarget | null): boolean => target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
 
+/** The arrow at one side of a record, named by the record it leads to; the end of the list leaves it out of reach. */
+const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: RecordEntry | undefined; label: string; className: string | undefined; onOpen: (key: string) => void; children: ReactNode }>) => (
+  <Tooltip label={to === undefined ? "" : plainText(parseInline(to.heading ?? to.title))} disabled={to === undefined} multiline maw={320}>
+    <ActionIcon variant="default" className={classNames(classes.step, className)} disabled={to === undefined} aria-label={label} onClick={() => { if (to !== undefined) onOpen(to.key); }}>
+      {children}
+    </ActionIcon>
+  </Tooltip>
+);
+
 /**
  * One record, filling the screen or open as a dialog over the page it came from. In full view
- * the arrows and the left and right keys move through the list the record came from, the place
- * reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
+ * an arrow at each side and the left and right keys slide to the record before and after it in the
+ * list it came from, the place reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
  */
 export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full }: Readonly<Props>) => {
   const { t } = useTranslation();
@@ -60,6 +72,20 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   };
   // The reader swaps a dialog for the full view while it stays open, so it returns the focus itself.
   useReturnFocus(opened);
+
+  // Which side the record now open was reached from, so it slides in from there; none for the first.
+  const page = useRef<HTMLDivElement>(null);
+  const last = useRef(-1);
+  const [from, setFrom] = useState<"start" | "end" | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (last.current !== index && index >= 0) {
+      if (last.current >= 0) setFrom(index > last.current ? "end" : "start");
+      // Each record is read from its top.
+      if (page.current !== null) page.current.scrollTop = 0;
+    }
+    if (!opened) setFrom(undefined);
+    last.current = opened ? index : -1;
+  }, [index, opened]);
 
   const previousKey = previous?.key;
   const nextKey = next?.key;
@@ -132,28 +158,32 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   if (full) {
     return (
       <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false}>
-        <Modal.Content data-testid="record-full">
+        <Modal.Content ref={page} data-testid="record-full">
           <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
             <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">
               <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
               <Group gap="xs" wrap="nowrap" style={{ flex: "none" }}>
-                <ActionIcon variant="default" disabled={previous === undefined} aria-label={t("record.previous")} onClick={() => { if (previous !== undefined) onOpen(previous.key); }}>
-                  <Back size={18} />
-                </ActionIcon>
-                <Text size="sm" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} aria-live="polite" data-testid="record-place">
+                <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} aria-live="polite" data-testid="record-place">
                   {index < 0 ? "" : t("record.place", { position: index + 1, total: entries.length })}
                 </Text>
-                <ActionIcon variant="default" disabled={next === undefined} aria-label={t("record.next")} onClick={() => { if (next !== undefined) onOpen(next.key); }}>
-                  <Forward size={18} />
-                </ActionIcon>
                 {actions}
               </Group>
             </Group>
           </Modal.Header>
+          {entries.length > 1 && (
+            <>
+              <StepButton to={previous} label={t("record.previous")} className={classes.back} onOpen={onOpen}>
+                <Back size={28} />
+              </StepButton>
+              <StepButton to={next} label={t("record.next")} className={classes.forward} onOpen={onOpen}>
+                <Forward size={28} />
+              </StepButton>
+            </>
+          )}
           <Modal.Body>
-            <Box p="lg" maw={1100} mx="auto">
+            <div key={openKey} className={classNames(classes.page, classes.slide)} data-from={from}>
               {body}
-            </Box>
+            </div>
           </Modal.Body>
         </Modal.Content>
       </Modal.Root>

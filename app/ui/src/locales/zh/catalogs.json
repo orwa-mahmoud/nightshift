@@ -177,14 +177,5 @@
     "body": "{{heading}} 的内容",
     "removeSection": "删除章节 {{heading}}",
     "addSection": "添加章节"
-  },
-  "carousel": {
-    "show": "显示 {{title}}",
-    "example": "结果示例",
-    "noExample": "此条目还没有可显示的部分。",
-    "position": "第 {{index}} / {{count}}",
-    "previous": "上一条",
-    "next": "下一条",
-    "close": "关闭"
   }
 }

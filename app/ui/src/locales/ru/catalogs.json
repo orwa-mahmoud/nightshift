@@ -186,14 +186,5 @@
     "body": "Текст раздела {{heading}}",
     "removeSection": "Удалить раздел {{heading}}",
     "addSection": "Добавить раздел"
-  },
-  "carousel": {
-    "show": "Показать {{title}}",
-    "example": "Пример результата",
-    "noExample": "В этой записи пока нет раздела для показа.",
-    "position": "{{index}} из {{count}}",
-    "previous": "Предыдущая запись",
-    "next": "Следующая запись",
-    "close": "Закрыть"
   }
 }

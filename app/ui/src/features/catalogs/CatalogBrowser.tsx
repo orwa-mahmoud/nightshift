@@ -1,18 +1,18 @@
 import type { Catalog, CatalogEntry, CatalogSource } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Button, Chip, Group, Menu, Paper, Select, Stack, Switch, Text, TextInput, Title } from "@mantine/core";
+import { Chip, Group, Menu, Stack, Switch, Text, Title } from "@mantine/core";
 import type { RecordEntry } from "@shared/records/RecordReader";
-import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { RecordReader } from "@shared/records/RecordReader";
+import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
-import { IconPlus, IconSearch } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCatalogChange } from "./api";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
 import { ChangeDialog } from "./ChangeDialog";
-import { EntryCarousel } from "./EntryCarousel";
 import { EntryView } from "./EntryView";
 import { Refusal } from "./Refusal";
 import type { CatalogPlace, TreeFilter } from "./tree";
@@ -74,18 +74,24 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   };
   useCatalogActions(place, catalogs, show, (key) => { setOpen(key === null ? null : { catalog: name, key }); });
 
-  // Every entry the page shows of the open one's catalog, in the page's order: the carousel steps through them all.
+  // Every entry the page shows of the open one's catalog, in the page's order: the reader steps through them all.
   const listed = useMemo<readonly CatalogEntry[]>(() => {
     if (openCatalog === undefined || open === null) return [];
     // The open entry is nearly always in the catalog on screen, whose tree is already built.
     return entriesUnder(openCatalog === catalog && root !== null ? root : buildTree(openCatalog, filter));
   }, [openCatalog, open, catalog, root, filter]);
   const inList = open !== null && listed.some((entry) => entry.key === open.key);
-  // An entry outside the list (a broken one, or one the filter no longer shows) still opens, alone, as a record.
+  // An entry outside the list (a broken one, or one the filter no longer shows) still opens, alone.
   const reading = useMemo<readonly RecordEntry[]>(() => {
-    if (openCatalog === undefined || open === null || inList) return [];
-    return [{ key: open.key, title: open.key, filePath: null, render: () => <EntryView place={place} catalog={openCatalog} entryKey={open.key} onAsk={(made) => { setAsk({ catalog: openCatalog.name, ask: made }); }} /> }];
-  }, [openCatalog, open, inList, place]);
+    if (openCatalog === undefined || open === null) return [];
+    const record = (key: string, title: string): RecordEntry => ({
+      key,
+      title,
+      filePath: null,
+      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} onAsk={(made) => { setAsk({ catalog: openCatalog.name, ask: made }); }} />,
+    });
+    return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, open.key)];
+  }, [openCatalog, open, inList, listed, place]);
   const openInCatalog = (key: string | null) => { setOpen(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
 
   const toggle = (key: string) => {
@@ -109,43 +115,40 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
 
   return (
     <Stack gap="md">
-      <Paper className={classes.toolbar}>
-        <Group gap="sm" wrap="wrap" align="center">
-          <TextInput
-            aria-label={t("search.everywhere")}
-            placeholder={t("search.everywhere")}
-            leftSection={<IconSearch size={14} />}
-            value={text}
-            onChange={(event) => { setText(event.currentTarget.value); }}
-            style={{ flex: 1, minWidth: 220 }}
-          />
-          {/* A source is offered only when the catalogs hold entries from it, and only when there is a choice. */}
-          {present.length > 1 && (
-            <Chip.Group multiple value={sources} onChange={(values) => { setSources(FILTER_SOURCES.filter((source) => values.includes(source))); }}>
-              <Group gap={6} aria-label={t("filter.sources")} role="group">
-                {present.map((source) => (
-                  <Chip key={source} value={source} size="sm" variant="outline">
-                    {t(`sources.${source}`)}
-                  </Chip>
-                ))}
-              </Group>
-            </Chip.Group>
-          )}
-          <Select size="sm" w={190} aria-label={t("sort.label")} value={sort} onChange={(value) => { setSort(SORTS.find((each) => each === value) ?? "name"); }} data={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} allowDeselect={false} />
-          <Switch size="sm" label={t("filter.hidden")} checked={showHidden} onChange={(event) => { setShowHidden(event.currentTarget.checked); }} />
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <Button size="sm" leftSection={<IconPlus size={14} />}>
-                {t("add.menu")}
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => { onAsk(name, { kind: "newEntry", inside: "" }); }}>{t("add.entry")}</Menu.Item>
-              <Menu.Item onClick={() => { onAsk(name, { kind: "newFolder", inside: "" }); }}>{t("add.folder")}</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-      </Paper>
+      <InPageBar slot="tools">
+        <ShapeTools>
+          <SortMenu options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setSort(SORTS.find((each) => each === value) ?? "name"); }} />
+          <FilterPopover active={sources.length > 0 || showHidden}>
+            {/* A source is offered only when the catalogs hold entries from it, and only when there is a choice. */}
+            {present.length > 1 && (
+              <Chip.Group multiple value={sources} onChange={(values) => { setSources(FILTER_SOURCES.filter((source) => values.includes(source))); }}>
+                <Group gap={6} aria-label={t("filter.sources")} role="group">
+                  {present.map((source) => (
+                    <Chip key={source} value={source} size="sm" variant="outline">
+                      {t(`sources.${source}`)}
+                    </Chip>
+                  ))}
+                </Group>
+              </Chip.Group>
+            )}
+            <Switch size="sm" label={t("filter.hidden")} checked={showHidden} onChange={(event) => { setShowHidden(event.currentTarget.checked); }} />
+          </FilterPopover>
+        </ShapeTools>
+      </InPageBar>
+      <InPageBar slot="search">
+        <SearchField label={t("search.everywhere")} value={text} onChange={setText} standing />
+      </InPageBar>
+      <InPageBar slot="primary">
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <PrimaryButton label={t("add.menu")} />
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item onClick={() => { onAsk(name, { kind: "newEntry", inside: "" }); }}>{t("add.entry")}</Menu.Item>
+            <Menu.Item onClick={() => { onAsk(name, { kind: "newFolder", inside: "" }); }}>{t("add.folder")}</Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </InPageBar>
       <Refusal error={send.error} />
       {searching ? (
         <Stack gap="lg" data-testid="catalog-search">
@@ -189,15 +192,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
           </Stack>
         )
       )}
-      <EntryCarousel
-        place={place}
-        catalog={inList ? openCatalog : undefined}
-        entries={listed}
-        openKey={open?.key ?? null}
-        onOpen={openInCatalog}
-        onAsk={(made) => { if (openCatalog !== undefined) setAsk({ catalog: openCatalog.name, ask: made }); }}
-      />
-      <RecordReader projectId={place} entries={reading} openKey={inList ? null : (open?.key ?? null)} onOpen={openInCatalog} surface={READER_SURFACES.full} />
+      <RecordReader projectId={place} entries={reading} openKey={open?.key ?? null} onOpen={openInCatalog} />
       {ask !== null && askCatalog !== undefined && <ChangeDialog place={place} catalog={askCatalog} ask={ask.ask} onClose={() => { setAsk(null); }} onDone={done} />}
     </Stack>
   );

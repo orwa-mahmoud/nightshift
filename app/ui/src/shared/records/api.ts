@@ -7,13 +7,13 @@ import { queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query"
 
 /** One run with its records: its receipts, evidence, logs and the rest, for every screen that reads them. */
 export const runQuery = (projectId: string, runId: string) =>
-  queryOptions({ queryKey: QUERY_KEYS.run(projectId, runId), queryFn: () => getJson<RunDetail>(fillPath(RUN_PATHS.run, { projectId, runId })) });
+  queryOptions({ queryKey: QUERY_KEYS.run(projectId, runId), queryFn: ({ signal }) => getJson<RunDetail>(fillPath(RUN_PATHS.run, { projectId, runId }), signal) });
 
 /** One file of a run's receipts folder: an item's receipt, the morning page, or another of the shift's pages. */
 export const useReceipt = (projectId: string, runId: string, receiptId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.receipt(projectId, runId, receiptId ?? ""),
-    queryFn: () => getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: receiptId ?? "" })),
+    queryFn: ({ signal }) => getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: receiptId ?? "" }), signal),
     enabled: receiptId !== null,
   });
 
@@ -21,7 +21,7 @@ export const useReceipt = (projectId: string, runId: string, receiptId: string |
 export const useReceiptCommands = (projectId: string, runId: string, receiptId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.receiptCommands(projectId, runId, receiptId),
-    queryFn: () => getJson<ReceiptCommands>(fillPath(RUN_PATHS.receiptCommands, { projectId, runId, receiptId })),
+    queryFn: ({ signal }) => getJson<ReceiptCommands>(fillPath(RUN_PATHS.receiptCommands, { projectId, runId, receiptId }), signal),
   });
 
 /** One command's output, a portion at a time: the next portion is fetched only when asked for. */

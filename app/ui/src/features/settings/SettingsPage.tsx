@@ -1,3 +1,4 @@
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import {
   BACKGROUND_CHOICES,
   BACKGROUND_IMAGE_TYPES,
@@ -187,9 +188,7 @@ export const SettingsPage = () => {
                         )}
                       </FileButton>
                       {settings.data.hasOwnBackground && (
-                        <Button variant="subtle" color="red" size="sm" loading={removeBackground.isPending} onClick={() => { removeBackground.mutate(); }}>
-                          {t("background.remove")}
-                        </Button>
+                        <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} onConfirm={() => { removeBackground.mutate(); }} />
                       )}
                     </Group>
                     <MutationError error={setBackground.error ?? removeBackground.error} />

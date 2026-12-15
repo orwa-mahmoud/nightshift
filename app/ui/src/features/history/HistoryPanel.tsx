@@ -59,9 +59,18 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const openEntry = useCallback((entry: FiledShift) => { setOpenFolder(entry.folder); }, []);
   const shiftColumns = useMemo<ColumnInput<FiledShift>[]>(
     () => [
-      { key: "title", header: t("columns.title"), sortable: true },
-      { key: "outcome", header: t("columns.outcome"), accessor: (entry) => entry.outcome ?? "—" },
-      { key: "duration", header: t("columns.duration"), accessor: (entry) => format.span(entry.duration) },
+      { key: "title", header: t("columns.title"), sortable: true, sortValue: (entry) => entry.title, accessor: (entry) => <InlineText text={entry.title} /> },
+      {
+        key: "outcome",
+        header: t("columns.outcome"),
+        accessor: (entry) =>
+          entry.outcome === null ? "—" : (
+            <Text size="sm" lineClamp={3}>
+              <InlineText text={entry.outcome} />
+            </Text>
+          ),
+      },
+      { key: "duration", header: t("columns.duration"), sortable: true, sortValue: (entry) => entry.duration ?? "", accessor: (entry) => format.span(entry.duration) },
     ],
     [t, format],
   );
