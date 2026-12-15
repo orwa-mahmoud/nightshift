@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDateTime, formatDuration, formatNumber, formatSpan, parseRecordTime } from "./format";
+import { formatBytes, formatDateTime, formatDuration, formatNumber, parseRecordTime } from "./format";
 
 const EASTERN_ARABIC_DIGITS = /[٠-٩۰-۹]/;
 
@@ -20,16 +20,6 @@ describe("formats", () => {
     expect(parseRecordTime("2026-12-01 22:10 (UTC+04:00)").toISOString()).toBe("2026-12-01T18:10:00.000Z");
     expect(parseRecordTime("2026-12-01 22:10:30 (UTC-05:00)").toISOString()).toBe("2026-12-02T03:10:30.000Z");
     expect(parseRecordTime("2026-11-18T02:00:00Z").toISOString()).toBe("2026-11-18T02:00:00.000Z");
-  });
-
-  it("formats a span as one range, naming a shared day once, and leaves other text as written", () => {
-    const sameDay = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-18T12:20:00Z");
-    expect(sameDay.match(/2026/g)).toHaveLength(1);
-    expect(sameDay).toContain(formatDateTime("en", "2026-11-18T12:00:00Z").split(",")[0]);
-    const twoDays = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-20T12:00:00Z");
-    expect(twoDays.match(/Nov \d+/g)).toHaveLength(2);
-    expect(formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-18T12:20:00Z; 8h 43m working")).toBe(`${sameDay}; 8h 43m working`);
-    expect(formatSpan("en", "about two hours")).toBe("about two hours");
   });
 
   it("counts single bytes in the plural the language uses, and larger sizes in their short unit", () => {

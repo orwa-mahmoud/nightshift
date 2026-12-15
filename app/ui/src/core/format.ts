@@ -13,8 +13,9 @@ export const parseRecordTime = (value: string): Date => {
   return new Date(day === undefined || time === undefined || offset === undefined ? value : `${day}T${time}${offset}`);
 };
 
-export const formatDateTime = (language: string, value: Date | string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
+/** A day and time, on the reader's clock or on `timeZone`'s. */
+export const formatDateTime = (language: string, value: Date | string, timeZone?: string): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).format(typeof value === "string" ? parseRecordTime(value) : value);
 
 /** A calendar date written as YYYY-MM-DD, such as Dec 11, 2026; it names a day, not an instant, so no time zone moves it. */
 export const formatCalendarDate = (language: string, value: string): string =>
@@ -34,27 +35,12 @@ export const dayKey = (value: Date | string): string => {
   return `${String(date.getFullYear())}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-const SPAN_ARROW = " → ";
-const isTime = (text: string) => !Number.isNaN(parseRecordTime(text).getTime()) && /^\d{4}-\d{2}-\d{2}[T ]/.test(text);
-
 /** From one instant to another, the day said once when both fall on it, as the language writes a range. */
-export const formatDateRange = (language: string, start: Date | string, end: Date | string): string =>
-  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...LATIN_DIGITS }).formatRange(
+export const formatDateRange = (language: string, start: Date | string, end: Date | string, timeZone?: string): string =>
+  new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short", ...(timeZone === undefined ? {} : { timeZone }), ...LATIN_DIGITS }).formatRange(
     typeof start === "string" ? parseRecordTime(start) : start,
     typeof end === "string" ? parseRecordTime(end) : end,
   );
-
-/** The time a span ends at, and what its record says after it, such as `; 8h 43m working`. */
-const SPAN_END = /^(\S+?)([;,]?(?:\s.*)?)$/;
-
-/** A record's `start → end` span as a range in the language, with any words after it; any other text as written. */
-export const formatSpan = (language: string, value: string): string => {
-  const [start, rest, ...more] = value.split(SPAN_ARROW);
-  const [, end, words = ""] = SPAN_END.exec(rest ?? "") ?? [];
-  if (start === undefined || rest === undefined || more.length > 0) return value;
-  if (isTime(start) && isTime(rest)) return formatDateRange(language, start, rest);
-  return end !== undefined && isTime(start) && isTime(end) ? `${formatDateRange(language, start, end)}${words}` : value;
-};
 
 const HOUR_MINUTES = 60;
 

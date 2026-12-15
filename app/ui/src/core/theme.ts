@@ -96,10 +96,10 @@ export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "col
     other: { latinStack: SCRIPT_FONTS.latin.stack },
     components: {
       /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
-      Badge: Badge.extend({ styles: { root: { flexShrink: 0 } } }),
+      Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
       /** A drawer's or dialog's close button is an icon; its name is what a screen reader says for it. */
       Drawer: Drawer.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
-      Modal: Modal.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
+      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } } }),
       /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. */
       Select: Select.extend({ defaultProps: { openOnFocus: false } }),
       MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false } }),

@@ -1,4 +1,5 @@
-import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatNumber, formatSpan, formatTime } from "@core/format";
+import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatNumber, formatTime } from "@core/format";
+import { formatSpan } from "@core/span";
 import { useTranslation } from "react-i18next";
 import { SECOND_MS } from "@core/time";
 
