@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
-use nightshift_domain::punch::shift_name;
+use nightshift_domain::punch::{self, shift_name, ItemState};
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
@@ -143,6 +143,8 @@ struct Run<'a> {
     staged: bool,
     snapshot: String,
     unstaged: bool,
+    /// The run works an older revision of the plan than the one in staging, which therefore stays.
+    behind: bool,
 }
 
 impl Run<'_> {
@@ -196,6 +198,9 @@ impl Run<'_> {
                 self.o.plan,
                 self.site.name("plans")
             ));
+            return Ok(());
+        }
+        if self.behind {
             return Ok(());
         }
         if fs::read_to_string(&self.plan_file).ok().as_deref() != Some(self.snapshot.as_str()) {
@@ -479,7 +484,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
 }
 
 /// The plan's punch list in the run, the scaffold, and the run's own worktree rule.
-fn place(r: &Run) -> Result<(), u8> {
+fn place(r: &mut Run) -> Result<(), u8> {
     place_punch_list(r)?;
     if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
         let last = message.lines().last().unwrap_or("").to_owned();
@@ -500,43 +505,86 @@ fn run_rel(r: &Run) -> String {
         .unwrap_or_else(|| format!("runs/{}", r.name))
 }
 
-/// Writes the plan's punch list into the run, or keeps the one already there when it holds the
-/// same plan; another plan's punch list is refused.
-fn place_punch_list(r: &Run) -> Result<(), u8> {
-    let punch = r.site.path("punch-list").unwrap_or_default();
-    let name = r.site.name("punch-list");
-    if fs::symlink_metadata(&punch).is_ok() {
-        let same = is_plain_file(&punch)
-            && slug(&shift_name(&fs::read_to_string(&punch).unwrap_or_default())) == r.key;
-        if !same {
-            return Err(super::refuse(
-                &format!("run {} already holds another punch list", r.name),
-                Some("pick another plan name, or file that run with Archive first"),
-            ));
-        }
-        ok(&format!("punch-list {name} holds the plan"));
-        return Ok(());
-    }
-    let shared = archive::site_shares(&r.site, "receipts");
-    let ws = if shared {
+/// A punch list without what a run adds to it: its items' ids and their ticks.
+fn as_planned(text: &str) -> String {
+    let line_of = |line: &str| match punch::box_state(line) {
+        Some(_) => format!("- [ ]{}", &punch::without_id(line)[5..]),
+        None => line.to_owned(),
+    };
+    text.trim_end()
+        .lines()
+        .map(line_of)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Whether the run has any work on record: an item closed, or a receipt.
+fn is_worked(r: &Run, punch_text: &str) -> bool {
+    punch::items(punch_text)
+        .iter()
+        .any(|item| item.state != ItemState::Open)
+        || r.site
+            .path("receipts")
+            .and_then(|dir| fs::read_dir(dir).ok())
+            .is_some_and(|mut entries| entries.next().is_some())
+}
+
+/// The plan as the run's own punch list reads it, with the run's own paths.
+fn rendered(r: &Run) -> String {
+    let ws = if archive::site_shares(&r.site, "receipts") {
         ".".to_owned()
     } else {
         r.site.workspace().display().to_string()
     };
     let rel = run_rel(r);
-    let source = if r.staged {
-        r.snapshot.clone()
-    } else {
-        fs::read_to_string(&r.plan_file).unwrap_or_default()
-    };
-    let text = owner_template(&source, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
-    if nightshift_infra::write::replace(&punch, &text).is_err() {
-        return Err(super::refuse(
-            &format!("punch-list could not write {name}"),
+    owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")))
+}
+
+fn write_punch_list(punch: &Path, name: &str, text: &str) -> Result<(), u8> {
+    nightshift_infra::write::replace(punch, text).map_err(|e| {
+        super::refuse(
+            &format!("punch-list could not write {name}: {e}"),
             Some("check that .nightshift/ is writable, then run this again"),
+        )
+    })
+}
+
+/// Writes the plan's punch list into the run. A run that already holds an older revision of the
+/// plan takes the newer one while nothing is worked yet; once work is on record it keeps its own
+/// list, and the newer plan stays in staging. Another plan's punch list is refused.
+fn place_punch_list(r: &mut Run) -> Result<(), u8> {
+    let punch = r.site.path("punch-list").unwrap_or_default();
+    let name = r.site.name("punch-list");
+    if fs::symlink_metadata(&punch).is_err() {
+        write_punch_list(&punch, &name, &rendered(r))?;
+        ok(&format!("punch-list the plan is written to {name}"));
+        return Ok(());
+    }
+    let held = fs::read_to_string(&punch).unwrap_or_default();
+    if !is_plain_file(&punch) || slug(&shift_name(&held)) != r.key {
+        return Err(super::refuse(
+            &format!("run {} already holds another punch list", r.name),
+            Some("pick another plan name, or file that run with Archive first"),
         ));
     }
-    ok(&format!("punch-list the plan is written to {name}"));
+    let planned = rendered(r);
+    if !r.staged || as_planned(&held) == as_planned(&planned) {
+        ok(&format!("punch-list {name} holds the plan"));
+        return Ok(());
+    }
+    if is_worked(r, &held) {
+        r.behind = true;
+        warn(&format!(
+            "plan {} changed after this run began work: the run keeps its own list, and the newer plan stays in {}",
+            r.o.plan,
+            r.site.name("plans")
+        ));
+        return Ok(());
+    }
+    write_punch_list(&punch, &name, &planned)?;
+    ok(&format!(
+        "punch-list {name} takes the plan's newer revision; nothing was worked yet"
+    ));
     Ok(())
 }
 
@@ -834,6 +882,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         staged,
         snapshot: String::new(),
         unstaged: false,
+        behind: false,
     };
     match choices(&r, live.as_deref()) {
         Err(0) => return Ok(()),
@@ -851,7 +900,7 @@ fn start(o: &Opts) -> Result<(), u8> {
             }
         }
     }
-    place(&r)?;
+    place(&mut r)?;
     phases(&r)?;
     if !o.background {
         r.unstage()?;

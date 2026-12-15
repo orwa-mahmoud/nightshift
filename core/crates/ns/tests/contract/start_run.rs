@@ -161,16 +161,7 @@ fn start_run_refuses_as_the_shell_refuses() {
 fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     let f = Fixture::new("sr-check");
     site(&f);
-    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
-        .arg("start-run")
-        .args(args(&["--plan", "Night Work"])(&f.project))
-        .env_remove("NIGHTSHIFT_RUN")
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .env_remove("CODEX_PROJECT_DIR")
-        .output()
-        .expect("ns runs");
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert!(out.status.success(), "{text}");
+    let text = start(&f);
     let ns = f.project.join(".nightshift");
     assert!(text.contains("ok run night-work\n"), "{text}");
     assert!(text.contains("ok worktree "), "{text}");
@@ -186,5 +177,61 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     assert!(
         record.contains("- started · Runner · ") && record.contains(" · run night-work"),
         "{record}"
+    );
+}
+
+/// `ns start-run` of the Night Work plan, its output.
+fn start(f: &Fixture) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-run")
+        .args(args(&["--plan", "Night Work"])(&f.project))
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+const NEWER: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.**\n";
+
+#[test]
+fn a_plan_changed_before_any_work_reaches_the_run_that_already_holds_it() {
+    let f = Fixture::new("sr-newer");
+    site(&f);
+    f.file("runs/night-work/punch-list.md", PLAN);
+    f.file("staging/plans/night-work.md", NEWER);
+    let text = start(&f);
+    let ns = f.project.join(".nightshift");
+    assert!(
+        std::fs::read_to_string(ns.join("runs/night-work/punch-list.md"))
+            .is_ok_and(|t| t.contains("2. Two.")),
+        "{text}"
+    );
+    assert!(!ns.join("staging/plans/night-work.md").exists(), "{text}");
+}
+
+#[test]
+fn a_plan_changed_after_work_began_stays_in_staging_and_the_run_keeps_its_list() {
+    let f = Fixture::new("sr-behind");
+    site(&f);
+    let worked = PLAN.replace("- [ ] **1. One.**", "- [x] **1. One.**")
+        + "- [ ] **3. Three.** <!-- id: cc33 -->\n";
+    f.file("runs/night-work/punch-list.md", &worked);
+    f.file("staging/plans/night-work.md", NEWER);
+    let text = start(&f);
+    let ns = f.project.join(".nightshift");
+    assert!(
+        text.contains("warn plan Night Work changed after this run began work"),
+        "{text}"
+    );
+    assert!(
+        std::fs::read_to_string(ns.join("runs/night-work/punch-list.md"))
+            .is_ok_and(|t| t.contains("- [x] **1. One.**") && !t.contains("2. Two.")),
+        "{text}"
+    );
+    assert!(
+        std::fs::read_to_string(ns.join("staging/plans/night-work.md")).is_ok_and(|t| t == NEWER),
+        "{text}"
     );
 }
