@@ -62,6 +62,9 @@ fn bypass_in_ancestry() -> bool {
     false
 }
 
+/// What the policy records of the punch list a shift starts with.
+const LIST_DIGESTS: [&str; 2] = ["contractDigest", "itemsDigest"];
+
 /// Give every item without an id a new one; items that carry one keep it.
 ///
 /// # Errors
@@ -167,6 +170,26 @@ pub fn set(site: &Site, candidate: &str) -> Result<PathBuf, Refusal> {
     Ok(policy)
 }
 
+/// Take the run's snapshot of its punch list again, after the list was replaced before any work:
+/// its new items get their ids, and the policy records the list the shift now starts with.
+/// Everything else the policy holds stays.
+///
+/// # Errors
+/// The policy cannot be read, or the writer refused.
+pub fn retake_list(site: &Site) -> Result<(), Refusal> {
+    let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    let unreadable = |e: String| (2, format!("cannot read {}: {e}", policy.display()));
+    let text = fs::read_to_string(&policy).map_err(|e| unreadable(e.to_string()))?;
+    let mut doc: Map<String, Value> =
+        serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))?;
+    for digest in LIST_DIGESTS {
+        doc.remove(digest);
+    }
+    set(site, &Value::Object(doc).to_string()).map(drop)
+}
+
 /// Whether the policy document names `key` anywhere, at any depth.
 fn holds(doc: &Map<String, Value>, key: &str) -> bool {
     serde_json::to_string(doc)
@@ -183,7 +206,7 @@ fn add_digests(site: &Site, doc: &mut Map<String, Value>) {
     else {
         return;
     };
-    for key in ["contractDigest", "itemsDigest"] {
+    for key in LIST_DIGESTS {
         if holds(doc, key) {
             continue;
         }

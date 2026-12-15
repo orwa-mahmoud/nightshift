@@ -14,8 +14,8 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, hosts, lease, plan_record, records, recovery, rules_check, runs, scaffold,
-    shift_log, work_target, worker, workspace,
+    archive, clock, hosts, lease, plan_record, policy_write, records, recovery, rules_check, runs,
+    scaffold, shift_log, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-run.txt");
@@ -582,6 +582,12 @@ fn place_punch_list(r: &mut Run) -> Result<(), u8> {
         return Ok(());
     }
     write_punch_list(&punch, &name, &planned)?;
+    policy_write::retake_list(&r.site).map_err(|(_, why)| {
+        super::refuse(
+            &format!("snapshot {why}"),
+            Some("run ns doctor, then run this again"),
+        )
+    })?;
     ok(&format!(
         "punch-list {name} takes the plan's newer revision; nothing was worked yet"
     ));

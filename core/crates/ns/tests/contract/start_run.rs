@@ -199,16 +199,25 @@ const NEWER: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it
 fn a_plan_changed_before_any_work_reaches_the_run_that_already_holds_it() {
     let f = Fixture::new("sr-newer");
     site(&f);
-    f.file("runs/night-work/punch-list.md", PLAN);
+    let ns = f.project.join(".nightshift");
+    let read = |file: &str| std::fs::read_to_string(ns.join(file)).unwrap_or_default();
+    start(&f);
+    let before = read("runs/night-work/run/shift-policy.json");
     f.file("staging/plans/night-work.md", NEWER);
     let text = start(&f);
-    let ns = f.project.join(".nightshift");
+    let list = read("runs/night-work/punch-list.md");
+    let added = list.lines().find(|line| line.contains("2. Two."));
+    // A helper is started by its item's id, so the new item has one.
     assert!(
-        std::fs::read_to_string(ns.join("runs/night-work/punch-list.md"))
-            .is_ok_and(|t| t.contains("2. Two.")),
-        "{text}"
+        added.is_some_and(|line| line.contains("<!-- id: ")),
+        "{text}\n{list}"
     );
     assert!(!ns.join("staging/plans/night-work.md").exists(), "{text}");
+    let digest = |policy: &str| {
+        serde_json::from_str::<serde_json::Value>(policy).expect("a policy")["itemsDigest"].clone()
+    };
+    let after = read("runs/night-work/run/shift-policy.json");
+    assert_ne!(digest(&before), digest(&after));
 }
 
 #[test]
