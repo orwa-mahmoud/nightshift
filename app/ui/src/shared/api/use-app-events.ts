@@ -2,15 +2,21 @@ import { API_PATHS } from "@contracts/api";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { useEffect } from "react";
-import { reportError } from "./report-error";
-
 type Listener = (event: AppEvent) => void;
 
-/** The lock one tab holds while it keeps the stream, and the channel it passes the stream on over. */
-export const STREAM_SHARING = { lock: "nightshift-events", channel: "nightshift-events" } as const;
+/** The channel the tabs of the app talk over about the stream one of them keeps. */
+export const STREAM_CHANNEL = "nightshift-events";
 
-/** What the tab that keeps the stream passes on to the others. */
-type Passed = { readonly kind: "event"; readonly data: string } | { readonly kind: "open" };
+/**
+ * What one tab tells the others: what it heard on the stream it keeps, that it keeps one, or that it
+ * stopped; and the question whether any tab does.
+ */
+type Passed =
+  | { readonly kind: "event"; readonly data: string }
+  | { readonly kind: "open" }
+  | { readonly kind: "here"; readonly from: string }
+  | { readonly kind: "bye" }
+  | { readonly kind: "who" };
 
 /** The source of the live stream; a seam for tests. */
 export interface StreamSource {
@@ -26,40 +32,95 @@ const SOURCE_CLOSED = 2;
 /** How long a tab whose stream failed waits before asking to keep it again, so a tab whose stream works takes over. */
 const LOST_RETRY_MS = 5000;
 
+/** How long a tab waits for an answer before it keeps the stream itself, and how often it asks again. */
+const ROLL_CALL = { answerMs: 300, everyMs: 10_000 } as const;
+export type RollCall = Readonly<Record<keyof typeof ROLL_CALL, number>>;
+
 /** Keeps the stream in one tab: `pass` hears what every other tab should hear too, and `onLost` hears when it fails for good. */
 type Keep = (pass: (passed: Passed) => void, onLost: () => void) => () => void;
 
 /**
- * The task a tab runs while it holds the stream's lock: keep the stream and pass what it hears to
- * the other tabs. The lock goes back when `onHeld`'s function is called, or by itself when the
- * stream fails for good, after which `onLost` runs.
+ * Shares one stream between the tabs. A tab asks who keeps it and keeps it itself when nobody answers,
+ * so a tab the browser put to sleep, which answers nothing, never leaves the others without one. When
+ * two keep it at once, the one with the lower name goes on.
  */
-const holdStream = (keep: Keep, channel: BroadcastChannel, onHeld: (handBack: () => void) => void, onLost: () => void) => (): Promise<void> =>
-  new Promise<void>((resolve) => {
-    let close = (): void => undefined;
-    const handBack = (): void => {
-      close();
-      resolve();
-    };
-    close = keep((passed) => { channel.postMessage(passed); }, () => {
-      handBack();
-      onLost();
+const shareStream = (keep: Keep, rollCall: RollCall, heard: { readonly attached: () => void; readonly open: () => void; readonly event: (data: string) => void }): (() => void) => {
+  const me = crypto.randomUUID();
+  const channel = new BroadcastChannel(STREAM_CHANNEL);
+  const say = (passed: Passed): void => { channel.postMessage(passed); };
+  let close: (() => void) | null = null;
+  let answered = false;
+  let notBefore = 0;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+
+  const letGo = (): void => {
+    close?.();
+    close = null;
+  };
+  const take = (): void => {
+    close = keep(say, () => {
+      letGo();
+      // Its stream failed for good, so another tab goes first.
+      notBefore = Date.now() + LOST_RETRY_MS;
+      say({ kind: "bye" });
     });
-    onHeld(handBack);
+    say({ kind: "here", from: me });
+  };
+  const call = (): void => {
+    if (close !== null) return;
+    answered = false;
+    say({ kind: "who" });
+    clearTimeout(waiting);
+    waiting = setTimeout(() => {
+      if (!answered && close === null && Date.now() >= notBefore) take();
+    }, rollCall.answerMs);
+  };
+  const onHere = (from: string): void => {
+    answered = true;
+    heard.attached();
+    if (close === null) return;
+    if (from < me) letGo();
+    else say({ kind: "here", from: me });
+  };
+  channel.addEventListener("message", ({ data }: MessageEvent<Passed>) => {
+    if (data.kind === "who") {
+      if (close !== null) say({ kind: "here", from: me });
+    } else if (data.kind === "here") onHere(data.from);
+    else if (data.kind === "bye") call();
+    // A tab that keeps a stream hears everything on its own.
+    else if (close === null) {
+      if (data.kind === "open") heard.open();
+      else heard.event(data.data);
+    }
   });
+  const onSeen = (): void => { if (document.visibilityState === "visible") call(); };
+  document.addEventListener("visibilitychange", onSeen);
+  const again = setInterval(call, rollCall.everyMs);
+  call();
+  return () => {
+    document.removeEventListener("visibilitychange", onSeen);
+    clearInterval(again);
+    clearTimeout(waiting);
+    if (close !== null) {
+      letGo();
+      say({ kind: "bye" });
+    }
+    channel.close();
+  };
+};
 
 const openSource = (): EventSource => new EventSource(API_PATHS.events, { withCredentials: true });
 
 /** Whether this browser can share one stream between its tabs. */
-const canShare = (): boolean => typeof BroadcastChannel !== "undefined" && typeof navigator !== "undefined" && "locks" in navigator;
+const canShare = (): boolean => typeof BroadcastChannel !== "undefined";
 
 /**
  * One live stream for every tab of the app. A browser keeps only six connections open to one
  * server, and a stream holds one for as long as it lives, so a stream per tab would leave six open
- * tabs with no connection for anything else. One tab holds a lock and keeps the stream; it passes
- * each event to the other tabs, and when it closes, another tab takes the lock and the stream.
+ * tabs with no connection for anything else. One tab keeps the stream and passes each event to the
+ * other tabs; when it closes or falls silent, another tab keeps one.
  */
-export const createStream = (open: () => StreamSource = openSource, share: boolean = canShare()) => {
+export const createStream = (open: () => StreamSource = openSource, share: boolean = canShare(), rollCall: RollCall = ROLL_CALL) => {
   const listeners = new Set<Listener>();
   const openers = new Set<() => void>();
   let opened = false;
@@ -94,37 +155,8 @@ export const createStream = (open: () => StreamSource = openSource, share: boole
     return () => { source.close(); };
   };
 
-  const start = (): (() => void) => {
-    if (!share) return keep(() => undefined, () => undefined);
-    const channel = new BroadcastChannel(STREAM_SHARING.channel);
-    channel.addEventListener("message", (message: MessageEvent<Passed>) => {
-      if (message.data.kind === "open") onOpen();
-      else deliver(message.data.data);
-    });
-    const quit = new AbortController();
-    let release: (() => void) | null = null;
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const ask = (): void => {
-      const held = (handBack: () => void): void => { release = handBack; };
-      const lost = (): void => {
-        release = null;
-        retry = setTimeout(ask, LOST_RETRY_MS);
-      };
-      navigator.locks
-        .request(STREAM_SHARING.lock, { signal: quit.signal }, holdStream(keep, channel, held, lost))
-        .catch((error: unknown) => {
-          // Leaving before this tab's turn to keep the stream withdraws the request; anything else is a failure.
-          if (!(error instanceof DOMException && error.name === "AbortError")) reportError(error, "live stream");
-        });
-    };
-    ask();
-    return () => {
-      quit.abort();
-      clearTimeout(retry);
-      release?.();
-      channel.close();
-    };
-  };
+  const start = (): (() => void) =>
+    share ? shareStream(keep, rollCall, { attached: () => { opened = true; }, open: onOpen, event: deliver }) : keep(() => undefined, () => undefined);
 
   return {
     subscribe(listener: Listener): () => void {

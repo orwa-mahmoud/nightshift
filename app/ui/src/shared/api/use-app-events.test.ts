@@ -1,6 +1,6 @@
 import { EVENT_TYPES } from "@contracts/events";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createStream, type StreamSource } from "./use-app-events";
+import { afterEach, describe, expect, it } from "vitest";
+import { createStream, STREAM_CHANNEL, type StreamSource } from "./use-app-events";
 
 /** A source the test fires by hand, as the server's stream would. */
 const fakeSource = () => {
@@ -21,43 +21,13 @@ const fakeSource = () => {
   return { source, fire, fail, isClosed: () => closed };
 };
 
-/** One lock at a time, granted in the order asked, as the browser's Web Locks are. */
-const fakeLocks = () => {
-  const waiting: { grant: () => void; signal: AbortSignal | undefined }[] = [];
-  let held = false;
-  const next = () => {
-    const turn = waiting.shift();
-    if (turn !== undefined) turn.grant();
-  };
-  return {
-    request: (_name: string, options: { signal?: AbortSignal }, callback: () => Promise<void>) =>
-      new Promise<void>((resolve, reject) => {
-        const grant = () => {
-          held = true;
-          void callback().then(() => {
-            held = false;
-            resolve();
-            next();
-          });
-        };
-        options.signal?.addEventListener("abort", () => {
-          const at = waiting.findIndex((turn) => turn.grant === grant);
-          if (at >= 0) {
-            waiting.splice(at, 1);
-            reject(new DOMException("withdrawn", "AbortError"));
-          }
-        });
-        if (held) waiting.push({ grant, signal: options.signal });
-        else grant();
-      }),
-  };
-};
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+/** Quick enough for a test, with the same order of things: an answer comes well before the next question. */
+const QUICK = { answerMs: 20, everyMs: 60 };
+const settle = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("the live stream", () => {
-  beforeEach(() => { vi.stubGlobal("navigator", { locks: fakeLocks() }); });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  const leaving: (() => void)[] = [];
+  afterEach(() => { for (const leave of leaving.splice(0)) leave(); });
 
   it("keeps one connection for every tab, and hands it on when the tab that kept it closes", async () => {
     const sources: ReturnType<typeof fakeSource>[] = [];
@@ -66,10 +36,11 @@ describe("the live stream", () => {
       sources.push(made);
       return made.source;
     };
-    const [first, second] = [createStream(open, true), createStream(open, true)];
+    const [first, second] = [createStream(open, true, QUICK), createStream(open, true, QUICK)];
     const heard: [string, string][] = [];
     const leaveFirst = first.subscribe((event) => heard.push(["first", event.type]));
-    second.subscribe((event) => heard.push(["second", event.type]));
+    await settle();
+    leaving.push(second.subscribe((event) => heard.push(["second", event.type])));
     await settle();
     expect(sources).toHaveLength(1);
 
@@ -91,10 +62,11 @@ describe("the live stream", () => {
       sources.push(made);
       return made.source;
     };
-    const [first, second] = [createStream(open, true), createStream(open, true)];
+    const [first, second] = [createStream(open, true, QUICK), createStream(open, true, QUICK)];
     const heard: string[] = [];
-    first.subscribe(() => undefined);
-    second.subscribe((event) => heard.push(event.type));
+    leaving.push(first.subscribe(() => undefined));
+    await settle();
+    leaving.push(second.subscribe((event) => heard.push(event.type)));
     await settle();
     expect(sources).toHaveLength(1);
 
@@ -107,5 +79,40 @@ describe("the live stream", () => {
     sources[1]?.fire(type, JSON.stringify({ type }));
     await settle();
     expect(heard).toEqual([type]);
+  });
+
+  it("keeps a stream itself when the tab that kept it falls silent, and reads again what it missed", async () => {
+    // A tab the browser put to sleep: it said it keeps the stream, and answers nothing after that.
+    const asleep = new BroadcastChannel(STREAM_CHANNEL);
+    let awake = true;
+    asleep.onmessage = ({ data }: MessageEvent<{ kind: string }>) => { if (awake && data.kind === "who") asleep.postMessage({ kind: "here", from: "0" }); };
+    const sources: ReturnType<typeof fakeSource>[] = [];
+    const stream = createStream(() => {
+      const made = fakeSource();
+      sources.push(made);
+      return made.source;
+    }, true, QUICK);
+    let reread = 0;
+    leaving.push(stream.reopened(() => { reread += 1; }), stream.subscribe(() => undefined), () => { asleep.close(); });
+    await settle(100);
+    expect(sources).toHaveLength(0);
+
+    awake = false;
+    await settle(150);
+    expect(sources).toHaveLength(1);
+    sources[0]?.fire("open");
+    expect(reread).toBe(1);
+  });
+
+  it("leaves one stream when two tabs start at the same moment", async () => {
+    const sources: ReturnType<typeof fakeSource>[] = [];
+    const open = () => {
+      const made = fakeSource();
+      sources.push(made);
+      return made.source;
+    };
+    for (const tab of [createStream(open, true, QUICK), createStream(open, true, QUICK)]) leaving.push(tab.subscribe(() => undefined));
+    await settle(150);
+    expect(sources.filter((source) => !source.isClosed())).toHaveLength(1);
   });
 });
