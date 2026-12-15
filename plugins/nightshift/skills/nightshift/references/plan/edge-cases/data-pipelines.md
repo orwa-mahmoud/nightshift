@@ -14,8 +14,8 @@ rerun, a later day or a reader depends on what it wrote.
 - **Changed columns** — the source adds, drops, renames or reorders a column without notice.
 - **Earlier day reloaded** — a past day is loaded again: its file has the columns of that day, and
   every other day must stay as it was.
-- **Same data twice** — one file sent under two names, or one key in two rows that differ only by a
-  space or letter case.
+- **Same data twice** — one file sent under two names, or two rows whose keys differ only by a space
+  or letter case, and whether the source means one key by them.
 - **Values lost in conversion** — a value that will not convert becomes null, so the row count
   still matches and the total does not.
 - **Late or corrected data** — a change to a day already loaded, older than the window the load
