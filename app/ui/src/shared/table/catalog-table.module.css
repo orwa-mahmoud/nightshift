@@ -110,3 +110,13 @@
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
 }
+
+/* The pager sits on the same glass as the rows it turns, so its words read over any background. */
+.pager {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}

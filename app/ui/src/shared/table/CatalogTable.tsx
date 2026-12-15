@@ -1,8 +1,8 @@
 import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
-import { type ColumnInput, DataTable, type TableLabels } from "@adapttable/mantine";
-import { filters, useTableLink, useViews, views } from "@adapttable/react/features";
+import { type ColumnInput, DataTable, PaginationFooter, type TableLabels } from "@adapttable/mantine";
+import { filters, usePagination, useTableLink, useViews, views } from "@adapttable/react/features";
 import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
@@ -11,7 +11,7 @@ import { FilterTool, SearchTool, ShapeTools, SortTool } from "./TableTools";
 import { OpenableCard } from "./CardTitle";
 import type { ActionKind } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { Group, Stack, useDirection } from "@mantine/core";
+import { Group, Paper, Stack, useDirection } from "@mantine/core";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportError } from "../api/report-error";
@@ -137,6 +137,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
   const layouts = useViews(link);
+  const pages = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const features = useMemo(
     () => [
@@ -202,6 +203,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       dir={dir}
       density="compact"
       paginationMode={paged ? "paged" : "infinite"}
+      pager={false}
       searchable={false}
       sortByOptions={[]}
       classNames={TABLE_CLASSES}
@@ -209,6 +211,11 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       {...(labels === undefined ? {} : { labels })}
       {...rowPress}
       />
+      {paged && pages.ready && (
+        <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
+          <PaginationFooter {...pages} {...(labels === undefined ? {} : { labels })} />
+        </Paper>
+      )}
     </Stack>
   );
 };

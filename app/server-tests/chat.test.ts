@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH } from "../contracts/api.js";
 import type { Receipt } from "../contracts/catalog.js";
+import { CATALOG_TOOLS, LOOK_UP_TOOLS } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AppEvent } from "../contracts/events.js";
@@ -50,6 +51,9 @@ const openStream = async (app: RunningServer) => {
     } };
 };
 
+/** What a conversation's agent is offered, whatever the screen shows. */
+const AGENT_TOOLS = [...Object.values(CATALOG_TOOLS), ...Object.values(LOOK_UP_TOOLS), "permission"].sort();
+
 describe("a session's MCP endpoint", () => {
   let root: string;
   let app: RunningServer;
@@ -93,7 +97,7 @@ describe("a session's MCP endpoint", () => {
 
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(launched.mcp.url), { requestInit: { headers: { Authorization: `Bearer ${launched.mcp.token}` } } }));
-    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["catalog", "describe", "execute", "permission"]);
+    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(AGENT_TOOLS);
 
     const permission = client.callTool({ name: "permission", arguments: { tool_name: "Bash", input: { command: "ls" } } });
     const requestId = await stream.waitFor((event) =>
@@ -170,7 +174,7 @@ describe("a session's MCP endpoint", () => {
     expect(await keys()).toEqual(["project.open"]);
     await call(CHAT_PATHS.catalogEntries, { screenId: "screen-1", descriptors: [action("decision.open")] });
     expect(await keys()).toEqual(["decision.open"]);
-    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(["catalog", "describe", "execute", "permission"]);
+    expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(AGENT_TOOLS);
     const stale = client.callTool({ name: "execute", arguments: { key: "project.open", idempotencyKey: "stale-1" } });
     const forwarded = await stream.waitFor((event) => (event.type === "catalog-call" ? event : undefined));
     expect(forwarded.call.key).toBe("project.open");
