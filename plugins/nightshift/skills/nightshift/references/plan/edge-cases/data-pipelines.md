@@ -26,6 +26,6 @@ rerun, a later day or a reader depends on what it wrote.
 ## Example lines
 
 - WHEN a rerun of a loaded day fails halfway THEN the day holds exactly its earlier rows or reads as incomplete
-- WHEN 3 March is loaded again after 4 March THEN 3 March is replaced and 4 March's rows are unchanged
+- WHEN 3 March is reloaded without the column added on 4 March THEN it is replaced and 4 March is unchanged
 - WHEN an amount of "1,250.00" will not convert THEN the load reports one failed value, not a silent null
 - WHEN a corrected file arrives for a day already in the monthly total THEN the monthly total changes too
