@@ -155,13 +155,16 @@ fn knobs(
             t,
         )
     };
+    let ordered = |key, env| {
+        nightshift_infra::worker::coordinator_prompt(site, &expand(&rule(site, key, env)))
+    };
     let k = Knobs {
         interval_min,
         agent,
         agent_is_default,
         retry_spacing: rule(site, "watchRetrySeconds", "NIGHTSHIFT_WATCH_RETRY"),
-        prompt_resume: expand(&rule(site, "revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT")),
-        prompt_fresh: expand(&rule(site, "freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT")),
+        prompt_resume: ordered("revivalPrompt", "NIGHTSHIFT_REVIVAL_PROMPT"),
+        prompt_fresh: ordered("freshRevivalPrompt", "NIGHTSHIFT_FRESH_PROMPT"),
     };
     for (key, value) in [
         ("watchRetrySeconds", &k.retry_spacing),

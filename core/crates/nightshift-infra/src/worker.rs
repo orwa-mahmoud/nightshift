@@ -236,6 +236,24 @@ fn with_loader(
     Ok(())
 }
 
+/// `prompt` for the run's coordinator, with what to do about the agents its punch list names. A
+/// coordinator that never opened the skill would otherwise work the items itself. A helper's
+/// list carries the same lines and is not told to start anyone.
+#[must_use]
+pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
+    let named = site.parent_run().is_none()
+        && site
+            .path("punch-list")
+            .filter(|p| crate::state_dir::is_plain_file(p))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .is_some_and(|t| nightshift_domain::plan_records::names_workers(&t));
+    let (true, false, Some(root)) = (named, prompt.is_empty(), crate::plugin::root()) else {
+        return prompt.to_owned();
+    };
+    let root = root.display();
+    format!("{prompt} This punch list names the agents that build, review or take over its items, in its Worker, Review and Fallback lines. Writing them there is the owner's approval to start those agents, so start them without asking: read {root}/skills/nightshift/references/shift/helpers.md first, then use \"{root}/runtime/ns\" start-helper. Work an item yourself only when every agent named for it was refused or failed, and tick it only after its named reviewer reviewed it or could not.")
+}
+
 /// The program a background worker of `host` runs: the first word of the owner's watch agent,
 /// else the host's own CLI.
 ///

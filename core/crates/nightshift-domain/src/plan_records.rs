@@ -77,6 +77,26 @@ pub struct Plan {
     pub record: Option<String>,
 }
 
+impl Roles {
+    /// Whether the lines name an agent, rather than leave the work to the coordinator.
+    fn name_someone(&self) -> bool {
+        self.worker.is_some()
+            || !self.fallback.is_empty()
+            || matches!(self.review, Some(Review::Seat(_)))
+    }
+}
+
+/// Whether the punch list names an agent for the work still open: for every item, or for one of
+/// the open ones.
+#[must_use]
+pub fn names_workers(markdown: &str) -> bool {
+    let plan = plan("", markdown, None);
+    plan.items
+        .iter()
+        .filter(|item| item.state == ItemState::Open)
+        .any(|item| plan.roles.name_someone() || item.roles.name_someone())
+}
+
 fn any(_: &str) -> bool {
     true
 }
@@ -415,7 +435,10 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{decision, linked_receipt, plan, receipt_item_id, role_defaults, HostSeat, Review};
+    use super::{
+        decision, linked_receipt, names_workers, plan, receipt_item_id, role_defaults, HostSeat,
+        Review,
+    };
 
     #[test]
     fn a_staged_draft_shows_every_item_before_any_has_an_id() {
@@ -462,6 +485,20 @@ mod tests {
         );
         assert_eq!(p.items[0].roles.review, Some(Review::None));
         assert_eq!(p.items[0].roles.fallback.len(), 2);
+    }
+
+    #[test]
+    fn a_list_names_workers_only_for_work_still_open() {
+        let list = |contract: &str, items: &str| {
+            format!("# Punch List — n\n\n## Workers\n\n{contract}\n\n## Items\n\n{items}\n")
+        };
+        assert!(names_workers(&list("Worker: codex", "- [ ] **1. One.**")));
+        assert!(names_workers(&list(
+            "",
+            "- [ ] **1. One.**\n  - Review: cursor"
+        )));
+        assert!(!names_workers(&list("Worker: codex", "- [x] **1. One.**")));
+        assert!(!names_workers(&list("Review: none", "- [ ] **1. One.**")));
     }
 
     #[test]

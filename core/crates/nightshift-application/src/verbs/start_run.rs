@@ -780,6 +780,7 @@ fn background(r: &mut Run) -> Result<(), u8> {
             Some("run Setup again, then run this again"),
         ));
     }
+    let prompt = worker::coordinator_prompt(site, &prompt);
     let scope = recovery::effective_scope(site, &o.host);
     let program = match worker::program(site, &o.host, &scope) {
         Ok(p) => p,
