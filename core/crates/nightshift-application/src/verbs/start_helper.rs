@@ -10,8 +10,8 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    control, gate_usage, hosts, prefs, records, recovery, shift_log, shift_records, usage,
-    work_target, worker, workspace,
+    control, gate_usage, hosts, prefs, receipts, records, recovery, shift_log, shift_records,
+    usage, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-helper.txt");
@@ -266,6 +266,8 @@ struct Helper<'a> {
     parent: Site,
     site: Site,
     name: String,
+    /// The item's line in the punch list, which names its receipt.
+    label: String,
     dir: PathBuf,
     resume: bool,
     model: String,
@@ -707,12 +709,12 @@ fn prompt(h: &Helper) -> String {
         return format!("Nightshift judge: you are run {name}, judge {lane} of the attempts at item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Several attempts. Read the item with ns punch-list item {item} and list the attempts with ns attempts show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns attempts judge --item {item} --recommend --take <attempt> [--with <attempts>] --by \"judge {lane}\" --why \"<your reasons>\", then stop.");
     }
     // The shift's own records are outside the helper's worktree, so it is told where they are.
-    let at = |key: &str| h.parent.path(key).unwrap_or_default().display().to_string();
     let receipt = format!(
-        "write the item's receipt in {}, in the file whose name ends in -{item}.md, making it when there is none",
-        at("receipts")
+        "write the item's receipt in the file {}",
+        receipts::path(&h.parent, &h.label, Some(item)).display()
     );
-    let snags = at("snag-log");
+    let snags = h.parent.path("snag-log").unwrap_or_default();
+    let snags = snags.display();
     match (h.o.review, h.resume) {
         (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
         (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
@@ -935,6 +937,7 @@ fn start(o: &Opts) -> Result<(), u8> {
             .join(format!("{role}-{}", o.item)),
         parent,
         name,
+        label,
         resume: false,
         model,
         effort,
@@ -953,7 +956,7 @@ fn start(o: &Opts) -> Result<(), u8> {
     }
     if shift_records::receipts_enabled(&h.site)
         && (gate_usage::mark_arm(&h.site, &[]).is_err()
-            || usage::set_active(&h.site, Some(&label)).is_err())
+            || usage::set_active(&h.site, Some(&h.label)).is_err())
     {
         h.log(&format!("helper {}: its usage could not be armed, so item {}'s receipt will not show its time and tokens", h.name, o.item));
     }
