@@ -565,8 +565,6 @@ documented_pages() {
   ! grep -qF 'Promote owner-approved work from' "$m" || false
   grep -qF 'marked in progress in' "$m"
   ! grep -qF 'or an artifact receipt (artifact mode)' "$m" || false
-  grep -qF 'the page' "$m"
-  grep -qF 'for source, cycle and specialist receipts' "$m"
   [ "$(grep -c 'From the table you already read' "$m")" -eq 2 ]
   [ "$(grep -c 'Read the resolved policy once' "$m")" -eq 1 ]
   ! grep -qF 'Read the `report.*` rows of the resolved policy once' "$m" || false
@@ -579,8 +577,10 @@ documented_pages() {
 @test "baseline and checkpoint evidence pages are tracked and reachable" {
   [ -f "$SKILLS/nightshift/references/evidence/baseline.md" ]
   [ -f "$SKILLS/nightshift/references/evidence/checkpoint.md" ]
-  grep -qF 'skills/nightshift/references/evidence/baseline.md' "$SKILLS/nightshift/SKILL.md"
-  grep -qF 'skills/nightshift/references/evidence/checkpoint.md' "$SKILLS/nightshift/SKILL.md"
+  local writing="skills/nightshift/references/receipts/writing.md"
+  grep -qF "$writing" "$SKILLS/nightshift/SKILL.md"
+  grep -qF 'skills/nightshift/references/evidence/baseline.md' "$PLUGIN/$writing"
+  grep -qF 'skills/nightshift/references/evidence/checkpoint.md' "$PLUGIN/$writing"
   grep -qF 'skills/nightshift/references/evidence/baseline.md' \
     "$SKILLS/nightshift/references/receipts/evidence-ledger.md"
 }
@@ -592,5 +592,15 @@ documented_pages() {
   cd "$ROOT" || return 1
   for f in $(find plugins/nightshift/skills/nightshift/references -type f | sort); do
     git ls-files --error-unmatch "$f" >/dev/null 2>&1 || { echo "not tracked: $f"; return 1; }
+  done
+}
+
+# Antigravity loads the first 24,000 bytes of a skill's body and drops the rest without a word, so
+# a longer skill loses its last rules there. What is read only in some situations goes in a reference.
+@test "every skill body loads whole on the host with the smallest limit" {
+  local f size
+  for f in "$SKILLS"/*/SKILL.md; do
+    size="$(awk 'fences >= 2 { print } /^---$/ && fences < 2 { fences++ }' "$f" | wc -c)"
+    [ "$size" -le 24000 ] || { echo "$f: the body is $size bytes"; return 1; }
   done
 }

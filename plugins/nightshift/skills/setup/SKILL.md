@@ -117,22 +117,10 @@ They are the owner's files from then on; Nightshift reads what Git sees. Take ou
 line Setup wrote to the repository's `.gitignore`. The owner chooses when to stage, commit and
 push; Setup does neither.
 
-To share more or less, use `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" share`, the same operation the
-app's Sharing section and the CLI use. `ns share` shows each category (plans, decisions, receipts,
-evidence, events, catalogs, rules) and each path with its actual files, what Git tracks, ignores or
-does not know, links in shared records others cannot follow, and secrets, keys, raw sessions,
-runtime state or databases that would be shared. `ns share --set <category|path>=shared|personal`
-previews a change; show the owner that preview, including any tracked path it would ignore and that
-ignoring it does not withdraw copies already in Git history, and add `--apply` only on their yes.
-Apply rewrites only Nightshift's own block of `$NS/.gitignore` and keeps every line the owner wrote;
-it never stages, untracks, commits, pushes or changes a remote. A public and a private repository
-are treated the same.
-
-Each person also has a room outside the repository for what stays theirs: `ns room` names it,
-`ns room --init-git` gives it its own local Git history, and `ns room --promote <path>` previews
-copying one personal record into the shared tree, with what it links to and anything sensitive,
-before `--apply` copies it. When a pull changes shared rules, plans or catalogs, they stay data
-until the owner accepts them with `ns share --accept`.
+When the owner wants to share more or less than that, keep a personal room outside the repository,
+or take in shared rules, plans or catalogs a pull changed, read
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/sharing.md`. Show the preview first, and apply only on the
+owner's yes.
 
 Without sharing (the shipped default), keep run state out of git. If `$NIGHTSHIFT_WORKSPACE` is
 itself a git repo, append a line `.nightshift/` to `$NIGHTSHIFT_WORKSPACE/.gitignore` (create the
@@ -235,11 +223,8 @@ has no repository toolchain to add, and repository-tool policies (`auto-add` and
  `cd`-ing there. The run state is then versioned in its own local-only git repo.
  Ensure `$NS/.gitignore` contains `STOP` and `/run/`, the runtime's own folder, anchored so each
  archive folder's `run/` records stay versioned; rewrite a bare `run/` line as `/run/` and
- preserve the other lines. A site still at version `1` keeps the runtime's files at the top of `$NS/`, so there it
- names the transient markers instead: `STOP`, `.stall`, `.notified`, `deadline`, `.session-end`,
- `.shift-pulse`, `.mint-failed`, `.shift-session`, `.shift-session.tmp.*`, `.shift-worker`,
- `.shift-lease`, `.shift-lease.tmp.*`, `.mutex-scope`, `.mutex-scope.tmp.*`, `.watchman`,
- `.watchman-tick`, `.budget.tsv`, `.item-sessions/`, `.plan-room`, `.lock.d/`, and `.lease-lock.d/`; migrate-state adds `/run/` with the move. Make one initial commit only when setup created the receipts repository.
+ preserve the other lines. A site still at version `1` names the transient markers instead; `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` lists them.
+ Make one initial commit only when setup created the receipts repository.
  Creating the repo does **not** turn on headless auto-commit — that is `receiptsAutoCommit`
  in `rules.json`, shipped `false`; the owner commits the receipts tree when they want.
  **Never add a remote to it, never push it.**
@@ -307,30 +292,11 @@ session-start overrides for tests and one-off exceptions — say so only if aske
 project settings still carry `NIGHTSHIFT_*` env keys an earlier version
 synced from this file, offer to remove them on the defaults screen: the file is the one copy.
 
-**Local rule profiles.** The defaults screen may list the shipped examples in
-`$NIGHTSHIFT_PLUGIN_ROOT/config/profiles/` (every version-1 or version-2 JSON
-file there). Apply the one the owner names as Customize's "A profile" says: show the exact
-changes first; applying requires an explicit yes, and is refused while armed. Profiles are a one-time local copy — no network, no
-subscription. After applying a profile,
-write a preset receipt from
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/receipts/cycle-specialist-evidence.md` so branch mode,
-allowed sources, verification profile, receipt retention, resource limits, and direct-mode
-boundaries trace to `rules.json`. Owner rules remain authoritative;
-presets never capture hidden policy.
-
-**Template evolution — offer, never impose.** On a re-run with the file already present, compare
-the shipped template's top-level keys and its nested `toolDeny` keys to the owner's file (read the
-JSON in the skill; do not ask the owner to install `jq` or Python). List each missing key with its default on the defaults screen —
-"this version added `request_user_input`; add it?" — and never
-touch a value the owner already has. A missing native question key is a configuration error, not
-permission to invent a fallback.
-
-Same posture for the contract: if the shipped punch-list template's contract (the text above
-`## Items`) has changed since the owner's copy was scaffolded, or the owner's contract is
-leftover campaign text (a finished branch, release, or issue-close list), put one line on the defaults
-screen that shows the diff and offers to restore the template contract. The owner's
-wording wins every conflict, and a punch list with open boxes is never touched at all.
-Never rewrite without an explicit yes.
+**On a site that already has its rules file,** or when the owner names a rule profile, read
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/setup/rerun.md` before showing the defaults screen: it says how to
+offer the shipped profiles, the keys this version added and the template's contract. Offer them,
+never impose them; a value or wording the owner already has is never touched, and nothing is
+applied without an explicit yes.
 
 ## 7. Summarize
 
