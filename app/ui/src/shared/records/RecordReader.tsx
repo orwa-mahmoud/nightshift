@@ -3,6 +3,7 @@ import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRig
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
+import { InlineText } from "@shared/markdown/InlineText";
 import { recordFileUrl } from "./paths";
 
 /** One record of the list a reader moves through. */
@@ -89,7 +90,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
   const heading = (
     // The heading takes the focus a reader opens with, so no button wears a focus ring the person did not tab to.
     <Title order={2} size="h4" style={{ overflowWrap: "anywhere", outline: "none" }} tabIndex={-1} data-autofocus data-testid="record-title">
-      {title}
+      <InlineText text={title} />
     </Title>
   );
   const actions = (
