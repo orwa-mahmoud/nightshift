@@ -27,6 +27,6 @@ rerun, a later day or a reader depends on what it wrote.
 
 - WHEN a new day's file holds 900 of the 1,000 rows its sender states THEN it is named and the day reads as incomplete
 - WHEN a rerun of a loaded day fails halfway THEN the day holds exactly its earlier rows or reads as incomplete
-- WHEN 3 March is reloaded without the column added on 4 March THEN it is replaced and 4 March is unchanged
+- WHEN 3 March is reloaded without the column added on 4 March THEN it is replaced and 4 March's rows are unchanged
 - WHEN one amount in the file is "12.50x" THEN the load reports one failed value, not a silent null
 - WHEN a correction is older than the load looks back THEN its month's total is the sum of the corrected rows
