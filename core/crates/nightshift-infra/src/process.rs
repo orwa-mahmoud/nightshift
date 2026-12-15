@@ -452,7 +452,9 @@ mod sys {
             return Alive::Unknown;
         };
         if out.status.success() {
-            return Alive::Yes;
+            // A process that ended keeps its id until its parent collects it; it runs nothing.
+            let ended = ps(pid, &["-o", "stat="]).is_some_and(|s| s.trim_start().starts_with('Z'));
+            return if ended { Alive::No } else { Alive::Yes };
         }
         let err = String::from_utf8_lossy(&out.stderr).to_lowercase();
         if err.contains("no such process") {
@@ -961,6 +963,20 @@ mod tests {
         assert_eq!(centiseconds("01:00:00"), Some(360_000));
         assert_eq!(centiseconds("1-00:00:01"), Some(8_640_100));
         assert_eq!(centiseconds("x"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_that_ended_is_not_running_before_its_parent_collects_it() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("0.2")
+            .spawn()
+            .unwrap();
+        let pid = child.id().to_string();
+        assert_eq!(super::pid_alive(&pid), super::Alive::Yes);
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        assert_eq!(super::pid_alive(&pid), super::Alive::No);
+        child.wait().unwrap();
     }
 
     #[test]
