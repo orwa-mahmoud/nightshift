@@ -38,6 +38,8 @@ pub struct Launch {
     /// The host's CLI, as its descriptor names it.
     pub command: String,
     pub cwd: PathBuf,
+    /// Whether `cwd` is a folder the app made for itself, with nothing of the person's in it.
+    pub own_folder: bool,
     pub model: Option<String>,
     /// The effort, for a host whose conversations take one on its own.
     pub effort: Option<String>,
@@ -414,6 +416,7 @@ mod tests {
     fn options() -> Launch {
         Launch {
             cwd: PathBuf::from("/work/project"),
+            own_folder: false,
             model: Some("gpt-test".into()),
             resume: None,
             fork: None,

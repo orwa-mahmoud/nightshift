@@ -68,15 +68,6 @@ const openWindow = (initial = "/") => {
 
 type Window = ReturnType<typeof openWindow>;
 
-/** Opens the assistant and its search, with a message written and not sent. */
-const openSearch = async (window: Window, draft: string) => {
-  await userEvent.click(await window.view.findByRole("button", { name: "Open the assistant" }));
-  const composer = await window.view.findByRole("textbox", { name: "Write a message" });
-  if (draft !== "") await userEvent.type(composer, draft);
-  await userEvent.click(window.view.getByRole("button", { name: "Find a place" }));
-  await userEvent.type(await window.view.findByRole("textbox", { name: "Find a place" }), "yesterday's failed inspection");
-};
-
 const settled = async (window: Window) => {
   await window.view.findByText("Projects page");
   // The window's revision counts the settings too, so they are in before anything is asked.
@@ -85,7 +76,7 @@ const settled = async (window: Window) => {
 
 const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay, REPRESENTATIVE_KEYS.convene, REPRESENTATIVE_KEYS.join, REPRESENTATIVE_KEYS.prepare, REPRESENTATIVE_KEYS.progress, REPRESENTATIVE_KEYS.startRun, REPRESENTATIVE_KEYS.report, REPRESENTATIVE_KEYS.stopRun];
 
-describe("finding and guided navigation", () => {
+describe("finding a place and going there", () => {
   beforeEach(() => {
     sent = [];
     answerFind = () => Promise.resolve(json({ destinations: [MONDAY, TUESDAY] }));
@@ -113,77 +104,22 @@ describe("finding and guided navigation", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it("shows each of several similar runs, takes the window to the chosen one and highlights it, and keeps the unsent message", async () => {
-    const window = openWindow();
-    await settled(window);
-    await openSearch(window, "half a thought");
-    await userEvent.click(window.view.getByRole("button", { name: "Find" }));
-    const matches = await window.view.findAllByTestId("guidance-match");
-    expect(matches.map((match) => match.textContent)).toEqual([expect.stringContaining("Monday"), expect.stringContaining("Tuesday")]);
-    // Two places match, so nothing moves until the person picks one.
-    expect(window.router.state.location.pathname).toBe("/");
-
-    await userEvent.click(window.view.getByRole("button", { name: "Take me to Failed inspection, Tuesday" }));
-    await waitFor(() => { expect(window.view.getByTestId("guide-status")).toHaveAttribute("data-arrived", "true"); });
-    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-tue");
-    await waitFor(() => { expect(window.view.getByText("Run r-tue")).toHaveAttribute("data-guided", "true"); });
-    expect(window.view.getByRole("textbox", { name: "Write a message" })).toHaveValue("half a thought");
-
-    // Back retraces the guide's own steps, through the browser's history.
-    await userEvent.click(window.view.getByRole("button", { name: "Back" }));
-    await waitFor(() => { expect(window.router.state.location.pathname).toBe("/projects/p1"); });
-    expect(window.view.getByRole("textbox", { name: "Write a message" })).toHaveValue("half a thought");
-  });
-
-  it("shows the closest ten places first, and ten more on each ask", async () => {
-    answerFind = () => Promise.resolve(json({ destinations: Array.from({ length: 25 }, (_, index) => inspection(`r-${String(index)}`, `day ${String(index)}`)) }));
-    const window = openWindow();
-    await settled(window);
-    await openSearch(window, "");
-    await userEvent.click(window.view.getByRole("button", { name: "Find" }));
-    expect(await window.view.findAllByTestId("guidance-match")).toHaveLength(10);
-    expect(window.view.getByText("25 places match. Pick the one you mean.")).toBeInTheDocument();
-    await userEvent.click(window.view.getByRole("button", { name: "Show 10 more" }));
-    expect(window.view.getAllByTestId("guidance-match")).toHaveLength(20);
-    await userEvent.click(window.view.getByRole("button", { name: "Show 5 more" }));
-    expect(window.view.getAllByTestId("guidance-match")).toHaveLength(25);
-    expect(window.view.queryByRole("button", { name: /^Show \d+ more$/ })).toBeNull();
-  });
-
-  it("never moves the window for an answer that arrives after the person moved", async () => {
-    let arrive: (response: Response) => void = () => undefined;
-    answerFind = () => new Promise((resolve) => { arrive = resolve; });
-    const window = openWindow();
-    await settled(window);
-    await openSearch(window, "");
-    await userEvent.click(window.view.getByRole("button", { name: "Find" }));
-    await userEvent.click(window.view.getByRole("link", { name: "Settings" }));
-    await window.view.findByText("Settings page");
-
-    arrive(json({ destinations: [TUESDAY] }));
-    await window.view.findByTestId("guide-ended");
-    expect(window.view.getByTestId("guide-ended")).toHaveTextContent("You moved on since asking");
-    expect(window.router.state.location.pathname).toBe("/settings");
-    // The match stays offered, for the person to go to if they still want.
-    expect(window.view.getByTestId("guidance-match")).toHaveTextContent("Tuesday");
-  });
-
-  it("guides one window and leaves another where it is", async () => {
-    answerFind = () => Promise.resolve(json({ destinations: [MONDAY] }));
+  it("takes one window to a link and highlights it, keeps the unsent message and leaves another window where it is", async () => {
     const first = openWindow();
     const second = openWindow();
     await settled(first);
     await settled(second);
-    const before = second.catalog.state().revision;
-    await openSearch(first, "");
-    await userEvent.click(first.view.getByRole("button", { name: "Find" }));
-    await waitFor(() => { expect(first.router.state.location.pathname).toBe("/projects/p1/runs/r-mon"); });
+    await userEvent.click(await first.view.findByRole("button", { name: "Open the assistant" }));
+    await userEvent.type(await first.view.findByRole("textbox", { name: "Write a message" }), "half a thought");
+    const receipt = await first.catalog.execute({ key: REPRESENTATIVE_KEYS.go, args: { path: TUESDAY.path }, idempotencyKey: "go-tuesday" });
+    expect(receipt.status).toBe("executed");
+    expect(first.router.state.location.pathname).toBe("/projects/p1/runs/r-tue");
+    await waitFor(() => { expect(first.view.getByText("Run r-tue")).toHaveAttribute("data-guided", "true"); });
+    expect(first.view.getByRole("textbox", { name: "Write a message" })).toHaveValue("half a thought");
     expect(second.router.state.location.pathname).toBe("/");
-    expect(second.catalog.state().revision).toBe(before);
-    expect(second.view.queryByTestId("chat-panel")).toBeNull();
   });
 
-  it("offers nothing that dispatches work on a replay, and still finds and guides there", async () => {
+  it("offers nothing that dispatches work on a replay, and still finds and goes there", async () => {
     const window = openWindow("/projects/p1/runs/r-mon/floor");
     await window.view.findByText("Replay");
     const keys = window.catalog.list().map((entry) => entry.key);

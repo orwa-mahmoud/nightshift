@@ -20,13 +20,15 @@ use super::records::{in_run, layout, RunError};
 use super::runs::{self, ReceiptKind, Run};
 
 /// The screens' own paths, as the app's routes write them.
-const PROJECT_PAGE: &str = "/projects/";
-const RUNS_SEGMENT: &str = "/runs/";
-const PLANS_SEGMENT: &str = "/plans/";
+pub(super) const PROJECT_PAGE: &str = "/projects/";
+pub(super) const RUNS_SEGMENT: &str = "/runs/";
+pub(super) const PLANS_SEGMENT: &str = "/plans/";
 const COUNCILS_SEGMENT: &str = "/councils/";
 const SESSIONS_PAGE: &str = "/sessions/";
 /// The project page's tab that lists its decisions.
-const DECISIONS_TAB: &str = "?tab=decisions";
+pub(super) const DECISIONS_TAB: &str = "?tab=decisions";
+/// The run page's section that lists its evidence.
+const EVIDENCE_SECTION: &str = "?section=receipts";
 /// An answered decision's status.
 const ANSWERED: &str = "answered";
 
@@ -71,20 +73,20 @@ pub struct Sources {
     pub councils: Vec<Value>,
 }
 
-fn segment(id: &str) -> String {
+pub(super) fn segment(id: &str) -> String {
     percent_encoded(id)
 }
 
-fn project_path(project: &str) -> String {
+pub(super) fn project_path(project: &str) -> String {
     format!("{PROJECT_PAGE}{}", segment(project))
 }
 
-fn run_path(project: &str, run: &str) -> String {
+pub(super) fn run_path(project: &str, run: &str) -> String {
     format!("{}{RUNS_SEGMENT}{}", project_path(project), segment(run))
 }
 
 /// A page's path with the query that highlights `kind` `id` on it.
-fn highlighted(path: &str, kind: Kind, id: &str) -> String {
+pub(super) fn highlighted(path: &str, kind: Kind, id: &str) -> String {
     let joint = if path.contains('?') { '&' } else { '?' };
     format!(
         "{path}{joint}{}={}",
@@ -107,6 +109,7 @@ struct Place {
 fn candidate(place: Place, text: &[&str], facets: Vec<Facet>) -> Candidate<Place> {
     Candidate {
         kind: place.kind,
+        title: domain::words(&place.title),
         words: text.iter().flat_map(|t| domain::words(t)).collect(),
         facets,
         at: place.at,
@@ -157,10 +160,12 @@ impl RunScope<'_> {
             project_id: Some(self.project.id.clone()),
             run_id: Some(self.run.id.clone()),
             title: title.to_owned(),
-            path: if kind == Kind::Run {
-                self.page.clone()
-            } else {
-                highlighted(&self.page, kind, id)
+            path: match kind {
+                Kind::Run => self.page.clone(),
+                Kind::Evidence => {
+                    highlighted(&format!("{}{EVIDENCE_SECTION}", self.page), kind, id)
+                }
+                _ => highlighted(&self.page, kind, id),
             },
             at,
         }

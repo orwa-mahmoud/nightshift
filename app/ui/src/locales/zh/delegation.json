@@ -95,39 +95,5 @@
     "plan": "计划",
     "session": "对话",
     "council": "理事会"
-  },
-  "modes": {
-    "answer": "回答",
-    "link": "链接",
-    "preview": "预览",
-    "guide": "带我过去"
-  },
-  "find": {
-    "toggle": "找一个地方",
-    "label": "找一个地方",
-    "placeholder": "给我看昨天失败的检查",
-    "submit": "查找",
-    "mode": "如何显示",
-    "matched": "相符：{{words}}",
-    "guide": "带我过去",
-    "guideTo": "带我到 {{title}}",
-    "open": "打开",
-    "preview": "预览",
-    "previewOf": "预览 {{title}}",
-    "failed": "搜索没有完成。请再试一次。",
-    "none": "没有东西与此相符。",
-    "more_other": "再显示 {{count}} 个",
-    "several_other": "{{count}} 处相符。请选出你指的那一处。"
-  },
-  "guide": {
-    "going": "正在前往 {{title}}：{{done}} / {{total}}",
-    "here": "这里：{{title}}",
-    "pause": "暂停",
-    "resume": "继续",
-    "back": "返回",
-    "cancel": "取消",
-    "done": "完成",
-    "movedOn": "你在请求之后已经离开，所以什么都没有移动。如果还想去，请选一个地方。",
-    "failed": "那个地方无法打开。应用的其余部分仍可使用。"
   }
 }

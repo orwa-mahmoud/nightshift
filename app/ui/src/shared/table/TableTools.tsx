@@ -16,13 +16,13 @@ const toolLook = (on: boolean) => (on ? { variant: "light" as const } : { varian
 /** The mark beside a menu choice: a tick on the chosen one, the same room on the rest. */
 const Tick = ({ on }: Readonly<{ on: boolean }>) => (on ? <IconCheck size={16} /> : <span style={{ display: "inline-block", width: 16 }} />);
 
-/** The list's search: an icon that opens into a field, and stays open while it holds a term. */
-export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>) => {
+/** The list's search: an icon that opens into a field, and stays open while it holds a term; a `standing` one is always the field. */
+export const SearchTool = <TRow,>({ link, standing = false }: Readonly<{ link: TableLink<TRow>; standing?: boolean }>) => {
   const { t } = useTranslation();
   const search = useSearch(link);
   const [open, setOpen] = useState(false);
   if (!search.ready) return null;
-  if (!open && search.value === "") {
+  if (!standing && !open && search.value === "") {
     return (
       <Tooltip label={t("tableTools.search")}>
         <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("tableTools.search")} onClick={() => { setOpen(true); }}>
@@ -40,7 +40,7 @@ export const SearchTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>)
       aria-label={t("tableTools.search")}
       placeholder={t("tableTools.search")}
       leftSection={<IconSearch size={16} />}
-      rightSection={<CloseButton size="sm" aria-label={t("actions.close")} onClick={() => { search.clear(); setOpen(false); }} />}
+      rightSection={(!standing || search.value !== "") && <CloseButton size="sm" aria-label={t("actions.close")} onClick={() => { search.clear(); setOpen(false); }} />}
       value={search.value}
       onChange={(event) => { search.set(event.currentTarget.value); }}
       onBlur={() => { if (search.value === "") setOpen(false); }}

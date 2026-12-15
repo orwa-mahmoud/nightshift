@@ -5,7 +5,7 @@
 
 use nightshift_infra::app_store::{AppStore, Lazy};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
@@ -326,6 +326,9 @@ fn keys_match(given: &str, expected: &str) -> bool {
             == 0
 }
 
+/// The assistant's folder, within the app's.
+const ASSISTANT_FOLDER: &str = "assistant";
+
 /// The folder a session works in, and its project's name: the project's for a project session,
 /// the person's home for the assistant.
 fn folder_for(project: Option<&str>) -> Option<(String, Option<String>)> {
@@ -340,6 +343,19 @@ fn folder_for(project: Option<&str>) -> Option<(String, Option<String>)> {
 }
 
 impl Chat {
+    /// The folder the assistant works in: the app's own, empty, so no agent asks the person to
+    /// trust a folder of theirs for a question about their projects.
+    fn own_folder(&self) -> Result<String, ChatError> {
+        let folder = self.folder.join(ASSISTANT_FOLDER);
+        std::fs::create_dir_all(&folder).map_err(|e| {
+            ChatError::Store(format!(
+                "the assistant's folder {} could not be made: {e}",
+                folder.display()
+            ))
+        })?;
+        Ok(folder.display().to_string())
+    }
+
     /// The app's chats, kept in `app_folder`, their agents started by `spawner`.
     #[must_use]
     pub fn new(
@@ -646,12 +662,12 @@ impl Chat {
                 purpose.key()
             )));
         }
-        let (cwd, name) = folder_for(project.as_deref()).ok_or_else(|| {
-            ChatError::Invalid(format!(
-                "no project {} in the person's project list",
-                project.clone().unwrap_or_default()
-            ))
-        })?;
+        let (cwd, name) = match project.as_deref() {
+            None => (self.own_folder()?, None),
+            Some(id) => folder_for(Some(id)).ok_or_else(|| {
+                ChatError::Invalid(format!("no project {id} in the person's project list"))
+            })?,
+        };
         let run_id = if purpose == Purpose::Run {
             Some(Self::run_for(&cwd, run)?)
         } else {

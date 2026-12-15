@@ -1,4 +1,5 @@
 import type { ChatSessionSummary } from "@contracts/chat";
+import { SESSION_STATES } from "@contracts/chat";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Box, Stack } from "@mantine/core";
@@ -31,6 +32,8 @@ const FIRST_LOCATION = "default";
 
 /** How the agent column names an agent and a model: as the pickers do. */
 interface SeatNames {
+  /** Every agent the list names. */
+  readonly hosts: readonly string[];
   readonly agent: (host: string) => string;
   readonly model: (id: string) => string;
 }
@@ -42,6 +45,7 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
     key: "host",
     header: t("columns.host"),
     sortable: true,
+    filter: { type: "select", external: true, options: names.hosts.map((host) => ({ value: host, label: names.agent(host) })) },
     accessor: (session) =>
       [session.connection === null ? names.agent(session.host) : `${names.agent(session.host)}/${session.connection}`, session.model === null ? null : names.model(session.model), session.effort]
         .filter((part) => part !== null)
@@ -50,6 +54,8 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
   {
     key: "state",
     header: t("columns.state"),
+    sortable: true,
+    filter: { type: "select", external: true, options: Object.values(SESSION_STATES).map((state) => ({ value: state, label: t(`state.${state}`) })) },
     accessor: (session) => (
       <Badge variant="light" color={SESSION_STATE_COLORS[session.state]}>
         {t(`state.${session.state}`)}
@@ -59,18 +65,18 @@ const sessionsColumnsOf = (t: TFunction<typeof NAMESPACES.chat>, format: ReturnT
   { key: "createdAt", header: t("columns.started"), sortable: true, accessor: (session) => format.dateTime(session.createdAt) },
 ];
 
-/** Every conversation kept in the person's app folder, newest first. */
+/** Every conversation kept in the person's app folder, newest first; one opens in the panel, beside the list. */
 export const SessionsPage = () => {
   const { t } = useTranslation(NAMESPACES.chat);
   const format = useFormat();
   const agent = useAgentTitle();
   const model = useModelName();
   const { agents } = useAgents();
+  const sessions = useSessions();
+  const hosts = [...new Set((sessions.data?.sessions ?? []).map((session) => session.host))].sort((left, right) => left.localeCompare(right));
   // The names change only when an agent or its models answer, so the columns are rebuilt then.
   const named = agents.map((each) => `${each.host}:${String(each.models.length)}`).join(",");
-  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, { agent, model }), [t, format, named]);
-  const sessions = useSessions();
-  const navigate = useNavigate();
+  const sessionsColumns = useMemo(() => sessionsColumnsOf(t, format, { hosts, agent, model }), [t, format, named, hosts.join(",")]);
   const panel = useChatPanel();
   const list = sessions.data?.sessions ?? [];
   const ids = list.map((session) => session.id);
@@ -80,7 +86,7 @@ export const SessionsPage = () => {
       descriptor: {
         key: "session.open",
         kind: ACTION_KINDS.navigate,
-        description: "Open a conversation as a page.",
+        description: "Open a conversation in the assistant's panel, beside the page.",
         arguments: {
           type: "object",
           properties: { sessionId: { type: "string", enum: enumOf(ids), description: "The conversation." } },
@@ -89,9 +95,9 @@ export const SessionsPage = () => {
         },
       },
       isAvailable: () => ids.length > 0,
-      run: async (args) => navigate(sessionPath(String(args.sessionId))),
+      run: (args) => { panel.open({ sessionId: String(args.sessionId) }); },
     }),
-    [ids.join("|"), navigate],
+    [ids.join("|"), panel.open],
   );
 
   return (
@@ -107,7 +113,8 @@ export const SessionsPage = () => {
             label={t("sessions")}
             rows={list}
             rowKey={(session) => session.id}
-            onRowClick={(session) => void navigate(sessionPath(session.id))}
+            paged
+            onRowClick={(session) => { panel.open({ sessionId: session.id }); }}
             columns={sessionsColumns}
           />
         )}

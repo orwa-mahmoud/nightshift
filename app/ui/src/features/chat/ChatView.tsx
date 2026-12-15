@@ -38,6 +38,7 @@ import { ChatOptions } from "./ChatOptions";
 import classes from "./chat.module.css";
 import { AskCard, Entry } from "./ChatEntry";
 import type { ChatPlace } from "./chat-place";
+import { useAppLinks } from "./use-app-links";
 
 
 interface Props {
@@ -156,6 +157,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     bottom.current?.scrollIntoView({ block: "end" });
   }, [entries.length, thread.length, streaming, pending.length, working]);
 
+  const links = useAppLinks(place, sessionId);
   /** Runs one request, shows its failure in place, and says whether it went through. */
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
@@ -356,7 +358,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
         </div>
       )}
-      <ScrollArea className={classes.scroll} type="auto">
+      <ScrollArea className={classes.scroll} type="auto" offsetScrollbars="present">
         <Stack gap="md" className={classes.column} py="xs">
           {entries.length === 0 && thread.length === 0 && streaming === "" && (
             <Text size="sm" c="dimmed">
@@ -370,6 +372,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               host={session?.host ?? ""}
               connection={session?.connection ?? null}
               showTools={showTools}
+              links={links}
               onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
               onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
               {...(rewinds ? { onEdit: rewind } : {})}

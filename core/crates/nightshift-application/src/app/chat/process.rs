@@ -2,7 +2,8 @@
 
 use super::{
     connectors, domain, folder_for, mpsc, number, text, value, values, Agent, Answer, Arc, Chat,
-    ChatError, Event, Hooks, Launch, PathBuf, Pending, State, Value, QUESTION_TOOL,
+    ChatError, Event, Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER,
+    QUESTION_TOOL,
 };
 
 impl Chat {
@@ -59,6 +60,7 @@ impl Chat {
         })?;
         let launch = Launch {
             command: nightshift_infra::hosts::field(&summary.host, "BIN").unwrap_or_default(),
+            own_folder: Path::new(&cwd) == self.folder.join(ASSISTANT_FOLDER),
             cwd: PathBuf::from(&cwd),
             model,
             effort,
@@ -75,6 +77,7 @@ impl Chat {
             permission_tool: text("PERMISSION_TOOL").to_owned(),
             catalog_tools: values("CATALOG_TOOLS")
                 .into_iter()
+                .chain(values("LOOK_UP_TOOLS"))
                 .map(str::to_owned)
                 .collect(),
             wait_ms: number("PERSON_WAIT_MS"),

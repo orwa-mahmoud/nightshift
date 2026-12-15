@@ -228,6 +228,16 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(sent.map((call) => call.url)).toEqual(["/api/projects/p1/decisions/k7qm", "/api/projects/p1/decisions/k2aa"]); });
   });
 
+  it("opens the decision a link names, once, and closing it leaves the list", async () => {
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions?highlight=decision%3Ak2aa", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const view = await decisionDialog(SECOND.title);
+    await userEvent.click(within(view).getByRole("button", { name: "Close" }));
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await userEvent.type(screen.getByRole("textbox", { name: /find/i }), "k");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("offers the list's own capabilities in the catalog", async () => {
     const catalog = new ActionCatalog();
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);

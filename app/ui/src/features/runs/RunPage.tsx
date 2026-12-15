@@ -3,6 +3,7 @@ import { DIFF_PROBLEMS, RUN_PATHS } from "@contracts/runs";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
+import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
@@ -213,6 +214,14 @@ export const RunPage = () => {
   );
   // A refresh that is still answering for the run just left never shows under this run's address.
   const data = run.data?.id === runId ? run.data : undefined;
+  useNamedRecord((kind, id) => {
+    if (data === undefined) return false;
+    const receiptId = kind === DESTINATION_KINDS.item ? (data.items.find((item) => item.id === id)?.receiptId ?? null) : id;
+    if (kind !== DESTINATION_KINDS.receipt && kind !== DESTINATION_KINDS.item) return false;
+    if (!data.receipts.some((receipt) => receipt.id === receiptId)) return false;
+    setReceiptId(receiptId);
+    return true;
+  });
   const sectionLabels: Readonly<Record<RunSection, string>> = {
     [SECTIONS.items]: t("sections.items"),
     [SECTIONS.timeline]: t("tabs.timeline"),
@@ -289,7 +298,7 @@ export const RunPage = () => {
                             </Button>
                           )}
                           {group.files.map((file) => (
-                            <PathText key={file.id} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
+                            <PathText key={file.id} {...{ [GUIDE_TARGET_ATTRIBUTE]: guideTarget(DESTINATION_KINDS.evidence, file.id) }} path={file.path.slice(group.folder.length + 1)} size="xs" c="dimmed" ps="sm" />
                           ))}
                         </Stack>
                       ))}

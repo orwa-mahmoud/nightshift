@@ -120,15 +120,17 @@ interface Props<TRow> {
    * its address); the list's own layout switch is then left out.
    */
   readonly layout?: string;
+  /** The list is long and looked through by name: its rows come in pages, and its search stands open. */
+  readonly paged?: boolean;
 }
 
 /**
- * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls.
+ * Every list in the app: an AdaptTable table whose filters, sorting and views agents can drive too, loading more rows as it scrolls or, when asked, a page at a time.
  * Given a card, it opens in AdaptTable's cards layout with each card drawn the app's way, and the table is the other layout.
  * The table's own toolbar stays off: the app's tools drive the same table state through its link. A column whose
  * filter is marked `external` gets a place in the filter menu.
  */
-export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout }: Readonly<Props<TRow>>) => {
+export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false }: Readonly<Props<TRow>>) => {
   const { t, i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
@@ -180,14 +182,14 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
         <>
           <InPageBar slot="tools">{tools}</InPageBar>
           <InPageBar slot="search">
-            <SearchTool link={link} />
+            <SearchTool link={link} standing={paged} />
           </InPageBar>
         </>
       )}
       {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
           {tools}
-          <SearchTool link={link} />
+          <SearchTool link={link} standing={paged} />
         </Group>
       )}
       <DataTable<TRow>
@@ -199,7 +201,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       locale={i18n.language}
       dir={dir}
       density="compact"
-      paginationMode="infinite"
+      paginationMode={paged ? "paged" : "infinite"}
       searchable={false}
       sortByOptions={[]}
       classNames={TABLE_CLASSES}

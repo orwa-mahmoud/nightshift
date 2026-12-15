@@ -96,10 +96,9 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.go,
         kind: ACTION_KINDS.navigate,
-        description: "Take this window to a destination's path, which opens and highlights what it names. Refused when the window moved since the call was planned; pass the revision from the last receipt.",
+        description: "Take this window to a path of the app, which opens and highlights what it names. With the revision from the last receipt, it is refused when the window moved since.",
         arguments: schema({ path: { type: "string", description: "The destination's path, from a find." } }, ["path"]),
       },
-      requiresRevision: true,
       run: async (args) => {
         const path = requiredTextArgument(args, "path");
         if (!isAppPath(path)) throw new Error(`${path} is not a path inside the app`);

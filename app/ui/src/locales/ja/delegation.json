@@ -95,39 +95,5 @@
     "plan": "計画",
     "session": "会話",
     "council": "評議会"
-  },
-  "modes": {
-    "answer": "回答",
-    "link": "リンク",
-    "preview": "プレビュー",
-    "guide": "そこへ連れていく"
-  },
-  "find": {
-    "toggle": "場所を探す",
-    "label": "場所を探す",
-    "placeholder": "昨日失敗した検査を見せて",
-    "submit": "探す",
-    "mode": "どう示すか",
-    "matched": "一致: {{words}}",
-    "guide": "そこへ連れていく",
-    "guideTo": "{{title}} へ連れていく",
-    "open": "開く",
-    "preview": "プレビュー",
-    "previewOf": "{{title}} をプレビュー",
-    "failed": "検索は通りませんでした。もう一度試してください。",
-    "none": "それに一致するものはありません。",
-    "more_other": "あと {{count}} 件を表示",
-    "several_other": "{{count}} 件の場所が一致します。意図したものを選んでください。"
-  },
-  "guide": {
-    "going": "{{title}} へ移動中: {{total}} 件中 {{done}}",
-    "here": "ここ: {{title}}",
-    "pause": "一時停止",
-    "resume": "再開",
-    "back": "戻る",
-    "cancel": "キャンセル",
-    "done": "完了",
-    "movedOn": "頼んだ後に別へ移ったので、何も移動しませんでした。まだ行くなら場所を選んでください。",
-    "failed": "その場所は開けませんでした。アプリの他の部分は使えます。"
   }
 }

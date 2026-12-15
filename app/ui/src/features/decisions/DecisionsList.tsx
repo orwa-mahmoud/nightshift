@@ -1,5 +1,6 @@
 import type { Decision, DecisionsResponse } from "@contracts/plans";
 import { DECISION_QUERY, DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
+import { DESTINATION_KINDS } from "@contracts/delegation";
 import { PROJECT_STATES } from "@contracts/projects";
 import type { Receipt } from "@contracts/catalog";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
@@ -17,6 +18,7 @@ import { useFormat } from "@shared/format";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
+import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { useProjects } from "@shared/projects/use-projects";
 import { ANSWER_COLOURS, type Answer, decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
 import { DecisionReader, decisionTitle } from "@shared/decisions/DecisionView";
@@ -29,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
 import styles from "./decisions.module.css";
-import { type DecisionFilters, decisionQuery, type Group as Grouping, useDecisionFilters } from "./filters";
+import { ALL_STATES, type DecisionFilters, decisionQuery, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
@@ -218,6 +220,14 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     () => found.decisions.filter((decision) => filters.project === "" || decision.projectId === filters.project),
     [found.decisions, filters.project],
   );
+  useNamedRecord((kind, id, params) => {
+    const decision = kind === DESTINATION_KINDS.decision ? every.decisions.find((candidate) => candidate.id === id) : undefined;
+    if (decision === undefined) return false;
+    // An answered decision is opened over the list that holds it.
+    if (decision.state !== DECISION_STATES.open && filters.state === DECISION_STATES.open) params.set(FILTER_PARAMS.state, ALL_STATES);
+    openCard(decision);
+    return true;
+  });
   const options = useMemo<FilterOptions>(
     () => ({
       projects: found.projects.map((project) => ({ value: project.id, label: project.name })),

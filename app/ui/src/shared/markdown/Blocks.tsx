@@ -1,12 +1,13 @@
 import { Anchor, Blockquote, Code, Divider, List, Stack, Table, Text, ThemeIcon } from "@mantine/core";
 import { IconSquare, IconSquareCheck } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import type { Block, Inline, ListItem } from "./parse";
 import { plainText } from "./parse";
 import { withKeys } from "@shared/ui/keys";
 
-/** Where a link a record writes leads: an address the browser opens, or something the app does. */
-export type LinkTarget = { readonly href: string } | { readonly onClick: () => void };
+/** Where a link a record writes leads: an address the browser opens, a page of the app, or something the app does. */
+export type LinkTarget = { readonly href: string } | { readonly path: string; readonly onFollow: () => void } | { readonly onClick: () => void };
 
 /** What a record's surroundings give its text: how its images are drawn and where its links lead. */
 export interface BlockContext {
@@ -56,6 +57,13 @@ const InlineRun = ({ run, context }: Readonly<{ run: Inline; context: BlockConte
       if ("href" in target) {
         return (
           <Anchor inherit href={target.href} target="_blank" rel="noreferrer">
+            {label}
+          </Anchor>
+        );
+      }
+      if ("path" in target) {
+        return (
+          <Anchor inherit component={Link} to={target.path} onClick={target.onFollow}>
             {label}
           </Anchor>
         );

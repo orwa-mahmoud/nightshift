@@ -1,12 +1,11 @@
-import type { Destination } from "@contracts/delegation";
+import { GO_ACTION } from "@contracts/delegation";
 import { matchPath } from "react-router";
-import { fillPath } from "../api/paths";
-import { PROJECT_PATH, PROJECT_RUN_PATH, projectRunPath } from "../project-tabs";
+import { PROJECT_RUN_PATH } from "../project-tabs";
 
 /** The keys of the actions a representative finds, guides and works with; screens and agents call the same ones. */
 export const REPRESENTATIVE_KEYS = {
   find: "assistant.find",
-  go: "assistant.go",
+  go: GO_ACTION,
   conversation: "assistant.conversation",
   relay: "assistant.relay",
   convene: "assistant.council.convene",
@@ -31,18 +30,3 @@ export const dispatchAllowed = (pathname: string): boolean => !REPLAY_PATHS.some
 
 /** A path the app's own router opens: inside the app, never another origin. */
 export const isAppPath = (path: string): boolean => path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
-
-const withoutQuery = (path: string): string => path.split(/[?#]/, 1)[0] ?? path;
-
-/**
- * The pages a guide passes through on the way to a destination, each opened in turn so Back
- * retraces them: its project, its run, then the place itself.
- */
-export const guideSteps = (destination: Destination): readonly string[] => {
-  const steps: string[] = [];
-  const target = withoutQuery(destination.path);
-  if (destination.projectId !== null) steps.push(fillPath(PROJECT_PATH, { projectId: destination.projectId }));
-  if (destination.projectId !== null && destination.runId !== null) steps.push(projectRunPath(destination.projectId, destination.runId));
-  const before = steps.filter((step) => step !== target && target.startsWith(step));
-  return [...before, destination.path];
-};

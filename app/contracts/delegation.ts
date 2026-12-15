@@ -75,10 +75,6 @@ export interface OnBehalf {
   readonly agent: { readonly sessionId: string; readonly host: string; readonly model: string | null } | null;
 }
 
-/** What the person wants from a request to find something: the answer alone, a link, a preview, or the screen taken there. */
-export const GUIDANCE_MODES = { answer: "answer", link: "link", preview: "preview", guide: "guide" } as const;
-export type GuidanceMode = (typeof GUIDANCE_MODES)[keyof typeof GUIDANCE_MODES];
-
 /** The kinds of place a request can resolve to. */
 export const DESTINATION_KINDS = { project: "project", run: "run", item: "item", receipt: "receipt", evidence: "evidence", decision: "decision", plan: "plan", session: "session", council: "council" } as const;
 export type DestinationKind = (typeof DESTINATION_KINDS)[keyof typeof DESTINATION_KINDS];
@@ -115,6 +111,9 @@ export const DELEGATION_PATHS = {
   /** GET `?q=` a request in the person's words: the places it may mean. */
   find: "/api/find",
 } as const;
+
+/** The catalog action that takes the open window to a path of the app. */
+export const GO_ACTION = "assistant.go" as const;
 
 /** The header a screen request carries when the person clicked it themselves; the server grants and revokes only for these. */
 export const PERSON_CLICK_HEADER = "x-nightshift-person";

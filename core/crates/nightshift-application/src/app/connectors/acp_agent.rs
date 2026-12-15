@@ -52,7 +52,7 @@ impl AcpAgent {
             .any(|(k, v)| k == acp::GEMINI_KEY_ENV && !v.is_empty());
         let (proc, stdout) = Proc::new(spawner(
             &l.command,
-            &acp::arguments(host, key),
+            &acp::arguments(host, key, l.own_folder),
             &l.cwd,
             &l.env,
         )?);
@@ -438,9 +438,7 @@ impl AcpAgent {
                     .iter()
                     .map(String::as_str)
                     .collect();
-                let allow = if self.host == Host::Cursor
-                    && acp::own_catalog_tool(&p.tool, server, &tools)
-                {
+                let allow = if acp::own_catalog_tool(self.host, &p.tool, server, &tools) {
                     true
                 } else {
                     matches!(self.ask(p.tool.clone(), p.input.clone()), Answer::Allow(_))

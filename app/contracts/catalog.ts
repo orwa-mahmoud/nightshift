@@ -162,6 +162,9 @@ export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, re
 /** The three MCP tools every door onto the catalog offers; they stay the same while the screen changes. */
 export const CATALOG_TOOLS = { catalog: "catalog", describe: "describe", execute: "execute" } as const;
 
+/** The tools a conversation's agent answers from: the projects' own records, read by the server with or without a screen, and the way to a place they name. */
+export const LOOK_UP_TOOLS = { overview: "overview", runs: "runs", decisions: "decisions", find: "find", read: "read", takeThere: "take_there" } as const;
+
 export const toolNameOf = (key: string): string => key.replaceAll(".", "_");
 
 /**

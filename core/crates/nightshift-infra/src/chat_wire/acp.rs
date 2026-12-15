@@ -72,10 +72,12 @@ pub fn untrusted_folder(error: &Value) -> Option<String> {
         .then(|| folder.to_owned())
 }
 
-/// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API.
+/// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API. In a
+/// folder the app made for itself, Cursor is told to trust it, as there is nothing in it to decide on.
 #[must_use]
-pub fn arguments(host: Host, gemini_key: bool) -> Vec<String> {
+pub fn arguments(host: Host, gemini_key: bool, own_folder: bool) -> Vec<String> {
     match host {
+        Host::Cursor if own_folder => vec!["--trust".to_owned(), "acp".to_owned()],
         Host::Cursor => vec!["acp".to_owned()],
         Host::Antigravity if gemini_key => vec![
             "--settings".to_owned(),
@@ -403,13 +405,15 @@ pub fn permission(host: Host, params: &Value) -> Option<Permission> {
     }
 }
 
-/// Whether Cursor asks to use one of the app's own catalog tools, which it titles
-/// `<server>-<tool>: <tool>`: the catalog holds every write for the person itself.
+/// Whether an agent asks to use one of the app's own tools, which Cursor titles
+/// `<server>-<tool>: <tool>` and Antigravity names `mcp_<server>_<tool>`: they read, or hold every
+/// write for the person themselves.
 #[must_use]
-pub fn own_catalog_tool(tool: &str, server: &str, catalog_tools: &[&str]) -> bool {
-    catalog_tools
-        .iter()
-        .any(|t| tool == format!("{server}-{t}: {t}"))
+pub fn own_catalog_tool(host: Host, tool: &str, server: &str, catalog_tools: &[&str]) -> bool {
+    catalog_tools.iter().any(|t| match host {
+        Host::Cursor => tool == format!("{server}-{t}: {t}"),
+        Host::Antigravity => tool == format!("mcp_{server}_{t}"),
+    })
 }
 
 /// The reply to a permission request: a one-time grant or refusal before a standing one; cancelled

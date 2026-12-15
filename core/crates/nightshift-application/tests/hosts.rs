@@ -412,6 +412,7 @@ fn launch_options(host: &str) -> Launch {
     Launch {
         command: hosts::field(host, "BIN").unwrap_or_default(),
         cwd: std::env::temp_dir(),
+        own_folder: false,
         model: None,
         effort: None,
         resume: None,
@@ -4417,4 +4418,65 @@ fn a_changed_plan_refuses_dispatch_a_review_only_delegation_starts_nothing_and_a
     let after = reopened.detail(&app.project, "night").expect("it reads");
     assert_eq!(after, before);
     assert_eq!(proposal(&after, "Draft")["state"], "open");
+}
+
+#[test]
+fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
+    use nightshift_application::app::chat::SessionTools;
+    use nightshift_application::app::look_up::LookUp;
+    let computer = Computer::new("look-up");
+    computer.install_all();
+    let project = project_with_a_run(&computer);
+    let state = computer.root.join("harbor/.nightshift");
+    std::fs::write(
+        state.join("runs/night/run/shift-log.md"),
+        "# Shift Log\n2026-12-15 23:16:06 (UTC+04:00) · item 1 started\n",
+    )
+    .unwrap();
+    let parked = |id: &str, status: &str, title: &str| {
+        let folder = state.join("inbox/decisions");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join(format!("a-{id}.md")),
+            format!("---\nkind: decision\nid: {id}\nstatus: {status}\nrun: night\ncreated: 2026-12-15 20:00 (UTC+04:00)\n---\n# {title}\n\nKeep it as it is.\n"),
+        )
+        .unwrap();
+    };
+    parked("op3n", "open", "Keep the **old** name?");
+    parked("d0ne", "approved", "Use the new colour?");
+
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let tools = LookUp::new(&chat, &councils);
+    let session = probe_session(&chat);
+    let ask = |name: &str, args: Value| {
+        tools
+            .call(&session, name, args.as_object().expect("arguments"))
+            .expect("a look-up tool")
+    };
+
+    let now = ask("overview", json!({})).expect("the records read");
+    let run = &now["running"][0];
+    assert_eq!(run["workingOn"], "Keep the heading.");
+    assert_eq!(run["link"], format!("/projects/{project}/runs/night"));
+    assert_eq!(run["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
+    assert_eq!(now["projects"][0]["openDecisions"]["total"], 1);
+
+    let open = ask("decisions", json!({ "project": "Harbor" })).expect("they read");
+    assert_eq!(
+        (&open["total"], &open["decisions"][0]["decision"]),
+        (&json!(1), &json!("Keep the old name?"))
+    );
+    let link = open["decisions"][0]["link"].as_str().expect("a link");
+    let whole = ask("read", json!({ "link": link })).expect("the decision reads");
+    assert!(
+        whole["text"]
+            .as_str()
+            .is_some_and(|t| t.contains("as it is")),
+        "{whole}"
+    );
+
+    // A name no project has is told, with the ones there are, rather than answered as nothing.
+    let unknown = ask("runs", json!({ "project": "pier" })).expect_err("no such project");
+    assert!(unknown.contains("harbor"), "{unknown}");
+    assert!(ask("take_there", json!({ "link": link })).is_err());
 }

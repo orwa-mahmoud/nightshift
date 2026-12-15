@@ -17,6 +17,7 @@ pub mod find;
 pub mod folders;
 pub mod health;
 pub mod history;
+pub mod look_up;
 pub mod mcp;
 pub mod plans;
 pub mod plugin;

@@ -15,6 +15,17 @@ pub struct SessionDoor {
     pub(super) id: String,
 }
 
+impl SessionDoor {
+    /// The door of the conversation `id`.
+    #[must_use]
+    pub fn of(chat: &Arc<Chat>, id: &str) -> Self {
+        Self {
+            chat: Arc::clone(chat),
+            id: id.to_owned(),
+        }
+    }
+}
+
 impl Door for SessionDoor {
     fn has_screen(&self) -> bool {
         self.chat.bridge.has_screen()

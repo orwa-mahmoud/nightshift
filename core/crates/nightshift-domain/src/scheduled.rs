@@ -19,9 +19,9 @@ static TIME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([01][0-9]|2[0-3]):([0-5][0-9])$").expect("compiles"));
 static DATE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").expect("compiles"));
-/// `2026-12-06 06:30 (UTC+04:00)`, the plugin's local stamp.
+/// `2026-12-06 06:30 (UTC+04:00)`, the plugin's local stamp; a log's carries its seconds.
 static STAMP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2}) \(UTC([+-])([0-9]{2}):([0-9]{2})\)$").expect("compiles")
+    Regex::new(r"^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2})(?::([0-9]{2}))? \(UTC([+-])([0-9]{2}):([0-9]{2})\)$").expect("compiles")
 });
 static RECORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^---\n((?s:.*?))\n---\n?((?s:.*))$").expect("compiles"));
@@ -181,8 +181,12 @@ pub fn parse_stamp(value: &str) -> Option<i64> {
     if !(1..=12).contains(&mo) || !(1..=month_days(y, mo)).contains(&d) {
         return None;
     }
-    let offset = if &c[6] == "-" { -1 } else { 1 } * (n(7)? * 60 + n(8)?);
-    Some(days_from_civil(y, mo, d) * 86_400 + n(4)? * HOUR + n(5)? * MINUTE - offset * MINUTE)
+    let seconds = c.get(6).map_or(Some(0), |s| s.as_str().parse().ok())?;
+    let offset = if &c[7] == "-" { -1 } else { 1 } * (n(8)? * 60 + n(9)?);
+    Some(
+        days_from_civil(y, mo, d) * 86_400 + n(4)? * HOUR + n(5)? * MINUTE + seconds
+            - offset * MINUTE,
+    )
 }
 
 /// A schedule record the app cannot act on: the field and its value.

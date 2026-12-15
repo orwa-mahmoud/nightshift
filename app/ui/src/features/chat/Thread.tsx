@@ -5,6 +5,7 @@ import { useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
 import { useFormat } from "@shared/format";
+import type { BlockContext } from "@shared/markdown/Blocks";
 import { Blocks } from "@shared/markdown/Blocks";
 import { parseBlocks } from "@shared/markdown/parse";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
@@ -109,7 +110,7 @@ interface MessageProps {
   readonly onQuoted: () => void;
 }
 
-const Agent = ({ block, host, showTools, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; showTools: boolean; readKey: string | undefined } & MessageProps>) => {
+const Agent = ({ block, host, links, showTools, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; links: BlockContext; showTools: boolean; readKey: string | undefined } & MessageProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const name = useAgentTitle()(host);
   const { seq } = block;
@@ -126,7 +127,7 @@ const Agent = ({ block, host, showTools, readKey, actions, selected, highlighted
         <Thinking thoughts={block.thinking} live={block.live && block.text === ""} />
         {block.text !== "" && (
           <div data-testid="chat-agent-text" style={{ overflowWrap: "anywhere" }}>
-            <Blocks blocks={written} />
+            <Blocks blocks={written} context={links} />
           </div>
         )}
         <ToolCalls tools={tools} />
@@ -326,12 +327,17 @@ interface Props extends ThreadActions {
   readonly connection?: string | null;
   /** Whether the tools the agent called are shown. */
   readonly showTools: boolean;
+  /** Where the links an agent writes lead. */
+  readonly links?: BlockContext;
   /** The name a finished reply is read aloud under; none where nothing can be read. */
   readonly readKeyOf?: (key: string) => string;
 }
 
+/** Without a window to move, a reply links only to the web. */
+const WEB_LINKS: BlockContext = {};
+
 /** A conversation as it happened: the person's messages, the agent's work, and what changed along the way. */
-export const Thread = ({ items, sessionId = null, host, connection = null, showTools, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
+export const Thread = ({ items, sessionId = null, host, connection = null, showTools, links = WEB_LINKS, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -373,7 +379,7 @@ export const Thread = ({ items, sessionId = null, host, connection = null, showT
     <div ref={root} style={{ display: "contents" }} data-testid="chat-thread">
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
-        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
+        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} links={links} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
         return <Note key={item.key} item={item} host={host} connection={connection} onOpenSession={onOpenSession} />;
       })}
     </div>

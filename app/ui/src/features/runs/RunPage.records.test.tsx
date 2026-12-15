@@ -195,6 +195,12 @@ describe("a run's records, opened organised", () => {
     expect(within(await pageOf("export-notes")).getAllByTestId("receipt-row")).toHaveLength(3);
   });
 
+  it("opens the receipt a link names", async () => {
+    open("/projects/p1/runs/export-notes?highlight=receipt%3A02-check-it-b2bb");
+    const full = await screen.findByTestId("record-full");
+    expect(await within(full).findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
+  });
+
   it("shows each gate's history across the run's items, with every attempt, and what never ran as not verified", async () => {
     open("/projects/p1/runs/export-notes?section=gates");
     const page = await pageOf("export-notes");

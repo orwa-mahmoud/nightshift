@@ -16,6 +16,7 @@ use nightshift_application::app::characters::Characters;
 use nightshift_application::app::chat::{Chat, ChatPrompts};
 use nightshift_application::app::council::{Councils, NsPlans, PlanFiles};
 use nightshift_application::app::delegations::Delegations;
+use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::{catalog, connectors, contract, settings};
 use tiny_http::{Header, Request, Server};
@@ -38,6 +39,8 @@ pub struct Shared {
     pub boards: Arc<Boards>,
     pub characters: Arc<Characters>,
     pub delegations: Arc<Delegations>,
+    /// What the conversations' agents answer from; they reach it for as long as it is kept.
+    pub look_up: Arc<LookUp>,
     pub scheduler: Arc<Scheduler>,
 }
 
@@ -214,6 +217,7 @@ pub fn run(args: &[String]) -> u8 {
         boards: kept.boards,
         characters: kept.characters,
         delegations: kept.delegations,
+        look_up: kept.look_up,
         scheduler,
     });
     events::watch_projects(Arc::clone(&shared));
@@ -326,6 +330,7 @@ struct Conversations {
     boards: Arc<Boards>,
     characters: Arc<Characters>,
     delegations: Arc<Delegations>,
+    look_up: Arc<LookUp>,
 }
 
 /// The app's conversations, planning councils, proposal boards, characters and delegations, kept in
@@ -356,6 +361,7 @@ fn conversations(
     let characters = Characters::new(&chat, &councils, app_folder.clone());
     characters.load().map_err(|e| format!("{e:?}"))?;
     let delegations = Delegations::new(&chat, app_folder.clone());
+    let look_up = LookUp::new(&chat, &councils);
     let boards = Boards::new(
         Parts {
             councils: Arc::clone(&councils),
@@ -372,6 +378,7 @@ fn conversations(
         boards,
         characters,
         delegations,
+        look_up,
     })
 }
 

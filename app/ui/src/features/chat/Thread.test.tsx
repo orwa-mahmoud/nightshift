@@ -1,6 +1,8 @@
+import { isAppPath } from "@shared/delegation/guidance";
 import type { ChatEvent, KeptEvent, SessionDetail } from "@contracts/chat";
 import { DEFAULT_VOICE } from "@contracts/settings";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
@@ -163,6 +165,23 @@ describe("a conversation as it happened", () => {
     // A later failure of another kind is still told.
     const later = threadOf([...refused, kept(4, { kind: "message", role: "user", text: "Again." }, 2), kept(5, { kind: "turn-end", isError: true, text: "overloaded" }, 2)]);
     expect(later.at(-1)).toMatchObject({ note: "failed", text: "overloaded" });
+  });
+
+  it("links a reply's app paths to their pages, and leaves another origin's path as text", async () => {
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["claude"]) : agentOf("claude")));
+    const followed: string[] = [];
+    const items = threadOf([
+      kept(1, { kind: "message", role: "user", text: "What runs?" }),
+      kept(2, { kind: "message", role: "assistant", text: "One: [Word tools](/projects/p1/runs/word-tools). Not [this](//evil.example/x)." }),
+      kept(3, { kind: "turn-end", isError: false, text: "" }),
+    ]);
+    const links = { link: (href: string) => (isAppPath(href) ? { path: href, onFollow: () => { followed.push(href); } } : null) };
+    renderWithProviders(<MemoryRouter><Thread items={items} host="claude" showTools links={links} /></MemoryRouter>);
+    const link = await screen.findByRole("link", { name: "Word tools" });
+    expect(link).toHaveAttribute("href", "/projects/p1/runs/word-tools");
+    await userEvent.click(link);
+    expect(followed).toEqual(["/projects/p1/runs/word-tools"]);
+    expect(screen.queryByRole("link", { name: /this/ })).toBeNull();
   });
 
   it("says which folder to trust, and where, when the agent refused to work in it", async () => {

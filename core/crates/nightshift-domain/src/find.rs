@@ -123,11 +123,17 @@ impl Outcome {
 }
 
 /// Words that ask rather than name.
-const FILLER: [&str; 34] = [
-    "a", "an", "the", "me", "my", "our", "show", "find", "open", "go", "take", "see", "view",
-    "where", "what", "which", "is", "was", "were", "are", "of", "on", "in", "at", "to", "for",
-    "from", "with", "and", "or", "that", "please", "us", "can",
+const FILLER: [&str; 54] = [
+    "a", "an", "the", "me", "my", "our", "show", "find", "go", "take", "see", "view", "where",
+    "what", "which", "is", "was", "were", "are", "of", "on", "in", "at", "to", "for", "from",
+    "with", "and", "or", "that", "please", "us", "can", "about", "all", "any", "every", "tell",
+    "give", "list", "there", "here", "now", "it", "i", "you", "we", "do", "does", "did", "have",
+    "has", "how", "link",
 ];
+
+/// A word that asks to open something before one of these, and says it still waits elsewhere.
+const OPEN: &str = "open";
+const OPENED: [&str; 7] = ["the", "my", "a", "an", "it", "that", "this"];
 
 /// The weekdays, Monday first, each with its short name.
 const WEEKDAYS: [(&str, &str); 7] = [
@@ -201,16 +207,24 @@ fn day_of(word: &str, today: i64) -> Option<String> {
 pub fn parse(text: &str, today: &str) -> Query {
     let today = day_count(today).unwrap_or(0);
     let mut q = Query::default();
-    for raw in text.split(|c: char| c.is_whitespace() || matches!(c, ',' | '?' | '!' | ';' | '"')) {
-        let lower = raw.to_lowercase();
-        let word = lower
+    let lower = text.to_lowercase();
+    let mut asked = lower
+        .split(|c: char| c.is_whitespace() || matches!(c, ',' | '?' | '!' | ';' | '"'))
+        .filter(|raw| !raw.is_empty())
+        .peekable();
+    while let Some(raw) = asked.next() {
+        let word = raw
             .trim_end_matches("'s")
             .trim_end_matches("\u{2019}s")
             .trim_matches(|c: char| !c.is_alphanumeric() && c != '-');
         if word.is_empty() || FILLER.contains(&word) {
             continue;
         }
-        if let Some(day) = day_of(word, today) {
+        if word == OPEN {
+            if !asked.peek().is_some_and(|next| OPENED.contains(next)) {
+                q.outcomes.push((word.to_owned(), Outcome::Waiting));
+            }
+        } else if let Some(day) = day_of(word, today) {
             q.days.push((word.to_owned(), day));
         } else if let Some(o) = Outcome::ALL.into_iter().find(|o| o.words().contains(&word)) {
             q.outcomes.push((word.to_owned(), o));
@@ -259,6 +273,8 @@ pub struct Facet {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate<T> {
     pub kind: Kind,
+    /// The words of its own name, which weigh more than those around it.
+    pub title: Vec<String>,
     /// The words of its own records and of the records it sits in.
     pub words: Vec<String>,
     /// How it turned out, and when; a run has one for itself and one for each of its items.
@@ -273,6 +289,8 @@ pub struct Candidate<T> {
 pub struct Found<T> {
     pub place: T,
     pub matched: Vec<String>,
+    /// How many of the request's naming words name it.
+    named: usize,
     score: u32,
 }
 
@@ -292,11 +310,22 @@ fn names(query: &str, word: &str) -> Option<u32> {
     }
 }
 
+/// How much more a word of the place's own name counts than one around it.
+const TITLE_WEIGHT: u32 = 3;
+
+/// How well the request's word names the candidate; `None` when it does not.
+fn word_score<T>(w: &str, c: &Candidate<T>) -> Option<u32> {
+    let best = |words: &[String]| words.iter().filter_map(|cw| names(w, cw)).max();
+    best(&c.title).map(|s| s * TITLE_WEIGHT).max(best(&c.words))
+}
+
+/// What the candidate matches of the request. One that turned out otherwise, or on another day,
+/// than the request says is no match, and neither is one that none of its words name.
 fn scored<T>(q: &Query, c: Candidate<T>) -> Option<Found<T>> {
     let mut score = 0;
     let mut matched = Vec::new();
     for w in &q.text {
-        if let Some(s) = c.words.iter().filter_map(|cw| names(w, cw)).max() {
+        if let Some(s) = word_score(w, &c) {
             score += s;
             matched.push(w.clone());
         }
@@ -304,54 +333,42 @@ fn scored<T>(q: &Query, c: Candidate<T>) -> Option<Found<T>> {
     if !q.text.is_empty() && matched.is_empty() {
         return None;
     }
-    let mut best = (0, Vec::new());
-    for f in &c.facets {
-        let (s, words) = facet_score(q, f);
-        if s > best.0 {
-            best = (s, words);
+    let named = matched.len();
+    if !(q.outcomes.is_empty() && q.days.is_empty()) {
+        if !c.facets.iter().any(|f| facet_answers(q, f)) {
+            return None;
         }
+        matched.extend(q.outcomes.iter().map(|(word, _)| word.clone()));
+        matched.extend(q.days.iter().map(|(word, _)| word.clone()));
     }
-    score += best.0;
-    matched.extend(best.1);
     for (word, k) in &q.kinds {
         if *k == c.kind {
-            score += 2;
             matched.push(word.clone());
         }
     }
-    (score > 0).then_some(Found {
+    (!matched.is_empty()).then_some(Found {
         place: c.place,
         matched,
+        named,
         score,
     })
 }
 
-/// How well one facet answers the request's outcomes and days, and the words it matched.
-fn facet_score(q: &Query, f: &Facet) -> (u32, Vec<String>) {
-    let mut s = 0;
-    let mut words = Vec::new();
-    for (word, o) in &q.outcomes {
-        if f.outcomes.contains(o) {
-            s += 4;
-            words.push(word.clone());
-        }
-    }
-    for (word, day) in &q.days {
-        if f.day.as_ref() == Some(day) {
-            s += 4;
-            words.push(word.clone());
-        }
-    }
-    (s, words)
+/// Whether one facet is how and when the request says: one of its outcomes, on one of its days.
+fn facet_answers(q: &Query, f: &Facet) -> bool {
+    (q.outcomes.is_empty() || q.outcomes.iter().any(|(_, o)| f.outcomes.contains(o)))
+        && (q.days.is_empty() || q.days.iter().any(|(_, day)| f.day.as_ref() == Some(day)))
 }
 
-/// Every candidate the request `q` matches, best first: the most words matched, then the kind in
-/// the contract's order, then the newest.
+/// Every candidate the request `q` means, best first: those most of its words name, the place's
+/// own name before the records around it, then the kind in the contract's order, then the newest.
+/// A kind the request names is the only kind it finds, when that finds anything.
 #[must_use]
 pub fn rank<T>(q: &Query, candidates: Vec<Candidate<T>>) -> Vec<Found<T>> {
     if q.is_empty() {
         return Vec::new();
     }
+    let asked = |kind: Kind| q.kinds.iter().any(|(_, k)| *k == kind);
     let mut out: Vec<(Kind, Option<i64>, Found<T>)> = candidates
         .into_iter()
         .filter_map(|c| {
@@ -359,6 +376,12 @@ pub fn rank<T>(q: &Query, candidates: Vec<Candidate<T>>) -> Vec<Found<T>> {
             scored(q, c).map(|f| (kind, at, f))
         })
         .collect();
+    if out.iter().any(|(kind, _, _)| asked(*kind)) {
+        out.retain(|(kind, _, _)| asked(*kind));
+    }
+    // A place every word names leaves out those only some of them do.
+    let most = out.iter().map(|(_, _, f)| f.named).max().unwrap_or(0);
+    out.retain(|(_, _, f)| f.named == most);
     out.sort_by(|a, b| {
         b.2.score
             .cmp(&a.2.score)
@@ -380,7 +403,8 @@ mod tests {
     ) -> Candidate<&'static str> {
         Candidate {
             kind,
-            words: words(text),
+            title: words(text),
+            words: Vec::new(),
             facets,
             at: None,
             place: name,
@@ -419,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn what_matches_more_of_the_request_comes_first_and_nothing_else_comes_at_all() {
+    fn only_what_turned_out_as_the_request_says_on_its_day_is_found() {
         let q = parse("yesterday's failed inspection", "2026-12-13");
         let found = rank(
             &q,
@@ -451,12 +475,52 @@ mod tests {
             ],
         );
         let order: Vec<&str> = found.iter().map(|f| f.place).collect();
-        assert_eq!(order, ["nightly", "item", "weekly"]);
+        assert_eq!(order, ["nightly", "item"]);
         assert_eq!(found[0].matched, ["inspection", "failed", "yesterday"]);
         let nothing = rank(
             &parse("the a of", "2026-12-13"),
             vec![candidate(Kind::Run, "a", vec![], "x")],
         );
         assert_eq!(nothing.len(), 0);
+    }
+
+    #[test]
+    fn a_places_own_name_comes_before_the_records_around_it_and_every_word_counts() {
+        let around = |name: &'static str| Candidate {
+            kind: Kind::Receipt,
+            title: words(name),
+            words: words("Catalogs in the main menu"),
+            facets: vec![],
+            at: None,
+            place: name,
+        };
+        let all = || {
+            vec![
+                around("Seven hours of bugs"),
+                around("Catalogs as a place"),
+                candidate(Kind::Run, "Catalogs", vec![], "a run"),
+            ]
+        };
+        let order = |request: &str| -> Vec<&str> {
+            rank(&parse(request, "2026-12-13"), all())
+                .iter()
+                .map(|f| f.place)
+                .collect()
+        };
+        // The kind it names is the only kind it finds, and "about" names nothing.
+        assert_eq!(
+            order("the receipt about catalogs"),
+            ["Catalogs as a place", "Seven hours of bugs"]
+        );
+        assert_eq!(order("catalogs bugs"), ["Seven hours of bugs"]);
+    }
+
+    #[test]
+    fn open_asks_for_what_waits_unless_it_is_the_request_itself() {
+        assert_eq!(
+            parse("all open decisions", "2026-12-13").outcomes,
+            [("open".to_owned(), Outcome::Waiting)]
+        );
+        assert_eq!(parse("open the catalogs run", "2026-12-13").outcomes, []);
     }
 }

@@ -139,15 +139,17 @@ fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_
         "/projects/plant-id/runs/nightly-inspection?highlight=receipt%3A01-nightly-inspection-p1mp"
     );
     assert_eq!(receipt.title, "Check the pumps.");
-    let item = all
-        .iter()
-        .position(|d| d.kind == Kind::Item && d.run_id.as_deref() == Some("nightly-inspection"))
-        .expect("the failed item is among the places");
-    let others = all
-        .iter()
-        .position(|d| d.kind == Kind::Run && d.run_id.as_deref() != Some("nightly-inspection"))
-        .expect("the other inspections follow");
-    assert!(item < others, "{all:#?}");
+    assert!(
+        all.iter()
+            .any(|d| d.kind == Kind::Item && d.run_id.as_deref() == Some("nightly-inspection")),
+        "{all:#?}"
+    );
+    // The ones that failed another day, or did not fail, are not what was asked for.
+    assert!(
+        all.iter()
+            .all(|d| d.run_id.as_deref() == Some("nightly-inspection")),
+        "{all:#?}"
+    );
 }
 
 #[test]
