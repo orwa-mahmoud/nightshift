@@ -80,6 +80,28 @@ impl Chat {
                 self.take(id, &Event::Thinking(whole));
             }
         }
+        // A reply the host cut off, such as by a sign-in that ran out, is kept as far as it got.
+        if matches!(
+            event,
+            Event::SignInNeeded
+                | Event::TrustNeeded { .. }
+                | Event::Error(_)
+                | Event::TurnEnd { is_error: true, .. }
+        ) {
+            let text = self
+                .lock()
+                .get_mut(id)
+                .map_or_default(|l| std::mem::take(&mut l.thread.partial));
+            if !text.trim().is_empty() {
+                self.take(
+                    id,
+                    &Event::Message {
+                        assistant: true,
+                        text,
+                    },
+                );
+            }
+        }
         self.take(id, event);
     }
 

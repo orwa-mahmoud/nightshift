@@ -22,7 +22,9 @@ fn failed(what: &str, e: PlansError) -> Answer {
         PlansError::NotFound => ("notFound", "notFound"),
         PlansError::Invalid => ("badRequest", "invalidRequest"),
         PlansError::PluginMissing => ("conflict", "pluginMissing"),
-        PlansError::Refused => ("conflict", "nsRefused"),
+        PlansError::Refused(why) => {
+            return Answer::error(status("conflict"), error("nsRefused"), why.as_deref())
+        }
         PlansError::Answered(now) => {
             // The window that lost is shown the answer that took effect.
             return Answer::json(

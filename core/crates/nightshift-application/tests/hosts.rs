@@ -1449,7 +1449,15 @@ fn an_agent_refused_for_its_sign_in_is_let_go_so_the_next_message_starts_a_new_o
     chat.say(&id, "one").expect("the message is sent");
     assert!(chat.say(&id, "two").expect("the message waits"));
     let first = Arc::clone(&hooks_of(&id)[0]);
+    // The sign-in runs out in the middle of a reply: what was already written stays.
+    (first.event)(Event::TextDelta("The file has thr".into()));
     (first.event)(Event::SignInNeeded);
+    assert!(
+        kept_of(&chat, &id, "message")
+            .iter()
+            .any(|m| m["text"] == "The file has thr"),
+        "the reply as far as it got is lost"
+    );
     (first.event)(Event::TurnEnd {
         is_error: true,
         text: "session expired".into(),

@@ -38,8 +38,8 @@ pub enum PlansError {
     Invalid,
     /// No plugin copy is installed.
     PluginMissing,
-    /// The plugin's verb refused.
-    Refused,
+    /// The plugin's verb refused, with its reason when it gave one a person can read.
+    Refused(Option<String>),
     /// The decision already has an answer from someone else; it is carried, as it now stands.
     Answered(Box<Decision>),
     /// The records cannot be read; the message names the file.
@@ -59,7 +59,7 @@ impl From<VerbError> for PlansError {
     fn from(e: VerbError) -> Self {
         match e {
             VerbError::PluginMissing => Self::PluginMissing,
-            VerbError::Refused { .. } => Self::Refused,
+            VerbError::Refused { stderr, .. } => Self::Refused(verbs::reason(&stderr)),
         }
     }
 }
@@ -345,7 +345,7 @@ pub fn create(project: &Path, body: &Value) -> Result<Plan, PlansError> {
     let mut args = base("plan-new", project);
     args.extend(["--name".to_owned(), name.clone()]);
     run(project, &args)?;
-    plan(project, &slug(&name)).map_err(|_| PlansError::Refused)
+    plan(project, &slug(&name)).map_err(|_| PlansError::Refused(None))
 }
 
 /// A seat from its JSON form: a host, a model, and an effort only with a model.
@@ -381,7 +381,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     let target = plans(project)?
         .into_iter()
         .find(|p| p.key == key)
-        .ok_or(PlansError::Refused)?;
+        .ok_or(PlansError::Refused(None))?;
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
@@ -423,7 +423,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
         args.extend(["--fallback".to_owned(), spec]);
     }
     run(project, &args)?;
-    plan(project, key).map_err(|_| PlansError::Refused)
+    plan(project, key).map_err(|_| PlansError::Refused(None))
 }
 
 /// How many times the site lock is tried before the write is refused.
@@ -447,7 +447,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
     let _held = site
         .path("lock")
         .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or(PlansError::Refused)?;
+        .ok_or(PlansError::Refused(None))?;
     // Read again under the lock: the list may have changed while the lock was awaited.
     let Some(markdown) = text(&file)? else {
         return Err(PlansError::NotFound);
@@ -462,7 +462,7 @@ pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
                     "ns ui: no free item id was found for the plan {}",
                     file.display()
                 );
-                PlansError::Refused
+                PlansError::Refused(None)
             })?;
             taken.push(id.clone());
             fresh.push(id);
@@ -591,7 +591,7 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     let decision = all_decisions(project)?
         .into_iter()
         .find(|d| d.id == id)
-        .ok_or(PlansError::Refused)?;
+        .ok_or(PlansError::Refused(None))?;
     if lost {
         return Err(PlansError::Answered(Box::new(decision)));
     }
@@ -664,7 +664,7 @@ pub fn ask_owner(
         })
         .collect();
     if settings.is_empty() {
-        return Err(PlansError::Refused);
+        return Err(PlansError::Refused(None));
     }
     Ok(settings)
 }

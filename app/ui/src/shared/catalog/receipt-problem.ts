@@ -7,6 +7,8 @@ import { type ApiErrorCode, NETWORK_ERROR } from "../api/client";
 
 // A run action's refusals have their own words; a malformed run request is the app's own fault.
 const WORDED_RUN_CODES = [RUN_ERROR_CODES.actionFailed, RUN_ERROR_CODES.planRoomOpen] as const;
+/** Refusals by `ns`, which come with its own reason. */
+const EXPLAINED = new Set<string>([RUN_ERROR_CODES.actionFailed, ERROR_CODES.nsRefused]);
 const KNOWN_CODES = new Set<string>([...Object.values(ERROR_CODES), NETWORK_ERROR, ...WORDED_RUN_CODES]);
 
 /** A code the app has words for. */
@@ -23,5 +25,5 @@ export const problemCodeOf = (receipt: Receipt): WordedCode | ErrorCode => {
 /** Words for a click that did not go through, in the person's language; never a route or a status code. */
 export const useReceiptProblem = (): ((receipt: Receipt) => string) => {
   const { t } = useTranslation();
-  return (receipt) => (receipt.code === RUN_ERROR_CODES.actionFailed && receipt.said !== undefined ? t("runRefused", { why: receipt.said }) : t(`errors.${problemCodeOf(receipt)}`));
+  return (receipt) => (EXPLAINED.has(receipt.code ?? "") && receipt.said !== undefined ? t("runRefused", { why: receipt.said }) : t(`errors.${problemCodeOf(receipt)}`));
 };

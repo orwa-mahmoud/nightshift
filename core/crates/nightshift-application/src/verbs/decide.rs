@@ -315,7 +315,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
     if by.trim().is_empty() {
         return Err(refuse(
             "name no --by and no Git user name",
-            "pass --by with the name to put on the answer",
+            "set the name to put on the answer with git config --global user.name \"Your Name\", or pass --by",
         ));
     }
     if by.contains(" · ") {
