@@ -941,4 +941,36 @@ mod tests {
         assert_eq!(args[0], "--settings");
         p.end();
     }
+
+    #[test]
+    fn an_acp_agent_that_is_signed_out_says_so_and_ends_the_turn() {
+        for host in ["cursor", "antigravity"] {
+            let l = Launch {
+                model: None,
+                ..options()
+            };
+            let (p, agent) = play(host, l, Answer::Allow(None));
+            agent.send(&Outgoing::text("say hello"));
+            p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+            p.print(&format!(
+                "{}\n",
+                json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
+            ));
+            p.wait_for(|p| p.methods().contains(&"session/new".to_owned()));
+            p.print(&format!("{}\n", json!({ "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "message": "Authentication required" } })));
+            p.wait_for(|p| {
+                p.events
+                    .lock()
+                    .unwrap()
+                    .contains(&Event::State(State::Idle))
+            });
+            let events = p.events.lock().unwrap().clone();
+            let at = |wanted: fn(&Event) -> bool| events.iter().position(wanted);
+            let needed = at(|e| matches!(e, Event::SignInNeeded));
+            assert!(needed.is_some(), "{host}: {events:?}");
+            assert!(needed < at(|e| matches!(e, Event::TurnEnd { is_error: true, .. })));
+            assert!(at(|e| matches!(e, Event::Error(_))).is_none(), "{events:?}");
+            p.end();
+        }
+    }
 }

@@ -22,6 +22,15 @@ pub enum Host {
     Antigravity,
 }
 
+/// The protocol's error code for a request refused until the agent is signed in.
+const AUTH_REQUIRED: i64 = -32000;
+
+/// Whether a request's error says the agent has to be signed in first.
+#[must_use]
+pub fn needs_sign_in(error: &Value) -> bool {
+    error.get("code").and_then(Value::as_i64) == Some(AUTH_REQUIRED)
+}
+
 /// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API.
 #[must_use]
 pub fn arguments(host: Host, gemini_key: bool) -> Vec<String> {

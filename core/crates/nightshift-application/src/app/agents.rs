@@ -307,10 +307,15 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     Ok(agent)
 }
 
-/// What a person runs in a terminal to sign `host`'s CLI in; `None` when it has no such command.
+/// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by
+/// itself when that is what asks for the sign-in. `None` for a host with no CLI.
 fn sign_in_command(host: &str) -> Option<String> {
     let set = |name| hosts::field(host, name).filter(|v| !v.is_empty());
-    Some(format!("{} {}", set("BIN")?, set("LOGIN_ARGS")?))
+    let cli = set("BIN")?;
+    Some(match set("LOGIN_ARGS") {
+        Some(arguments) => format!("{cli} {arguments}"),
+        None => cli,
+    })
 }
 
 /// Install the plugin into `host` with its own commands, or update the copy it has.

@@ -1,6 +1,7 @@
 //! The Agent Client Protocol connector: Cursor and Antigravity, a JSON-RPC conversation over the agent's pipes.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +32,9 @@ pub(super) struct AcpAgent {
     proc: Arc<Proc>,
     state: Arc<Mutex<AcpState>>,
     /// The agent said, opening the conversation, that its prompts take image blocks.
-    takes_images: std::sync::atomic::AtomicBool,
+    takes_images: AtomicBool,
+    /// The agent refused a request until it is signed in.
+    signed_out: AtomicBool,
     launch: Launch,
     hooks: Arc<Hooks>,
 }
@@ -61,7 +64,8 @@ impl AcpAgent {
                 next: 1,
                 ..AcpState::default()
             })),
-            takes_images: std::sync::atomic::AtomicBool::new(false),
+            takes_images: AtomicBool::new(false),
+            signed_out: AtomicBool::new(false),
             launch: l,
             hooks: Arc::clone(hooks),
         });
@@ -121,10 +125,8 @@ impl AcpAgent {
         let cwd = l.cwd.to_string_lossy();
         let opened = (|| -> Result<(String, Value), String> {
             let initialized = self.call("initialize", &acp::initialize_params(self.host))?;
-            self.takes_images.store(
-                acp::takes_images(&initialized),
-                std::sync::atomic::Ordering::SeqCst,
-            );
+            self.takes_images
+                .store(acp::takes_images(&initialized), Ordering::SeqCst);
             let params = acp::session_params(
                 self.host,
                 &cwd,
@@ -161,6 +163,7 @@ impl AcpAgent {
                 lock(&self.state).open = true;
                 self.pump();
             }
+            Err(_) if self.signed_out.load(Ordering::SeqCst) => self.refused_turn(),
             Err(e) if !self.proc.has_exited() => {
                 (self.hooks.event)(Event::Error(format!(
                     "{} could not start: {e}",
@@ -173,6 +176,16 @@ impl AcpAgent {
             }
             Err(_) => {}
         }
+    }
+
+    /// Ends the turn the agent refused because it is not signed in, saying so first.
+    fn refused_turn(&self) {
+        (self.hooks.event)(Event::SignInNeeded);
+        (self.hooks.event)(Event::TurnEnd {
+            is_error: true,
+            text: String::new(),
+        });
+        (self.hooks.event)(Event::State(State::Idle));
     }
 
     fn name(&self) -> &'static str {
@@ -196,7 +209,7 @@ impl AcpAgent {
                 return;
             };
             // An agent that takes no image blocks reads each image from its path, which its words name.
-            let message = if self.takes_images.load(std::sync::atomic::Ordering::SeqCst) {
+            let message = if self.takes_images.load(Ordering::SeqCst) {
                 message
             } else {
                 message.by_path()
@@ -258,6 +271,7 @@ impl AcpAgent {
                         (me.hooks.event)(e);
                     }
                 }
+                Ok(Err(_)) if me.signed_out.load(Ordering::SeqCst) => return me.refused_turn(),
                 Ok(Err(e)) => {
                     (me.hooks.event)(Event::Error(e));
                     (me.hooks.event)(Event::TurnEnd {
@@ -314,7 +328,11 @@ impl AcpAgent {
             .as_u64()
             .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
         let waiter = number.and_then(|n| lock(&self.state).pending.remove(&n));
-        let outcome = match data.get("error") {
+        let refusal = data.get("error");
+        if refusal.is_some_and(acp::needs_sign_in) {
+            self.signed_out.store(true, Ordering::SeqCst);
+        }
+        let outcome = match refusal {
             Some(e) => Err(e
                 .get("message")
                 .and_then(Value::as_str)
@@ -368,6 +386,7 @@ impl AcpAgent {
             return;
         }
         match outcome {
+            Err(_) if self.signed_out.load(Ordering::SeqCst) => return self.refused_turn(),
             Err(e) if busy => {
                 (self.hooks.event)(Event::Error(self.redact(&e)));
                 (self.hooks.event)(Event::TurnEnd {
