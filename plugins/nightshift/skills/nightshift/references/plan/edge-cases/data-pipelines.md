@@ -1,0 +1,31 @@
+# Data pipelines — an item that loads or transforms data in batches
+
+## When it applies
+
+The item loads files, extracts or tables on a schedule, or builds one table from others, and a
+rerun, a later day or a reader depends on what it wrote.
+
+## Cases
+
+- **Stale success marker** — a rerun fails after it starts overwriting, and the marker or status
+  row from the earlier run still says the data is complete.
+- **Incomplete delivery** — a file that is missing, still being copied, or short of the row count
+  its sender states.
+- **Changed columns** — the source adds, drops, renames or reorders a column without notice.
+- **Earlier day reloaded** — a past day is loaded again: its file has the columns of that day, and
+  every other day must stay as it was.
+- **Same data twice** — one file sent under two names, or one key in two rows that differ only by a
+  space or letter case.
+- **Values lost in conversion** — a value that will not convert becomes null, so the row count
+  still matches and the total does not.
+- **Late or corrected data** — a change to a day already loaded, older than the window the load
+  looks back over, and the tables already built from that day.
+- **Withdrawn at the source** — a record deleted or recalled upstream while its copies stay live
+  downstream.
+
+## Example lines
+
+- WHEN a rerun of a loaded day fails halfway THEN the day keeps all its earlier rows or reads as incomplete
+- WHEN 3 March is loaded again after 4 March THEN 3 March is replaced and 4 March's rows are unchanged
+- WHEN an amount of "1,250.00" will not convert THEN the load reports one failed value, not a silent null
+- WHEN a corrected file arrives for a day already in the monthly total THEN the monthly total changes too
