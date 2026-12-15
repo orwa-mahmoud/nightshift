@@ -44,8 +44,9 @@ const send = async (path: string, init: RequestInit): Promise<Response> => {
   }
 };
 
-export const getJson = async <T>(path: string): Promise<T> => {
-  const response = await send(path, {});
+/** Reads a JSON answer. A browser keeps six connections to one server, so a read nobody waits for any more is let go through `signal`. */
+export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
+  const response = await send(path, signal === undefined ? {} : { signal });
   const body = await readBody(response, path);
   if (!response.ok) throw new ApiError(isErrorBody(body) ? body.error : ERROR_CODES.internal, response.status, path);
   return body as T;

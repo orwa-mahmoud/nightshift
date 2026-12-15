@@ -17,33 +17,37 @@ import { createBrowserRouter } from "react-router";
 import { NotFound } from "./errors/NotFound";
 import { RouteError } from "./errors/RouteError";
 import { Frame } from "./frame/Frame";
-import { StateView } from "@shared/ui/StateView";
+import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 
 /** Every feature's routes, inside the frame. A feature adds its routes file and one line here. */
 export const router = createBrowserRouter([
   {
     element: <Frame />,
     errorElement: <RouteError />,
-    // While a page's code first loads, the shared loading view shows rather than a blank window.
-    hydrateFallbackElement: <StateView state={{ kind: "loading" }} />,
     children: [
-      ...projectsRoutes,
-      { path: PROJECTS_PATHS.project, lazy: async () => ({ Component: (await import("./project/ProjectPage")).ProjectPage }) },
-      ...runsRoutes,
-      ...plansRoutes,
-      ...decisionsRoutes,
-      ...catalogsRoutes,
-      ...historyRoutes,
-      ...healthRoutes,
-      ...agentsRoutes,
-      ...charactersRoutes,
-      ...delegationsRoutes,
-      ...attestationRoutes,
-      ...schedulesRoutes,
-      ...sessionsRoutes,
-      ...settingsRoutes,
-      // An address no page answers is not a failure: it says so, and the dock stays.
-      { path: "*", element: <NotFound /> },
+      {
+        // While a page's code first loads, the frame is there already, with the shape of a page in it.
+        hydrateFallbackElement: <PageSkeleton />,
+        children: [
+          ...projectsRoutes,
+          { path: PROJECTS_PATHS.project, lazy: async () => ({ Component: (await import("./project/ProjectPage")).ProjectPage }) },
+          ...runsRoutes,
+          ...plansRoutes,
+          ...decisionsRoutes,
+          ...catalogsRoutes,
+          ...historyRoutes,
+          ...healthRoutes,
+          ...agentsRoutes,
+          ...charactersRoutes,
+          ...delegationsRoutes,
+          ...attestationRoutes,
+          ...schedulesRoutes,
+          ...sessionsRoutes,
+          ...settingsRoutes,
+          // An address no page answers is not a failure: it says so, and the dock stays.
+          { path: "*", element: <NotFound /> },
+        ],
+      },
     ],
   },
   { ...sessionWindowRoute, errorElement: <RouteError /> },

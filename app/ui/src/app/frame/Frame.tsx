@@ -26,7 +26,7 @@ import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { Tour } from "./Tour";
 import classes from "./frame.module.css";
-import { StateView } from "@shared/ui/StateView";
+import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
 
 /** A page that failed to draw, with a way to draw it again. */
@@ -55,7 +55,8 @@ export const Frame = () => {
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const [sections, setSections] = useState<HTMLElement | null>(null);
   const [search, setSearch] = useState<HTMLElement | null>(null);
-  const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search }), [title, tools, sections, search]);
+  const [primary, setPrimary] = useState<HTMLElement | null>(null);
+  const bar: PageBarSlots = useMemo(() => ({ title, tools, sections, search, primary }), [title, tools, sections, search, primary]);
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
@@ -94,6 +95,7 @@ export const Frame = () => {
                 </div>
               )}
               <div ref={setSearch} className={classes.barGroup} />
+              <div ref={setPrimary} className={classes.barGroup} />
             </div>
           </header>
         </div>
@@ -103,7 +105,7 @@ export const Frame = () => {
           <PageMenuProvider value={menu.registry}>
             <PageBarProvider value={bar}>
               <ErrorBoundary key={location.pathname} where={location.pathname} fallback={pageFailed}>
-                <Suspense fallback={<StateView state={{ kind: "loading" }} />}>
+                <Suspense fallback={<PageSkeleton />}>
                   <Outlet />
                 </Suspense>
               </ErrorBoundary>

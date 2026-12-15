@@ -23,12 +23,12 @@ export interface SessionsResponse {
   readonly sessions: readonly ChatSessionSummary[];
 }
 
-export const useSessions = () => useQuery({ queryKey: QUERY_KEYS.chatSessions, queryFn: () => getJson<SessionsResponse>(CHAT_PATHS.sessions) });
+export const useSessions = () => useQuery({ queryKey: QUERY_KEYS.chatSessions, queryFn: ({ signal }) => getJson<SessionsResponse>(CHAT_PATHS.sessions, signal) });
 
 export const useSessionDetail = (sessionId: string | null) =>
   useQuery({
     queryKey: QUERY_KEYS.chatSession(sessionId ?? ""),
-    queryFn: () => getJson<SessionDetail>(CHAT_PATHS.session(sessionId ?? "")),
+    queryFn: ({ signal }) => getJson<SessionDetail>(CHAT_PATHS.session(sessionId ?? ""), signal),
     enabled: sessionId !== null,
   });
 

@@ -30,7 +30,7 @@ interface AgentReading {
 
 const reading = ({ fresh = false }: AgentReading) => (fresh ? { staleTime: AGENT_ANSWER_MS, refetchOnMount: "always" as const } : { staleTime: AGENT_ANSWER_MS });
 
-export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: () => getJson<AgentsOverview>(AGENT_PATHS.agents), ...reading(how) });
+export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), ...reading(how) });
 
 /** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
 export const useAgentTitle = (): ((host: string) => string) => {
@@ -43,7 +43,7 @@ export const useAgents = (how: AgentReading = {}) => {
   const overview = useAgentsOverview(how);
   const hosts = overview.data?.hosts ?? [];
   const queries = useQueries({
-    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: () => getJson<AgentInfo>(AGENT_PATHS.agent(host)), ...reading(how) })),
+    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), ...reading(how) })),
   });
   // useQueries answers one query per host, in the hosts' order.
   const entries: AgentEntry[] = hosts.flatMap((host, index) => {

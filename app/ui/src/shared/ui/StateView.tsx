@@ -1,6 +1,7 @@
-import { Alert, Button, Skeleton, Stack, Text } from "@mantine/core";
+import { Alert, Button, Stack, Text } from "@mantine/core";
 import { IconLock, IconMoodEmpty } from "@tabler/icons-react";
 import type { ReactNode } from "react";
+import { CardsSkeleton } from "./CardsSkeleton";
 import { useTranslation } from "react-i18next";
 
 export type ViewState =
@@ -9,22 +10,12 @@ export type ViewState =
   | { readonly kind: "no-access" }
   | { readonly kind: "failed"; readonly message: string; readonly onRetry?: () => void };
 
-const DEFAULT_SKELETON_ROWS = 3;
-
 /** The one shared look for loading, empty, no access and failed, used by every screen. */
 export const StateView = ({ state }: Readonly<{ state: ViewState }>) => {
   const { t } = useTranslation();
   switch (state.kind) {
     case "loading":
-      return (
-        state.skeleton ?? (
-          <Stack gap="sm" aria-busy="true" aria-label={t("states.loading")}>
-            {Array.from({ length: DEFAULT_SKELETON_ROWS }, (_, i) => (
-              <Skeleton key={i} height={56} radius="md" />
-            ))}
-          </Stack>
-        )
-      );
+      return state.skeleton ?? <CardsSkeleton />;
     case "empty":
       return (
         <Stack align="center" gap="xs" py="xl" c="dimmed">

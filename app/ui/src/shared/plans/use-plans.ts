@@ -9,6 +9,6 @@ import { fillPath } from "../api/paths";
 export const usePlans = (projectId: string | null, enabled = true) =>
   useQuery({
     queryKey: QUERY_KEYS.plans(projectId ?? ""),
-    queryFn: projectId === null ? skipToken : () => getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId })),
+    queryFn: projectId === null ? skipToken : ({ signal }) => getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }), signal),
     enabled,
   });

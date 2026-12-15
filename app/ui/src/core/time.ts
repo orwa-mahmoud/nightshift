@@ -2,6 +2,7 @@
 export const SECOND_MS = 1000;
 export const MINUTE_S = 60;
 export const MINUTE_MS = MINUTE_S * SECOND_MS;
+export const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /** An instant given in whole seconds since the epoch, as the ISO text the formatters read. */
 export const isoOfEpoch = (seconds: number): string => new Date(seconds * SECOND_MS).toISOString();

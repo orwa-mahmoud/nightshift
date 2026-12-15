@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
 
 export const useSettings = () =>
-  useQuery({ queryKey: QUERY_KEYS.settings, queryFn: () => getJson<SettingsResponse>(SETTINGS_PATHS.settings) });
+  useQuery({ queryKey: QUERY_KEYS.settings, queryFn: ({ signal }) => getJson<SettingsResponse>(SETTINGS_PATHS.settings, signal) });
 
 /**
  * The settings as the server sent them. The screens can be newer than the core that serves them,

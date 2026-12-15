@@ -13,11 +13,23 @@ import { LiveUpdates } from "./LiveUpdates";
 import { Preferences } from "./Preferences";
 import { router } from "./router";
 import { catalog } from "./catalog";
+import { ApiError, NETWORK_ERROR } from "@shared/api/client";
 import { CatalogProvider } from "@shared/catalog/context";
 import { ChatPanelProvider } from "@shared/chat/panel";
 import { LiveCards } from "@shared/decisions/LiveCards";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+/** How often a read that never reached the server is asked again, and how long after. An answer, whatever it says, stands. */
+const LOST_READ = { times: 3, waitMs: 1000 } as const;
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failures, error) => failures < LOST_READ.times && error instanceof ApiError && error.code === NETWORK_ERROR,
+      retryDelay: LOST_READ.waitMs,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const reloadPage = (): void => {
   window.location.reload();
