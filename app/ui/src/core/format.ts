@@ -44,10 +44,16 @@ export const formatDateRange = (language: string, start: Date | string, end: Dat
     typeof end === "string" ? parseRecordTime(end) : end,
   );
 
-/** A record's `start → end` span as a range in the language; any other text as written. */
+/** The time a span ends at, and what its record says after it, such as `; 8h 43m working`. */
+const SPAN_END = /^(\S+?)([;,]?(?:\s.*)?)$/;
+
+/** A record's `start → end` span as a range in the language, with any words after it; any other text as written. */
 export const formatSpan = (language: string, value: string): string => {
-  const [start, end, ...rest] = value.split(SPAN_ARROW);
-  return start !== undefined && end !== undefined && rest.length === 0 && isTime(start) && isTime(end) ? formatDateRange(language, start, end) : value;
+  const [start, rest, ...more] = value.split(SPAN_ARROW);
+  const [, end, words = ""] = SPAN_END.exec(rest ?? "") ?? [];
+  if (start === undefined || rest === undefined || more.length > 0) return value;
+  if (isTime(start) && isTime(rest)) return formatDateRange(language, start, rest);
+  return end !== undefined && isTime(start) && isTime(end) ? `${formatDateRange(language, start, end)}${words}` : value;
 };
 
 const HOUR_MINUTES = 60;

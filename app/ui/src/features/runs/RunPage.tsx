@@ -63,18 +63,9 @@ const SECTION_ICONS: Readonly<Record<RunSection, ReactNode>> = {
 const DECISION_KINDS = new Set<string>([TIMELINE_KINDS.decisionParked, TIMELINE_KINDS.decisionAnswered]);
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
-const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: string; runId: string; shown: boolean; onShow: () => void }>) => {
+const Changes = ({ projectId, runId }: Readonly<{ projectId: string; runId: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  const diff = useRunDiff(projectId, runId, shown);
-  if (!shown) {
-    return (
-      <Group>
-        <Button size="xs" variant="light" onClick={onShow}>
-          {t("changes.show")}
-        </Button>
-      </Group>
-    );
-  }
+  const diff = useRunDiff(projectId, runId);
   const data = diff.data;
   return (
     <QueryState isPending={diff.isPending} error={diff.error} hasData={diff.data !== undefined} onRetry={() => void diff.refetch()}>
@@ -148,7 +139,6 @@ export const RunPage = () => {
   const setReceiptId = useCallback((receiptId: string | null) => { setOpened({ runId, receiptId, log: null, decisionKey: null }); }, [runId]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log, decisionKey: null }); }, [runId]);
   const setDecisionKey = useCallback((key: string | null) => { setOpened({ runId, receiptId: null, log: null, decisionKey: key }); }, [runId]);
-  const [changesShown, setChangesShown] = useState(false);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
   const openDecisions = useOpenDecisions(projectId);
   const decisionIds = new Set((run.data?.review.findings ?? []).map((finding) => finding.decisionId).filter((id) => id !== null));
@@ -198,7 +188,6 @@ export const RunPage = () => {
       },
       isAvailable: () => run.data !== undefined,
       run: async (args) => {
-        setChangesShown(true);
         show(SECTIONS.changes);
         const read = await getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId }));
         if (read.diff === null) return { problem: read.problem };
@@ -314,7 +303,7 @@ export const RunPage = () => {
               )}
               {section === SECTIONS.changes && (
                 <Section title={t("sections.changes")}>
-                  <Changes projectId={projectId} runId={runId} shown={changesShown} onShow={() => { setChangesShown(true); }} />
+                  <Changes projectId={projectId} runId={runId} />
                 </Section>
               )}
               {section === SECTIONS.log && (

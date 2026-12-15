@@ -394,5 +394,11 @@
         "edited": "The text above the items edited"
       }
     }
-  }
+  },
+  "new": {
+    "label": "New plan",
+    "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
+    "needsAgent": "Install an agent with the Nightshift plugin to make a plan."
+  },
+  "inheritAll": "Built, reviewed and taken over by the project's defaults"
 }

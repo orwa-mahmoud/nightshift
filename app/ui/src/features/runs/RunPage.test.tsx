@@ -135,7 +135,6 @@ describe("the run page", () => {
     diffAnswer = { diff: null, problem: { kind: DIFF_PROBLEMS.noBranch, branch: null, folder: null } };
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "What changed" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Show what changed" }));
     expect(await screen.findByText("This run did not record a branch, so there is nothing to compare.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });

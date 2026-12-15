@@ -38,7 +38,6 @@
     "gates": "门禁"
   },
   "changes": {
-    "show": "显示更改了什么",
     "range": "{{branch}}，自 {{base}} 起",
     "none": "这个分支上没有更改。",
     "noBranch": "这次运行没有记录分支，所以没有可比较的内容。",
@@ -138,7 +137,8 @@
     "out": "输出 {{amount}}",
     "coordinator": "协调者",
     "notStarted": "尚未开始",
-    "noAgent": "还没有代理处理过它。"
+    "noAgent": "还没有代理处理过它。",
+    "startToFinish": "从开始到结束"
   },
   "meta": {
     "crew": "{{coordinator}} 负责协调",

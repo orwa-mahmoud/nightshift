@@ -178,7 +178,7 @@ const ScheduleDefault = ({ overview }: Readonly<{ overview: AgentsOverview }>) =
   return (
     <Stack gap="xs">
       <Group align="flex-end" gap="xs">
-        <Autocomplete style={{ flex: 1 }} aria-label={t("scheduleDefault.title")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
+        <Autocomplete style={{ flex: 1 }} aria-label={t("scheduleDefault.title")} placeholder={t("scheduleDefault.first")} description={t("scheduleDefault.hint")} data={choices.map((choice) => choice.value)} value={seat} onChange={setSeat} dir="ltr" />
         <Button size="sm" variant="light" loading={busy} disabled={seat.trim() === (overview.scheduleDefault ?? "")} onClick={save}>
           {t("scheduleDefault.save")}
         </Button>

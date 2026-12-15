@@ -105,7 +105,7 @@ describe("the agents screen", () => {
     expect(within(await rowOf("Claude Code")).getByTestId("agent-connection")).toHaveTextContent("Subscription");
     expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
     expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
-    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Can't tell");
+    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not visible");
     expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
   });
 

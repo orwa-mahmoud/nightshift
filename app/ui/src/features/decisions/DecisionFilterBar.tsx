@@ -5,6 +5,7 @@ import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconArrowDown, IconArrowUp, IconFilter, IconLayoutGrid, IconSearch, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import styles from "./decisions.module.css";
 import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, STATE_CHOICES, VIEWS } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
@@ -94,7 +95,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
           </Popover.Target>
           <Popover.Dropdown>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
-              {showProject && pick("project", options.projects)}
+              {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
               {pick("run", options.runs)}
               {pick("item", options.items)}
               {day("parkedFrom")}
@@ -102,7 +103,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               {/* An open decision has no answer, so who and when are asked only of the others. */}
               {filters.state !== DECISION_STATES.open && (
                 <>
-                  {pick("by", options.people)}
+                  <div className={styles.wide}>{pick("by", options.people)}</div>
                   {day("answeredFrom")}
                   {day("answeredTo")}
                 </>

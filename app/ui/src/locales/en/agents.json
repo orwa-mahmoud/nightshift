@@ -22,7 +22,7 @@
     "subscription": "Subscription",
     "api-key": "API key",
     "none": "Not connected",
-    "unknown": "Can't tell",
+    "unknown": "Sign-in not visible",
     "custom": "Own connection"
   },
   "plugin": {
@@ -154,7 +154,8 @@
   "scheduleDefault": {
     "title": "Schedule default",
     "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
-    "save": "Save"
+    "save": "Save",
+    "first": "The first installed agent that can do it"
   },
   "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
   "done": "Done",

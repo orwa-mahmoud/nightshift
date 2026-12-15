@@ -81,8 +81,6 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
             <StatTile icon={<IconArrowUpRight size={14} />} label={t("tiles.input")} value={format.compact(data.usage.total.input)} />
             <StatTile icon={<IconSparkles size={14} />} label={t("tiles.output")} value={format.compact(data.usage.total.output)} />
           </StatTiles>
-          {/* With nothing filed there is no history to organize or clean up. */}
-          {data.entries.length > 0 && <OrganizeHistory projectId={projectId} />}
           <ViewSwitch label={t("filed")} value={view} onChange={show} options={Object.values(VIEWS).map((value) => ({ value, label: t(`views.${value}`), icon: icons[value] }))} />
           {view === VIEWS.shifts &&
             (data.entries.length === 0 ? (
@@ -108,6 +106,8 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
           )}
           <RecordReader projectId={projectId} entries={entries} openKey={openFolder} onOpen={setOpenFolder} surface={READER_SURFACES.dialog} />
           {view === VIEWS.models && <UsageBoard title={t("board.models")} nameHeader={t("board.model")} unnamed={t("modelNotRecorded")} entries={modelEntries(data.usage.byModel)} />}
+          {/* With nothing filed there is no history to organize or clean up. */}
+          {data.entries.length > 0 && <OrganizeHistory projectId={projectId} />}
         </Stack>
       )}
     </QueryState>

@@ -28,6 +28,7 @@ import { READER_SURFACES } from "@shared/records/RecordReader";
 import { useMutation, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BulkAnswerBar } from "./BulkAnswer";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
 import styles from "./decisions.module.css";
@@ -306,6 +307,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
+      <BulkAnswerBar decisions={open} />
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
         <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open ? t("empty") : t("emptyFound") }} />

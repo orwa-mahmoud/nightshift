@@ -127,5 +127,11 @@
   "reader": {
     "heading": "決定",
     "headingOn": "決定 · {{item}}"
+  },
+  "bulk": {
+    "shown": "ここで未回答: {{number}}件",
+    "approve": "すべて承認",
+    "ignore": "すべて無視",
+    "failed": "{{number}}件は回答できず、未回答のままです。もう一度お試しください。"
   }
 }

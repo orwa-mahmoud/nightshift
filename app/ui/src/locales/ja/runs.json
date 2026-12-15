@@ -38,7 +38,6 @@
     "gates": "ゲート"
   },
   "changes": {
-    "show": "変わったことを表示",
     "range": "{{branch}}、{{base}} から",
     "none": "ブランチに変更はありません。",
     "noBranch": "この実行はブランチを記録していないので、比べるものがありません。",
@@ -138,7 +137,8 @@
     "out": "出力 {{amount}}",
     "coordinator": "コーディネーター",
     "notStarted": "まだ始まっていません",
-    "noAgent": "まだどのエージェントも作業していません。"
+    "noAgent": "まだどのエージェントも作業していません。",
+    "startToFinish": "開始から終了まで"
   },
   "meta": {
     "crew": "{{coordinator}} が調整",

@@ -13,11 +13,10 @@ export const useRuns = (projectId: string) =>
 
 export const useRun = (projectId: string, runId: string) => useQuery(runQuery(projectId, runId));
 
-export const useRunDiff = (projectId: string, runId: string, wanted: boolean) =>
+export const useRunDiff = (projectId: string, runId: string) =>
   useQuery({
     queryKey: QUERY_KEYS.runDiff(projectId, runId),
     queryFn: () => getJson<RunDiffResponse>(fillPath(RUN_PATHS.diff, { projectId, runId })),
-    enabled: wanted,
   });
 
 export const stopRun = (projectId: string, runId: string, reason: string | null) =>

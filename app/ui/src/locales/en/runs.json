@@ -38,7 +38,6 @@
     "gates": "Gates"
   },
   "changes": {
-    "show": "Show what changed",
     "range": "{{branch}} since {{base}}",
     "none": "Nothing changed on the branch.",
     "noBranch": "This run did not record a branch, so there is nothing to compare.",
@@ -141,7 +140,8 @@
     "out": "{{amount}} out",
     "coordinator": "coordinator",
     "notStarted": "Not started yet",
-    "noAgent": "No agent has worked on it yet."
+    "noAgent": "No agent has worked on it yet.",
+    "startToFinish": "From start to finish"
   },
   "meta": {
     "crew": "{{coordinator}} coordinating",

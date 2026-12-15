@@ -114,12 +114,17 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
         <Text fz={scaledText(TYPE_SCALE.figure)} fw={600}>
           {took === null && neverWorked(run) ? t("hero.notStarted") : format.duration(took)}
         </Text>
+        {took !== null && (
+          <Text size="sm" c="dimmed">
+            {t("hero.startToFinish")}
+          </Text>
+        )}
         {pace.peak > 1 && (
           <Text size="sm" c="dimmed">
             {t("hero.atOnce", { count: pace.peak })}
           </Text>
         )}
-        {took !== null && sequential !== null && (
+        {saving !== null && took !== null && sequential !== null && (
           <div className={classes.compare}>
             <Text size="xs">{t("hero.sideBySide")}</Text>
             <div className={classes.track}>

@@ -2,3 +2,8 @@
 .cards {
   --card-min: 380px;
 }
+
+/* A filter that stands alone takes its whole row, so the pairs below it stay side by side. */
+.wide {
+  grid-column: 1 / -1;
+}

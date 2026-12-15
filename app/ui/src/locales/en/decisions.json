@@ -127,5 +127,11 @@
   "reader": {
     "heading": "Decision",
     "headingOn": "Decision · {{item}}"
+  },
+  "bulk": {
+    "shown": "{{number}} open here",
+    "approve": "Approve all",
+    "ignore": "Ignore all",
+    "failed": "{{number}} could not be answered and stay open. Try again."
   }
 }

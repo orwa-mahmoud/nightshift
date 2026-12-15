@@ -28,6 +28,7 @@ describe("formats", () => {
     expect(sameDay).toContain(formatDateTime("en", "2026-11-18T12:00:00Z").split(",")[0]);
     const twoDays = formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-20T12:00:00Z");
     expect(twoDays.match(/Nov \d+/g)).toHaveLength(2);
+    expect(formatSpan("en", "2026-11-18T12:00:00Z → 2026-11-18T12:20:00Z; 8h 43m working")).toBe(`${sameDay}; 8h 43m working`);
     expect(formatSpan("en", "about two hours")).toBe("about two hours");
   });
 

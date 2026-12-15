@@ -1,7 +1,7 @@
 import type { PlanItem, PlanRoles, ReviewSeat, Seat } from "@contracts/plans";
 import { seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, MultiSelect, Paper, Select, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, MultiSelect, Paper, Select, Spoiler, Stack, Text } from "@mantine/core";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useClick } from "@shared/catalog/use-click";
 import { StateView } from "@shared/ui/StateView";
@@ -50,6 +50,9 @@ const useWhoWorks = (item: PlanItem, roles: PlanRoles) => {
   ];
 };
 
+/** A long item folds to its first lines, so the plan can be read down. */
+const BODY_FOLD = 150;
+
 /**
  * One item: what it says, and who builds it, reviews it and takes over. The roles read as one line;
  * changing them opens the pickers, and Save keeps them together.
@@ -58,6 +61,7 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
   const { t } = useTranslation(NAMESPACES.plans);
   const inherited = useInherited(roles);
   const whoWorks = useWhoWorks(item, roles);
+  const inheritsAll = whoWorks.every((role) => role.value === t("inherit"));
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const { call, error, done } = useClick();
@@ -91,13 +95,21 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
           </Badge>
         </Group>
         {blocks.length > 0 && (
-          <Text component="div" size="sm" data-testid="plan-item-body">
-            <Blocks blocks={blocks} context={links} />
-          </Text>
+          <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
+            <Text component="div" size="sm" data-testid="plan-item-body">
+              <Blocks blocks={blocks} context={links} />
+            </Text>
+          </Spoiler>
         )}
         <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
           <Group gap="lg" data-testid="plan-item-roles">
-            {whoWorks.map((role) => (
+            {/* An item that names nobody says so once. */}
+            {inheritsAll && (
+              <Text size="xs" c="dimmed">
+                {t("inheritAll")}
+              </Text>
+            )}
+            {!inheritsAll && whoWorks.map((role) => (
               <Text key={role.label} size="xs">
                 <Text span size="xs" c="dimmed">
                   {role.label}:

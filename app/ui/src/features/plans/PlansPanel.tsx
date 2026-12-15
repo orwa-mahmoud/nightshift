@@ -1,7 +1,7 @@
 import { ITEM_STATES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Accordion, ActionIcon, Group, Progress, ScrollArea, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
+import { Accordion, ActionIcon, Alert, Button, Group, Progress, ScrollArea, Skeleton, Stack, Text, Tooltip } from "@mantine/core";
 import { PlanView } from "@shared/records/PlanView";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader } from "@shared/records/RecordReader";
@@ -12,7 +12,7 @@ import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import type { ColumnInput } from "@adapttable/mantine";
 import { useCallback, useMemo, useState } from "react";
-import { IconClipboardList, IconLayoutSidebarRightExpand } from "@tabler/icons-react";
+import { IconClipboardList, IconLayoutSidebarRightExpand, IconPlus } from "@tabler/icons-react";
 import { fillPath } from "@shared/api/paths";
 import { useAction } from "@shared/catalog/context";
 import { usePlans } from "@shared/plans/use-plans";
@@ -23,6 +23,8 @@ import { useNavigate } from "react-router";
 import { useContractTemplates } from "./api";
 import { PLANS_PAGE_PATHS } from "./paths";
 import { enumOf, projectIdField } from "@shared/catalog/arguments";
+import { SESSION_PURPOSES } from "@contracts/chat";
+import { useProjectSession } from "@shared/chat/use-project-session";
 
 const PERCENT = 100;
 
@@ -58,6 +60,7 @@ const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
 export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const plans = usePlans(projectId);
+  const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("new.needsAgent"));
   const navigate = useNavigate();
   const keys = (plans.data?.plans ?? []).map((plan) => plan.key);
   const openPlan = useCallback((plan: Plan) => void navigate(fillPath(PLANS_PAGE_PATHS.plan, { projectId, planKey: plan.key })), [navigate, projectId]);
@@ -102,6 +105,16 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
 
   return (
     <Stack gap="md">
+      <Group justify="flex-end" gap="sm">
+        <Button size="sm" leftSection={<IconPlus size={16} />} loading={start.isPending} onClick={() => { start.mutate(t("new.message")); }}>
+          {t("new.label")}
+        </Button>
+      </Group>
+      {failure !== null && (
+        <Alert color="red" variant="light" role="alert">
+          {failure}
+        </Alert>
+      )}
       <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
         {plans.data?.plans.length === 0 ? (
           <StateView state={{ kind: "empty", message: t("empty") }} />

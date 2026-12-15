@@ -127,5 +127,11 @@
   "reader": {
     "heading": "决定",
     "headingOn": "决定 · {{item}}"
+  },
+  "bulk": {
+    "shown": "此处有 {{number}} 项待定",
+    "approve": "全部批准",
+    "ignore": "全部忽略",
+    "failed": "{{number}} 项未能回答，仍为待定。请重试。"
   }
 }
