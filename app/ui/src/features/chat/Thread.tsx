@@ -1,7 +1,6 @@
 import { ATTACHMENT_DELIVERIES } from "@contracts/chat";
-import type { ToolDensity } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Blockquote, Button, Group, Paper, Stack, Text, Textarea } from "@mantine/core";
+import { ActionIcon, Anchor, Blockquote, Button, Group, Stack, Text, Textarea, Tooltip, VisuallyHidden } from "@mantine/core";
 import { useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { usePlainView } from "@shared/characters/characters";
 import { excerptOf, parseMessage, type ReplyTarget } from "@shared/chat/quoting";
@@ -15,6 +14,7 @@ import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useS
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
+import classes from "./chat.module.css";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
 import { SignInNote } from "./SignInNote";
 import { ToolCalls } from "./ToolCalls";
@@ -75,17 +75,30 @@ const Thinking = ({ thoughts, live }: Readonly<{ thoughts: readonly string[]; li
   );
 };
 
-/** The small buttons under a message. The selection is kept while one is pressed, so a quote takes the words that were selected. */
-const MessageActions = ({ children }: Readonly<{ children: ReactNode }>) => (
-  <Group gap={4} data-testid="chat-message-actions" onMouseDown={(event) => { event.preventDefault(); }}>
-    {children}
-  </Group>
-);
+/**
+ * When a message was sent and what can be done with it, shown while the message is in hand. The
+ * selection is kept while a button is pressed, so a quote takes the words that were selected.
+ */
+const MessageActions = ({ at, shown, children }: Readonly<{ at: string; shown: boolean; children: ReactNode }>) => {
+  const format = useFormat();
+  return (
+    <Group gap={2} className={classes.actions} data-shown={shown} data-testid="chat-message-actions" onMouseDown={(event) => { event.preventDefault(); }}>
+      {children}
+      {at !== "" && (
+        <Text size="xs" c="dimmed" px={4}>
+          {format.dateTime(at)}
+        </Text>
+      )}
+    </Group>
+  );
+};
 
 const act = (label: string, icon: ReactNode, onClick: () => void, testId: string, ref?: Ref<HTMLButtonElement>) => (
-  <Button key={testId} ref={ref} size="compact-xs" variant="subtle" color="gray" leftSection={icon} onClick={onClick} data-testid={testId}>
-    {label}
-  </Button>
+  <Tooltip key={testId} label={label}>
+    <ActionIcon ref={ref} size="sm" variant="subtle" color="gray" aria-label={label} onClick={onClick} data-testid={testId}>
+      {icon}
+    </ActionIcon>
+  </Tooltip>
 );
 
 interface MessageProps {
@@ -95,38 +108,36 @@ interface MessageProps {
   readonly onQuoted: () => void;
 }
 
-const Agent = ({ block, host, density, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; density: ToolDensity; readKey: string | undefined } & MessageProps>) => {
+const Agent = ({ block, host, showTools, readKey, actions, selected, highlighted, onQuoted }: Readonly<{ block: AgentBlock; host: string; showTools: boolean; readKey: string | undefined } & MessageProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const format = useFormat();
+  const name = useAgentTitle()(host);
   const { seq } = block;
   const said = !block.live && block.text !== "" && seq !== null;
   // An agent answers in Markdown: its emphasis, code and lists are drawn, and its line breaks kept.
   const written = useMemo(() => parseBlocks(block.text), [block.text]);
+  const tools = showTools ? block.tools : [];
+  if (block.text === "" && block.thinking.length === 0 && tools.length === 0) return null;
+  const quotes = seq !== null && selected?.seq === seq;
   return (
-    <Paper p="xs" radius="md" withBorder data-testid="chat-agent" data-live={block.live} {...(seq === null ? {} : { "data-seq": seq })} data-highlighted={seq !== null && highlighted === seq} {...(seq !== null && highlighted === seq ? { style: MARKED } : {})}>
+    <div className={classes.agent} data-testid="chat-agent" data-live={block.live} {...(seq === null ? {} : { "data-seq": seq })} data-highlighted={seq !== null && highlighted === seq} {...(seq !== null && highlighted === seq ? { style: MARKED } : {})}>
       <Stack gap={6}>
-        <Group justify="space-between" gap="xs" wrap="nowrap">
-          <Text size="xs" c="dimmed">
-            {t("agent", { host })}
-            {block.at === "" ? "" : ` · ${format.dateTime(block.at)}`}
-          </Text>
-          {!block.live && block.text !== "" && readKey !== undefined && <ReadAloudButton readKey={readKey} text={block.text} />}
-        </Group>
+        <VisuallyHidden>{name}</VisuallyHidden>
         <Thinking thoughts={block.thinking} live={block.live && block.text === ""} />
         {block.text !== "" && (
           <div data-testid="chat-agent-text" style={{ overflowWrap: "anywhere" }}>
             <Blocks blocks={written} />
           </div>
         )}
-        <ToolCalls tools={block.tools} density={density} />
-        {said && (actions.onReply !== undefined || actions.onQuote !== undefined) && (
-          <MessageActions>
+        <ToolCalls tools={tools} />
+        {said && (
+          <MessageActions at={block.at} shown={quotes}>
+            {readKey !== undefined && <ReadAloudButton readKey={readKey} text={block.text} />}
             {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq, excerpt: excerptOf(block.text) }), "chat-reply")}
-            {actions.onQuote !== undefined && selected?.seq === seq && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
+            {actions.onQuote !== undefined && quotes && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
           </MessageActions>
         )}
       </Stack>
-    </Paper>
+    </div>
   );
 };
 
@@ -146,8 +157,8 @@ const Carried = ({ item, sessionId }: Readonly<{ item: Extract<ThreadItem, { kin
 /** One of the person's messages: what it answers, what it quotes, their words, what it carried, and what can be done with it. */
 const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJump }: Readonly<{ item: Extract<ThreadItem, { kind: "person" }>; sessionId: string | null; onJump: (seq: number) => void } & MessageProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const format = useFormat();
   const parts = parseMessage(item.text);
+  const quotes = selected?.seq === item.seq;
   const [draft, setDraft] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   // Edit gives way to the form while it is open, so a cancelled or sent edit hands the focus to the Edit that comes back.
@@ -162,11 +173,9 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
       .finally(() => { setSending(false); });
   };
   return (
-    <Paper p="xs" radius="md" bg="var(--mantine-primary-color-light)" data-testid="chat-person" data-seq={item.seq} data-highlighted={highlighted === item.seq} {...(highlighted === item.seq ? { style: MARKED } : {})}>
-      <Stack gap={6}>
-        <Text size="xs" c="dimmed">
-          {t("you")} · {format.dateTime(item.at)}
-        </Text>
+    <div className={classes.person} data-editing={draft !== null} data-testid="chat-person" data-seq={item.seq} data-highlighted={highlighted === item.seq}>
+      <VisuallyHidden>{t("you")}</VisuallyHidden>
+      <Stack gap={6} className={classes.bubble} {...(highlighted === item.seq ? { style: MARKED } : {})}>
         {parts.reply !== null && (
           <Anchor component="button" type="button" size="xs" ta="start" onClick={() => { if (parts.reply !== null) onJump(parts.reply.seq); }} data-testid="chat-reply-link" style={{ overflowWrap: "anywhere" }}>
             {t("thread.inReplyTo", { excerpt: parts.reply.excerpt })}
@@ -200,15 +209,15 @@ const Person = ({ item, sessionId, actions, selected, highlighted, onQuoted, onJ
           </Stack>
         )}
         <Carried item={item} sessionId={sessionId} />
-        {draft === null && (actions.onReply !== undefined || actions.onQuote !== undefined || actions.onEdit !== undefined) && (
-          <MessageActions>
-            {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq: item.seq, excerpt: excerptOf(parts.body) }), "chat-reply")}
-            {actions.onEdit !== undefined && act(t("thread.edit"), <IconPencil size={ICON} />, () => { setDraft(parts.body); }, "chat-edit-open", editButton)}
-            {actions.onQuote !== undefined && selected?.seq === item.seq && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
-          </MessageActions>
-        )}
       </Stack>
-    </Paper>
+      {draft === null && (
+        <MessageActions at={item.at} shown={quotes}>
+          {actions.onReply !== undefined && act(t("thread.reply"), <IconArrowBackUp size={ICON} />, () => actions.onReply?.({ seq: item.seq, excerpt: excerptOf(parts.body) }), "chat-reply")}
+          {actions.onEdit !== undefined && act(t("thread.edit"), <IconPencil size={ICON} />, () => { setDraft(parts.body); }, "chat-edit-open", editButton)}
+          {actions.onQuote !== undefined && quotes && act(t("thread.quote"), <IconQuote size={ICON} />, () => { actions.onQuote?.(selected.text); onQuoted(); }, "chat-quote")}
+        </MessageActions>
+      )}
+    </div>
   );
 };
 
@@ -313,13 +322,14 @@ interface Props extends ThreadActions {
   readonly host: string;
   /** The connection it runs on; null is the agent's default. */
   readonly connection?: string | null;
-  readonly density: ToolDensity;
+  /** Whether the tools the agent called are shown. */
+  readonly showTools: boolean;
   /** The name a finished reply is read aloud under; none where nothing can be read. */
   readonly readKeyOf?: (key: string) => string;
 }
 
 /** A conversation as it happened: the person's messages, the agent's work, and what changed along the way. */
-export const Thread = ({ items, sessionId = null, host, connection = null, density, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
+export const Thread = ({ items, sessionId = null, host, connection = null, showTools, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -361,7 +371,7 @@ export const Thread = ({ items, sessionId = null, host, connection = null, densi
     <div ref={root} style={{ display: "contents" }} data-testid="chat-thread">
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
-        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} density={density} readKey={readKeyOf?.(item.key)} {...shared} />;
+        if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} showTools={showTools} readKey={readKeyOf?.(item.key)} {...shared} />;
         return <Note key={item.key} item={item} host={host} connection={connection} onOpenSession={onOpenSession} />;
       })}
     </div>

@@ -78,7 +78,7 @@ describe("quoting, replying to and rewinding messages", () => {
       }
       if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [session] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
-      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, toolDensity: "list" }, hasOwnBackground: false });
+      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url.startsWith("/api/agents/")) return new Response(null, { status: 404 });
       const detail: SessionDetail = { session, entries: [], pending: [], events: TALK, lastSeq: 12, turn: 4, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
       return Response.json(detail);
@@ -179,7 +179,7 @@ describe("quoting, replying to and rewinding messages", () => {
   it("says in the thread how a rewound conversation was carried on, and opens the earlier one", async () => {
     const opened: string[] = [];
     const carried = [kept(1, 1, { kind: "message", role: "user", text: "First question." }), kept(2, 1, { kind: "rewind", from: "s1", how: "fork" }), kept(3, 2, { kind: "host-turn", id: "turn-9" })];
-    renderWithProviders(<Thread items={threadOf(carried)} host="codex" density="list" onOpenSession={(id) => opened.push(id)} />);
+    renderWithProviders(<Thread items={threadOf(carried)} host="codex" showTools onOpenSession={(id) => opened.push(id)} />);
     const note = await screen.findByTestId("chat-note");
     expect(note).toHaveAttribute("data-how", "fork");
     expect(note).toHaveTextContent("The agent forked its own conversation at that point.");

@@ -45,6 +45,8 @@ const open = async () => {
   await screen.findByText("Ready.");
 };
 
+const openOptions = async () => { await userEvent.click(await screen.findByRole("button", { name: "Conversation options" })); };
+
 describe("a conversation's character", () => {
   beforeEach(() => {
     detail = detailOf({ character: "ana", from: "project" });
@@ -82,6 +84,7 @@ describe("a conversation's character", () => {
 
   it("chooses a character for this conversation alone without moving it, and resets the choice", async () => {
     await open();
+    await openOptions();
     const picker = await screen.findByRole("combobox", { name: "Character for this conversation" });
     await userEvent.click(picker);
     const offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -100,6 +103,7 @@ describe("a conversation's character", () => {
 
   it("moves the conversation to the character's preferred seat only when asked", async () => {
     await open();
+    await openOptions();
     await userEvent.click(await screen.findByRole("button", { name: "Use Anna's seat" }));
     await waitFor(() => { expect(sent).toHaveLength(1); });
     expect(sent[0]).toMatchObject({ url: CHAT_PATHS.session("s1"), method: "PATCH", body: { model: "sonnet" } });

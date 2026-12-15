@@ -243,9 +243,9 @@ describe("a conversation's events", () => {
     expect(plan.runId).toBeNull();
 
     const before = (await (await fetch(`${app.url}${SETTINGS_PATHS.settings}`, { headers: headers() })).json()) as SettingsResponse;
-    expect(before.settings.toolDensity).toBe("list");
-    const set = await post(SETTINGS_PATHS.settings, { toolDensity: "open" }, "PUT");
-    expect(((await set.json()) as SettingsResponse).settings.toolDensity).toBe("open");
-    expect((await post(SETTINGS_PATHS.settings, { toolDensity: "everything" }, "PUT")).status).toBe(400);
+    expect(before.settings.showToolCalls).toBe(true);
+    const set = await post(SETTINGS_PATHS.settings, { showToolCalls: false }, "PUT");
+    expect(((await set.json()) as SettingsResponse).settings.showToolCalls).toBe(false);
+    expect((await post(SETTINGS_PATHS.settings, { showToolCalls: "some" }, "PUT")).status).toBe(400);
   });
 });

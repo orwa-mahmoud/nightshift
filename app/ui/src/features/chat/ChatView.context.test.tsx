@@ -52,6 +52,7 @@ const start = async () => {
 };
 
 const pick = async (label: string, option: string) => {
+  if (screen.queryAllByLabelText(label).length === 0) await userEvent.click(await screen.findByTestId("chat-seat"));
   const [picker] = await screen.findAllByLabelText(label);
   if (picker === undefined) throw new Error(`the ${label} picker is missing`);
   await userEvent.click(picker);
@@ -143,7 +144,7 @@ describe("how much room a conversation has left, by its composer", () => {
     await start();
     await pick("Model", "small-200k · 200K");
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { model: "small-200k" } }]); });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "This conversation is larger than that model's window" })).toBeNull();
     await pick("Model", "brand-new");
     await waitFor(() => { expect(calls).toHaveLength(2); });
   });
@@ -155,6 +156,6 @@ describe("how much room a conversation has left, by its composer", () => {
     await pick("Agent", "Codex");
     await waitFor(() => { expect(calls).toEqual([{ method: "PATCH", url: "/api/chat/sessions/s1", body: { host: "codex" } }]); });
     expect(await screen.findByTestId("switch-fresh")).toHaveTextContent("The new session starts from the run's own files.");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "This conversation is larger than that model's window" })).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ export const DictationButton = ({ dictation }: Readonly<{ dictation: Dictation }
   if (!dictation.available) {
     return (
       <Tooltip label={t("voice.dictate.unavailable")} multiline maw={280} events={{ hover: true, focus: true, touch: true }}>
-        <ActionIcon size="lg" variant="default" aria-disabled="true" data-disabled aria-label={t("voice.dictate.ask")} aria-describedby={reasonId} data-testid="dictate">
+        <ActionIcon size="lg" variant="subtle" color="gray" aria-disabled="true" data-disabled aria-label={t("voice.dictate.ask")} aria-describedby={reasonId} data-testid="dictate">
           <IconMicrophoneOff size={18} />
           <VisuallyHidden id={reasonId}>{t("voice.dictate.unavailable")}</VisuallyHidden>
         </ActionIcon>
@@ -29,7 +29,7 @@ export const DictationButton = ({ dictation }: Readonly<{ dictation: Dictation }
       const reason = t("voice.dictate.consent.refused", { engine: t(`voice.engines.${dictation.engine}`) });
       return (
         <Tooltip label={reason} multiline maw={280} events={{ hover: true, focus: true, touch: true }}>
-          <ActionIcon size="lg" variant="default" aria-label={t("voice.dictate.off")} aria-describedby={reasonId} aria-expanded={dictation.asking} onClick={dictation.ask} data-testid="dictate">
+          <ActionIcon size="lg" variant="subtle" color="gray" aria-label={t("voice.dictate.off")} aria-describedby={reasonId} aria-expanded={dictation.asking} onClick={dictation.ask} data-testid="dictate">
             <IconMicrophoneOff size={18} />
             <VisuallyHidden id={reasonId}>{reason}</VisuallyHidden>
           </ActionIcon>
@@ -38,7 +38,7 @@ export const DictationButton = ({ dictation }: Readonly<{ dictation: Dictation }
     }
     return (
       <Tooltip label={t("voice.dictate.ask")}>
-        <ActionIcon size="lg" variant="default" aria-label={t("voice.dictate.ask")} aria-expanded={dictation.asking} onClick={dictation.ask} data-testid="dictate">
+        <ActionIcon size="lg" variant="subtle" color="gray" aria-label={t("voice.dictate.ask")} aria-expanded={dictation.asking} onClick={dictation.ask} data-testid="dictate">
           <IconMicrophone size={18} />
         </ActionIcon>
       </Tooltip>

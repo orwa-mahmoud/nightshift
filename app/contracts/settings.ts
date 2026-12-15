@@ -85,10 +85,8 @@ export type Corners = (typeof CORNERS)[keyof typeof CORNERS];
 export const DENSITIES = { compact: "compact", comfortable: "comfortable", spacious: "spacious" } as const;
 export type Density = (typeof DENSITIES)[keyof typeof DENSITIES];
 
-/** How much of each tool call a conversation shows: an icon, one line, or its input and result. */
-export const TOOL_DENSITIES = { icons: "icons", list: "list", open: "open" } as const;
-export type ToolDensity = (typeof TOOL_DENSITIES)[keyof typeof TOOL_DENSITIES];
-export const DEFAULT_TOOL_DENSITY: ToolDensity = TOOL_DENSITIES.list;
+/** Whether a conversation shows the tools its agent called, folded into a line each time. */
+export const DEFAULT_SHOW_TOOL_CALLS = true;
 
 /**
  * The share of a model's window, in percent, from which the ring by the composer turns amber
@@ -276,7 +274,7 @@ export interface AppSettings extends AppAppearance {
   readonly attachments: AttachmentSettings;
   readonly chat: ChatSettings;
   readonly characters: CharacterSettings;
-  readonly toolDensity: ToolDensity;
+  readonly showToolCalls: boolean;
   readonly commentKind: DefaultCommentKind;
   readonly contextThresholds: ContextThresholds;
   readonly models: ModelPreferences;
@@ -295,7 +293,7 @@ export interface SettingsPatch {
   readonly dock?: Partial<AppSettings["dock"]>;
   readonly background?: BackgroundChoice;
   readonly assistantPlace?: AssistantPlace;
-  readonly toolDensity?: ToolDensity;
+  readonly showToolCalls?: boolean;
   readonly commentKind?: DefaultCommentKind;
   readonly contextThresholds?: Partial<ContextThresholds>;
   readonly models?: ModelPreferencesPatch;

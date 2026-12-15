@@ -1,12 +1,12 @@
-import type { ToolDensity } from "@contracts/settings";
-import { TOOL_DENSITIES } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Code, Group, Loader, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Code, Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
 import { withKeys } from "@shared/ui/keys";
-import { IconAlertTriangle, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronRight, IconFileText, IconPencil, IconSearch, IconTerminal2, IconTool } from "@tabler/icons-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import classes from "./chat.module.css";
 import type { ToolCall, ToolKind } from "./chat-thread";
-import { commandOf, diffLines, editOf, filesFound, toolKind, toolSummary } from "./chat-thread";
+import { commandOf, diffLines, editOf, filesFound, toolKind, toolName, toolSummary } from "./chat-thread";
 import { clockOf, SECOND_MS } from "@core/time";
 import { useNow } from "@shared/hooks/use-now";
 
@@ -27,12 +27,6 @@ const DIFF_COLOURS = { "+": "var(--mantine-color-teal-light)", "-": "var(--manti
 const stateOf = (call: ToolCall): "running" | "failed" | "done" => {
   if (call.result === null) return "running";
   return call.result.isError ? "failed" : "done";
-};
-
-/** A call's name with its summary after it, when it has one. */
-const labelOf = (call: ToolCall): string => {
-  const summary = toolSummary(call);
-  return summary === "" ? call.name : `${call.name} · ${summary}`;
 };
 
 /** How long a call has run, or took. */
@@ -64,6 +58,9 @@ const Standing = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
   }
   return null;
 };
+
+/** Whether a call was given anything: many tools take nothing. */
+const hasInput = (input: unknown): boolean => input !== null && input !== undefined && (typeof input !== "object" || Object.keys(input).length > 0);
 
 const Output = ({ text }: Readonly<{ text: string }>) =>
   text === "" ? null : (
@@ -129,58 +126,93 @@ const Opened = ({ call }: Readonly<{ call: ToolCall }>) => {
   }
   return (
     <Stack gap={4}>
-      <Code block dir="ltr" style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }}>
-        {JSON.stringify(call.input, null, 2)}
-      </Code>
+      {hasInput(call.input) && (
+        <Code block dir="ltr" style={{ maxHeight: RESULT_MAX_HEIGHT, overflow: "auto" }}>
+          {JSON.stringify(call.input, null, 2)}
+        </Code>
+      )}
       <Output text={result} />
     </Stack>
   );
 };
 
-/**
- * The tools one stretch of the agent's work called, as much of each as the person chose to see:
- * a row of icons, a line for each, or each one open.
- */
-export const ToolCalls = ({ tools, density }: Readonly<{ tools: readonly ToolCall[]; density: ToolDensity }>) => {
-  const now = useNow(tools.some((call) => call.result === null));
-  if (tools.length === 0) return null;
-  if (density === TOOL_DENSITIES.icons) {
-    return (
-      <Group gap={6} data-testid="tool-calls" data-density={density}>
-        {tools.map((call) => {
-          const Icon = ICONS[toolKind(call)];
-          const failed = call.result?.isError === true;
-          return (
-            <Tooltip key={call.id} label={labelOf(call)}>
-              <Group gap={2} wrap="nowrap" data-testid="tool-call" data-kind={toolKind(call)} data-state={stateOf(call)} aria-label={call.name} role="img">
-                {call.result === null ? <Loader size={ICON} /> : <Icon size={ICON} color={failed ? "var(--mantine-color-red-6)" : "var(--mantine-color-dimmed)"} />}
-              </Group>
-            </Tooltip>
-          );
-        })}
-      </Group>
-    );
-  }
+/** One line that opens what is under it. */
+const Fold = ({ line, testId, children, ...data }: Readonly<{ line: ReactNode; testId: string; children: ReactNode; "data-kind"?: ToolKind; "data-state"?: string }>) => {
+  const [open, setOpen] = useState(false);
   return (
-    <Stack gap={6} data-testid="tool-calls" data-density={density}>
-      {tools.map((call) => {
-        const Icon = ICONS[toolKind(call)];
-        return (
-          <Stack key={call.id} gap={4} data-testid="tool-call" data-kind={toolKind(call)} data-state={stateOf(call)}>
-            <Group gap={6} wrap="nowrap">
-              <Icon size={ICON} style={{ flex: "none" }} color="var(--mantine-color-dimmed)" />
-              <Text size="xs" fw={600} style={{ flex: "none" }}>
-                {call.name}
+    <div data-testid={testId} {...data}>
+      <UnstyledButton className={classes.fold} aria-expanded={open} onClick={() => { setOpen((was) => !was); }}>
+        {line}
+        <IconChevronRight size={ICON} className={classes.chevron} data-open={open} aria-hidden />
+      </UnstyledButton>
+      {open && <div className={classes.folded}>{children}</div>}
+    </div>
+  );
+};
+
+/** One call: its icon, name and what it worked on, opening to its input and result. */
+const Call = ({ call, now }: Readonly<{ call: ToolCall; now: number }>) => {
+  const kind = toolKind(call);
+  const Icon = ICONS[kind];
+  return (
+    <Fold
+      testId="tool-call"
+      data-kind={kind}
+      data-state={stateOf(call)}
+      line={
+        <>
+          <Icon size={ICON} style={{ flex: "none" }} aria-hidden />
+          <Text size="xs" fw={600} style={{ flex: "none" }}>
+            {toolName(call.name)}
+          </Text>
+          <Text size="xs" truncate dir="ltr" style={{ minWidth: 0 }}>
+            {toolSummary(call)}
+          </Text>
+          <Standing call={call} now={now} />
+        </>
+      }
+    >
+      <Opened call={call} />
+    </Fold>
+  );
+};
+
+/**
+ * The tools one stretch of the agent's work called: a single call is its own line, and several fold
+ * into one that counts them, names the one running and says when any failed.
+ */
+export const ToolCalls = ({ tools }: Readonly<{ tools: readonly ToolCall[] }>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const running = tools.findLast((call) => call.result === null);
+  const now = useNow(running !== undefined);
+  const [first] = tools;
+  if (first === undefined) return null;
+  if (tools.length === 1) return <Call call={first} now={now} />;
+  const failed = tools.filter((call) => call.result?.isError === true).length;
+  return (
+    <Fold
+      testId="tool-calls"
+      line={
+        <>
+          <IconTool size={ICON} style={{ flex: "none" }} aria-hidden />
+          <Text size="xs">{t("tools.used", { count: tools.length })}</Text>
+          {failed > 0 && (
+            <Badge size="xs" color="red" variant="light">
+              {t("tools.failedCount", { count: failed })}
+            </Badge>
+          )}
+          {running !== undefined && (
+            <>
+              <Text size="xs" truncate>
+                {toolName(running.name)}
               </Text>
-              <Text size="xs" c="dimmed" truncate dir="ltr" style={{ flex: 1, minWidth: 0 }}>
-                {toolSummary(call)}
-              </Text>
-              <Standing call={call} now={now} />
-            </Group>
-            {density === TOOL_DENSITIES.open && <Opened call={call} />}
-          </Stack>
-        );
-      })}
-    </Stack>
+              <Standing call={running} now={now} />
+            </>
+          )}
+        </>
+      }
+    >
+      {tools.map((call) => <Call key={call.id} call={call} now={now} />)}
+    </Fold>
   );
 };

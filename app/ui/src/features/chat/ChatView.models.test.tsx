@@ -38,6 +38,7 @@ let detail: SessionDetail;
 let models: ModelPreferences;
 
 const options = async (label: string): Promise<string[]> => {
+  if (screen.queryAllByLabelText(label).length === 0) await userEvent.click(await screen.findByTestId("chat-seat"));
   const [picker] = await screen.findAllByLabelText(label);
   if (picker === undefined) throw new Error(`the ${label} picker is missing`);
   await userEvent.click(picker);

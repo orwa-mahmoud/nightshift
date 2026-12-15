@@ -1,5 +1,5 @@
 import type { ChatEvent, KeptEvent, SessionDetail } from "@contracts/chat";
-import { DEFAULT_VOICE, TOOL_DENSITIES } from "@contracts/settings";
+import { DEFAULT_VOICE } from "@contracts/settings";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,12 +42,20 @@ const order = (): string[] =>
     (node) => node.getAttribute("data-kind") ?? node.getAttribute("data-note") ?? (node.getAttribute("data-testid") === "chat-thinking" ? "thinking" : node.getAttribute("data-testid") === "chat-person" ? "person" : "text"),
   );
 
+/** Opens the line that folds a stretch's calls. */
+const openTools = async (): Promise<void> => {
+  const folded = await screen.findByTestId("tool-calls");
+  const [line] = within(folded).getAllByRole("button");
+  if (line === undefined) throw new Error("the calls have no line to open");
+  fireEvent.click(line);
+};
+
 describe("a conversation as it happened", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("draws an agent's answer as the Markdown it writes, its line breaks kept", async () => {
     const text = "The **Word tools** shift is unarmed.\nRun this:\n\n```sh\nns plan-exit\n```";
-    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "message", role: "user", text: "How do I close it?" }), kept(2, { kind: "message", role: "assistant", text }), kept(3, { kind: "turn-end", isError: false, text: "" })])} host="codex" density="list" />);
+    renderWithProviders(<Thread items={threadOf([kept(1, { kind: "message", role: "user", text: "How do I close it?" }), kept(2, { kind: "message", role: "assistant", text }), kept(3, { kind: "turn-end", isError: false, text: "" })])} host="codex" showTools />);
     const answer = await screen.findByTestId("chat-agent-text");
     expect(within(answer).getByText("Word tools")).toBeInTheDocument();
     expect(answer.textContent).not.toContain("**");
@@ -55,19 +63,22 @@ describe("a conversation as it happened", () => {
     expect(within(answer).getByText("ns plan-exit").closest("pre, code")).not.toBeNull();
   });
 
-  it("draws thinking, an edit, a command, a search, a compaction and a switch in order, in every density", async () => {
-    for (const density of Object.values(TOOL_DENSITIES)) {
-      const view = renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density={density} />);
-      await screen.findByTestId("chat-person");
-      expect(order(), density).toEqual(["person", "thinking", "text", "edit", "command", "search", "compaction", "text", "switch"]);
-      const calls = screen.getAllByTestId("tool-call");
-      expect(calls.map((call) => call.getAttribute("data-state")), density).toEqual(["done", "failed", "done"]);
-      view.unmount();
-    }
+  it("draws thinking, an edit, a command, a search, a compaction and a switch in order", async () => {
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" showTools />);
+    await openTools();
+    expect(order()).toEqual(["person", "thinking", "text", "edit", "command", "search", "compaction", "text", "switch"]);
+    expect(screen.getAllByTestId("tool-call").map((call) => call.getAttribute("data-state"))).toEqual(["done", "failed", "done"]);
+  });
+
+  it("leaves the tools out, and nothing else, for a person who turned them off", async () => {
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" showTools={false} />);
+    await screen.findByTestId("chat-person");
+    expect(order()).toEqual(["person", "thinking", "text", "compaction", "text", "switch"]);
+    expect(screen.queryByTestId("tool-calls")).toBeNull();
   });
 
   it("folds thinking as plain text, and a compaction's summary under its line", async () => {
-    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="list" />);
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" showTools />);
     const thinking = await screen.findByTestId("chat-thinking");
     expect(thinking).not.toHaveAttribute("open");
     // The thought is shown as the characters it holds: nothing in it becomes markup.
@@ -94,20 +105,23 @@ describe("a conversation as it happened", () => {
       return new Response(null, { status: 404 });
     });
     const turn: KeptEvent[] = [kept(1, { kind: "switch", what: "model", from: "composer-2.5", to: "gpt-5.5-none" })];
-    renderWithProviders(<Thread items={threadOf(turn)} host="cursor" density="list" />);
+    renderWithProviders(<Thread items={threadOf(turn)} host="cursor" showTools />);
     await waitFor(() => { expect(screen.getByTestId("chat-note")).toHaveTextContent("Model changed from Composer 2.5 to GPT-5.5 1M."); });
   });
 
-  it("shows a line for each call, and opens each with what it is: a diff, a command's output, a search's files", async () => {
-    const list = renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="list" />);
-    const lines = await screen.findAllByTestId("tool-call");
+  it("folds a stretch's calls into one line, then a line for each, then each with what it is: a diff, a command's output, a search's files", async () => {
+    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" showTools />);
+    const folded = await screen.findByTestId("tool-calls");
+    expect(folded).toHaveTextContent("3");
+    expect(screen.queryByTestId("tool-call")).toBeNull();
+    await openTools();
+    const lines = screen.getAllByTestId("tool-call");
     expect(lines[0]).toHaveTextContent("Editsrc/export.ts");
     expect(lines[1]).toHaveTextContent("Bashnpm test");
     expect(within(lines[1] ?? document.body).getByTestId("tool-failed")).toBeInTheDocument();
     expect(screen.queryByTestId("tool-diff")).toBeNull();
-    list.unmount();
 
-    renderWithProviders(<Thread items={threadOf(TURN)} host="claude" density="open" />);
+    for (const line of lines) fireEvent.click(within(line).getByRole("button"));
     const signs = [...(await screen.findByTestId("tool-diff")).children].map((line) => `${line.getAttribute("data-sign") ?? ""}${line.textContent.slice(2)}`);
     expect(signs).toEqual([" const a = 1;", "-Titel", "+Title", " const z = 9;"]);
     expect(screen.getByTestId("tool-command")).toHaveTextContent("$ npm test");
@@ -122,7 +136,7 @@ describe("a conversation as it happened", () => {
       { seq: 1, turn: 1, at: started, event: { kind: "message", role: "user", text: "Go." } },
       { seq: 2, turn: 1, at: started, event: { kind: "tool-call", id: "t1", name: "Bash", input: { command: "sleep 90" } } },
     ];
-    const view = renderWithProviders(<Thread items={threadOf(running)} host="claude" density="list" />);
+    const view = renderWithProviders(<Thread items={threadOf(running)} host="claude" showTools />);
     const shown = (await screen.findByTestId("tool-running")).textContent;
     expect(shown).toMatch(/^running 1:0[5-6]$/);
     // The time keeps counting while the call runs.
@@ -130,7 +144,7 @@ describe("a conversation as it happened", () => {
     view.unmount();
 
     const cut = [kept(1, { kind: "message", role: "user", text: "Go." }), kept(2, { kind: "error", message: "claude stopped (exit 3): " }), kept(3, { kind: "interrupted", text: "Half an answ" })];
-    renderWithProviders(<Thread items={threadOf(cut)} host="claude" density="list" />);
+    renderWithProviders(<Thread items={threadOf(cut)} host="claude" showTools />);
     expect(await screen.findByTestId("chat-agent")).toHaveTextContent("Half an answ");
     expect(screen.getAllByTestId("chat-note").map((note) => note.getAttribute("data-note"))).toEqual(["error", "interrupted"]);
     expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
@@ -143,7 +157,7 @@ describe("a conversation as it happened", () => {
       kept(2, { kind: "sign-in-needed" }),
       kept(3, { kind: "turn-end", isError: true, text: "Failed to authenticate: OAuth session expired" }),
     ];
-    renderWithProviders(<MemoryRouter><Thread items={threadOf(refused)} host="claude" density="list" /></MemoryRouter>);
+    renderWithProviders(<MemoryRouter><Thread items={threadOf(refused)} host="claude" showTools /></MemoryRouter>);
     expect(await screen.findByText("claude auth login")).toBeInTheDocument();
     expect(screen.queryByText(/OAuth session expired/)).toBeNull();
     // A later failure of another kind is still told.
@@ -163,7 +177,7 @@ describe("a conversation as it happened", () => {
       }),
       kept(3, { kind: "message", role: "assistant", text: "They match." }),
     ];
-    renderWithProviders(<Thread items={threadOf(turn)} sessionId="s1" host="claude" density="list" />);
+    renderWithProviders(<Thread items={threadOf(turn)} sessionId="s1" host="claude" showTools />);
     const person = await screen.findByTestId("chat-person");
     const [image, record] = within(person).getAllByTestId("attachment");
     expect(within(image ?? document.body).getByRole("img", { name: "shot.png" })).toHaveAttribute("src", "/api/chat/sessions/s1/attachments/at1");
@@ -208,7 +222,7 @@ describe("a conversation that loses its connection", () => {
     stubFetch(({ url }) => {
       if (url === "/api/chat/sessions") return Response.json({ hosts: ["claude"], sessions: [session] });
       if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
-      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, toolDensity: "list" }, hasOwnBackground: false });
+      if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url.startsWith("/api/agents/")) return new Response(null, { status: 404 });
       asked += 1;
       return Response.json(detail);
@@ -218,7 +232,8 @@ describe("a conversation that loses its connection", () => {
         <ChatView sessionId="s1" place="page" />
       </MemoryRouter>,
     );
-    await waitFor(() => { expect(screen.getAllByTestId("tool-call")).toHaveLength(2); });
+    await openTools();
+    expect(screen.getAllByTestId("tool-call")).toHaveLength(2);
     const say = (event: KeptEvent | { seq: number; event: ChatEvent }) => {
       act(() => {
         SpokenEventSource.last?.dispatchEvent(new MessageEvent("chat", { data: JSON.stringify({ type: "chat", sessionId: "s1", session, turn: 1, at: AT, ...event }) }));
@@ -255,8 +270,5 @@ describe("a conversation that loses its connection", () => {
     say({ seq: 19, event: { kind: "message", role: "assistant", text: "Out of order." } });
     await waitFor(() => { expect(asked).toBeGreaterThan(before); });
     expect(screen.queryByText("Out of order.")).toBeNull();
-
-    // The person picks how much of each call to see, and the choice is kept.
-    fireEvent.click(screen.getByRole("radio", { name: "Open" }));
   });
 });

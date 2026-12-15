@@ -1,15 +1,16 @@
 import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
-import { DEFAULT_TOOL_DENSITY, TOOL_DENSITIES } from "@contracts/settings";
+import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Button, Group, Loader, Modal, ScrollArea, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, Modal, ScrollArea, Select, Stack, Text } from "@mantine/core";
 import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
 import { useFormat } from "@shared/format";
-import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
+import { useSettings } from "@shared/settings/use-settings";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +34,8 @@ import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
 import { type Chosen, destinationConnection, destinationModel, nextChosen, NOTHING_CHOSEN, runFor } from "./session-choice";
 import { SeatPicker } from "./SeatPicker";
 import { ChatHeader } from "./ChatHeader";
+import { ChatOptions } from "./ChatOptions";
+import classes from "./chat.module.css";
 import { AskCard, Entry } from "./ChatEntry";
 import type { ChatPlace } from "./chat-place";
 
@@ -61,8 +64,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const sessions = useSessions();
   const { detail, events, partial, thinking } = useLiveSession(sessionId);
   const settings = useSettings();
-  const updateSettings = useUpdateSettings();
-  const density = settings.data?.settings.toolDensity ?? DEFAULT_TOOL_DENSITY;
+  const showTools = settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS;
+  const plain = usePlainView();
   const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
   /** What is still arriving, for the scroll to follow. */
   const streaming = partial + thinking;
@@ -340,28 +343,21 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
       {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
       {(place !== "panel" || session !== null) && (
-        <ChatHeader session={session} sessionId={sessionId} place={place} purpose={purpose} working={working} onMove={onMove} onStop={(id) => void run(() => stopSession(id))} />
+        <div className={classes.column}>
+          <ChatHeader
+            session={session}
+            sessionId={sessionId}
+            place={place}
+            purpose={purpose}
+            working={working}
+            onMove={onMove}
+            options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} /></ChatOptions>}
+          />
+          {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
+        </div>
       )}
-      {session !== null && <SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} />}
-      {fromEvents && (
-        <SegmentedControl
-          size="xs"
-          aria-label={t("tools.density.label")}
-          value={density}
-          onChange={(value) => { updateSettings.mutate({ toolDensity: Object.values(TOOL_DENSITIES).find((candidate) => candidate === value) ?? DEFAULT_TOOL_DENSITY }); }}
-          data={Object.values(TOOL_DENSITIES).map((value) => ({ value, label: t(`tools.density.${value}`) }))}
-          data-testid="tool-density"
-        />
-      )}
-      {host !== null && (
-        <SeatPicker
-          seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }}
-          projectId={session?.projectId ?? projectId ?? null}
-          onChange={change}
-        />
-      )}
-      <ScrollArea style={{ flex: 1, minHeight: 0 }} type="auto">
-        <Stack gap="xs" pr="xs">
+      <ScrollArea className={classes.scroll} type="auto">
+        <Stack gap="md" className={classes.column} py="xs">
           {entries.length === 0 && thread.length === 0 && streaming === "" && (
             <Text size="sm" c="dimmed">
               {t(`empty.${session?.purpose ?? purpose}`)}
@@ -373,7 +369,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               sessionId={sessionId}
               host={session?.host ?? ""}
               connection={session?.connection ?? null}
-              density={density}
+              showTools={showTools}
               onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
               onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
               {...(rewinds ? { onEdit: rewind } : {})}
@@ -394,36 +390,40 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           <div ref={bottom} />
         </Stack>
       </ScrollArea>
-      {choosesRun && going.length > 1 && (
-        <Select
-          size="xs"
-          label={t("run.pick")}
-          data={going.map((run) => ({ value: run.id, label: run.title === "" ? run.id : run.title }))}
-          value={forRun}
-          onChange={setPickedRun}
-          allowDeselect={false}
-          data-testid="chat-run-pick"
+      <Stack gap="xs" className={classes.column}>
+        {choosesRun && going.length > 1 && (
+          <Select
+            size="xs"
+            label={t("run.pick")}
+            data={going.map((run) => ({ value: run.id, label: run.title === "" ? run.id : run.title }))}
+            value={forRun}
+            onChange={setPickedRun}
+            allowDeselect={false}
+            data-testid="chat-run-pick"
+          />
+        )}
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
+        {startsFresh && (
+          <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
+            {t("context.switch.fresh")}
+          </Alert>
+        )}
+        <Composer
+          onSend={send}
+          busy={busy}
+          blocked={needsRun}
+          attached={attached}
+          onAttached={setAttached}
+          files={files}
+          sessionId={attachmentSession}
+          onFiles={attachFiles}
+          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} runId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
+          {...(host === null ? {} : { seat: <SeatPicker seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }} projectId={session?.projectId ?? projectId ?? null} onChange={change} /> })}
+          {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
+          aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
         />
-      )}
-      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-      {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
-      {startsFresh && (
-        <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
-          {t("context.switch.fresh")}
-        </Alert>
-      )}
-      <Composer
-        onSend={send}
-        busy={busy}
-        blocked={needsRun}
-        attached={attached}
-        onAttached={setAttached}
-        files={files}
-        sessionId={attachmentSession}
-        onFiles={attachFiles}
-        {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} runId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
-        aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
-      />
+      </Stack>
       <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
         {heldSwitch !== null && (
           <Stack gap="md">

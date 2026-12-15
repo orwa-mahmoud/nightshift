@@ -60,7 +60,7 @@ pub fn defaults() -> Value {
         "density": value("DENSITIES", "comfortable"),
         "contrast": value("CONTRASTS", "standard"),
         "motion": value("MOTIONS", "system"),
-        "toolDensity": value("TOOL_DENSITIES", "list"),
+        "showToolCalls": true,
         "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
         "tourSeen": false,
         "contextThresholds": {
@@ -224,13 +224,10 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "density" => one_of("DENSITIES", v).then(|| v.clone()).ok_or_else(fail),
         "contrast" => one_of("CONTRASTS", v).then(|| v.clone()).ok_or_else(fail),
         "motion" => one_of("MOTIONS", v).then(|| v.clone()).ok_or_else(fail),
-        "toolDensity" => one_of("TOOL_DENSITIES", v)
-            .then(|| v.clone())
-            .ok_or_else(fail),
         "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
-        "tourSeen" => v.is_boolean().then(|| v.clone()).ok_or_else(fail),
+        "showToolCalls" | "tourSeen" => v.is_boolean().then(|| v.clone()).ok_or_else(fail),
         "contextThresholds" => nested("contextThresholds", v, |k, f| {
             matches!(k, "amber" | "red")
                 && whole(

@@ -17,7 +17,7 @@ import { renderWithProviders } from "../../test/render";
 import { Frame } from "./frame/Frame";
 
 const SETTINGS: SettingsResponse = {
-  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", toolDensity: "list", commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
+  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", showToolCalls: true, commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
   hasOwnBackground: false,
 };
 

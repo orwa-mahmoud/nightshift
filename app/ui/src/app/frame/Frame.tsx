@@ -6,7 +6,7 @@ import { clickCall, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { useSettings } from "@shared/settings/use-settings";
 import { Suspense, useCallback, useMemo, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import { Outlet, useLocation, useMatch } from "react-router";
 import { ErrorBoundary } from "../errors/ErrorBoundary";
 import { PageFailed } from "../errors/PageFailed";
 import { NAV_ENTRIES } from "../nav";
@@ -18,6 +18,7 @@ import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
 import { AssistantLauncher } from "@features/chat/AssistantLauncher";
+import { SESSIONS_PAGE_PATHS } from "@features/chat/paths";
 import { ChatPanel } from "@features/chat/chat-panel";
 import { useChatPanel } from "@shared/chat/panel";
 import { WebMcpDoor } from "../WebMcpDoor";
@@ -46,6 +47,8 @@ export const Frame = () => {
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const assistantPlace = settings.data?.settings.assistantPlace ?? DEFAULT_ASSISTANT_PLACE;
   const panel = useChatPanel();
+  // A conversation's own page has no use for a button that opens one.
+  const onConversation = useMatch(SESSIONS_PAGE_PATHS.session) !== null;
   const [move, setMove] = useState<AgentMove | null>(null);
   /** The bar's places a page fills: its name, its list's tools, its sections and its search; its actions go in the menu. */
   const [title, setTitle] = useState<HTMLElement | null>(null);
@@ -114,7 +117,7 @@ export const Frame = () => {
       <AssistantLauncher
         place={assistantPlace}
         opened={panel.opened}
-        hidden={panel.opened && panel.expanded}
+        hidden={panel.opened ? panel.expanded : onConversation}
         onToggle={panel.toggle}
         onMove={(place) => { call("assistant.move", { ...place }); }}
       />

@@ -1,20 +1,22 @@
 import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Group, Text, Tooltip } from "@mantine/core";
-import { IconExternalLink, IconLayoutSidebarRight, IconMaximize, IconPlayerStop } from "@tabler/icons-react";
+import { IconExternalLink, IconLayoutSidebarRight, IconMaximize } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { SESSION_STATE_COLORS } from "./session-state";
 import type { ChatPlace } from "./chat-place";
 
-/** The conversation's name and state, and the ways to move it to another place or stop it. */
-export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove, onStop }: Readonly<{
+/** The conversation's name, that its agent is at work, and the ways to move it to another place. */
+export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove, options }: Readonly<{
   session: ChatSessionSummary | null;
   sessionId: string | null;
   place: ChatPlace;
   purpose: SessionPurpose;
   working: boolean;
   onMove: ((place: ChatPlace, sessionId: string) => void) | undefined;
-  onStop: (sessionId: string) => void;
+  /** The conversation's options, before the ways to move it. */
+  options?: ReactNode;
 }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   return (
@@ -23,7 +25,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove
         <Text fw={600} size="sm" truncate>
           {session?.title ?? t(`purpose.${purpose}`)}
         </Text>
-        {session !== null && (
+        {session !== null && working && (
           <Badge size="xs" variant="light" color={SESSION_STATE_COLORS[session.state]}>
             {t(`state.${session.state}`)}
           </Badge>
@@ -36,6 +38,7 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove
       </Group>
       {sessionId !== null && (
         <Group gap={2} wrap="nowrap">
+          {options}
           {place !== "panel" && (
             <Tooltip label={t("actions.toPanel")}>
               <ActionIcon variant="subtle" aria-label={t("actions.toPanel")} onClick={() => onMove?.("panel", sessionId)}>
@@ -54,13 +57,6 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove
             <Tooltip label={t("actions.popOut")}>
               <ActionIcon variant="subtle" aria-label={t("actions.popOut")} onClick={() => onMove?.("window", sessionId)}>
                 <IconExternalLink size={16} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-          {working && (
-            <Tooltip label={t("actions.stop")}>
-              <ActionIcon variant="subtle" color="red" aria-label={t("actions.stop")} onClick={() => { onStop(sessionId); }}>
-                <IconPlayerStop size={16} />
               </ActionIcon>
             </Tooltip>
           )}

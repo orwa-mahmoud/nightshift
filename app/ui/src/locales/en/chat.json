@@ -193,16 +193,16 @@
       "plain": "Now on {{seat}}"
     }
   },
+  "options": "Conversation options",
+  "runsOn": "What it runs on: {{seat}}",
   "tools": {
     "running": "running {{time}}",
     "failed": "Failed",
     "searched": "Searched for",
-    "density": {
-      "label": "How much of each tool call to show",
-      "icons": "Icons",
-      "list": "List",
-      "open": "Open"
-    }
+    "show": "Show tool calls",
+    "used_one": "Used {{count}} tool",
+    "used_other": "Used {{count}} tools",
+    "failedCount": "{{count}} failed"
   },
   "run": {
     "bound": "Run {{run}}",

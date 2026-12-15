@@ -197,16 +197,20 @@
       "plain": "الآن على {{seat}}"
     }
   },
+  "options": "خيارات المحادثة",
+  "runsOn": "ما تعمل عليه: {{seat}}",
   "tools": {
     "running": "يعمل منذ {{time}}",
     "failed": "فشل",
     "searched": "بحث عن",
-    "density": {
-      "label": "كم يُظهر من كل استدعاء أداة",
-      "icons": "أيقونات",
-      "list": "قائمة",
-      "open": "مفتوح"
-    }
+    "show": "إظهار استدعاءات الأدوات",
+    "used_zero": "لم يستخدم أدوات",
+    "used_one": "استخدم أداة واحدة",
+    "used_two": "استخدم أداتين",
+    "used_few": "استخدم {{count}} أدوات",
+    "used_many": "استخدم {{count}} أداة",
+    "used_other": "استخدم {{count}} أداة",
+    "failedCount": "فشل {{count}}"
   },
   "run": {
     "bound": "التشغيل {{run}}",

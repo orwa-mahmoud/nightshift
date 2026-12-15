@@ -192,16 +192,15 @@
       "plain": "今は {{seat}}"
     }
   },
+  "options": "会話のオプション",
+  "runsOn": "実行先: {{seat}}",
   "tools": {
     "running": "実行中 {{time}}",
     "failed": "失敗",
     "searched": "検索した語",
-    "density": {
-      "label": "各ツール呼び出しをどれだけ示すか",
-      "icons": "アイコン",
-      "list": "一覧",
-      "open": "開く"
-    }
+    "show": "ツール呼び出しを表示",
+    "used_other": "ツールを {{count}} 件使用",
+    "failedCount": "{{count}} 件失敗"
   },
   "run": {
     "bound": "実行 {{run}}",

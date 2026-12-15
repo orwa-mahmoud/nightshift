@@ -1,12 +1,13 @@
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Button, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
-import { IconPaperclip, IconX } from "@tabler/icons-react";
+import { ActionIcon, Box, FileButton, Group, Stack, Text, Textarea, Tooltip } from "@mantine/core";
+import { IconArrowUp, IconPaperclip, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
 import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { composeMessage, excerptOf, type ReplyTarget } from "@shared/chat/quoting";
 import { DraftAttachmentList, type DraftAttachments } from "./attachments";
 import { withKeys } from "@shared/ui/keys";
 import { DictationButton, DictationStatus, withWords } from "./voice/Dictation";
+import classes from "./chat.module.css";
 import { ReadingBar } from "./voice/ReadAloud";
 import { useDictation } from "./voice/use-dictation";
 
@@ -38,6 +39,10 @@ interface ComposerProps {
   readonly busy: boolean;
   readonly blocked?: boolean;
   readonly aside?: ReactNode;
+  /** What the conversation runs on, and the way to change it. */
+  readonly seat?: ReactNode;
+  /** Stops the agent; given while it is at work. */
+  readonly onStop?: () => void;
   readonly attached: Attached;
   readonly onAttached: (attached: Attached) => void;
   /** The files and records the message carries. */
@@ -55,7 +60,7 @@ interface ComposerProps {
  * a way to take it off, and goes out as the opening of the message. Files dropped on it, pasted
  * into it or picked join the message as they are attached, each shown with how it goes.
  */
-export const Composer = ({ onSend, busy, blocked = false, aside, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
+export const Composer = ({ onSend, busy, blocked = false, aside, seat, onStop, attached, onAttached, files, sessionId, onFiles, records }: Readonly<ComposerProps>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [text, setText] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -102,7 +107,7 @@ export const Composer = ({ onSend, busy, blocked = false, aside, attached, onAtt
       onDrop={onDrop}
       data-testid="chat-composer"
       data-dragging={dragging}
-      style={dragging ? { outline: "2px dashed var(--mantine-primary-color-filled)", outlineOffset: 2, borderRadius: "var(--mantine-radius-md)" } : undefined}
+      className={classes.composer}
     >
       {dragging && (
         <Text size="xs" c="dimmed" ta="center" mb={4}>
@@ -128,8 +133,8 @@ export const Composer = ({ onSend, busy, blocked = false, aside, attached, onAtt
         </Stack>
       )}
       <DraftAttachmentList files={files} sessionId={sessionId} />
-      <Group align="flex-end" gap="xs" wrap="nowrap">
-        <Textarea style={{ flex: 1 }} placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={8} />
+      <Textarea variant="unstyled" placeholder={t("placeholder")} aria-label={t("placeholder")} value={text} onChange={(event) => { setText(event.currentTarget.value); }} onKeyDown={onKeyDown} onPaste={onPaste} autosize minRows={1} maxRows={10} />
+      <Group gap={4} wrap="nowrap">
         <FileButton multiple onChange={(picked) => { onFiles(picked); }}>
           {(props) => (
             <Tooltip label={t("attachments.attachFiles")}>
@@ -140,11 +145,21 @@ export const Composer = ({ onSend, busy, blocked = false, aside, attached, onAtt
           )}
         </FileButton>
         {records}
-        <DictationButton dictation={dictation} />
+        <Box style={{ flex: 1, minWidth: 0 }}>{seat}</Box>
         {aside}
-        <Button onClick={send} loading={busy} disabled={!sendable}>
-          {t("send")}
-        </Button>
+        <DictationButton dictation={dictation} />
+        {onStop !== undefined && (
+          <Tooltip label={t("actions.stop")}>
+            <ActionIcon variant="default" size="lg" radius="xl" aria-label={t("actions.stop")} onClick={onStop}>
+              <IconPlayerStopFilled size={16} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+        <Tooltip label={t("send")}>
+          <ActionIcon variant="filled" size="lg" radius="xl" aria-label={t("send")} onClick={send} loading={busy} disabled={!sendable}>
+            <IconArrowUp size={18} />
+          </ActionIcon>
+        </Tooltip>
       </Group>
     </div>
   );

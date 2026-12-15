@@ -13,16 +13,21 @@ import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useSessions } from "@shared/chat/api";
 import { useAgents, useAgentTitle, useModelName } from "@shared/agents/use-agents";
 import { handBackToPanel, useChatPanel } from "@shared/chat/panel";
 import { openSessionWindow } from "./chat-panel";
+import classes from "./chat.module.css";
 import type { ChatPlace } from "./chat-place";
 import { ChatView } from "./ChatView";
 import { sessionPath, sessionWindowPath } from "./paths";
 import { SESSION_STATE_COLORS } from "./session-state";
 import { enumOf } from "@shared/catalog/arguments";
+import { PROJECTS_LIST_PATH } from "@shared/project-tabs";
+
+/** The key the router gives the page the app was opened on. */
+const FIRST_LOCATION = "default";
 
 /** How the agent column names an agent and a model: as the pickers do. */
 interface SeatNames {
@@ -116,15 +121,18 @@ export const SessionPage = () => {
   const { sessionId = "" } = useParams();
   const panel = useChatPanel();
   const navigate = useNavigate();
+  // A page opened from its address has nothing of the app behind it to go back to.
+  const isFirst = useLocation().key === FIRST_LOCATION;
   const move = (place: ChatPlace, id: string) => {
     if (place === "window") openSessionWindow(id);
     if (place === "panel") {
       panel.open({ sessionId: id });
-      void navigate(-1);
+      if (isFirst) void navigate(PROJECTS_LIST_PATH);
+      else void navigate(-1);
     }
   };
   return (
-    <Box h="calc(100vh - 140px)">
+    <Box className={classes.page} data-fill-page>
       <ChatView key={sessionId} sessionId={sessionId} place="page" onMove={move} onStarted={(id) => void navigate(sessionPath(id))} />
     </Box>
   );

@@ -192,16 +192,15 @@
       "plain": "现在在 {{seat}}"
     }
   },
+  "options": "对话选项",
+  "runsOn": "运行于：{{seat}}",
   "tools": {
     "running": "已运行 {{time}}",
     "failed": "失败",
     "searched": "搜索了",
-    "density": {
-      "label": "每次工具调用显示多少",
-      "icons": "图标",
-      "list": "列表",
-      "open": "展开"
-    }
+    "show": "显示工具调用",
+    "used_other": "使用了 {{count}} 个工具",
+    "failedCount": "{{count}} 个失败"
   },
   "run": {
     "bound": "运行 {{run}}",

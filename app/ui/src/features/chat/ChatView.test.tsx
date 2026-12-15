@@ -94,7 +94,8 @@ describe("a conversation", () => {
   it("moves the conversation to another agent from the picker", async () => {
     start();
     await screen.findByText("Two runs ended.");
-    const [picker] = screen.getAllByLabelText("Agent");
+    await userEvent.click(screen.getByTestId("chat-seat"));
+    const [picker] = await screen.findAllByLabelText("Agent");
     if (picker === undefined) throw new Error("the agent picker is missing");
     await userEvent.click(picker);
     await userEvent.click(await screen.findByRole("option", { name: "Codex" }));
@@ -107,6 +108,7 @@ describe("a conversation", () => {
         <ChatView sessionId={null} place="page" />
       </MemoryRouter>,
     );
+    await userEvent.click(await screen.findByTestId("chat-seat"));
     const pick = async (label: string, option: string) => {
       const [picker] = await screen.findAllByLabelText(label);
       if (picker === undefined) throw new Error(`the ${label} picker is missing`);
@@ -136,7 +138,7 @@ describe("a session about a run", () => {
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [] });
       if (url === "/api/agents") return json(OVERVIEW);
       if (url === "/api/agents/claude") return json(CLAUDE);
-      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, toolDensity: "list" }, hasOwnBackground: false });
+      if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
       if (url === "/api/projects/p1/runs") return json({ runs: [run("export-notes", "Export notes"), run("tidy-logs", "Tidy logs"), { ...run("old", "Old"), state: "ended" }] });
       return json(DETAIL);
     });

@@ -3,11 +3,11 @@ import type { CharacterSeat } from "@contracts/characters";
 import { CHARACTER_SCOPES } from "@contracts/characters";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Menu } from "@mantine/core";
+import { Button, Group, Menu, Stack, Text } from "@mantine/core";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { useAction } from "@shared/catalog/context";
 import { chooseCharacter, refreshCharacters } from "@shared/characters/api";
-import { CharacterPicker, EffectiveCharacterTag, useCharacterLookup, usePlainView } from "@shared/characters/characters";
+import { CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
@@ -95,36 +95,40 @@ export const SessionCharacter = ({ session, onSeat, onProblem }: Readonly<{
   const only = seats.length === 1 ? seats[0] : undefined;
   const seatLabel = (seat: CharacterSeat) => [title(seat.host), seat.connection, seat.model, seat.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
   return (
-    <Group gap="xs" wrap="wrap" data-testid="chat-character">
-      <EffectiveCharacterTag effective={session.character} />
-      <CharacterPicker
-        effective={session.character}
-        scope={CHARACTER_SCOPES.session}
-        label={tChat("character.label")}
-        place={tChat("character.place")}
-        onChoose={(picked) => { choose(picked).catch(onProblem); }}
-      />
-      {only !== undefined && (
-        <Button size="compact-xs" variant="light" aria-label={t("seat.useOf", name)} onClick={() => { takeSeat(only); }}>
-          {t("seat.use")}
-        </Button>
-      )}
-      {seats.length > 1 && (
-        <Menu position="bottom-end" withinPortal={false}>
-          <Menu.Target>
-            <Button size="compact-xs" variant="light" aria-label={t("seat.choose", name)}>
-              {t("seat.use")}
-            </Button>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {seats.map((seat) => (
-              <Menu.Item key={JSON.stringify(seat)} onClick={() => { takeSeat(seat); }}>
-                {seatLabel(seat)}
-              </Menu.Item>
-            ))}
-          </Menu.Dropdown>
-        </Menu>
-      )}
-    </Group>
+    <Stack gap={4} data-testid="chat-character">
+      <Text size="xs" fw={500}>
+        {tChat("character.label")}
+      </Text>
+      <Group gap="xs" wrap="wrap">
+        <CharacterPicker
+          effective={session.character}
+          scope={CHARACTER_SCOPES.session}
+          label={tChat("character.label")}
+          place={tChat("character.place")}
+          onChoose={(picked) => { choose(picked).catch(onProblem); }}
+        />
+        {only !== undefined && (
+          <Button size="compact-xs" variant="light" aria-label={t("seat.useOf", name)} onClick={() => { takeSeat(only); }}>
+            {t("seat.use")}
+          </Button>
+        )}
+        {seats.length > 1 && (
+          <Menu position="bottom-end" withinPortal={false}>
+            <Menu.Target>
+              <Button size="compact-xs" variant="light" aria-label={t("seat.choose", name)}>
+                {t("seat.use")}
+              </Button>
+            </Menu.Target>
+            <Menu.Dropdown>
+              {seats.map((seat) => (
+                <Menu.Item key={JSON.stringify(seat)} onClick={() => { takeSeat(seat); }}>
+                  {seatLabel(seat)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
+        )}
+      </Group>
+    </Stack>
   );
 };

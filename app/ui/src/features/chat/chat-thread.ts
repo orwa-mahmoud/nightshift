@@ -214,6 +214,14 @@ const COMMAND_NAMES = /^(bash|shell|powershell|command|run_command|terminal)/i;
 const SEARCH_NAMES = /^(grep|glob|search|websearch|web search|codebase_search|file_search|grep_search|list_dir|ls)/i;
 const READ_NAMES = /^(read|read_file|notebookread|webfetch|fetch)/i;
 
+const MCP_NAME = /^mcp__(.+?)__(.+)$/;
+
+/** A tool's name as a person reads it: one that a tool server offers names the server, then the tool. */
+export const toolName = (name: string): string => {
+  const [, server, tool] = MCP_NAME.exec(name) ?? [];
+  return server === undefined || tool === undefined ? name : `${server}: ${tool}`;
+};
+
 /** A tool call's kind, from its name and, where the name says little, the shape of its input. */
 export const toolKind = (call: Pick<ToolCall, "name" | "input">): ToolKind => {
   if (EDIT_NAMES.test(call.name) || field(call.input, "old_string", "new_string", "changes") !== null) return "edit";
@@ -225,7 +233,7 @@ export const toolKind = (call: Pick<ToolCall, "name" | "input">): ToolKind => {
 
 /** One line that says what a call is about: its command, its file, or what it searched for. */
 export const toolSummary = (call: Pick<ToolCall, "name" | "input">): string => {
-  const said = field(call.input, "command", "file_path", "path", "pattern", "query", "url", "description");
+  const said = field(call.input, "command", "file_path", "path", "pattern", "query", "url", "description", "key", "name");
   const firstLine = (said ?? "").split("\n")[0] ?? "";
   return firstLine;
 };

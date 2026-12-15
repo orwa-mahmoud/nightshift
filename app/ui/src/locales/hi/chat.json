@@ -193,16 +193,16 @@
       "plain": "अब {{seat}} पर"
     }
   },
+  "options": "बातचीत के विकल्प",
+  "runsOn": "किस पर चल रही है: {{seat}}",
   "tools": {
     "running": "{{time}} से चल रहा है",
     "failed": "असफल",
     "searched": "खोजा",
-    "density": {
-      "label": "हर टूल कॉल का कितना दिखाएँ",
-      "icons": "आइकन",
-      "list": "सूची",
-      "open": "खुला"
-    }
+    "show": "टूल कॉल दिखाएँ",
+    "used_one": "{{count}} टूल इस्तेमाल किया",
+    "used_other": "{{count}} टूल इस्तेमाल किए",
+    "failedCount": "{{count}} असफल"
   },
   "run": {
     "bound": "रन {{run}}",

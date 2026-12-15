@@ -92,10 +92,3 @@
   min-height: 0;
   padding: var(--mantine-spacing-sm);
 }
-
-/* Full screen, the conversation reads in a column of a comfortable width. */
-.panel[data-expanded="true"] .body {
-  width: 100%;
-  max-width: 920px;
-  margin-inline: auto;
-}
