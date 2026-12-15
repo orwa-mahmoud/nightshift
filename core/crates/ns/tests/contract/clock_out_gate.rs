@@ -207,6 +207,43 @@ fn held(f: &Fixture) -> bool {
 }
 
 #[test]
+fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
+    let f = Fixture::new("gate-helper-working");
+    armed(&f);
+    let me = std::process::id();
+    f.file(
+        "runs/night/run/.shift-lease",
+        &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
+    );
+    f.file(
+        "runs/night-helper-bb22/run/helper",
+        "parent=night\nitem=bb22\n",
+    );
+    f.file(
+        "runs/night-helper-bb22/run/.shift-lease",
+        &format!("h\ncodex\n1\nn2\n{me}\n\n"),
+    );
+    let worker = |project: &Path| {
+        let mut env = claude(project);
+        env.push(("NIGHTSHIFT_LEASE_NONCE".into(), "n1".into()));
+        env.push(("NIGHTSHIFT_LEASE_GENERATION".into(), "1".into()));
+        env
+    };
+    let holds = || native_hook(&f, &gate("claude", S1, &worker)).0;
+    for _ in 0..4 {
+        assert!(!holds().contains("DO NOT STOP"));
+    }
+    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
+        .unwrap_or_default();
+    assert!(
+        log.contains("waiting on 1 helper") && !log.contains("blocked worker"),
+        "{log}"
+    );
+    f.file("runs/night-helper-bb22/run/.ended", "shiftId=x\n");
+    assert!(holds().contains("DO NOT STOP"));
+}
+
+#[test]
 fn a_coordinator_waiting_on_its_own_subagents_is_let_go() {
     let f = Fixture::new("gate-subagent-working");
     coordinating(&f, WORKING);

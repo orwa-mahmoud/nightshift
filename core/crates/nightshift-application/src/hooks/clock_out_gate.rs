@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-use nightshift_domain::punch;
+use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
@@ -657,7 +657,8 @@ fn owned(
         ));
     }
     let transcript = Path::new(&hook.input.transcript);
-    release_blocked_worker(gate, transcript)
+    release_for_helpers(gate)
+        .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
         .or_else(|| release_for_subagents(gate, transcript))
         .unwrap_or_else(|| keep_working(gate))
@@ -757,6 +758,28 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
         return None;
     }
     gate.log(&format!("waiting on {live} subagent(s) still at work — stop released with {} open; the host wakes the session when they report", gate.open));
+    Some(Answer::Release)
+}
+
+/// A headless coordinator whose every open item is with a helper still at work has nothing to do
+/// but wait, and waiting is no block. Its host wakes it when a watch of its own reports; one that
+/// ends instead is resumed by the watchman, with the shift still armed.
+fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
+    std::env::var_os("NIGHTSHIFT_LEASE_NONCE").filter(|nonce| !nonce.is_empty())?;
+    let held = nightshift_infra::helpers::held_items(&gate.site, &gate.site.selected_run()?);
+    let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
+    let waits = nightshift_domain::punch::items(&list)
+        .iter()
+        .filter(|item| item.state == ItemState::Open)
+        .all(|item| held.contains(&item.id));
+    if held.is_empty() || !waits {
+        return None;
+    }
+    gate.log(&format!(
+        "waiting on {} helper(s) still at work — stop released with {} open; the shift stays armed",
+        held.len(),
+        gate.open
+    ));
     Some(Answer::Release)
 }
 
