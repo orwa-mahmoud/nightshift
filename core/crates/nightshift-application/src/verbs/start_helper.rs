@@ -693,11 +693,18 @@ fn prompt(h: &Helper) -> String {
         let lane = h.o.judge;
         return format!("Nightshift judge: you are run {name}, judge {lane} of the attempts at item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Several attempts. Read the item with ns punch-list item {item} and list the attempts with ns attempts show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns attempts judge --item {item} --recommend --take <attempt> [--with <attempts>] --by \"judge {lane}\" --why \"<your reasons>\", then stop.");
     }
+    // The shift's own records are outside the helper's worktree, so it is told where they are.
+    let at = |key: &str| h.parent.path(key).unwrap_or_default().display().to_string();
+    let receipt = format!(
+        "write the item's receipt in {}, in the file whose name ends in -{item}.md, making it when there is none",
+        at("receipts")
+    );
+    let snags = at("snag-log");
     match (h.o.review, h.resume) {
-        (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
-        (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, write the item's receipt, never tick it, then stop."),
-        (true, false) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."),
-        (true, true) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, then stop."),
+        (false, false) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
+        (false, true) => format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop."),
+        (true, false) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, as the Helpers section of the nightshift skill says. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, {snags}, then stop."),
+        (true, true) => format!("Nightshift reviewer: you are run {name}, the reviewer of item {item} of the shift {parent}, resuming that review, as the Helpers section of the nightshift skill says. Continue from what is already in this worktree. Read the item with ns punch-list item {item}, the changes that made it in this worktree, its receipt and any evidence. Change no file and make no commit. Append each finding, or that you found none, to the shift's snag log, {snags}, then stop."),
     }
 }
 
