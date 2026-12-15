@@ -200,6 +200,8 @@ struct Thread {
     /// one before, and whether the turn's last word on it is still to be kept.
     context: domain::ContextReport,
     context_unsettled: bool,
+    /// The turn in hand was refused because the agent is not signed in.
+    signed_out: bool,
 }
 
 impl Thread {
@@ -215,6 +217,7 @@ impl Thread {
                 self.in_turn = true;
                 self.partial.clear();
             }
+            Event::SignInNeeded => self.signed_out = true,
             Event::TextDelta(text) => self.partial.push_str(text),
             Event::ThinkingDelta(text) => self.thinking.push_str(text),
             Event::Message {

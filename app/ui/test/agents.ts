@@ -60,6 +60,7 @@ export const agentOf = (host: string, models: readonly string[] = [], overrides:
   capabilities: { chat: true, worker: true, schedule: true, signInProbe: true, apiKey: true, pluginInstall: true, chatEffort: "native", workerEffort: "native", chatCompact: false },
   plugin: pluginOf(),
   takesApiKey: true,
+  signInCommand: `${host} login`,
   guideUrl: `https://example.test/${host}`,
   ...overrides,
 });

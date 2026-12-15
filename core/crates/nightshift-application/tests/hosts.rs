@@ -1436,6 +1436,35 @@ fn turn_ends(hooks: &Arc<Hooks>) {
     });
 }
 
+#[test]
+fn an_agent_refused_for_its_sign_in_is_let_go_so_the_next_message_starts_a_new_one() {
+    use nightshift_domain::chat::{Event, State};
+    let computer = Computer::new("signed-out");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "one").expect("the message is sent");
+    assert!(chat.say(&id, "two").expect("the message waits"));
+    let first = Arc::clone(&hooks_of(&id)[0]);
+    (first.event)(Event::SignInNeeded);
+    (first.event)(Event::TurnEnd {
+        is_error: true,
+        text: "session expired".into(),
+    });
+    // What waits would be refused the same way, so it stays the person's to send.
+    assert_eq!(
+        waiting(&chat, &id),
+        [("two".to_owned(), "waiting".to_owned())]
+    );
+    assert_eq!(
+        chat.session(&id).expect("the session reads").state,
+        State::Idle
+    );
+    chat.say(&id, "one again").expect("the message is sent");
+    assert_eq!(hooks_of(&id).len(), 2, "the old agent took the message");
+}
+
 /// The texts waiting in a session's line, with each one's state.
 fn waiting(chat: &Chat, id: &str) -> Vec<(String, String)> {
     chat.line(id)

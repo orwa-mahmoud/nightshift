@@ -551,6 +551,10 @@ fn notification(method: &str, params: &Value, server: &str) -> Line {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
+            let refused = params.pointer("/turn/error/codexErrorInfo");
+            if refused.and_then(Value::as_str) == Some("unauthorized") {
+                line.events.push(Event::SignInNeeded);
+            }
             line.events.push(Event::TurnEnd {
                 is_error: !status.is_empty() && status != "completed",
                 text: message,
@@ -846,6 +850,16 @@ mod tests {
             (Some("thread/resume"), Some("thread-9"))
         );
         assert!(resumed["params"].get("model").is_none());
+    }
+
+    #[test]
+    fn a_turn_refused_for_the_sign_in_says_so_before_it_ends() {
+        let ended = |info: &str| {
+            let line = json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": { "id": "u1", "status": "failed", "error": { "message": "refused", "codexErrorInfo": info } } } });
+            parse_line(&line.to_string(), "nightshift").events
+        };
+        assert_eq!(ended("unauthorized")[0], Event::SignInNeeded);
+        assert!(!ended("serverOverloaded").contains(&Event::SignInNeeded));
     }
 
     #[test]

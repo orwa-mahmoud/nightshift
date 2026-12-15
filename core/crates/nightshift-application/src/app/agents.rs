@@ -302,8 +302,15 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     agent["connection"] = json!(connection);
     agent["plugin"] = plugin_json(host);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
+    agent["signInCommand"] = json!(sign_in_command(host));
     agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
     Ok(agent)
+}
+
+/// What a person runs in a terminal to sign `host`'s CLI in; `None` when it has no such command.
+fn sign_in_command(host: &str) -> Option<String> {
+    let set = |name| hosts::field(host, name).filter(|v| !v.is_empty());
+    Some(format!("{} {}", set("BIN")?, set("LOGIN_ARGS")?))
 }
 
 /// Install the plugin into `host` with its own commands, or update the copy it has.

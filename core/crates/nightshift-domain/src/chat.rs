@@ -75,6 +75,9 @@ pub enum Event {
         text: String,
     },
     Error(String),
+    /// The host refused the turn because it is not signed in, or its sign-in or key is no longer
+    /// good. The turn's end follows with the host's own words.
+    SignInNeeded,
     /// A piece of the agent's thinking as it arrives; the whole follows as [`Event::Thinking`].
     ThinkingDelta(String),
     /// One whole stretch of the agent's thinking, as plain text.
@@ -217,6 +220,7 @@ impl Event {
                 json!({ "kind": "turn-end", "isError": is_error, "text": text })
             }
             Self::Error(message) => json!({ "kind": "error", "message": message }),
+            Self::SignInNeeded => json!({ "kind": "sign-in-needed" }),
             Self::ThinkingDelta(text) => json!({ "kind": "thinking-delta", "text": text }),
             Self::Thinking(text) => json!({ "kind": "thinking", "text": text }),
             Self::Compaction { summary } => json!({ "kind": "compaction", "summary": summary }),

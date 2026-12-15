@@ -125,6 +125,16 @@ fn api_error(data: &Value) -> bool {
     data.get("is_api_error_message").and_then(Value::as_bool) == Some(true)
 }
 
+/// What the CLI's stand-in for a refused turn means: that the sign-in is missing or no longer good,
+/// or nothing the turn's result does not say.
+fn refusal_events(data: &Value) -> Vec<Event> {
+    if data.get("error").and_then(Value::as_str) == Some("authentication_failed") {
+        vec![Event::SignInNeeded]
+    } else {
+        Vec::new()
+    }
+}
+
 /// A piece of the reply or of the thinking, as it streams.
 fn stream_events(data: &Value) -> Vec<Event> {
     let event = data.get("event");
@@ -296,7 +306,8 @@ pub fn parse_line(line: &str) -> (Option<String>, Vec<Event>) {
             }]
         }
         Some("stream_event") if !from_subagent(&data) => stream_events(&data),
-        Some("assistant") if !from_subagent(&data) && !api_error(&data) => assistant_events(&data),
+        Some("assistant") if !from_subagent(&data) && api_error(&data) => refusal_events(&data),
+        Some("assistant") if !from_subagent(&data) => assistant_events(&data),
         // The summary the host carries on from after a compaction.
         Some("user")
             if !from_subagent(&data)
@@ -505,7 +516,9 @@ mod tests {
         assert!(matches!(&events[2], Event::ToolCall { name, .. } if name == "Read"));
         // The CLI's stand-in for a refused turn is no reply: the turn's result reports the failure.
         let refused = r#"{"type":"assistant","error":"authentication_failed","is_api_error_message":true,"message":{"model":"<synthetic>","content":[{"type":"text","text":"Failed to authenticate: OAuth session expired"}]}}"#;
-        assert_eq!(parse_line(refused).1, []);
+        assert_eq!(parse_line(refused).1, [Event::SignInNeeded]);
+        let busy = refused.replace("authentication_failed", "server_error");
+        assert_eq!(parse_line(&busy).1, []);
         // A subagent's thinking stays with the subagent.
         let inner = r#"{"type":"assistant","parent_tool_use_id":"t9","message":{"content":[{"type":"thinking","thinking":"inner"}]}}"#;
         assert_eq!(parse_line(inner).1, []);

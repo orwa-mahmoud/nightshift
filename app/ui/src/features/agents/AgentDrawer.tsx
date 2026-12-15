@@ -1,7 +1,7 @@
 import type { AgentInfo } from "@contracts/agents";
 import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Drawer, Group, Modal, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Code, Drawer, Group, Modal, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { QueryState } from "@shared/ui/QueryState";
@@ -148,6 +148,7 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
       {(!agent.installed || needsSignIn) && (
         <Section title={t("steps.title")}>
           <Text size="sm">{agent.installed ? t("steps.signIn", { agent: name }) : t("steps.install", { agent: name })}</Text>
+          {needsSignIn && agent.signInCommand !== null && <Code block dir="ltr">{agent.signInCommand}</Code>}
           <Anchor href={agent.guideUrl} target="_blank" rel="noreferrer" size="sm">
             {t("steps.guide", { agent: name })}
           </Anchor>

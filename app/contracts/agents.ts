@@ -125,6 +125,8 @@ export interface AgentInfo {
   readonly plugin: AgentPlugin;
   /** True when the app can hand this agent an API key. */
   readonly takesApiKey: boolean;
+  /** What a person runs in a terminal to sign the agent in; null when it has no such command. */
+  readonly signInCommand: string | null;
   /** The agent's own install and sign-in steps, for a person to follow. */
   readonly guideUrl: string;
 }

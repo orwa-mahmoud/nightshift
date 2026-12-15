@@ -31,6 +31,8 @@ export type ThreadNote =
   | { readonly note: "interrupted" }
   | { readonly note: "failed"; readonly text: string }
   | { readonly note: "error"; readonly text: string }
+  /** The agent refused the turn until it is signed in. */
+  | { readonly note: "signIn" }
   | { readonly note: "asked"; readonly text: string }
   /** The conversation carries on from an earlier message of the conversation `from`. */
   | { readonly note: "rewind"; readonly from: string; readonly how: RewindWay }
@@ -88,6 +90,10 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
     close();
     items.push({ kind: "note", key: `n${String(kept.seq)}`, at: kept.at, ...what });
   };
+  const asksSignIn = (): boolean => {
+    const last = items.at(-1);
+    return block === null && last?.kind === "note" && last.note === "signIn";
+  };
   /** A tool's result joins the call it answers, whichever stretch that call is in. */
   const answer = (kept: KeptEvent, event: Extract<ChatEvent, { kind: "tool-result" }>): void => {
     const found = calls.get(event.id);
@@ -143,8 +149,12 @@ export const threadOf = (events: readonly KeptEvent[], partial = "", thinking = 
         note(kept, { note: "interrupted" });
         return;
       case "turn-end":
-        if (event.isError) note(kept, { note: "failed", text: event.text });
+        // A turn refused for the sign-in already says so, with what to do about it.
+        if (event.isError && !asksSignIn()) note(kept, { note: "failed", text: event.text });
         else close();
+        return;
+      case "sign-in-needed":
+        note(kept, { note: "signIn" });
         return;
       case "error":
         note(kept, { note: "error", text: event.message });

@@ -158,6 +158,13 @@
     "thinkingNow": "思考中…",
     "compacted": "对话已被压缩。代理从一份摘要继续。",
     "interrupted": "代理在写完这条回复之前停了。",
+    "signIn": {
+      "needed": "{{agent}} 没有回答：它尚未登录，或登录已过期。",
+      "run": "在终端运行下面的命令并登录，然后重新发送消息：",
+      "guide": "查看如何登录 {{agent}}，然后重新发送消息",
+      "keyRefused": "{{agent}} 没有回答：它的 API 密钥被拒绝。请保存有效的密钥，然后重新发送消息。",
+      "openAgents": "打开代理页面"
+    },
     "failed": "这一轮失败了：{{text}}",
     "theDefault": "默认",
     "switch": {

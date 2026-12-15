@@ -372,6 +372,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
               items={thread}
               sessionId={sessionId}
               host={session?.host ?? ""}
+              connection={session?.connection ?? null}
               density={density}
               onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
               onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}

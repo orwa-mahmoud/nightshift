@@ -16,6 +16,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { AttachmentChip } from "./attachments";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
+import { SignInNote } from "./SignInNote";
 import { ToolCalls } from "./ToolCalls";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
@@ -225,7 +226,7 @@ interface Names {
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
     if (item.note === "switch" && item.what === "host") return names.agent(value);
@@ -262,7 +263,7 @@ const CharacterNote = ({ item }: Readonly<{ item: Extract<NoteItem, { note: "cha
 };
 
 /** A quiet line in the thread: something happened to the conversation, and nobody said it. */
-const Note = ({ item, onOpenSession }: Readonly<{ item: NoteItem; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
+const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteItem; host: string; connection: string | null; onOpenSession: ((sessionId: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const agent = useAgentTitle();
   const model = useModelName();
@@ -282,6 +283,7 @@ const Note = ({ item, onOpenSession }: Readonly<{ item: NoteItem; onOpenSession:
       </details>
     );
   }
+  if (item.note === "signIn") return <SignInNote host={host} connection={connection} />;
   if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "rewind") {
     return (
@@ -309,13 +311,15 @@ interface Props extends ThreadActions {
   readonly sessionId?: string | null;
   /** The agent the conversation runs on now. */
   readonly host: string;
+  /** The connection it runs on; null is the agent's default. */
+  readonly connection?: string | null;
   readonly density: ToolDensity;
   /** The name a finished reply is read aloud under; none where nothing can be read. */
   readonly readKeyOf?: (key: string) => string;
 }
 
 /** A conversation as it happened: the person's messages, the agent's work, and what changed along the way. */
-export const Thread = ({ items, sessionId = null, host, density, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
+export const Thread = ({ items, sessionId = null, host, connection = null, density, readKeyOf, onQuote, onReply, onEdit, onOpenSession }: Readonly<Props>) => {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -358,7 +362,7 @@ export const Thread = ({ items, sessionId = null, host, density, readKeyOf, onQu
       {items.map((item) => {
         if (item.kind === "person") return <Person key={item.key} item={item} sessionId={sessionId} onJump={jump} {...shared} />;
         if (item.kind === "agent") return <Agent key={item.key} block={item} host={host} density={density} readKey={readKeyOf?.(item.key)} {...shared} />;
-        return <Note key={item.key} item={item} onOpenSession={onOpenSession} />;
+        return <Note key={item.key} item={item} host={host} connection={connection} onOpenSession={onOpenSession} />;
       })}
     </div>
   );

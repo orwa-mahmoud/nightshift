@@ -136,6 +136,21 @@ describe("a conversation as it happened", () => {
     expect(screen.getByText("The agent stopped before it finished this reply.")).toBeInTheDocument();
   });
 
+  it("says how to sign the agent in when it refused the turn for that, in place of the agent's own error", async () => {
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["claude"]) : agentOf("claude", [], { signInCommand: "claude auth login" })));
+    const refused = [
+      kept(1, { kind: "message", role: "user", text: "Go." }),
+      kept(2, { kind: "sign-in-needed" }),
+      kept(3, { kind: "turn-end", isError: true, text: "Failed to authenticate: OAuth session expired" }),
+    ];
+    renderWithProviders(<MemoryRouter><Thread items={threadOf(refused)} host="claude" density="list" /></MemoryRouter>);
+    expect(await screen.findByText("claude auth login")).toBeInTheDocument();
+    expect(screen.queryByText(/OAuth session expired/)).toBeNull();
+    // A later failure of another kind is still told.
+    const later = threadOf([...refused, kept(4, { kind: "message", role: "user", text: "Again." }, 2), kept(5, { kind: "turn-end", isError: true, text: "overloaded" }, 2)]);
+    expect(later.at(-1)).toMatchObject({ note: "failed", text: "overloaded" });
+  });
+
   it("shows what the person's message carried: an image the agent saw, and a record it was given by path", async () => {
     const turn = [
       kept(1, { kind: "message", role: "user", text: "Compare them." }),
