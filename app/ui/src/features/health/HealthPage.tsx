@@ -1,7 +1,7 @@
 import type { ProjectHealth } from "@contracts/health";
 import { HEALTH_STATES } from "@contracts/health";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Group, Loader, Stack, Text } from "@mantine/core";
 import { projectTabPath } from "@shared/project-tabs";
 import { PageHeading } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -48,7 +48,7 @@ const ProjectHealthSection = ({ health }: Readonly<{ health: ProjectHealth }>) =
 export const HealthPage = () => {
   const { t } = useTranslation(NAMESPACES.health);
   const health = useHealth();
-  const { computer, projects } = splitComputer(health.data?.projects ?? []);
+  const { computer, projects } = splitComputer(health.read);
   return (
     <Stack gap="lg">
       <PageHeading name={t("title")} info={t("intro")} />
@@ -57,7 +57,7 @@ export const HealthPage = () => {
           {t("refresh")}
         </Button>
       </Group>
-      <QueryState isPending={health.isPending} error={health.error} hasData={health.data !== undefined} onRetry={() => void health.refetch()}>
+      <QueryState isPending={health.isPending} error={health.error} hasData={health.read.length > 0 || health.reading.length > 0} onRetry={() => void health.refetch()}>
         {computer !== null && (
           <Section title={t("computer.title")}>
             <Stack gap="sm" data-testid="health-computer">
@@ -68,7 +68,14 @@ export const HealthPage = () => {
             </Stack>
           </Section>
         )}
-        {projects.length === 0 ? <StateView state={{ kind: "empty", message: t("none") }} /> : projects.map((project) => <ProjectHealthSection key={project.projectId} health={project} />)}
+        {projects.length === 0 && health.reading.length === 0 && <StateView state={{ kind: "empty", message: t("none") }} />}
+        {projects.map((project) => <ProjectHealthSection key={project.projectId} health={project} />)}
+        {health.reading.length > 0 && (
+          <Group gap="xs" role="status" data-testid="health-reading">
+            <Loader size="xs" />
+            <Text size="sm" c="dimmed">{t("reading", { names: health.reading.join(", ") })}</Text>
+          </Group>
+        )}
       </QueryState>
     </Stack>
   );

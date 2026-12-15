@@ -1,0 +1,4 @@
+/* A project's card carries what goes on in it, so the cards stand wide enough to read a shift's name. */
+.cards {
+  --card-min: 320px;
+}

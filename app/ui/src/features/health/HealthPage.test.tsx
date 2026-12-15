@@ -1,4 +1,4 @@
-import type { HealthFinding, HealthResponse, ProjectHealth } from "@contracts/health";
+import type { HealthFinding, ProjectHealth } from "@contracts/health";
 import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_STATES } from "@contracts/health";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -39,8 +39,8 @@ const serve = (repair: { done: boolean; said: string; health: ProjectHealth } = 
       harbor = repair.health;
       return Response.json(repair);
     }
-    if (url === "/api/health") return Response.json({ projects: [harbor, BARE, LOST] } satisfies HealthResponse);
-    if (url === "/api/projects/p1/health") return Response.json(harbor);
+    if (url === "/api/projects") return Response.json({ listPath: "/list", projects: [HARBOR, BARE, LOST].map(({ projectId, name }) => ({ id: projectId, name, path: `/work/${name}`, state: "ready" })) });
+    for (const health of [harbor, BARE, LOST]) if (url === `/api/projects/${health.projectId}/health`) return Response.json(health);
     return new Response(null, { status: 404 });
   });
   return sent;
@@ -69,7 +69,8 @@ describe("the Health page", () => {
         <HealthPage />
       </MemoryRouter>,
     );
-    const projects = await screen.findAllByTestId("health-project");
+    await waitFor(() => { expect(screen.getAllByTestId("health-project")).toHaveLength(3); });
+    const projects = screen.getAllByTestId("health-project");
     expect(projects.map((project) => [project.getAttribute("data-project"), project.getAttribute("data-state")])).toEqual([["p1", "read"], ["p2", "not-set-up"], ["p3", "failed"]]);
     // What is found about the computer's agents shows once, above the projects, with its fix.
     const computer = within(screen.getByTestId("health-computer"));

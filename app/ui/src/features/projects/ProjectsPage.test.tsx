@@ -188,4 +188,18 @@ describe("the projects screen", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));
     await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }); });
   });
+
+  it("says on a project's card what runs, what waits for the person and which plans are ready", async () => {
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      input === "/api/projects/overview"
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }] }))
+        : fetched(input, init),
+    );
+    start();
+    const now = await screen.findByTestId("project-now");
+    await waitFor(() => { expect(now).toHaveTextContent("Harbor lights is running · 2 of 5 done"); });
+    expect(screen.getByRole("link", { name: "3 decisions wait for you" })).toHaveAttribute("href", "/projects/p1?tab=decisions");
+    expect(screen.getByRole("link", { name: "1 plan ready to start" })).toBeInTheDocument();
+  });
 });

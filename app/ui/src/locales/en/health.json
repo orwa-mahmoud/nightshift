@@ -38,6 +38,7 @@
     "intro": "What is found about the agents on this computer is the same for every project, so it shows once here."
   },
   "none": "No project is on your list yet.",
+  "reading": "Still checking {{names}}…",
   "refresh": "Check again",
   "maintenance": {
     "title": "Maintenance",

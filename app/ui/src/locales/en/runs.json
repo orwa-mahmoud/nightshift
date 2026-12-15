@@ -66,9 +66,9 @@
     "live": "Follow live",
     "speed": "Speed",
     "speeds": {
-      "minute": "1 min/s",
-      "tenMinutes": "10 min/s",
-      "hour": "1 h/s"
+      "slow": "Slow",
+      "normal": "Normal",
+      "fast": "Fast"
     },
     "noWebgl": "This browser cannot draw the floor. Everything it shows is in the lists.",
     "empty": "This shift has no recorded moments yet.",

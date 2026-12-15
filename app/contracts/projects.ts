@@ -19,9 +19,38 @@ export const PROJECT_PATHS = {
   add: "/api/projects/add",
   remove: "/api/projects/remove",
   found: "/api/projects/found",
+  /** GET what is going on in every ready project: a `ProjectsOverview`. */
+  overview: "/api/projects/overview",
   /** POST a `SetupRequest`: set a listed project up by `ns setup-project`. */
   setup: "/api/projects/setup",
 } as const;
+
+/** One shift, as an overview names it. */
+export interface OverviewRun {
+  readonly run: string;
+  readonly itemsDone: number;
+  readonly items: number;
+  /** The item a running shift works on. */
+  readonly workingOn: string | null;
+  /** When its log last moved, as an ISO time; null when it says none. */
+  readonly lastActivityAt: string | null;
+  /** The app's path to it. */
+  readonly link: string;
+}
+
+/** What is going on in one project. */
+export interface ProjectOverview {
+  readonly projectId: string;
+  readonly running: readonly OverviewRun[];
+  readonly openDecisions: { readonly total: number; readonly link: string };
+  readonly plansWaiting: readonly { readonly plan: string; readonly link: string }[];
+  /** The latest shift that is not running; null when there was none. */
+  readonly lastRun: OverviewRun | null;
+}
+
+export interface ProjectsOverview {
+  readonly projects: readonly ProjectOverview[];
+}
 
 /** What a person chooses when a project is set up; the first of each is the shipped value. */
 export const SETUP_CHOICES = {

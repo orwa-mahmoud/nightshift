@@ -97,5 +97,13 @@
     "go": "Set up",
     "chat": "Set up in a chat with an agent instead",
     "refused": "Setup did not finish. This is what it said:"
+  },
+  "now": {
+    "running": "{{run}} is running · {{done}} of {{total}} done",
+    "decisions_one": "{{count}} decision waits for you",
+    "decisions_other": "{{count}} decisions wait for you",
+    "plans_one": "{{count}} plan ready to start",
+    "plans_other": "{{count}} plans ready to start",
+    "nothing": "Nothing here yet"
   }
 }

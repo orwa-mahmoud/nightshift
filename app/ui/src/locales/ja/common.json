@@ -70,6 +70,7 @@
     "grip": "ドラッグしてドックを移動"
   },
   "nav": {
+    "sessions": "セッション",
     "projects": "プロジェクト",
     "settings": "設定",
     "decisions": "判断",

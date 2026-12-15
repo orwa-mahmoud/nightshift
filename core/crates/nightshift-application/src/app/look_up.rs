@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::calendar::utc_epoch;
+use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
@@ -100,6 +100,7 @@ fn run_json(project: &Summary, run: &Run) -> Value {
         "run": plain(&run.title), "project": project.name, "state": state_word(run.state),
         "itemsDone": run.count(ItemState::Ticked), "items": run.items.len(),
         "workingOn": working, "lastActivity": last_seen(run).map(|(_, stamp)| stamp),
+        "lastActivityAt": last_seen(run).map(|(at, _)| utc_text(at)),
         "link": link,
     })
 }
@@ -170,6 +171,16 @@ fn says(asked: Option<&str>, said: &str) -> bool {
     })
 }
 
+/// What is going on in every ready project, as the projects page shows it.
+///
+/// # Errors
+/// The project list or a project's records cannot be read.
+pub fn every_project() -> Result<Value, String> {
+    let mut ready = projects::list()?.1;
+    ready.retain(|p| p.state == State::Ready);
+    overview(&ready)
+}
+
 fn overview(projects: &[Summary]) -> Result<Value, String> {
     let mut running = Vec::new();
     let mut each = Vec::new();
@@ -177,7 +188,7 @@ fn overview(projects: &[Summary]) -> Result<Value, String> {
         let shifts = shifts(p)?;
         let (live, rest): (Vec<&Run>, Vec<&Run>) =
             shifts.iter().partition(|r| r.state == RunState::Armed);
-        running.extend(live.iter().map(|r| run_json(p, r)));
+        let live: Vec<Value> = live.iter().map(|r| run_json(p, r)).collect();
         let open = decisions_of(p)?
             .iter()
             .filter(|d| d.state == Standing::Open)
@@ -189,10 +200,11 @@ fn overview(projects: &[Summary]) -> Result<Value, String> {
             .map(|plan| json!({ "plan": plain(&plan.name), "link": plan_link(&p.id, &plan.key) }))
             .collect();
         each.push(json!({
-            "project": p.name, "link": page,
+            "projectId": p.id, "project": p.name, "link": page, "running": &live,
             "openDecisions": { "total": open, "link": format!("{page}{}", find::DECISIONS_TAB) },
             "plansWaiting": waiting, "lastRun": rest.first().map(|r| run_json(p, r)),
         }));
+        running.extend(live);
     }
     Ok(json!({ "running": running, "projects": each }))
 }

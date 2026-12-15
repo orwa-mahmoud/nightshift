@@ -97,5 +97,11 @@
     "go": "设置",
     "chat": "改为在和代理的对话里设置",
     "refused": "设置没有完成。它这样说："
+  },
+  "now": {
+    "running": "{{run}} 正在运行 · 已完成 {{done}}/{{total}}",
+    "decisions_other": "{{count}} 项决定等待您处理",
+    "plans_other": "{{count}} 个计划可以开始",
+    "nothing": "这里还没有内容"
   }
 }

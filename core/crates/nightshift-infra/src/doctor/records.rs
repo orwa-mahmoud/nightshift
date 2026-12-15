@@ -87,6 +87,14 @@ pub(super) fn punch(
 pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
     let path = site.path("punch-list");
     if !path.as_ref().is_some_and(|p| p.is_file()) {
+        // A site that keeps runs has no punch list between them: the last one is filed.
+        let current = crate::state_dir::kind(site.workspace())
+            == nightshift_domain::state_kind::StateKind::Current;
+        if current && site.keeps_runs() && nightshift_domain::layout::runs(site.state()).is_empty()
+        {
+            r.fact("no run on the site");
+            return;
+        }
         r.broken("punch-list.md is missing");
         return;
     }

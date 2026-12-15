@@ -70,6 +70,7 @@
     "grip": "Drag to move the dock"
   },
   "nav": {
+    "sessions": "Sessions",
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",

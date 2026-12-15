@@ -28,6 +28,8 @@ import { Link, useNavigate } from "react-router";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { addProject, removeProject, setUpProject, useFoundProjects, usePlugin } from "./api";
 import { SetupDialog } from "./SetupDialog";
+import classes from "./projects.module.css";
+import { ProjectNow } from "./ProjectNow";
 import { PROJECTS_PATHS } from "./paths";
 import { enumOf } from "@shared/catalog/arguments";
 import { AGENTS_PAGE_PATHS } from "@shared/agents/paths";
@@ -203,14 +205,21 @@ const ProjectCard = ({ project, click, onSetUp }: Readonly<{ project: ProjectSum
             {project.name}
           </CardTitle>
         </Group>
-        <Badge color={STATE_COLORS[project.state]} variant="light" style={{ flex: "none" }} data-testid="project-state">
-          {t(`state.${project.state}`)}
-        </Badge>
+        {/* A ready project says what goes on in it; only another state needs a word of its own. */}
+        {!ready && (
+          <Badge color={STATE_COLORS[project.state]} variant="light" style={{ flex: "none" }} data-testid="project-state">
+            {t(`state.${project.state}`)}
+          </Badge>
+        )}
       </Group>
       <PathText path={project.path} size="xs" c="dimmed" />
-      <Group justify="flex-end" mih={22}>
-        <NextStep project={project} click={click} onSetUp={onSetUp} />
-      </Group>
+      {ready ? (
+        <ProjectNow projectId={project.id} />
+      ) : (
+        <Group justify="flex-end" mih={22}>
+          <NextStep project={project} click={click} onSetUp={onSetUp} />
+        </Group>
+      )}
     </Stack>
   );
 };
@@ -404,6 +413,7 @@ export const ProjectsPage = () => {
               <StateView state={{ kind: "empty", message: t("empty"), action: { label: t("add.open"), onClick: () => { setAdding(true); } } }} />
             </Stack>
           ) : (
+            <div className={classes.cards}>
             <CatalogTable<ProjectSummary>
               tableId="projects"
               label={t("title")}
@@ -413,6 +423,7 @@ export const ProjectsPage = () => {
               columns={projectsColumns}
               card={projectCard}
             />
+            </div>
           )}
         </Stack>
       </QueryState>

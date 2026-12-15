@@ -70,6 +70,7 @@
     "grip": "拖动以移动停靠栏"
   },
   "nav": {
+    "sessions": "会话",
     "projects": "项目",
     "settings": "设置",
     "decisions": "决定",

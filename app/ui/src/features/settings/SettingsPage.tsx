@@ -37,6 +37,7 @@ import { AttachmentsSection } from "./AttachmentsSection";
 import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
+import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
 import classes from "./settings.module.css";
 
@@ -222,6 +223,8 @@ export const SettingsPage = () => {
                 )}
               </SettingRow>
             </Section>
+
+            <MoreSection />
 
             {callProblem !== null && <StateView state={{ kind: "failed", message: callProblem }} />}
           </Stack>

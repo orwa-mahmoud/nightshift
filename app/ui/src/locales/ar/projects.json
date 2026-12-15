@@ -97,5 +97,21 @@
     "go": "إعداد",
     "chat": "أعدّه في محادثة مع وكيل بدلًا من ذلك",
     "refused": "لم يكتمل الإعداد. هذا ما قاله:"
+  },
+  "now": {
+    "running": "{{run}} قيد التشغيل · أُنجز {{done}} من {{total}}",
+    "decisions_zero": "لا قرارات بانتظارك",
+    "decisions_one": "قرار واحد بانتظارك",
+    "decisions_two": "قراران بانتظارك",
+    "decisions_few": "{{count}} قرارات بانتظارك",
+    "decisions_many": "{{count}} قرارًا بانتظارك",
+    "decisions_other": "{{count}} قرار بانتظارك",
+    "plans_zero": "لا خطط جاهزة",
+    "plans_one": "خطة واحدة جاهزة للبدء",
+    "plans_two": "خطتان جاهزتان للبدء",
+    "plans_few": "{{count}} خطط جاهزة للبدء",
+    "plans_many": "{{count}} خطة جاهزة للبدء",
+    "plans_other": "{{count}} خطة جاهزة للبدء",
+    "nothing": "لا شيء هنا بعد"
   }
 }

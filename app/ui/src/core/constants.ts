@@ -1,6 +1,7 @@
 /** Every key the query cache uses, so a live event can mark exactly what it changed as stale. */
 export const QUERY_KEYS = {
   projects: ["projects"],
+  projectsOverview: ["projects", "overview"],
   plugin: ["plugin"],
   settings: ["settings"],
   agents: ["agents"],

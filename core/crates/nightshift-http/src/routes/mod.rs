@@ -23,7 +23,7 @@ mod schedules;
 mod sharing;
 pub mod timeline;
 use nightshift_application::app::contract::{error, status, value};
-use nightshift_application::app::{folders, plugin, projects, settings};
+use nightshift_application::app::{folders, look_up, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
 /// One request as the routes read it.
@@ -95,6 +95,13 @@ fn projects_list() -> Answer {
             &json!({ "listPath": list_path, "projects": all.iter().map(summary_json).collect::<Vec<_>>() }),
         ),
         Err(e) => internal("reading the project list", &e),
+    }
+}
+
+fn projects_overview() -> Answer {
+    match look_up::every_project() {
+        Ok(overview) => Answer::json(status("ok"), &overview),
+        Err(e) => internal("reading what goes on in the projects", &e),
     }
 }
 
@@ -298,6 +305,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         }
         ("GET", p) if p == value("API_PATHS", "projects") => projects_list(),
         ("GET", p) if p == value("PROJECT_PATHS", "found") => found_projects(),
+        ("GET", p) if p == value("PROJECT_PATHS", "overview") => projects_overview(),
         ("GET", p) if p == value("PROJECT_PATHS", "folders") => folder_listing(url),
         ("POST", p) if p == value("PROJECT_PATHS", "add") => add_project(body),
         ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),

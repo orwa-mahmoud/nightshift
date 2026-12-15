@@ -1,19 +1,39 @@
-import type { CleanHistoryEntry, CleanPass, CleanRequest, HealthResponse, ProjectHealth, RepairResponse } from "@contracts/health";
+import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse } from "@contracts/health";
 import { HEALTH_PATHS } from "@contracts/health";
+import { PROJECT_STATES } from "@contracts/projects";
 import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
 import { SHARING_PATHS } from "@contracts/sharing";
 import { PERSON_CLICK } from "@shared/delegation/api";
 import { QUERY_KEYS } from "@core/constants";
 import { getJson, sendJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useProjects } from "@shared/projects/use-projects";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
-/** Every listed project's health. Doctor only reads, so asking changes nothing. */
-export const useHealth = () => useQuery({ queryKey: QUERY_KEYS.health, queryFn: () => getJson<HealthResponse>(HEALTH_PATHS.all) });
+const projectHealthQuery = (projectId: string) => ({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: () => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId })) });
+
+/**
+ * Every listed project's health, each read on its own, so one that takes long holds back no other.
+ * Doctor only reads, so asking changes nothing.
+ */
+export const useHealth = () => {
+  const list = useProjects();
+  const listed = (list.data?.projects ?? []).filter((project) => project.state !== PROJECT_STATES.missing);
+  const reads = useQueries({ queries: listed.map((project) => projectHealthQuery(project.id)) });
+  return {
+    read: reads.flatMap((read) => (read.data === undefined ? [] : [read.data])),
+    /** The projects still being read, by name. */
+    reading: listed.filter((_, index) => reads[index]?.isPending === true).map((project) => project.name),
+    isPending: list.isPending,
+    isFetching: reads.some((read) => read.isFetching),
+    error: list.error ?? reads.find((read) => read.error !== null)?.error ?? null,
+    refetch: () => Promise.all([list, ...reads].map((read) => read.refetch())),
+  };
+};
 
 /** One project's health. */
 export const useProjectHealth = (projectId: string) =>
-  useQuery({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: () => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId })) });
+  useQuery(projectHealthQuery(projectId));
 
 export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
 

@@ -222,5 +222,14 @@
       "label": "Plain view",
       "hint": "Show agents by agent and model only: no character names, marks or role labels."
     }
+  },
+  "more": {
+    "title": "More",
+    "open": "Open",
+    "pages": {
+      "characters": "Give an agent a name, a way of working and a seat it prefers.",
+      "delegations": "Let an agent make some changes without asking you each time.",
+      "attestation": "Sign records with a key, and check who signed them."
+    }
   }
 }
