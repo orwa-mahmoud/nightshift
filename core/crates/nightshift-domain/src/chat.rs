@@ -78,6 +78,12 @@ pub enum Event {
     /// The host refused the turn because it is not signed in, or its sign-in or key is no longer
     /// good. The turn's end follows with the host's own words.
     SignInNeeded,
+    /// The host refused to work in `folder` until the person tells it to trust the folder; typing
+    /// `command` in a terminal is where it asks them.
+    TrustNeeded {
+        folder: String,
+        command: String,
+    },
     /// A piece of the agent's thinking as it arrives; the whole follows as [`Event::Thinking`].
     ThinkingDelta(String),
     /// One whole stretch of the agent's thinking, as plain text.
@@ -221,6 +227,9 @@ impl Event {
             }
             Self::Error(message) => json!({ "kind": "error", "message": message }),
             Self::SignInNeeded => json!({ "kind": "sign-in-needed" }),
+            Self::TrustNeeded { folder, command } => {
+                json!({ "kind": "trust-needed", "folder": folder, "command": command })
+            }
             Self::ThinkingDelta(text) => json!({ "kind": "thinking-delta", "text": text }),
             Self::Thinking(text) => json!({ "kind": "thinking", "text": text }),
             Self::Compaction { summary } => json!({ "kind": "compaction", "summary": summary }),

@@ -17,6 +17,7 @@ import { AttachmentChip } from "./attachments";
 import classes from "./chat.module.css";
 import type { AgentBlock, ThreadItem } from "./chat-thread";
 import { SignInNote } from "./SignInNote";
+import { TrustNote } from "./TrustNote";
 import { ToolCalls } from "./ToolCalls";
 import { ReadAloudButton } from "./voice/ReadAloud";
 
@@ -235,7 +236,7 @@ interface Names {
 }
 
 /** What a plain note says: the part that switched, that the turn was interrupted or failed, or its own text. */
-const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" }>, names: Names): string => {
+const noteText = (t: ChatT, item: Exclude<NoteItem, { note: "compaction" | "character" | "rewind" | "signIn" | "trust" }>, names: Names): string => {
   const named = (value: string) => {
     if (value === "") return t("thread.theDefault");
     if (item.note === "switch" && item.what === "host") return names.agent(value);
@@ -293,6 +294,7 @@ const Note = ({ item, host, connection, onOpenSession }: Readonly<{ item: NoteIt
     );
   }
   if (item.note === "signIn") return <SignInNote host={host} connection={connection} />;
+  if (item.note === "trust") return <TrustNote host={host} folder={item.folder} command={item.command} />;
   if (item.note === "character") return <CharacterNote item={item} />;
   if (item.note === "rewind") {
     return (

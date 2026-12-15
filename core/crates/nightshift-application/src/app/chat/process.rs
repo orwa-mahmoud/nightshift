@@ -102,8 +102,14 @@ impl Chat {
 
     pub(super) fn hooks(&self, id: &str, launched: u64) -> Arc<Hooks> {
         let me = || self.me.clone();
-        let (on_event, on_host, on_exit, on_ask) = (me(), me(), me(), me());
-        let (ia, ib, ic, id_) = (id.to_owned(), id.to_owned(), id.to_owned(), id.to_owned());
+        let (on_event, on_host, on_gone, on_exit, on_ask) = (me(), me(), me(), me(), me());
+        let (ia, ib, ig, ic, id_) = (
+            id.to_owned(),
+            id.to_owned(),
+            id.to_owned(),
+            id.to_owned(),
+            id.to_owned(),
+        );
         Arc::new(Hooks {
             event: Box::new(move |e| {
                 if let Some(chat) = on_event.upgrade() {
@@ -117,6 +123,7 @@ impl Chat {
                 let stored = {
                     let mut s = chat.lock();
                     let Some(l) = s.get_mut(&ib) else { return };
+                    l.resending = None;
                     if l.stored.host_session.as_deref() == Some(host.as_str()) {
                         return;
                     }
@@ -125,6 +132,11 @@ impl Chat {
                 };
                 if let Err(e) = chat.save(&stored) {
                     eprintln!("ns ui: saving the chat session {ib} failed: {e:?}");
+                }
+            }),
+            gone: Box::new(move || {
+                if let Some(chat) = on_gone.upgrade() {
+                    chat.start_over(&ig, launched);
                 }
             }),
             exit: Box::new(move |code, detail| {
@@ -139,6 +151,49 @@ impl Chat {
                 )
             }),
         })
+    }
+
+    /// The host no longer has this conversation: a new one is started, told what was said so far,
+    /// and given the message the old one could not take.
+    fn start_over(&self, id: &str, launched: u64) {
+        let (agent, resending, stored) = {
+            let mut s = self.lock();
+            let Some(l) = s.get_mut(id) else { return };
+            if l.thread.launch != launched {
+                return;
+            }
+            l.thread.launch += 1;
+            l.stored.host_session = None;
+            let resending = l.resending.take().map(|(message, handoff)| {
+                l.handoff = handoff;
+                message
+            });
+            (l.agent.take(), resending, l.stored.clone())
+        };
+        if let Some(agent) = agent {
+            // Its output is read on this thread, so waiting for its exit happens on another.
+            std::thread::spawn(move || agent.stop());
+        }
+        let started = self.save(&stored).and_then(|()| {
+            let Some(message) = resending else {
+                return Ok(());
+            };
+            let brief = self.act(id, true)?;
+            let agent = self.launch(id)?;
+            agent.send(&Self::briefed(&message, brief.as_deref()));
+            Ok(())
+        });
+        if let Err(e) = started {
+            eprintln!("ns ui: the conversation {id} could not be started over: {e:?}");
+            // A launch that failed has said why in the conversation.
+            if !matches!(e, ChatError::Invalid(_)) {
+                self.record(
+                    id,
+                    &Event::Error("the conversation could not be started again".into()),
+                );
+            }
+            self.set_state(id, State::Ended);
+        }
     }
 
     pub(super) fn exited(&self, id: &str, launched: u64, code: Option<i32>, detail: &str) {

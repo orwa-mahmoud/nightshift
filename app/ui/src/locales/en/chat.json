@@ -166,6 +166,10 @@
       "keyRefused": "{{agent}} did not answer: its API key was refused. Save a valid key, then send your message again.",
       "openAgents": "Open the agents page"
     },
+    "trust": {
+      "needed": "{{agent}} did not answer: you have not told it to trust the folder {{folder}} yet.",
+      "run": "Run this in a terminal and choose to trust the folder, then send your message again:"
+    },
     "failed": "The turn failed: {{text}}",
     "theDefault": "the default",
     "switch": {

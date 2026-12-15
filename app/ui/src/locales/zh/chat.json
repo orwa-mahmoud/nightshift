@@ -165,6 +165,10 @@
       "keyRefused": "{{agent}} 没有回答：它的 API 密钥被拒绝。请保存有效的密钥，然后重新发送消息。",
       "openAgents": "打开代理页面"
     },
+    "trust": {
+      "needed": "{{agent}} 没有回答：您还没有让它信任文件夹 {{folder}}。",
+      "run": "在终端中运行以下命令并选择信任该文件夹，然后重新发送消息："
+    },
     "failed": "这一轮失败了：{{text}}",
     "theDefault": "默认",
     "switch": {

@@ -49,6 +49,10 @@ impl Claude {
             stdout,
             hooks,
             move |line| {
+                if claude::conversation_gone(line) {
+                    (h.gone)();
+                    return;
+                }
                 let (id, events) = claude::parse_line(line);
                 if let Some(id) = id {
                     (h.host_session)(id);

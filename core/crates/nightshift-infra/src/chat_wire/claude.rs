@@ -126,6 +126,23 @@ fn from_subagent(data: &Value) -> bool {
     data.get("parent_tool_use_id").is_some_and(|p| !p.is_null())
 }
 
+/// Whether a line says the CLI no longer has the conversation it was asked to resume.
+#[must_use]
+pub fn conversation_gone(line: &str) -> bool {
+    const GONE: &str = "No conversation found with session ID";
+    line.contains(GONE)
+        && serde_json::from_str::<Value>(line).is_ok_and(|data| {
+            data.get("type").and_then(Value::as_str) == Some("result")
+                && data
+                    .get("errors")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|e| e.starts_with(GONE))
+        })
+}
+
 /// A message the CLI writes in the assistant's place when the API refused the turn, such as an
 /// expired sign-in: the turn's result carries the same failure, so it is no reply of the agent's.
 fn api_error(data: &Value) -> bool {

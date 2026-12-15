@@ -201,6 +201,8 @@ export type ChatEvent =
   | { readonly kind: "error"; readonly message: string }
   /** The agent refused the turn: it is not signed in, or its sign-in or key is no longer good. */
   | { readonly kind: "sign-in-needed" }
+  /** The agent refused to work in `folder` until the person tells it to trust it; `command`, typed in a terminal, is where it asks. */
+  | { readonly kind: "trust-needed"; readonly folder: string; readonly command: string }
   /** A piece of the agent's thinking as it arrives; the whole follows as `thinking`. */
   | { readonly kind: "thinking-delta"; readonly text: string }
   /** One whole stretch of the agent's thinking. Plain text, never markup. */

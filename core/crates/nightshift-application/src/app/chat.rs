@@ -170,6 +170,9 @@ struct Live {
     pending: BTreeMap<String, Pending>,
     /// What the next agent is told about the conversation so far, when it cannot resume it.
     handoff: Option<String>,
+    /// The message a resuming agent was given, and what a new one would be told with it, until
+    /// the host shows that it still has the conversation.
+    resending: Option<(Outgoing, Option<String>)>,
     /// The host's turn the next launch forks the host's conversation through, once: set by a
     /// rewind on a host that forks.
     fork: Option<String>,
@@ -200,8 +203,9 @@ struct Thread {
     /// one before, and whether the turn's last word on it is still to be kept.
     context: domain::ContextReport,
     context_unsettled: bool,
-    /// The turn in hand was refused because the agent is not signed in.
-    signed_out: bool,
+    /// The turn in hand was refused until the person does something outside the app: signs the
+    /// agent in, or tells it to trust the folder.
+    held_back: bool,
 }
 
 impl Thread {
@@ -217,7 +221,7 @@ impl Thread {
                 self.in_turn = true;
                 self.partial.clear();
             }
-            Event::SignInNeeded => self.signed_out = true,
+            Event::SignInNeeded | Event::TrustNeeded { .. } => self.held_back = true,
             Event::TextDelta(text) => self.partial.push_str(text),
             Event::ThinkingDelta(text) => self.thinking.push_str(text),
             Event::Message {
@@ -436,6 +440,7 @@ impl Chat {
                     token: token()?,
                     pending: BTreeMap::new(),
                     handoff: None,
+                    resending: None,
                     fork: None,
                     idle_since: None,
                     stopping_idle: false,
@@ -694,6 +699,7 @@ impl Chat {
                 token: token()?,
                 pending: BTreeMap::new(),
                 handoff: None,
+                resending: None,
                 fork: None,
                 idle_since: None,
                 stopping_idle: false,
@@ -720,12 +726,12 @@ impl Chat {
     pub fn send_with(&self, id: &str, text: &str, attachments: &[String]) -> Result<(), ChatError> {
         Self::has_content(text, attachments)?;
         let outgoing = self.outgoing(id, text, attachments)?;
-        let (running, needs_handoff, project, bound) = {
+        let (running, has_conversation, project, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (
                 live.agent.is_some(),
-                live.agent.is_none() && live.stored.host_session.is_none(),
+                live.stored.host_session.is_some(),
                 live.stored.summary.project_id.clone(),
                 live.stored
                     .summary
@@ -734,12 +740,13 @@ impl Chat {
                     .map(|run| (live.stored.cwd.clone(), run)),
             )
         };
-        let handoff = match (needs_handoff, bound) {
-            (false, _) => None,
+        let needs_handoff = !running && !has_conversation;
+        let handoff = match (running, bound) {
+            (true, _) => None,
             // A session bound to a run starts over from that run's records. What was said in
             // the conversation stays on the person's screen and goes to no other agent.
-            (true, Some((folder, run))) => Self::run_handoff(&folder, &run),
-            (true, None) => domain::handoff(
+            (false, Some((folder, run))) => Self::run_handoff(&folder, &run),
+            (false, None) => domain::handoff(
                 &self.read_transcript(id)?,
                 super::settings::handoff_chars(&self.person_settings()?),
             ),
@@ -752,6 +759,8 @@ impl Chat {
                 .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             if needs_handoff {
                 live.handoff = handoff;
+            } else if !running {
+                live.resending = Some((outgoing.clone(), handoff));
             }
             if live.stored.summary.title
                 == starting_title(live.stored.summary.purpose, name.as_deref())

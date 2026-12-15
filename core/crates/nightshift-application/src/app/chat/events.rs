@@ -110,21 +110,21 @@ impl Chat {
             return;
         }
         self.keep_event(id, event, &summary, seq, turn, &at);
-        // The turn is over: what waits in the line goes next, unless the agent has to be signed
-        // in first; those messages would be refused as this one was, so they keep waiting.
-        if matches!(event, Event::TurnEnd { .. }) && !self.let_signed_out_go(id) {
+        // The turn is over: what waits in the line goes next, unless the person has to act
+        // first; those messages would be refused as this one was, so they keep waiting.
+        if matches!(event, Event::TurnEnd { .. }) && !self.let_held_back_go(id) {
             self.send_waiting(id);
         }
     }
 
-    /// Let go of an agent whose turn was refused because it is not signed in; whether it was. It
-    /// may hold its old sign-in for as long as it runs, so the next message starts one that reads
-    /// the sign-in as it is then and resumes the same conversation.
-    fn let_signed_out_go(&self, id: &str) -> bool {
+    /// Let go of an agent whose turn was refused until the person acts; whether it was. It may hold
+    /// its old sign-in or trust for as long as it runs, so the next message starts one that reads
+    /// them as they are then and resumes the same conversation.
+    fn let_held_back_go(&self, id: &str) -> bool {
         let agent = {
             let mut s = self.lock();
             let Some(l) = s.get_mut(id) else { return false };
-            if !std::mem::take(&mut l.thread.signed_out) {
+            if !std::mem::take(&mut l.thread.held_back) {
                 return false;
             }
             l.thread.launch += 1;

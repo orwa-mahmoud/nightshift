@@ -527,6 +527,26 @@ fn item_events(item: &Value, completed: bool) -> Vec<Event> {
     }]
 }
 
+/// Whether a refused resume means Codex no longer has the conversation.
+#[must_use]
+pub fn conversation_gone(error: &str) -> bool {
+    error.starts_with("no rollout found")
+}
+
+/// The HTTP status a service answers with when the sign-in or the key is missing or no longer good.
+const UNAUTHORIZED: u64 = 401;
+
+/// Whether what Codex says about a failed turn means it has to be signed in: the word for it, or
+/// the status under whichever connection failure it names.
+fn refused_sign_in(info: &Value) -> bool {
+    info.as_str() == Some("unauthorized")
+        || info.as_object().is_some_and(|kinds| {
+            kinds.values().any(|kind| {
+                kind.get("httpStatusCode").and_then(Value::as_u64) == Some(UNAUTHORIZED)
+            })
+        })
+}
+
 fn notification(method: &str, params: &Value, server: &str) -> Line {
     let mut line = Line::default();
     match method {
@@ -551,8 +571,10 @@ fn notification(method: &str, params: &Value, server: &str) -> Line {
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_owned();
-            let refused = params.pointer("/turn/error/codexErrorInfo");
-            if refused.and_then(Value::as_str) == Some("unauthorized") {
+            if params
+                .pointer("/turn/error/codexErrorInfo")
+                .is_some_and(refused_sign_in)
+            {
                 line.events.push(Event::SignInNeeded);
             }
             line.events.push(Event::TurnEnd {
@@ -589,6 +611,8 @@ fn notification(method: &str, params: &Value, server: &str) -> Line {
                 ));
             }
         }
+        // Within a turn, Codex is either still trying or about to end the turn with these words.
+        "error" if params.get("turnId").is_some_and(Value::is_string) => {}
         "error" => line.events.push(Event::Error(
             params
                 .pointer("/error/message")
@@ -684,7 +708,7 @@ pub fn parse_line(line: &str, server: &str) -> Line {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{json, Value};
 
     use super::{parse_line, thread, Thread};
     use nightshift_domain::chat::{Answer, ContextReport, Event};
@@ -854,12 +878,35 @@ mod tests {
 
     #[test]
     fn a_turn_refused_for_the_sign_in_says_so_before_it_ends() {
-        let ended = |info: &str| {
+        let ended = |info: Value| {
             let line = json!({ "method": "turn/completed", "params": { "threadId": "t1", "turn": { "id": "u1", "status": "failed", "error": { "message": "refused", "codexErrorInfo": info } } } });
             parse_line(&line.to_string(), "nightshift").events
         };
-        assert_eq!(ended("unauthorized")[0], Event::SignInNeeded);
-        assert!(!ended("serverOverloaded").contains(&Event::SignInNeeded));
+        assert_eq!(ended(json!("unauthorized"))[0], Event::SignInNeeded);
+        assert_eq!(
+            ended(json!({ "httpConnectionFailed": { "httpStatusCode": 401 } }))[0],
+            Event::SignInNeeded
+        );
+        for other in [
+            json!("serverOverloaded"),
+            json!({ "httpConnectionFailed": { "httpStatusCode": 503 } }),
+        ] {
+            assert!(!ended(other).contains(&Event::SignInNeeded));
+        }
+    }
+
+    #[test]
+    fn an_error_of_a_turn_is_told_once_by_the_turns_end_and_any_other_where_it_comes() {
+        let told = |turn: Value, retries: bool| {
+            let line = json!({ "method": "error", "params": { "error": { "message": "Reconnecting... 2/5" }, "willRetry": retries, "turnId": turn } });
+            parse_line(&line.to_string(), "nightshift").events
+        };
+        assert_eq!(told(json!("u1"), true), Vec::new());
+        assert_eq!(told(json!("u1"), false), Vec::new());
+        assert_eq!(
+            told(Value::Null, false),
+            [Event::Error("Reconnecting... 2/5".into())]
+        );
     }
 
     #[test]

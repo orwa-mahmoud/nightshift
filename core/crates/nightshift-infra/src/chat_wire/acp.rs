@@ -22,6 +22,37 @@ pub enum Host {
     Antigravity,
 }
 
+impl Host {
+    /// The name its descriptor goes by.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Cursor => "cursor",
+            Self::Antigravity => "antigravity",
+        }
+    }
+}
+
+/// What a request's error says: its message, and the detail some agents keep beside it.
+#[must_use]
+pub fn error_words(error: &Value) -> String {
+    let words = |at: &str| error.pointer(at).and_then(Value::as_str);
+    let message = words("/message").unwrap_or("the agent rejected the request");
+    match words("/data/message") {
+        Some(detail) if detail != message => format!("{message}: {detail}"),
+        _ => message.to_owned(),
+    }
+}
+
+/// Whether a refused resume means the agent no longer has the conversation.
+#[must_use]
+pub fn conversation_gone(host: Host, error: &str) -> bool {
+    match host {
+        Host::Cursor => error.contains("Session \"") && error.ends_with("not found"),
+        Host::Antigravity => error.contains("Failed to read session"),
+    }
+}
+
 /// The protocol's error code for a request refused until the agent is signed in.
 const AUTH_REQUIRED: i64 = -32000;
 
@@ -29,6 +60,16 @@ const AUTH_REQUIRED: i64 = -32000;
 #[must_use]
 pub fn needs_sign_in(error: &Value) -> bool {
     error.get("code").and_then(Value::as_i64) == Some(AUTH_REQUIRED)
+}
+
+/// The folder a request was refused in because the person has not told the agent to trust it.
+#[must_use]
+pub fn untrusted_folder(error: &Value) -> Option<String> {
+    let folder = error.pointer("/data/workspacePath")?.as_str()?;
+    let message = error.get("message")?.as_str()?;
+    message
+        .contains("Workspace Trust Required")
+        .then(|| folder.to_owned())
 }
 
 /// The command line for a session; a saved Gemini key moves Antigravity to the Gemini API.

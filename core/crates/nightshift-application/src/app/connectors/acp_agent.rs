@@ -33,8 +33,8 @@ pub(super) struct AcpAgent {
     state: Arc<Mutex<AcpState>>,
     /// The agent said, opening the conversation, that its prompts take image blocks.
     takes_images: AtomicBool,
-    /// The agent refused a request until it is signed in.
-    signed_out: AtomicBool,
+    /// What the person has to do before the agent takes a request, once it refused one for that.
+    refusal: Mutex<Option<Event>>,
     launch: Launch,
     hooks: Arc<Hooks>,
 }
@@ -65,7 +65,7 @@ impl AcpAgent {
                 ..AcpState::default()
             })),
             takes_images: AtomicBool::new(false),
-            signed_out: AtomicBool::new(false),
+            refusal: Mutex::new(None),
             launch: l,
             hooks: Arc::clone(hooks),
         });
@@ -163,24 +163,42 @@ impl AcpAgent {
                 lock(&self.state).open = true;
                 self.pump();
             }
-            Err(_) if self.signed_out.load(Ordering::SeqCst) => self.refused_turn(),
+            Err(_) if self.held_back() => self.refused_turn(),
+            Err(e) if l.resume.is_some() && acp::conversation_gone(self.host, &e) => {
+                (self.hooks.gone)();
+            }
             Err(e) if !self.proc.has_exited() => {
                 (self.hooks.event)(Event::Error(format!(
                     "{} could not start: {e}",
                     self.name()
                 )));
-                match self.host {
-                    Host::Cursor => (self.hooks.event)(Event::State(State::Ended)),
-                    Host::Antigravity => self.proc.control.terminate(),
-                }
+                self.proc.control.terminate();
             }
             Err(_) => {}
         }
     }
 
-    /// Ends the turn the agent refused because it is not signed in, saying so first.
+    /// What an error asks of the person before the agent can go on; `None` for any other error.
+    fn refusal_of(&self, error: &Value) -> Option<Event> {
+        if acp::needs_sign_in(error) {
+            return Some(Event::SignInNeeded);
+        }
+        let folder = acp::untrusted_folder(error)?;
+        let cli = nightshift_infra::hosts::field(self.host.key(), "BIN")?;
+        let command = format!("cd \"{folder}\"\n{cli}");
+        Some(Event::TrustNeeded { folder, command })
+    }
+
+    /// Whether the agent takes no request until the person has done something outside the app.
+    fn held_back(&self) -> bool {
+        lock(&self.refusal).is_some()
+    }
+
+    /// Ends the turn the agent refused, saying first what the person has to do.
     fn refused_turn(&self) {
-        (self.hooks.event)(Event::SignInNeeded);
+        if let Some(refusal) = lock(&self.refusal).clone() {
+            (self.hooks.event)(refusal);
+        }
         (self.hooks.event)(Event::TurnEnd {
             is_error: true,
             text: String::new(),
@@ -271,7 +289,7 @@ impl AcpAgent {
                         (me.hooks.event)(e);
                     }
                 }
-                Ok(Err(_)) if me.signed_out.load(Ordering::SeqCst) => return me.refused_turn(),
+                Ok(Err(_)) if me.held_back() => return me.refused_turn(),
                 Ok(Err(e)) => {
                     (me.hooks.event)(Event::Error(e));
                     (me.hooks.event)(Event::TurnEnd {
@@ -328,16 +346,12 @@ impl AcpAgent {
             .as_u64()
             .or_else(|| id.as_str().and_then(|s| s.parse().ok()));
         let waiter = number.and_then(|n| lock(&self.state).pending.remove(&n));
-        let refusal = data.get("error");
-        if refusal.is_some_and(acp::needs_sign_in) {
-            self.signed_out.store(true, Ordering::SeqCst);
+        let error = data.get("error");
+        if let Some(refusal) = error.and_then(|e| self.refusal_of(e)) {
+            *lock(&self.refusal) = Some(refusal);
         }
-        let outcome = match refusal {
-            Some(e) => Err(e
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("the agent rejected the request")
-                .to_owned()),
+        let outcome = match error {
+            Some(e) => Err(acp::error_words(e)),
             None => Ok(data.get("result").cloned().unwrap_or(Value::Null)),
         };
         if let Some(w) = waiter {
@@ -386,7 +400,7 @@ impl AcpAgent {
             return;
         }
         match outcome {
-            Err(_) if self.signed_out.load(Ordering::SeqCst) => return self.refused_turn(),
+            Err(_) if self.held_back() => return self.refused_turn(),
             Err(e) if busy => {
                 (self.hooks.event)(Event::Error(self.redact(&e)));
                 (self.hooks.event)(Event::TurnEnd {

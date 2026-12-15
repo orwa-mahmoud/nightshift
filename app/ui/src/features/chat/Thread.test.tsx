@@ -165,6 +165,19 @@ describe("a conversation as it happened", () => {
     expect(later.at(-1)).toMatchObject({ note: "failed", text: "overloaded" });
   });
 
+  it("says which folder to trust, and where, when the agent refused to work in it", async () => {
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["cursor"]) : agentOf("cursor")));
+    const items = threadOf([
+      kept(1, { kind: "message", role: "user", text: "Go." }),
+      kept(2, { kind: "trust-needed", folder: "/work/app", command: 'cd "/work/app"\nagent' }),
+      kept(3, { kind: "turn-end", isError: true, text: "" }),
+    ]);
+    renderWithProviders(<MemoryRouter><Thread items={items} host="cursor" showTools /></MemoryRouter>);
+    expect(await screen.findByText(/^Cursor did not answer.*\/work\/app/i)).toBeInTheDocument();
+    expect(screen.getByText(/^cd "\/work\/app"/)).toHaveTextContent("agent");
+    expect(screen.getAllByTestId("chat-note")).toHaveLength(1);
+  });
+
   it("shows what the person's message carried: an image the agent saw, and a record it was given by path", async () => {
     const turn = [
       kept(1, { kind: "message", role: "user", text: "Compare them." }),

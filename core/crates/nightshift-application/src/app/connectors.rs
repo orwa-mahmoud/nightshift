@@ -68,6 +68,8 @@ pub struct Launch {
 pub struct Hooks {
     pub event: Box<dyn Fn(Event) + Send + Sync>,
     pub host_session: Box<dyn Fn(String) + Send + Sync>,
+    /// The host no longer has the conversation it was asked to resume.
+    pub gone: Box<dyn Fn() + Send + Sync>,
     /// The agent exited: its code, `None` for a signal, and the end of what it printed on error.
     pub exit: Box<dyn Fn(Option<i32>, String) + Send + Sync>,
     /// Ask the person; blocks until they answer.
@@ -373,6 +375,7 @@ mod tests {
         events: Arc<Mutex<Vec<Event>>>,
         hosts: Arc<Mutex<Vec<String>>>,
         exited: Arc<Mutex<bool>>,
+        gone: Arc<Mutex<bool>>,
     }
 
     impl Played {
@@ -465,9 +468,12 @@ mod tests {
             Arc::new(Mutex::new(false)),
         );
         let (e, h, x) = (Arc::clone(&events), Arc::clone(&hosts), Arc::clone(&exited));
+        let gone = Arc::new(Mutex::new(false));
+        let lost = Arc::clone(&gone);
         let hooks = Arc::new(Hooks {
             event: Box::new(move |ev| e.lock().unwrap().push(ev)),
             host_session: Box::new(move |id| h.lock().unwrap().push(id)),
+            gone: Box::new(move || *lost.lock().unwrap() = true),
             exit: Box::new(move |_, _| *x.lock().unwrap() = true),
             ask: Box::new(move |_, _| answer.clone()),
         });
@@ -480,6 +486,7 @@ mod tests {
                 events,
                 hosts,
                 exited,
+                gone,
             },
             agent,
         )
@@ -943,8 +950,18 @@ mod tests {
     }
 
     #[test]
-    fn an_acp_agent_that_is_signed_out_says_so_and_ends_the_turn() {
-        for host in ["cursor", "antigravity"] {
+    fn an_acp_agent_that_needs_the_person_first_says_so_and_ends_the_turn() {
+        let signed_out = json!({ "code": -32000, "message": "Authentication required" });
+        let untrusted = json!({ "code": -32600, "message": "Invalid request: Workspace Trust Required: /work is not trusted.", "data": { "workspacePath": "/work" } });
+        let trust = Event::TrustNeeded {
+            folder: "/work".into(),
+            command: "cd \"/work\"\nagent".into(),
+        };
+        for (host, error, wanted) in [
+            ("cursor", &signed_out, Event::SignInNeeded),
+            ("antigravity", &signed_out, Event::SignInNeeded),
+            ("cursor", &untrusted, trust),
+        ] {
             let l = Launch {
                 model: None,
                 ..options()
@@ -957,7 +974,10 @@ mod tests {
                 json!({ "jsonrpc": "2.0", "id": 1, "result": { "protocolVersion": 1 } })
             ));
             p.wait_for(|p| p.methods().contains(&"session/new".to_owned()));
-            p.print(&format!("{}\n", json!({ "jsonrpc": "2.0", "id": 2, "error": { "code": -32000, "message": "Authentication required" } })));
+            p.print(&format!(
+                "{}\n",
+                json!({ "jsonrpc": "2.0", "id": 2, "error": error })
+            ));
             p.wait_for(|p| {
                 p.events
                     .lock()
@@ -966,10 +986,59 @@ mod tests {
             });
             let events = p.events.lock().unwrap().clone();
             let at = |wanted: fn(&Event) -> bool| events.iter().position(wanted);
-            let needed = at(|e| matches!(e, Event::SignInNeeded));
+            let needed = events.iter().position(|e| *e == wanted);
             assert!(needed.is_some(), "{host}: {events:?}");
             assert!(needed < at(|e| matches!(e, Event::TurnEnd { is_error: true, .. })));
             assert!(at(|e| matches!(e, Event::Error(_))).is_none(), "{events:?}");
+            p.end();
+        }
+    }
+
+    #[test]
+    fn each_agent_says_when_it_no_longer_has_the_conversation_to_resume() {
+        let resuming = || Launch {
+            model: None,
+            resume: Some("s-1".into()),
+            ..options()
+        };
+        let (p, agent) = play("claude", resuming(), Answer::Allow(None));
+        agent.send(&Outgoing::text("hello"));
+        p.print(&format!("{}\n", json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": "s-1", "errors": ["No conversation found with session ID: s-1"] })));
+        p.wait_for(|p| *p.gone.lock().unwrap());
+        assert!(p.events.lock().unwrap().is_empty() && p.hosts.lock().unwrap().is_empty());
+        p.end();
+
+        for (host, open, error) in [
+            (
+                "codex",
+                "thread/resume",
+                json!({ "code": -32600, "message": "no rollout found for thread id s-1" }),
+            ),
+            (
+                "cursor",
+                "session/load",
+                json!({ "code": -32602, "message": "Invalid params", "data": { "message": "Session \"s-1\" not found" } }),
+            ),
+            (
+                "antigravity",
+                "session/resume",
+                json!({ "code": -32603, "message": "Failed to read session s-1; retry, or load it with session/load" }),
+            ),
+        ] {
+            let (p, agent) = play(host, resuming(), Answer::Allow(None));
+            agent.send(&Outgoing::text("hello"));
+            p.wait_for(|p| p.methods().contains(&"initialize".to_owned()));
+            p.print(&format!(
+                "{}\n",
+                json!({ "jsonrpc": "2.0", "id": 1, "result": {} })
+            ));
+            p.wait_for(|p| p.methods().contains(&open.to_owned()));
+            p.print(&format!(
+                "{}\n",
+                json!({ "jsonrpc": "2.0", "id": 2, "error": error })
+            ));
+            p.wait_for(|p| *p.gone.lock().unwrap());
+            assert!(p.events.lock().unwrap().is_empty(), "{host}");
             p.end();
         }
     }

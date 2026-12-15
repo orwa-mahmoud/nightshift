@@ -181,7 +181,14 @@ impl Codex {
             (Asked::Compact, Err(e)) => (hooks.event)(Event::Error(format!(
                 "Codex could not compact the conversation ({e})"
             ))),
-            (_, Err(e)) => (hooks.event)(Event::Error(e)),
+            (Asked::Thread, Err(e)) if l.resume.is_some() && codex::conversation_gone(&e) => {
+                (hooks.gone)();
+            }
+            // Without a conversation no message can go, so the agent ends rather than keep them.
+            (Asked::Initialize | Asked::Thread, Err(e)) => {
+                (hooks.event)(Event::Error(format!("Codex could not start: {e}")));
+                self.proc.control.terminate();
+            }
             (Asked::Initialize, Ok(_)) => {
                 self.proc.write(&codex::initialized());
                 let tid = self.next_id(Asked::Thread);

@@ -402,6 +402,7 @@ fn quiet_hooks() -> Arc<Hooks> {
     Arc::new(Hooks {
         event: Box::new(|_| {}),
         host_session: Box::new(|_| {}),
+        gone: Box::new(|| {}),
         exit: Box::new(|_, _| {}),
         ask: Box::new(|_, _| Answer::Deny(String::new())),
     })
@@ -1463,6 +1464,49 @@ fn an_agent_refused_for_its_sign_in_is_let_go_so_the_next_message_starts_a_new_o
     );
     chat.say(&id, "one again").expect("the message is sent");
     assert_eq!(hooks_of(&id).len(), 2, "the old agent took the message");
+}
+
+#[test]
+fn a_conversation_its_agent_no_longer_has_starts_over_with_what_was_said_and_the_waiting_message() {
+    use nightshift_domain::chat::{Event, State};
+    let computer = Computer::new("conversation-gone");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "The word is marmalade.").expect("it is sent");
+    let first = Arc::clone(&hooks_of(&id)[0]);
+    (first.host_session)("host-1".into());
+    (first.event)(Event::Message {
+        assistant: true,
+        text: "Noted.".into(),
+    });
+    turn_ends(&first);
+    (first.exit)(None, String::new());
+
+    chat.say(&id, "Which word?").expect("it is sent");
+    let second = Arc::clone(&hooks_of(&id)[1]);
+    (second.gone)();
+    assert_eq!(hooks_of(&id).len(), 3, "no new conversation was started");
+    let told: Vec<(Option<String>, String)> = PROBE_LAUNCHES
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|launch| launch.mcp_url.contains(&id))
+        .map(|launch| (launch.resume.clone(), launch.instructions.clone()))
+        .collect();
+    assert_eq!(told[1].0.as_deref(), Some("host-1"));
+    assert_eq!(told[2].0, None);
+    assert!(told[2].1.contains("marmalade"), "{}", told[2].1);
+    let handed = received(&id).last().expect("a message").1.clone();
+    assert!(handed.ends_with("Which word?"), "{handed}");
+    // What the old agent still says is nobody's, and the person sees one unbroken turn.
+    (second.exit)(Some(1), "No conversation found".into());
+    assert_eq!(
+        chat.session(&id).expect("the session reads").state,
+        State::Working
+    );
+    assert!(!kept(&chat, &id).iter().any(|(_, kind)| kind == "error"));
 }
 
 #[test]
