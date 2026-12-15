@@ -154,7 +154,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [entries.length, thread.length, streaming, pending.length]);
+  }, [entries.length, thread.length, streaming, pending.length, working]);
 
   /** Runs one request, shows its failure in place, and says whether it went through. */
   const run = async (work: () => Promise<unknown>): Promise<boolean> => {

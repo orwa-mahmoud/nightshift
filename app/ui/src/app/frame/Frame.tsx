@@ -47,7 +47,7 @@ export const Frame = () => {
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const assistantPlace = settings.data?.settings.assistantPlace ?? DEFAULT_ASSISTANT_PLACE;
   const panel = useChatPanel();
-  // A conversation's own page has no use for a button that opens one.
+  // On a conversation's own page the assistant steps aside: the page is the conversation.
   const onConversation = useMatch(SESSIONS_PAGE_PATHS.session) !== null;
   const [move, setMove] = useState<AgentMove | null>(null);
   /** The bar's places a page fills: its name, its list's tools, its sections and its search; its actions go in the menu. */
@@ -117,11 +117,11 @@ export const Frame = () => {
       <AssistantLauncher
         place={assistantPlace}
         opened={panel.opened}
-        hidden={panel.opened ? panel.expanded : onConversation}
+        hidden={onConversation || (panel.opened && panel.expanded)}
         onToggle={panel.toggle}
         onMove={(place) => { call("assistant.move", { ...place }); }}
       />
-      <ChatPanel place={assistantPlace} />
+      {!onConversation && <ChatPanel place={assistantPlace} />}
     </>
   );
 };
