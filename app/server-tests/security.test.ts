@@ -65,6 +65,12 @@ describe("who may talk to ns ui", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  it("serves the page afresh each time, and never in place of a file an update took away", async () => {
+    const page = await raw(app, { path: "/projects/any" });
+    expect([page.status, page.headers["cache-control"]]).toEqual([200, "no-cache"]);
+    expect((await raw(app, { path: "/assets/gone-1234.js" })).status).toBe(404);
+  });
+
   it("listens on the loopback address only", async () => {
     const address = outsideAddress();
     expect(address, "the computer needs an address besides the loopback one for this check").toBeDefined();

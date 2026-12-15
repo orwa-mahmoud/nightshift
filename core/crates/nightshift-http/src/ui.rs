@@ -285,6 +285,13 @@ pub fn mismatch(root: &Path) -> Option<String> {
     })
 }
 
+/// Where the build puts the files it names by their content.
+const BUILT_FILES: &str = "/assets/";
+/// Such a file never changes under its name, so a browser keeps it.
+const KEPT: &str = "public, max-age=31536000, immutable";
+/// The page names the files of the build it belongs to, so a browser asks for it each time.
+const ASKED_AGAIN: &str = "no-cache";
+
 /// A file inside the UI's root; nothing above it, however the path is spelled.
 fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
     let rel = path.trim_start_matches('/');
@@ -315,9 +322,16 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
             page.into_bytes(),
         );
     };
-    let file = file_under(root, path).unwrap_or_else(|| root.join(INDEX));
+    let built = path.starts_with(BUILT_FILES);
+    let file = match file_under(root, path) {
+        Some(file) => file,
+        // A tab from before an update asks for files that are gone: the page is no answer for one.
+        None if built => return Answer::not_found(),
+        None => root.join(INDEX),
+    };
     match std::fs::read(&file) {
-        Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes),
+        Ok(bytes) => Answer::bytes(status("ok"), content_type(&file), bytes)
+            .with_header("cache-control", if built { KEPT } else { ASKED_AGAIN }),
         Err(e) => {
             eprintln!("ns ui: {} could not be read: {e}", file.display());
             Answer::not_found()
