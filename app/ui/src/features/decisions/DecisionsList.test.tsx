@@ -238,6 +238,18 @@ describe("the decisions list", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("opens the filters with every list closed, and asks about answers only where there are some", async () => {
+    stubFetch(serve([DECISION, SECOND]));
+    open("/decisions", <DecisionsList tableId="decisions-all" showProject />);
+    await screen.findByText("Keep the column name");
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    await screen.findByRole("combobox", { name: "Project" });
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Answered by" })).toBeNull();
+    await userEvent.click(screen.getByRole("combobox", { name: "Project" }));
+    expect((await screen.findAllByRole("option")).length).toBeGreaterThan(0);
+  });
+
   it("offers the list's own capabilities in the catalog", async () => {
     const catalog = new ActionCatalog();
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />, catalog);

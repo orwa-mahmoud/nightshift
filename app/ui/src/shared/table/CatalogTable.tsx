@@ -137,7 +137,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   const labels = useTableLabels(i18n.language);
   const link = useTableLink<TRow>();
   const layouts = useViews(link);
-  const pages = usePagination(link);
+  const { defaultLimit, total, ...pages } = usePagination(link);
   const filterKeys = useMemo(() => filterKeysOf(columns), [columns]);
   const features = useMemo(
     () => [
@@ -213,7 +213,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       />
       {paged && pages.ready && (
         <Paper className={classes.pager} px="md" py="xs" data-testid="list-pager">
-          <PaginationFooter {...pages} {...(labels === undefined ? {} : { labels })} />
+          <PaginationFooter {...pages} {...(defaultLimit === undefined ? {} : { defaultLimit })} {...(total === undefined ? {} : { total })} {...(labels === undefined ? {} : { labels })} />
         </Paper>
       )}
     </Stack>

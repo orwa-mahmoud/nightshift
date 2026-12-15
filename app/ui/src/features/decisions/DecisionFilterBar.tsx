@@ -1,4 +1,4 @@
-import { DECISION_SORTS } from "@contracts/plans";
+import { DECISION_SORTS, DECISION_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Chip, Group, Popover, Select, SimpleGrid, Stack, TextInput, Tooltip } from "@mantine/core";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
@@ -19,6 +19,9 @@ export interface FilterOptions {
 const SEARCH_PAUSE_MS = 250;
 
 const VIEW_ICONS = { cards: <IconLayoutGrid size={16} />, table: <IconTable size={16} /> } as const;
+
+/** The filters about an answer, let go of when only open decisions show. */
+const NO_ANSWER = { by: "", answeredFrom: "", answeredTo: "" } as const;
 
 interface Props {
   readonly filters: DecisionFilters;
@@ -48,9 +51,13 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   const pick = (name: "run" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
     <Select
       label={t(`filters.${name}`)}
+      placeholder={t("filters.any")}
       data={[...choices]}
       value={filters[name] === "" ? null : filters[name]}
-      onChange={(value) => { onChange({ [name]: value ?? "" }); }}
+      onChange={(value) => {
+        // A run belongs to a project and an item to a run, so a wider choice lets go of the narrower ones.
+        onChange({ [name]: value ?? "", ...(name === "project" ? { run: "", item: "" } : {}), ...(name === "run" ? { item: "" } : {}) });
+      }}
       clearable
       searchable
       comboboxProps={{ withinPortal: false }}
@@ -61,7 +68,7 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
   );
   return (
     <Stack gap="sm" data-testid="decision-filters">
-      <Chip.Group value={filters.state} onChange={(value) => { onChange({ state: value }); }}>
+      <Chip.Group value={filters.state} onChange={(value) => { onChange({ state: value, ...(value === DECISION_STATES.open ? NO_ANSWER : {}) }); }}>
         <Group gap={6} role="group" aria-label={t("filters.state")}>
           {STATE_CHOICES.map((state) => (
             <Chip key={state} value={state} size="sm" variant="light">
@@ -90,11 +97,16 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               {showProject && pick("project", options.projects)}
               {pick("run", options.runs)}
               {pick("item", options.items)}
-              {pick("by", options.people)}
               {day("parkedFrom")}
               {day("parkedTo")}
-              {day("answeredFrom")}
-              {day("answeredTo")}
+              {/* An open decision has no answer, so who and when are asked only of the others. */}
+              {filters.state !== DECISION_STATES.open && (
+                <>
+                  {pick("by", options.people)}
+                  {day("answeredFrom")}
+                  {day("answeredTo")}
+                </>
+              )}
             </SimpleGrid>
           </Popover.Dropdown>
         </Popover>

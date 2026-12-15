@@ -228,14 +228,15 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
     openCard(decision);
     return true;
   });
+  const inProject = (decision: ProjectDecision): boolean => filters.project === "" || decision.projectId === filters.project;
   const options = useMemo<FilterOptions>(
     () => ({
       projects: found.projects.map((project) => ({ value: project.id, label: project.name })),
-      runs: sorted(every.decisions.map((decision) => decision.run)),
-      items: sorted(every.decisions.map((decision) => decision.item)),
+      runs: sorted(every.decisions.filter(inProject).map((decision) => decision.run)),
+      items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.run === "" || decision.run === filters.run)).map((decision) => decision.item)),
       people: sorted(every.decisions.map((decision) => decision.by)),
     }),
-    [found.projects, every.decisions],
+    [found.projects, every.decisions, filters.project, filters.run],
   );
   const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
   const ids = shown.map((decision) => decision.id);

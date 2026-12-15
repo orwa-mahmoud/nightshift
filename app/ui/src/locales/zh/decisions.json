@@ -59,6 +59,7 @@
     "ignored": "已忽略"
   },
   "filters": {
+    "any": "任意",
     "state": "状态",
     "search": "在决定中查找",
     "more": "筛选",

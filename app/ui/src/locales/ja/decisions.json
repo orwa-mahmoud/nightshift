@@ -59,6 +59,7 @@
     "ignored": "無視"
   },
   "filters": {
+    "any": "すべて",
     "state": "状態",
     "search": "判断を探す",
     "more": "絞り込み",
