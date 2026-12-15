@@ -50,6 +50,16 @@ pub fn running(site: &Site, helper: &str) -> bool {
     !pid.is_empty() && !hosts::known(&host) && pid_alive(&pid) == Alive::Yes
 }
 
+/// Whether a helper's worker ran and is gone without its run having ended: it crashed, was killed
+/// or failed. A helper whose worker was not started yet is not such a one.
+#[must_use]
+pub fn abandoned(site: &Site, helper: &str) -> bool {
+    let run = site.for_run(helper);
+    let started = worker_result(site, helper, "exit").is_some()
+        || lease::load(&run).is_some_and(|lease| !lease.pid.is_empty());
+    run.is_live() && started && !running(site, helper)
+}
+
 /// The items helpers of `run` are working now.
 #[must_use]
 pub fn held_items(site: &Site, run: &str) -> Vec<String> {

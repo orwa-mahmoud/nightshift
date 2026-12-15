@@ -528,6 +528,19 @@ fn resume(h: &mut Helper, running: &str) -> Result<(), u8> {
 /// The helper's run folder, made or resumed, and its record written.
 fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
     let running = "check its status; a helper that is still running is left as it is";
+    // A worker that crashed ended nothing: its run is closed first, so the item can go on.
+    if nightshift_infra::helpers::abandoned(&h.parent, &h.name) {
+        h.log(&format!(
+            "helper {} ended without clocking out; its item is handed out again",
+            h.name
+        ));
+        if !nightshift_infra::shift_end::end(&h.site, "its worker ended early") {
+            return Err(super::refuse(
+                &format!("helper {} ended early and could not be closed", h.name),
+                Some("run ns doctor, then run this again"),
+            ));
+        }
+    }
     if h.spent() {
         h.undo();
         ok(&format!(

@@ -133,3 +133,42 @@ fn a_helper_that_gets_no_worktree_is_taken_back() {
         "{text}"
     );
 }
+
+#[test]
+fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alone() {
+    let start = |name: &str, pid: u32, result: &str| {
+        let f = Fixture::new(name);
+        site(&f);
+        let run = "runs/night-helper-aa11/run";
+        f.file(&format!("{run}/helper"), "parent=night\nitem=aa11\n");
+        f.file(&format!("{run}/.shift-armed"), "");
+        f.file(
+            &format!("{run}/.shift-lease"),
+            &format!("h\ncodex\n1\nn1\n{pid}\n\n"),
+        );
+        f.file(&format!("{run}/worker-result"), result);
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("start-helper")
+            .args(project_args(&[
+                "--run", "night", "--item", "aa11", "--worker", "echoer",
+            ])(&f.project))
+            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let mut gone = Command::new("true").spawn().expect("a process");
+    let pid = gone.id();
+    gone.wait().expect("it ends");
+    let crashed = start("sh-crashed", pid, "host=codex\nexit=137\nsignal=KILL\n");
+    assert!(
+        !crashed.contains("already exists") && crashed.contains("ok helper night-helper-aa11\n"),
+        "{crashed}"
+    );
+    let alive = start("sh-alive", std::process::id(), "host=codex\n");
+    assert!(
+        alive.contains("refuse helper night-helper-aa11 already exists"),
+        "{alive}"
+    );
+}
