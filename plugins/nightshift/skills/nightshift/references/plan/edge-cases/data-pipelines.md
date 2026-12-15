@@ -25,6 +25,7 @@ rerun, a later day or a reader depends on what it wrote.
 
 ## Example lines
 
+- WHEN a file holds 900 of the 1,000 rows its sender states THEN it is named and never reads as a complete day
 - WHEN a rerun of a loaded day fails halfway THEN the day holds exactly its earlier rows or reads as incomplete
 - WHEN 3 March is reloaded without the column added on 4 March THEN it is replaced and 4 March is unchanged
 - WHEN one amount in the file is "12.50x" THEN the load reports one failed value, not a silent null
