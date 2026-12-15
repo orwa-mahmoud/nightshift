@@ -5,6 +5,7 @@
   Same options and results as runtime/install-ui:
     & install-ui.ps1                        download the newest published screens
     & install-ui.ps1 --version <version>    download that release of the screens
+    & install-ui.ps1 --named                download the release this plugin copy names
     & install-ui.ps1 --from <path>          install with no network, from the release's archive, a
                                             folder that holds archives, or a folder of built screens
     & install-ui.ps1 --list                 the installed screens, and the ones the core serves
@@ -12,8 +13,9 @@
     & install-ui.ps1 --unpin                serve the newest version that fits the core again
     & install-ui.ps1 --remove <version>     delete one installed version
   The screens are released on their own, each version built for one contract with the core.
-  runtime/ui-release.tsv names where a release publishes its archive and where the list of releases
-  is. The archive is checked against the SHA-256 published beside it before it is unpacked, refused
+  runtime/ui-release.tsv names where a release publishes its archive, where the list of releases
+  is, and the release this plugin copy ships with, by version and SHA-256. The archive is checked
+  against that SHA-256, or for any other release the one published beside it, before it is unpacked, refused
   when an entry leaves its folder or its manifest.json is missing, malformed or names another
   version, unpacked inside the store and only then renamed into place at
   %LOCALAPPDATA%\nightshift\ui\<version>. Every version stays in the store until --remove names it;
@@ -41,7 +43,7 @@ $versionPattern = '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'
 $tarBlock = 512
 
 function Stop-Usage {
-    [Console]::Error.WriteLine('usage: install-ui.ps1 [--version <version>] [--from <archive or folder>]')
+    [Console]::Error.WriteLine('usage: install-ui.ps1 [--version <version> | --named] [--from <archive or folder>]')
     [Console]::Error.WriteLine('       install-ui.ps1 --list | --pin <version> | --unpin | --remove <version>')
     exit 2
 }
@@ -185,6 +187,7 @@ function Expand-Screens {
 $mode = 'install'
 $version = ''
 $from = ''
+$named = ''
 for ($i = 0; $i -lt $Rest.Count; $i++) {
     $option = $Rest[$i]
     switch -CaseSensitive ($option) {
@@ -193,20 +196,25 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
             $value = $Rest[$i + 1]
             $i++
             if ($option -ceq '--version') {
-                if ($mode -cne 'install' -or $version.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $version.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
                 $version = $value
             } elseif ($option -ceq '--from') {
-                if ($mode -cne 'install' -or $from.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
                 $from = $value
             } else {
-                if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
                 $mode = $option.Substring(2)
                 $version = $value
             }
             break
         }
+        '--named' {
+            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
+            $named = $option
+            break
+        }
         { @('--list', '--unpin') -ccontains $_ } {
-            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0) { Stop-Usage }
+            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
             $mode = $option.Substring(2)
             break
         }
@@ -320,6 +328,14 @@ if ($mode -ceq 'remove') {
     exit 0
 }
 
+if ($named.Length -gt 0) {
+    $version = [string](Get-UIRelease 'version')
+    $named = [string](Get-UIRelease 'sha256')
+    if ($version.Length -eq 0 -or $named.Length -eq 0) {
+        Fail 'this plugin copy names no screens' "install the newest published with: $ns install-ui"
+    }
+    if ($version -cnotmatch $versionPattern) { Fail "$releaseFile names $version, which is not a version" }
+}
 $archiveName = Get-UIRelease 'archive'
 if ($null -eq $archiveName) { Fail "$releaseFile names no archive" }
 if ($version.Length -gt 0 -and (Test-Path -LiteralPath (Join-Path (Join-Path $store $version) $page) -PathType Leaf)) {
@@ -413,12 +429,16 @@ try {
         } catch {
             Fail "could not download ${url}: $($_.Exception.Message)" "check the network and the version and try again, $offline"
         }
-        try {
-            Save-Address "$url.sha256" $shaFile
-        } catch {
-            Fail "could not download $url.sha256: $($_.Exception.Message)" "check the network and try again, $offline"
+        if ($named.Length -gt 0) {
+            $expected = $named
+        } else {
+            try {
+                Save-Address "$url.sha256" $shaFile
+            } catch {
+                Fail "could not download $url.sha256: $($_.Exception.Message)" "check the network and try again, $offline"
+            }
+            $expected = [System.IO.File]::ReadAllText($shaFile)
         }
-        $expected = [System.IO.File]::ReadAllText($shaFile)
         $check = $true
     }
 

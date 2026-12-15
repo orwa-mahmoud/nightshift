@@ -64,6 +64,14 @@ verdict() {
   [[ "$output" == success* ]] || false
 }
 
+@test "the screens an app release names in the plugin need a releaser's approval" {
+  run verdict "$(pull release-bot release/screens-1.2.3 plugins/nightshift/runtime/ui-release.tsv)"
+  [[ "$output" == "pending"*"a releaser"* ]] || false
+  approved_by releaser
+  run verdict "$(pull release-bot release/screens-1.2.3 plugins/nightshift/runtime/ui-release.tsv)"
+  [[ "$output" == success* ]] || false
+}
+
 @test "a workflow change needs the owner" {
   run verdict "$(pull releaser ci/x .github/workflows/ci.yaml)"
   [[ "$output" == "pending"*"the repository owner"* ]] || false

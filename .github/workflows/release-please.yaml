@@ -11,7 +11,8 @@ name: release-please
 #   plugin   ships the pinned cores and the newest screens that fit them: the native archives on
 #            the release, and nightshift-agents on npm.
 #   app      ships the screens alone: an archive with its checksum on the release, and
-#            nightshift-ui on npm.
+#            nightshift-ui on npm. Once the archive reads back with its digest, a `chore:` pull
+#            request names those screens in the plugin, for its next release to carry.
 #
 # Commit subjects decide each version: `fix:` a patch, `feat:` a minor, `!` or a BREAKING CHANGE
 # footer a major. Subjects that reach no user (docs, chore, ci, test, refactor) open nothing. A
@@ -173,11 +174,16 @@ jobs:
           RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
-      - name: Publish the screens
+      - name: Publish the screens, verify them, and name them in the plugin
         working-directory: app
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: node tools/release.ts app --remote github --publish
+        run: |
+          set -eu
+          git config user.name 'nightshift-release[bot]'
+          git config user.email 'nightshift-release[bot]@users.noreply.github.com'
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          node tools/release.ts app --remote github --publish
 
   publish-plugin:
     # After the app's job, so a release of both ships the plugin with the new screens.

@@ -159,6 +159,35 @@ JSON
   [ "$(store_listing)" = "$before" ]
 }
 
+# name_screens <version> <sha256> — the plugin copy names that release of the screens.
+name_screens() {
+  printf 'version\t%s\ncontract\t%s\nsha256\t%s\n' "$1" "$OURS" "$2" >>"$PKG/runtime/ui-release.tsv"
+}
+
+@test "--named installs the screens the plugin copy names, checked against its own digest" {
+  publish 1.0.0
+  publish 2.0.0
+  run "$PKG/runtime/install-ui" --named
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"this plugin copy names no screens"* ]] || false
+  name_screens 1.0.0 "$(sha "$T/mirror/app-v1.0.0/nightshift-ui-1.0.0.tar.gz")"
+  # The plugin's digest is the one that counts, so the file beside the archive is not asked for.
+  rm "$T/mirror/app-v1.0.0/nightshift-ui-1.0.0.tar.gz.sha256"
+  run "$PKG/runtime/install-ui" --named
+  [ "$status" -eq 0 ]
+  [ -f "$STORE/1.0.0/index.html" ]
+  [ ! -e "$STORE/2.0.0" ]
+}
+
+@test "--named refuses an archive other than the one the plugin copy names" {
+  publish 1.0.0
+  name_screens 1.0.0 "$(printf 'another' | sha /dev/stdin)"
+  run "$PKG/runtime/install-ui" --named
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"does not match"* ]] || false
+  [ ! -e "$STORE/1.0.0" ]
+}
+
 @test "a download that fails leaves the store as it was and names the offline way" {
   publish 1.0.0
   "$PKG/runtime/install-ui" --version 1.0.0 >/dev/null

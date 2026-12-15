@@ -155,6 +155,16 @@ try {
     Assert-That ($LASTEXITCODE -eq 1) 'an archive that holds a link is refused'
     Assert-That ((Get-StoreListing) -eq $before) 'every refusal leaves the store as it was'
 
+    & $ns install-ui --named
+    Assert-That ($LASTEXITCODE -eq 1) '--named says so when the plugin names no screens'
+    Publish '0.8.5' (Get-Screens '0.8.5' $ours)
+    $named = Join-Path (Join-Path $mirror 'app-v0.8.5') 'nightshift-ui-0.8.5.tar.gz'
+    $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $named).Hash.ToLowerInvariant()
+    Remove-Item -LiteralPath "$named.sha256"
+    Add-Content -LiteralPath (Join-Path (Join-Path $pluginRoot 'runtime') 'ui-release.tsv') -Value "version`t0.8.5`ncontract`t$ours`nsha256`t$sha"
+    & $ns install-ui --named | Out-Null
+    Assert-That ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path (Join-Path $store '0.8.5') 'index.html'))) '--named installs the screens the plugin names, checked against its own digest'
+
     $bundle = Join-Path $work 'bundle'
     Write-Archive (Join-Path $bundle 'nightshift-ui-0.11.0.tar.gz') (Get-Screens '0.11.0' 'another-contract')
     $env:NIGHTSHIFT_UI_MIRROR = [System.Uri]::new((Join-Path $work 'nowhere')).AbsoluteUri

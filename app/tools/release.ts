@@ -19,7 +19,10 @@
  *            newest screens published for the pinned contract are fetched and checked, and the
  *            native archives and `nightshift-agents` are published from them.
  *   app      The built screens are published as a release archive with its checksum and as
- *            `nightshift-ui`, tagged for the contract they were built for. Nothing else moves.
+ *            `nightshift-ui`, tagged for the contract they were built for. Once the archive is
+ *            read back with its digest, a pull request names it in the plugin
+ *            (`plugins/nightshift/runtime/ui-release.tsv`), as a change that releases nothing by
+ *            itself: the next plugin release carries it.
  *
  * Every step can run again after a failure: what is already published with the same content is
  * left as it is, and a published file with other content stops the release, since nothing that was
@@ -44,6 +47,8 @@ import {
   platforms,
   readPin,
   repoRoot,
+  screensPinFile,
+  screensPinned,
   sha256,
   versions,
 } from "./package.ts";
@@ -52,6 +57,7 @@ import { npm, tar } from "./programs.ts";
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PIN_PATH = relative(repoRoot, pinFile).replaceAll("\\", "/");
+const SCREENS_PIN_PATH = relative(repoRoot, screensPinFile).replaceAll("\\", "/");
 
 function fail(message: string): never {
   throw new Error(`release: ${message}`);
@@ -399,12 +405,26 @@ const releaseApp = (remote: Remote, publish: boolean): void => {
   if (checksum !== undefined) {
     if (held === undefined || readFileSync(checksum, "utf8").trim().split(/\s+/)[0] !== sha256(held)) fail(`${name}.sha256 on the release ${tag} does not name the archive beside it`);
     say(`  kept      ${name}.sha256 on the release ${tag} (already published, names the archive)`);
-  } else if (!publish || held === undefined) say(`  would     publish ${name}.sha256 on the release ${tag}`);
-  else {
+  } else if (!publish || held === undefined) {
+    say(`  would     publish ${name}.sha256 on the release ${tag}`);
+    say(`  would     verify the archive, then propose ${SCREENS_PIN_PATH} naming screens ${version}`);
+    return;
+  } else {
     writeFileSync(`${held}.sha256`, `${sha256(held)}  ${name}\n`);
     remote.uploadAsset(tag, `${held}.sha256`);
     say(`  published ${name}.sha256 on the release ${tag}`);
   }
+  if (!publish) return;
+  const read = heldAsset(remote, tag, name);
+  if (read === undefined || sha256(read) !== sha256(held)) fail(`${name} on the release ${tag} does not read back with its digest; the plugin keeps the screens it names`);
+  const current = readFileSync(screensPinFile, "utf8");
+  const manifest = screensPinned(current, version, contract, sha256(held));
+  if (current === manifest) {
+    say(`  kept      ${SCREENS_PIN_PATH} (already names screens ${version})`);
+    return;
+  }
+  remote.proposeFile(`release/screens-${version}`, `chore: ship screens ${version}`, `The plugin ships screens ${version}: their archive is published on the release ${tag} and reads back with the digest this names.`, SCREENS_PIN_PATH, manifest);
+  say(`  proposed  ${SCREENS_PIN_PATH} naming screens ${version}`);
 };
 
 const main = (): void => {

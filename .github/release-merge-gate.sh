@@ -10,8 +10,10 @@
 # Each role includes the ones above it. The Release Please branch never counts its author: the
 # release app opens it, and a releaser's approval is what releases.
 
-# The plugin's pin of the core it runs, which a core release proposes to move.
+# The plugin's pins of the core it runs and the screens it ships with, which a core release and an
+# app release propose to move.
 CORE_PIN=plugins/nightshift/runtime/core-release.tsv
+SCREENS_PIN=plugins/nightshift/runtime/ui-release.tsv
 
 # Role ranks, lowest first, shared by the jq program and the status text.
 MERGE_ROLES='["contributor", "maintainer", "releaser", "owner"]'
@@ -37,20 +39,20 @@ roster() {
 merge_authorization() {
   jq -r --slurpfile files "$2" --slurpfile reviews "$3" --slurpfile config release-please-config.json \
     --arg owner "$4" --argjson maintainers "$5" --argjson releasers "$6" --argjson roles "$MERGE_ROLES" \
-    --arg pin "$CORE_PIN" '
+    --arg core_pin "$CORE_PIN" --arg screens_pin "$SCREENS_PIN" '
     . as $pull | $files[0] as $files | $reviews[0] as $reviews | $config[0] as $config |
     ($owner | ascii_downcase) as $owner |
     def access_file:
       . == ".github/MAINTAINERS" or . == ".github/RELEASERS" or . == ".github/CODEOWNERS" or
       . == ".github/release-merge-gate.sh" or
       startswith(".github/workflows/") or startswith(".github/actions/");
-    # What a release writes: the manifest and its configuration, the core pin the release moves
-    # once a core is published, and the changelog, version file and extra files of each component,
+    # What a release writes: the manifest and its configuration, the pins a release moves
+    # once a core or the screens are published, and the changelog, version file and extra files of each component,
     # which sit in the folder of that component.
     def release_file:
       . == ".release-please-manifest.json" or
       . == "release-please-config.json" or
-      . == $pin or
+      . == $core_pin or . == $screens_pin or
       (. as $path | any($config.packages | to_entries[];
         (if .key == "." then "" else .key + "/" end) as $folder | .value as $package |
         $path == $folder + ($package["changelog-path"] // $config["changelog-path"] // "CHANGELOG.md") or

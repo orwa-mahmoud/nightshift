@@ -196,7 +196,10 @@ The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv
 contract and each asset's SHA-256. A core release ends by opening a pull request that moves that
 pin, after every published file reads back with the digest it records. Merge the pin, then the
 plugin's release: a plugin release ships the core its pin names. A change to the screens alone
-releases the app alone, and reaches every core whose contract the screens were built for.
+releases the app alone, and reaches every core whose contract the screens were built for: a running
+app offers them. An app release ends by opening a `chore:` pull request that names those screens in
+`plugins/nightshift/runtime/ui-release.tsv`; it releases nothing by itself, and the next plugin
+release carries it to people who never took the offer.
 
 The core compiles in files from outside `core/` (the app's contract, host descriptors, catalog
 tables). `core/shared-inputs.lock` records them, and a core test fails until the lock is rewritten

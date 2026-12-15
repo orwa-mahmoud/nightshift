@@ -4,6 +4,7 @@
 #
 #   install-ui                        download the newest published screens
 #   install-ui --version <version>    download that release of the screens
+#   install-ui --named                download the release this plugin copy names
 #   install-ui --from <path>          install with no network, from the release's archive, a folder
 #                                     that holds archives, or a folder of built screens
 #   install-ui --list                 the installed screens, and the ones the core serves
@@ -12,8 +13,9 @@
 #   install-ui --remove <version>     delete one installed version
 #
 # The screens are released on their own, each version built for one contract with the core.
-# runtime/ui-release.tsv names where a release publishes its archive and where the list of
-# releases is. The archive is checked against the SHA-256 published beside it before it is
+# runtime/ui-release.tsv names where a release publishes its archive, where the list of releases
+# is, and the release this plugin copy ships with, by version and SHA-256. The archive is checked
+# against that SHA-256, or for any other release the one published beside it, before it is
 # unpacked, refused when an entry leaves its folder or its manifest.json is missing, malformed or
 # names another version, unpacked inside the store and only then renamed into place at
 # $XDG_DATA_HOME/nightshift/ui/<version> (~/.local/share when XDG_DATA_HOME is unset). Every
@@ -46,7 +48,7 @@ manifest=manifest.json
 tab="$(printf '\t')"
 
 usage() {
-  printf 'usage: install-ui [--version <version>] [--from <archive or folder>]\n' >&2
+  printf 'usage: install-ui [--version <version> | --named] [--from <archive or folder>]\n' >&2
   printf '       install-ui --list | --pin <version> | --unpin | --remove <version>\n' >&2
   exit 2
 }
@@ -146,9 +148,9 @@ core_report() {
   NIGHTSHIFT_PLUGIN_ROOT="$ns_root" "$core_bin" ui --list-screens
 }
 
-mode=install version="" from=""
+mode=install version="" from="" named=""
 set_mode() {
-  [ "$mode" = install ] && [ -z "$version" ] && [ -z "$from" ] || usage
+  [ "$mode" = install ] && [ -z "$version" ] && [ -z "$from" ] && [ -z "$named" ] || usage
   mode="$1"
 }
 while [ $# -gt 0 ]; do
@@ -157,11 +159,11 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ -n "$2" ] || usage
       case "$1" in
         --version)
-          [ "$mode" = install ] && [ -z "$version" ] || usage
+          [ "$mode" = install ] && [ -z "$version" ] && [ -z "$named" ] || usage
           version="$2"
           ;;
         --from)
-          [ "$mode" = install ] && [ -z "$from" ] || usage
+          [ "$mode" = install ] && [ -z "$from" ] && [ -z "$named" ] || usage
           from="$2"
           ;;
         *)
@@ -170,6 +172,11 @@ while [ $# -gt 0 ]; do
           ;;
       esac
       shift 2
+      ;;
+    --named)
+      set_mode install
+      named=1
+      shift
       ;;
     --list | --unpin)
       set_mode "${1#--}"
@@ -248,6 +255,12 @@ case "$mode" in
     ;;
 esac
 
+if [ -n "$named" ]; then
+  if ! version="$(ui_release version)" || ! named="$(ui_release sha256)"; then
+    fail "this plugin copy names no screens" "install the newest published with: $ns_cmd install-ui"
+  fi
+  is_version "$version" || fail "$release_file names $version, which is not a version"
+fi
 archive_name="$(ui_release archive)" || fail "$release_file names no archive"
 if [ -n "$version" ] && [ -f "$store/$version/$page" ]; then
   printf 'screens %s are installed at %s\n' "$version" "$store/$version"
@@ -323,9 +336,13 @@ else
   archive="$tmp/$name"
   why="$(fetch "$url" "$archive")" ||
     fail "could not download $url: ${why:-no reason given}" "check the network and the version and try again, $offline"
-  why="$(fetch "$url.sha256" "$tmp/sha256")" ||
-    fail "could not download $url.sha256: ${why:-no reason given}" "check the network and try again, $offline"
-  expected="$(tr -d '\r' <"$tmp/sha256")"
+  if [ -n "$named" ]; then
+    expected="$(printf '%s' "$named" | tr -d '\r')"
+  else
+    why="$(fetch "$url.sha256" "$tmp/sha256")" ||
+      fail "could not download $url.sha256: ${why:-no reason given}" "check the network and try again, $offline"
+    expected="$(tr -d '\r' <"$tmp/sha256")"
+  fi
   check=1
 fi
 

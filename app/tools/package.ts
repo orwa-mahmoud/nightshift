@@ -61,6 +61,8 @@ export const repoRoot = resolve(appRoot, "..");
 const pluginSource = join(repoRoot, "plugins", "nightshift");
 const releaseFile = join("runtime", "core-release.tsv");
 export const pinFile = join(pluginSource, releaseFile);
+/** Where the plugin names the screens it ships with. */
+export const screensPinFile = join(pluginSource, "runtime", "ui-release.tsv");
 const launcherFolder = join(repoRoot, "launcher");
 export const platforms = JSON.parse(readFileSync(join(launcherFolder, "platforms.json"), "utf8")) as readonly Platform[];
 const app = JSON.parse(readFileSync(join(appRoot, "package.json"), "utf8")) as {
@@ -122,6 +124,12 @@ export const pinned = (manifest: string, version: string, contract: string, core
   kept.splice(source, 0, `version\t${version}`);
   const rows = [...cores].sort((a, b) => a.asset.localeCompare(b.asset)).map((c) => `asset\t${c.asset}\t${c.name}\t${c.sha256}`);
   return [...kept, `contract\t${contract}`, ...rows].join("\n") + "\n";
+};
+
+/** The file naming the screens `version`, built for `contract` with the archive digest `digest`, keeping its comments and addresses. */
+export const screensPinned = (manifest: string, version: string, contract: string, digest: string): string => {
+  const kept = manifest.split("\n").filter((line) => line.length > 0 && !/^(version|contract|sha256)\t/.test(line));
+  return [...kept, `version\t${version}`, `contract\t${contract}`, `sha256\t${digest}`].join("\n") + "\n";
 };
 
 const givenCores = (given: readonly string[]): Core[] => {
