@@ -390,8 +390,8 @@ fn close_usage(site: &Site) {
 /// The pages and archives the ended shift `id` leaves: the decisions pages, the morning receipt
 /// unless the owner turned it off, the shift policy and the findings.
 fn file_records(site: &Site, id: &str) {
-    if decision_pages::build(site).is_err() {
-        shift_log::note(site, "the decisions pages were not rebuilt");
+    if let Err(e) = decision_pages::build(site) {
+        shift_log::note(site, &format!("the decisions pages were not rebuilt: {e}"));
     }
     if pref(site, "handoff", "enabled") == "false" {
         shift_log::note(
