@@ -5,7 +5,7 @@ import { RUN_STATES, type RunDetail } from "@contracts/runs";
 import type { TimelineEvent } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, UnstyledButton, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
@@ -22,19 +22,20 @@ import { StateView } from "@shared/ui/StateView";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
-import { IconArrowLeft } from "@tabler/icons-react";
+import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
 import { FloorGlance, useWorkerName } from "./FloorGlance";
+import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
 import { SECOND_MS } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
 
-/** How much shift time one second of playback covers. */
-const SPEEDS = { minute: 60, tenMinutes: 600, hour: 3600 } as const;
+/** How long a whole shift takes to play, in seconds, so a short one can be followed and a long one ends. */
+const SPEEDS = { slow: 120, normal: 45, fast: 15 } as const;
 type Speed = keyof typeof SPEEDS;
 const TICK_MS = 100;
 
@@ -45,7 +46,6 @@ const usePalette = (): FloorPalette => {
   return useMemo(() => {
     const shade = (color: string, light: number, dark: number) => theme.colors[color]?.[scheme === "dark" ? dark : light] ?? "#888888";
     return {
-      ground: scheme === "dark" ? theme.colors.dark[7] : theme.colors.gray[1],
       station: {
         waiting: shade("gray", 4, 5),
         blocked: shade("gray", 6, 7),
@@ -60,7 +60,6 @@ const usePalette = (): FloorPalette => {
       failed: shade("red", 6, 5),
       link: shade("gray", 6, 4),
       label: scheme === "dark" ? theme.colors.gray[0] : theme.colors.dark[7],
-      grid: scheme === "dark" ? theme.colors.dark[5] : theme.colors.gray[3],
     };
   }, [theme, scheme]);
 };
@@ -127,7 +126,7 @@ export const FloorPage = () => {
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [following, setFollowing] = useState(false);
-  const [speed, setSpeed] = useState<Speed>("tenMinutes");
+  const [speed, setSpeed] = useState<Speed>("normal");
   const [picked, setPicked] = useState<FloorPick | null>(null);
 
   const events = useMemo(() => {
@@ -143,6 +142,8 @@ export const FloorPage = () => {
   const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const atRef = useRef(at);
+  atRef.current = at;
 
   // New moments of a running shift arrive on the live stream.
   const onEvent = useCallback(
@@ -159,9 +160,10 @@ export const FloorPage = () => {
 
   useEffect(() => {
     if (!playing || span === null) return undefined;
+    const step = ((span.to - span.from) / (SPEEDS[speed] * SECOND_MS)) * TICK_MS;
     const timer = setInterval(() => {
       setCursor((current) => {
-        const next = (current ?? span.from) + SPEEDS[speed] * TICK_MS;
+        const next = (current ?? span.from) + step;
         if (next >= span.to) {
           setPlaying(false);
           return span.to;
@@ -179,6 +181,7 @@ export const FloorPage = () => {
       const created = new FloorScene(element, palette, reducedMotion, setPicked);
       created.setStations(floorAt(run.data.items, [], 0).stations);
       created.show(stateRef.current);
+      created.setTime(atRef.current);
       scene.current = created;
     } catch (error) {
       reportError(error, "floor:webgl");
@@ -194,6 +197,7 @@ export const FloorPage = () => {
 
   useEffect(() => scene.current?.repaint(palette), [palette]);
   useEffect(() => scene.current?.show(state), [state]);
+  useEffect(() => scene.current?.setTime(at), [at]);
 
   const togglePlay = () => {
     if (playing) {
@@ -324,7 +328,7 @@ export const FloorPage = () => {
               <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
                 {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" data-testid="floor-canvas" />}
               </Paper>
-              <Paper withBorder radius="lg" p="sm" w={300} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <ScrollArea.Autosize mah="50%">
                   <FloorGlance state={state} decisionTitle={decisionTitle} onPick={setPicked} />
                 </ScrollArea.Autosize>
@@ -333,18 +337,7 @@ export const FloorPage = () => {
                   {t("floor.moments")}
                 </Text>
                 <ScrollArea style={{ flex: 1 }}>
-                  <Stack gap={2}>
-                    {events.map((event) => (
-                      <UnstyledButton key={event.id} onClick={() => { seek(Date.parse(event.at)); }} data-testid="floor-moment">
-                        <Text size="xs" {...(Date.parse(event.at) <= at ? {} : { c: "dimmed" })} fw={state.last?.id === event.id ? 700 : 400}>
-                          {format.dateTime(event.at)} · {t(`floor.kinds.${event.kind}`)}
-                          {event.role === null ? "" : ` · ${workerName({ role: event.role, lane: event.lane })}`}
-                          {event.itemId === null ? "" : ` · ${t("floor.item", { number: numberOf(event.itemId) })}`}
-                          {event.failed ? ` · ${t("floor.failedExit")}` : ""}
-                        </Text>
-                      </UnstyledButton>
-                    ))}
-                  </Stack>
+                  <FloorMoments events={events} at={at} lastId={state.last?.id ?? null} numberOf={numberOf} onSeek={seek} />
                 </ScrollArea>
               </Paper>
             </Group>
@@ -352,7 +345,7 @@ export const FloorPage = () => {
           {span !== null && (
             <Paper withBorder radius="lg" p="sm">
               <Group gap="sm" wrap="nowrap">
-                <Button size="xs" onClick={togglePlay}>
+                <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={togglePlay}>
                   {playing ? t("floor.pause") : t("floor.play")}
                 </Button>
                 {live && (

@@ -1,97 +1,66 @@
 import {
   AmbientLight,
   BufferGeometry,
-  CanvasTexture,
-  Color,
-  ConeGeometry,
   DirectionalLight,
   Group,
+  Line,
+  LineBasicMaterial,
+  type Material,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
+  PCFShadowMap,
   PerspectiveCamera,
-  PlaneGeometry,
+  QuadraticBezierCurve3,
   Raycaster,
   Scene,
-  SphereGeometry,
   Sprite,
-  SpriteMaterial,
+  Timer,
   Vector2,
   Vector3,
   WebGLRenderer,
-  BoxGeometry,
-  GridHelper,
-  Line,
-  LineBasicMaterial,
-  MeshBasicMaterial,
-  TorusGeometry,
 } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { FloorState, FloorWorker, StationState, WorkerRole } from "./replay";
+import type { FloorState, FloorWorker } from "./replay";
 import { COORDINATOR, WORKER_STATES } from "./replay";
+import { Burst } from "./scene/burst";
+import type { FloorPalette } from "./scene/palette";
+import { Robot } from "./scene/robot";
+import { Room } from "./scene/room";
+import { skyAt, skyBackground } from "./scene/sky";
+import { Station, TILE } from "./scene/station";
+
+export type { FloorPalette } from "./scene/palette";
 
 /** What a click on the floor landed on. */
 export type FloorPick = { readonly kind: "station"; readonly itemId: string } | { readonly kind: "worker"; readonly workerId: string } | { readonly kind: "decision"; readonly decisionId: string };
 
-/** The scene's colours, taken from the app's theme so the floor follows light and dark. */
-export interface FloorPalette {
-  readonly ground: string;
-  readonly station: Readonly<Record<StationState, string>>;
-  readonly worker: Readonly<Record<WorkerRole, string>>;
-  readonly paused: string;
-  readonly decision: string;
-  /** The ring around a station whose work failed. */
-  readonly failed: string;
-  /** The line from a station to one it waits on. */
-  readonly link: string;
-  readonly label: string;
-  readonly grid: string;
-}
-
-const STATIONS_PER_ROW = 6;
-const SPACING = 3;
-const WORKER_HEIGHT = 0.9;
-const DOOR = new Vector3(0, WORKER_HEIGHT, 0);
-/** How far a worker moves toward its target each frame, as a share of the distance. */
-const EASING = 0.12;
-const BEACON_SPEED = 0.004;
-const LINK_HEIGHT = 0.55;
+/** A short shift stands in one row; a long one in rows wide enough to fill the window. */
+const SHORTEST_ROW = 5;
+const ROW_SHAPE = 1.8;
+const perRow = (stations: number): number => Math.max(SHORTEST_ROW, Math.ceil(Math.sqrt(stations * ROW_SHAPE)));
+/** How far apart two stations stand, side by side and row to row: a tile and room to walk. */
+const ACROSS = TILE + 1.3;
+const ALONG = TILE + 1.4;
+/** The room behind the first row, where the shelves stand and idle agents wait. */
+const BACK = 2.6;
+const LEAST_WIDTH = 10.5;
+const FIELD_OF_VIEW = 34;
+/** Where the camera looks from, as a direction from the middle of the room. */
+const VIEW = new Vector3(0.2, 0.66, 1).normalize();
+/** A worker stands beside its desk, turned to it and a little to the person. */
+const BESIDE = 1.3;
+const TURNED = Math.PI / 2 - 0.4;
+const APART = 0.72;
+const LINK_HEIGHT = 0.3;
+const LINK_ARCH = 1.4;
+const LINK_POINTS = 24;
+const SHADOW_SIZE = 2048;
+/** The longest step one frame takes, so a window that slept does not jump. */
+const LONGEST_FRAME = 0.1;
 /** A press that moves less than this many pixels is a click; more is a drag of the camera. */
 const CLICK_SLOP_PX = 5;
-
-const label = (text: string, color: string): Sprite => {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const context = canvas.getContext("2d");
-  if (context !== null) {
-    context.fillStyle = color;
-    context.font = "600 72px 'IBM Plex Sans', system-ui, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(text, 64, 64);
-  }
-  const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), transparent: true, depthWrite: false }));
-  sprite.scale.set(0.9, 0.9, 1);
-  return sprite;
-};
-
-interface StationParts {
-  readonly group: Group;
-  readonly body: Mesh<BoxGeometry, MeshStandardMaterial>;
-  readonly beacon: Mesh<ConeGeometry, MeshStandardMaterial>;
-  readonly ring: Mesh<TorusGeometry, MeshBasicMaterial>;
-}
-
-interface WorkerParts {
-  readonly mesh: Mesh<SphereGeometry, MeshStandardMaterial>;
-  readonly target: Vector3;
-}
-
-const disposeLine = (line: Line): void => {
-  line.geometry.dispose();
-  for (const material of Array.isArray(line.material) ? line.material : [line.material]) material.dispose();
-};
 
 /** Narrows to a line with its declared geometry and material types, as `isMesh` does for a mesh. */
 const isLine = (node: Object3D): node is Line => node instanceof Line;
@@ -99,22 +68,61 @@ const isLine = (node: Object3D): node is Line => node instanceof Line;
 /** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
 
+const letGo = (material: Material | Material[]): void => {
+  for (const one of Array.isArray(material) ? material : [material]) {
+    if (one instanceof MeshStandardMaterial || one instanceof MeshBasicMaterial) one.map?.dispose();
+    one.dispose();
+  }
+};
+
+/** Frees what a part of the scene holds on the graphics card. */
+const disposeAll = (root: Object3D): void => {
+  root.traverse((node) => {
+    if (isMesh(node) || isLine(node)) {
+      node.geometry.dispose();
+      letGo(node.material);
+    }
+    if (node instanceof Sprite) {
+      node.material.map?.dispose();
+      node.material.dispose();
+    }
+  });
+};
+
+const marked = (node: Object3D, pick: FloorPick | null): void => { node.userData = pick === null ? {} : { pick }; };
+
+/** What a part stands for: its own mark, or that of the nearest thing it belongs to. */
+const pickOf = (node: Object3D | null): FloorPick | undefined => {
+  if (node === null) return undefined;
+  return (node.userData as { pick?: FloorPick }).pick ?? pickOf(node.parent);
+};
+
+/** Whether a part is shown: hidden with anything it belongs to. */
+const isShown = (node: Object3D | null): boolean => node === null || (node.visible && isShown(node.parent));
+
 /**
- * The shift floor in 3D: one station per item, the coordinator and helpers moving between them, and a
- * beacon over every parked decision. It draws what `FloorState` says and reports clicks; it decides nothing.
+ * The shift floor in 3D, as a night workshop: one desk per item, the coordinator and helpers walking
+ * between them, and a bubble over every parked decision, lit by the hour it shows. It draws what
+ * `FloorState` says and reports clicks; it decides nothing.
  */
 export class FloorScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
-  readonly #camera = new PerspectiveCamera(42, 1, 0.1, 200);
+  readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 300);
   readonly #controls: OrbitControls;
-  readonly #stations = new Map<string, StationParts>();
-  readonly #workers = new Map<string, WorkerParts>();
+  readonly #ambient = new AmbientLight(0xffffff, 1);
+  readonly #sun = new DirectionalLight(0xffffff, 1);
+  readonly #stations = new Map<string, Station>();
+  readonly #workers = new Map<string, Robot>();
   readonly #raycaster = new Raycaster();
   readonly #resize: ResizeObserver;
-  readonly #ground: Mesh<PlaneGeometry, MeshBasicMaterial>;
-  readonly #grid: GridHelper;
   readonly #links = new Group();
+  readonly #timer = new Timer();
+  #bursts: Burst[] = [];
+  #room: Room;
+  #size = { width: LEAST_WIDTH, depth: BACK + ALONG };
+  #lamps = 1;
+  #moved = false;
   #frame = 0;
   #pressedAt: Vector2 | null = null;
   #state: FloorState | null = null;
@@ -127,147 +135,164 @@ export class FloorScene {
   ) {
     this.#renderer = new WebGLRenderer({ antialias: true, alpha: true });
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.#renderer.shadowMap.enabled = true;
+    this.#renderer.shadowMap.type = PCFShadowMap;
     container.appendChild(this.#renderer.domElement);
-    this.#scene.add(new AmbientLight(0xffffff, 0.7));
-    const sun = new DirectionalLight(0xffffff, 1.1);
-    sun.position.set(6, 12, 8);
-    this.#scene.add(sun);
-    // The ground is unlit, so it keeps the theme's own colour; a faint grid gives it depth.
-    this.#ground = new Mesh(new PlaneGeometry(200, 200), new MeshBasicMaterial({ color: palette.ground }));
-    this.#ground.rotation.x = -Math.PI / 2;
-    this.#scene.add(this.#ground);
-    this.#grid = new GridHelper(60, 30, palette.grid, palette.grid);
-    this.#grid.position.y = 0.01;
-    this.#scene.add(this.#grid);
-    this.#scene.add(this.#links);
-    this.#camera.position.set(0, 13, 13);
+    this.#sun.castShadow = true;
+    this.#sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
+    this.#sun.shadow.bias = -0.0004;
+    this.#sun.shadow.normalBias = 0.03;
+    this.#scene.add(this.#ambient, this.#sun, this.#sun.target, this.#links);
+    this.#room = new Room(this.#size.width, this.#size.depth);
+    this.#scene.add(this.#room.group);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
     this.#controls.enableDamping = !reducedMotion;
-    this.#controls.maxPolarAngle = Math.PI / 2.2;
+    this.#controls.maxPolarAngle = Math.PI / 2.25;
+    this.#controls.minDistance = 6;
+    // Once the person has moved the camera, a change of the window's size leaves it where they put it.
+    this.#controls.addEventListener("start", () => { this.#moved = true; });
     this.#resize = new ResizeObserver(() => { this.#fit(); });
     this.#resize.observe(container);
     this.#renderer.domElement.addEventListener("pointerdown", this.#press);
     this.#renderer.domElement.addEventListener("pointerup", this.#release);
+    this.setTime(Date.now());
     this.#fit();
     this.#loop();
   }
 
-  /** Lays the stations out once, in rows, and points the camera at their middle. */
+  /** Lays the desks out once, in rows, and builds the room around them. */
   setStations(stations: FloorState["stations"]): void {
-    for (const parts of this.#stations.values()) this.#scene.remove(parts.group);
+    for (const station of this.#stations.values()) {
+      this.#scene.remove(station.group);
+      disposeAll(station.group);
+    }
     this.#stations.clear();
+    const row = perRow(stations.length);
+    const columns = Math.min(Math.max(stations.length, 1), row);
+    const rows = Math.max(1, Math.ceil(stations.length / row));
+    this.#size = { width: Math.max(LEAST_WIDTH, columns * ACROSS), depth: BACK + rows * ALONG };
+    this.#scene.remove(this.#room.group);
+    disposeAll(this.#room.group);
+    this.#room = new Room(this.#size.width, this.#size.depth);
+    this.#scene.add(this.#room.group);
     stations.forEach((station, index) => {
-      const group = new Group();
-      const row = Math.floor(index / STATIONS_PER_ROW);
-      const column = index % STATIONS_PER_ROW;
-      const width = Math.min(stations.length, STATIONS_PER_ROW);
-      group.position.set((column - (width - 1) / 2) * SPACING, 0, (row + 1) * SPACING);
-      const body = new Mesh(new BoxGeometry(1.8, 0.5, 1.8), new MeshStandardMaterial({ color: this.palette.station[station.state], roughness: 0.6 }));
-      body.position.y = 0.25;
-      body.userData = { pick: { kind: "station", itemId: station.itemId } satisfies FloorPick };
-      group.add(body);
-      const number = label(String(station.number), this.palette.label);
-      number.position.set(0, 0.95, 0.95);
-      group.add(number);
-      const beacon = new Mesh(new ConeGeometry(0.28, 0.6, 16), new MeshStandardMaterial({ color: this.palette.decision, emissive: new Color(this.palette.decision), emissiveIntensity: 0.6 }));
-      beacon.rotation.x = Math.PI;
-      beacon.position.y = 2.1;
-      beacon.visible = false;
-      group.add(beacon);
-      const ring = new Mesh(new TorusGeometry(1.45, 0.08, 8, 48), new MeshBasicMaterial({ color: this.palette.failed }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.05;
-      ring.visible = false;
-      ring.userData = { pick: { kind: "station", itemId: station.itemId } satisfies FloorPick };
-      group.add(ring);
-      this.#scene.add(group);
-      this.#stations.set(station.itemId, { group, body, beacon, ring });
+      const line = Math.floor(index / row);
+      const inRow = Math.min(columns, stations.length - line * row);
+      const desk = new Station(station.itemId, station.number, index, this.palette);
+      desk.group.position.set(((index % row) - (inRow - 1) / 2) * ACROSS, 0, -this.#size.depth / 2 + BACK + (line + 0.5) * ALONG);
+      const pick: FloorPick = { kind: "station", itemId: station.itemId };
+      for (const part of [desk.group, desk.tile, desk.ring]) marked(part, pick);
+      this.#scene.add(desk.group);
+      this.#stations.set(station.itemId, desk);
     });
-    const rows = Math.ceil(stations.length / STATIONS_PER_ROW);
-    this.#controls.target.set(0, 0, ((rows + 1) * SPACING) / 2 + SPACING / 2);
-    this.#camera.position.set(0, 9 + rows * 2, this.#controls.target.z + 9 + rows * 2);
-    this.#controls.update();
+    this.#light();
+    this.#moved = false;
+    this.#frameRoom();
   }
 
   /** Shows the floor as it stood at one moment, at once: nothing here waits for an animation. */
   show(state: FloorState): void {
+    const first = this.#state === null;
     this.#state = state;
-    this.#paintStations(state);
+    this.#paintStations(state, !first);
     this.#drawLinks(state);
     this.#dropAbsentWorkers(state);
     const helpersAt = new Map<string, number>();
     for (const worker of state.workers) this.#placeWorker(worker, helpersAt);
-    this.#ground.material.color.set(state.paused ? this.palette.paused : this.palette.ground);
+    this.#room.dim(state.paused ? this.palette.paused : null);
+    for (const station of this.#stations.values()) station.light(this.#lamps);
   }
 
-  #paintStations(state: FloorState): void {
+  /** Lights the workshop for the moment it shows, on the person's own clock. */
+  setTime(time: number): void {
+    const sky = skyAt(time);
+    this.container.style.background = skyBackground(sky);
+    this.#lamps = sky.lamps;
+    this.#ambient.intensity = sky.ambient;
+    this.#sun.color.copy(sky.light);
+    this.#sun.intensity = sky.strength;
+    this.#light();
+  }
+
+  #light(): void {
+    this.#room.light(this.#lamps);
+    for (const station of this.#stations.values()) station.light(this.#lamps);
+  }
+
+  #paintStations(state: FloorState, celebrates: boolean): void {
     for (const station of state.stations) {
-      const parts = this.#stations.get(station.itemId);
-      if (parts === undefined) continue;
-      parts.body.material.color.set(this.palette.station[station.state]);
+      const desk = this.#stations.get(station.itemId);
+      if (desk === undefined) continue;
+      const finished = desk.show(station, this.palette);
       const [decisionId] = station.decisionIds;
-      parts.beacon.visible = decisionId !== undefined;
-      parts.beacon.userData = decisionId === undefined ? {} : { pick: { kind: "decision", decisionId } satisfies FloorPick };
-      parts.ring.visible = station.failed;
-      parts.ring.material.color.set(this.palette.failed);
+      const pick: FloorPick | null = decisionId === undefined ? null : { kind: "decision", decisionId };
+      for (const part of [desk.bubble, desk.speech]) marked(part, pick);
+      if (finished && celebrates && !this.reducedMotion) {
+        const burst = new Burst(desk.group.position);
+        this.#bursts.push(burst);
+        this.#scene.add(burst.group);
+      }
     }
   }
 
-  /** A line from each station that waits to every item it waits on, for as long as it waits. */
+  /** An arch from each station that waits to every item it waits on, for as long as it waits. */
   #drawLinks(state: FloorState): void {
-    for (const line of this.#links.children) {
-      if (isLine(line)) disposeLine(line);
-    }
+    for (const line of this.#links.children) disposeAll(line);
     this.#links.clear();
     for (const station of state.stations) {
       const to = this.#stations.get(station.itemId)?.group.position;
       for (const itemId of station.waitingOn) {
         const from = this.#stations.get(itemId)?.group.position;
         if (to === undefined || from === undefined) continue;
-        const lift = (point: Vector3) => new Vector3(point.x, LINK_HEIGHT, point.z);
-        this.#links.add(new Line(new BufferGeometry().setFromPoints([lift(from), lift(to)]), new LineBasicMaterial({ color: this.palette.link })));
+        const start = new Vector3(from.x, LINK_HEIGHT, from.z + TILE / 2);
+        const end = new Vector3(to.x, LINK_HEIGHT, to.z + TILE / 2);
+        const middle = start.clone().add(end).multiplyScalar(0.5).setY(LINK_HEIGHT + LINK_ARCH);
+        this.#links.add(new Line(new BufferGeometry().setFromPoints(new QuadraticBezierCurve3(start, middle, end).getPoints(LINK_POINTS)), new LineBasicMaterial({ color: this.palette.link })));
       }
     }
   }
 
   #dropAbsentWorkers(state: FloorState): void {
     const present = new Set(state.workers.map((worker) => worker.id));
-    for (const [id, parts] of this.#workers) {
+    for (const [id, robot] of this.#workers) {
       if (present.has(id)) continue;
-      this.#scene.remove(parts.mesh);
+      this.#scene.remove(robot.group);
+      disposeAll(robot.group);
       this.#workers.delete(id);
     }
   }
 
-  /** Where a worker stands: beside its station, helpers side by side, or at the door when it has none. */
-  #targetOf(worker: FloorWorker, station: StationParts | undefined, helpersAt: Map<string, number>): Vector3 {
-    const target = station === undefined ? DOOR.clone() : station.group.position.clone();
-    if (worker.role === COORDINATOR) target.x -= 0.6;
-    else {
-      const count = helpersAt.get(worker.itemId ?? "") ?? 0;
-      helpersAt.set(worker.itemId ?? "", count + 1);
-      target.x += 0.75 + count * 0.5;
+  /** Sends a worker to its desk, the coordinator on one side and helpers one by one on the other, or to rest when it has none. */
+  #send(robot: Robot, worker: FloorWorker, desk: Station | undefined, helpersAt: Map<string, number>): void {
+    const count = helpersAt.get(worker.itemId ?? "") ?? 0;
+    if (worker.role !== COORDINATOR) helpersAt.set(worker.itemId ?? "", count + 1);
+    if (desk === undefined) {
+      const place = worker.role === COORDINATOR ? 0 : count + 1;
+      robot.target.set(this.#room.rest.x + place * APART, 0, this.#room.rest.z);
+      robot.facing = 0.3;
+      return;
     }
-    target.y = WORKER_HEIGHT;
-    return target;
+    const side = worker.role === COORDINATOR ? -1 : 1;
+    const { x, z } = desk.group.position;
+    robot.target.set(x + side * BESIDE, 0.18, z + 0.35 + (worker.role === COORDINATOR ? 0 : count * APART));
+    robot.facing = -side * TURNED;
   }
 
   #placeWorker(worker: FloorWorker, helpersAt: Map<string, number>): void {
-    const station = worker.itemId === null ? undefined : this.#stations.get(worker.itemId);
-    const target = this.#targetOf(worker, station, helpersAt);
-    let parts = this.#workers.get(worker.id);
-    if (parts === undefined) {
-      const mesh = new Mesh(new SphereGeometry(worker.role === COORDINATOR ? 0.38 : 0.3, 24, 16), new MeshStandardMaterial({ roughness: 0.4 }));
-      mesh.position.copy(target);
-      mesh.userData = { pick: { kind: "worker", workerId: worker.id } satisfies FloorPick };
-      this.#scene.add(mesh);
-      parts = { mesh, target };
-      this.#workers.set(worker.id, parts);
+    const desk = worker.itemId === null ? undefined : this.#stations.get(worker.itemId);
+    let robot = this.#workers.get(worker.id);
+    const arrives = robot === undefined;
+    if (robot === undefined) {
+      robot = new Robot(worker.role, this.palette);
+      const pick: FloorPick = { kind: "worker", workerId: worker.id };
+      for (const part of [robot.group, robot.body]) marked(part, pick);
+      this.#scene.add(robot.group);
+      this.#workers.set(worker.id, robot);
     }
-    parts.target.copy(target);
-    if (this.reducedMotion) parts.mesh.position.copy(target);
-    parts.mesh.material.color.set(worker.state === WORKER_STATES.paused ? this.palette.paused : this.palette.worker[worker.role]);
-    parts.mesh.visible = worker.state !== WORKER_STATES.away || station !== undefined;
+    this.#send(robot, worker, desk, helpersAt);
+    robot.show(worker, this.palette);
+    if (arrives || this.reducedMotion) robot.settle();
+    robot.group.visible = worker.state !== WORKER_STATES.away || desk !== undefined;
   }
 
   /** Follows a change of theme. */
@@ -282,17 +307,9 @@ export class FloorScene {
     this.#renderer.domElement.removeEventListener("pointerdown", this.#press);
     this.#renderer.domElement.removeEventListener("pointerup", this.#release);
     this.#controls.dispose();
-    this.#scene.traverse((node: Object3D) => {
-      if (isMesh(node)) {
-        node.geometry.dispose();
-        for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
-      }
-      if (isLine(node)) disposeLine(node);
-      if (node instanceof Sprite) {
-        node.material.map?.dispose();
-        node.material.dispose();
-      }
-    });
+    this.#timer.dispose();
+    disposeAll(this.#scene);
+    this.#sun.dispose();
     this.#renderer.dispose();
     this.#renderer.domElement.remove();
   }
@@ -303,6 +320,24 @@ export class FloorScene {
     this.#renderer.setSize(width, height);
     this.#camera.aspect = width / height;
     this.#camera.updateProjectionMatrix();
+    if (!this.#moved) this.#frameRoom();
+  }
+
+  /** Points the camera at the middle of the room, from as near as still shows all of it. */
+  #frameRoom(): void {
+    const { width, depth } = this.#size;
+    const half = Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
+    const across = (width + 3.4) / 2 / (half * this.#camera.aspect);
+    const along = (depth * 0.72 + 4.6) / 2 / half;
+    const distance = Math.max(across + depth / 4, along);
+    this.#controls.target.set(0, 0.6, 0);
+    this.#camera.position.copy(this.#controls.target).addScaledVector(VIEW, distance);
+    this.#controls.maxDistance = distance * 1.8;
+    this.#controls.update();
+    const reach = Math.hypot(width, depth) / 2 + 2;
+    this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
+    Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
+    this.#sun.shadow.camera.updateProjectionMatrix();
   }
 
   readonly #press = (event: PointerEvent): void => {
@@ -322,8 +357,8 @@ export class FloorScene {
     const pointer = new Vector2(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1);
     this.#raycaster.setFromCamera(pointer, this.#camera);
     for (const hit of this.#raycaster.intersectObjects(this.#scene.children, true)) {
-      const pick = (hit.object.userData as { pick?: FloorPick }).pick;
-      if (pick !== undefined && hit.object.visible) {
+      const pick = pickOf(hit.object);
+      if (pick !== undefined && isShown(hit.object)) {
         this.onPick(pick);
         return;
       }
@@ -332,13 +367,20 @@ export class FloorScene {
 
   readonly #loop = (): void => {
     this.#frame = requestAnimationFrame(this.#loop);
+    this.#timer.update();
     if (!this.reducedMotion) {
-      for (const parts of this.#workers.values()) parts.mesh.position.lerp(parts.target, EASING);
-      const pulse = 0.5 + Math.sin(performance.now() * BEACON_SPEED) * 0.3;
-      for (const parts of this.#stations.values()) if (parts.beacon.visible) parts.beacon.material.emissiveIntensity = pulse;
+      const passed = Math.min(this.#timer.getDelta(), LONGEST_FRAME);
+      const time = this.#timer.getElapsed();
+      for (const robot of this.#workers.values()) robot.live(time, passed);
+      for (const station of this.#stations.values()) station.live(time);
+      this.#bursts = this.#bursts.filter((burst) => {
+        if (burst.live(passed)) return true;
+        this.#scene.remove(burst.group);
+        disposeAll(burst.group);
+        return false;
+      });
     }
     this.#controls.update();
     this.#renderer.render(this.#scene, this.#camera);
   };
 }
-

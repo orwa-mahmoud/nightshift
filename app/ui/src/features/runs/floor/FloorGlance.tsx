@@ -58,7 +58,7 @@ export const FloorGlance = ({
   /** When the records last spoke of an item: a long silence shows as a long silence, never as progress. */
   const lastRecord = (itemId: string) => {
     const since = byId.get(itemId)?.since ?? null;
-    return since === null ? t("floor.noRecord") : t("floor.lastRecord", { time: format.dateTime(since) });
+    return since === null ? t("floor.noRecord") : t("floor.lastRecord", { time: format.time(since) });
   };
   const stations = (name: StationList, detail: (station: FloorStation) => string = (station) => station.title) =>
     glance[name].length === 0 ? null : (

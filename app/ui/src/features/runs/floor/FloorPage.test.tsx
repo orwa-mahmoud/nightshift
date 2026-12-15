@@ -20,6 +20,7 @@ vi.mock("./floor-scene", () => ({
       shown.push(state);
     }
     readonly repaint = vi.fn();
+    readonly setTime = vi.fn();
     readonly dispose = vi.fn();
   },
 }));

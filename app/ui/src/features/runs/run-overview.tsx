@@ -1,9 +1,7 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, RunDetail, RunItem } from "@contracts/runs";
 import { ITEM_STATES } from "@contracts/runs";
-import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
-import { TIMELINE_KINDS } from "@contracts/timeline";
-import { dayKey } from "@core/format";
+import type { TimelineEvent } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
@@ -14,9 +12,10 @@ import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { type Icon, IconBolt, IconCalendarTime, IconCircleCheck, IconCircleDot, IconFlag, IconGavel, IconHourglass, IconMessageCheck, IconPlayerPlay, IconPlayerStop, IconRefresh, IconUserCheck, IconUserPlus, IconUsers } from "@tabler/icons-react";
+import { IconBolt, IconCalendarTime, IconGavel, IconUsers } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { crewOf, neverWorked, type RunPace, workersOf } from "./run-insights";
+import { byDay, MOMENT_MARKS } from "./moments";
 import moments from "./moments.module.css";
 import classes from "./run.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -244,31 +243,6 @@ export const ItemCards = ({ run, pace, onOpen }: Readonly<{ run: RunDetail; pace
     ))}
   </div>
 );
-
-/** How each kind of moment is marked: its colour and its picture. */
-const MOMENT_MARKS: Readonly<Record<TimelineKind, { readonly colour: string; readonly icon: Icon }>> = {
-  [TIMELINE_KINDS.start]: { colour: "gray", icon: IconPlayerPlay },
-  [TIMELINE_KINDS.itemStarted]: { colour: "blue", icon: IconCircleDot },
-  [TIMELINE_KINDS.itemFinished]: { colour: "teal", icon: IconCircleCheck },
-  [TIMELINE_KINDS.helperJoined]: { colour: "indigo", icon: IconUserPlus },
-  [TIMELINE_KINDS.helperEnded]: { colour: "indigo", icon: IconUserCheck },
-  [TIMELINE_KINDS.itemStopped]: { colour: "orange", icon: IconPlayerStop },
-  [TIMELINE_KINDS.usageLimit]: { colour: "yellow", icon: IconHourglass },
-  [TIMELINE_KINDS.revival]: { colour: "yellow", icon: IconRefresh },
-  [TIMELINE_KINDS.decisionParked]: { colour: "grape", icon: IconGavel },
-  [TIMELINE_KINDS.decisionAnswered]: { colour: "grape", icon: IconMessageCheck },
-  [TIMELINE_KINDS.clockOut]: { colour: "gray", icon: IconFlag },
-};
-
-/** The moments grouped under the day each falls on, in the order they came. */
-const byDay = (events: readonly TimelineEvent[]): readonly { readonly day: string; readonly events: readonly TimelineEvent[] }[] => {
-  const days = new Map<string, TimelineEvent[]>();
-  for (const event of events) {
-    const key = dayKey(event.at);
-    days.set(key, [...(days.get(key) ?? []), event]);
-  }
-  return [...days].map(([day, grouped]) => ({ day, events: grouped }));
-};
 
 /** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. */
 export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; empty: string }>) => {

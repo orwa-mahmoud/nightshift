@@ -13,6 +13,7 @@ vi.mock("three", async (importOriginal) => {
   const three = await importOriginal<typeof Three>();
   class Renderer {
     readonly domElement = document.createElement("canvas");
+    readonly shadowMap = {};
     readonly setPixelRatio = (): void => undefined;
     readonly setSize = (): void => undefined;
     render(scene: Scene, camera: Camera): void {
@@ -25,7 +26,6 @@ vi.mock("three", async (importOriginal) => {
 });
 
 const PALETTE: FloorPalette = {
-  ground: "#101010",
   station: { waiting: "#202020", blocked: "#212121", working: "#303030", review: "#313131", done: "#404040", stopped: "#505050" },
   worker: { coordinator: "#606060", helper: "#707070", review: "#717171", attempt: "#727272", judge: "#737373" },
   paused: "#808080",
@@ -33,7 +33,6 @@ const PALETTE: FloorPalette = {
   failed: "#c00000",
   link: "#c0c0c0",
   label: "#a0a0a0",
-  grid: "#b0b0b0",
 };
 const WIDTH = 800;
 const HEIGHT = 600;
