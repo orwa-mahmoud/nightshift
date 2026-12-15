@@ -158,8 +158,6 @@
     "workers": "作業した人",
     "worked": "作業 {{time}}",
     "paused": "停止 {{time}}",
-    "previous": "前: {{label}}",
-    "next": "次: {{label}}",
     "commit": "コミット",
     "tokens": {
       "input": "入力",

@@ -101,7 +101,7 @@
   "record": {
     "openFile": "打开文件",
     "full": "完整视图",
-    "leaveFull": "回到页面旁边",
+    "leaveFull": "返回小窗口视图",
     "previous": "上一条记录",
     "next": "下一条记录",
     "place": "{{position}} / {{total}}",

@@ -162,8 +162,6 @@
     "workers": "किसने किया",
     "worked": "{{time}} काम",
     "paused": "{{time}} रुका",
-    "previous": "पिछला: {{label}}",
-    "next": "अगला: {{label}}",
     "commit": "कमिट",
     "tokens": {
       "input": "इनपुट",

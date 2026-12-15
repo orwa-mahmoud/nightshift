@@ -101,7 +101,7 @@
   "record": {
     "openFile": "ファイルを開く",
     "full": "全体表示",
-    "leaveFull": "ページの脇に戻る",
+    "leaveFull": "小さい表示に戻る",
     "previous": "前の記録",
     "next": "次の記録",
     "place": "{{total}} 件中 {{position}} 件目",

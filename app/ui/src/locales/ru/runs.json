@@ -170,8 +170,6 @@
     "workers": "Кто работал",
     "worked": "работал {{time}}",
     "paused": "пауза {{time}}",
-    "previous": "Предыдущий: {{label}}",
-    "next": "Следующий: {{label}}",
     "commit": "Коммит",
     "tokens": {
       "input": "Ввод",

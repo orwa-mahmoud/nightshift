@@ -101,7 +101,7 @@
   "record": {
     "openFile": "Open the file",
     "full": "Full view",
-    "leaveFull": "Back beside the page",
+    "leaveFull": "Back to the small view",
     "previous": "Previous record",
     "next": "Next record",
     "place": "{{position}} of {{total}}",

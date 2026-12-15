@@ -78,38 +78,38 @@ describe("the record reader", () => {
     expect(await screen.findByRole("dialog", { name: "First" })).toBeInTheDocument();
   });
 
-  it("opens beside the page, fills the screen from there, and keeps Open the file one click away in both", async () => {
-    renderWithProviders(<Page surface={READER_SURFACES.drawer} first={null} />);
+  it("opens as a dialog, fills the screen from there, and keeps Open the file one click away in both", async () => {
+    renderWithProviders(<Page surface={READER_SURFACES.dialog} first={null} />);
     await userEvent.click(await screen.findByRole("button", { name: "Open the second" }));
-    const drawer = await screen.findByRole("dialog", { name: "Second" });
-    expect(within(drawer).getByText("Second record")).toBeInTheDocument();
-    expect(within(drawer).queryByRole("link", { name: "Open the file" })).toBeNull();
+    const dialog = await screen.findByRole("dialog", { name: "Second" });
+    expect(within(dialog).getByText("Second record")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("link", { name: "Open the file" })).toBeNull();
     expect(screen.queryByTestId("record-place")).toBeNull();
     // The arrow keys belong to full view only.
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByTestId("open-key")).toHaveTextContent("r2");
 
-    await userEvent.click(within(drawer).getByRole("button", { name: "Full view" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Full view" }));
     const full = await screen.findByTestId("record-full");
     expect(within(full).getByText("Second record, filling the screen")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowRight}");
     expect(await screen.findByRole("dialog", { name: "Third" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/runs/a/receipts/r3.md");
-    await userEvent.click(screen.getByRole("button", { name: "Back beside the page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back to the small view" }));
     expect(screen.queryByTestId("record-full")).toBeNull();
     expect(await screen.findByRole("dialog", { name: "Third" })).toBeInTheDocument();
   });
 
   it("gives the focus back to what opened it on Escape, after the record moved to full view and back", async () => {
-    renderWithProviders(<Page surface={READER_SURFACES.drawer} first={null} />);
+    renderWithProviders(<Page surface={READER_SURFACES.dialog} first={null} />);
     const opener = await screen.findByRole("button", { name: "Open the second" });
     opener.focus();
     await userEvent.keyboard("{Enter}");
-    const drawer = await screen.findByRole("dialog", { name: "Second" });
-    within(drawer).getByRole("button", { name: "Full view" }).focus();
+    const dialog = await screen.findByRole("dialog", { name: "Second" });
+    within(dialog).getByRole("button", { name: "Full view" }).focus();
     await userEvent.keyboard("{Enter}");
     await screen.findByTestId("record-full");
-    screen.getByRole("button", { name: "Back beside the page" }).focus();
+    screen.getByRole("button", { name: "Back to the small view" }).focus();
     await userEvent.keyboard("{Enter}");
     await screen.findByRole("dialog", { name: "Second" });
 

@@ -178,8 +178,6 @@
     "workers": "عمله",
     "worked": "{{time}} عمل",
     "paused": "{{time}} توقف",
-    "previous": "السابق: {{label}}",
-    "next": "التالي: {{label}}",
     "commit": "الإيداع",
     "tokens": {
       "input": "الإدخال",

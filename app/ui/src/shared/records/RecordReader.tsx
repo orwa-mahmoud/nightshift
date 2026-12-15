@@ -1,4 +1,4 @@
-import { ActionIcon, Anchor, Box, Drawer, Group, Modal, Text, Title, Tooltip, useDirection } from "@mantine/core";
+import { ActionIcon, Anchor, Box, Group, Modal, Text, Title, Tooltip, useDirection } from "@mantine/core";
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,8 +17,8 @@ export interface RecordEntry {
   readonly render: (view: { readonly full: boolean }) => ReactNode;
 }
 
-/** How a record first opens: beside the page, as a dialog over it (a short record), or filling the screen. */
-export const READER_SURFACES = { drawer: "drawer", dialog: "dialog", full: "full" } as const;
+/** How a record first opens: filling the screen, or as a dialog over the page (a short record). */
+export const READER_SURFACES = { dialog: "dialog", full: "full" } as const;
 export type ReaderSurface = (typeof READER_SURFACES)[keyof typeof READER_SURFACES];
 
 interface Props {
@@ -39,11 +39,11 @@ const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 const isTyping = (target: EventTarget | null): boolean => target instanceof HTMLElement && (TYPING.has(target.tagName) || target.isContentEditable);
 
 /**
- * One record, open beside the page it came from, as a dialog, or filling the screen. In full view
+ * One record, filling the screen or open as a dialog over the page it came from. In full view
  * the arrows and the left and right keys move through the list the record came from, the place
  * reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
  */
-export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.drawer }: Readonly<Props>) => {
+export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const [widened, setWidened] = useState(false);
@@ -57,7 +57,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     setWidened(false);
     onOpen(null);
   };
-  // The reader swaps a drawer or a dialog for the full view while it stays open, so it returns the focus itself.
+  // The reader swaps a dialog for the full view while it stays open, so it returns the focus itself.
   useReturnFocus(opened);
 
   const previousKey = previous?.key;
@@ -158,35 +158,19 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
       </Modal.Root>
     );
   }
-  if (surface === READER_SURFACES.dialog) {
-    return (
-      <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false}>
-        <Modal.Overlay />
-        <Modal.Content radius="lg">
-          <Modal.Header>
-            <Group justify="space-between" wrap="nowrap" gap="sm" w="100%" align="flex-start">
-              <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
-              {actions}
-            </Group>
-          </Modal.Header>
-          <Modal.Body>{body}</Modal.Body>
-        </Modal.Content>
-      </Modal.Root>
-    );
-  }
   return (
-    <Drawer.Root opened={opened} onClose={close} position="right" size="xl" returnFocus={false}>
-      <Drawer.Overlay />
-      <Drawer.Content>
-        <Drawer.Header>
+    <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false}>
+      <Modal.Overlay />
+      <Modal.Content radius="lg">
+        <Modal.Header>
           <Group justify="space-between" wrap="nowrap" gap="sm" w="100%" align="flex-start">
-            <Drawer.Title style={{ minWidth: 0 }}>{heading}</Drawer.Title>
+            <Modal.Title style={{ minWidth: 0 }}>{heading}</Modal.Title>
             {actions}
           </Group>
-        </Drawer.Header>
-        <Drawer.Body>{body}</Drawer.Body>
-      </Drawer.Content>
-    </Drawer.Root>
+        </Modal.Header>
+        <Modal.Body>{body}</Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
   );
 };
 

@@ -222,17 +222,6 @@ describe("a receipt laid out by its parts", () => {
     expect(within(gates[2] ?? document.body).getByText("No attempt is recorded for this check.")).toBeInTheDocument();
     expect(within(gates[1] ?? document.body).getByText(/item gate, second run/)).toBeInTheDocument();
   });
-
-  it("steps to the previous and next item from the header", async () => {
-    stubFetch(() => new Response(null, { status: 404 }));
-    const opened: string[] = [];
-    renderWithProviders(
-      <ReceiptView projectId="p1" runId="export-notes" receipt={receiptOf(shippedReceipt())} run={RUN} previous={{ id: "01-write-the-folder-export-w1ex", label: "1. Write the folder export." }} next={null} onOpenReceipt={(id) => opened.push(id)} />,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Previous: 1. Write the folder export." }));
-    expect(opened).toEqual(["01-write-the-folder-export-w1ex"]);
-    expect(screen.queryByRole("button", { name: /^Next:/ })).toBeNull();
-  });
 });
 
 describe("what ran, under a receipt", () => {

@@ -1,7 +1,7 @@
 import type { ItemState, ReceiptDocument, RunDetail, TokenCount } from "@contracts/runs";
 import { EVIDENCE_KINDS, FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { Alert, Badge, Group, Paper, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { RecordSignatures } from "@shared/attestation/RecordSignatures";
 import { useFormat } from "@shared/format";
 import type { BlockContext } from "@shared/markdown/Blocks";
@@ -9,7 +9,7 @@ import { Blocks } from "@shared/markdown/Blocks";
 import type { RecordSection } from "@shared/markdown/parse";
 import { sectionKey } from "@shared/markdown/parse";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
-import { IconAlertTriangle, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { EvidenceImage } from "./EvidenceImage";
@@ -35,20 +35,12 @@ const STATE_COLOURS: Readonly<Record<ItemState, string>> = {
 
 const SECTION_KINDS = new Map<string, ReceiptSectionKind>(Object.entries(RECEIPT_SECTIONS).map(([kind, key]) => [key, kind as ReceiptSectionKind]));
 
-/** A neighbouring receipt the header steps to. */
-export interface ReceiptNeighbour {
-  readonly id: string;
-  readonly label: string;
-}
-
 interface Props {
   readonly projectId: string;
   readonly runId: string;
   readonly receipt: ReceiptDocument;
   /** The run the receipt belongs to: its items, its recorded checks and its evidence files. */
   readonly run: RunDetail | null;
-  readonly previous?: ReceiptNeighbour | null;
-  readonly next?: ReceiptNeighbour | null;
   /** Opens another receipt of the run, where the view can. */
   readonly onOpenReceipt?: ((receiptId: string) => void) | undefined;
 }
@@ -88,7 +80,7 @@ const TokenChart = ({ tokens }: Readonly<{ tokens: TokenCount }>) => {
 };
 
 /** The receipt's header: which item it is, how it stands, when and how long, who worked it and what it spent. */
-const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "run" | "previous" | "next" | "onOpenReceipt">>) => {
+const Header = ({ parts, projectId, receipt, run }: Readonly<{ parts: ReceiptParts } & Pick<Props, "projectId" | "receipt" | "run">>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
@@ -144,20 +136,6 @@ const Header = ({ parts, projectId, receipt, run, previous, next, onOpenReceipt 
           </Stack>
           {parts.tokens !== null && <TokenChart tokens={parts.tokens} />}
         </SimpleGrid>
-        {(previous != null || next != null) && onOpenReceipt !== undefined && (
-          <Group justify="space-between" gap="xs" wrap="nowrap">
-            {previous == null ? <span /> : (
-              <Button variant="subtle" size="compact-xs" leftSection={<IconChevronLeft size={14} className="mantine-rotate-rtl" />} onClick={() => { onOpenReceipt(previous.id); }} title={previous.label} maw="48%">
-                <Text span size="xs" truncate>{t("receipt.previous", { label: previous.label })}</Text>
-              </Button>
-            )}
-            {next == null ? <span /> : (
-              <Button variant="subtle" size="compact-xs" rightSection={<IconChevronRight size={14} className="mantine-rotate-rtl" />} onClick={() => { onOpenReceipt(next.id); }} title={next.label} maw="48%">
-                <Text span size="xs" truncate>{t("receipt.next", { label: next.label })}</Text>
-              </Button>
-            )}
-          </Group>
-        )}
       </Stack>
     </Paper>
   );
@@ -244,7 +222,7 @@ const receiptContext = ({ projectId, runId, folder, receiptIds, onOpenReceipt }:
  * One item's receipt, laid out by its parts: a header card, then its sections in the order it
  * writes them, each drawn for what it is. A section the app does not know shows as its text.
  */
-export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, next = null, onOpenReceipt }: Readonly<Props>) => {
+export const ReceiptView = ({ projectId, runId, receipt, run, onOpenReceipt }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const parts = useMemo(() => receiptParts(receipt.markdown), [receipt.markdown]);
   const folder = folderOf(receipt.path);
@@ -338,7 +316,7 @@ export const ReceiptView = ({ projectId, runId, receipt, run, previous = null, n
 
   return (
     <Stack gap="md" data-testid="receipt-view">
-      <Header parts={parts} projectId={projectId} receipt={receipt} run={run} previous={previous} next={next} onOpenReceipt={onOpenReceipt} />
+      <Header parts={parts} projectId={projectId} receipt={receipt} run={run} />
       {answered.length > 0 && (
         <RecordPart title={t("receipt.parts.criteria")} part="criteria">
           <Criteria criteria={answered} context={context} />

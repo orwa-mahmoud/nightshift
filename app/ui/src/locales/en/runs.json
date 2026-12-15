@@ -162,8 +162,6 @@
     "workers": "Worked by",
     "worked": "{{time}} working",
     "paused": "{{time}} paused",
-    "previous": "Previous: {{label}}",
-    "next": "Next: {{label}}",
     "commit": "Commit",
     "tokens": {
       "input": "Input",

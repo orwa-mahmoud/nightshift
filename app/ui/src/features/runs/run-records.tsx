@@ -8,9 +8,8 @@ import { Blocks, Inlines } from "@shared/markdown/Blocks";
 import { parseBlocks, parseInline } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
-import type { ReceiptNeighbour } from "@shared/records/ReceiptView";
 import { ReceiptView } from "@shared/records/ReceiptView";
-import type { ReaderSurface, RecordEntry } from "@shared/records/RecordReader";
+import type { RecordEntry } from "@shared/records/RecordReader";
 import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
@@ -64,7 +63,7 @@ export const evidenceGroups = (run: RunDetail): readonly EvidenceGroup[] => {
 };
 
 /** One file of the run's receipts folder, read and laid out for what it is. */
-const ReceiptRecord = ({ projectId, run, receiptId, neighbours, onOpen }: Readonly<{ projectId: string; run: RunDetail; receiptId: string; neighbours: { previous: ReceiptNeighbour | null; next: ReceiptNeighbour | null }; onOpen: (receiptId: string) => void }>) => {
+const ReceiptRecord = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: RunDetail; receiptId: string; onOpen: (receiptId: string) => void }>) => {
   const receipt = useReceipt(projectId, run.id, receiptId);
   const data = receipt.data;
   const folder = data === undefined ? "" : data.path.slice(0, Math.max(data.path.lastIndexOf("/"), 0));
@@ -86,7 +85,7 @@ const ReceiptRecord = ({ projectId, run, receiptId, neighbours, onOpen }: Readon
     <QueryState isPending={receipt.isPending} error={receipt.error} hasData={data !== undefined} onRetry={() => void receipt.refetch()}>
       {data !== undefined &&
         (data.kind === RECEIPT_KINDS.receipt ? (
-          <ReceiptView projectId={projectId} runId={run.id} receipt={data} run={run} previous={neighbours.previous} next={neighbours.next} onOpenReceipt={onOpen} />
+          <ReceiptView projectId={projectId} runId={run.id} receipt={data} run={run} onOpenReceipt={onOpen} />
         ) : (
           <SummaryCards markdown={data.markdown} context={pageContext} />
         ))}
@@ -94,24 +93,19 @@ const ReceiptRecord = ({ projectId, run, receiptId, neighbours, onOpen }: Readon
   );
 };
 
-/** The run's receipts, one open at a time beside the page or filling the screen, in reading order. */
-export const ReceiptReader = ({ projectId, run, receiptId, onOpen, surface }: Readonly<{ projectId: string; run: RunDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void; surface?: ReaderSurface }>) => {
-  const entries = useMemo<readonly RecordEntry[]>(() => {
-    const ordered = receiptOrder(run);
-    const items = ordered.filter((receipt) => receipt.kind === RECEIPT_KINDS.receipt);
-    const neighbour = (receipt: ReceiptLink | undefined): ReceiptNeighbour | null => (receipt === undefined ? null : { id: receipt.id, label: receiptLabel(run, receipt) });
-    return ordered.map((receipt) => {
-      const at = items.indexOf(receipt);
-      const neighbours = { previous: at < 0 ? null : neighbour(items[at - 1]), next: at < 0 ? null : neighbour(items[at + 1]) };
-      return {
+/** The run's receipts, one open at a time, filling the screen, in reading order. */
+export const ReceiptReader = ({ projectId, run, receiptId, onOpen }: Readonly<{ projectId: string; run: RunDetail; receiptId: string | null; onOpen: (receiptId: string | null) => void }>) => {
+  const entries = useMemo<readonly RecordEntry[]>(
+    () =>
+      receiptOrder(run).map((receipt) => ({
         key: receipt.id,
         title: receiptLabel(run, receipt),
         filePath: receipt.path,
-        render: () => <ReceiptRecord projectId={projectId} run={run} receiptId={receipt.id} neighbours={neighbours} onOpen={onOpen} />,
-      };
-    });
-  }, [run, projectId, onOpen]);
-  return <RecordReader projectId={projectId} entries={entries} openKey={receiptId} onOpen={onOpen} surface={surface} />;
+        render: () => <ReceiptRecord projectId={projectId} run={run} receiptId={receipt.id} onOpen={onOpen} />,
+      })),
+    [run, projectId, onOpen],
+  );
+  return <RecordReader projectId={projectId} entries={entries} openKey={receiptId} onOpen={onOpen} />;
 };
 
 /** The run's logs a reader opens: its snag log and its shift log. */
@@ -137,7 +131,7 @@ export const Snags = ({ projectId, run }: Readonly<{ projectId: string; run: Run
 };
 
 /** The run's snag log and shift log, one open at a time, the shift log as a timeline. */
-export const LogReader = ({ projectId, run, open, onOpen, surface }: Readonly<{ projectId: string; run: RunDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void; surface?: ReaderSurface }>) => {
+export const LogReader = ({ projectId, run, open, onOpen }: Readonly<{ projectId: string; run: RunDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const entries = useMemo<readonly RecordEntry[]>(
     () => [
@@ -146,7 +140,7 @@ export const LogReader = ({ projectId, run, open, onOpen, surface }: Readonly<{ 
     ],
     [run, t],
   );
-  return <RecordReader projectId={projectId} entries={entries} openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} surface={surface} />;
+  return <RecordReader projectId={projectId} entries={entries} openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
 };
 
 const FINDING_ICONS: Readonly<Record<FindingKind, ReactNode>> = {

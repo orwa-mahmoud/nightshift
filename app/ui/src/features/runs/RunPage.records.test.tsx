@@ -175,7 +175,7 @@ describe("a run's records, opened organised", () => {
     const page = await pageOf("export-notes");
     // Receipts read in item order, then the morning page, whatever order the files sort in.
     expect(within(page).getAllByTestId("receipt-row").map((row) => row.textContent)).toEqual(["1. Write it for Harbor export.", "2. Check it for Harbor export.", "morning-2026-11-18-a11ce001"]);
-    await userEvent.click(within(page).getByRole("button", { name: "Full view: 1. Write it for Harbor export." }));
+    await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
     const full = await screen.findByTestId("record-full");
     expect(await within(full).findByText(/Written in p1 for export-notes: 01-write-it-a1aa\./)).toBeInTheDocument();
     expect(screen.getByTestId("record-place")).toHaveTextContent("1 of 3");
@@ -312,11 +312,11 @@ describe("a run's records, opened organised", () => {
     );
   });
 
-  it("keeps a missing image and a failed one in place beside a working one, in the drawer and in full view, and clears them on another record", async () => {
+  it("keeps a missing image and a failed one in place beside a working one, and clears them on another record", async () => {
     open("/projects/p1/runs/export-notes?section=receipts");
     const page = await pageOf("export-notes");
     await userEvent.click(within(within(page).getAllByTestId("receipt-row")[0] ?? page).getByRole("button", { name: "1. Write it for Harbor export." }));
-    const drawer = await screen.findByRole("dialog", { name: "1. Write it for Harbor export." });
+    const full = await screen.findByTestId("record-full");
     const settle = async (inside: HTMLElement) => {
       const frames = await within(inside).findAllByTestId("evidence-image");
       const [works, gone, broke] = frames.map((frame) => within(frame).queryByRole("img"));
@@ -333,22 +333,17 @@ describe("a run's records, opened organised", () => {
         expect.stringMatching(/The image is there but did not load\..*It broke.*01-write-it-a1aa\/broke\.png/),
       ]);
     };
-    check(await settle(drawer));
-    expect(within(drawer).getByText("The three pictures above.")).toBeInTheDocument();
+    check(await settle(full));
+    expect(within(full).getByText("The three pictures above.")).toBeInTheDocument();
 
     // The file comes back, and trying again shows it.
     restored = true;
-    const frames = within(drawer).getAllByTestId("evidence-image");
-    await userEvent.click(within(frames[1] ?? drawer).getByRole("button", { name: "Try again" }));
-    fireEvent.load(within(frames[1] ?? drawer).getByRole("img"));
+    const frames = within(full).getAllByTestId("evidence-image");
+    await userEvent.click(within(frames[1] ?? full).getByRole("button", { name: "Try again" }));
+    fireEvent.load(within(frames[1] ?? full).getByRole("img"));
     expect(frames[1]).toHaveAttribute("data-state", "shown");
     expect(frames[1]).toHaveTextContent("It is gone");
     restored = false;
-
-    await userEvent.click(within(drawer).getByRole("button", { name: "Full view" }));
-    const full = await screen.findByTestId("record-full");
-    check(await settle(full));
-    expect(within(full).getByText("The three pictures above.")).toBeInTheDocument();
 
     // The next record starts clean: nothing of the last one's errors.
     await userEvent.keyboard("{ArrowRight}");

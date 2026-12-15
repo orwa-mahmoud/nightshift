@@ -37,7 +37,7 @@ import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
 import { GateHistory } from "@shared/records/GateChecks";
 import { receiptImageUrl } from "@shared/records/paths";
-import { OpenFileLink, READER_SURFACES } from "@shared/records/RecordReader";
+import { OpenFileLink } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { Section } from "@shared/ui/Section";
 import layout from "./run-layout.module.css";
@@ -113,7 +113,7 @@ const Changes = ({ projectId, runId, shown, onShow }: Readonly<{ projectId: stri
 /**
  * One run: its name and state, then the night at a glance (items done, the time it took, who worked
  * it) and its summary (what failed, what waits, what to read first), then one section at a time: its
- * items, moments, decisions, receipts, gates, changes and log. Every record opens beside the page.
+ * items, moments, decisions, receipts, gates, changes and log. Receipts and logs open filling the screen, a decision as a dialog.
  */
 export const RunPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -142,12 +142,11 @@ export const RunPage = () => {
   const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
   const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
   // What is open belongs to the run it was opened in: another run starts with nothing open.
-  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null; readonly decisionKey: string | null; readonly full: boolean }>({ runId, receiptId: null, log: null, decisionKey: null, full: false });
-  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null, decisionKey: null, full: false };
-  const setReceiptId = useCallback((receiptId: string | null) => { setOpened((was) => ({ runId, receiptId, log: null, decisionKey: null, full: receiptId !== null && was.runId === runId && was.receiptId !== null && was.full })); }, [runId]);
-  const openReceiptFull = useCallback((receiptId: string) => { setOpened({ runId, receiptId, log: null, decisionKey: null, full: true }); }, [runId]);
-  const setLog = useCallback((log: LogRecord | null, full = false) => { setOpened((was) => ({ runId, receiptId: null, log, decisionKey: null, full: log !== null && (full || (was.runId === runId && was.log !== null && was.full)) })); }, [runId]);
-  const setDecisionKey = useCallback((key: string | null) => { setOpened({ runId, receiptId: null, log: null, decisionKey: key, full: false }); }, [runId]);
+  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null; readonly decisionKey: string | null }>({ runId, receiptId: null, log: null, decisionKey: null });
+  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null, decisionKey: null };
+  const setReceiptId = useCallback((receiptId: string | null) => { setOpened({ runId, receiptId, log: null, decisionKey: null }); }, [runId]);
+  const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log, decisionKey: null }); }, [runId]);
+  const setDecisionKey = useCallback((key: string | null) => { setOpened({ runId, receiptId: null, log: null, decisionKey: key }); }, [runId]);
   const [changesShown, setChangesShown] = useState(false);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
   const openDecisions = useOpenDecisions(projectId);
@@ -172,7 +171,7 @@ export const RunPage = () => {
       run: async (args) => {
         const id = String(args.receiptId);
         setReceiptId(id);
-        // The agent reads what the person now sees in the drawer.
+        // The agent reads what the person now sees.
         const receipt = await getJson<ReceiptDocument>(fillPath(RUN_PATHS.receipt, { projectId, runId, receiptId: id }));
         return { id, text: readableMarkdown(receipt.markdown) };
       },
@@ -274,7 +273,6 @@ export const RunPage = () => {
                         <Button variant="subtle" size="xs" justify="flex-start" style={{ flex: 1 }} onClick={() => { setReceiptId(receipt.id); }}>
                           <InlineText text={receiptLabel(data, receipt)} />
                         </Button>
-                        {fullView(receiptLabel(data, receipt), () => { openReceiptFull(receipt.id); })}
                       </Group>
                     ))}
                   </Section>
@@ -316,7 +314,7 @@ export const RunPage = () => {
                     {data.snags !== null && (
                       <Group gap="xs">
                         <OpenFileLink projectId={projectId} path={data.snags.path} />
-                        {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags, true); })}
+                        {fullView(t("sections.snags"), () => { setLog(LOG_RECORDS.snags); })}
                       </Group>
                     )}
                     <Snags projectId={projectId} run={data} />
@@ -325,7 +323,7 @@ export const RunPage = () => {
                     {data.shiftLog !== null && (
                       <Group gap="xs">
                         <OpenFileLink projectId={projectId} path={data.shiftLog.path} />
-                        {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog, true); })}
+                        {fullView(t("sections.log"), () => { setLog(LOG_RECORDS.shiftLog); })}
                       </Group>
                     )}
                     <ShiftLogView lines={data.shiftLog?.lines ?? []} />
@@ -334,8 +332,8 @@ export const RunPage = () => {
               )}
             </Stack>
           </div>
-          <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} surface={here.full && here.receiptId !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
-          <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} surface={here.full && here.log !== null ? READER_SURFACES.full : READER_SURFACES.drawer} />
+          <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} />
+          <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} />
           <DecisionReader decisions={runDecisions} openKey={here.decisionKey} onOpen={setDecisionKey} />
         </Stack>
       )}

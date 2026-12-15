@@ -101,7 +101,7 @@
   "record": {
     "openFile": "फ़ाइल खोलें",
     "full": "पूरा दृश्य",
-    "leaveFull": "पृष्ठ के पास वापस",
+    "leaveFull": "छोटे दृश्य पर वापस",
     "previous": "पिछला रिकॉर्ड",
     "next": "अगला रिकॉर्ड",
     "place": "{{total}} में से {{position}}",

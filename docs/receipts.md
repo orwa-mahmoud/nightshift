@@ -79,7 +79,7 @@ An item can say what done means as numbered criteria:
 
 The shift is told how many criteria the item lists when it starts the item, and its receipt opens
 with a `## Done criteria` section that answers each by its number: `met`, `not met` or
-`not checked`, followed by the check or evidence that shows it. In the app, the receipt's drawer
+`not checked`, followed by the check or evidence that shows it. In the app, the open receipt
 shows these first, as a checklist under "What was promised", so a review starts from the promise.
 An answer of met with nothing to show for it counts as not checked, and so does a criterion the
 receipt leaves out. Nothing here blocks a tick: the list is for you to read. An item written as

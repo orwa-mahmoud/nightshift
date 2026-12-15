@@ -101,7 +101,7 @@
   "record": {
     "openFile": "فتح الملف",
     "full": "عرض كامل",
-    "leaveFull": "العودة بجانب الصفحة",
+    "leaveFull": "العودة إلى العرض الصغير",
     "previous": "السجل السابق",
     "next": "السجل التالي",
     "place": "{{position}} من {{total}}",
