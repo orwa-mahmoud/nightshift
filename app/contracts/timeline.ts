@@ -40,6 +40,21 @@ export interface TimelineEvent {
   readonly failed: boolean;
 }
 
+/** A stretch of work at one item: who held it, on which agent and model, and for how long. */
+export interface TimelineSeat {
+  /** Epoch seconds it began. */
+  readonly from: number;
+  /** Epoch seconds it ended; null while the records name no end. */
+  readonly to: number | null;
+  readonly itemId: string;
+  /** What the helper was there for; null for the shift's own worker. */
+  readonly role: TimelineEvent["role"];
+  readonly lane: number | null;
+  readonly host: string;
+  /** Empty when the record names only the agent. */
+  readonly model: string;
+}
+
 export interface TimelineResponse {
   readonly projectId: string;
   readonly runId: string;
@@ -48,4 +63,6 @@ export interface TimelineResponse {
   readonly decisions: { readonly parked: number; readonly answered: number };
   /** Each item the punch list says comes after others, by id, with the ids of those items in the order written. */
   readonly after: Readonly<Record<string, readonly string[]>>;
+  /** Who held each item and when, oldest first. */
+  readonly seats: readonly TimelineSeat[];
 }

@@ -1,8 +1,8 @@
-import { ACCENT } from "@core/theme";
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { RUN_STATES, type RunDetail } from "@contracts/runs";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
+import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
@@ -26,18 +26,20 @@ import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tab
 import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
+import { castOf, type Figure } from "./cast";
 import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
+import { playOn, type Speed, SPEEDS } from "./playback";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
+import { stageAt } from "./stage";
 import { SECOND_MS } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
 
-/** How long a whole shift takes to play, in seconds, so a short one can be followed and a long one ends. */
-const SPEEDS = { slow: 120, normal: 45, fast: 15 } as const;
-type Speed = keyof typeof SPEEDS;
 const TICK_MS = 100;
+/** A step of at most this many moments forward is acted out; a longer jump shows the floor as it stands there. */
+const FEW_MOMENTS = 2;
 
 /** The floor's colours from the app's theme, so it follows light and dark. */
 const usePalette = (): FloorPalette => {
@@ -54,12 +56,9 @@ const usePalette = (): FloorPalette => {
         done: shade("teal", 5, 6),
         stopped: shade("orange", 5, 6),
       },
-      worker: { coordinator: shade(ACCENT, 6, 4), helper: shade("cyan", 5, 4), review: shade("grape", 5, 4), attempt: shade("indigo", 5, 4), judge: shade("lime", 6, 4) },
       paused: scheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[4],
       decision: shade("yellow", 5, 5),
       failed: shade("red", 6, 5),
-      link: shade("gray", 6, 4),
-      label: scheme === "dark" ? theme.colors.gray[0] : theme.colors.dark[7],
     };
   }, [theme, scheme]);
 };
@@ -103,6 +102,12 @@ const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boole
   );
 };
 
+/** Moments that give work to somebody. */
+const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+
+/** How many moments have happened by `at`. */
+const momentsBy = (events: readonly TimelineEvent[], at: number): number => events.filter((event) => Date.parse(event.at) <= at).length;
+
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
   const { t } = useTranslation(NAMESPACES.runs);
@@ -115,12 +120,16 @@ export const FloorPage = () => {
   const decisions = useOpenDecisions(projectId);
   const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  /** A figure by its model, else by its agent, else by its part in the shift. */
+  const figureName = (figure: Figure): string => figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
   const { dir } = useDirection();
   const side = dir === "rtl" ? "left" : "right";
   const palette = usePalette();
   const reducedMotion = useReducedMotion();
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
   const scene = useRef<FloorScene | null>(null);
+  const shownMoments = useRef(0);
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -140,8 +149,12 @@ export const FloorPage = () => {
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
   const order = timeline.data?.after;
   const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const seats = timeline.data?.seats;
+  const ownModel = run.data?.models[0];
+  const cast = useMemo(() => castOf(events, seats ?? [], ownModel), [events, seats, ownModel?.host, ownModel?.model]);
+  const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
   const atRef = useRef(at);
   atRef.current = at;
 
@@ -150,8 +163,10 @@ export const FloorPage = () => {
     (event: AppEvent) => {
       if (event.type !== EVENT_TYPES.timeline || event.projectId !== projectId || event.runId !== runId) return;
       setExtra((current) => [...current, event.event]);
+      // Who took the work is in the timeline, not in the moment.
+      if (TAKES_WORK.has(event.event.kind)) void timeline.refetch();
     },
-    [projectId, runId],
+    [projectId, runId, timeline.refetch],
   );
   useAppEvents(onEvent);
   // Moments sent while the live stream was broken are read again from the timeline, in order, once.
@@ -160,10 +175,12 @@ export const FloorPage = () => {
 
   useEffect(() => {
     if (!playing || span === null) return undefined;
-    const step = ((span.to - span.from) / (SPEEDS[speed] * SECOND_MS)) * TICK_MS;
+    const times = events.map((event) => Date.parse(event.at)).sort((left, right) => left - right);
     const timer = setInterval(() => {
+      // The next moment waits until everyone has done what this one asked of them.
+      if (scene.current?.busy === true) return;
       setCursor((current) => {
-        const next = (current ?? span.from) + step;
+        const next = playOn(times, current ?? span.from, TICK_MS, speed);
         if (next >= span.to) {
           setPlaying(false);
           return span.to;
@@ -172,15 +189,16 @@ export const FloorPage = () => {
       });
     }, TICK_MS);
     return () => { clearInterval(timer); };
-  }, [playing, speed, span?.from, span?.to]);
+  }, [playing, speed, events, span?.from, span?.to]);
 
   useEffect(() => {
     const element = holder;
     if (element === null || run.data === undefined) return undefined;
     try {
       const created = new FloorScene(element, palette, reducedMotion, setPicked);
-      created.setStations(floorAt(run.data.items, [], 0).stations);
-      created.show(stateRef.current);
+      created.build(stageRef.current.papers, cast, figureName);
+      created.show(stageRef.current, false);
+      shownMoments.current = momentsBy(events, atRef.current);
       created.setTime(atRef.current);
       scene.current = created;
     } catch (error) {
@@ -193,10 +211,17 @@ export const FloorPage = () => {
       scene.current = null;
     };
     // The scene is built once per run's set of items; colours and state follow below.
-  }, [holder, run.data?.items.map((item) => item.id).join("|"), reducedMotion]);
+  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => figure.id).join("|"), cast.slots, reducedMotion]);
 
   useEffect(() => scene.current?.repaint(palette), [palette]);
-  useEffect(() => scene.current?.show(state), [state]);
+  useEffect(() => {
+    const moments = momentsBy(events, at);
+    const forward = moments - shownMoments.current;
+    shownMoments.current = moments;
+    if (forward === 0 && !following) return;
+    scene.current?.show(stage, forward >= 0 && (playing || following || forward <= FEW_MOMENTS));
+  }, [stage]);
+  useEffect(() => { if (scene.current !== null) scene.current.pace = SPEEDS[speed]; }, [speed, holder, cast]);
   useEffect(() => scene.current?.setTime(at), [at]);
 
   const togglePlay = () => {

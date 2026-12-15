@@ -11,7 +11,7 @@ use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::run_records::{helper_dir_parts, helper_name_parts, items, HelperRole, RunItem};
-use crate::session_spend;
+use crate::session_spend::{self, Spend};
 
 /// What a moment is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -428,20 +428,37 @@ fn from_resumes(text: Option<&str>, into: &mut Vec<Draft>) {
     }
 }
 
-fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut Vec<Draft>) {
-    let base = name
-        .strip_suffix(".tsv")
-        .or_else(|| name.strip_suffix(".md"))
-        .unwrap_or(name);
-    let Some(item) = RECEIPT_SUFFIX.captures(base).and_then(|c| idx.by_id(&c[1])) else {
-        return;
-    };
-    let source = if receipt {
+/// The item a receipt's or a ledger's file name ends with.
+fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a RunItem> {
+    let base = name.strip_suffix(".tsv").unwrap_or(name);
+    let base = base.strip_suffix(".md").unwrap_or(base);
+    RECEIPT_SUFFIX.captures(base).and_then(|c| idx.by_id(&c[1]))
+}
+
+/// What the helper whose own run worked this session of `item` was there for; `None` for the
+/// shift's own worker.
+fn session_role(spend: &Spend, item: &RunItem) -> Option<HelperRole> {
+    spend
+        .run
+        .as_deref()
+        .and_then(helper_name_parts)
+        .filter(|(_, _, of)| *of == item.id)
+        .map(|(_, role, _)| role)
+}
+
+fn session_lines(text: &str, receipt: bool) -> Vec<&str> {
+    if receipt {
         session_spend::lines_from_receipt(text)
     } else {
         session_spend::lines_from_ledger(text)
+    }
+}
+
+fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut Vec<Draft>) {
+    let Some(item) = session_item(name, idx) else {
+        return;
     };
-    for line in source {
+    for line in session_lines(text, receipt) {
         let Some(spend) = session_spend::parse(line) else {
             continue;
         };
@@ -449,12 +466,7 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         // helper's session starts and ends the item it works, as its end already does; the helper
         // joining is the launch the shift log and its worker record name, so it is not counted
         // twice. A reviewer's session is the reviewer joining.
-        let role = spend
-            .run
-            .as_deref()
-            .and_then(helper_name_parts)
-            .filter(|(_, _, of)| *of == item.id)
-            .map(|(_, role, _)| role);
+        let role = session_role(&spend, item);
         let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
         if let Some(start) = epoch(fields.get(1).copied()) {
             into.push(match role {
@@ -728,6 +740,103 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
         .collect()
 }
 
+/// A stretch of work at one item: who held it, on which agent and model, and for how long.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seat {
+    /// Epoch seconds it began.
+    pub from: i64,
+    /// Epoch seconds it ended; `None` while the records name no end.
+    pub to: Option<i64>,
+    pub item_id: String,
+    /// What the helper was there for; `None` for the shift's own worker.
+    pub role: Option<HelperRole>,
+    pub host: String,
+    /// Empty when the record names only the agent.
+    pub model: String,
+}
+
+/// The agent and model a session names. One that changed model part way names each; the last is
+/// the one it ended on.
+fn agent_of(spend: &Spend) -> Option<(String, String)> {
+    if let (Some(host), Some(model)) = (&spend.host, &spend.model) {
+        return Some((host.clone(), model.clone()));
+    }
+    let last = spend.model.as_deref()?.rsplit('+').next()?;
+    let (host, model) = last.split_once('/').unwrap_or((last, ""));
+    (!host.is_empty()).then(|| (host.to_owned(), model.to_owned()))
+}
+
+/// A helper's own worker record as a seat: its launch, its agent and its end, once it has one.
+fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
+    let (role, item_id) = helper_dir_parts(folder)?;
+    let field = |name: &str| {
+        lines(Some(text)).find_map(|l| l.strip_prefix(name)?.strip_prefix('=').map(str::trim))
+    };
+    let when = |name: &str| field(name).and_then(stamp).map(|(at, _)| at);
+    let from = when("started")?;
+    Some(Seat {
+        from,
+        to: when("ended").filter(|end| *end >= from),
+        item_id,
+        role: Some(role),
+        host: field("host").filter(|h| !h.is_empty())?.to_owned(),
+        model: field("model").unwrap_or_default().to_owned(),
+    })
+}
+
+/// Who held each item and when, oldest first: every session the receipts and ledgers record, and
+/// each helper whose worker record names a stretch no session covers, such as one still working.
+#[must_use]
+pub fn seats(records: &Records) -> Vec<Seat> {
+    let idx = Index {
+        items: items(records.punch_list.as_deref()),
+    };
+    let mut seats: Vec<Seat> = Vec::new();
+    let receipts = records.receipts.iter().map(|r| (r, true));
+    for ((name, text), receipt) in receipts.chain(records.ledgers.iter().map(|l| (l, false))) {
+        let Some(item) = session_item(name, &idx) else {
+            continue;
+        };
+        for spend in session_lines(text, receipt)
+            .into_iter()
+            .filter_map(session_spend::parse)
+        {
+            let whole = |at: Option<u64>| at.and_then(|n| i64::try_from(n).ok());
+            let (Some(from), Some((host, model))) = (whole(spend.started_at), agent_of(&spend))
+            else {
+                continue;
+            };
+            let seat = Seat {
+                from,
+                to: whole(spend.ended_at),
+                item_id: item.id.clone(),
+                role: session_role(&spend, item),
+                host,
+                model,
+            };
+            if !seats.contains(&seat) {
+                seats.push(seat);
+            }
+        }
+    }
+    for (folder, text) in &records.workers {
+        let Some(seat) = worker_seat(folder, text) else {
+            continue;
+        };
+        let covered = seats.iter().any(|s| {
+            s.item_id == seat.item_id
+                && s.role == seat.role
+                && seat.to.is_none_or(|end| s.from <= end)
+                && s.to.is_none_or(|end| end >= seat.from)
+        });
+        if !covered {
+            seats.push(seat);
+        }
+    }
+    seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
+    seats
+}
+
 /// Each item the punch list says comes after others, by id, with the ids of those items in the
 /// order written; a number the list does not hold is left out.
 #[must_use]
@@ -894,6 +1003,70 @@ mod tests {
                 (Kind::ItemStopped, Some("n2co"), None),
                 (Kind::HelperJoined, Some("t3re"), Some(HelperRole::Review)),
                 (Kind::HelperEnded, Some("t3re"), Some(HelperRole::Review)),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_item_names_who_held_it_and_a_helper_still_working_has_no_end() {
+        let epoch = |text: &str| stamp(text).unwrap().0;
+        let (start, taken, end) = (
+            epoch("2026-11-18 06:00 +0400"),
+            epoch("2026-11-18 06:20 +0400"),
+            epoch("2026-11-18 06:40 +0400"),
+        );
+        let records = Records {
+            punch_list: Some(LIST.into()),
+            ledgers: vec![(
+                "02-two-n2co.md.tsv".into(),
+                format!(
+                    "s {start} {taken} 1200 1 1 switched-away host=codex/gpt-6.2-sol run=night\n\
+                     s {taken} {end} 1200 1 1 ticked host=claude/opus+claude/claude-opus-5-5 run=night\n\
+                     s {start} {taken} 1200 1 1 switched-away host=cursor/Composer-2.5 run=night-helper-n2co\n"
+                ),
+            )],
+            workers: vec![
+                ("helper-n2co".into(), "host=cursor\nmodel=composer-2.5\nstarted=2026-11-18 06:00 +0400\nended=2026-11-18 06:20 +0400\n".into()),
+                ("review-t3re".into(), "host=codex\nmodel=gpt-6-luna\nstarted=2026-11-18 06:30 +0400\n".into()),
+            ],
+            ..Records::default()
+        };
+        let seats = super::seats(&records);
+        let mut held: Vec<_> = seats
+            .iter()
+            .map(|s| {
+                (
+                    s.item_id.as_str(),
+                    s.role,
+                    s.host.as_str(),
+                    s.model.as_str(),
+                    s.from,
+                    s.to,
+                )
+            })
+            .collect();
+        held.sort_by_key(|h| (h.4, h.2));
+        assert_eq!(
+            held,
+            [
+                ("n2co", None, "codex", "gpt-6.2-sol", start, Some(taken)),
+                (
+                    "n2co",
+                    Some(HelperRole::Helper),
+                    "cursor",
+                    "Composer-2.5",
+                    start,
+                    Some(taken)
+                ),
+                ("n2co", None, "claude", "claude-opus-5-5", taken, Some(end)),
+                (
+                    "t3re",
+                    Some(HelperRole::Review),
+                    "codex",
+                    "gpt-6-luna",
+                    epoch("2026-11-18 06:30 +0400"),
+                    None
+                ),
             ]
         );
     }

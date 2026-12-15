@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::status;
 use nightshift_application::app::runs::Role;
 use nightshift_application::app::timeline;
-use nightshift_domain::run_timeline::Moment;
+use nightshift_domain::run_timeline::{Moment, Seat};
 
 use super::runs::{ready_project, run_error};
 use crate::Answer;
@@ -26,6 +26,19 @@ pub fn moment_json(m: &Moment) -> Value {
     })
 }
 
+/// A stretch of work at one item as the contract shapes it.
+fn seat_json(s: &Seat) -> Value {
+    json!({
+        "from": s.from,
+        "to": s.to,
+        "itemId": s.item_id,
+        "role": s.role.map(|r| Role::Helper(r).word()),
+        "lane": s.role.and_then(nightshift_domain::run_records::HelperRole::lane),
+        "host": s.host,
+        "model": s.model,
+    })
+}
+
 /// The timeline of the shift `run_id` belongs to.
 #[must_use]
 pub fn answer(project_id: &str, run_id: &str) -> Answer {
@@ -42,6 +55,7 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
                 "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
                 "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
                 "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
+                "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
             }),
         ),
         Err(e) => run_error("reading a timeline", e),

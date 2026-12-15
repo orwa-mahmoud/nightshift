@@ -13,7 +13,7 @@ export class Burst {
   #age = 0;
 
   constructor(from: Vector3) {
-    this.group.position.set(from.x, 1.9, from.z - 0.2);
+    this.group.position.copy(from).z += 0.3;
     for (let index = 0; index < PIECES; index += 1) {
       const piece = block(0.09, 0.02, 0.06, COLORS[index % COLORS.length] ?? "#ffffff", 0.01);
       piece.castShadow = false;

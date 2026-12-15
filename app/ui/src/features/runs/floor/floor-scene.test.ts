@@ -1,10 +1,11 @@
 import type * as Three from "three";
 import type { Camera, Object3D, Scene } from "three";
-import { Line, LineBasicMaterial, Mesh, MeshStandardMaterial, Vector3 } from "three";
+import { Mesh, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
-import type { FloorState } from "./replay";
+import type { Cast } from "./cast";
 import { STATION_STATES } from "./replay";
+import type { Actor, Paper, Stage } from "./stage";
 
 const rendered: { scene: Scene | null; camera: Camera | null } = { scene: null, camera: null };
 
@@ -27,38 +28,31 @@ vi.mock("three", async (importOriginal) => {
 
 const PALETTE: FloorPalette = {
   station: { waiting: "#202020", blocked: "#212121", working: "#303030", review: "#313131", done: "#404040", stopped: "#505050" },
-  worker: { coordinator: "#606060", helper: "#707070", review: "#717171", attempt: "#727272", judge: "#737373" },
   paused: "#808080",
   decision: "#909090",
   failed: "#c00000",
-  link: "#c0c0c0",
-  label: "#a0a0a0",
 };
 const WIDTH = 800;
 const HEIGHT = 600;
+const FRAME_MS = 50;
 
-const station = (itemId: string, number: number): FloorState["stations"][number] => ({
-  itemId,
-  number,
-  title: itemId,
-  state: STATION_STATES.waiting,
-  decisionIds: [],
-  waitingOn: [],
-  failed: false,
-  tries: 0,
-  returns: 0,
-  since: null,
-});
-const FIRST = station("a1", 1);
-const SECOND = station("b2", 2);
-const STATIONS = [FIRST, SECOND];
+const paper = (itemId: string, number: number): Paper => ({ itemId, number, title: itemId, state: STATION_STATES.waiting, failed: false, decisionIds: [], after: [], holders: [] });
+const FIRST = paper("a1", 1);
+const SECOND = paper("b2", 2);
 
-const stateWith = (overrides: Partial<FloorState>): FloorState => ({ stations: STATIONS, workers: [], decisionIds: [], paused: false, ended: false, last: null, ...overrides });
+const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300" };
+const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa" };
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], slots: 2 };
+const opus = (papers: readonly string[]): Actor => ({ figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0 });
+const grok = (itemId: string | null): Actor => ({ figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null });
+/** Opus has the second item in hand and Grok sleeps on the bench. */
+const ALONE: Stage = { papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus(["b2"]), grok(null)], paused: false };
+/** Grok has taken the second item over. */
+const HELPED: Stage = { papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), grok("b2")], paused: false };
 
 const picked = (node: Object3D): FloorPick | undefined => (node.userData as { pick?: FloorPick }).pick;
 
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
-const isLine = (node: Object3D): node is Line => node instanceof Line;
 
 const meshesWith = (match: (pick: FloorPick) => boolean): Mesh[] => {
   const found: Mesh[] = [];
@@ -79,6 +73,7 @@ const screenPoint = (point: Vector3): { clientX: number; clientY: number } => {
 describe("the floor scene", () => {
   let container: HTMLElement;
   let frames: FrameRequestCallback[];
+  let now = 0;
 
   const open = (reducedMotion = false) => {
     const picks: FloorPick[] = [];
@@ -92,6 +87,7 @@ describe("the floor scene", () => {
   };
 
   const nextFrame = () => {
+    now += FRAME_MS;
     const pending = frames.splice(0);
     for (const frame of pending) frame(performance.now());
   };
@@ -100,6 +96,8 @@ describe("the floor scene", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     frames = [];
+    now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
     vi.stubGlobal("cancelAnimationFrame", () => undefined);
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -113,89 +111,75 @@ describe("the floor scene", () => {
     vi.restoreAllMocks();
   });
 
-  it("reports a click on a station, and ignores a drag of the camera", () => {
-    const { scene, picks, canvas } = open(true);
-    scene.setStations(STATIONS);
-    scene.show(stateWith({}));
-    nextFrame();
-    const [second] = meshesWith((pick) => pick.kind === "station" && pick.itemId === "b2");
-    if (second === undefined) throw new Error("the second station is not drawn");
-    const at = screenPoint(second.getWorldPosition(new Vector3()));
-    canvas.dispatchEvent(new MouseEvent("pointerdown", at));
-    canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: at.clientX + 40, clientY: at.clientY }));
-    expect(picks).toEqual([]);
-    canvas.dispatchEvent(new MouseEvent("pointerdown", at));
-    canvas.dispatchEvent(new MouseEvent("pointerup", at));
-    expect(picks).toEqual([{ kind: "station", itemId: "b2" }]);
-  });
+  const build = (scene: FloorScene) => { scene.build(ALONE.papers, CAST, (figure) => figure.name ?? ""); };
 
-  const click = (canvas: HTMLCanvasElement, node: Object3D) => {
+  const click = (canvas: HTMLCanvasElement, node: Object3D | undefined) => {
+    if (node === undefined) throw new Error("it is not drawn");
     const at = screenPoint(node.getWorldPosition(new Vector3()));
     canvas.dispatchEvent(new MouseEvent("pointerdown", at));
     canvas.dispatchEvent(new MouseEvent("pointerup", at));
   };
+  const paperOf = (itemId: string) => meshesWith((pick) => pick.kind === "station" && pick.itemId === itemId)[0];
+  const bodyOf = (workerId: string) => meshesWith((pick) => pick.kind === "worker" && pick.workerId === workerId)[0];
+  const placeOf = (workerId: string) => bodyOf(workerId)?.getWorldPosition(new Vector3()) ?? new Vector3(Number.NaN);
 
-  it("paints a change at once, with no frame drawn in between", () => {
-    const { scene } = open();
-    scene.setStations(STATIONS);
-    scene.show(stateWith({ stations: [{ ...FIRST, state: STATION_STATES.done }, SECOND] }));
-    const [first] = meshesWith((pick) => pick.kind === "station" && pick.itemId === "a1");
-    if (first === undefined || !(first.material instanceof MeshStandardMaterial)) throw new Error("the first station is not drawn");
-    expect(`#${first.material.color.getHexString()}`).toBe(PALETTE.station.done);
-  });
-
-  it("rings a failed station, and a click on the ring opens that station", () => {
+  it("opens an item from its paper on the board, and ignores a drag of the camera", () => {
     const { scene, picks, canvas } = open(true);
-    scene.setStations(STATIONS);
-    scene.show(stateWith({ stations: [FIRST, { ...SECOND, failed: true }] }));
+    build(scene);
+    scene.show(ALONE, false);
     nextFrame();
-    const rings = meshesWith((pick) => pick.kind === "station" && pick.itemId === "b2").filter((mesh) => mesh.visible && mesh.position.y < 0.1);
-    expect(rings).toHaveLength(1);
-    const [ring] = rings;
-    if (ring === undefined) throw new Error("no ring");
-    // A point on the ring itself, clear of the station's body.
-    const edge = screenPoint(ring.getWorldPosition(new Vector3()).add(new Vector3(1.45, 0, 0)));
-    canvas.dispatchEvent(new MouseEvent("pointerdown", edge));
-    canvas.dispatchEvent(new MouseEvent("pointerup", edge));
-    expect(picks).toEqual([{ kind: "station", itemId: "b2" }]);
+    const sheet = paperOf("a1");
+    if (sheet === undefined) throw new Error("the first paper is not drawn");
+    const at = screenPoint(sheet.getWorldPosition(new Vector3()));
+    canvas.dispatchEvent(new MouseEvent("pointerdown", at));
+    canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: at.clientX + 40, clientY: at.clientY }));
+    expect(picks).toEqual([]);
+    click(canvas, sheet);
+    expect(picks).toEqual([{ kind: "station", itemId: "a1" }]);
   });
 
-  it("draws a line to each item a station waits on, only while it waits", () => {
-    const { scene } = open(true);
-    scene.setStations(STATIONS);
-    const lines = () => {
-      const found: Line[] = [];
-      rendered.scene?.traverse((node) => {
-        if (isLine(node) && node.material instanceof LineBasicMaterial && `#${node.material.color.getHexString()}` === PALETTE.link) found.push(node);
-      });
-      return found;
-    };
-    scene.show(stateWith({ stations: [FIRST, { ...SECOND, state: STATION_STATES.blocked, waitingOn: ["a1"] }] }));
-    nextFrame();
-    expect(lines()).toHaveLength(1);
-    scene.show(stateWith({}));
-    nextFrame();
-    expect(lines()).toHaveLength(0);
-  });
-
-  it("opens a decision from its beacon and a reviewer from its figure", () => {
+  it("opens a worker from its figure and a decision from the note on its item's paper", () => {
     const { scene, picks, canvas } = open(true);
-    scene.setStations(STATIONS);
-    scene.show(
-      stateWith({
-        stations: [{ ...FIRST, decisionIds: ["k7qm"] }, { ...SECOND, state: STATION_STATES.review }],
-        workers: [{ id: "review-b2", role: "review", lane: null, itemId: "b2", state: "working" }],
-      }),
-    );
+    build(scene);
+    scene.show({ ...HELPED, papers: [{ ...FIRST, decisionIds: ["k7qm"] }, ...HELPED.papers.slice(1)] }, false);
     nextFrame();
-    const [beacon] = meshesWith((pick) => pick.kind === "decision");
-    const [reviewer] = meshesWith((pick) => pick.kind === "worker");
-    if (beacon === undefined || reviewer === undefined) throw new Error("the beacon or the reviewer is not drawn");
-    click(canvas, beacon);
-    click(canvas, reviewer);
+    click(canvas, meshesWith((pick) => pick.kind === "decision")[0]);
+    click(canvas, bodyOf("helper-b2"));
     expect(picks).toEqual([
       { kind: "decision", decisionId: "k7qm" },
-      { kind: "worker", workerId: "review-b2" },
+      { kind: "worker", workerId: "helper-b2" },
     ]);
+  });
+
+  it("walks a helper from the bench to its desk, and is busy until it sits where a jump to that moment puts it", () => {
+    const jumped = open();
+    build(jumped.scene);
+    jumped.scene.show(HELPED, false);
+    nextFrame();
+    const seat = placeOf("helper-b2");
+    jumped.scene.dispose();
+    frames = [];
+
+    const { scene } = open();
+    build(scene);
+    scene.show(ALONE, false);
+    nextFrame();
+    expect(scene.busy).toBe(false);
+    scene.show(HELPED, true);
+    nextFrame();
+    expect(scene.busy).toBe(true);
+    const setOut = placeOf("helper-b2").distanceTo(seat);
+    for (let frame = 0; frame < 600 && scene.busy; frame += 1) nextFrame();
+    expect(scene.busy).toBe(false);
+    expect(setOut).toBeGreaterThan(1);
+    expect(placeOf("helper-b2").distanceTo(seat)).toBeLessThan(0.05);
+  });
+
+  it("puts everyone in place at once for a person who asked for less motion", () => {
+    const { scene } = open(true);
+    build(scene);
+    scene.show(ALONE, true);
+    scene.show(HELPED, true);
+    expect(scene.busy).toBe(false);
   });
 });

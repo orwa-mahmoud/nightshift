@@ -168,7 +168,7 @@ describe("a run no agent has worked yet", () => {
     stubFetch(({ url }) => {
       if (url.endsWith("/runs/word-tools")) return json(waiting);
       if (url.endsWith("/runs/word-tools/timeline")) {
-        return json({ projectId: "p1", runId: "word-tools", after: {}, decisions: { parked: 2, answered: 2 }, events: [
+        return json({ projectId: "p1", runId: "word-tools", after: {}, seats: [], decisions: { parked: 2, answered: 2 }, events: [
           { id: "e1", kind: TIMELINE_KINDS.decisionParked, at: "2026-12-15T01:24:00+04:00", itemId: null, decisionId: "e2e1", title: null, role: null, lane: null, failed: false },
           { id: "e2", kind: TIMELINE_KINDS.decisionParked, at: "2026-12-15T01:35:00+04:00", itemId: null, decisionId: "e2e2", title: null, role: null, lane: null, failed: false },
         ] });

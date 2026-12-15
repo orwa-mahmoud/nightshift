@@ -4,7 +4,8 @@ import { at, ball, block, picture, post, type Solid } from "./shapes";
 
 /** How much of the floor one picture of its boards covers. */
 const BOARDS_SPAN = 4.5;
-const EDGE = 1.5;
+/** How far the back wall stands from the edge of the floor. */
+export const WALL_AT = 0.2;
 const GLOW = 16;
 
 /** Long boards, each a shade of its own, as a floor that repeats. */
@@ -54,79 +55,52 @@ const bookshelf = (): Group => {
   return group;
 };
 
-/** Where an agent with nothing in hand waits: a sofa, a low table and something warm to drink. */
-const lounge = (): Group => {
+/** The back wall: plain where the plan hangs, tall windows over the rest, so the hour shows through. */
+const wall = (width: number, height: number, plain: number, light: MeshBasicMaterial): Group => {
   const group = new Group();
-  const rug = at(post(1.7, 1.7, 0.03, MATERIALS.cushion, { roughness: 1 }), 0, 0.02, 0.5);
-  rug.castShadow = false;
-  group.add(rug);
-  group.add(at(block(2.3, 0.4, 0.85, MATERIALS.sofa, 0.15), 0, 0.32, -0.55));
-  group.add(at(block(2.3, 0.75, 0.28, MATERIALS.sofa, 0.13), 0, 0.68, -0.9));
-  for (const side of [-1, 1]) {
-    group.add(at(block(0.28, 0.6, 0.85, MATERIALS.sofa, 0.13), side * 1.15, 0.45, -0.55));
-    const cushion = at(block(0.42, 0.4, 0.16, MATERIALS.cushion, 0.08), side * 0.7, 0.72, -0.66);
-    cushion.rotation.set(-0.25, side * -0.2, 0);
-    group.add(cushion);
-  }
-  group.add(at(post(0.46, 0.46, 0.06, MATERIALS.wood), 1.25, 0.42, 0.75), at(post(0.05, 0.07, 0.4, MATERIALS.woodDark), 1.25, 0.2, 0.75), at(post(0.08, 0.07, 0.14, MATERIALS.mug), 1.15, 0.52, 0.7));
-  return group;
-};
-
-/** A wall with tall windows: the sky stands behind them, so the hour shows through. */
-const wall = (width: number, light: MeshBasicMaterial): Group => {
-  const group = new Group();
-  const height = 3;
-  const windows = Math.max(2, Math.round(width / 4));
-  const bay = width / windows;
-  group.add(at(block(width, 0.8, 0.22, MATERIALS.paper, 0.05), 0, 0.4, 0), at(block(width, 0.3, 0.22, MATERIALS.paper, 0.05), 0, height - 0.15, 0));
-  for (let index = 0; index <= windows; index += 1) {
-    const edge = index === 0 || index === windows;
-    group.add(at(block(edge ? 0.5 : 0.7, height, 0.24, MATERIALS.paper, 0.05), -width / 2 + index * bay + (index === 0 ? 0.25 : 0) - (index === windows ? 0.25 : 0), height / 2, 0));
-  }
+  const open = width - plain;
+  const from = -width / 2 + plain;
+  const windows = Math.max(1, Math.round(open / 3));
+  const bay = open / windows;
+  group.add(at(block(plain, height, 0.22, MATERIALS.paper, 0.05), -width / 2 + plain / 2, height / 2, 0));
+  group.add(at(block(open, 1.3, 0.22, MATERIALS.paper, 0.05), from + open / 2, 0.65, 0), at(block(open, 0.35, 0.22, MATERIALS.paper, 0.05), from + open / 2, height - 0.175, 0));
+  for (let index = 1; index <= windows; index += 1) group.add(at(block(0.45, height, 0.24, MATERIALS.paper, 0.05), from + index * bay - 0.225, height / 2, 0));
+  const tall = height - 1.65;
   for (let index = 0; index < windows; index += 1) {
-    const x = -width / 2 + (index + 0.5) * bay;
-    group.add(at(block(bay - 0.5, 0.05, 0.08, MATERIALS.woodDark, 0.02), x, 1.8, 0), at(block(0.05, height - 1, 0.08, MATERIALS.woodDark, 0.02), x, 1.75, 0), at(block(bay - 0.4, 0.07, 0.4, MATERIALS.wood, 0.03), x, 0.83, 0.1));
+    const x = from + (index + 0.5) * bay - 0.225;
+    group.add(at(block(bay - 0.4, 0.05, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(0.05, tall, 0.08, MATERIALS.woodDark, 0.02), x, 1.3 + tall / 2, 0), at(block(bay - 0.4, 0.07, 0.36, MATERIALS.wood, 0.03), x, 1.32, 0.1));
   }
-  // Small lights strung along the wall, which the evening puts on.
-  const bulbs = Math.round(width * 1.4);
+  // Small lights strung along the windows, which the evening puts on.
+  const bulbs = Math.round(open * 1.5);
   for (let index = 0; index <= bulbs; index += 1) {
     const share = index / bulbs;
-    const sag = Math.abs(Math.sin(share * Math.PI * windows)) * 0.22;
-    group.add(at(new Mesh(ball(0.05, MATERIALS.bulb).geometry, light), -width / 2 + 0.2 + share * (width - 0.4), height - 0.42 - sag, 0.2));
+    const sag = Math.abs(Math.sin(share * Math.PI * windows)) * 0.25;
+    group.add(at(new Mesh(ball(0.05, MATERIALS.bulb).geometry, light), from + 0.15 + share * (open - 0.3), height - 0.4 - sag, 0.2));
   }
   return group;
 };
 
-/** The workshop the stations stand in: a wooden floor, a wall of windows, shelves, plants and a place to wait. */
+/** The workshop: a wooden floor, the wall the plan hangs on, windows, a bookshelf and plants. */
 export class Room {
   readonly group = new Group();
   readonly floor: Solid;
-  /** Where an agent with no item stands. */
-  readonly rest: { readonly x: number; readonly z: number };
-  readonly #base: Solid;
   readonly #bulbs = new MeshBasicMaterial({ color: MATERIALS.bulb });
   /** The warm light the evening fills the room with. */
   readonly #glows: PointLight[];
 
-  constructor(width: number, depth: number) {
-    const wide = width + EDGE * 2;
-    const deep = depth + EDGE * 2;
+  /** The room, the first `plain` of its back wall without windows and a shelf standing at `shelf`. */
+  constructor({ width, depth, height }: { readonly width: number; readonly depth: number; readonly height: number }, plain: number, shelf: number) {
     const map = boards();
     map.wrapS = RepeatWrapping;
     map.wrapT = RepeatWrapping;
-    map.repeat.set(wide / BOARDS_SPAN, deep / BOARDS_SPAN);
-    this.floor = at(block(wide, 0.3, deep, MATERIALS.boards, 0.15, { map, roughness: 0.9 }), 0, -0.15, 0);
+    map.repeat.set(width / BOARDS_SPAN, depth / BOARDS_SPAN);
+    this.floor = at(block(width, 0.3, depth, MATERIALS.boards, 0.15, { map, roughness: 0.9 }), 0, -0.15, 0);
     this.floor.castShadow = false;
-    this.#base = at(block(wide - 0.5, 0.5, deep - 0.5, MATERIALS.woodDark, 0.2), 0, -0.5, 0);
-    this.group.add(this.floor, this.#base);
-    this.group.add(at(wall(wide - 0.6, this.#bulbs), 0, 0, -deep / 2 + 0.35));
-    const side = wide / 2 - 1.3;
-    const back = -deep / 2 + 1;
-    this.group.add(at(bookshelf(), side, 0, back), at(bigPlant(), side - 1.5, 0, back + 0.1), at(bigPlant(), -wide / 2 + 0.8, 0, deep / 2 - 0.9));
-    this.group.add(at(lounge(), -wide / 2 + 2.1, 0, back + 0.6));
-    this.#glows = [-wide / 4, wide / 4].map((x) => at(new PointLight(MATERIALS.bulb, 0, 0, 1.4), x, 3.4, 0.5));
+    this.group.add(this.floor, at(block(width - 0.5, 0.5, depth - 0.5, MATERIALS.woodDark, 0.2), 0, -0.5, 0));
+    this.group.add(at(wall(width - 0.2, height, plain, this.#bulbs), 0, 0, -depth / 2 + WALL_AT));
+    this.group.add(at(bookshelf(), shelf, 0, -depth / 2 + 0.62), at(bigPlant(), -width / 2 + 0.7, 0, depth / 2 - 0.7), at(bigPlant(), width / 2 - 0.6, 0, -depth / 2 + 0.95));
+    this.#glows = [-width / 4, width / 4].map((x) => at(new PointLight(MATERIALS.bulb, 0, 0, 1.4), x, 3.4, 0.5));
     this.group.add(...this.#glows);
-    this.rest = { x: -wide / 2 + 2.1, z: back + 1.3 };
   }
 
   /** Dims the floor to `color` while the shift waits, and gives it its own back after. */

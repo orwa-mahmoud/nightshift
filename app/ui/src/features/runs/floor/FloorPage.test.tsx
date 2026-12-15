@@ -7,17 +7,19 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/render";
 import { stubFetch } from "../../../../test/fetch-stub";
-import type { FloorState } from "./replay";
+import type { Stage } from "./stage";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-runs.fixture";
 
-const shown: FloorState[] = [];
+const shown: Stage[] = [];
 
 // jsdom has no WebGL: the scene is replaced by one that records what the page asks it to show.
 vi.mock("./floor-scene", () => ({
   FloorScene: class {
-    readonly setStations = vi.fn();
-    show(state: FloorState): void {
-      shown.push(state);
+    readonly busy = false;
+    pace = 1;
+    readonly build = vi.fn();
+    show(stage: Stage): void {
+      shown.push(stage);
     }
     readonly repaint = vi.fn();
     readonly setTime = vi.fn();
@@ -79,6 +81,7 @@ const TIMELINE = {
   events: [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:10", "usage-limit"), moment("07:30", "revival", "n2co"), moment("08:30", "clock-out")],
   decisions: { parked: 0, answered: 0 },
   after: {},
+  seats: [],
 } satisfies TimelineResponse;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
@@ -176,7 +179,7 @@ describe("the shift floor", () => {
 
     it("shows the floor as the last moment left it, and lists the same", async () => {
       start();
-      await waitFor(() => { expect(shown.at(-1)?.last?.id).toBe(SIX_TIMELINE.events.at(-1)?.id); });
+      await waitFor(() => { expect(shown.at(-1)?.actors.filter((actor) => actor.slot !== null)).toHaveLength(4); });
       const workers = within(await screen.findByTestId("floor-glance-workers")).getAllByTestId("floor-glance-row");
       const names = workers.map((entry) => entry.textContent.split(" · ").slice(0, 2).join(" · "));
       expect(names.toSorted()).toEqual(["Coordinator · Item 7", "Helper · Item 4", "Helper · Item 5", "Helper · Item 6"]);

@@ -33,19 +33,64 @@ export const at = <T extends Object3D>(shape: T, x: number, y: number, z: number
   return shape;
 };
 
-/** A square picture drawn once on a canvas; blank where a canvas cannot be drawn on. */
-export const picture = (size: number, draw: (context: CanvasRenderingContext2D, size: number) => void): CanvasTexture => {
+/** A picture drawn once on a canvas; blank where a canvas cannot be drawn on. */
+export const drawing = (width: number, height: number, draw: (context: CanvasRenderingContext2D) => void): CanvasTexture => {
   const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext("2d");
-  if (context !== null) draw(context, size);
+  if (context !== null) draw(context);
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
   return texture;
 };
 
-const FONT = "'IBM Plex Sans', system-ui, sans-serif";
+/** A square drawing. */
+export const picture = (size: number, draw: (context: CanvasRenderingContext2D, size: number) => void): CanvasTexture => drawing(size, size, (context) => { draw(context, size); });
+
+/** Writes words on as many lines as fit, the last cut short; gives the lines written. */
+export const writeLines = (context: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, lineHeight: number, most: number): number => {
+  const words = text.split(/\s+/).filter((word) => word !== "");
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const longer = line === "" ? word : `${line} ${word}`;
+    if (line !== "" && context.measureText(longer).width > width) {
+      lines.push(line);
+      line = word;
+    } else line = longer;
+  }
+  if (line !== "") lines.push(line);
+  const shown = lines.slice(0, most);
+  shown.forEach((words_, index) => {
+    const last = index === most - 1 && lines.length > most;
+    context.fillText(last ? `${words_} …` : words_, x, y + index * lineHeight, width);
+  });
+  return shown.length;
+};
+
+/** A name that always faces the person, on a rounded label in its colour. */
+export const nameTag = (text: string, color: string, height: number): Sprite => {
+  const [width, tall] = [512, 96];
+  const map = drawing(width, tall, (context) => {
+    context.font = `700 50px ${FONT}`;
+    const wide = Math.min(width - 4, context.measureText(text).width + 56);
+    context.fillStyle = color;
+    context.beginPath();
+    context.roundRect((width - wide) / 2, 6, wide, tall - 12, (tall - 12) / 2);
+    context.fill();
+    context.fillStyle = "#ffffff";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(text, width / 2, tall / 2 + 3, width - 40);
+  });
+  const sprite = new Sprite(new SpriteMaterial({ map, transparent: true, depthWrite: false }));
+  sprite.scale.set((height * width) / tall, height, 1);
+  return sprite;
+};
+
+export const FONT = "'IBM Plex Sans', system-ui, sans-serif";
 
 /** Words that always face the person, on a round badge when one is given its colour. */
 export const badge = (text: string, color: string, behind: string | null, scale: number): Sprite => {

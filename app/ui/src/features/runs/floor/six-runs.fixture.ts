@@ -65,4 +65,5 @@ export const SIX_TIMELINE: TimelineResponse = {
   events: SIX_EVENTS,
   decisions: { parked: 1, answered: 0 },
   after: SIX_ORDER,
+  seats: [],
 };

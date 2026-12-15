@@ -1,0 +1,109 @@
+import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
+import { TIMELINE_KINDS } from "@contracts/timeline";
+import { RUN_ROLES } from "@contracts/runs";
+import { SECOND_MS } from "@core/time";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { COORDINATOR, workerId } from "./replay";
+
+/** One agent of the shift: a model on its host. Two at work at once on one model are two figures. */
+export interface Figure {
+  readonly id: string;
+  readonly host: string;
+  /** The model as a person names it; null when the records never named one. */
+  readonly name: string | null;
+  readonly colour: string;
+}
+
+/** A stretch a figure worked: as the coordinator, or as one helper on one item. */
+export interface Turn {
+  readonly figureId: string;
+  readonly workerId: string;
+  /** The place its desk stands in; the coordinator's is the first. */
+  readonly slot: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Everyone who worked a shift, and when each of them did. */
+export interface Cast {
+  readonly figures: readonly Figure[];
+  readonly turns: readonly Turn[];
+  /** The most desks that stood at once. */
+  readonly slots: number;
+}
+
+type Agent = Pick<TimelineSeat, "host" | "model">;
+interface Stretch {
+  readonly workerId: string;
+  readonly agent: Agent;
+  readonly from: number;
+  readonly to: number;
+}
+
+const UNKNOWN: Agent = { host: "", model: "" };
+const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model) ?? ""}`;
+
+/** The shift's own worker through the run: a new stretch each time another model takes over. */
+const coordinatorStretches = (seats: readonly TimelineSeat[], known: Agent): readonly Stretch[] => {
+  const own = seats.filter((seat) => seat.role === null).sort((left, right) => left.from - right.from);
+  const changes = own.filter((seat, index) => index === 0 || keyOf(seat) !== keyOf(own[index - 1] ?? seat));
+  if (changes.length === 0) return [{ workerId: COORDINATOR, agent: known, from: -Infinity, to: Infinity }];
+  return changes.map((seat, index) => ({
+    workerId: COORDINATOR,
+    agent: seat,
+    from: index === 0 ? -Infinity : seat.from * SECOND_MS,
+    to: (changes[index + 1]?.from ?? Infinity) * SECOND_MS,
+  }));
+};
+
+/** The agent a helper was: the seat of its role on its item that began nearest to when it joined. */
+const helperAgent = (seats: readonly TimelineSeat[], event: TimelineEvent, at: number): Agent =>
+  seats
+    .filter((seat) => seat.role === (event.role ?? RUN_ROLES.helper) && seat.lane === event.lane && seat.itemId === event.itemId)
+    .reduce<TimelineSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
+
+const helperStretches = (events: readonly TimelineEvent[], seats: readonly TimelineSeat[]): readonly Stretch[] => {
+  const open = new Map<string, Omit<Stretch, "to">>();
+  const closed: Stretch[] = [];
+  for (const event of events) {
+    if (event.itemId === null) continue;
+    const id = workerId(event.role ?? RUN_ROLES.helper, event.lane, event.itemId);
+    const at = Date.parse(event.at);
+    const begun = open.get(id);
+    if (event.kind === TIMELINE_KINDS.helperJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(seats, event, at), from: at });
+    if (event.kind === TIMELINE_KINDS.helperEnded && begun !== undefined) {
+      closed.push({ ...begun, to: at });
+      open.delete(id);
+    }
+  }
+  return [...closed, ...[...open.values()].map((stretch) => ({ ...stretch, to: Infinity }))];
+};
+
+/**
+ * Who worked the shift. Each stretch of work goes to a figure of its model that is free, so a model
+ * that comes back is the same figure, and a helper's desk stands in the first free place.
+ */
+export const castOf = (events: readonly TimelineEvent[], seats: readonly TimelineSeat[], coordinator: Agent = UNKNOWN): Cast => {
+  const ordered = [...events].sort((left, right) => Date.parse(left.at) - Date.parse(right.at));
+  const stretches = [...coordinatorStretches(seats, coordinator), ...helperStretches(ordered, seats)].sort((left, right) => left.from - right.from);
+  const figures: Figure[] = [];
+  const busyUntil = new Map<string, number>();
+  const slotUntil: number[] = [Infinity];
+  const turns = stretches.map((stretch): Turn => {
+    const key = keyOf(stretch.agent);
+    let figure = figures.find((candidate) => candidate.id.startsWith(`${key}#`) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
+    if (figure === undefined) {
+      figure = { id: `${key}#${String(figures.filter((candidate) => candidate.id.startsWith(`${key}#`)).length + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model) };
+      figures.push(figure);
+    }
+    busyUntil.set(figure.id, stretch.to);
+    let slot = 0;
+    if (stretch.workerId !== COORDINATOR) {
+      const free = slotUntil.findIndex((until) => until <= stretch.from);
+      slot = free === -1 ? slotUntil.length : free;
+      slotUntil[slot] = stretch.to;
+    }
+    return { figureId: figure.id, workerId: stretch.workerId, slot, from: stretch.from, to: stretch.to };
+  });
+  return { figures, turns, slots: slotUntil.length };
+};

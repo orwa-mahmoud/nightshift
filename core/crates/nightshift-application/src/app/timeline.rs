@@ -171,10 +171,12 @@ pub struct Timeline {
     pub decisions: DecisionCounts,
     /// Each item that comes after others, by id, with the ids of those items.
     pub after: Vec<(String, Vec<String>)>,
+    /// Who held each item and when.
+    pub seats: Vec<run_timeline::Seat>,
 }
 
-/// The shift `run_id` belongs to: its id, its moments, its decisions counted and the order its
-/// items come in.
+/// The shift `run_id` belongs to: its id, its moments, its decisions counted, the order its
+/// items come in and who held them.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
@@ -187,6 +189,7 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
         moments: run_timeline::build(&records, kind_word),
         decisions: DecisionCounts { parked, answered },
         after: run_timeline::order(records.punch_list.as_deref()),
+        seats: run_timeline::seats(&records),
         run_id: id,
     })
 }
