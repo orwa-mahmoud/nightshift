@@ -30,7 +30,8 @@
     "line-changed": "等待中的消息在另一个窗口里变了。",
     "catalog-refused": "Nightshift 没有对目录做那项更改。",
     "catalog-broken": "这条条目的文本没有通过它所属目录的检查，所以没有保存。",
-    "attachments-refused": "消息没有发出：有附件去不了。每一项都标了出来；去掉它，或把文件放回去再发一次。"
+    "attachments-refused": "消息没有发出：有附件去不了。每一项都标了出来；去掉它，或把文件放回去再发一次。",
+    "update-failed": "新界面未能安装，因此保留你现有的界面。原因在运行应用的终端里。"
   },
   "tableTools": {
     "search": "搜索",
@@ -161,5 +162,21 @@
   "confirm": {
     "title": "{{action}}？",
     "irreversible": "此操作无法撤销。"
+  },
+  "updates": {
+    "ready": "更新",
+    "screens": {
+      "name": "应用界面",
+      "line": "版本 {{newest}} 已就绪。你现在看到的是 {{version}}。",
+      "first": "版本 {{newest}} 已就绪。",
+      "update": "更新并重新加载"
+    },
+    "plugin": {
+      "name": "{{agent}} 中的 Nightshift",
+      "line": "版本 {{newest}} 已发布。这一份是 {{version}}。",
+      "manual": "请在 {{agent}} 自己的插件设置中更新。",
+      "update": "更新",
+      "done": "{{agent}} 中的 Nightshift 已更新。新会话会使用它。重新启动应用，这里也会使用它。"
+    }
   }
 }

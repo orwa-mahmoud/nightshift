@@ -5,6 +5,7 @@ export const QUERY_KEYS = {
   plugin: ["plugin"],
   settings: ["settings"],
   agents: ["agents"],
+  updates: ["updates"],
   agent: (host: string) => ["agents", host] as const,
   runs: (projectId: string) => ["runs", projectId] as const,
   run: (projectId: string, runId: string) => ["runs", projectId, runId] as const,
@@ -59,7 +60,7 @@ export const QUERY_KEYS = {
  * agents on the computer, the plugin, conversations and schedules (which have their own events),
  * folders, characters and delegations. A change to a project's records leaves these as they are.
  */
-export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
 
 /** Word files: one per feature area, plus `common`. */
 export const NAMESPACES = {

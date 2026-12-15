@@ -142,6 +142,8 @@ fn origin(project: &Path) -> Result<Origin, u8> {
         host,
         workspace,
         link,
+        core: crate::CORE_VERSION,
+        contract: crate::app::contract::digest(),
     })
 }
 

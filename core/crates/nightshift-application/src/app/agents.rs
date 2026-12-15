@@ -351,7 +351,34 @@ pub fn install_plugin(host: &str) -> Result<Value, AgentError> {
             )));
         }
     }
+    fetch_core(host)?;
     agent(host)
+}
+
+/// Whether the app can update `host`'s copy with the host's own command.
+#[must_use]
+pub fn updates_plugin(host: &str) -> bool {
+    !plugin_commands(host, true).is_empty()
+}
+
+/// Fetch the core the copy just installed into `host` names, so its hooks run from the next
+/// session on and not from the first command after it.
+fn fetch_core(host: &str) -> Result<(), AgentError> {
+    let copy = nightshift_infra::installs::integration(host);
+    let Some(root) = copy.root() else {
+        return Ok(());
+    };
+    if !root.join("runtime/install-core").is_file()
+        || nightshift_infra::plugin::core_exe(root).is_some()
+    {
+        return Ok(());
+    }
+    nightshift_infra::plugin::run_launcher(root, &["install-core"]).map_err(|e| {
+        AgentError::Failed(format!(
+            "the plugin is in {}, and its core could not be fetched: {e}",
+            host_registry::title(host)
+        ))
+    })
 }
 
 /// The connection `id` of `host`, when it takes a key.

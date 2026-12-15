@@ -57,6 +57,8 @@ export const ERROR_CODES = {
   catalogRefused: "catalog-refused",
   /** An entry's text fails its catalog's check and was not saved; the body lists the problems. */
   catalogBroken: "catalog-broken",
+  /** Newer screens could not be fetched or checked; the ones served stay. */
+  updateFailed: "update-failed",
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

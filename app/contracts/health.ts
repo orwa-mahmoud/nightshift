@@ -89,6 +89,7 @@ export const HEALTH_AREAS = {
   deadline: "deadline",
   hosts: "hosts",
   records: "records",
+  versions: "versions",
 } as const;
 export type HealthArea = (typeof HEALTH_AREAS)[keyof typeof HEALTH_AREAS];
 

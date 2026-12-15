@@ -53,7 +53,9 @@ on npm, and `nightshift-ui-<version>.tar.gz` with its `.sha256` on the GitHub re
 
 - **npm** installs the new `nightshift-ui` package; the launcher hands its folder to the core in
   `NIGHTSHIFT_APP_UI_ROOT`.
-- **A native install** adds it with `ns install-ui`, which verifies the archive and keeps each
+- **The app itself** offers newer screens that fit its core, and `ns ui` fetches the ones the plugin
+  names (`plugins/nightshift/runtime/ui-release.tsv`) when none that fit are installed.
+- **By hand**, `ns install-ui` verifies the archive and keeps each
   version in the per-user store (`$XDG_DATA_HOME/nightshift/ui/<version>/`) beside the earlier
   ones. It needs no core and no Node.js.
 

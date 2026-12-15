@@ -110,6 +110,17 @@
   box-shadow: var(--surface-shadow);
 }
 
+/* Newer versions wait at the far end of the strip, off a page that fills the window. */
+.update {
+  flex: none;
+  pointer-events: auto;
+  margin-inline-start: auto;
+}
+
+.strip:has(+ .scroller [data-fill-page]) .update {
+  display: none;
+}
+
 /* A screen that names nothing, such as a failed page, shows no empty card. */
 .bar:has(> .barTitle:empty) {
   display: none;

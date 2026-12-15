@@ -9,7 +9,7 @@ pub mod guard;
 mod routes;
 mod ui;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use nightshift_application::app::board::{Boards, NsStarts, Parts};
 use nightshift_application::app::characters::Characters;
@@ -32,7 +32,8 @@ const DEFAULT_PORT: u16 = 4100;
 pub struct Shared {
     pub port: u16,
     pub key: String,
-    pub ui_root: Option<std::path::PathBuf>,
+    /// The screens served, which an update replaces while the app runs.
+    pub screens: RwLock<ui::Found>,
     pub events: Arc<events::Hub>,
     pub chat: Arc<Chat>,
     pub councils: Arc<Councils>,
@@ -168,7 +169,7 @@ pub fn run(args: &[String]) -> u8 {
             }
         };
     }
-    let screens = match ui::find(screens) {
+    let screens = match ui::prepare(screens) {
         Ok(found) => found,
         Err(e) => {
             eprintln!("ns ui: {e}");
@@ -205,12 +206,13 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
+    let start_lines = ui::start_lines(&screens.lines);
     let scheduler = Scheduler::new(Box::new(ChatPrompts(Arc::clone(&kept.chat))));
     scheduler.start();
     let shared = Arc::new(Shared {
         port,
         key,
-        ui_root: screens.root,
+        screens: RwLock::new(screens),
         events: hub,
         chat: kept.chat,
         councils: kept.councils,
@@ -233,7 +235,7 @@ pub fn run(args: &[String]) -> u8 {
         contract::text("CATALOG_MCP_PATH"),
         contract::value("AUTH", "headerName")
     );
-    for line in ui::start_lines(&screens.lines) {
+    for line in start_lines {
         println!("{line}");
     }
     if open {

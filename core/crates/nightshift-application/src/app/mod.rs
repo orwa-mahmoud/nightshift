@@ -30,4 +30,5 @@ pub mod schedules;
 pub mod settings;
 pub mod sharing;
 pub mod timeline;
+pub mod updates;
 pub mod verbs;

@@ -4,6 +4,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UpdatesReport } from "@contracts/updates";
+import { UP_TO_DATE } from "../../../test/updates";
 import { renderWithProviders } from "../../../test/render";
 import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
@@ -48,11 +50,13 @@ const SEEDED: readonly AgentInfo[] = [
 
 let agents: AgentInfo[];
 let overview: AgentsOverview;
+let report: UpdatesReport;
 
 /** The agent a request names, or the overview; a held host answers only when the test lets it. */
 const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
   // The page lists models in the person's order, which it reads from their settings.
   if (url === "/api/settings") return Response.json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
+  if (url === "/api/updates") return Response.json(report);
   const host = /^\/api\/agents\/([a-z]+)/.exec(url)?.[1];
   const body = host === undefined ? overview : agents.find((entry) => entry.host === host);
   const wait = host === undefined ? undefined : held.get(host);
@@ -86,6 +90,7 @@ const rowOf = async (name: string) => {
 
 describe("the agents screen", () => {
   beforeEach(() => {
+    report = UP_TO_DATE;
     calls = [];
     held = new Map();
     agents = [...SEEDED];
@@ -99,6 +104,15 @@ describe("the agents screen", () => {
   });
 
   afterEach(() => vi.unstubAllGlobals());
+
+  it("marks an agent whose copy works and is older than the newest one, and updates it from its panel", async () => {
+    report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
+    start();
+    expect(await screen.findByText("Update ready")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Claude Code"));
+    expect(await screen.findByText(/Version 0.99.0 is out/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update" })).toBeInTheDocument();
+  });
 
   it("shows each agent as it is connected", async () => {
     start();

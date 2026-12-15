@@ -4,6 +4,7 @@ import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Code, Drawer, Group, Modal, Stack, Text } from "@mantine/core";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
+import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
@@ -28,6 +29,8 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const [asking, setAsking] = useState(false);
   const plugin = agent.plugin;
   const current = plugin.installed && plugin.compatible;
+  const updates = useUpdates().data;
+  const behind = current ? updates?.plugin.old.find((copy) => copy.host === agent.host) : undefined;
 
   const install = () => {
     setAsking(false);
@@ -39,6 +42,18 @@ const PluginSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
       <Text size="sm">
         {pluginLine(t, plugin, name)}
       </Text>
+      {behind !== undefined && (
+        <Group justify="space-between" wrap="nowrap">
+          <Text size="sm">{t("updates.plugin.line", { ns: NAMESPACES.common, newest: updates?.plugin.newest, version: behind.version })}</Text>
+          {behind.updatable ? (
+            <Button size="xs" style={{ flex: "none" }} onClick={() => { call(UPDATE_ACTIONS.plugin, { host: agent.host }); }} loading={busy !== null}>
+              {t("plugin.update")}
+            </Button>
+          ) : (
+            <Text size="sm" c="dimmed">{t("updates.plugin.manual", { ns: NAMESPACES.common, agent: name })}</Text>
+          )}
+        </Group>
+      )}
       {plugin.detail !== null && <Text size="sm" c="dimmed" dir="ltr">{plugin.detail}</Text>}
       {plugin.verify !== null && <Text size="sm" c="dimmed">{plugin.verify}</Text>}
       {!current && agent.installed && (plugin.installable ? (

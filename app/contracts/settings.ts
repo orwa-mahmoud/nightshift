@@ -280,6 +280,8 @@ export interface AppSettings extends AppAppearance {
   readonly models: ModelPreferences;
   /** The first visit's tour was shown and closed; false opens it. */
   readonly tourSeen: boolean;
+  /** Look up newer versions of Nightshift twice a day. */
+  readonly updateChecks: boolean;
 }
 
 export interface SettingsResponse {
@@ -298,6 +300,7 @@ export interface SettingsPatch {
   readonly contextThresholds?: Partial<ContextThresholds>;
   readonly models?: ModelPreferencesPatch;
   readonly tourSeen?: boolean;
+  readonly updateChecks?: boolean;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

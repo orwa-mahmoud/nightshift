@@ -14,7 +14,8 @@
     "watchman": "The watchman",
     "deadline": "The deadline",
     "hosts": "The agent that runs it",
-    "records": "Its records"
+    "records": "Its records",
+    "versions": "Versions"
   },
   "counts": "{{broken}} broken · {{attention}} need attention · {{works}} work",
   "allWorks": "Everything checked works.",

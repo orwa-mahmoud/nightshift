@@ -30,7 +30,8 @@
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",
     "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved.",
-    "attachments-refused": "The message was not sent: an attachment cannot go. Each one is marked; remove it, or put the file back and send again."
+    "attachments-refused": "The message was not sent: an attachment cannot go. Each one is marked; remove it, or put the file back and send again.",
+    "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs."
   },
   "tableTools": {
     "search": "Search",
@@ -161,5 +162,21 @@
   "confirm": {
     "title": "{{action}}?",
     "irreversible": "This cannot be undone."
+  },
+  "updates": {
+    "ready": "Update",
+    "screens": {
+      "name": "The app's screens",
+      "line": "Version {{newest}} is ready. You see {{version}}.",
+      "first": "Version {{newest}} is ready.",
+      "update": "Update and reload"
+    },
+    "plugin": {
+      "name": "Nightshift in {{agent}}",
+      "line": "Version {{newest}} is out. This one is {{version}}.",
+      "manual": "Update it in {{agent}}'s own plugin settings.",
+      "update": "Update",
+      "done": "Nightshift in {{agent}} is updated. New sessions use it. Start the app again to use it here too."
+    }
   }
 }

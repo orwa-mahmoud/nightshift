@@ -102,6 +102,23 @@ Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from 
 `ns install-core --check` says whether the core is installed. `NIGHTSHIFT_CORE_MIRROR` points the
 download at a mirror of the release assets.
 
+## Updating
+
+Update the plugin, and the rest follows. Each plugin version names the core it runs and the screens
+that fit it: the first Nightshift command after an update downloads that core, and `ns ui` fetches
+those screens as it starts.
+
+- **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the
+  Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
+  agent whose copy is older than the newest one, and the app updates it through the agent's own
+  command where it has one, with the core the new version names.
+- **The app's screens** are also released on their own. The app offers newer ones that fit its core
+  with an **Update** button at the top of the window; they show once the page reloads, with no
+  restart. An app installed with npm is updated with npm.
+
+Twice a day the running app asks npm which versions are published. **Settings → Updates** looks at
+once, and has the switch that stops it. It sends nothing about you or your projects.
+
 ## The app's screens
 
 The app's screens are released on their own, under tags named `app-v<version>`, each version built
@@ -124,8 +141,9 @@ the SHA-256 before unpacking, refuses an archive with an entry outside its `nigh
 a link, or a manifest that is missing, unreadable or names another version, and only then
 moves the screens into the per-user store: `~/.local/share/nightshift/ui/<version>/`
 (`$XDG_DATA_HOME` when set), or `%LOCALAPPDATA%\nightshift\ui\<version>\` on Windows. A download
-or a check that fails leaves the store as it was. Only this command downloads; hooks and `ns ui`
-never do.
+or a check that fails leaves the store as it was. `ns ui` runs the same installer as it starts when no
+installed screens fit its core, or when the plugin names newer ones, checked against the SHA-256 the
+plugin pins (`--named` does that by hand). Hooks never download.
 
 `--from` takes the release's archive (its `.sha256` beside it is checked when present, and the
 installer says so when it is absent), a folder that holds archives, or a folder of built screens
@@ -144,7 +162,8 @@ named version is served even when it was built for another core, with a warning.
 is removed automatically. The installer cannot tell whether an app is running, so restart an app
 that was serving the removed version.
 
-`NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
+`NIGHTSHIFT_UPDATES_INDEX` replaces the address the app asks for published versions, with
+`{package}` in place of the package name. `NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
 place of the version (for example `https://mirror.example/app-v{version}`). With a mirror, name the
 version, or set `NIGHTSHIFT_UI_INDEX` to the address of the mirror's list of releases: plain text
 with one tag a line (`app-v1.4.0`), or a copy of the JSON GitHub's releases API answers with. Both

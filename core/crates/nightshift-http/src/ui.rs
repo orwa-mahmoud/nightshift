@@ -1,10 +1,12 @@
 //! The app's screens: the compiled UI's files, and its one page for every screen's address.
 
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 
 use crate::{Answer, Shared};
 use nightshift_application::app::contract::status;
 use nightshift_application::app::plugin;
+use nightshift_application::app::updates::{self, Serving};
 use nightshift_domain::screens::{choose, Origin, Pin, Screens};
 use nightshift_infra::screens_store::{self, Installed, INDEX};
 
@@ -18,6 +20,23 @@ const INSTALL_VERB: &str = nightshift_application::INSTALL_UI_VERB;
 pub struct Found {
     pub root: Option<PathBuf>,
     pub lines: Vec<String>,
+    /// The version of what is served; `None` when nothing is, or it names none.
+    version: Option<String>,
+    /// Whether it was built for this core's contract.
+    fits: bool,
+    /// Whether a person named it, by the environment, `--screens` or a pin.
+    chosen: bool,
+}
+
+impl Found {
+    /// What is served, as an update is measured against it.
+    #[must_use]
+    pub fn serving(&self) -> Serving {
+        Serving {
+            version: self.version.clone().filter(|_| self.fits),
+            chosen: self.chosen,
+        }
+    }
 }
 
 /// Every set of screens on disk, with what could not be read on the way.
@@ -85,8 +104,11 @@ fn named_by_environment(root: PathBuf, asked: Option<&str>) -> Found {
         lines.push(MISSING_SCREENS.to_owned());
     }
     Found {
+        version: screens_store::manifest(&root).ok().map(|m| m.version),
         root: Some(root),
         lines,
+        fits: true,
+        chosen: true,
     }
 }
 
@@ -197,7 +219,65 @@ pub fn find(asked: Option<&str>) -> Result<Found, String> {
     Ok(Found {
         root: served.map(|(set, _)| set.root.clone()),
         lines,
+        version: served.map(|(_, screens)| screens.version.clone()),
+        fits: choice.fits,
+        chosen: choice.pin == Pin::Served,
     })
+}
+
+/// The screens `ns ui` serves as [`find`] chooses them, after fetching the ones it lacks: those
+/// the plugin copy ships with, or the newest that fit when nothing installed does. A person's own
+/// choice is served as it is. A fetch that fails is said, and what is installed is served.
+///
+/// # Errors
+/// `asked` names a version that is not installed.
+pub fn prepare(asked: Option<&str>) -> Result<Found, String> {
+    let found = find(asked)?;
+    if found.chosen {
+        return Ok(found);
+    }
+    let fetched = match updates::wanted(found.serving().version.as_deref()) {
+        Ok(None) => return Ok(found),
+        Ok(Some(wanted)) => {
+            println!("Getting the app's screens {}…", wanted.version());
+            wanted.fetch()
+        }
+        Err(e) => Err(e),
+    };
+    let mut found = find(asked)?;
+    if let Err(e) = fetched {
+        found
+            .lines
+            .push(format!("The app's screens could not be fetched: {e}"));
+    }
+    Ok(found)
+}
+
+/// Install the newer screens and serve them from the next page load; false when there are none.
+///
+/// # Errors
+/// They cannot be fetched or checked, or cannot be found once installed.
+pub fn update(shared: &Shared) -> Result<bool, String> {
+    // Pages are served while the screens are fetched: the lock is only for the change itself.
+    if !updates::install_screens(&serving(shared))? {
+        return Ok(false);
+    }
+    let newer = find(None)?;
+    *shared
+        .screens
+        .write()
+        .unwrap_or_else(PoisonError::into_inner) = newer;
+    Ok(true)
+}
+
+/// What `shared` serves now; the lock is given back before the caller waits on anything.
+#[must_use]
+pub fn serving(shared: &Shared) -> Serving {
+    shared
+        .screens
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .serving()
 }
 
 /// What `ns ui --list-screens` prints: every installed set of screens with whether it fits this
@@ -310,11 +390,14 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
     if method != "GET" && method != "HEAD" {
         return Answer::not_found();
     }
-    let Some(root) = shared
-        .ui_root
-        .as_deref()
-        .filter(|r| r.join(INDEX).is_file())
-    else {
+    let root = shared
+        .screens
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .root
+        .clone()
+        .filter(|r| r.join(INDEX).is_file());
+    let Some(root) = root else {
         let page = format!("<!DOCTYPE html><meta charset=\"utf-8\"><title>Nightshift</title><p>{MISSING_SCREENS}</p>\n");
         return Answer::bytes(
             status("notFound"),
@@ -323,7 +406,7 @@ pub fn page(shared: &Shared, method: &str, path: &str) -> Answer {
         );
     };
     let built = path.starts_with(BUILT_FILES);
-    let file = match file_under(root, path) {
+    let file = match file_under(&root, path) {
         Some(file) => file,
         // A tab from before an update asks for files that are gone: the page is no answer for one.
         None if built => return Answer::not_found(),
@@ -379,7 +462,7 @@ pub fn start_lines(screens: &[String]) -> Vec<String> {
 }
 
 /// What a person reads, at start and in the browser, when no screens are installed.
-const MISSING_SCREENS: &str = "The app's screens are not installed beside this core, so the browser shows only this notice. Install them with ns install-ui, reinstall the app, or build the screens in a checkout with: npm run build --prefix app";
+const MISSING_SCREENS: &str = "The app's screens are not on this computer and could not be fetched, so the browser shows only this notice. Check the connection and start the app again, or install the screens with ns install-ui. In a checkout, build them with: npm run build --prefix app";
 
 /// Open `url` in the person's browser; a browser that cannot be opened is only reported.
 pub fn open_in_browser(url: &str) {

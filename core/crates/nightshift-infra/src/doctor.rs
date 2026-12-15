@@ -27,6 +27,7 @@ mod rules;
 mod session;
 mod shift;
 mod target;
+mod versions;
 
 use records::{inbox_lines, policy, provisioning, punch};
 use shift::{deadline, markers, shift_state, state};
@@ -46,6 +47,9 @@ pub struct Origin {
     pub host: PathBuf,
     pub workspace: PathBuf,
     pub link: &'static str,
+    /// The core that answers: its version, and the app contract it speaks.
+    pub core: &'static str,
+    pub contract: String,
 }
 
 /// How one thing Doctor looked at stands.
@@ -106,6 +110,11 @@ impl Report {
         let text = text.into();
         self.found(Level::Works, &text);
         self.facts.push(text);
+    }
+    /// Something that works and only the page lists, such as a version: the text report names it
+    /// when it is wrong.
+    fn fine(&mut self, text: impl Into<String>) {
+        self.found(Level::Works, &text.into());
     }
     fn warn(&mut self, text: impl Into<String>) {
         let text = text.into();
@@ -202,6 +211,8 @@ pub fn examine_missing(origin: &Origin) -> (String, Vec<Finding>) {
         Act::Confirm,
         "run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)",
     );
+    r.area = "versions";
+    versions::versions(&mut r, origin);
     let mut out = format!(
         "Nightshift Doctor\nHost:        {}\nWorkspace:   {}\nLink:        {}\nNightshift:  missing\n",
         origin.host.display(),
@@ -357,6 +368,8 @@ pub fn examine(site: &Site, origin: &Origin) -> (String, Vec<Finding>) {
     if !seen.transcript.is_empty() && !Path::new(&seen.transcript).is_file() {
         r.warn("recorded transcript/rollout path is not a readable file");
     }
+    r.area = "versions";
+    versions::versions(&mut r, origin);
     r.area = "project";
     let support = site.path("support").unwrap_or_default();
     r.act(

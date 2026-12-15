@@ -44,7 +44,8 @@
     "unknown": "Can't tell",
     "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
     "unusableLine": "Nightshift in {{agent}} is too old to run a shift. Update it in {{agent}}.",
-    "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}."
+    "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}.",
+    "behind": "Update ready"
   },
   "steps": {
     "title": "Steps",

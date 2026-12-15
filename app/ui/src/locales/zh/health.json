@@ -14,7 +14,8 @@
     "watchman": "看守",
     "deadline": "截止时间",
     "hosts": "运行它的代理",
-    "records": "它的记录"
+    "records": "它的记录",
+    "versions": "版本"
   },
   "counts": "{{broken}} 已坏 · {{attention}} 需要留意 · {{works}} 正常",
   "allWorks": "检查过的一切都正常。",

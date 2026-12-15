@@ -320,11 +320,15 @@ and record the answer with `ns experience app`, `ns experience plugin` or `ns ex
 
 - **The app** — the full interactive experience beside the plugin: the same records on screens,
   with chat, plans, review and health. Nothing is installed or started without the person's yes.
-  The core this plugin runs already carries the app, so that yes needs nothing else: start it with
-  `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui` and relay the address it prints. Mention Node.js only
+  The core this plugin runs already carries the app and fetches its screens the first time: start it
+  with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" ui` and relay the address it prints. Mention Node.js only
   when the person asks to install through npm.
 - **The plugin only** — everything still works through the agent, in this conversation.
 - **Decide later** — record `later` and do not raise it again.
+
+With the same question, on Claude Code, say in one line that Claude Code updates a plugin by itself
+only when the person turns auto-update on: `/plugin`, then Marketplaces, then Nightshift's. Never
+change it for them.
 
 Whatever is chosen, receipts stay plain Markdown in the project and read the same everywhere. The
 person changes the choice at any time with `ns experience <choice>`; a Setup run again, or Doctor,

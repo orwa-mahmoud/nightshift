@@ -14,7 +14,8 @@
     "watchman": "الحارس",
     "deadline": "الموعد",
     "hosts": "الوكيل الذي يشغّله",
-    "records": "سجلاته"
+    "records": "سجلاته",
+    "versions": "الإصدارات"
   },
   "counts": "{{broken}} معطّل · {{attention}} يحتاج انتباهًا · {{works}} يعمل",
   "allWorks": "كل ما فُحص يعمل.",

@@ -11,8 +11,8 @@ export interface PlacedFinding {
 /** The order the levels are shown in: what is broken first. */
 const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH_LEVELS.attention, HEALTH_LEVELS.works];
 
-/** Whether a finding is about the computer, such as an agent's hooks, rather than the project. */
-const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks;
+/** Whether a finding is about the computer, such as an agent's hooks or its version of Nightshift, rather than the project. */
+const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks || finding.area === HEALTH_AREAS.versions;
 
 /**
  * Every finding of a project, with its run, the broken ones first and what works last, each level in Doctor's own order.

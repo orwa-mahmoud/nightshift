@@ -14,6 +14,7 @@ import { i18n } from "@core/i18n";
 import { screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UP_TO_DATE } from "../../test/updates";
 import { renderWithProviders } from "../../test/render";
 import { stubFetch } from "../../test/fetch-stub";
 import { Frame } from "./frame/Frame";
@@ -81,7 +82,7 @@ const RUN: RunDetail = {
 const payload = (url: string, language: string): unknown => {
   const path = url.split("?")[0] ?? url;
   if (path === "/api/settings") {
-    return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", showToolCalls: true, commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, voice: DEFAULT_VOICE }, hasOwnBackground: false };
+    return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, voice: DEFAULT_VOICE }, hasOwnBackground: false };
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
   if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, plansWaiting: [], lastRun: null }] };
@@ -113,6 +114,7 @@ const payload = (url: string, language: string): unknown => {
   }
   if (path === "/api/chat/sessions") return { hosts: ["claude"], sessions: [] };
   if (path.endsWith("/diff")) return { diff: null, problem: null };
+  if (path === "/api/updates") return UP_TO_DATE;
   return {};
 };
 

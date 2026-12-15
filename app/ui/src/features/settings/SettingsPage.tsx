@@ -40,6 +40,7 @@ import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
+import { UpdatesSection } from "./UpdatesSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -165,6 +166,8 @@ export const SettingsPage = () => {
             <CharactersSection />
 
             <ModelsSection />
+
+            <UpdatesSection />
 
             <TourSection />
 

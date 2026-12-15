@@ -22,6 +22,7 @@ mod runs;
 mod schedules;
 mod sharing;
 pub mod timeline;
+mod updates;
 use nightshift_application::app::contract::{error, status, value};
 use nightshift_application::app::{folders, look_up, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
@@ -294,6 +295,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| characters::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
+        .or_else(|| updates::route(shared, call))
     {
         return answer;
     }

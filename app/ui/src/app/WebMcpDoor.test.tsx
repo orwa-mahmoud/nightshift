@@ -7,13 +7,14 @@ import type { WebMcpTool } from "@shared/catalog/webmcp";
 import { screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UP_TO_DATE } from "../../test/updates";
 import { renderWithProviders } from "../../test/render";
 import { stubFetch } from "../../test/fetch-stub";
 import { Frame } from "./frame/Frame";
 import { abortReason } from "../../test/abort";
 
 const settings = (): SettingsResponse => ({
-  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", showToolCalls: true, commentKind: "note", tourSeen: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
+  settings: { theme: "light", language: null, dock: { side: "bottom", visibility: "shown" }, background: "shipped", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", voice: DEFAULT_VOICE, attachments: DEFAULT_ATTACHMENTS, characters: DEFAULT_CHARACTERS, chat: DEFAULT_CHAT },
   hasOwnBackground: false,
 });
 
@@ -73,6 +74,7 @@ describe("the WebMCP door on the page", () => {
     stubFetch(({ url }) => {
       if (url.includes("/api/settings")) return json(settings());
       if (url.endsWith("/api/projects")) return json({ listPath: "/list", projects: [] });
+      if (url === "/api/updates") return json(UP_TO_DATE);
       return json({});
     });
   });

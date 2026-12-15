@@ -231,5 +231,17 @@
       "delegations": "Let an agent make some changes without asking you each time.",
       "attestation": "Sign records with a key, and check who signed them."
     }
+  },
+  "updates": {
+    "title": "Updates",
+    "look": "Newer versions",
+    "lookHint": "The app's screens, and Nightshift in each of your agents.",
+    "failed": "The last look did not get through. Check the connection and look again.",
+    "never": "Nothing has been looked up yet.",
+    "current": "Everything is up to date.",
+    "screens": "You see version {{version}} of the screens.",
+    "check": "Look now",
+    "automatic": "Look by itself",
+    "automaticHint": "Twice a day the app asks npm which versions are published. It sends nothing about you or your projects."
   }
 }

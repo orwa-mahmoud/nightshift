@@ -5,6 +5,7 @@ import { Badge, Stack, Title } from "@mantine/core";
 import { ApiError } from "@shared/api/client";
 import { useFailureText } from "@shared/api/failure";
 import { StateView } from "@shared/ui/StateView";
+import { useUpdates } from "@shared/updates/use-updates";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import type { TFunction } from "i18next";
@@ -41,11 +42,13 @@ export const shiftsWaitOnCopy = (agent: AgentInfo): boolean => agent.plugin.stat
 export const PluginState = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const { plugin } = agent;
+  const behind = useUpdates().data?.plugin.old.some((copy) => copy.host === agent.host) === true;
   if (plugin.state === PLUGIN_STATES.skillsOnly) return <Badge variant="light" color="orange">{t("plugin.skillsOnly")}</Badge>;
   if (plugin.state === PLUGIN_STATES.unusable) return <Badge variant="light" color="orange">{t("plugin.unusable")}</Badge>;
   if (plugin.state === PLUGIN_STATES.unknown) return <Badge variant="light" color="yellow">{t("plugin.unknown")}</Badge>;
   if (!plugin.installed) return <Badge variant="light" color="gray">{t("plugin.missing")}</Badge>;
   if (!plugin.compatible) return <Badge variant="light" color="orange">{t("plugin.old", { min: PLUGIN_COMPATIBLE_FROM })}</Badge>;
+  if (behind) return <Badge variant="light" color="orange">{t("plugin.behind")}</Badge>;
   return (
     <Badge variant="light" color="teal">
       {plugin.version === null ? t("plugin.currentNoVersion") : t("plugin.current", { version: plugin.version })}

@@ -14,6 +14,7 @@ import { entryOf } from "@shared/nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { RepresentativeActions } from "../RepresentativeActions";
+import { UpdateActions } from "../UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";
@@ -25,6 +26,7 @@ import { WebMcpDoor } from "../WebMcpDoor";
 import { Background } from "./Background";
 import { Dock } from "./Dock";
 import { Tour } from "./Tour";
+import { UpdatePill } from "./UpdatePill";
 import classes from "./frame.module.css";
 import { PageSkeleton } from "@shared/ui/CardsSkeleton";
 import { PageBarProvider, type PageBarSlots, PageMenu, PageMenuProvider, usePageMenuRegistry } from "@shared/ui/PageActions";
@@ -74,6 +76,7 @@ export const Frame = () => {
     <>
       <FrameActions />
       <RepresentativeActions />
+      <UpdateActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
       <WebMcpDoor />
@@ -98,6 +101,7 @@ export const Frame = () => {
               <div ref={setPrimary} className={classes.barGroup} />
             </div>
           </header>
+          <UpdatePill />
         </div>
       </div>
       <div className={classes.scroller} data-dock={reserved ? side : "none"}>

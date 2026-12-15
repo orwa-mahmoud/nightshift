@@ -44,7 +44,8 @@
     "unknown": "Неизвестно",
     "skillsOnlyLine": "В {{agent}} установлены только навыки Nightshift. Навыки отвечают, и ничто не следит за сменой, пока не установлен полный плагин.",
     "unusableLine": "Nightshift в {{agent}} слишком старый, чтобы вести смену. Обновите его в {{agent}}.",
-    "unknownLine": "Приложение не видит, установлен ли Nightshift в {{agent}}."
+    "unknownLine": "Приложение не видит, установлен ли Nightshift в {{agent}}.",
+    "behind": "Есть обновление"
   },
   "steps": {
     "title": "Шаги",

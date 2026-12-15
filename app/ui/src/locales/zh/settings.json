@@ -231,5 +231,17 @@
       "delegations": "让代理无需每次询问即可进行某些更改。",
       "attestation": "用密钥为记录签名，并查看由谁签名。"
     }
+  },
+  "updates": {
+    "title": "更新",
+    "look": "较新的版本",
+    "lookHint": "应用界面，以及你每个代理中的 Nightshift。",
+    "failed": "上次查询没有成功。请检查网络连接后再查。",
+    "never": "还没有查询过。",
+    "current": "一切都是最新的。",
+    "screens": "你看到的是界面版本 {{version}}。",
+    "check": "立即查询",
+    "automatic": "自动查询",
+    "automaticHint": "应用每天两次向 npm 查询已发布的版本。它不会发送任何关于你或你项目的信息。"
   }
 }

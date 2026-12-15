@@ -14,7 +14,8 @@
     "watchman": "番兵",
     "deadline": "期限",
     "hosts": "それを動かすエージェント",
-    "records": "その記録"
+    "records": "その記録",
+    "versions": "バージョン"
   },
   "counts": "故障 {{broken}} · 注意 {{attention}} · 動作 {{works}}",
   "allWorks": "調べたものはすべて動いています。",

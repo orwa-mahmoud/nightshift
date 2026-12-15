@@ -96,9 +96,18 @@ struct App {
 
 impl App {
     fn start(home: &Home, args: &[&str]) -> Self {
+        Self::start_with(home, args, &[])
+    }
+
+    fn start_with(home: &Home, args: &[&str], env: &[(&str, &str)]) -> Self {
         let mut all = vec!["--port", "0", "--no-open"];
         all.extend_from_slice(args);
-        let mut child = home.command(&all).stdout(Stdio::piped()).spawn().unwrap();
+        let mut child = home
+            .command(&all)
+            .envs(env.iter().copied())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
         let lines = lines_of(child.stdout.take().unwrap());
         let (mut printed, deadline) = (String::new(), Instant::now() + START_TIMEOUT);
         // The start's last line is about the plugin, which this home has none of.
@@ -254,4 +263,228 @@ fn screens_for_another_core_fall_back_to_the_ones_beside_the_core() {
         unfit.printed
     );
     assert_eq!(unfit.page("/"), "<title>screens 0.2.0</title>");
+}
+
+/// Releases of the screens on a mirror made of files, and what the registry says is published.
+#[cfg(unix)]
+mod published {
+    use super::*;
+
+    const KEY: &str = "x-nightshift-key";
+
+    impl Home {
+        fn mirror(&self) -> PathBuf {
+            self.root.join("mirror")
+        }
+
+        /// The runtime files of the plugin in the checkout, whose installer the app runs.
+        fn with_installer(self) -> Self {
+            let source =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/runtime");
+            for entry in std::fs::read_dir(source).unwrap() {
+                let entry = entry.unwrap();
+                if entry.path().is_file() {
+                    std::fs::copy(
+                        entry.path(),
+                        self.root.join("plugin/runtime").join(entry.file_name()),
+                    )
+                    .unwrap();
+                }
+            }
+            self
+        }
+
+        /// Publish `version` of the screens; its archive's SHA-256.
+        fn publish(&self, version: &str, contract: &str) -> String {
+            let built = self.root.join("built").join(version);
+            install(&built.join("nightshift-ui"), version, contract);
+            let release = self.mirror().join(format!("app-v{version}"));
+            std::fs::create_dir_all(&release).unwrap();
+            let archive = release.join(format!("nightshift-ui-{version}.tar.gz"));
+            let packed = Command::new("tar")
+                .env("COPYFILE_DISABLE", "1")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&built)
+                .arg("nightshift-ui")
+                .status()
+                .unwrap();
+            assert!(packed.success());
+            let sha = nightshift_domain::punch::digest_bytes(&std::fs::read(&archive).unwrap());
+            std::fs::write(
+                archive.with_file_name(format!("nightshift-ui-{version}.tar.gz.sha256")),
+                format!("{sha}  nightshift-ui-{version}.tar.gz\n"),
+            )
+            .unwrap();
+            sha
+        }
+
+        /// The registry's answer: the plugin's newest release, and the newest screens for `contract`.
+        fn registry(&self, plugin: &str, screens: &str, contract: &str) {
+            std::fs::create_dir_all(self.mirror()).unwrap();
+            let write = |package: &str, text: String| {
+                std::fs::write(self.mirror().join(package), text).unwrap();
+            };
+            write("nightshift-agents", format!(r#"{{"latest":"{plugin}"}}"#));
+            write(
+                "nightshift-ui",
+                format!(
+                    r#"{{"latest":"9.9.9","contract-{}":"{screens}"}}"#,
+                    &contract[..16]
+                ),
+            );
+        }
+
+        /// The app, with every address it looks at on the mirror.
+        fn start(&self) -> App {
+            let mirror = format!("file://{}", self.mirror().display());
+            App::start_with(
+                self,
+                &[],
+                &[
+                    (
+                        "NIGHTSHIFT_UI_MIRROR",
+                        &format!("{mirror}/app-v{{version}}"),
+                    ),
+                    ("NIGHTSHIFT_UPDATES_INDEX", &format!("{mirror}/{{package}}")),
+                ],
+            )
+        }
+    }
+
+    impl App {
+        /// The JSON the app answers one of its own calls with.
+        fn call(&self, method: &str, path: &str) -> serde_json::Value {
+            self.send(method, path, "")
+        }
+
+        fn send(&self, method: &str, path: &str, sent: &str) -> serde_json::Value {
+            let key = self
+                .printed
+                .lines()
+                .find_map(|l| l.split_once("/?key="))
+                .unwrap_or_else(|| panic!("no key in:\n{}", self.printed))
+                .1
+                .trim();
+            let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+            write!(
+                stream,
+                "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{KEY}: {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sent}",
+                self.port,
+                sent.len()
+            )
+            .unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            let body = answer.split_once("\r\n\r\n").unwrap().1;
+            serde_json::from_str(body).unwrap_or_else(|e| panic!("{e} in: {answer}"))
+        }
+    }
+
+    #[test]
+    fn an_app_with_no_screens_fetches_the_ones_its_plugin_names() {
+        let home = Home::new("names").with_installer();
+        let ours = home.contract();
+        let sha = home.publish("1.0.0", &ours);
+        let names = home.root.join("plugin/runtime/ui-release.tsv");
+        let text = std::fs::read_to_string(&names).unwrap();
+        std::fs::write(
+            &names,
+            format!("{text}version\t1.0.0\ncontract\t{ours}\nsha256\t{sha}\n"),
+        )
+        .unwrap();
+        let app = home.start();
+        assert_eq!(
+            app.page("/"),
+            "<title>screens 1.0.0</title>",
+            "{}",
+            app.printed
+        );
+    }
+
+    #[test]
+    fn an_app_whose_plugin_names_no_fitting_screens_fetches_the_newest_that_fit() {
+        let home = Home::new("fits").with_installer();
+        let ours = home.contract();
+        home.publish("1.2.0", &ours);
+        home.registry("0.60.0", "1.2.0", &ours);
+        let app = home.start();
+        assert_eq!(
+            app.page("/"),
+            "<title>screens 1.2.0</title>",
+            "{}",
+            app.printed
+        );
+    }
+
+    #[test]
+    fn newer_screens_are_offered_and_take_over_while_the_app_runs() {
+        let home = Home::new("offered").with_installer();
+        let ours = home.contract();
+        install(&home.store().join("1.0.0"), "1.0.0", &ours);
+        home.publish("1.1.0", &ours);
+        home.registry("0.60.0", "1.1.0", &ours);
+        let app = home.start();
+        assert_eq!(app.page("/"), "<title>screens 1.0.0</title>");
+
+        let offered = app.call("GET", "/api/updates");
+        assert_eq!(offered["screens"]["version"], "1.0.0", "{offered}");
+        assert_eq!(offered["screens"]["ready"], "1.1.0", "{offered}");
+        assert_eq!(offered["plugin"]["newest"], "0.60.0", "{offered}");
+
+        let done = app.call("POST", "/api/updates/screens");
+        assert_eq!(done["screens"]["version"], "1.1.0", "{done}");
+        assert_eq!(done["screens"]["ready"], serde_json::Value::Null, "{done}");
+        assert_eq!(app.page("/"), "<title>screens 1.1.0</title>");
+    }
+
+    #[test]
+    fn an_update_that_fails_its_check_leaves_the_screens_that_were_served() {
+        let home = Home::new("tampered").with_installer();
+        let ours = home.contract();
+        install(&home.store().join("1.0.0"), "1.0.0", &ours);
+        home.publish("1.1.0", &ours);
+        std::fs::write(
+            home.mirror().join("app-v1.1.0/nightshift-ui-1.1.0.tar.gz"),
+            "another file",
+        )
+        .unwrap();
+        home.registry("0.60.0", "1.1.0", &ours);
+        let app = home.start();
+        app.call("GET", "/api/updates");
+        let refused = app.call("POST", "/api/updates/screens");
+        assert_eq!(refused["error"], "update-failed", "{refused}");
+        assert_eq!(app.page("/"), "<title>screens 1.0.0</title>");
+    }
+
+    #[test]
+    fn screens_a_person_pinned_are_never_offered_over() {
+        let home = Home::new("kept").with_installer();
+        let ours = home.contract();
+        install(&home.store().join("1.0.0"), "1.0.0", &ours);
+        std::fs::write(home.store().join("pinned"), "1.0.0\n").unwrap();
+        home.publish("1.1.0", &ours);
+        home.registry("0.60.0", "1.1.0", &ours);
+        let app = home.start();
+        let report = app.call("GET", "/api/updates");
+        assert_eq!(report["screens"]["ready"], serde_json::Value::Null);
+        app.call("POST", "/api/updates/screens");
+        assert_eq!(app.page("/"), "<title>screens 1.0.0</title>");
+    }
+
+    #[test]
+    fn with_the_look_turned_off_nothing_is_asked_until_a_person_asks() {
+        let home = Home::new("off").with_installer();
+        let ours = home.contract();
+        install(&home.store().join("1.0.0"), "1.0.0", &ours);
+        home.publish("1.1.0", &ours);
+        home.registry("0.60.0", "1.1.0", &ours);
+        let app = home.start();
+        app.send("PUT", "/api/settings", r#"{"updateChecks":false}"#);
+        let quiet = app.call("GET", "/api/updates");
+        assert_eq!(quiet["checkedAt"], serde_json::Value::Null, "{quiet}");
+        let asked = app.call("POST", "/api/updates");
+        assert_eq!(asked["screens"]["ready"], "1.1.0", "{asked}");
+    }
 }

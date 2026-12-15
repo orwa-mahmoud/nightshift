@@ -44,7 +44,8 @@
     "unknown": "पता नहीं",
     "skillsOnlyLine": "{{agent}} में केवल Nightshift के कौशल इंस्टॉल हैं। कौशल जवाब देते हैं, और पूरा प्लगइन इंस्टॉल होने तक कोई शिफ्ट की देखरेख नहीं करता।",
     "unusableLine": "{{agent}} में Nightshift शिफ्ट चलाने के लिए बहुत पुराना है। उसे {{agent}} में अपडेट करें।",
-    "unknownLine": "ऐप नहीं देख पाता कि {{agent}} में Nightshift इंस्टॉल है या नहीं।"
+    "unknownLine": "ऐप नहीं देख पाता कि {{agent}} में Nightshift इंस्टॉल है या नहीं।",
+    "behind": "अपडेट तैयार"
   },
   "steps": {
     "title": "चरण",

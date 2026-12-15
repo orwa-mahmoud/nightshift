@@ -63,6 +63,7 @@ pub fn defaults() -> Value {
         "showToolCalls": true,
         "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
         "tourSeen": false,
+        "updateChecks": true,
         "contextThresholds": {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
@@ -227,7 +228,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
-        "showToolCalls" | "tourSeen" => v.is_boolean().then(|| v.clone()).ok_or_else(fail),
+        "showToolCalls" | "tourSeen" | "updateChecks" => {
+            v.is_boolean().then(|| v.clone()).ok_or_else(fail)
+        }
         "contextThresholds" => nested("contextThresholds", v, |k, f| {
             matches!(k, "amber" | "red")
                 && whole(

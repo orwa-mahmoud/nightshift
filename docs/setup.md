@@ -95,7 +95,7 @@ screen, runs the full Setup and proposes them.
 
 Setup asks once, for all your projects, how you want to use Nightshift: the app beside the plugin,
 the plugin only, or decide later. Choosing the app starts it only when you say yes, with
-`ns ui`; the core the plugin runs already carries it, so nothing else is installed. Choosing
+`ns ui`; the core the plugin runs already carries it and fetches its screens the first time. Choosing
 later is not asked again. `ns experience` prints the choice and `ns experience app|plugin|later`
 changes it at any time. Receipts are plain Markdown whichever you choose.
 

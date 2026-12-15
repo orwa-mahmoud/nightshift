@@ -44,7 +44,8 @@
     "unknown": "判別できない",
     "skillsOnlyLine": "{{agent}} には Nightshift のスキルだけがインストールされています。スキルは答えますが、完全なプラグインが入るまでシフトを監督するものはありません。",
     "unusableLine": "{{agent}} の Nightshift は古く、シフトを動かせません。{{agent}} で更新してください。",
-    "unknownLine": "アプリは {{agent}} に Nightshift がインストールされているか見えません。"
+    "unknownLine": "アプリは {{agent}} に Nightshift がインストールされているか見えません。",
+    "behind": "更新あり"
   },
   "steps": {
     "title": "手順",
