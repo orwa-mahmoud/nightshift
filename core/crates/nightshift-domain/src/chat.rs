@@ -620,6 +620,18 @@ pub fn transcript_before(markdown: &str, kept: usize) -> String {
     format!("\n{}\n\n", out.join("\n").trim_end())
 }
 
+/// What an agent is told of a turn the person stopped, before their next message: what they had
+/// `asked`, and the reply as far as it got.
+#[must_use]
+pub fn stopped_turn(asked: &str, reply: &str) -> String {
+    let reply = if reply.trim().is_empty() {
+        "You had not written any of the reply yet.".to_owned()
+    } else {
+        format!("Your reply as far as it got:\n{reply}")
+    };
+    format!("Your last turn was stopped before it finished, so it may be missing from what you remember of this conversation.\n\nThe person had asked:\n{asked}\n\n{reply}\n\nTheir next message follows.")
+}
+
 /// What an agent that takes over a conversation is told about it, at most `limit` characters of
 /// it, the newest kept; `None` for `limit` hands it all. `None` when nothing was said.
 #[must_use]

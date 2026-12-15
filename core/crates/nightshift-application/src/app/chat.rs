@@ -720,10 +720,11 @@ impl Chat {
     pub fn send_with(&self, id: &str, text: &str, attachments: &[String]) -> Result<(), ChatError> {
         Self::has_content(text, attachments)?;
         let outgoing = self.outgoing(id, text, attachments)?;
-        let (needs_handoff, project, bound) = {
+        let (running, needs_handoff, project, bound) = {
             let s = self.lock();
             let live = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
             (
+                live.agent.is_some(),
                 live.agent.is_none() && live.stored.host_session.is_none(),
                 live.stored.summary.project_id.clone(),
                 live.stored
@@ -764,7 +765,16 @@ impl Chat {
         if let Some(stored) = retitled {
             self.save(&stored)?;
         }
-        let brief = self.act(id, needs_handoff)?;
+        // An agent that starts over is told the rest of the conversation, the stopped turn included.
+        let stopped = if running || needs_handoff {
+            None
+        } else {
+            self.stopped_turn(id)?
+        };
+        let brief = [self.act(id, needs_handoff)?, stopped]
+            .into_iter()
+            .flatten()
+            .reduce(|first, next| format!("{first}\n\n{next}"));
         self.record_message(id, &outgoing);
         // The lock is let go before a launch, which takes it again.
         let running = self.lock().get(id).and_then(|l| l.agent.clone());
@@ -987,6 +997,38 @@ impl Chat {
             .iter()
             .filter_map(Weak::upgrade)
             .collect()
+    }
+
+    /// What an agent is told of the conversation's latest turn when it was stopped before its reply
+    /// was whole: hosts keep no unfinished reply, and some not even the message it answered.
+    /// `None` for a turn that ended, and for a reply the host handed over, and so kept, itself.
+    fn stopped_turn(&self, id: &str) -> Result<Option<String>, ChatError> {
+        let turn = self
+            .lock()
+            .get(id)
+            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?
+            .thread
+            .turn;
+        let events: Vec<Value> = self
+            .with_store(|store| store.events(id, 0))?
+            .iter()
+            .filter(|e| e.turn == turn)
+            .filter_map(|e| serde_json::from_str(&e.json).ok())
+            .collect();
+        let text = |e: &Value| e["text"].as_str().unwrap_or_default().to_owned();
+        let said = |role: &str| {
+            events
+                .iter()
+                .find(|e| e["kind"] == "message" && e["role"] == role)
+                .map(text)
+        };
+        let Some(cut) = events.iter().find(|e| e["kind"] == "interrupted").map(text) else {
+            return Ok(None);
+        };
+        if cut.trim().is_empty() && said("assistant").is_some() {
+            return Ok(None);
+        }
+        Ok(said("user").map(|asked| domain::stopped_turn(&asked, &cut)))
     }
 
     /// The agent's reply in the conversation's latest turn: its last whole message, or what the

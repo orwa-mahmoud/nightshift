@@ -1465,6 +1465,38 @@ fn an_agent_refused_for_its_sign_in_is_let_go_so_the_next_message_starts_a_new_o
     assert_eq!(hooks_of(&id).len(), 2, "the old agent took the message");
 }
 
+#[test]
+fn an_agent_whose_reply_was_stopped_is_handed_it_with_the_next_message() {
+    use nightshift_domain::chat::Event;
+    let computer = Computer::new("stopped-turn");
+    computer.install_all();
+    let (spawner, _) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let id = probe_session(&chat);
+    chat.say(&id, "Write a story.")
+        .expect("the message is sent");
+    let first = Arc::clone(&hooks_of(&id)[0]);
+    (first.host_session)("host-1".into());
+    (first.event)(Event::TextDelta("Half a st".into()));
+    (first.exit)(None, String::new());
+    chat.say(&id, "Go on.").expect("the message is sent");
+    let handed = received(&id).last().expect("a message").1.clone();
+    assert!(
+        handed.contains("Write a story.") && handed.contains("Half a st"),
+        "{handed}"
+    );
+    assert!(handed.ends_with("Go on."), "{handed}");
+    // A reply the host handed over whole is in its own memory, and is not said again.
+    let second = Arc::clone(&hooks_of(&id)[1]);
+    (second.event)(Event::Message {
+        assistant: true,
+        text: "The rest".into(),
+    });
+    (second.exit)(None, String::new());
+    chat.say(&id, "More.").expect("the message is sent");
+    assert_eq!(received(&id).last().expect("a message").1, "More.");
+}
+
 /// The texts waiting in a session's line, with each one's state.
 fn waiting(chat: &Chat, id: &str) -> Vec<(String, String)> {
     chat.line(id)

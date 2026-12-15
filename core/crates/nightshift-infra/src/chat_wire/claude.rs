@@ -95,6 +95,13 @@ pub fn user_message(message: &Outgoing) -> String {
     )
 }
 
+/// The stream-json request that ends the running turn. What the agent wrote so far stays in its
+/// own conversation, marked as interrupted.
+#[must_use]
+pub fn interrupt() -> Value {
+    json!({ "type": "control_request", "request_id": "nightshift-stop", "request": { "subtype": "interrupt" } })
+}
+
 fn text_of(content: &Value) -> String {
     match content {
         Value::String(s) => s.clone(),

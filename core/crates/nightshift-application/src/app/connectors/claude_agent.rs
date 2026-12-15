@@ -1,14 +1,18 @@
 //! The Claude Code connector: its stream-json conversation over the agent's pipes.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use nightshift_domain::attachment::Outgoing;
+use nightshift_domain::chat::Event;
 use nightshift_infra::chat_wire::claude;
 
 use super::{with_env, Agent, Hooks, Launch, Proc, Spawner};
 
 pub(super) struct Claude {
     proc: Arc<Proc>,
+    /// A turn is running: a message went in and its result has not come out.
+    in_turn: Arc<AtomicBool>,
 }
 
 impl Claude {
@@ -39,6 +43,8 @@ impl Claude {
         );
         let (proc, stdout) = Proc::new(spawner(&l.command, &args, &l.cwd, &env)?);
         let h = Arc::clone(hooks);
+        let in_turn = Arc::new(AtomicBool::new(false));
+        let (agent, turn) = (Arc::clone(&proc), Arc::clone(&in_turn));
         proc.run(
             stdout,
             hooks,
@@ -48,17 +54,24 @@ impl Claude {
                     (h.host_session)(id);
                 }
                 for e in events {
+                    if matches!(e, Event::TurnEnd { .. }) {
+                        turn.store(false, Ordering::SeqCst);
+                        if agent.turn_stopped() {
+                            break;
+                        }
+                    }
                     (h.event)(e);
                 }
             },
             || {},
         );
-        Ok(Arc::new(Self { proc }))
+        Ok(Arc::new(Self { proc, in_turn }))
     }
 }
 
 impl Agent for Claude {
     fn send(&self, message: &Outgoing) {
+        self.in_turn.store(true, Ordering::SeqCst);
         self.proc.write_text(&claude::user_message(message));
     }
 
@@ -68,6 +81,10 @@ impl Agent for Claude {
     }
 
     fn stop(&self) {
-        self.proc.stop();
+        if self.in_turn.load(Ordering::SeqCst) {
+            self.proc.stop_turn(&claude::interrupt());
+        } else {
+            self.proc.stop();
+        }
     }
 }

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use serde_json::json;
+use serde_json::{json, Value};
 
 use nightshift_domain::attachment::Outgoing;
 use nightshift_domain::chat::{Answer, Event};
@@ -76,6 +76,19 @@ impl Codex {
         id
     }
 
+    /// The request that interrupts the running turn; `None` when none runs that Codex has named.
+    fn interrupt(&self) -> Option<Value> {
+        let mut s = lock(&self.state);
+        let (true, Some(thread), Some(turn)) = (s.turn_open, s.thread.clone(), s.turn.clone())
+        else {
+            return None;
+        };
+        let id = s.next;
+        s.next += 1;
+        s.pending.insert(id, Some(Asked::Interrupt));
+        Some(codex::interrupt(id, &thread, &turn))
+    }
+
     fn flush(&self) {
         let (id, thread, message) = {
             let mut s = lock(&self.state);
@@ -113,6 +126,10 @@ impl Codex {
                 let mut s = lock(&self.state);
                 s.turn_open = false;
                 s.turn = None;
+                drop(s);
+                if self.proc.turn_stopped() {
+                    break;
+                }
             }
             (hooks.event)(e);
             if ended {
@@ -210,20 +227,8 @@ impl Agent for Codex {
     /// Ask Codex to interrupt the running turn; the message is first in line for the next one,
     /// whether the interrupt works or not.
     fn redirect(&self, message: &Outgoing) {
-        let asked = {
-            let mut s = lock(&self.state);
-            s.queue.push_front(message.clone());
-            match (s.turn_open, s.thread.clone(), s.turn.clone()) {
-                (true, Some(thread), Some(turn)) => {
-                    let id = s.next;
-                    s.next += 1;
-                    s.pending.insert(id, Some(Asked::Interrupt));
-                    Some(codex::interrupt(id, &thread, &turn))
-                }
-                _ => None,
-            }
-        };
-        match asked {
+        lock(&self.state).queue.push_front(message.clone());
+        match self.interrupt() {
             Some(request) => self.proc.write(&request),
             None => self.flush(),
         }
@@ -250,6 +255,9 @@ impl Agent for Codex {
     }
 
     fn stop(&self) {
-        self.proc.stop();
+        match self.interrupt() {
+            Some(request) => self.proc.stop_turn(&request),
+            None => self.proc.stop(),
+        }
     }
 }

@@ -211,6 +211,28 @@ impl Proc {
         *g
     }
 
+    /// Stop an agent in the middle of a turn: `interrupt` asks it to end the turn, so it keeps what
+    /// it has written so far in its own conversation and a later message can build on it. One that
+    /// does not answer within a grace is stopped as any other.
+    fn stop_turn(&self, interrupt: &Value) {
+        self.stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.write(interrupt);
+        if !self.wait_exit(STOP_GRACE) {
+            self.stop();
+        }
+    }
+
+    /// The agent ended its turn; whether that is the app's own stop taking effect. Its input is
+    /// then closed, so it exits, and the turn's close is the stop's and not one of its own.
+    fn turn_stopped(&self) -> bool {
+        let stopping = self.stopping.load(std::sync::atomic::Ordering::SeqCst);
+        if stopping {
+            lock(&self.input).take();
+        }
+        stopping
+    }
+
     /// Close its input, then ask it to stop, then end it, each after a grace.
     fn stop(&self) {
         if self.has_exited() {
@@ -569,6 +591,31 @@ mod tests {
                 },
                 Event::State(State::Idle),
             ]
+        );
+    }
+
+    #[test]
+    fn a_stop_in_the_middle_of_a_turn_asks_the_agent_to_end_it_and_keeps_its_words() {
+        let (p, agent) = play("claude", options(), Answer::Allow(None));
+        agent.send(&Outgoing::text("write a story"));
+        let stopping = std::thread::spawn(move || agent.stop());
+        p.wait_for(|p| p.sent.lock().unwrap().len() == 2);
+        assert_eq!(p.sent.lock().unwrap()[1]["request"]["subtype"], "interrupt");
+        // Claude Code hands over what it wrote, then closes the turn as failed.
+        p.print(&format!(
+            "{}\n{}\n",
+            json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "Half a story" }] } }),
+            json!({ "type": "result", "subtype": "error_during_execution", "is_error": true }),
+        ));
+        stopping.join().unwrap();
+        let events = p.events.lock().unwrap().clone();
+        assert!(events.contains(&Event::Message {
+            assistant: true,
+            text: "Half a story".into()
+        }));
+        assert!(
+            !events.iter().any(|e| matches!(e, Event::TurnEnd { .. })),
+            "a stop the person asked for is no failed turn: {events:?}"
         );
     }
 

@@ -244,6 +244,9 @@ impl AcpAgent {
                 return;
             }
             let text = lock(&me.state).turn_text.clone();
+            if me.turn_stopped() {
+                return;
+            }
             match got {
                 Ok(Ok(result)) => {
                     let reason = result
@@ -347,10 +350,23 @@ impl AcpAgent {
         }
     }
 
+    /// The turn is over; whether the person's stop ended it. The agent's process may outlive its
+    /// closed input, so it is then asked to end at once.
+    fn turn_stopped(&self) -> bool {
+        let stopped = self.proc.turn_stopped();
+        if stopped {
+            self.proc.control.terminate();
+        }
+        stopped
+    }
+
     /// A reply with no waiter: Antigravity's answer to a prompt, which ends the turn.
     fn antigravity_reply(self: &Arc<Self>, data: &Value, outcome: Result<Value, String>) {
         let busy = lock(&self.state).busy;
         let text = std::mem::take(&mut lock(&self.state).turn_text);
+        if busy && self.turn_stopped() {
+            return;
+        }
         match outcome {
             Err(e) if busy => {
                 (self.hooks.event)(Event::Error(self.redact(&e)));
@@ -436,25 +452,29 @@ impl Agent for AcpAgent {
             let s = lock(&self.state);
             (s.session.clone(), s.busy)
         };
-        if let Some(id) = session {
-            if busy {
-                self.proc.write(&acp::notification(
-                    "session/cancel",
-                    &json!({ "sessionId": id }),
-                ));
+        let cancel = session
+            .as_ref()
+            .filter(|_| busy)
+            .map(|id| acp::notification("session/cancel", &json!({ "sessionId": id })));
+        if self.host == Host::Cursor {
+            if let Some(cancel) = cancel {
+                self.proc.stop_turn(&cancel);
+                return;
             }
-            if self.host == Host::Antigravity {
-                let n = {
-                    let mut s = lock(&self.state);
-                    s.next += 1;
-                    s.next - 1
-                };
-                self.proc.write(&acp::request(
-                    n,
-                    "session/close",
-                    &json!({ "sessionId": id }),
-                ));
+        } else if let Some(id) = session {
+            if let Some(cancel) = cancel {
+                self.proc.write(&cancel);
             }
+            let n = {
+                let mut s = lock(&self.state);
+                s.next += 1;
+                s.next - 1
+            };
+            self.proc.write(&acp::request(
+                n,
+                "session/close",
+                &json!({ "sessionId": id }),
+            ));
         }
         self.proc.stop();
     }
