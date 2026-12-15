@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nightshift_domain::layout::runs;
 use nightshift_infra::doctor::{self, Finding, Origin};
@@ -144,6 +145,34 @@ fn origin(project: &Path) -> Result<Origin, u8> {
     })
 }
 
+/// What `examine` says of each run, in their order. Each run is read on its own and most of the
+/// time goes to waiting on files and Git, so several are read at once.
+fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) -> Vec<T> {
+    const AT_ONCE: usize = 8;
+    let next = AtomicUsize::new(0);
+    let mut read: Vec<(usize, T)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..AT_ONCE.min(runs.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    while let Some((at, run)) = Some(next.fetch_add(1, Ordering::Relaxed))
+                        .and_then(|at| runs.get(at).map(|run| (at, run)))
+                    {
+                        mine.push((at, examine(run)));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().expect("a run's check does not panic"))
+            .collect()
+    });
+    read.sort_by_key(|(at, _)| *at);
+    read.into_iter().map(|(_, report)| report).collect()
+}
+
 /// Examines a workspace that keeps runs: the run `named`, the selected one, every run one report
 /// each, or the workspace as a whole when it has at most one run.
 fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
@@ -163,11 +192,13 @@ fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u
         if !out.json {
             println!("Nightshift Doctor: {} runs, one report each", all.len());
         }
-        for r in &all {
+        for (r, report) in all.iter().zip(side_by_side(&all, |r| {
+            doctor::examine(&site.for_run(r), origin)
+        })) {
             if !out.json {
                 println!("\n== run {r}");
             }
-            out.one(Some(r), doctor::examine(&site.for_run(r), origin));
+            out.one(Some(r), report);
         }
         return out.done();
     }

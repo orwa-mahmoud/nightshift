@@ -3,9 +3,11 @@
 //! are usable is copied into the run folder; while a shift is armed, a read that fails falls back
 //! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nightshift_domain::layout::{run_dir, LAYOUT_VERSION};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
@@ -98,8 +100,20 @@ pub fn json_text(value: &str) -> String {
     }
 }
 
-/// Whether `grep -E` accepts the pattern: the engine the guards match with.
+/// Whether `grep -E` accepts the pattern: the engine the guards match with. Rules are read many
+/// times in one command, and each pattern is asked about once.
 fn valid_ere(pattern: &str) -> bool {
+    static ASKED: LazyLock<Mutex<BTreeMap<String, bool>>> = LazyLock::new(Mutex::default);
+    let asked = || ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(valid) = asked().get(pattern) {
+        return *valid;
+    }
+    let valid = grep_accepts(pattern);
+    asked().insert(pattern.to_owned(), valid);
+    valid
+}
+
+fn grep_accepts(pattern: &str) -> bool {
     Command::new("grep")
         .args(["-qE", pattern])
         .stdin(Stdio::null())
