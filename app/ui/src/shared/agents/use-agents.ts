@@ -2,8 +2,9 @@ import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@co
 import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, seatOf, seatText } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
-import { QUERY_KEYS } from "@core/constants";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { getJson } from "../api/client";
 import { useModelPreferences } from "../settings/use-settings";
 import { familiesOf } from "./model-families";
@@ -87,8 +88,11 @@ const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(to
 /** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
 export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
 
-/** A connection as a picker names it: the person's label for it, else its id. */
-export const connectionLabel = (connection: AgentConnection): string => connection.label ?? connection.id;
+/** A connection as every screen names it: the person's label for it, else what kind it is; one of their own without a label keeps its id. */
+export const useConnectionName = (): ((connection: AgentConnection) => string) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (connection) => connection.label ?? (connection.kind === CONNECTION_KINDS.custom ? connection.id : t(`connections.kind.${connection.kind}`));
+};
 
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
 export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
@@ -106,7 +110,7 @@ export interface ModelChoice {
 
 /** What a model picker offers of one agent. */
 export interface ChoiceOptions {
-  /** Also the agent's other connections, each with its own models; without it, the default connection only. */
+  /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
   readonly connections?: boolean;
   /** Only agents that offer this. */
   readonly needs?: "chat" | "worker";
@@ -126,15 +130,20 @@ export interface ChoiceOptions {
 export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
   const { agents } = useAgents();
   const preferences = useModelPreferences();
+  const connectionName = useConnectionName();
   const kept = (options.keep ?? []).flatMap((text) => (text === null ? [] : [seatOf(text)])).flatMap((seat) => (seat === null ? [] : [seat]));
   return agents
     .filter((agent) => agent.installed && (options.needs === undefined || agent.capabilities[options.needs]))
     .flatMap((agent) => {
-      const connections = agent.connections.filter((connection) => connection.id === agent.defaultConnection || options.connections === true);
+      const connections = agent.connections.filter((connection) => {
+        if (connection.id === agent.defaultConnection) return true;
+        const isKept = kept.some((seat) => seat.host === agent.host && seat.connection === connection.id);
+        return options.connections === true && (isSetUp(connection) || isKept);
+      });
       return connections.flatMap((connection) => {
         const isDefault = connection.id === agent.defaultConnection;
         const seat = isDefault ? { host: agent.host } : { host: agent.host, connection: connection.id };
-        const name = isDefault ? agent.title : `${agent.title} · ${connectionLabel(connection)}`;
+        const name = isDefault ? agent.title : `${agent.title} · ${connectionName(connection)}`;
         // The models in the person's order, without the ones they hid or turned off, save one already chosen.
         const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
         const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);

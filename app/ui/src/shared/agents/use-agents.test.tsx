@@ -2,10 +2,10 @@ import { screen } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentOf, overviewOf } from "../../../test/agents";
+import { agentOf, connectionOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
-import { useAgents } from "./use-agents";
+import { useAgents, useModelChoices } from "./use-agents";
 
 const Reader = ({ fresh = false }: Readonly<{ fresh?: boolean }>) => {
   const { agents } = useAgents({ fresh });
@@ -53,5 +53,28 @@ describe("reading the agents", () => {
   it("asks afresh for a screen that wants the agents as they are now", async () => {
     const urls = await start(true);
     await vi.waitFor(() => { expect(asked(urls, "/api/agents/cursor")).toBe(2); });
+  });
+});
+
+const Choices = () => <ul>{useModelChoices({ connections: true }).map((choice) => <li key={choice.value}>{choice.value}</li>)}</ul>;
+
+describe("the connections a picker offers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const offered = async (hasKey: boolean) => {
+    const claude = agentOf("claude");
+    const key = connectionOf("api-key", { keyVariable: "KEY", hasKey });
+    stubFetch(({ url }) => Response.json(url === "/api/agents" ? overviewOf(["claude"]) : { ...claude, connections: [...claude.connections, key] }));
+    renderWithProviders(<Choices />);
+    await screen.findByText("claude");
+    return screen.getAllByRole("listitem").map((row) => row.textContent);
+  };
+
+  it("leaves out a key connection with no saved key, which could not run", async () => {
+    expect(await offered(false)).not.toContain("claude/api-key");
+  });
+
+  it("offers a key connection once its key is saved", async () => {
+    expect(await offered(true)).toContain("claude/api-key");
   });
 });

@@ -4,7 +4,7 @@ import { MODEL_ROLES, modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Paper, Select, Stack, Switch, Text } from "@mantine/core";
 import { isUnreported, MODEL_STANDINGS, type ModelStanding, moved, ordered, type PickContext, standingOf, toggled } from "@shared/agents/model-choices";
-import { connectionLabel, isSetUp, modelLabel, useAgents } from "@shared/agents/use-agents";
+import { isSetUp, modelLabel, useAgents, useConnectionName } from "@shared/agents/use-agents";
 import { useProjects } from "@shared/projects/use-projects";
 import { useModelPreferences, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
@@ -67,6 +67,7 @@ interface ConnectionProps {
 /** One connection's models: dragged or stepped into order, each shown or hidden, offered or turned off. */
 const ConnectionModels = ({ agent, connection, preferences, scope, save }: Readonly<ConnectionProps>) => {
   const { t } = useTranslation(NAMESPACES.settings);
+  const connectionName = useConnectionName();
   const key = modelConnectionKey(agent.host, connection.id);
   const context = contextOf(scope);
   const models = ordered(connection.models, preferences, key, context);
@@ -147,7 +148,7 @@ const ConnectionModels = ({ agent, connection, preferences, scope, save }: Reado
       <Stack gap="xs">
         <Group justify="space-between" gap="xs" wrap="wrap">
           <Text size="sm" fw={600}>
-            {t("models.connection", { agent: agent.title, connection: connectionLabel(connection) })}
+            {t("models.connection", { agent: agent.title, connection: connectionName(connection) })}
           </Text>
           {scope.kind !== "all" &&
             (hasOwnOrder(preferences, scope, key) ? (

@@ -3,7 +3,7 @@ import { CONNECTION_IDS, CONNECTION_KINDS, ORIGINS } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, NumberInput, Paper, PasswordInput, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { familiesOf, type ModelFamily } from "@shared/agents/model-families";
-import { connectionLabel, isSetUp } from "@shared/agents/use-agents";
+import { isSetUp, useConnectionName } from "@shared/agents/use-agents";
 import { useFormat } from "@shared/format";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,10 +14,11 @@ import { Failure, Section, useAgentChange } from "./parts";
 const KeyField = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
+  const connectionName = useConnectionName();
   const [key, setKey] = useState("");
   if (connection.keyVariable === null) return null;
   if (!keychainAvailable) return <Text size="sm" c="dimmed">{t("key.noKeychain")}</Text>;
-  const name = connectionLabel(connection);
+  const name = connectionName(connection);
   return (
     <Stack gap="xs">
       {connection.hasKey === true ? (
@@ -160,6 +161,7 @@ const FamilyRow = ({ agent, connection, family }: Readonly<{ agent: AgentInfo; c
 const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; connection: AgentConnection; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
+  const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
   const settings = Object.keys(connection.environment);
   const families = useMemo(() => familiesOf(connection.models), [connection.models]);
@@ -169,9 +171,9 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
         <Group justify="space-between" wrap="nowrap">
           <Group gap={6} wrap="wrap">
             <Text fw={600} size="sm">
-              {connectionLabel(connection)}
+              {connectionName(connection)}
             </Text>
-            <Badge size="xs" variant="light" color="gray">{t(`connections.kind.${connection.kind}`)}</Badge>
+            {(connection.label !== null || connection.kind === CONNECTION_KINDS.custom) && <Badge size="xs" variant="light" color="gray">{t(`connections.kind.${connection.kind}`)}</Badge>}
             {connection.id === agent.defaultConnection && <Badge size="xs" variant="light">{t("connections.isDefault")}</Badge>}
           </Group>
           {connection.kind === CONNECTION_KINDS.custom && (
@@ -187,7 +189,7 @@ const ConnectionCard = ({ agent, connection, keychainAvailable, focusKey }: Read
         </Text>
         {agent.installed && <KeyField agent={agent} connection={connection} keychainAvailable={keychainAvailable} focusKey={focusKey && connection.id === CONNECTION_IDS.apiKey} />}
         <Text size="xs" fw={600}>
-          {t("models.of", { connection: connectionLabel(connection) })}
+          {t("models.of", { connection: connectionName(connection) })}
         </Text>
         {connection.models.length === 0 && (
           <Text size="sm" c="dimmed">
@@ -266,13 +268,14 @@ const ConnectionForm = ({ agent, onDone }: Readonly<{ agent: AgentInfo; onDone: 
 export const ConnectionsSection = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: AgentInfo; keychainAvailable: boolean; focusKey: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.agents);
   const change = useAgentChange();
+  const connectionName = useConnectionName();
   const [adding, setAdding] = useState(false);
   return (
     <Stack gap="sm">
       <Select
         label={t("connections.default")}
         description={t("connections.defaultHint")}
-        data={agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection).map((connection) => ({ value: connection.id, label: connectionLabel(connection) }))}
+        data={agent.connections.filter((connection) => isSetUp(connection) || connection.id === agent.defaultConnection).map((connection) => ({ value: connection.id, label: connectionName(connection) }))}
         value={agent.defaultConnection}
         onChange={(value) => { if (value !== null && value !== agent.defaultConnection) change.run(() => setDefaultConnection(agent.host, value)); }}
         allowDeselect={false}
