@@ -29,4 +29,4 @@ rerun, a later day or a reader depends on what it wrote.
 - WHEN a rerun of a loaded day fails halfway THEN the day holds exactly its earlier rows or reads as incomplete
 - WHEN 3 March is reloaded without the column added on 4 March THEN it is replaced and 4 March's rows are unchanged
 - WHEN one amount in the file is "12.50x" THEN the load reports one failed value, not a silent null
-- WHEN a correction is older than the load looks back THEN its month's total is the sum of the corrected rows
+- WHEN a correction to 4 March arrives in May THEN March's total is the sum of all its days, as corrected
