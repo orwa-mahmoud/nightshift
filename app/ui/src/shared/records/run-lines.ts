@@ -15,6 +15,7 @@ export const useRunLines = () => {
         return t(`run.checks.says.${checks.kind}`);
       },
       questions: (questions: RunQuestions): string => (questions.ask ? t(`run.questions.says.${questions.then}`, { number: questions.minutes ?? 0 }) : t("run.questions.says.go-on")),
+      helpers: (atOnce: number, seats: readonly string[]): string => [atOnce === 0 ? t("team.helpers.says.none") : t("team.helpers.says.some", { number: atOnce }), ...seats].join(" "),
       hours: (hours: number): string => (hours === 0 ? t("run.hours.says.none") : t("run.hours.says.some", { number: hours })),
     }),
     [t],

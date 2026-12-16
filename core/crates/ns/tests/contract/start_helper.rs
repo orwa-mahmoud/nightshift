@@ -172,3 +172,63 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
         "{alive}"
     );
 }
+
+#[test]
+fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
+    let start = |name: &str, line: &str, working: &[(&str, &str)], host: &str, model: &str| {
+        let f = Fixture::new(name);
+        site(&f);
+        f.file(
+            "runs/night/punch-list.md",
+            &format!("# Punch List — night\n\n## Run\n\n- Helpers: {line}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n"),
+        );
+        for (at, (host, model)) in working.iter().enumerate() {
+            let item = format!("cc1{at}");
+            let run = format!("runs/night/helpers/helper-{item}/run");
+            f.file(
+                &format!("{run}/helper"),
+                &format!("parent=night\nitem={item}\n"),
+            );
+            f.file(&format!("{run}/.shift-armed"), "");
+            f.file(
+                &format!("{run}/.shift-lease"),
+                &format!("h\n{host}\n1\nn1\n{}\n\n", std::process::id()),
+            );
+            f.file(
+                &format!("{run}/worker-result"),
+                &format!("host={host}\nmodel={model}\n"),
+            );
+        }
+        let args = [
+            "--run", "night", "--item", "aa11", "--host", host, "--model", model,
+        ];
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("start-helper")
+            .arg("--project")
+            .arg(&f.project)
+            .args(args)
+            // No agent's CLI is found, so a start the plan allows stops there.
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", &f.project)
+            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let refused = |text: &str| text.contains("refuse helpers ");
+    let team = "at most 3 at once: 2 × cursor model grok; 1 × codex";
+    let (grok, codex) = (("cursor", "grok"), ("codex", "gpt"));
+    let text = start("sh-all-busy", team, &[grok, grok, codex], "claude", "opus");
+    assert!(text.contains("3 of at most 3 are working"), "{text}");
+    let text = start("sh-two-grok", team, &[grok, grok], "cursor", "grok");
+    assert!(text.contains("2 of 2 on cursor model grok"), "{text}");
+    for (name, host, model) in [
+        ("sh-room-codex", "codex", "gpt"),
+        ("sh-room-fallback", "claude", "opus"),
+    ] {
+        let text = start(name, team, &[grok, grok], host, model);
+        assert!(!refused(&text), "{name}: {text}");
+    }
+    assert!(refused(&start("sh-alone", "none", &[], "cursor", "grok")));
+}

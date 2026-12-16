@@ -33,6 +33,12 @@ being launched still finds it: Stop on the parent stops every helper its record 
 launcher stops the helper itself when an order has appeared by the time the worker is running.
 A parent with a stop-work order starts no helper.
 
+The run's `Helpers:` line, under `## Run` in its punch list, is the most that may work at once, and
+can name which agents they are: `- Helpers: at most 3 at once: 2 × cursor model grok; 1 × codex`. A
+helper beyond the total, or beyond the number the line gives its agent, is refused until one ends.
+An agent the line does not name, such as a fallback, counts in the total alone. Reviewers and the
+lanes of several attempts are not counted. `none` starts no helper, and no line sets no limit here.
+
 --worker NAME runs the agent CLI that workers.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is a helper or a reviewer, never the
 coordinator: no Nightshift hooks, lease, gate or revival. --model, --effort and arguments after

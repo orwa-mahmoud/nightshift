@@ -213,7 +213,8 @@ pub struct Choices {
     pub hours: Option<u64>,
 }
 
-fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
+/// What the line `name` of a section says.
+pub(crate) fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
     section.lines().find_map(|line| {
         let (key, value) = line.trim().trim_start_matches("- ").split_once(':')?;
         key.trim()
@@ -221,6 +222,23 @@ fn said<'a>(section: &'a str, name: &str) -> Option<&'a str> {
             .eq_ignore_ascii_case(name)
             .then(|| value.trim().trim_matches('*').trim())
     })
+}
+
+/// The section `now` with each named line saying its words: one it has is replaced in place, a new
+/// one goes last, empty words take it off, and `None` leaves it as it is.
+pub(crate) fn with_lines(now: &str, named: &[(&str, Option<String>)]) -> String {
+    let mut lines: Vec<String> = now.lines().map(str::to_owned).collect();
+    for (name, words) in named {
+        let Some(words) = words else { continue };
+        let at = lines.iter().position(|l| said(l, name).is_some());
+        match (at, words.is_empty()) {
+            (Some(at), true) => drop(lines.remove(at)),
+            (Some(at), false) => lines[at] = format!("- {name}: {words}"),
+            (None, true) => {}
+            (None, false) => lines.push(format!("- {name}: {words}")),
+        }
+    }
+    lines.join("\n")
 }
 
 fn hours_words(hours: u64) -> String {
@@ -251,19 +269,14 @@ impl Choices {
 
     /// The section with `self` written in it: a choice it makes replaces its line, the others stay.
     fn section(&self, now: &str) -> String {
-        let mut lines: Vec<String> = now.lines().map(str::to_owned).collect();
-        let mut put = |name: &str, words: Option<String>| {
-            let Some(words) = words else { return };
-            let line = format!("- {name}: {words}");
-            match lines.iter().position(|l| said(l, name).is_some()) {
-                Some(at) => lines[at] = line,
-                None => lines.push(line),
-            }
-        };
-        put(CHECKS, self.checks.map(|c| c.to_string()));
-        put(QUESTIONS, self.questions.map(|q| q.to_string()));
-        put(LENGTH, self.hours.map(hours_words));
-        lines.join("\n")
+        with_lines(
+            now,
+            &[
+                (CHECKS, self.checks.map(|c| c.to_string())),
+                (QUESTIONS, self.questions.map(|q| q.to_string())),
+                (LENGTH, self.hours.map(hours_words)),
+            ],
+        )
     }
 
     /// The edit that writes these choices into the plan `text`.

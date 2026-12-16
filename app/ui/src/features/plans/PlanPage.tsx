@@ -1,4 +1,5 @@
-import type { Seat, WorkerRole } from "@contracts/plans";
+import { seatText } from "@contracts/agents";
+import type { Plan, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -19,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useWorkers } from "./api";
+import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, usePlanWork, useWorkers } from "./api";
 import { PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
@@ -34,6 +35,13 @@ import { PlanLacks, type PlanPlace } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
 import { RunSettings } from "./RunSettings";
 import { StartDialog } from "./StartDialog";
+import { WhoWorks } from "./WhoWorks";
+
+/** The agent a plan's run starts on, as a picker value: its main one, else the one its contract names for every item. */
+const mainOf = (plan: Plan | undefined): string | null => {
+  const seat = plan?.team.main ?? plan?.roles.worker ?? null;
+  return seat === null ? null : seatText(seat);
+};
 
 const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat: Seat; choices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -63,6 +71,7 @@ export const PlanPage = () => {
   const plan = usePlan(projectId, planKey);
   const trail = useProjectTrail(projectId, "plans");
   const workers = useWorkers(projectId);
+  const work = usePlanWork(projectId, planKey);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const start = useClick();
@@ -75,6 +84,8 @@ export const PlanPage = () => {
   const keep = [
     ...items.flatMap((item) => [choiceOfSeat(item.worker), item.review === "none" ? null : choiceOfSeat(item.review), ...item.fallback.map((seat) => choiceOfSeat(seat))]),
     ...Object.values(WORKER_ROLES).map((role) => choiceOfSeat(workers.data?.workers[role])),
+    choiceOfSeat(plan.data?.plan.team.main),
+    ...(plan.data?.plan.team.helpers?.seats ?? []).map(({ seat }) => choiceOfSeat(seat)),
   ];
   // Each role lists the models in its own order, and the project's where it has one.
   const choices = useModelChoices({ role: MODEL_ROLES.helper, projectId, keep });
@@ -139,7 +150,7 @@ export const PlanPage = () => {
       },
       isAvailable: () => plan.data !== undefined,
       run: async (args) => {
-        const named = textArgument(args.seat) || (choiceOfSeat(plan.data?.plan.roles.worker) ?? "");
+        const named = textArgument(args.seat) || (mainOf(plan.data?.plan) ?? "");
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
@@ -148,7 +159,7 @@ export const PlanPage = () => {
         return result;
       },
     }),
-    [projectId, planKey, plan.data?.plan.name, choiceOfSeat(plan.data?.plan.roles.worker), startValues.join("|")],
+    [projectId, planKey, plan.data?.plan.name, mainOf(plan.data?.plan), startValues.join("|")],
   );
 
   const shown = plan.data?.plan;
@@ -166,7 +177,7 @@ export const PlanPage = () => {
             onClose={() => { setStarting(false); }}
             planKey={planKey}
             run={plan.data.plan.run}
-            planSeat={choiceOfSeat(plan.data.plan.roles.worker)}
+            planSeat={mainOf(plan.data.plan)}
             choices={startChoices}
             error={start.error}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
@@ -181,7 +192,7 @@ export const PlanPage = () => {
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <PlanItemCard key={item.id ?? String(item.number)} projectId={projectId} planKey={planKey} planPath={plan.data.plan.path} item={item} count={items.length} picked={pickedOf(item.number)} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
+              <PlanItemCard key={item.id ?? String(item.number)} projectId={projectId} planKey={planKey} planPath={plan.data.plan.path} item={item} count={items.length} picked={pickedOf(item.number)} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} suggestion={work.data?.work.suggestions.find((each) => each.item === item.id) ?? null} />
             ))}
             {adding ? (
               <ItemEditor projectId={projectId} planKey={planKey} item={null} onClose={() => { setAdding(false); }} />
@@ -192,6 +203,11 @@ export const PlanPage = () => {
                 </Button>
               </Group>
             )}
+          </Section>
+          <Section title={t("team.label")}>
+            <QueryState isPending={work.isPending} error={work.error} hasData={work.data !== undefined} onRetry={() => void work.refetch()}>
+              {work.data !== undefined && <WhoWorks projectId={projectId} plan={plan.data.plan} work={work.data.work} mainChoices={coordinatorChoices} helperChoices={choices} />}
+            </QueryState>
           </Section>
           <Section title={t("gates.label")}>
             {editingGates ? (

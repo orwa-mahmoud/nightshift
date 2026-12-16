@@ -14,7 +14,9 @@ import { useRunLines } from "@shared/records/run-lines";
 import { grantDelegation, refreshDelegations } from "@shared/delegation/api";
 import { type Allowable, allowableOf, useChangeWords } from "@shared/delegation/change-words";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
+import { seatOf } from "@contracts/agents";
 import { useAgentTitle } from "@shared/agents/use-agents";
+import { useSeatName } from "@shared/agents/use-seat-name";
 import { projectById, useProjects } from "@shared/projects/use-projects";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -22,7 +24,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -41,6 +43,7 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const says = useChangeWords();
   const lines = useRunLines();
+  const nameOf = useSeatName(projectId ?? undefined);
   const client = useQueryClient();
   const projects = useProjects();
   const { call, descriptor } = waiting;
@@ -48,11 +51,18 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
   // A revision only guards the change: it tells a person nothing.
   const named = new Set([...NAMES_A_RECORD, "projectId", "revision"]);
+  /** An agent and its model by the names the pickers give them. */
+  const seatWords = (value: unknown): string => {
+    const seat = typeof value === "string" ? seatOf(value) : null;
+    return seat === null ? readable(value) : nameOf(seat);
+  };
   /** A choice the app has words for, in those words; any other value as it is. */
   const inWords = (name: string, value: unknown): string => {
     if (name === "answer" && isAnswer(value)) return tDecisions(`answer.${value}`);
     if (name === "checks" && isRecord(value)) return lines.checks({ count: null, ...value } as RunChecks);
     if (name === "questions" && isRecord(value)) return lines.questions({ minutes: null, then: "default", ...value } as RunQuestions);
+    if (name === "helpers" && isRecord(value)) return lines.helpers(Number(value.atOnce), (Array.isArray(value.seats) ? value.seats.filter(isRecord) : []).map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
+    if (name === "main" || name === "worker") return seatWords(value);
     if (name === "hours" && typeof value === "number") return lines.hours(value);
     return readable(value);
   };

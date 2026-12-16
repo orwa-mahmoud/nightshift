@@ -108,6 +108,7 @@ enum Records {
     Characters,
     Delegations,
     CatalogReceipts,
+    PlanSuggestions,
 }
 
 impl Records {
@@ -117,6 +118,7 @@ impl Records {
             Self::Characters => "characters",
             Self::Delegations => "delegations",
             Self::CatalogReceipts => "catalog_receipts",
+            Self::PlanSuggestions => "plan_suggestions",
         }
     }
 
@@ -127,6 +129,7 @@ impl Records {
             Self::Characters => "keep a character",
             Self::Delegations => "keep a delegation",
             Self::CatalogReceipts => "keep a catalog call's receipt",
+            Self::PlanSuggestions => "keep the suggestions for a plan",
         }
     }
 
@@ -137,6 +140,7 @@ impl Records {
             Self::Characters => "read the characters",
             Self::Delegations => "read the delegations",
             Self::CatalogReceipts => "read the catalog calls' receipts",
+            Self::PlanSuggestions => "read the suggestions for a plan",
         }
     }
 }
@@ -268,6 +272,7 @@ impl AppStore {
              CREATE TABLE IF NOT EXISTS characters (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS delegations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS catalog_receipts (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS plan_suggestions (id TEXT PRIMARY KEY, record TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS character_choices (
                  scope TEXT NOT NULL, target TEXT NOT NULL, council TEXT NOT NULL,
                  character TEXT NOT NULL, PRIMARY KEY (scope, target, council)
@@ -647,6 +652,22 @@ impl AppStore {
     /// The store cannot be read.
     pub fn delegations(&self) -> Result<Vec<(String, String)>, String> {
         self.records(Records::Delegations)
+    }
+
+    /// Keep what was suggested for a plan, by the project and the plan's key.
+    ///
+    /// # Errors
+    /// The store cannot be written.
+    pub fn put_plan_suggestions(&self, plan: &str, record: &str) -> Result<(), String> {
+        self.put_record(Records::PlanSuggestions, plan, record)
+    }
+
+    /// What is suggested for every plan, by the project and the plan's key.
+    ///
+    /// # Errors
+    /// The store cannot be read.
+    pub fn plan_suggestions(&self) -> Result<Vec<(String, String)>, String> {
+        self.records(Records::PlanSuggestions)
     }
 
     /// Keep the receipt of a catalog call an agent made for the person, by the call's id.

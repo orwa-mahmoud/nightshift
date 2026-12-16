@@ -67,7 +67,9 @@
     "removeItem": "プランから項目を削除する",
     "setGates": "プランで実行する確認を決める",
     "setSection": "プランの取り決めの一節を書く",
-    "setRun": "シフトの進め方を決める"
+    "setRun": "シフトの進め方を決める",
+    "setTeam": "メインのエージェントとヘルパーを選ぶ",
+    "acceptSuggestions": "プランに提案を使う"
   },
   "facts": {
     "answer": "回答",
@@ -100,7 +102,9 @@
     "fallback": "引き継ぎ",
     "checks": "確認を実行するとき",
     "questions": "あなたにしか決められないとき",
-    "hours": "続けてよい時間"
+    "hours": "続けてよい時間",
+    "main": "メインのエージェント",
+    "helpers": "ヘルパー"
   },
   "by": {
     "label": "許可",

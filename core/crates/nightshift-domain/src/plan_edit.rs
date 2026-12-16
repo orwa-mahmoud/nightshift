@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::draft::Draft;
 use crate::punch::{self, ItemState};
-use crate::{item_order, plan, plan_records};
+use crate::{item_order, plan, plan_records, side_by_side};
 
 const INDENT: &str = "  ";
 const ITEMS: &str = "Items";
@@ -428,6 +428,11 @@ pub enum Edit {
     Remove {
         id: String,
     },
+    /// The files an item touches, in place of the ones its line names; none takes the line off.
+    Touches {
+        id: String,
+        files: Vec<String>,
+    },
     /// The commands its gates run, in place of the ones listed now.
     Gates {
         commands: Vec<String>,
@@ -476,6 +481,7 @@ pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
             ordered(text, &order).ok_or(Refused::NoItem)
         }
         Edit::Remove { id } => remove(text, id),
+        Edit::Touches { id, files } => touches(text, id, files),
         Edit::Gates { commands } => gates(text, commands),
         Edit::Section { heading, text: to } => section(text, heading, to),
     }
@@ -523,6 +529,25 @@ fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<St
         block[0] = format!("{} **{new}** <!-- id: {id} -->", &line[..5]);
     }
     block.extend(rewritten(&lines.all[range.start + 1..range.end], parts));
+    lines.all.splice(range, block);
+    Ok(lines.text())
+}
+
+fn touches(text: &str, id: &str, files: &[String]) -> Result<String, Refused> {
+    let mut lines = Lines::of(text);
+    let range = lines.find(id).ok_or(Refused::NoItem)?;
+    let names = format!("- {}:", side_by_side::TOUCHES);
+    let mut block = lines.all[range.clone()].to_vec();
+    block.retain(|l| !l.trim_start().starts_with(&names));
+    if !files.is_empty() {
+        if files.iter().any(|f| !side_by_side::is_path(f)) {
+            return Err(Refused::Invalid(
+                "each file an item touches is a path in the project, such as src/app.ts or docs/"
+                    .into(),
+            ));
+        }
+        block.insert(1, format!("{INDENT}{}", side_by_side::line(files)));
+    }
     lines.all.splice(range, block);
     Ok(lines.text())
 }

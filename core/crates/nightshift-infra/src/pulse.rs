@@ -186,8 +186,11 @@ pub fn marks(site: &Site, session: &str, transcript: Option<&Path>) -> std::io::
     Ok(())
 }
 
-/// Whether the contract, outside HTML comments, names helpers.
+/// Whether the contract, outside HTML comments, names helpers and does not say there are none.
 fn contract_allows_helpers(text: &str) -> bool {
+    if let Some(helpers) = nightshift_domain::team::Team::of(text).helpers {
+        return helpers.at_once > 0;
+    }
     let mut comment = false;
     for line in punch::contract_lines(text) {
         if line.contains("<!--") {

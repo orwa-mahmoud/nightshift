@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{error, path_match, status, value};
 use nightshift_application::app::plan_edits;
 use nightshift_application::app::plans::{self, PlansError};
-use nightshift_application::app::projects;
+use nightshift_application::app::{projects, who_works};
 use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
 use nightshift_infra::record_index::{Query, Sort};
@@ -99,6 +99,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
         "run": extras.as_ref().map(|e| e.run.clone()),
+        "team": extras.as_ref().map_or_else(|| json!({ "main": null, "helpers": null }), |e| e.team.clone()),
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
@@ -317,6 +318,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("workers") {
         return Some(with(&h[0], &|p| workers_answer(call, &p)));
     }
+    if let Some(h) = at("planWork") {
+        return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
+    }
     if let (true, Some(h)) = (post, at("planEdit")) {
         return Some(with(&h[0], &|p| edit_answer(call, &p, &h[1])));
     }
@@ -331,6 +335,20 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     None
+}
+
+/// Who could work on what in a plan, or that after a change to what is suggested.
+fn work_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
+    let said = |r: Result<Value, PlansError>| {
+        r.map_or_else(
+            |e| failed("reading who works on what", e),
+            |work| ok(&json!({ "work": work })),
+        )
+    };
+    if call.method == "GET" {
+        return said(who_works::of(p, id, key));
+    }
+    with_body(call, |b| said(who_works::change(p, id, key, &b)))
 }
 
 /// The plan after one edit, with the item it wrote.

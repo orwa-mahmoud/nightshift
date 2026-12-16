@@ -1,13 +1,16 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Plan, PlanEdit, PlanItemParts, PlanItemRef, RunChecks, RunQuestions } from "@contracts/plans";
+import type { Plan, PlanEdit, PlanHelpers, PlanItemParts, PlanItemRef, PlanWorkChange, RunChecks, RunQuestions, Seat } from "@contracts/plans";
 import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
+import { MODEL_ROLES } from "@contracts/settings";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError } from "@shared/api/client";
 import { isRecord, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { assignItem, assignItemIds, createPlan, editPlan, readPlan, seatOfChoice } from "./api";
+import { useModelChoices, useSignedIn } from "@shared/agents/use-agents";
+import { useWorkerEfforts } from "@shared/agents/use-efforts";
+import { assignItem, assignItemIds, changePlanWork, choiceOfSeat, createPlan, editPlan, readPlan, readPlanWork, seatOfChoice } from "./api";
 import { planPagePath } from "./paths";
 import { NO_REVIEW } from "./PlanItemCard";
 
@@ -22,6 +25,11 @@ export const PLAN_ACTIONS = {
   section: "plan.set-section",
   run: "plan.set-run",
   assign: "plan.assign",
+  work: "plan.work",
+  suggest: "plan.suggest",
+  accept: "plan.accept-suggestions",
+  ignore: "plan.ignore-suggestions",
+  team: "plan.set-team",
 } as const;
 
 const PLAN = { type: "string", description: "The plan's key, as its link and the look-ups give it." } as const;
@@ -46,6 +54,7 @@ const toldOf = (projectId: string, plan: Plan, itemId: string | null = null) => 
   sections: plan.sections.map((section) => section.heading),
   lacks: plan.lacks,
   run: plan.run,
+  team: plan.team,
 });
 
 const refOf = (value: unknown): PlanItemRef => {
@@ -59,6 +68,18 @@ const partsOf = (args: Readonly<Record<string, unknown>>): PlanItemParts => Obje
 
 const revisionOf = (args: Readonly<Record<string, unknown>>) => (args.revision === undefined ? {} : { revision: textArgument(args.revision) });
 
+/** A seat as its words or its parts name it; null for none. */
+const seatGiven = (value: unknown): Seat | null => {
+  if (typeof value === "string" && value.trim() !== "") return seatOfChoice(value);
+  return isRecord(value) && typeof value.host === "string" ? (value as unknown as Seat) : null;
+};
+
+const helpersGiven = (value: unknown): PlanHelpers | null => {
+  if (!isRecord(value)) return null;
+  const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
+  return { atOnce: Number(value.atOnce), seats: seats.flatMap((each) => { const seat = seatGiven(each.seat); return seat === null ? [] : [{ count: Number(each.count), seat }]; }) };
+};
+
 /** Why an edit did not go through, with what the part says now when someone changed it since. */
 const explained = (error: unknown): unknown => {
   if (!(error instanceof ApiError) || error.code !== ERROR_CODES.planChanged || !isRecord(error.body)) return error;
@@ -70,6 +91,22 @@ export const PlanActions = () => {
   const client = useQueryClient();
 
   const changed = (projectId: string, planKey: string) => Promise.all([client.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) }), client.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
+
+  /** The models that can be suggested: of an agent that is signed in, and left on by the person. */
+  const signedIn = useSignedIn();
+  const effortsOf = useWorkerEfforts();
+  const models = useModelChoices({ role: MODEL_ROLES.helper }).filter((choice) => signedIn(seatOfChoice(choice.value).host)).map(({ value, label }) => ({ seat: value, name: label, efforts: effortsOf(value) }));
+
+  const changeWork = async (args: Readonly<Record<string, unknown>>, change: PlanWorkChange) => {
+    const projectId = requiredTextArgument(args, "projectId");
+    const planKey = requiredTextArgument(args, "planKey");
+    try {
+      const { work } = await changePlanWork(projectId, planKey, change);
+      return { projectId, planKey, link: planPagePath(projectId, planKey), order: work.order, suggestions: work.suggestions };
+    } finally {
+      await changed(projectId, planKey);
+    }
+  };
 
   /** An action that makes one edit to a plan its arguments name. */
   const useEdit = (key: string, kind: ActionKind, description: string, properties: Readonly<Record<string, unknown>>, required: readonly string[], editOf: (args: Readonly<Record<string, unknown>>) => PlanEdit): void => {
@@ -180,6 +217,120 @@ export const PlanActions = () => {
     ...(isRecord(args.questions) ? { questions: args.questions as unknown as RunQuestions } : {}),
     ...(args.hours === undefined ? {} : { hours: Number(args.hours) }),
   }));
+
+  useEdit(PLAN_ACTIONS.team, ACTION_KINDS.write, "Set who works a waiting plan's run: the main agent that coordinates it, how many helpers may work at once, and which models the helpers are. One left out stays, and null takes it off the plan. Only as the person asked; say it back in a line.", {
+    main: { type: ["string", "null"], description: "`host model <id>`, with ` effort <level>` when asked." },
+    helpers: {
+      type: ["object", "null"],
+      properties: {
+        atOnce: { type: "integer", minimum: 0, description: "The most that work at the same time; 0 for none." },
+        seats: { type: "array", items: { type: "object", properties: { count: { type: "integer", minimum: 1 }, seat: { type: "string", description: "`host model <id>`." } }, required: ["count", "seat"], additionalProperties: false }, description: "The models they are; none leaves it to the main agent." },
+      },
+      required: ["atOnce"],
+      additionalProperties: false,
+    },
+  }, [], (args) => ({
+    op: "team",
+    ...(args.main === undefined ? {} : { main: seatGiven(args.main) }),
+    ...(args.helpers === undefined ? {} : { helpers: helpersGiven(args.helpers) }),
+  }));
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: PLAN_ACTIONS.work,
+        kind: ACTION_KINDS.read,
+        description: "Read who could work on what in a waiting plan: which open items can run at the same time and why the others cannot, how earlier items went with each model on this project, who the plan names now, the models to suggest from, and what is already suggested.",
+        projectArgument: "projectId",
+        arguments: { type: "object", properties: { projectId: projectIdField(), planKey: PLAN }, required: ["projectId", "planKey"], additionalProperties: false },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        const planKey = requiredTextArgument(args, "planKey");
+        const [{ plan }, { work }] = await Promise.all([readPlan(projectId, planKey), readPlanWork(projectId, planKey)]);
+        return { ...toldOf(projectId, plan), ...work, models };
+      },
+    }),
+    [models.map((model) => model.seat).join("|")],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: PLAN_ACTIONS.suggest,
+        kind: ACTION_KINDS.preference,
+        description: "Show the person a suggestion on items of a waiting plan: a model to build each, from how hard it is and how it can be checked, and the files it will likely touch. Read plan.work first. It changes nothing in the plan; the person takes each, changes it or lets it go. Leave the seat out when there is not enough to tell, and say what is missing. A lighter model than the plan's main one is suggested only with the reason said.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: {
+            projectId: projectIdField(),
+            planKey: PLAN,
+            items: {
+              type: "array",
+              minItems: 1,
+              items: {
+                type: "object",
+                properties: {
+                  item: ITEM,
+                  seat: { type: ["string", "null"], description: "A seat plan.work lists, with ` effort <level>` from its efforts when it matters; an empty list takes none. Null: not enough to tell." },
+                  why: { type: "string", description: "One plain sentence for the person, in their language." },
+                  files: { type: "array", items: { type: "string" }, description: "Paths in the project it will likely touch; a folder ends with /." },
+                },
+                required: ["item", "why"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["projectId", "planKey", "items"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const items = (Array.isArray(args.items) ? args.items.filter(isRecord) : []).map((each) => {
+          const seat = seatGiven(each.seat);
+          const model = models.find((known) => known.seat === choiceOfSeat(seat));
+          if (seat?.effort !== undefined && model?.efforts?.includes(seat.effort) === false) throw new Error(`${model.seat} takes ${model.efforts.length === 0 ? "no effort of its own; a model's id names the one it runs with" : `the efforts ${model.efforts.join(", ")}`}`);
+          if (seat !== null && model === undefined) throw new Error(`${textArgument(each.seat)} is not signed in or is turned off; suggest from: ${models.map((known) => known.seat).join(", ")}`);
+          return { item: refOf(each.item), seat, why: textArgument(each.why), files: each.files === undefined ? [] : textListArgument(each.files, "files") };
+        });
+        return changeWork(args, { op: "suggest", items });
+      },
+    }),
+    [client, models.map((model) => model.seat).join("|")],
+  );
+
+  const SOME = { type: "array", items: { type: "string" }, description: "The items' ids; left out, every suggestion of the plan." } as const;
+  const onSuggestions = (args: Readonly<Record<string, unknown>>, op: "accept" | "ignore") => changeWork(args, { op, ...(args.items === undefined ? {} : { items: textListArgument(args.items, "items") }) });
+  useAction(
+    () => ({
+      descriptor: {
+        key: PLAN_ACTIONS.accept,
+        kind: ACTION_KINDS.write,
+        description: "Take suggestions into a waiting plan: each item then names who builds it and the files it touches. Only when the person says so.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: { type: "object", properties: { projectId: projectIdField(), planKey: PLAN, items: SOME }, required: ["projectId", "planKey"], additionalProperties: false },
+      },
+      run: (args) => onSuggestions(args, "accept"),
+    }),
+    [client],
+  );
+  useAction(
+    () => ({
+      descriptor: {
+        key: PLAN_ACTIONS.ignore,
+        kind: ACTION_KINDS.preference,
+        description: "Let suggestions on a waiting plan go; the plan stays as it is.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: { type: "object", properties: { projectId: projectIdField(), planKey: PLAN, items: SOME }, required: ["projectId", "planKey"], additionalProperties: false },
+      },
+      run: (args) => onSuggestions(args, "ignore"),
+    }),
+    [client],
+  );
 
   useAction(
     () => ({

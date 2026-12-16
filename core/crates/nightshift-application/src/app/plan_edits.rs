@@ -11,6 +11,7 @@ use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
 use nightshift_domain::run_choices::{Checks, Choices, Questions};
+use nightshift_domain::team;
 use nightshift_infra::rules_loader;
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
@@ -87,6 +88,31 @@ fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
         .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
 }
 
+/// The edit that writes how the run works.
+fn run_edit(f: &Map<String, Value>, now: &str) -> Result<Edit, PlansError> {
+    let read = |v: &Value| (!v.is_null()).then(|| v.clone());
+    let refused = |why: String| PlansError::Refused(Some(why));
+    let choices = Choices {
+        checks: f
+            .get("checks")
+            .and_then(read)
+            .map(|v| Checks::from_json(&v))
+            .transpose()
+            .map_err(refused)?,
+        questions: f
+            .get("questions")
+            .and_then(read)
+            .map(|v| Questions::from_json(&v))
+            .transpose()
+            .map_err(refused)?,
+        hours: match f.get("hours") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
+        },
+    };
+    Ok(choices.edit(now))
+}
+
 /// What the request asks for on the plan as it is now, and the part it changes as that reads now.
 fn asked(
     project: &Path,
@@ -159,28 +185,21 @@ fn asked(
                 part,
             )
         }
-        "run" => {
-            let read = |v: &Value| (!v.is_null()).then(|| v.clone());
-            let refused = |why: String| PlansError::Refused(Some(why));
-            let choices = Choices {
-                checks: f
-                    .get("checks")
-                    .and_then(read)
-                    .map(|v| Checks::from_json(&v))
-                    .transpose()
-                    .map_err(refused)?,
-                questions: f
-                    .get("questions")
-                    .and_then(read)
-                    .map(|v| Questions::from_json(&v))
-                    .transpose()
-                    .map_err(refused)?,
-                hours: match f.get("hours") {
-                    None | Some(Value::Null) => None,
-                    Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
-                },
-            };
-            (choices.edit(now), None)
+        "run" => (run_edit(f, now)?, None),
+        "team" => {
+            let change = team::Change::from_json(&Value::Object(f.clone()))
+                .map_err(|why| PlansError::Refused(Some(why)))?;
+            (change.edit(now), None)
+        }
+        "touches" => {
+            let files = f
+                .get("files")
+                .and_then(Value::as_array)
+                .and_then(|all| all.iter().map(|v| v.as_str().map(str::to_owned)).collect())
+                .ok_or(PlansError::Invalid)?;
+            let id = item(f, plan)?;
+            let part = written(&id);
+            (Edit::Touches { id, files }, part)
         }
         _ => return Err(PlansError::Invalid),
     })
@@ -263,6 +282,9 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             "checks",
             "questions",
             "hours",
+            "main",
+            "helpers",
+            "files",
             "revision",
         ],
     )?;
@@ -282,7 +304,10 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
             Refused::Invalid(why) => PlansError::Refused(Some(why)),
         })?;
         let item = match edit {
-            Edit::Add { id, .. } | Edit::Change { id, .. } | Edit::Move { id, .. } => Some(id),
+            Edit::Add { id, .. }
+            | Edit::Change { id, .. }
+            | Edit::Move { id, .. }
+            | Edit::Touches { id, .. } => Some(id),
             _ => None,
         };
         if next != now.text {
@@ -330,6 +355,8 @@ pub struct Extras {
     pub lacks: Value,
     /// How its run would work.
     pub run: Value,
+    /// Who works it.
+    pub team: Value,
     pub text: String,
 }
 
@@ -350,6 +377,7 @@ pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
         sections,
         lacks: lacks_json(&now.text),
         run: run_json(project, &now.text),
+        team: team::Team::of(&now.text).to_json(),
         text: now.text,
     })
 }

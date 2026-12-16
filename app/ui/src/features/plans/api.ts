@@ -1,4 +1,4 @@
-import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, Seat, StartOptions, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
 import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
 import { PLAN_PATHS } from "@contracts/plans";
 import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
@@ -18,6 +18,14 @@ export const useWorkers = (projectId: string) =>
 
 /** Makes one edit to a waiting plan, from its page or a conversation. */
 export const editPlan = (projectId: string, planKey: string, edit: PlanEdit) => sendJson<PlanEditResponse>(fillPath(PLAN_PATHS.planEdit, { projectId, planKey }), "POST", edit);
+
+/** Who could work on what in a plan; it is read again whenever the plan is. */
+export const usePlanWork = (projectId: string, planKey: string) =>
+  useQuery({ queryKey: QUERY_KEYS.planWork(projectId, planKey), queryFn: ({ signal }) => getJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }), signal) });
+
+export const readPlanWork = (projectId: string, planKey: string) => getJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }));
+
+export const changePlanWork = (projectId: string, planKey: string, change: PlanWorkChange) => sendJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }), "POST", change);
 
 export const createPlan = (projectId: string, name: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.plans, { projectId }), "POST", { name });
 

@@ -67,7 +67,9 @@
     "removeItem": "Remove an item from a plan",
     "setGates": "Set the checks a plan runs",
     "setSection": "Write a section of a plan's contract",
-    "setRun": "Set how a run works"
+    "setRun": "Set how a run works",
+    "setTeam": "Choose the main agent and helpers",
+    "acceptSuggestions": "Use the suggestions on a plan"
   },
   "facts": {
     "answer": "Answer",
@@ -100,7 +102,9 @@
     "fallback": "Takes over",
     "checks": "When the checks run",
     "questions": "When only you can decide",
-    "hours": "How long it may last"
+    "hours": "How long it may last",
+    "main": "Main agent",
+    "helpers": "Helpers"
   },
   "by": {
     "label": "Allowed by",

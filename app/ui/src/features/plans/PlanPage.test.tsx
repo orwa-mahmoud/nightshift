@@ -12,7 +12,7 @@ import { renderWithProviders } from "../../../test/render";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
 
 const PLAN: Plan = {
   key: "alpha",
@@ -72,6 +72,7 @@ describe("the plan screen", () => {
       if (url === "/api/settings") return json({ settings: { models: modelChoices }, hasOwnBackground: false });
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
       if (url.endsWith("/start-options")) return json({ branch: "main", branches: ["main", "shift/alpha"], settings: ["mina"], coordinator: WORKERS.coordinator, planRoomOpen: false });
+      if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/workers")) {
         return workerDefaultsAvailable ? json({ workers: WORKERS }) : json({ error: ERROR_CODES.internal }, HTTP_STATUS.internalError);
       }

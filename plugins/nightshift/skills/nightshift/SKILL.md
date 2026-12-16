@@ -160,7 +160,8 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 ## Helpers
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
-"use at most one helper", or asks for a review of each finished item. When it does, and whenever
+"use at most one helper" or a `- Helpers:` line under `## Run`, or asks for a review of each
+finished item. When it does, and whenever
 the prompt names you as a helper or a reviewer, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/helpers.md` before the first item: it covers handing items out, the
 hosts a helper may use, watching and merging helpers, reviewers, and what a helper may and may not

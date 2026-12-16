@@ -244,3 +244,41 @@ fn a_plan_changed_after_work_began_stays_in_staging_and_the_run_keeps_its_list()
         "{text}"
     );
 }
+
+#[test]
+fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
+    let bare = |f: &Fixture| {
+        let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+            .args(["start-run", "--plan", "Night Work", "--project"])
+            .arg(&f.project)
+            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("CLAUDE_PROJECT_DIR")
+            .env_remove("CODEX_PROJECT_DIR")
+            .output()
+            .expect("ns runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let f = Fixture::new("sr-main");
+    site(&f);
+    let (code, _, err) = bare(&f);
+    assert_eq!(code, Some(2), "{err}");
+    assert!(err.contains("--host is required"), "{err}");
+    f.file(
+        "staging/plans/night-work.md",
+        &PLAN.replace(
+            "## Items",
+            "## Run\n\n- Main: codex model gpt effort high\n\n## Items",
+        ),
+    );
+    let (code, out, err) = bare(&f);
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert!(
+        out.contains("ok main codex model gpt effort high\n"),
+        "{out}"
+    );
+    assert!(out.contains("ok run night-work\n"), "{out}");
+}

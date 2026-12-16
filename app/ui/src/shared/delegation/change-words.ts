@@ -26,6 +26,8 @@ const DOES = {
   "plan.set-gates": "setGates",
   "plan.set-section": "setSection",
   "plan.set-run": "setRun",
+  "plan.set-team": "setTeam",
+  "plan.accept-suggestions": "acceptSuggestions",
   "workers.set": "setWorkers",
   "plan.start": "startShift",
   "assistant.run.start": "startShift",

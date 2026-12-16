@@ -55,6 +55,12 @@ fn stats(mut v: Vec<i128>) -> (usize, i128, i128, i128) {
     (n, median, v[0], v[n - 1])
 }
 
+/// The middle one of the readings, 0 for none.
+#[must_use]
+pub fn median(readings: Vec<i128>) -> i128 {
+    stats(readings).1
+}
+
 /// Whole minutes up, as the `Budget:` syntax writes them: `45m`, `1h 30m`.
 #[must_use]
 pub fn ceil_minutes(seconds: i128) -> String {

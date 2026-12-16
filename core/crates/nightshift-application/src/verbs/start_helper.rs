@@ -6,15 +6,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::punch::{items, ItemState};
+use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
-    control, gate_usage, hosts, prefs, receipts, records, recovery, shift_log, shift_records,
-    usage, work_target, worker, workspace,
+    control, gate_usage, helpers, hosts, prefs, receipts, records, recovery, shift_log,
+    shift_records, usage, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-helper.txt");
+
+/// The role of a run that builds one item, as its name carries it.
+const HELPER_ROLE: &str = "helper";
 
 #[derive(Default)]
 struct Opts {
@@ -94,7 +98,7 @@ impl Opts {
         } else if self.judge > 0 {
             format!("judge{}", self.judge)
         } else {
-            "helper".to_owned()
+            HELPER_ROLE.to_owned()
         }
     }
 
@@ -610,7 +614,7 @@ fn record_text(h: &Helper) -> String {
         h.o.item
     );
     let role = h.o.role();
-    if role != "helper" {
+    if role != HELPER_ROLE {
         text.push_str("role=");
         text.push_str(&role);
         text.push('\n');
@@ -880,6 +884,67 @@ fn finish(h: &Helper, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
     Ok(())
 }
 
+/// Refuses a helper beyond what the punch list's `Helpers:` line allows: more at once than it says,
+/// or more of one agent than it names. An agent the line does not name is an item's own choice or
+/// its fallback, and counts in the total alone.
+fn room_for(h: &Helper, list: &str) -> Result<(), u8> {
+    let Some(allowed) = Team::of(list).helpers else {
+        return Ok(());
+    };
+    if h.o.role() != HELPER_ROLE {
+        return Ok(());
+    }
+    if allowed.at_once == 0 {
+        return Err(super::refuse(
+            "helpers this run works without helpers, as its Helpers line says",
+            Some("work the item in the shift itself"),
+        ));
+    }
+    let parent = h.parent.selected_run().unwrap_or_default();
+    let prefix = format!("{parent}-{HELPER_ROLE}-");
+    let working: Vec<String> = helpers::of(&h.parent, &parent)
+        .into_iter()
+        .filter(|name| name.starts_with(&prefix) && *name != h.name)
+        .filter(|name| helpers::running(&h.parent, name))
+        .collect();
+    let full = |words: &str| {
+        Err(super::refuse(
+            &format!("helpers {words}, as the run's Helpers line says"),
+            Some("keep working; start it when one of them ends, which ns status shows"),
+        ))
+    };
+    let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+    if count(working.len()) >= allowed.at_once {
+        return full(&format!(
+            "{} of at most {} are working",
+            working.len(),
+            allowed.at_once
+        ));
+    }
+    let Some(wanted) = allowed.wanted(&h.o.host, &h.model) else {
+        return Ok(());
+    };
+    let field =
+        |name: &str, key: &str| helpers::worker_result(&h.parent, name, key).unwrap_or_default();
+    let same = working
+        .iter()
+        .filter(|name| {
+            field(name, "host") == h.o.host
+                && allowed.same_seat(&h.o.host, &h.model, &field(name, "model"))
+        })
+        .count();
+    if count(same) >= wanted {
+        let seat =
+            nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
+                host: h.o.host.clone(),
+                model: h.model.clone(),
+                effort: String::new(),
+            });
+        return full(&format!("{same} of {wanted} on {seat} are working"));
+    }
+    Ok(())
+}
+
 fn start(o: &Opts) -> Result<(), u8> {
     let parent = parent_site(o)?;
     let parent_run = parent.selected_run().unwrap_or_default();
@@ -942,6 +1007,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         model,
         effort,
     };
+    room_for(&h, &list)?;
     let legacy = ns.join("runs").join(&h.name);
     claim(&mut h, &legacy)?;
     let (scope, program) = host_program(&h, custom.as_ref())?;

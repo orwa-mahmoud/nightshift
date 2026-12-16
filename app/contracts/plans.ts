@@ -75,6 +75,87 @@ export interface Plan {
   readonly lacks: readonly PlanLack[];
   /** How its run would work; null when the plan's file could not be read whole. */
   readonly run: PlanRun | null;
+  readonly team: PlanTeam;
+}
+
+/** How many helpers of one agent a plan asks for. */
+export interface HelperSeats {
+  readonly count: number;
+  readonly seat: Seat;
+}
+
+/** How many helpers may work at once, 0 for none, and the agents they are; no agents leaves them to the coordinator. */
+export interface PlanHelpers {
+  readonly atOnce: number;
+  readonly seats: readonly HelperSeats[];
+}
+
+/** Who works a plan's run, as the plan's own lines say it; null where they do not. */
+export interface PlanTeam {
+  /** The agent that coordinates the run. */
+  readonly main: Seat | null;
+  readonly helpers: PlanHelpers | null;
+}
+
+/** How an open item stands beside the others, by its place. */
+export interface ItemBeside {
+  readonly number: number;
+  /** The open items it waits for. */
+  readonly waitsFor: readonly number[];
+  /** The files it names, or an agent expects it to touch. */
+  readonly files: readonly string[];
+  /** The open items that touch the same files. */
+  readonly shares: readonly { readonly with: number; readonly files: readonly string[] }[];
+}
+
+/** A plan's open items by how they can be worked. */
+export interface PlanOrder {
+  readonly items: readonly ItemBeside[];
+  /** Nothing in common and nothing to wait for: all at once. */
+  readonly together: readonly number[];
+  /** Each group touches the same files: one after the other. */
+  readonly inTurn: readonly (readonly number[])[];
+  readonly waiting: readonly number[];
+  /** They name no file, so there is not enough to tell. */
+  readonly unclear: readonly number[];
+}
+
+/** How the items one model built went on the project. */
+export interface ModelHistory {
+  readonly seat: Seat;
+  readonly items: number;
+  readonly done: number;
+  readonly sentBack: number;
+  /** The middle item's working time; null when none was measured. */
+  readonly seconds: number | null;
+  /** False when there are too few items to judge by. */
+  readonly enough: boolean;
+}
+
+/** What an agent suggested for one item; it reaches the plan only when it is taken. */
+export interface WorkSuggestion {
+  readonly item: string;
+  readonly number: number | null;
+  /** Null when there was not enough to tell. */
+  readonly seat: Seat | null;
+  readonly why: string;
+  readonly files: readonly string[];
+}
+
+/** Who could work on what in a plan. */
+export interface PlanWork {
+  readonly order: PlanOrder;
+  readonly history: readonly ModelHistory[];
+  readonly suggestions: readonly WorkSuggestion[];
+}
+
+/** A change to what is suggested: new suggestions, or some taken into the plan or let go; with no items named, all. */
+export type PlanWorkChange =
+  | { readonly op: "suggest"; readonly items: readonly { readonly item: PlanItemRef; readonly seat?: Seat | null; readonly why: string; readonly files?: readonly string[] }[] }
+  | { readonly op: "accept" | "ignore"; readonly items?: readonly string[] };
+
+export interface PlanWorkResponse {
+  readonly work: PlanWork;
 }
 
 /** When a run's checks, the commands its gates name, run. All but `never` also run them at the end. */
@@ -145,7 +226,9 @@ export type PlanEdit =
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
-  | { readonly op: "run"; readonly checks?: RunChecks; readonly questions?: RunQuestions; readonly hours?: number };
+  | { readonly op: "run"; readonly checks?: RunChecks; readonly questions?: RunQuestions; readonly hours?: number }
+  | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
+  | { readonly op: "team"; readonly main?: Seat | null; readonly helpers?: PlanHelpers | null };
 
 export interface PlanEditResponse {
   readonly plan: Plan;
@@ -381,6 +464,8 @@ export const PLAN_PATHS = {
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   /** POST a `PlanEdit`. */
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",
+  /** GET who could work on what; POST a `PlanWorkChange`. */
+  planWork: "/api/projects/:projectId/plans/:planKey/work",
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
   startOptions: "/api/projects/:projectId/start-options",
 } as const;

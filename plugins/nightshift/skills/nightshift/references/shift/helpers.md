@@ -4,11 +4,18 @@ Read this when the contract above `## Items` allows helpers or asks for a review
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
 "use at most one helper". That line is the limit: never run more helpers at once than it names.
+A plan can say it as a line under `## Run`: `- Helpers: at most 3 at once: 2 × cursor model grok; 1
+× codex`. The number is the most that work at the same time, and the agents after it are the ones to
+use, each as many times as it says; `start-helper` refuses one more. `- Helpers: none` means you
+work alone. `- Main:` is you.
 Helpers need commits, so a contract that asks for no commits, or artifact mode, means working alone
 whatever the line says; the receipt says why.
 
 With helpers allowed, you are the coordinator. Hand an item out only when it touches different files
-from the work in hand and from every other helper's item, and needs no result from either. Start a
+from the work in hand and from every other helper's item, and needs no result from either. An item's
+`After items` line says what it waits for, and its `Touches:` line which files it changes; an item
+that names neither is yours to judge. Hand out every item that can go now, up to the limit, before
+you take one yourself, and the next one as soon as a helper ends. Start a
 helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-helper --item <id> --host <host>`, run
 from this shift: it gets a run of its own, a worktree branched from your current commit, and a
 headless worker. Keep working the next item yourself; the helper's item stays open.

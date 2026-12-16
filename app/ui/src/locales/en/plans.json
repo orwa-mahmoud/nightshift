@@ -502,5 +502,76 @@
         "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
       }
     }
+  },
+  "team": {
+    "label": "Who works on what",
+    "main": {
+      "label": "Main agent",
+      "none": "Whoever starts it",
+      "says": {
+        "none": "You pick the agent when you start the plan.",
+        "some": "{{agent}} runs the plan and hands items out."
+      }
+    },
+    "helpers": {
+      "label": "Helpers",
+      "contract": "As the contract says",
+      "none": "Works alone",
+      "some": "Up to so many at once",
+      "count": "How many helpers at once",
+      "atOnce": "at once",
+      "says": {
+        "contract": "It works alone, unless the contract allows helpers.",
+        "none": "It works every item itself.",
+        "some": "Never more than {{number}} helpers work at the same time."
+      }
+    },
+    "models": {
+      "label": "Which models the helpers are",
+      "count": "How many of {{model}}",
+      "remove": "Remove {{model}}",
+      "add": "Add a model",
+      "any": "The main agent picks them.",
+      "named": "Each one works the item that names it. A fallback may still step in."
+    }
+  },
+  "order": {
+    "together": {
+      "label": "At the same time",
+      "why": "They touch different files and wait for nothing."
+    },
+    "inTurn": {
+      "label": "One after the other",
+      "why": "They touch the same files: {{files}}"
+    },
+    "waiting": {
+      "label": "Waits",
+      "why": "For {{items}}."
+    },
+    "unclear": {
+      "label": "Not enough to tell",
+      "why": "No file is named, so they may touch the same ones."
+    }
+  },
+  "earlier": {
+    "label": "Earlier items on this project",
+    "none": "Not enough earlier items to tell.",
+    "done": "{{done}} of {{items}} done",
+    "sentBack": "sent back: {{count}}",
+    "usually": "usually {{time}}"
+  },
+  "suggest": {
+    "ask": "Suggest a model for each item",
+    "again": "Suggest again",
+    "acceptAll": "Use all ({{count}})",
+    "ignoreAll": "Ignore all",
+    "accept": "Use it",
+    "ignore": "Ignore",
+    "unsure": "Not enough to tell",
+    "builder": "Suggested: {{agent}}",
+    "files": "Likely touches {{files}}",
+    "note": "A suggestion changes nothing until you use it.",
+    "needsAgent": "Install an agent and sign in to ask for suggestions.",
+    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why."
   }
 }

@@ -67,7 +67,9 @@
     "removeItem": "从计划移除条目",
     "setGates": "设置计划运行的检查",
     "setSection": "编写计划合约的一个部分",
-    "setRun": "设置班次如何运行"
+    "setRun": "设置班次如何运行",
+    "setTeam": "选择主代理和助手",
+    "acceptSuggestions": "在计划中采用建议"
   },
   "facts": {
     "answer": "回答",
@@ -100,7 +102,9 @@
     "fallback": "接替",
     "checks": "何时运行检查",
     "questions": "只有你能决定时",
-    "hours": "可以持续多久"
+    "hours": "可以持续多久",
+    "main": "主代理",
+    "helpers": "助手"
   },
   "by": {
     "label": "允许者",

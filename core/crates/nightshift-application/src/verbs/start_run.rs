@@ -9,7 +9,9 @@ use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::{self, shift_name, ItemState};
 use nightshift_domain::run_choices::Choices;
+use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
+use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -92,7 +94,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
     if o.plan.trim().is_empty() {
         return Err(usage_error("--plan is required"));
     }
-    if !hosts::known(&o.host) {
+    if !o.host.is_empty() && !hosts::known(&o.host) {
         return Err(usage_error(&super::unknown_host()));
     }
     Ok(o)
@@ -902,6 +904,53 @@ fn watchman(r: &Run) {
     }
 }
 
+/// The start with the agent the plan's own `Main:` line names, when the command names none. What
+/// the command does say wins.
+fn with_main(mut o: Opts) -> Result<Opts, u8> {
+    if !o.host.is_empty() {
+        return Ok(o);
+    }
+    let site = opening(&o)?;
+    let main = site
+        .path("plans")
+        .map(|dir| dir.join(format!("{}.md", slug(&o.plan))))
+        .and_then(|file| fs::read_to_string(file).ok())
+        .and_then(|text| Team::of(&text).main);
+    let Some(Seat::Host {
+        host,
+        model,
+        effort,
+    }) = main
+    else {
+        return Err(usage_error(&format!(
+            "--host is required: the plan has no Main line. {}",
+            super::unknown_host()
+        )));
+    };
+    if !hosts::known(&host) {
+        return Err(usage_error(&format!(
+            "the plan's Main line names {host}. {}",
+            super::unknown_host()
+        )));
+    }
+    ok(&format!(
+        "main {}",
+        render(&Seat::Host {
+            host: host.clone(),
+            model: model.clone(),
+            effort: effort.clone(),
+        })
+    ));
+    o.host = host;
+    if o.model.is_empty() {
+        o.model = model;
+    }
+    if o.effort.is_empty() {
+        o.effort = effort;
+    }
+    Ok(o)
+}
+
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
     let key = slug(&o.plan);
@@ -961,10 +1010,10 @@ fn start(o: &Opts) -> Result<(), u8> {
     background(&mut r)
 }
 
-/// `ns start-run --project DIR --plan NAME --host HOST [--background] [--settings NAME]
+/// `ns start-run --project DIR --plan NAME [--host HOST] [--background] [--settings NAME]
 /// [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]`.
 pub fn run(args: &[String]) -> u8 {
-    let o = match parse(args) {
+    let o = match parse(args).and_then(with_main) {
         Ok(o) => o,
         Err(code) => return code,
     };

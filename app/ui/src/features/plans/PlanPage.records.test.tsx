@@ -9,7 +9,7 @@ import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
-import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
 
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
@@ -82,6 +82,7 @@ describe("a plan's view", () => {
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
+      if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/workers")) return json({ workers });
       if (url.endsWith("/start-options")) return json({ branch, branches: ["main", "shift/2026-12-06-a-local-ui"], settings: ["mina", "one-core"], coordinator: workers.coordinator, planRoomOpen: roomOpen });
       return json({ plan: planOf(items) });

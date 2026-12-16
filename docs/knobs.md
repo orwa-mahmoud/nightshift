@@ -438,12 +438,17 @@ says into that run's own rules file, so the project's rules and other runs stay 
 - Checks: after every 3 items
 - Questions: ask, wait 10 minutes, then use the default
 - Length: 5 hours
+- Main: claude model opus effort high
+- Helpers: at most 3 at once: 2 × cursor model grok; 1 × codex
 ```
 
 `Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
 minutes`. `Questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use the
 default`, `leave it open and go on` and `keep waiting`. `Length` is `no limit` or a number of hours,
-after which the run starts nothing new. A line left out keeps the project's setting. The app's plan
+after which the run starts nothing new. `Main` is the agent the run starts on when the command names
+none. `Helpers` is how many may work at the same time and, after the colon, which agents they are;
+`none` works alone. An item's own `Touches:` line names the files it changes, so items that share
+none can be worked side by side. A line left out keeps the project's setting. The app's plan
 page and Start window write the same lines.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start

@@ -10,7 +10,7 @@ export const ACTION_KINDS = {
   read: "read",
   /** Moves the screen: a page, a list's view. */
   navigate: "navigate",
-  /** Changes the person's own preferences, such as the theme or the dock. */
+  /** Changes only what the app keeps for the person, such as the theme, the dock or a suggestion shown to them. */
   preference: "preference",
   /** Changes a project's records. */
   write: "write",

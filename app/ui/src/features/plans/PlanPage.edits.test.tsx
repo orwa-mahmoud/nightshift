@@ -10,7 +10,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
 import { PLAN_ACTIONS, PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
@@ -60,6 +60,7 @@ describe("writing a plan on its page", () => {
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/codex") return json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url.endsWith("/work")) return json({ work: NO_WORK });
       if (url.endsWith("/workers")) return json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
       return json({ plan });

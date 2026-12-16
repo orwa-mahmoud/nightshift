@@ -1,4 +1,4 @@
-import type { PlanItem, PlanRoles, ReviewSeat, Seat } from "@contracts/plans";
+import type { PlanItem, PlanRoles, ReviewSeat, Seat, WorkSuggestion } from "@contracts/plans";
 import { seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
@@ -22,6 +22,7 @@ import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
 import { ItemEditor, type ItemPart } from "./ItemEditor";
+import { ItemSuggestion } from "./ItemSuggestion";
 import classes from "./plan-item.module.css";
 import { PLAN_ACTIONS } from "./PlanActions";
 import { Saved } from "./Saved";
@@ -67,7 +68,7 @@ const BODY_FOLD = 150;
  * One item: what it says, and who builds it, reviews it and takes over. The roles read as one line;
  * changing them opens the pickers, and Save keeps them together.
  */
-export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked, roles, choices, reviewChoices }: Readonly<{ projectId: string; planKey: string; planPath: string | null; item: PlanItem; count: number; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles"; readonly ask: number } | null; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
+export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked, roles, choices, reviewChoices, suggestion }: Readonly<{ projectId: string; planKey: string; planPath: string | null; item: PlanItem; count: number; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles"; readonly ask: number } | null; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[]; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const labels = useLabels(projectId);
   const inherited = useInherited(roles);
@@ -150,6 +151,7 @@ export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked
             </Text>
           </Spoiler>
         )}
+        {suggestion !== null && <ItemSuggestion projectId={projectId} planKey={planKey} suggestion={suggestion} />}
         <Group justify="space-between" align="center" wrap="nowrap" gap="sm">
           <Group gap="lg" data-testid="plan-item-roles">
             {/* An item that names nobody says so once. */}

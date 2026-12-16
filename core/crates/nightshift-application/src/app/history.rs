@@ -47,8 +47,21 @@ fn member_name(text: &str) -> Option<String> {
     .then(|| line.to_owned())
 }
 
-/// A run's session lines: each item's session ledger once the run keeps one, which the runtime
-/// owns, else the copy in the item's receipt.
+/// The session lines of the receipt file `name`: its ledger once the run keeps one, which the
+/// runtime owns, else the copy in the receipt.
+pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<String> {
+    let owned = |lines: Vec<&str>| lines.into_iter().map(str::to_owned).collect();
+    match kept(
+        "a session ledger",
+        head(&ledgers.join(format!("{name}.tsv"))),
+    ) {
+        Some(text) => owned(session_spend::lines_from_ledger(&text)),
+        None => kept("a receipt", head(&receipts.join(name)))
+            .map_or_default(|t| owned(session_spend::lines_from_receipt(&t))),
+    }
+}
+
+/// A run's session lines, every item's.
 fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
     let read = || -> Result<Vec<String>, RunError> {
         let receipts = dir.join(in_run(table, "receipts")?);
@@ -56,20 +69,7 @@ fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<
         let skipped = super::timeline::receipts_pages(table)?;
         let mut lines = Vec::new();
         for name in file_names(&receipts, |n| is_receipt(n, &skipped))? {
-            let ledger = ledgers.join(format!("{name}.tsv"));
-            let found = match kept("a session ledger", head(&ledger)) {
-                Some(text) => session_spend::lines_from_ledger(&text)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect(),
-                None => kept("a receipt", head(&receipts.join(&name))).map_or_default(|t| {
-                    session_spend::lines_from_receipt(&t)
-                        .into_iter()
-                        .map(str::to_owned)
-                        .collect::<Vec<_>>()
-                }),
-            };
-            lines.extend(found);
+            lines.extend(receipt_lines(&receipts, &ledgers, &name));
         }
         Ok(lines)
     };

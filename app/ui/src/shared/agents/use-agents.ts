@@ -55,6 +55,12 @@ export const useAgents = (how: AgentReading = {}) => {
   return { overview, entries, agents };
 };
 
+/** Whether an agent can be given work: installed, and not known to be signed out. */
+export const useSignedIn = (): ((host: string) => boolean) => {
+  const { agents } = useAgents();
+  return (host) => agents.some((agent) => agent.host === host && agent.installed && agent.connection !== CONNECTIONS.none);
+};
+
 /** A model as a picker names it: the person's alias for it, else its id. */
 /**
  * The agent a new conversation starts with when the person has chosen none: the first of `hosts`
@@ -97,8 +103,19 @@ export const useConnectionName = (): ((connection: AgentConnection) => string) =
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
 export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
 
-/** The first agent with Nightshift installed, which can run a skill of the plugin; null when none has it. */
-export const pluginHost = (agents: readonly Pick<AgentInfo, "host" | "installed" | "plugin">[]): string | null => agents.find((agent) => agent.installed && agent.plugin.installed)?.host ?? null;
+type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection">;
+
+/** The agent a conversation about a project runs on: `last`, the one the person spoke with last, when it can, else the first that is signed in, else the first; null when there is none. */
+const hostAmong = (able: readonly Runnable[], last: string | null): string | null => {
+  const ready = able.filter((agent) => agent.connection !== CONNECTIONS.none);
+  return (ready.find((agent) => agent.host === last) ?? ready[0] ?? able[0])?.host ?? null;
+};
+
+/** The agent that can run a skill of the plugin; null when none has Nightshift. */
+export const pluginHost = (agents: readonly Runnable[], last: string | null = null): string | null => hostAmong(agents.filter((agent) => agent.installed && agent.plugin.installed), last);
+
+/** The agent that can talk about a project with the app's own tools, the plugin or not. */
+export const chatHost = (agents: readonly (Runnable & Pick<AgentInfo, "capabilities">)[], last: string | null = null): string | null => hostAmong(agents.filter((agent) => agent.installed && agent.capabilities.chat), last);
 
 /** The connection a launch runs on: the one it names, else the agent's default. */
 export const connectionOf = (agent: AgentInfo, named?: string | null): AgentConnection | undefined => agent.connections.find((connection) => connection.id === (named ?? agent.defaultConnection));
