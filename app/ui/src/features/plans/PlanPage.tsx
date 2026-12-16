@@ -180,6 +180,7 @@ export const PlanPage = () => {
             plan={plan.data.plan}
             planSeat={mainOf(plan.data.plan)}
             choices={startChoices}
+            busy={start.busy !== null}
             error={start.error}
             untrusted={start.code === RUN_ERROR_CODES.folderUntrusted}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}

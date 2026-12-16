@@ -19,7 +19,7 @@ const NO_SETTINGS = "";
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
  */
-export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, error, untrusted }: Readonly<{
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, busy, error, untrusted }: Readonly<{
   projectId: string;
   plan: Plan;
   opened: boolean;
@@ -28,6 +28,8 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
   planSeat: string | null;
   choices: { value: string; label: string }[];
   onStart: (args: Record<string, unknown>) => void;
+  /** A start is under way. */
+  busy: boolean;
   error: string | null;
   /** The agent asks whether the person trusts the project's folder before it works there. */
   untrusted: boolean;
@@ -95,14 +97,14 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
                 </Stack>
               </Alert>
             )}
-            <Button fullWidth disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { go(false); }}>
+            <Button fullWidth loading={busy} disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { go(false); }}>
               {t("start.go")}
             </Button>
             {untrusted && (
               <Alert color="yellow" variant="light" title={t("start.trustTitle")}>
                 <Stack gap="xs" align="flex-start">
                   <Text size="sm">{t("start.trust")}</Text>
-                  <Button size="xs" variant="light" color="yellow" onClick={() => { go(true); }}>
+                  <Button size="xs" variant="light" color="yellow" loading={busy} onClick={() => { go(true); }}>
                     {t("start.trustAndStart")}
                   </Button>
                 </Stack>
