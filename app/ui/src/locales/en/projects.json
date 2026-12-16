@@ -112,6 +112,7 @@
     "plans_other": "{{count}} plans ready to start",
     "drafts_one": "{{count}} draft waiting",
     "drafts_other": "{{count}} drafts waiting",
-    "nothing": "Nothing here yet"
+    "nothing": "Nothing here yet",
+    "unreadable": "Its records could not be read. See Health"
   }
 }

@@ -4468,6 +4468,8 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     assert_eq!(run["link"], format!("/projects/{project}/runs/night"));
     assert_eq!(run["lastActivity"], "2026-12-15 23:16:06 (UTC+04:00)");
     assert_eq!(now["projects"][0]["openDecisions"]["total"], 1);
+    assert_eq!(now["counts"]["running"], 1);
+    assert_eq!(now["counts"]["openDecisions"], 1);
 
     let open = ask("decisions", json!({ "project": "Harbor" })).expect("they read");
     assert_eq!(
@@ -4487,4 +4489,154 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     let unknown = ask("runs", json!({ "project": "pier" })).expect_err("no such project");
     assert!(unknown.contains("harbor"), "{unknown}");
     assert!(ask("take_there", json!({ "link": link })).is_err());
+}
+
+/// Six projects: one running, one with decisions, one with drafts and findings, one stopped with a
+/// message, an empty one, and one whose snag log is not text.
+fn six_projects(computer: &Computer) {
+    let write = |project: &str, rel: &str, text: &[u8]| {
+        let file = computer.root.join(project).join(".nightshift").join(rel);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    let decision = |priority: &str, title: &str| {
+        format!("---\nkind: decision\nstatus: open\npriority: {priority}\ntags: docs\ncreated: 2026-12-15 20:00 (UTC+04:00)\n---\n# {title}\n\nYes.\n")
+    };
+    let draft = |priority: &str, title: &str| {
+        format!("---\nkind: draft\nstatus: open\npriority: {priority}\ncreated: 2026-12-15 20:00 (UTC+04:00)\n---\n# {title}\n")
+    };
+    let list = |name: &str| {
+        format!("# Punch List — {name}\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n")
+    };
+    project_with_a_run(computer);
+    for name in ["pier", "cove", "reef", "dune", "wreck"] {
+        write(name, "state-version", b"3\n");
+    }
+    write(
+        "pier",
+        "inbox/decisions/hash-the-tokens-ab12.md",
+        decision("critical", "Hash the tokens?").as_bytes(),
+    );
+    write(
+        "pier",
+        "inbox/decisions/rename-it-cd34.md",
+        decision("", "Rename it?").as_bytes(),
+    );
+    write(
+        "cove",
+        "staging/drafts/tide-table-ef56.md",
+        draft("high", "Show the tide table").as_bytes(),
+    );
+    write(
+        "cove",
+        "staging/drafts/quiet-hours-gh78.md",
+        draft("", "Quiet hours").as_bytes(),
+    );
+    write(
+        "cove",
+        "inbox/snag-log.md",
+        "# Snag Log\n\n---\n\n- The bell rings twice · at night\n- Old · fixed in abc1234\n"
+            .as_bytes(),
+    );
+    write("reef", "runs/dusk/punch-list.md", list("dusk").as_bytes());
+    write("reef", "runs/dusk/STOP", b"");
+    write("reef", "runs/dusk/inbox/messages.md", "# Messages\n\n## Owner · 2026-12-15 10:00:00 (UTC+04:00)\n\nCarry on.\n\n## Worker · 2026-12-15 11:00:00 (UTC+04:00)\n\nWhich colour should the buoy be?\n".as_bytes());
+    write(
+        "wreck",
+        "inbox/snag-log.md",
+        b"# Snag Log\n\n---\n\n- Caf\xe9 closed\n",
+    );
+    for name in ["pier", "cove", "reef", "dune", "wreck"] {
+        let path = computer.root.join(name).display().to_string();
+        nightshift_application::app::projects::add(&path).expect("the project is listed");
+    }
+}
+
+#[test]
+fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_cannot_read() {
+    use nightshift_application::app::chat::SessionTools;
+    use nightshift_application::app::look_up::LookUp;
+    let computer = Computer::new("six");
+    computer.install_all();
+    let plugin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    six_projects(&computer);
+    let (chat, councils) = councils_on(&computer, MemoryPlans::new(COUNCIL_PLAN));
+    let tools = LookUp::new(&chat, &councils);
+    let session = probe_session(&chat);
+    let ask = |name: &str, args: Value| {
+        tools
+            .call(&session, name, args.as_object().expect("arguments"))
+            .expect("a look-up tool")
+            .expect("it answers")
+    };
+
+    let now = ask("overview", json!({}));
+    let counts = &now["counts"];
+    for (what, count) in [
+        ("projects", 6),
+        ("running", 1),
+        ("openDecisions", 2),
+        ("openFindings", 1),
+        ("unansweredMessages", 1),
+        ("drafts", 2),
+    ] {
+        assert_eq!(counts[what], count, "{what}: {now:#}");
+    }
+    assert_eq!(now["couldNotBeRead"][0]["project"], "wreck", "{now:#}");
+    let needs: Vec<(&str, &str)> = now["needsThePersonMost"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| (n["project"].as_str().unwrap(), n["what"].as_str().unwrap()))
+        .collect();
+    let at = |what: &str| needs.iter().position(|(_, w)| *w == what);
+    let critical = at("Hash the tokens?").expect("the critical decision is among them");
+    let message = at("Which colour should the buoy be?").expect("the message is among them");
+    let finding = at("The bell rings twice").expect("the finding is among them");
+    assert!(critical < message && message < finding, "{needs:?}");
+    // What is wrong in every project is said once, with all of their names.
+    let missing = needs
+        .iter()
+        .filter(|(_, what)| what.starts_with("Codex has no Nightshift plugin"))
+        .collect::<Vec<_>>();
+    assert_eq!(missing.len(), 1, "{needs:?}");
+    assert!(missing[0].0.contains("harbor, pier, cove"), "{needs:?}");
+    let cove = now["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["project"] == "cove")
+        .unwrap();
+    assert_eq!(
+        cove["draftsWaiting"]["byPriority"],
+        json!([{ "priority": "High", "count": 1 }, { "priority": "none set", "count": 1 }])
+    );
+
+    // Narrowed by a priority's name, by a tag, by words and by a project.
+    let critical = ask("decisions", json!({ "priority": "Critical" }));
+    assert_eq!(
+        (&critical["total"], &critical["decisions"][0]["project"]),
+        (&json!(1), &json!("pier"))
+    );
+    assert_eq!(ask("decisions", json!({ "priority": "none" }))["total"], 1);
+    assert_eq!(ask("decisions", json!({ "tag": "bug" }))["total"], 0);
+    let found = ask("findings", json!({ "words": "bell" }));
+    assert_eq!(
+        (&found["total"], &found["couldNotBeRead"][0]["project"]),
+        (&json!(1), &json!("wreck"))
+    );
+    let bell = ask("read", json!({ "link": found["findings"][0]["link"] }));
+    assert_eq!(bell["seen"], "at night");
+    let drafts = ask("drafts", json!({ "project": "cove" }));
+    assert_eq!(drafts["drafts"][0]["draft"], "Show the tide table");
+    let whole = ask("read", json!({ "link": drafts["drafts"][0]["link"] }));
+    assert_eq!(whole["draft"], "Show the tide table");
+
+    // The projects page's own answer keeps the others too.
+    let page = nightshift_application::app::overview::every_project().expect("the list reads");
+    assert_eq!(page["projects"].as_array().unwrap().len(), 5);
+    assert_eq!(page["unreadable"][0]["project"], "wreck");
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }

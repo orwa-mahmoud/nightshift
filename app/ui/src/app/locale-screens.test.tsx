@@ -85,7 +85,7 @@ const payload = (url: string, language: string): unknown => {
     return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, voice: DEFAULT_VOICE }, hasOwnBackground: false };
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
-  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastRun: null }] };
+  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastRun: null }], unreadable: [] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
   if (path === "/api/agents") return overviewOf(["claude"]);
   if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);

@@ -8,12 +8,13 @@ use serde_json::{json, Map, Value};
 
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::decision::State as Standing;
-use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::RunState;
 use nightshift_domain::scheduled::parse_stamp;
+
+use nightshift_infra::labels::Labels;
 
 use super::chat::{Chat, SessionDoor, SessionTools};
 use super::contract::{text, value};
@@ -22,7 +23,7 @@ use super::find;
 use super::mcp::Door;
 use super::projects::{self, State, Summary};
 use super::runs::{self, Role, Run};
-use super::{drafts, findings, plans, records};
+use super::{drafts, findings, overview, plans, records};
 
 /// How many records one answer lists; the rest are counted.
 const LISTED: usize = 40;
@@ -30,6 +31,9 @@ const LISTED: usize = 40;
 const FOUND: usize = 12;
 /// How much of one record's text an answer carries, in characters.
 const READ_CHARS: usize = 24_000;
+
+/// What asks for the records that carry no priority or no tag.
+const NONE_SET: &str = "none";
 
 /// The look-up tools, offered to every conversation.
 pub struct LookUp {
@@ -54,7 +58,7 @@ fn given<'a>(args: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 }
 
 /// A title as one plain line, without its Markdown marks.
-fn plain(title: &str) -> String {
+pub(super) fn plain(title: &str) -> String {
     title
         .replace("**", "")
         .split_whitespace()
@@ -89,7 +93,7 @@ fn last_seen(run: &Run) -> Option<(i64, String)> {
     })
 }
 
-fn run_json(project: &Summary, run: &Run) -> Value {
+pub(super) fn run_json(project: &Summary, run: &Run) -> Value {
     let link = find::run_path(&project.id, &run.id);
     let working = run
         .items
@@ -120,33 +124,53 @@ fn decision_json(project: &Summary, d: &Decision) -> Value {
         "decision": plain(&d.title), "project": project.name, "state": d.state.word(),
         "run": d.run, "item": plain(&d.item), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
+        "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id,
         "link": decision_link(&project.id, &d.id),
     })
 }
 
 /// `all` in an answer: the first of them, how many there are, and that the rest can be asked for.
-fn listed(name: &str, all: Vec<Value>) -> Value {
+fn listed(name: &str, all: Vec<Value>, missing: &[Value]) -> Value {
     let total = all.len();
     let shown: Vec<Value> = all.into_iter().take(LISTED).collect();
     let mut out = json!({ "total": total });
     if shown.len() < total {
         out["shown"] = json!(shown.len());
         out["note"] =
-            json!("Only the newest are here; narrow by project, state or words for the rest.");
+            json!("Only the first are here; narrow by project, state, priority, tag or words for the rest.");
     }
     out[name] = json!(shown);
+    if !missing.is_empty() {
+        out["couldNotBeRead"] = json!(missing);
+    }
     out
 }
 
-fn unreadable(project: &Summary, what: &str, e: impl std::fmt::Debug) -> String {
+pub(super) fn unreadable(project: &Summary, what: &str, e: impl std::fmt::Debug) -> String {
     format!(
         "the {what} of the project {} cannot be read: {e:?}",
         project.name
     )
 }
 
+/// What each project gives `work`, and the projects that could not be read, each by name: one that
+/// is damaged leaves the others answering.
+fn across<T>(
+    projects: &[Summary],
+    work: impl Fn(&Summary) -> Result<Vec<T>, String>,
+) -> (Vec<T>, Vec<Value>) {
+    let (mut out, mut missing) = (Vec::new(), Vec::new());
+    for p in projects {
+        match work(p) {
+            Ok(found) => out.extend(found),
+            Err(why) => missing.push(json!({ "project": p.name, "why": why })),
+        }
+    }
+    (out, missing)
+}
+
 /// The shifts of a project, newest first: its helpers' runs belong to them.
-fn shifts(project: &Summary) -> Result<Vec<Run>, String> {
+pub(super) fn shifts(project: &Summary) -> Result<Vec<Run>, String> {
     let mut all =
         runs::all(Path::new(&project.path)).map_err(|e| unreadable(project, "runs", e))?;
     all.retain(|r| r.role == Role::Shift && !r.is_empty_and_unstarted());
@@ -154,7 +178,7 @@ fn shifts(project: &Summary) -> Result<Vec<Run>, String> {
     Ok(all)
 }
 
-fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {
+pub(super) fn decisions_of(project: &Summary) -> Result<Vec<Decision>, String> {
     let mut all = plans::all_decisions(Path::new(&project.path))
         .map_err(|e| unreadable(project, "decisions", e))?;
     all.retain(|d| !d.notice);
@@ -172,69 +196,6 @@ fn says(asked: Option<&str>, said: &str) -> bool {
     })
 }
 
-/// What is going on in every ready project, as the projects page shows it.
-///
-/// # Errors
-/// The project list or a project's records cannot be read.
-pub fn every_project() -> Result<Value, String> {
-    let mut ready = projects::list()?.1;
-    ready.retain(|p| p.state == State::Ready);
-    overview(&ready)
-}
-
-fn overview(projects: &[Summary]) -> Result<Value, String> {
-    let mut running = Vec::new();
-    let mut each = Vec::new();
-    for p in projects {
-        let shifts = shifts(p)?;
-        let (live, rest): (Vec<&Run>, Vec<&Run>) =
-            shifts.iter().partition(|r| r.state == RunState::Armed);
-        let live: Vec<Value> = live.iter().map(|r| run_json(p, r)).collect();
-        let open = decisions_of(p)?
-            .iter()
-            .filter(|d| d.state == Standing::Open)
-            .count();
-        let page = find::project_path(&p.id);
-        let waiting: Vec<Value> = plans::plans(Path::new(&p.path))
-            .map_err(|e| unreadable(p, "plans", e))?
-            .iter()
-            .map(|plan| json!({ "plan": plain(&plan.name), "link": plan_link(&p.id, &plan.key) }))
-            .collect();
-        let staged = drafts::waiting(Path::new(&p.path)).map_err(|e| unreadable(p, "drafts", e))?;
-        let count = |kind: DraftKind| {
-            staged
-                .drafts
-                .iter()
-                .filter(|d| d.draft.state == DraftState::Open && d.draft.kind == kind)
-                .count()
-        };
-        each.push(json!({
-            "projectId": p.id, "project": p.name, "link": page, "running": &live,
-            "openDecisions": { "total": open, "link": format!("{page}{}", find::DECISIONS_TAB) },
-            "draftsWaiting": {
-                "drafts": count(DraftKind::Draft), "ideas": count(DraftKind::Idea),
-                "orders": staged.orders.len(), "link": format!("{page}{}", find::DRAFTS_TAB),
-            },
-            "openFindings": {
-                "total": findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?.len(),
-                "link": format!("{page}{}", find::FINDINGS_TAB),
-            },
-            "plansWaiting": waiting, "lastRun": rest.first().map(|r| run_json(p, r)),
-        }));
-        running.extend(live);
-    }
-    Ok(json!({ "running": running, "projects": each }))
-}
-
-fn plan_link(project: &str, key: &str) -> String {
-    format!(
-        "{}{}{}",
-        find::project_path(project),
-        find::PLANS_SEGMENT,
-        find::segment(key)
-    )
-}
-
 fn runs_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
     let state = match given(args, "state") {
         None => None,
@@ -245,46 +206,87 @@ fn runs_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
                 .ok_or_else(|| format!("{word} is no state of a run"))?,
         ),
     };
-    let mut out = Vec::new();
-    for p in projects {
-        out.extend(
-            shifts(p)?
-                .iter()
-                .filter(|r| state.is_none_or(|s| r.state == s))
-                .filter(|r| says(given(args, "words"), &r.title))
-                .map(|r| (last_seen(r).map(|(at, _)| at), run_json(p, r))),
-        );
-    }
-    out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
-    Ok(listed("runs", out.into_iter().map(|(_, r)| r).collect()))
-}
-
-fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
-    let state = given(args, "state").unwrap_or("open");
-    let mut out = Vec::new();
-    for p in projects {
-        out.extend(
-            decisions_of(p)?
-                .iter()
-                .filter(|d| match state {
-                    "open" => d.state == Standing::Open,
-                    "answered" => d.state != Standing::Open,
-                    _ => true,
-                })
-                .filter(|d| {
-                    says(
-                        given(args, "words"),
-                        &format!("{} {} {} {}", d.title, d.text, d.item, d.run),
-                    )
-                })
-                .map(|d| (parse_stamp(&d.created), decision_json(p, d))),
-        );
-    }
+    let (mut out, missing) = across(projects, |p| {
+        Ok(shifts(p)?
+            .iter()
+            .filter(|r| state.is_none_or(|s| r.state == s))
+            .filter(|r| says(given(args, "words"), &r.title))
+            .map(|r| (last_seen(r).map(|(at, _)| at), run_json(p, r)))
+            .collect())
+    });
     out.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     Ok(listed(
-        "decisions",
-        out.into_iter().map(|(_, d)| d).collect(),
+        "runs",
+        out.into_iter().map(|(_, r)| r).collect(),
+        &missing,
     ))
+}
+
+/// Whether a record carries the priority and the tag an answer is narrowed to, each by its key or
+/// its name in the project's catalogs; `none` asks for the ones that carry none.
+fn carries(
+    (priorities, tags): &(Labels, Labels),
+    args: &Map<String, Value>,
+    priority: &str,
+    tagged: &[String],
+) -> bool {
+    let wants = |labels: &Labels, asked: Option<&str>, has: &dyn Fn(&str) -> bool| {
+        asked.is_none_or(|word| {
+            if word.eq_ignore_ascii_case(NONE_SET) {
+                has("")
+            } else {
+                has(labels.key_of(word).unwrap_or(word))
+            }
+        })
+    };
+    wants(priorities, given(args, "priority"), &|key| priority == key)
+        && wants(tags, given(args, "tag"), &|key| {
+            if key.is_empty() {
+                tagged.is_empty()
+            } else {
+                tagged.iter().any(|t| t == key)
+            }
+        })
+}
+
+fn labels_of(project: &Summary) -> Result<(Labels, Labels), String> {
+    drafts::labels(Path::new(&project.path)).map_err(|e| unreadable(project, "labels", e))
+}
+
+fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
+    let state = given(args, "state").unwrap_or("open");
+    let (mut out, missing) = across(projects, |p| {
+        let labels = labels_of(p)?;
+        Ok(decisions_of(p)?
+            .iter()
+            .filter(|d| match state {
+                "open" => d.state == Standing::Open,
+                "answered" => d.state != Standing::Open,
+                _ => true,
+            })
+            .filter(|d| carries(&labels, args, &d.priority, &d.tags))
+            .filter(|d| {
+                says(
+                    given(args, "words"),
+                    &format!("{} {} {} {}", d.title, d.text, d.item, d.run),
+                )
+            })
+            .map(|d| {
+                let open = d.state == Standing::Open;
+                (
+                    (!open, labels.0.rank(&d.priority)),
+                    std::cmp::Reverse(parse_stamp(&d.created)),
+                    decision_json(p, d),
+                )
+            })
+            .collect())
+    });
+    out.sort_by_key(|(rank, at, _)| (*rank, *at));
+    listed(
+        "decisions",
+        out.into_iter().map(|(_, _, d)| d).collect(),
+        &missing,
+    )
 }
 
 fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
@@ -299,28 +301,63 @@ fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
 }
 
 /// The drafts and ideas of `projects`, the most urgent first in each.
-fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
     let state = given(args, "state").unwrap_or("open");
-    let mut out = Vec::new();
-    for p in projects {
+    let (out, missing) = across(projects, |p| {
+        let labels = labels_of(p)?;
         let waiting =
             drafts::waiting(Path::new(&p.path)).map_err(|e| unreadable(p, "drafts", e))?;
-        out.extend(
-            waiting
-                .drafts
-                .iter()
-                .filter(|d| state == "all" || d.draft.state.word() == state)
-                .filter(|d| {
-                    let d = &d.draft;
-                    says(
-                        given(args, "words"),
-                        &format!("{} {} {} {}", d.title, d.body, d.priority, d.tags.join(" ")),
-                    )
-                })
-                .map(|d| draft_json(p, d)),
-        );
-    }
-    Ok(listed("drafts", out))
+        Ok(waiting
+            .drafts
+            .iter()
+            .filter(|d| state == "all" || d.draft.state.word() == state)
+            .filter(|d| carries(&labels, args, &d.draft.priority, &d.draft.tags))
+            .filter(|d| {
+                let d = &d.draft;
+                says(given(args, "words"), &format!("{} {}", d.title, d.body))
+            })
+            .map(|d| draft_json(p, d))
+            .collect())
+    });
+    listed("drafts", out, &missing)
+}
+
+/// The findings the snag logs of `projects` leave open, the newest run's first in each.
+fn findings_tool(projects: &[Summary], args: &Map<String, Value>) -> Value {
+    let (out, missing) = across(projects, |p| {
+        let open = findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?;
+        Ok(open
+            .iter()
+            .filter(|f| {
+                let f = &f.found;
+                let item = f.item.as_ref().map_or("", |(_, title)| title.as_str());
+                says(
+                    given(args, "words"),
+                    &format!(
+                        "{} {} {} {item}",
+                        f.finding.title, f.finding.evidence, f.run
+                    ),
+                )
+            })
+            .map(|f| finding_json(p, f))
+            .collect())
+    });
+    listed("findings", out, &missing)
+}
+
+pub(super) fn finding_link(project: &str, id: &str) -> String {
+    let page = format!("{}{}", find::project_path(project), find::FINDINGS_TAB);
+    find::highlighted(&page, Kind::Finding, id)
+}
+
+fn finding_json(project: &Summary, f: &findings::Listed) -> Value {
+    let found = &f.found;
+    json!({
+        "finding": plain(&found.finding.title), "seen": plain(&found.finding.evidence),
+        "project": project.name, "found": found.finding.day, "id": found.finding.id,
+        "run": found.run, "item": found.item.as_ref().map(|(_, title)| plain(title)),
+        "link": finding_link(&project.id, &found.finding.id),
+    })
 }
 
 /// What a link of the app names: its project, then a run or a plan of it, and what it highlights.
@@ -444,13 +481,20 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             out["text"] = json!(clipped(&d.text));
             Ok(out)
         }
+        (None, Some((kind, id))) if kind == Kind::Finding.key() => {
+            let open = findings::open(folder).map_err(|e| unreadable(project, "snag logs", e))?;
+            open.iter()
+                .find(|f| f.found.finding.id == *id)
+                .map(|f| finding_json(project, f))
+                .ok_or_else(|| format!("{link} names a finding that is closed now"))
+        }
         (None, Some((kind, id))) if kind == Kind::Draft.key() => {
             let found = drafts::one(folder, id).map_err(|e| unreadable(project, "draft", e))?;
             let mut out = draft_json(project, &found);
             out["text"] = json!(clipped(&found.draft.body));
             Ok(out)
         }
-        (None, _) => overview(std::slice::from_ref(project)),
+        (None, _) => Ok(overview::answer(std::slice::from_ref(project))),
         _ => Err(format!("{link} is a page the person reads in the app")),
     }
 }
@@ -554,24 +598,31 @@ impl SessionTools for LookUp {
         let project = json!({ "type": "string", "description": "A project's name; left out, every project." });
         let words =
             json!({ "type": "string", "description": "Words it must hold; left out, any." });
+        let priority = json!({ "type": "string", "description": "Only this priority, by name or key; none for the ones with no priority." });
+        let tag = json!({ "type": "string", "description": "Only this tag, by name or key; none for the ones with no tag." });
         vec![
-            tool("overview", "What is going on now in every project: the shifts running and what each works on, how many decisions wait for the person, the drafts, ideas and plans waiting and the last shift. Start here for what is running, what is new or what needs the person.", &json!({ "project": project }), &[]),
+            tool("overview", "What is going on in every project: the counts first, then what needs the person most and why, then each project with its running shifts, decisions, findings, messages, drafts by priority, plans and health. Start here for what is running, what is new or what needs the person. Say the counts, then the few things at the top of needsThePersonMost with their reason.", &json!({ "project": project }), &[]),
             tool("runs", "Shifts, newest first: their state, how many items are done, what is being worked on and when something last happened.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": RUN_STATES.map(state_word), "description": "Left out, every state." },
             }), &[]),
-            tool("decisions", "Decisions the shifts left for the person, newest first, with the run and item each came from.", &json!({
+            tool("decisions", "Decisions the shifts left for the person, the most urgent first, then the newest, with the run and item each came from.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
+                "priority": priority, "tag": tag,
             }), &[]),
             tool("drafts", "Work kept for a later shift: drafts ready to become a plan's items and ideas not worked out yet, the most urgent first, with what each waits for.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
+                "priority": priority, "tag": tag,
             }), &[]),
-            tool("find", "The runs, items, receipts, evidence, decisions, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
+            tool("findings", "What shifts found and left open, with the run, the item and what was seen.", &json!({
+                "project": project, "words": words,
+            }), &[]),
+            tool("find", "The runs, items, receipts, evidence, decisions, findings, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a draft or a plan.", &json!({
+            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("takeThere", "Takes the person's open window to a link. Only when they ask to go, or say yes to the offer.", &json!({
@@ -588,16 +639,18 @@ impl SessionTools for LookUp {
     ) -> Option<Result<Value, String>> {
         let is = |key: &str| name == value("LOOK_UP_TOOLS", key);
         Some(if is("overview") {
-            self.projects(session, args).and_then(|p| overview(&p))
+            self.projects(session, args).map(|p| overview::answer(&p))
         } else if is("runs") {
             self.projects(session, args)
                 .and_then(|p| runs_tool(&p, args))
         } else if is("decisions") {
             self.projects(session, args)
-                .and_then(|p| decisions_tool(&p, args))
+                .map(|p| decisions_tool(&p, args))
         } else if is("drafts") {
+            self.projects(session, args).map(|p| drafts_tool(&p, args))
+        } else if is("findings") {
             self.projects(session, args)
-                .and_then(|p| drafts_tool(&p, args))
+                .map(|p| findings_tool(&p, args))
         } else if is("find") {
             self.find(session, args)
         } else if is("read") {

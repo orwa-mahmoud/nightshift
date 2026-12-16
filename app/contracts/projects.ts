@@ -53,6 +53,8 @@ export interface ProjectOverview {
 
 export interface ProjectsOverview {
   readonly projects: readonly ProjectOverview[];
+  /** The ready projects whose records could not be read; the others answer all the same. */
+  readonly unreadable: readonly { readonly projectId: string; readonly project: string }[];
 }
 
 /** What a person chooses when a project is set up; the first of each is the shipped value. */

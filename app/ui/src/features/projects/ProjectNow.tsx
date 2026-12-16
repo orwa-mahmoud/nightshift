@@ -5,7 +5,7 @@ import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
-import { IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,8 @@ export const useProjectsNow = () => {
   const overview = useQuery({ queryKey: QUERY_KEYS.projectsOverview, queryFn: ({ signal }) => getJson<ProjectsOverview>(PROJECT_PATHS.overview, signal) });
   const byId = useMemo(() => new Map((overview.data?.projects ?? []).map((project) => [project.projectId, project])), [overview.data]);
   const of = useCallback((projectId: string) => byId.get(projectId), [byId]);
-  return { of, pending: overview.isPending };
+  const unreadable = useCallback((projectId: string) => (overview.data?.unreadable ?? []).some((project) => project.projectId === projectId), [overview.data]);
+  return { of, unreadable, pending: overview.isPending };
 };
 
 /** One thing a project has going on: an icon, then a link to it. Its row or card opens the project, so a press here stays the link's own. */
@@ -104,6 +105,13 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
   const projects = useProjectsNow();
   const now = projects.of(projectId);
   if (now === undefined) {
+    if (projects.unreadable(projectId)) {
+      return (
+        <Line strong icon={<IconAlertTriangle size={ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
+          {t("now.unreadable")}
+        </Line>
+      );
+    }
     if (!projects.pending) return null;
     return (
       <Stack gap={6} aria-hidden>

@@ -108,6 +108,7 @@
     "findings_other": "{{count}} 项未关闭的发现",
     "plans_other": "{{count}} 个计划可以开始",
     "drafts_other": "{{count}} 份草稿等待中",
-    "nothing": "这里还没有内容"
+    "nothing": "这里还没有内容",
+    "unreadable": "无法读取它的记录。请查看健康状况"
   }
 }

@@ -26,7 +26,7 @@ mod sharing;
 pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
-use nightshift_application::app::{folders, look_up, plugin, projects, settings};
+use nightshift_application::app::{folders, overview, plugin, projects, settings};
 use nightshift_domain::punch::ItemState;
 
 /// One request as the routes read it.
@@ -102,7 +102,7 @@ fn projects_list() -> Answer {
 }
 
 fn projects_overview() -> Answer {
-    match look_up::every_project() {
+    match overview::every_project() {
         Ok(overview) => Answer::json(status("ok"), &overview),
         Err(e) => internal("reading what goes on in the projects", &e),
     }

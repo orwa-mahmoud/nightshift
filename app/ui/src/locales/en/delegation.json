@@ -107,6 +107,7 @@
     "receipt": "Receipt",
     "evidence": "Evidence",
     "decision": "Decision",
+    "finding": "Finding",
     "draft": "Draft",
     "plan": "Plan",
     "session": "Conversation",

@@ -193,7 +193,7 @@ describe("the projects screen", () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       input === "/api/projects/overview"
-        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }] }))
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }], unreadable: [] }))
         : fetched(input, init),
     );
     start();
@@ -203,5 +203,14 @@ describe("the projects screen", () => {
     expect(screen.getByRole("link", { name: "1 open finding" })).toHaveAttribute("href", "/projects/p1?tab=findings");
     expect(screen.getByRole("link", { name: "1 plan ready to start" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "4 drafts waiting" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
+  });
+
+  it("says which project could not be read, and where to look, while the others answer", async () => {
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      input === "/api/projects/overview" ? Promise.resolve(Response.json({ projects: [], unreadable: [{ projectId: "p1", project: "harbor" }] })) : fetched(input, init),
+    );
+    start();
+    expect(await screen.findByRole("link", { name: "Its records could not be read. See Health" })).toHaveAttribute("href", "/projects/p1?tab=health");
   });
 });

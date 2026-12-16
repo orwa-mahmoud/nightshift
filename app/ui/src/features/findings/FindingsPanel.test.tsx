@@ -31,13 +31,16 @@ describe("a project's open findings", () => {
       }
       return Response.json({ findings: left });
     });
-    const router = createMemoryRouter([{ path: "/", element: <FindingsPanel projectId="p1" /> }]);
-    renderWithProviders(<RouterProvider router={router} />);
   });
+
+  const show = (path = "/") => {
+    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <FindingsPanel projectId="p1" /> }], { initialEntries: [path] })} />);
+  };
 
   afterEach(() => vi.unstubAllGlobals());
 
   it("names the run and the item each was found in, and what was seen", async () => {
+    show();
     const lamp = await card(LAMP.title);
     expect(lamp.getByRole("link", { name: "night" })).toHaveAttribute("href", "/projects/p1/runs/r1");
     expect(lamp.getByText(/2\. Fix the lamp\./)).toBeInTheDocument();
@@ -46,6 +49,7 @@ describe("a project's open findings", () => {
   });
 
   it("closes one with what became of it, asking for the reason the log keeps", async () => {
+    show();
     await userEvent.click((await card(LAMP.title)).getByRole("button", { name: "Close" }));
     const dialog = within(await screen.findByTestId("close-finding"));
     expect(dialog.getByRole("button", { name: "Close it" })).toBeDisabled();
@@ -57,10 +61,16 @@ describe("a project's open findings", () => {
   });
 
   it("keeps one for later in one click, and says where it went", async () => {
+    show();
     await userEvent.click((await card(DOOR.title)).getByRole("button", { name: "Keep for later" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Kept as a draft");
     expect(screen.getByRole("link", { name: "See the drafts" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
     expect(sent.map(({ url }) => url)).toEqual(["/api/projects/p1/findings/0aa1bb2c/draft"]);
     await waitFor(() => { expect(screen.queryByText(DOOR.title)).toBeNull(); });
+  });
+
+  it("opens the finding a link names", async () => {
+    show("/?highlight=finding%3A25e6eff9");
+    expect(await screen.findByTestId("finding-view")).toHaveTextContent("seen twice in the hall");
   });
 });

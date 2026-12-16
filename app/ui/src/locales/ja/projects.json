@@ -108,6 +108,7 @@
     "findings_other": "未解決の指摘{{count}}件",
     "plans_other": "開始できるプラン {{count}} 件",
     "drafts_other": "下書き{{count}}件が待機中",
-    "nothing": "まだ何もありません"
+    "nothing": "まだ何もありません",
+    "unreadable": "記録を読めませんでした。健全性を確認"
   }
 }

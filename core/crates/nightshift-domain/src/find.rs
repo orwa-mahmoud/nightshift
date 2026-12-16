@@ -17,6 +17,7 @@ pub enum Kind {
     Receipt,
     Evidence,
     Decision,
+    Finding,
     Draft,
     Plan,
     Session,
@@ -25,13 +26,14 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the contract's order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Project,
         Self::Run,
         Self::Item,
         Self::Receipt,
         Self::Evidence,
         Self::Decision,
+        Self::Finding,
         Self::Draft,
         Self::Plan,
         Self::Session,
@@ -48,6 +50,7 @@ impl Kind {
             Self::Receipt => "receipt",
             Self::Evidence => "evidence",
             Self::Decision => "decision",
+            Self::Finding => "finding",
             Self::Draft => "draft",
             Self::Plan => "plan",
             Self::Session => "session",
@@ -62,14 +65,9 @@ impl Kind {
             Self::Run => &["run", "runs", "shift", "shifts"],
             Self::Item => &["item", "items", "task", "tasks"],
             Self::Receipt => &["receipt", "receipts"],
-            Self::Evidence => &[
-                "evidence",
-                "screenshot",
-                "screenshots",
-                "finding",
-                "findings",
-            ],
+            Self::Evidence => &["evidence", "screenshot", "screenshots"],
             Self::Decision => &["decision", "decisions", "question", "questions"],
+            Self::Finding => &["finding", "findings", "snag", "snags"],
             Self::Draft => &["draft", "drafts", "idea", "ideas"],
             Self::Plan => &["plan", "plans"],
             Self::Session => &[

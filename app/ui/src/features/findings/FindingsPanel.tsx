@@ -1,8 +1,10 @@
 import type { ColumnInput } from "@adapttable/mantine";
+import { DESTINATION_KINDS } from "@contracts/delegation";
 import type { OpenFinding } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 import { useActionClick } from "@shared/catalog/use-action-click";
+import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
 import { Blocks } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -52,6 +54,11 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const [kept, setKept] = useState<string | null>(null);
   const keeping = useActionClick(FINDING_ACTIONS.keep);
   useFindingActions(projectId, findings);
+  useNamedRecord((kind, id) => {
+    if (kind !== DESTINATION_KINDS.finding || !findings.some((finding) => finding.id === id)) return false;
+    setOpenKey(id);
+    return true;
+  });
 
   const { send, pending, sent } = keeping;
   const actions = useCallback(

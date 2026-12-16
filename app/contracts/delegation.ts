@@ -76,7 +76,7 @@ export interface OnBehalf {
 }
 
 /** The kinds of place a request can resolve to. */
-export const DESTINATION_KINDS = { project: "project", run: "run", item: "item", receipt: "receipt", evidence: "evidence", decision: "decision", draft: "draft", plan: "plan", session: "session", council: "council" } as const;
+export const DESTINATION_KINDS = { project: "project", run: "run", item: "item", receipt: "receipt", evidence: "evidence", decision: "decision", finding: "finding", draft: "draft", plan: "plan", session: "session", council: "council" } as const;
 export type DestinationKind = (typeof DESTINATION_KINDS)[keyof typeof DESTINATION_KINDS];
 
 /** The query a destination's path carries to name what its screen highlights: `<kind>:<id>`. */
