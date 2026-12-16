@@ -3,6 +3,7 @@ import { CHECK_RESULTS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Code, Group, Stack, Table, Text } from "@mantine/core";
 import { useFormat } from "@shared/format";
+import { InlineText } from "@shared/markdown/InlineText";
 import { useTranslation } from "react-i18next";
 import { byCategory } from "./check-categories";
 import { isoOfEpoch } from "@core/time";
@@ -95,11 +96,11 @@ const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: RunItem; chec
     <Table.Td w="40%">
       {onOpenItem !== undefined && item.receiptId !== null ? (
         <Text component="button" type="button" size="sm" c="var(--mantine-primary-color-filled)" bg="transparent" bd={0} p={0} ta="start" style={{ cursor: "pointer" }} onClick={() => { onOpenItem(item); }}>
-          {item.number}. {item.title}
+          {item.number}. <InlineText text={item.title} />
         </Text>
       ) : (
         <Text size="sm">
-          {item.number}. {item.title}
+          {item.number}. <InlineText text={item.title} />
         </Text>
       )}
     </Table.Td>

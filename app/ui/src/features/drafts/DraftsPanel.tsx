@@ -213,7 +213,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const columns = useMemo<ColumnInput<Draft>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
-      { key: "title", header: t("columns.title"), sortable: true, accessor: (draft) => <Text size="sm" lineClamp={2} miw={220}><bdi><InlineText text={draft.title} /></bdi></Text> },
+      { key: "title", header: t("columns.title"), sortable: true, accessor: (draft) => <Text size="sm" lineClamp={2} miw={220}><InlineText text={draft.title} /></Text> },
       { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: (draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} /> },
       { key: "after", header: t("columns.after"), accessor: (draft) => <Text size="sm" lineClamp={2}>{waitsFor(draft, every).map((other) => other.title).join(", ")}</Text> },
       { key: "created", header: t("columns.created"), sortable: true, accessor: (draft) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(draft.created)}</Text> },

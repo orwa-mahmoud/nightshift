@@ -26,9 +26,7 @@ export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectI
       >
         <Stack gap="md" data-testid="close-finding">
           <Text size="sm" fw={600}>
-            <bdi>
-              <InlineText text={finding.title} />
-            </bdi>
+            <InlineText text={finding.title} />
           </Text>
           <Radio.Group label={t("close.as")} value={as} onChange={(value) => { setAs(FINDING_DISPOSITIONS.find((each) => each === value) ?? "fixed"); }}>
             <Stack gap="xs" mt={6}>

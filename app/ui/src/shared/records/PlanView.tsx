@@ -3,6 +3,7 @@ import { ITEM_STATES } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
 import { Blocks } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
 import type { Block, RecordSection } from "@shared/markdown/parse";
 import { recordParts, sectionKey } from "@shared/markdown/parse";
 import { useMemo } from "react";
@@ -118,7 +119,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
           </Text>
           <Stack gap={2} miw={0} style={{ flex: 1 }}>
             <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>
-              {item.title}
+              <InlineText text={item.title} />
             </Text>
             <Text size="xs" c="dimmed">
               {[

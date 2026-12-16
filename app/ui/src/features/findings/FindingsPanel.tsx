@@ -96,9 +96,7 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
         </Group>
         {finding.evidence !== "" && (
           <Text size="sm" c="dimmed" lineClamp={3}>
-            <bdi>
-              <InlineText text={finding.evidence} />
-            </bdi>
+            <InlineText text={finding.evidence} />
           </Text>
         )}
         <Place projectId={projectId} finding={finding} />
@@ -115,8 +113,8 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
-      { key: "title", header: t("columns.finding"), sortable: true, accessor: (finding) => <Text size="sm" lineClamp={2} miw={240}><bdi><InlineText text={finding.title} /></bdi></Text> },
-      { key: "evidence", header: t("columns.evidence"), accessor: (finding) => <Text size="sm" lineClamp={2}><bdi><InlineText text={finding.evidence} /></bdi></Text> },
+      { key: "title", header: t("columns.finding"), sortable: true, accessor: (finding) => <Text size="sm" lineClamp={2} miw={240}><InlineText text={finding.title} /></Text> },
+      { key: "evidence", header: t("columns.evidence"), accessor: (finding) => <Text size="sm" lineClamp={2}><InlineText text={finding.evidence} /></Text> },
       { key: "run", header: t("columns.run"), sortable: true, accessor: (finding) => <Place projectId={projectId} finding={finding} /> },
       { key: "day", header: t("columns.day"), sortable: true, accessor: (finding) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{day(finding)}</Text> },
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
