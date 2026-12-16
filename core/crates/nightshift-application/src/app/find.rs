@@ -29,6 +29,8 @@ const SESSIONS_PAGE: &str = "/sessions/";
 pub(super) const DECISIONS_TAB: &str = "?tab=decisions";
 /// The project page's tab that lists its drafts and ideas.
 pub(super) const DRAFTS_TAB: &str = "?tab=drafts";
+/// The project page's tab that lists its open findings.
+pub(super) const FINDINGS_TAB: &str = "?tab=findings";
 /// The run page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
 /// An answered decision's status.

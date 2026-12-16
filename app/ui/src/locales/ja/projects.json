@@ -105,6 +105,7 @@
   "now": {
     "running": "{{run}} を実行中 · {{total}} 件中 {{done}} 件完了",
     "decisions_other": "{{count}} 件の決定があなたを待っています",
+    "findings_other": "未解決の指摘{{count}}件",
     "plans_other": "開始できるプラン {{count}} 件",
     "drafts_other": "下書き{{count}}件が待機中",
     "nothing": "まだ何もありません"

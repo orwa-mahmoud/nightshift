@@ -54,7 +54,7 @@ pub fn run(args: &[String]) -> u8 {
         );
     };
     let mut ok = report(history_table(&root).map_err(|e| e.to_string()));
-    for run in runs(&site) {
+    for run in nightshift_infra::runs::names(&site) {
         let one = site.for_run(&run);
         let built = write_index(&one, false)
             .map_err(|e| e.to_string())
@@ -75,18 +75,4 @@ fn report(result: Result<(), String>) -> bool {
             false
         }
     }
-}
-
-/// Every run folder, in the order the shell's glob lists them.
-fn runs(site: &Site) -> Vec<String> {
-    let dir = site.state().root().join("runs");
-    let mut names: Vec<String> = std::fs::read_dir(dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .filter(|e| e.path().is_dir())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| !n.starts_with('.'))
-            .collect()
-    });
-    names.sort();
-    names
 }

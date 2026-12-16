@@ -1,16 +1,17 @@
 import type { Draft } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS, useDraftAction } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./use-draft-actions";
 
 /** Drops a draft, with the reason the person gives; its file stays, and it can come back. */
 export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: string; draft: Draft; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
   const [reason, setReason] = useState("");
-  const dropping = useDraftAction(DRAFT_ACTIONS.move, onClose);
+  const dropping = useActionClick(DRAFT_ACTIONS.move, onClose);
   return (
     <Modal opened onClose={onClose} title={t("drop.title")} radius="lg">
       <Stack gap="md">

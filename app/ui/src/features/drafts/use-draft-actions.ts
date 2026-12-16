@@ -1,17 +1,13 @@
-import { ACTION_KINDS, NO_ARGUMENTS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { Draft, DraftFields, DraftKind, DraftMove, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_MOVES, DRAFT_STATES } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
-import { useFailureText } from "@shared/api/failure";
-import { reportError } from "@shared/api/report-error";
 import { enumOf, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
-import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
-import { useReceiptProblem } from "@shared/catalog/receipt-problem";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAction } from "@shared/catalog/context";
+import { useQueryClient } from "@tanstack/react-query";
 import { draftsToPlan, moveDraft, saveDraft } from "./api";
 
 export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", toPlan: "draft.to-plan" } as const;
-type DraftAction = (typeof DRAFT_ACTIONS)[keyof typeof DRAFT_ACTIONS];
 
 const TEXT_FIELDS = ["title", "body", "priority"] as const;
 const LIST_FIELDS = ["tags", "after"] as const;
@@ -126,21 +122,4 @@ export const useDraftActions = (projectId: string, drafts: readonly Draft[], lab
     }),
     changes,
   );
-};
-
-/** Runs one of the draft actions from a click, with why it did not go through in the person's words. */
-export const useDraftAction = (key: DraftAction, onDone: () => void) => {
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const failureText = useFailureText();
-  const sending = useMutation({
-    mutationFn: (args: Readonly<Record<string, unknown>>) => catalog.execute(clickCall(key, args)),
-    onError: (error) => { reportError(error, key); },
-    onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onDone(); },
-  });
-  const problem = (): string | null => {
-    if (sending.error !== null) return failureText(sending.error);
-    return sending.data !== undefined && sending.data.status !== RECEIPT_STATUSES.executed ? problemOf(sending.data) : null;
-  };
-  return { send: sending.mutate, pending: sending.isPending, problem: problem(), reset: sending.reset };
 };

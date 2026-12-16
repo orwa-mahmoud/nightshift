@@ -1,17 +1,15 @@
-import { ACTION_KINDS, NO_ARGUMENTS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { LabelsResponse } from "@contracts/drafts";
 import type { DecisionResponse } from "@contracts/plans";
 import { PLAN_PATHS } from "@contracts/plans";
 import { QUERY_KEYS } from "@core/constants";
 import { Stack, Text } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { sendJson } from "../api/client";
-import { useFailureText } from "../api/failure";
 import { fillPath } from "../api/paths";
-import { reportError } from "../api/report-error";
 import { enumOf, projectIdField, textArgument, textListArgument } from "../catalog/arguments";
-import { clickCall, useAction, useCatalog } from "../catalog/context";
-import { useReceiptProblem } from "../catalog/receipt-problem";
+import { useAction } from "../catalog/context";
+import { useActionClick } from "../catalog/use-action-click";
 import { LabelBadges } from "../labels/LabelBadges";
 import type { ProjectDecision } from "./answer";
 
@@ -19,18 +17,10 @@ const LABEL_ACTION = "decision.label";
 
 /** A decision's priority and tags; pressing the priority changes it where it stands, answered or not. */
 export const DecisionLabels = ({ decision, labels }: Readonly<{ decision: ProjectDecision; labels: LabelsResponse }>) => {
-  const catalog = useCatalog();
-  const problemOf = useReceiptProblem();
-  const failureText = useFailureText();
-  const sending = useMutation({
-    mutationFn: (priority: string) => catalog.execute(clickCall(LABEL_ACTION, { projectId: decision.projectId, decisionId: decision.id, priority })),
-    onError: (error) => { reportError(error, LABEL_ACTION); },
-  });
-  const refused = sending.data !== undefined && sending.data.status !== RECEIPT_STATUSES.executed ? problemOf(sending.data) : null;
-  const problem = sending.error === null ? refused : failureText(sending.error);
+  const { send, problem } = useActionClick(LABEL_ACTION);
   return (
     <Stack gap={2}>
-      <LabelBadges labels={labels} priority={decision.priority} tags={decision.tags} onPriority={(key) => { sending.mutate(key); }} />
+      <LabelBadges labels={labels} priority={decision.priority} tags={decision.tags} onPriority={(priority) => { send({ projectId: decision.projectId, decisionId: decision.id, priority }); }} />
       {problem !== null && (
         <Text size="xs" c="red" role="alert">
           {problem}

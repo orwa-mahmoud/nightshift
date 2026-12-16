@@ -106,6 +106,8 @@
     "running": "{{run}} is running · {{done}} of {{total}} done",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
+    "findings_one": "{{count}} open finding",
+    "findings_other": "{{count}} open findings",
     "plans_one": "{{count}} plan ready to start",
     "plans_other": "{{count}} plans ready to start",
     "drafts_one": "{{count}} draft waiting",

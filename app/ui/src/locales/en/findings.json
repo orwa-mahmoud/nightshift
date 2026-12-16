@@ -1,0 +1,41 @@
+{
+  "table": "Open findings",
+  "about": "What shifts found and left open. Everything they fixed stays in each run's snag log.",
+  "empty": "No finding is open.",
+  "project": "Carried over from a finished shift",
+  "found": "Found {{when}}",
+  "kept": "Kept as a draft, linked to its log.",
+  "seeDrafts": "See the drafts",
+  "columns": {
+    "finding": "Finding",
+    "evidence": "What was seen",
+    "run": "Run and item",
+    "day": "Found"
+  },
+  "actions": {
+    "close": "Close",
+    "keep": "Keep for later"
+  },
+  "close": {
+    "title": "Close this finding",
+    "as": "What became of it",
+    "commit": "Commit that fixed it",
+    "why": "Why",
+    "optional": "Optional",
+    "do": "Close it"
+  },
+  "disposition": {
+    "fixed": "Fixed",
+    "ignored": "Ignored",
+    "answered": "Answered",
+    "rejected-because": "Not a problem",
+    "accepted-tradeoff": "Accepted as it is"
+  },
+  "means": {
+    "fixed": "The fault is gone.",
+    "ignored": "Nobody will act on it.",
+    "answered": "The question it raised has its answer.",
+    "rejected-because": "It is meant to work this way.",
+    "accepted-tradeoff": "It is a known cost worth paying."
+  }
+}

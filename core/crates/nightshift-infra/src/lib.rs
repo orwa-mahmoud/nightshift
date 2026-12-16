@@ -34,6 +34,7 @@ pub mod evidence;
 pub mod evidence_compare;
 pub mod fence;
 pub mod file_map;
+pub mod findings;
 pub mod gate_usage;
 pub mod git;
 pub mod handoff;

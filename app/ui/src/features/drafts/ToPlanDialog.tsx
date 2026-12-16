@@ -2,18 +2,19 @@ import type { Draft } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, List, Modal, Stack, Text } from "@mantine/core";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS, useDraftAction } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./use-draft-actions";
 
 /** Puts drafts into a plan that waits, or a new one, after showing them in order and what they still wait for. */
 export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const { t: tCommon } = useTranslation();
   const [plan, setPlan] = useState("");
-  const adding = useDraftAction(DRAFT_ACTIONS.toPlan, () => {
+  const adding = useActionClick(DRAFT_ACTIONS.toPlan, () => {
     onDone();
     onClose();
   });

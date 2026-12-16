@@ -6,6 +6,7 @@ import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import type { ColumnInput } from "@adapttable/mantine";
 import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
@@ -32,7 +33,7 @@ import { DraftBadges, DraftView, waitsFor } from "./DraftView";
 import { DropDialog } from "./DropDialog";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
-import { DRAFT_ACTIONS, useDraftAction, useDraftActions } from "./use-draft-actions";
+import { DRAFT_ACTIONS, useDraftActions } from "./use-draft-actions";
 
 const ALL_STATES = "all";
 type StateChoice = DraftState | typeof ALL_STATES;
@@ -83,8 +84,8 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
-  const reopening = useDraftAction(DRAFT_ACTIONS.move, () => undefined);
-  const ranking = useDraftAction(DRAFT_ACTIONS.save, () => undefined);
+  const reopening = useActionClick(DRAFT_ACTIONS.move);
+  const ranking = useActionClick(DRAFT_ACTIONS.save);
   const { send: sendRank } = ranking;
   /** Changes a waiting draft's priority where it is listed or read. */
   const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { sendRank({ projectId, draftId: draft.id, priority }); } : undefined), [projectId, sendRank]);

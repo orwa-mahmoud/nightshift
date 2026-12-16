@@ -106,6 +106,8 @@
     "running": "{{run}} चल रहा है · {{total}} में से {{done}} पूरे",
     "decisions_one": "{{count}} निर्णय आपकी प्रतीक्षा में",
     "decisions_other": "{{count}} निर्णय आपकी प्रतीक्षा में",
+    "findings_one": "{{count}} खुला निष्कर्ष",
+    "findings_other": "{{count}} खुले निष्कर्ष",
     "plans_one": "{{count}} योजना शुरू होने को तैयार",
     "plans_other": "{{count}} योजनाएँ शुरू होने को तैयार",
     "drafts_one": "{{count}} मसौदा प्रतीक्षा में",

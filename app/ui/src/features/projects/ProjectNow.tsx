@@ -5,7 +5,7 @@ import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
-import { IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
+import { IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -64,6 +64,17 @@ export const ProjectDecisions = ({ now }: Readonly<{ now: ProjectOverview }>) =>
   );
 };
 
+/** The findings a project's snag logs leave open. */
+export const ProjectFindings = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.openFindings.total === 0) return null;
+  return (
+    <Line icon={<IconBug size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "findings")}>
+      {t("now.findings", { count: now.openFindings.total })}
+    </Line>
+  );
+};
+
 /** The plans a project has ready to start. */
 export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -101,11 +112,12 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
       <ProjectRuns now={now} />
       <ProjectDecisions now={now} />
+      <ProjectFindings now={now} />
       <ProjectPlans now={now} />
       <ProjectDrafts now={now} />
       {quiet && (

@@ -48,6 +48,7 @@ mod setup_project;
 pub mod share;
 mod shift_estimate;
 mod shift_policy;
+mod snag;
 mod start_helper;
 mod start_preflight;
 mod start_run;
@@ -94,6 +95,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("decide", decide::run),
     ("doctor", doctor::run),
     ("draft", draft::run),
+    ("snag", snag::run),
     ("evidence", evidence::run),
     ("evidence-archive", evidence_archive::run),
     ("evidence-compare", evidence_compare::run),

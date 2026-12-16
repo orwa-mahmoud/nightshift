@@ -15,6 +15,7 @@ pub mod council;
 pub mod delegations;
 pub mod drafts;
 pub mod find;
+pub mod findings;
 pub mod folders;
 pub mod health;
 pub mod history;

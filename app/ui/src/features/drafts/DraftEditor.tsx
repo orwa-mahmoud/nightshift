@@ -2,10 +2,11 @@ import type { Draft, DraftKind, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Button, Group, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { useActionClick } from "@shared/catalog/use-action-click";
 import { labelChoices } from "@shared/labels/use-labels";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS, useDraftAction } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./use-draft-actions";
 
 interface Props {
   readonly projectId: string;
@@ -28,7 +29,7 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
   const [priority, setPriority] = useState(draft?.priority ?? "");
   const [tags, setTags] = useState<string[]>([...(draft?.tags ?? [])]);
   const [after, setAfter] = useState<string[]>([...(draft?.after ?? [])]);
-  const saving = useDraftAction(DRAFT_ACTIONS.save, onClose);
+  const saving = useActionClick(DRAFT_ACTIONS.save, onClose);
   // What a draft can wait for: the others still open, and any it already waits for.
   const others = drafts.filter((other) => other.id !== draft?.id && (other.state === DRAFT_STATES.open || after.includes(other.id)));
   const save = () => { saving.send({ projectId, draftId: draft?.id ?? "", title: title.trim(), kind, body, priority, tags, after }); };

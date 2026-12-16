@@ -22,7 +22,7 @@ use super::find;
 use super::mcp::Door;
 use super::projects::{self, State, Summary};
 use super::runs::{self, Role, Run};
-use super::{drafts, plans, records};
+use super::{drafts, findings, plans, records};
 
 /// How many records one answer lists; the rest are counted.
 const LISTED: usize = 40;
@@ -214,6 +214,10 @@ fn overview(projects: &[Summary]) -> Result<Value, String> {
             "draftsWaiting": {
                 "drafts": count(DraftKind::Draft), "ideas": count(DraftKind::Idea),
                 "orders": staged.orders.len(), "link": format!("{page}{}", find::DRAFTS_TAB),
+            },
+            "openFindings": {
+                "total": findings::open(Path::new(&p.path)).map_err(|e| unreadable(p, "snag logs", e))?.len(),
+                "link": format!("{page}{}", find::FINDINGS_TAB),
             },
             "plansWaiting": waiting, "lastRun": rest.first().map(|r| run_json(p, r)),
         }));

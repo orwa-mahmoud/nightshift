@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { Draft, DraftResponse, DraftsResponse, LabelsResponse } from "../contracts/drafts.js";
+import type { FindingDraftResponse, FindingsResponse } from "../contracts/findings.js";
 import type { DecisionResponse, PlanResponse } from "../contracts/plans.js";
 import type { ProjectsOverview } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
@@ -79,6 +80,18 @@ describe("drafts over HTTP", () => {
     expect((await post("/catalogs/priorities/changes", { action: "order", scope: "team", keys: ["low", "high"] })).status).toBe(200);
     expect(await order()).toEqual(["Keep", "Drop"]);
     expect((await post("/decisions/ab12/labels", {})).status).toBe(400);
+
+    // A finding the project's log leaves open is closed there, or kept once as a draft.
+    await writeFile(join(project, ".nightshift/inbox/snag-log.md"), "# Snag Log\n\n---\n\n- A door sticks · at night\n- The bell rings · twice\n- Old · fixed in abc1234\n");
+    const findings = async () => ((await (await fetch(`${base}/findings`, { headers })).json()) as FindingsResponse).findings.filter((finding) => finding.run === "");
+    const [door, bell] = await findings();
+    expect([door?.title, bell?.title]).toEqual(["A door sticks", "The bell rings"]);
+    expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "gone" })).status).toBe(400);
+    expect((await post(`/findings/${door?.id ?? ""}/close`, { as: "ignored" })).status).toBe(200);
+    const kept = async () => ((await (await post(`/findings/${bell?.id ?? ""}/draft`, {})).json()) as FindingDraftResponse).draftId;
+    const first = await kept();
+    expect(await kept()).toBe(first);
+    expect(await findings()).toEqual([]);
 
     const dropped = (await (await post(`/drafts/${glow.id}/move`, { move: "drop", reason: "Too bright." })).json()) as DraftResponse;
     expect(dropped.draft.state).toBe("dropped");

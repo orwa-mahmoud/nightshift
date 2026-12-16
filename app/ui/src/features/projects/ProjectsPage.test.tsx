@@ -193,13 +193,14 @@ describe("the projects screen", () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
       input === "/api/projects/overview"
-        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }] }))
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }] }))
         : fetched(input, init),
     );
     start();
     const now = await screen.findByTestId("project-now");
     await waitFor(() => { expect(now).toHaveTextContent("Harbor lights is running · 2 of 5 done"); });
     expect(screen.getByRole("link", { name: "3 decisions wait for you" })).toHaveAttribute("href", "/projects/p1?tab=decisions");
+    expect(screen.getByRole("link", { name: "1 open finding" })).toHaveAttribute("href", "/projects/p1?tab=findings");
     expect(screen.getByRole("link", { name: "1 plan ready to start" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "4 drafts waiting" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
   });

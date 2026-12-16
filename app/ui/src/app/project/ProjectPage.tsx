@@ -2,6 +2,7 @@ import { ACTION_KINDS } from "@contracts/catalog";
 import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
 import { DraftsPanel } from "@features/drafts/DraftsPanel";
 import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
+import { FindingsPanel } from "@features/findings/FindingsPanel";
 import { HealthPanel } from "@features/health/HealthPanel";
 import { HistoryPanel } from "@features/history/HistoryPanel";
 import { PlansPanel } from "@features/plans/PlansPanel";
@@ -14,7 +15,7 @@ import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { reportError } from "@shared/api/report-error";
 import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
 import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
-import { IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -28,11 +29,12 @@ const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
   plans: <IconClipboardList size={16} />,
   drafts: <IconNotes size={16} />,
   decisions: <IconGavel size={16} />,
+  findings: <IconBug size={16} />,
   history: <IconHistory size={16} />,
   health: <IconStethoscope size={16} />,
 };
 
-/** One project: its runs, plans, drafts, decisions, history and health, one view at a time; its catalogs have a page of their own. */
+/** One project: its runs, plans, drafts, decisions, open findings, history and health, one view at a time; its catalogs have a page of their own. */
 export const ProjectPage = () => {
   const { t } = useTranslation();
   const { projectId = "" } = useParams();
@@ -71,7 +73,7 @@ export const ProjectPage = () => {
       descriptor: {
         key: "project.tab",
         kind: ACTION_KINDS.navigate,
-        description: "Show one part of the open project: its runs, plans, drafts, decisions, history or health. Its catalogs open on the catalogs page.",
+        description: "Show one part of the open project: its runs, plans, drafts, decisions, open findings, history or health. Its catalogs open on the catalogs page.",
         arguments: {
           type: "object",
           properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
@@ -113,6 +115,7 @@ export const ProjectPage = () => {
           {tab === "plans" && <PlansPanel projectId={projectId} />}
           {tab === "drafts" && <DraftsPanel projectId={projectId} />}
           {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
+          {tab === "findings" && <FindingsPanel projectId={projectId} />}
           {tab === "history" && <HistoryPanel projectId={projectId} />}
           {tab === "health" && <HealthPanel projectId={projectId} />}
         </Stack>

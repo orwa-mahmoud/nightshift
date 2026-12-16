@@ -39,6 +39,7 @@ pub mod evidence_compare;
 pub mod evidence_ledger;
 pub mod file_map;
 pub mod find;
+pub mod finding;
 pub mod gate;
 pub mod hardhat_heredoc;
 pub mod hardhat_lex;

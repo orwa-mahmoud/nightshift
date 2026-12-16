@@ -9,6 +9,21 @@ use crate::decisions::ParkNotice;
 use crate::rules_loader::{load, Strictness};
 use crate::site::Site;
 
+/// The names of the runs still live, in name order; none in a workspace that keeps one shift.
+#[must_use]
+pub fn names(site: &Site) -> Vec<String> {
+    let dir = site.state().root().join("runs");
+    let mut names: Vec<String> = fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.'))
+            .collect()
+    });
+    names.sort();
+    names
+}
+
 /// How run folders are named: `date`, `shift`, `name` or `date-name`; `name` unless the rules say.
 #[must_use]
 pub fn layout(site: &Site) -> String {

@@ -85,7 +85,7 @@ const payload = (url: string, language: string): unknown => {
     return { settings: { theme: "system", language, dock: { side: "bottom", visibility: "shown" }, background: "none", assistantPlace: { inline: "end", inlineOffset: 20, block: "bottom", blockOffset: 20 }, colors: { primary: "indigo", secondary: "violet" }, textScale: 100, corners: "standard", density: "comfortable", contrast: "standard", motion: "system", showToolCalls: true, commentKind: "note", tourSeen: true, updateChecks: true, contextThresholds: { amber: 60, red: 80 }, models: { connections: {}, roles: {}, projects: {} }, voice: DEFAULT_VOICE }, hasOwnBackground: false };
   }
   if (path === "/api/projects") return { listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] };
-  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastRun: null }] };
+  if (path === "/api/projects/overview") return { projects: [{ projectId: "p1", running: [], openDecisions: { total: 2, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 1, ideas: 0, orders: 0, link: "/projects/p1?tab=drafts" }, plansWaiting: [], lastRun: null }] };
   if (path === "/api/plugin") return { installed: true, source: "environment", root: "/p", version: "0.53.0" };
   if (path === "/api/agents") return overviewOf(["claude"]);
   if (path === "/api/agents/claude") return agentOf("claude", ["opus"]);
@@ -97,6 +97,7 @@ const payload = (url: string, language: string): unknown => {
   if (path.endsWith("/plans")) return { plans: [] };
   if (path.endsWith("/decisions")) return { decisions: [] };
   if (path.endsWith("/drafts")) return { drafts: [], orders: [], ordersPath: "" };
+  if (path.endsWith("/findings")) return { findings: [] };
   if (path.endsWith("/labels")) return { priorities: [], tags: [] };
   if (path.endsWith("/contract-templates")) return { templates: [] };
   if (path.endsWith("/workers")) return { workers: { coordinator: SEAT, helper: SEAT, reviewer: SEAT } };
@@ -139,6 +140,7 @@ const SCREENS: readonly {
   { name: "project plans", pattern: "/projects/:projectId", entry: "/projects/p1?tab=plans", element: <ProjectPage />, namespace: "plans", key: "empty", english: "No plans waiting in this project." },
   { name: "project drafts", pattern: "/projects/:projectId", entry: "/projects/p1?tab=drafts", element: <ProjectPage />, namespace: "drafts", key: "empty", english: "Nothing waits here. Write down work you know of, or an idea, so no shift loses it." },
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
+  { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open." },
   { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "empty", english: "No filed shifts yet." },
   { name: "run", pattern: "/projects/:projectId/runs/:runId", entry: "/projects/p1/runs/tidy-logs", element: <RunPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },

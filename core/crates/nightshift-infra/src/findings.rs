@@ -1,0 +1,167 @@
+//! The findings a project has open, from the snag log of every run still live and the project's
+//! own. Each stays in its log: closing one writes its disposition there, and one kept for later
+//! becomes a draft that its bullet links.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::draft::Draft;
+use nightshift_domain::finding::{self, Finding};
+use nightshift_domain::{decision, punch};
+
+use crate::clock::today;
+use crate::drafts::{self, Kept};
+use crate::paths::relative;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{trail, write};
+
+/// An open finding with its log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub finding: Finding,
+    /// The run whose log holds it; empty for the project's own log.
+    pub run: String,
+    pub file: PathBuf,
+    /// The id and the title of the item it names, when the run's list has it.
+    pub item: Option<(String, String)>,
+}
+
+/// Each live snag log with the run it belongs to, the project's own last.
+fn logs(site: &Site) -> Vec<(String, PathBuf)> {
+    let mut out: Vec<(String, PathBuf)> = crate::runs::names(site)
+        .into_iter()
+        .filter_map(|run| {
+            let file = site.for_run(&run).path("snag-log")?;
+            Some((run, file))
+        })
+        .collect();
+    // A workspace that keeps one shift has one log, and one with runs a log of its own besides.
+    let own = site
+        .path("project-snag-log")
+        .or_else(|| site.path("snag-log").filter(|_| out.is_empty()));
+    out.extend(own.map(|f| (String::new(), f)));
+    out.retain(|(_, file)| is_plain_file(file));
+    out
+}
+
+/// The item numbered `number` in the run's list: its id and title.
+fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
+    let list = fs::read_to_string(site.for_run(run).path("punch-list")?).ok()?;
+    let items = punch::items(&list);
+    let item = items
+        .iter()
+        .find(|i| punch::item_number(&i.label).parse() == Ok(number))
+        .or_else(|| items.get(number.checked_sub(1)?))?;
+    Some((item.id.clone(), item.label.clone()))
+}
+
+/// Every finding still open, run by run.
+///
+/// # Errors
+/// A log could not be read.
+pub fn open(site: &Site) -> Result<Vec<Found>, String> {
+    let mut out = Vec::new();
+    for (run, file) in logs(site) {
+        let text =
+            fs::read_to_string(&file).map_err(|e| format!("reading {}: {e}", file.display()))?;
+        for finding in finding::open(&run, &text) {
+            out.push(Found {
+                item: finding
+                    .item
+                    .filter(|_| !run.is_empty())
+                    .and_then(|number| item_of(site, &run, number)),
+                finding,
+                run: run.clone(),
+                file: file.clone(),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Write `said` and today's day at the end of the finding's bullet. The caller holds the site lock.
+fn write_end(found: &Found, said: &str) -> Result<(), String> {
+    let file = &found.file;
+    let shown = file.display();
+    let text = fs::read_to_string(file).map_err(|e| format!("reading {shown}: {e}"))?;
+    let said = format!("{said}{}{}", decision::SEPARATOR, today());
+    let next = finding::closed(&found.run, &text, &found.finding.id, &said)
+        .ok_or_else(|| format!("no open finding {}", found.finding.id))?;
+    write::replace(file, &next).map_err(|e| format!("writing {shown}: {e}"))
+}
+
+/// Close the finding `id` with one of the log's dispositions and why.
+///
+/// # Errors
+/// No open finding has that id, the lock is busy, or the log could not be written.
+pub fn close(site: &Site, id: &str, disposition: &str, why: &str) -> Result<(), String> {
+    let _held = drafts::hold(site)?;
+    let found = one(site, id)?;
+    let said = match (disposition, why) {
+        (_, "") => disposition.to_owned(),
+        ("fixed", why) => format!("fixed in {why}"),
+        (_, why) => format!("{disposition}: {why}"),
+    };
+    write_end(&found, &said)
+}
+
+fn one(site: &Site, id: &str) -> Result<Found, String> {
+    open(site)?
+        .into_iter()
+        .find(|f| f.finding.id == id)
+        .ok_or_else(|| format!("no open finding {id}"))
+}
+
+/// What a draft's `from` calls the finding it came from.
+fn named(id: &str) -> String {
+    format!("finding {id}")
+}
+
+/// Keep the finding `id` for later as a draft, linked both ways. Asked twice, there is one draft.
+///
+/// # Errors
+/// No finding has that id, the lock is busy, or a file could not be written.
+pub fn to_draft(site: &Site, id: &str) -> Result<Kept, String> {
+    let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
+    let _held = drafts::hold(site)?;
+    let mark = format!("{}]", named(id));
+    if let Some(kept) = drafts::all(site)
+        .into_iter()
+        .find(|k| k.draft.from.contains(&mark))
+    {
+        return Ok(kept);
+    }
+    let found = one(site, id)?;
+    let shown = |p: &Path| p.display().to_string();
+    let here = found.file.parent().unwrap_or_else(|| Path::new(""));
+    let log = if found.run.is_empty() {
+        "Snag log".to_owned()
+    } else {
+        format!("Snag log of {}", found.run)
+    };
+    let (title, rest) = decision::headline(&found.finding.title, &found.finding.evidence);
+    let kept = drafts::add(
+        site,
+        &Draft {
+            title,
+            body: trail::moved(site, &rest, here, &folder),
+            from: format!(
+                "[{log}, {}]({})",
+                named(id),
+                relative(&shown(&folder), &shown(&found.file))
+            ),
+            ..Draft::default()
+        },
+    )?;
+    write_end(
+        &found,
+        &format!(
+            "answered: kept for later as the draft [{}]({})",
+            kept.draft.title,
+            relative(&shown(here), &shown(&kept.file))
+        ),
+    )?;
+    drafts::build_held(site)?;
+    Ok(kept)
+}
