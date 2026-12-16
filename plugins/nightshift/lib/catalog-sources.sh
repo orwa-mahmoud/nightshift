@@ -132,13 +132,15 @@ ns_catalog_read_heading() {
 }
 
 # ns_catalog_entry_problems <file> <rule> [notes] — one reason per line, status 1 when any was
-# printed. Only what code reads is checked; the prose and its headings are the author's. <rule> is
-# the registry's rule: shift (a title that names the ending, and a text block with a box and a
-# Verify line), fence:<lang> (a fence of that language with exactly files, min and type), match (one
-# Match line), or empty. HTML comments are not part of the file for this check. With notes, a line
-# starting "note: " also says what the entry leaves to the owner, such as a fence rule with no
-# fence; a note is never a problem and never changes the status.
+# printed. <file> is - for standard input; a file that cannot be read is a reason of its own. Only
+# what code reads is checked; the prose and its headings are the author's. <rule> is the registry's
+# rule: shift (a title that names the ending, and a text block with a box and a Verify line),
+# fence:<lang> (a fence of that language with exactly files, min and type), match (one Match line),
+# or empty. HTML comments are not part of the file for this check. With notes, a line starting
+# "note: " also says what the entry leaves to the owner, such as a fence rule with no fence; a note
+# is never a problem and never changes the status.
 ns_catalog_entry_problems() {
+  [ "$1" = - ] || [ -r "$1" ] || { printf 'cannot be read\n'; return 1; }
   LC_ALL=C awk -v rule="${2-}" -v notes="${3-}" -f "$NS_CATALOG_TEXT_AWK" -f "$NS_CATALOG_LIB/catalog-sources-problems.awk" "$1"
 }
 

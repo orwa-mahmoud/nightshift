@@ -293,6 +293,60 @@ ENTRY
   [ "$status" -eq 2 ]
 }
 
+@test "an owner entry that cannot be read is reported and left out, on both runtimes" {
+  p="$(owner_project locked-entry)"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/xdg-locked-entry" APPDATA="$BATS_TEST_TMPDIR/appdata"
+  for name in $(catalog_names); do
+    shipped="$(bash "$INDEX" --catalog "$name")"
+    key="$(printf '%s\n' "$shipped" | head -n 1 | cut -f 1)"
+    shipped_file="$(bash "$INDEX" --catalog "$name" --path "$key")"
+    locked="$p/.nightshift/catalogs/$name/$key.md"
+    mkdir -p "${locked%/*}"
+    printf '# Mine\n' >"$locked"
+    chmod 000 "$locked"
+    if [ -r "$locked" ]; then skip 'requires a user that cannot read the entry'; fi
+    run --separate-stderr bash "$INDEX" --catalog "$name" --project "$p"
+    [ "$status" -eq 0 ] || { echo "$name: status $status: $stderr"; return 1; }
+    [ "$output" = "$shipped" ] || { echo "$name: $output"; return 1; }
+    [ "$stderr" = "catalog-index: $locked: cannot be read" ] || { echo "$name: $stderr"; return 1; }
+    run --separate-stderr bash "$INDEX" --catalog "$name" --project "$p" --path "$key"
+    [ "$status" -eq 0 ] && [ "$output" = "$shipped_file" ] && [ -z "$stderr" ] \
+      || { echo "$name --path $key: status $status: $output $stderr"; return 1; }
+  done
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  for name in $(catalog_names); do
+    shipped="$(bash "$INDEX" --catalog "$name")"
+    key="$(printf '%s\n' "$shipped" | head -n 1 | cut -f 1)"
+    shipped_file="$(bash "$INDEX" --catalog "$name" --path "$key")"
+    locked="$p/.nightshift/catalogs/$name/$key.md"
+    run --separate-stderr pwsh -NoProfile -File "$INDEX_PS1" -Catalog "$name" -Project "$p"
+    [ "$status" -eq 0 ] || { echo "pwsh $name: status $status: $stderr"; return 1; }
+    [ "$output" = "$shipped" ] || { echo "pwsh $name: $output"; return 1; }
+    [ "$stderr" = "catalog-index: $locked: cannot be read" ] || { echo "pwsh $name: $stderr"; return 1; }
+    run --separate-stderr pwsh -NoProfile -File "$INDEX_PS1" -Catalog "$name" -Project "$p" -EntryKey "$key"
+    [ "$status" -eq 0 ] && [ "$output" = "$shipped_file" ] && [ -z "$stderr" ] \
+      || { echo "pwsh $name --path $key: status $status: $output $stderr"; return 1; }
+  done
+}
+
+@test "the PowerShell index leaves out an owner entry another program holds open" {
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  p="$(owner_project held-entry)"
+  export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/xdg-held-entry" APPDATA="$BATS_TEST_TMPDIR/appdata"
+  held="$p/.nightshift/catalogs/edge-cases/time.md"
+  mkdir -p "${held%/*}"
+  printf '# Mine\n' >"$held"
+  run --separate-stderr pwsh -NoProfile -Command \
+    "\$hold = [IO.File]::Open('$held', 'Open', 'ReadWrite', 'None'); & '$INDEX_PS1' -Catalog edge-cases -Project '$p'; exit \$LASTEXITCODE"
+  [ "$status" -eq 0 ] || { echo "status $status: $stderr"; return 1; }
+  [ "$output" = "$(bash "$INDEX" --catalog edge-cases)" ] || { echo "$output"; return 1; }
+  [ "$stderr" = "catalog-index: $held: cannot be read" ] || { echo "$stderr"; return 1; }
+}
+
 @test "the new folder and key win over the ones an earlier version read, which still work" {
   p="$(owner_project owner-legacy)"
   folder="$BATS_TEST_TMPDIR/legacy-packs"
