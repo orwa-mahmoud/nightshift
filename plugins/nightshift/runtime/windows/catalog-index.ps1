@@ -16,8 +16,8 @@
   Every entry opens with an H1, and that header is the metadata, so there is no second registry of
   entries: a file added today is listed today. A symlink is skipped. Reads the catalog and nothing
   else, writes nothing, ranks nothing by judgement.
-  Exit: 0 listed - 1 usage, or a draft that fails its check - 2 no catalog to read, no such key, or
-  a template path that is not a file
+  Exit: 0 listed - 1 usage, or a draft that fails its check - 2 no catalog to read, no such key,
+  a draft that cannot be read, or a template path that is not a file
 #>
 param(
     [Alias('plugin-root')][string]$PluginRoot = '',
@@ -53,8 +53,16 @@ if ($Template) {
     exit 0
 }
 
-if (-not [string]::IsNullOrEmpty($CheckDraft)) {
-    $found = @(Get-NSCatalogEntryProblems -Path $CheckDraft -Rule $row.Rule -Notes)
+if ($PSBoundParameters.ContainsKey('CheckDraft')) {
+    try {
+        $draft = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CheckDraft)
+        [IO.File]::OpenRead($draft).Dispose()
+    }
+    catch {
+        [Console]::Error.WriteLine('catalog-index: cannot read the draft at ' + $CheckDraft)
+        exit 2
+    }
+    $found = @(Get-NSCatalogEntryProblems -Path $draft -Rule $row.Rule -Notes)
     # A note says what the draft leaves to the owner; it never fails the check.
     foreach ($note in @($found | Where-Object { $_.StartsWith('note: ') })) { Write-Output ("catalog-index: ${CheckDraft}: " + $note.Substring(6)) }
     $problems = @($found | Where-Object { -not $_.StartsWith('note: ') })
