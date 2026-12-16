@@ -47,8 +47,12 @@ const PROJECTS: ProjectsResponse = {
 
 const failedRead = () => Response.json({ error: ERROR_CODES.internal }, { status: HTTP_STATUS.internalError });
 
+const label = (key: string, name: string) => ({ key, name, when: "", color: "red", hidden: false });
+const LABELS = { priorities: [label("critical", "Critical"), label("high", "High"), label("low", "Low")], tags: [label("docs", "Docs")] };
+
 /** A project's decisions as the server answers a request for them: by kind, state, run, who answered and words. */
 const answered = (records: readonly Decision[], url: string): Response => {
+  if (url.endsWith("/labels")) return Response.json(LABELS);
   const query = new URL(url, "http://app.test").searchParams;
   const states = (query.get(DECISION_QUERY.state) ?? "").split(",").filter((state) => state !== "");
   const kind = query.get(DECISION_QUERY.kind);
@@ -74,6 +78,7 @@ const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequ
     return Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } });
   }
   if (url === "/api/projects") return Response.json(PROJECTS);
+  if (url.endsWith("/labels")) return Response.json(LABELS);
   if (url.includes("/decisions")) {
     asked.push(url);
     return answered(url.includes("/p1/") ? records : [], url);
@@ -190,6 +195,33 @@ describe("the decisions list", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "approve" } }]); });
     // Approving from the card opens nothing.
+    expect(screen.queryByTestId("decision-view")).toBeNull();
+  });
+
+  it("narrows by several priorities and tags, the ones with none among them, and puts the most urgent first", async () => {
+    const low = { ...DECISION, id: "lo1w", title: "Low one", priority: "low", tags: ["docs"] };
+    const high = { ...DECISION, id: "hi1h", title: "High one", priority: "high" };
+    // A label its catalog let go of still shows by its key, after the ones the catalog orders.
+    const gone = { ...DECISION, id: "go1n", title: "Old label", priority: "someday" };
+    const none = { ...DECISION, id: "no1n", title: "Unranked one" };
+    stubFetch(serve([none, gone, low, high]));
+    const router = open("/decisions?sort=priority", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await waitFor(() => { expect(titles()).toEqual(["High one", "Low one", "Old label", "Unranked one"]); });
+    expect(screen.getByText("someday")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Filter" }));
+    await userEvent.click(await screen.findByRole("combobox", { name: "Priorities" }));
+    await userEvent.click(await screen.findByRole("option", { name: "High" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Not set" }));
+    await waitFor(() => { expect(titles()).toEqual(["High one", "Unranked one"]); });
+    expect(new URLSearchParams(router.state.location.search).get("priority")).toBe("high,-");
+  });
+
+  it("changes a decision's priority where it is listed", async () => {
+    stubFetch(serve([{ ...DECISION, priority: "low" }]));
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Priority: Low. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm/labels", body: { priority: "critical" } }]); });
     expect(screen.queryByTestId("decision-view")).toBeNull();
   });
 

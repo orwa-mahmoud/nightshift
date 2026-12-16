@@ -27,6 +27,8 @@ export interface PlanItem {
   /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
   readonly body: string;
   readonly state: ItemState;
+  /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
+  readonly priority: string | null;
   readonly worker: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
@@ -219,6 +221,12 @@ export interface DecisionResponse {
   readonly decision: Decision;
 }
 
+/** A decision's labels as a change names them: one left out stays, an empty one is taken off. */
+export interface DecisionLabelsRequest {
+  readonly priority?: string;
+  readonly tags?: readonly string[];
+}
+
 export const WORKER_ROLES = {
   coordinator: "coordinator",
   helper: "helper",
@@ -270,6 +278,8 @@ export const PLAN_PATHS = {
   templates: "/api/projects/:projectId/contract-templates",
   decisions: "/api/projects/:projectId/decisions",
   decision: "/api/projects/:projectId/decisions/:decisionId",
+  /** POST a `DecisionLabelsRequest`. */
+  decisionLabels: "/api/projects/:projectId/decisions/:decisionId/labels",
   /** How the owner is asked about a parked decision; `?run=` names one run. */
   askOwner: "/api/projects/:projectId/ask-owner",
   workers: "/api/projects/:projectId/workers",

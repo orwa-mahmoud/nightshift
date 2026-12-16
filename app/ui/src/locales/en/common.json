@@ -179,5 +179,15 @@
       "update": "Update",
       "done": "Nightshift in {{agent}} is updated. New sessions use it. Start the app again to use it here too."
     }
+  },
+  "labels": {
+    "priority": "Priority",
+    "priorities": "Priorities",
+    "tags": "Tags",
+    "any": "Any",
+    "notSet": "Not set",
+    "set": "Set the priority",
+    "change": "Priority: {{name}}. Change it",
+    "none": "No priority"
   }
 }

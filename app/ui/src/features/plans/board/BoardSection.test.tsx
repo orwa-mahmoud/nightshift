@@ -18,7 +18,7 @@ import { NO_ROLES } from "../../../../test/plans";
 
 const AT = "2026-12-13T09:00:00Z";
 const BOARD_URL = "/api/projects/p1/plans/alpha/board";
-const ITEM: PlanItem = { id: "aa11", number: 1, title: "Keep this.", body: "", state: "open", worker: null, review: null, fallback: [], attempts: null };
+const ITEM: PlanItem = { id: "aa11", number: 1, title: "Keep this.", body: "", state: "open", worker: null, review: null, fallback: [], attempts: null, priority: null };
 const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [ITEM], record: null };
 
 const proposalOf = (id: string, title: string, position: number, overrides: Partial<Proposal> = {}): Proposal => ({

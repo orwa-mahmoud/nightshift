@@ -5,7 +5,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanPage } from "./PlanPage";
 import { NO_ROLES } from "../../../test/plans";
@@ -13,7 +13,7 @@ import { NO_ROLES } from "../../../test/plans";
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, priority: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));
@@ -62,6 +62,7 @@ describe("a plan's view", () => {
     branch = "shift/2026-12-06-a-local-ui";
     workers = { coordinator: { host: "claude", model: "opus", effort: "high" }, helper: SEAT, reviewer: SEAT };
     stubFetch(({ url, method, body }) => {
+      if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
         if (url.endsWith("/item-ids")) {

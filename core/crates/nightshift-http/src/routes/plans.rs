@@ -60,8 +60,8 @@ fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
-/// What an item says under its line, as Markdown: its lines unindented, without the role lines the
-/// screen shows on their own.
+/// What an item says under its line, as Markdown: its lines unindented, without the role and
+/// priority lines the screen shows on their own.
 fn item_text(body: &[String]) -> String {
     let indent = body
         .iter()
@@ -72,7 +72,7 @@ fn item_text(body: &[String]) -> String {
     body.iter()
         .filter(|l| {
             let t = l.trim_start().trim_start_matches("- ");
-            !["Worker:", "Review:", "Fallback:"]
+            !["Worker:", "Review:", "Fallback:", "Priority:"]
                 .iter()
                 .any(|f| t.starts_with(f))
         })
@@ -95,6 +95,10 @@ fn roles_json(r: &Roles) -> Value {
 }
 
 fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
+    let priorities = super::drafts::priorities(project);
+    // The key of the label an item names; its own words when the catalog holds no such label.
+    let priority =
+        |said: &str| (!said.is_empty()).then(|| priorities.key_of(said).unwrap_or(said).to_owned());
     json!({
         "key": p.key,
         "path": plans::plan_path(project, &p.key).ok(),
@@ -107,6 +111,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "number": i.number,
             "title": i.title,
             "body": item_text(&i.body),
+            "priority": priority(&i.priority),
             "state": item_state(i.state),
             "worker": roles["worker"],
             "review": roles["review"],
@@ -289,6 +294,16 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
             with_body(call, |b| {
                 plans::answer(&p, &h[1], &b).map_or_else(
                     |e| failed("answering a decision", e),
+                    |d| ok(&json!({ "decision": decision_json(&d) })),
+                )
+            })
+        }));
+    }
+    if let (true, Some(h)) = (post, at("decisionLabels")) {
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                plans::label(&p, &h[1], &b).map_or_else(
+                    |e| failed("labelling a decision", e),
                     |d| ok(&json!({ "decision": decision_json(&d) })),
                 )
             })

@@ -30,3 +30,6 @@ export const stubFetch = (answer: (request: StubRequest) => Response | Promise<R
   vi.stubGlobal("fetch", fetch);
   return fetch;
 };
+
+/** Labels of no catalog, for a screen whose test is not about them. */
+export const NO_LABELS = { priorities: [], tags: [] } as const;

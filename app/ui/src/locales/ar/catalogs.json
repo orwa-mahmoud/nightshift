@@ -55,7 +55,9 @@
   "card": {
     "open": "افتح {{title}}",
     "use": "استخدم",
-    "hours": "{{hours}} ساعات"
+    "hours": "{{hours}} ساعات",
+    "earlier": "تقديم {{title}}",
+    "later": "تأخير {{title}}"
   },
   "facts": {
     "title": "ما يقرأه Nightshift منه",
@@ -185,6 +187,7 @@
     "results_other": "{{count}} نتيجة في كل الكتالوجات"
   },
   "sort": {
+    "order": "حسب الترتيب",
     "label": "الترتيب",
     "name": "حسب الاسم",
     "source": "مدخلاتك ومدخلات الفريق أولًا"

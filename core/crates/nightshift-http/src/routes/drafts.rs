@@ -41,6 +41,11 @@ fn labels_json(labels: &Labels) -> Value {
         .collect()
 }
 
+/// The project's priorities; none when its records cannot be read, so its plans still show.
+pub(super) fn priorities(p: &Path) -> Labels {
+    drafts::labels(p).map_or_default(|(priorities, _)| priorities)
+}
+
 fn one(what: &str, found: Result<Listed, PlansError>) -> Answer {
     found.map_or_else(
         |e| failed(what, e),

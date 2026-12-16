@@ -7,7 +7,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubFetch } from "../../../test/fetch-stub";
+import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { PlanPage } from "./PlanPage";
 import { agentOf, overviewOf } from "../../../test/agents";
@@ -19,7 +19,7 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null }],
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null, priority: null }],
   record: null,
 };
 const SEAT = { host: "", model: "", effort: "" };
@@ -56,6 +56,7 @@ describe("the plan screen", () => {
     claudeModels = ["opus"];
     modelChoices = { connections: {}, roles: {}, projects: {} };
     stubFetch(({ url, method, body }) => {
+      if (url.endsWith("/labels")) return json(NO_LABELS);
       if (method === "POST") {
         posts.push({ url, body });
         if (url.endsWith("/assignment") && refuseAssignment) return json({ error: "invalid-request", detail: "no item aa11" }, 400);

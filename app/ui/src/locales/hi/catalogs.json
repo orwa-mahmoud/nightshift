@@ -51,7 +51,9 @@
   "card": {
     "open": "{{title}} खोलें",
     "use": "इस्तेमाल करें",
-    "hours": "{{hours}} घंटे"
+    "hours": "{{hours}} घंटे",
+    "earlier": "{{title}} को पहले ले जाएँ",
+    "later": "{{title}} को बाद में ले जाएँ"
   },
   "facts": {
     "title": "Nightshift उससे क्या पढ़ता है",
@@ -173,6 +175,7 @@
     "results_other": "सभी कैटलॉग में {{count}} मेल"
   },
   "sort": {
+    "order": "तय क्रम में",
     "label": "क्रम",
     "name": "नाम से",
     "source": "आपकी और टीम की पहले"

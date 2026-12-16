@@ -12,7 +12,7 @@ import { scopesFor } from "./tree";
 export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalog[], show: (name: string) => void, open: (key: string | null) => void): void => {
   const queryClient = useQueryClient();
   const names = catalogs.map((catalog) => catalog.name);
-  const nameField = { type: "string", enum: enumOf(names), description: "The catalog: shifts, evidence, gates, edge-cases or receipts." } as const;
+  const nameField = { type: "string", enum: enumOf(names), description: "The catalog: shifts, evidence, gates, edge-cases, receipts, priorities or tags." } as const;
   const scopes = scopesFor(place);
   const scopeField = { type: "string", enum: [...scopes], description: "Whose catalog the change writes: the person's own (me), read by every project, or a project's team folder (team) when a project is named." } as const;
   const keyField = { type: "string", description: "The entry's or folder's key: its path in the catalog, such as languages/php/laravel." } as const;
@@ -66,7 +66,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
         key: "catalogs.change",
         kind: ACTION_KINDS.write,
         description:
-          "Change a catalog shown on the catalogs page through ns catalog: make a folder, move or rename an entry or a folder, copy the entry in force into the team's or the person's catalog, start a new entry from the template, save an entry's text (checked first), hide or show an entry, or put a shift entry's ready item into a plan (use).",
+          "Change a catalog shown on the catalogs page through ns catalog: make a folder, move or rename an entry or a folder, copy the entry in force into the team's or the person's catalog, start a new entry from the template, save an entry's text (checked first), hide or show an entry, put the priorities or the tags in order, or put a shift entry's ready item into a plan (use).",
         arguments: {
           type: "object",
           properties: {
@@ -79,6 +79,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
             title: { type: "string", description: "folder, save: the heading's title." },
             description: { type: "string", description: "folder, save: the words after the title." },
             text: { type: "string", description: "save: the entry's whole Markdown text." },
+            keys: { type: "string", description: "order: every key, first to last, between commas." },
             plan: { type: "string", description: "use: the plan that takes the item." },
           },
           required: ["catalog", "action", "scope", "key"],
@@ -99,6 +100,7 @@ export const useCatalogActions = (place: CatalogPlace, catalogs: readonly Catalo
           ...optional(args, "description"),
           ...optional(args, "text"),
           ...optional(args, "plan"),
+          ...(typeof args.keys === "string" ? { keys: args.keys.split(",").map((key) => key.trim()).filter((key) => key !== "") } : {}),
           ...(args.folder === true ? { folder: true } : {}),
         });
       },

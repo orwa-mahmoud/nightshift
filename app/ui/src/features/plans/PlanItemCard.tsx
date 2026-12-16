@@ -11,6 +11,8 @@ import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice } from "./api";
 import { ITEM_STATE_COLOURS, seatLabel } from "@shared/records/PlanView";
 import { Blocks } from "@shared/markdown/Blocks";
+import { LabelBadges } from "@shared/labels/LabelBadges";
+import { useLabels } from "@shared/labels/use-labels";
 import { recordLinks } from "@shared/records/paths";
 import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -59,6 +61,7 @@ const BODY_FOLD = 150;
  */
 export const PlanItemCard = ({ projectId, planPath, item, roles, choices, reviewChoices }: Readonly<{ projectId: string; planPath: string | null; item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
+  const labels = useLabels(projectId);
   const inherited = useInherited(roles);
   const whoWorks = useWhoWorks(item, roles);
   const inheritsAll = whoWorks.every((role) => role.value === t("inherit"));
@@ -94,6 +97,7 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
             {tRuns(`item.${item.state}`)}
           </Badge>
         </Group>
+        <LabelBadges labels={labels} priority={item.priority} tags={[]} />
         {blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
             <Text component="div" size="sm" data-testid="plan-item-body">

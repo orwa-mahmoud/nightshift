@@ -1,4 +1,5 @@
 import { IconAlertTriangle, IconBooks, IconCamera, IconClipboardList, IconFlag, IconReceipt, IconShieldCheck, IconTag, type Icon } from "@tabler/icons-react";
+import type { CatalogEntry } from "@contracts/catalogs";
 import { type CatalogName, isCatalogName } from "./words";
 
 /** The picture each catalog kind wears, in its rail, on its cards and on its entries. */
@@ -28,6 +29,12 @@ export const kindIcon = (name: string): Icon => (isCatalogName(name) ? KIND_ICON
 
 /** A kind's colour; one the plugin adds later wears gray. */
 export const kindColour = (name: string): string => (isCatalogName(name) ? KIND_COLOURS[name] : "gray");
+
+/** The fact that gives a label its colour. */
+export const COLOUR_FACT = "color";
+
+/** The colour an entry gives itself, as a label does; null for one that names none. */
+export const ownColour = (entry: CatalogEntry): string | null => entry.facts.find((fact) => fact.name === COLOUR_FACT)?.value ?? null;
 
 const HOURS = /Typical hours:\s*(\d[\d–\-. ]*\d)/i;
 

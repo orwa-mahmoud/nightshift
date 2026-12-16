@@ -15,6 +15,10 @@ export type Group = (typeof GROUPS)[number];
 export const ORDERS = ["asc", "desc"] as const;
 export type Order = (typeof ORDERS)[number];
 
+/** What the list can be sorted by: what the server sorts by, and the priority, whose order the catalog gives. */
+export const SORTS = [...DECISION_SORTS, "priority"] as const;
+export type Sort = DecisionSort | "priority";
+
 /** How the list is drawn. */
 export const VIEWS = ["cards", "table"] as const;
 export type View = (typeof VIEWS)[number];
@@ -27,6 +31,8 @@ export const FILTER_PARAMS = {
   run: "run",
   item: "item",
   by: "by",
+  priorities: "priority",
+  tags: "tags",
   parkedFrom: "parkedFrom",
   parkedTo: "parkedTo",
   answeredFrom: "answeredFrom",
@@ -44,11 +50,14 @@ export interface DecisionFilters {
   readonly run: string;
   readonly item: string;
   readonly by: string;
+  /** The priorities and the tags asked for, as keys between commas; the mark for "not set" among them. */
+  readonly priorities: string;
+  readonly tags: string;
   readonly parkedFrom: string;
   readonly parkedTo: string;
   readonly answeredFrom: string;
   readonly answeredTo: string;
-  readonly sort: DecisionSort;
+  readonly sort: Sort;
   readonly order: Order;
   readonly group: Group;
   readonly view: View;
@@ -62,6 +71,8 @@ export const DEFAULT_FILTERS: DecisionFilters = {
   run: "",
   item: "",
   by: "",
+  priorities: "",
+  tags: "",
   parkedFrom: "",
   parkedTo: "",
   answeredFrom: "",
@@ -83,11 +94,13 @@ const read = (params: URLSearchParams): DecisionFilters => {
     run: text("run"),
     item: text("item"),
     by: text("by"),
+    priorities: text("priorities"),
+    tags: text("tags"),
     parkedFrom: text("parkedFrom"),
     parkedTo: text("parkedTo"),
     answeredFrom: text("answeredFrom"),
     answeredTo: text("answeredTo"),
-    sort: oneOf(DECISION_SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort),
+    sort: oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort),
     order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), DEFAULT_FILTERS.order),
     group: oneOf(GROUPS, params.get(FILTER_PARAMS.group), DEFAULT_FILTERS.group),
     view: oneOf(VIEWS, params.get(FILTER_PARAMS.view), DEFAULT_FILTERS.view),
@@ -127,11 +140,11 @@ export const useDecisionFilters = (): { readonly filters: DecisionFilters; reado
 
 /** The filters other than the state, the words and how the list is laid out: how many a person has set. */
 export const narrowedBy = (filters: DecisionFilters): number =>
-  [filters.project, filters.run, filters.item, filters.by, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
+  [filters.project, filters.run, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
 
 /** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
 export const decisionQuery = (filters: DecisionFilters): string => {
-  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort, [DECISION_QUERY.order]: filters.order });
+  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });
   if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
   for (const name of ["run", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
     if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);

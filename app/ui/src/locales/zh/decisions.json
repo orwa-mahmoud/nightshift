@@ -6,7 +6,8 @@
     "run": "运行",
     "item": "条目",
     "created": "搁置时间",
-    "status": "状态"
+    "status": "状态",
+    "labels": "优先级和标签"
   },
   "empty": "没有等待处理的决定。",
   "notices": "通知",
@@ -85,7 +86,8 @@
     "answered": "回答时间",
     "run": "运行",
     "title": "标题",
-    "state": "状态"
+    "state": "状态",
+    "priority": "优先级"
   },
   "order": {
     "asc": "最早在前。切换为最新在前",

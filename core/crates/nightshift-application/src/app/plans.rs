@@ -608,6 +608,31 @@ pub fn answer(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansE
     Ok(decision)
 }
 
+/// Set the priority or the tags of the decision `id`, answered or not; an empty value takes them
+/// off.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansError> {
+    let f = object(body, &["priority", "tags"])?;
+    if !is_item_id(id) || f.is_empty() {
+        return Err(PlansError::Invalid);
+    }
+    let mut args = base("decide", project);
+    args.extend([id.to_owned(), "label".to_owned()]);
+    if let Some(priority) = f.get("priority") {
+        args.extend(["--priority".to_owned(), line(priority)?]);
+    }
+    if let Some(tags) = f.get("tags") {
+        args.extend(["--tags".to_owned(), super::drafts::words(tags)?]);
+    }
+    run(project, &args)?;
+    all_decisions(project)?
+        .into_iter()
+        .find(|d| d.id == id)
+        .ok_or(PlansError::Refused(None))
+}
+
 /// One of the three settings that say how the owner is asked, and the file that states it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AskSetting {

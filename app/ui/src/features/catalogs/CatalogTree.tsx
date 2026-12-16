@@ -4,23 +4,26 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Alert, Badge, Button, Group, Menu, Paper, Stack, Text, ThemeIcon, Title, UnstyledButton } from "@mantine/core";
 import { InlineText } from "@shared/markdown/InlineText";
 import { withKeys } from "@shared/ui/keys";
-import { IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconClipboardPlus, IconDots, IconFolder } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import classes from "./catalogs.module.css";
 import type { Ask } from "./ChangeDialog";
 import { SourceBadge, useFactWords, withoutEnding } from "./EntryView";
-import { kindColour, kindIcon, typicalHours } from "./kinds";
+import { kindColour, kindIcon, ownColour, typicalHours } from "./kinds";
 import type { FolderNode } from "./tree";
 import { entriesUnder } from "./tree";
 
 const ICON = 16;
 
-/** How a list of entries is ordered: by title, or by where each comes from, then title. */
-export const SORTS = ["name", "source"] as const;
+/** How a list of entries is ordered: as a person put them, where the catalog has such an order, by title, or by where each comes from, then title. */
+export const SORTS = ["order", "name", "source"] as const;
 export type Sort = (typeof SORTS)[number];
 const SOURCE_ORDER: readonly CatalogSource[] = [CATALOG_SOURCES.person, CATALOG_SOURCES.team, CATALOG_SOURCES.folder, CATALOG_SOURCES.shipped];
 const sorted = (entries: readonly CatalogEntry[], sort: Sort): readonly CatalogEntry[] =>
-  entries.toSorted((left, right) => (sort === "source" ? SOURCE_ORDER.indexOf(left.source) - SOURCE_ORDER.indexOf(right.source) : 0) || left.title.localeCompare(right.title));
+  sort === "order" ? entries : entries.toSorted((left, right) => (sort === "source" ? SOURCE_ORDER.indexOf(left.source) - SOURCE_ORDER.indexOf(right.source) : 0) || left.title.localeCompare(right.title));
+
+/** Moves the entry at a key one place earlier (-1) or later (1). */
+export type MoveEntry = (key: string, by: -1 | 1) => void;
 
 /** The scope that can rename, move or delete a folder: one the team or the person holds and Nightshift does not ship. */
 const folderScope = (heldBy: readonly CatalogSource[]): CatalogScope | null => {
@@ -33,7 +36,7 @@ const folderScope = (heldBy: readonly CatalogSource[]): CatalogScope | null => {
  * One entry as a card: its kind, what it is for, when to use it, what Nightshift reads from it and
  * where it comes from, with the action that uses it. The title is the card's button.
  */
-const EntryCard = ({ catalog, entry, onOpen, onAsk }: Readonly<{ catalog: Catalog; entry: CatalogEntry; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void }>) => {
+const EntryCard = ({ catalog, entry, place, onOpen, onAsk, onMove }: Readonly<{ catalog: Catalog; entry: CatalogEntry; place: { readonly first: boolean; readonly last: boolean }; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void; onMove?: MoveEntry | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
   const KindIcon = kindIcon(catalog.name);
@@ -41,7 +44,7 @@ const EntryCard = ({ catalog, entry, onOpen, onAsk }: Readonly<{ catalog: Catalo
   return (
     <Paper component="article" className={classes.card} data-hidden={entry.hiddenFor.length > 0} data-testid="catalog-card" data-key={entry.key} onClick={() => { onOpen(catalog.name, entry.key); }}>
       <Group gap="sm" wrap="nowrap" align="flex-start">
-        <ThemeIcon size={34} radius="md" variant="light" color={kindColour(catalog.name)} aria-hidden>
+        <ThemeIcon size={34} radius="md" variant="light" color={ownColour(entry) ?? kindColour(catalog.name)} aria-hidden>
           <KindIcon size={18} />
         </ThemeIcon>
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
@@ -79,6 +82,16 @@ const EntryCard = ({ catalog, entry, onOpen, onAsk }: Readonly<{ catalog: Catalo
             {t(`hiddenFor.${scope}`)}
           </Badge>
         ))}
+        {onMove !== undefined && (
+          <Group gap={2} ms="auto" wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
+            <ActionIcon variant="subtle" color="gray" disabled={place.first} aria-label={t("card.earlier", { title: entry.title })} onClick={() => { onMove(entry.key, -1); }}>
+              <IconArrowUp size={ICON} />
+            </ActionIcon>
+            <ActionIcon variant="subtle" color="gray" disabled={place.last} aria-label={t("card.later", { title: entry.title })} onClick={() => { onMove(entry.key, 1); }}>
+              <IconArrowDown size={ICON} />
+            </ActionIcon>
+          </Group>
+        )}
         {catalog.ready && (
           <Button size="compact-sm" variant="light" ms="auto" leftSection={<IconClipboardPlus size={14} />} onClick={(event) => { event.stopPropagation(); onAsk(catalog.name, { kind: "use", entry }); }}>
             {t("card.use")}
@@ -90,10 +103,10 @@ const EntryCard = ({ catalog, entry, onOpen, onAsk }: Readonly<{ catalog: Catalo
 };
 
 /** Cards in a grid that fills the width it has. */
-export const CardGrid = ({ catalog, entries, sort, onOpen, onAsk }: Readonly<{ catalog: Catalog; entries: readonly CatalogEntry[]; sort: Sort; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void }>) => (
+export const CardGrid = ({ catalog, entries, sort, onOpen, onAsk, onMove }: Readonly<{ catalog: Catalog; entries: readonly CatalogEntry[]; sort: Sort; onOpen: (catalog: string, key: string) => void; onAsk: (catalog: string, ask: Ask) => void; onMove?: MoveEntry | undefined }>) => (
   <div className={classes.grid}>
-    {sorted(entries, sort).map((entry) => (
-      <EntryCard key={entry.key} catalog={catalog} entry={entry} onOpen={onOpen} onAsk={onAsk} />
+    {sorted(entries, sort).map((entry, index) => (
+      <EntryCard key={entry.key} catalog={catalog} entry={entry} place={{ first: index === 0, last: index === entries.length - 1 }} onOpen={onOpen} onAsk={onAsk} onMove={onMove} />
     ))}
   </div>
 );
@@ -108,12 +121,14 @@ interface FolderProps {
   readonly onOpen: (catalog: string, key: string) => void;
   readonly onAsk: (catalog: string, ask: Ask) => void;
   readonly onHide: (key: string, scope: CatalogScope, hide: boolean) => void;
+  /** Moves an entry one place, in a catalog whose order a person sets. */
+  readonly onMove?: MoveEntry | undefined;
   /** The folders this page can write. */
   readonly scopes: readonly CatalogScope[];
 }
 
 /** One folder as a section of the page: its name, what it is for and how much it holds, then its cards and its own folders. */
-const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, onAsk, onHide, scopes }: Readonly<FolderProps>) => {
+const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, onAsk, onHide, onMove, scopes }: Readonly<FolderProps>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const group = node.group;
   const open = !folded(node.key);
@@ -173,7 +188,7 @@ const FolderSection = ({ catalog, node, depth, sort, folded, onToggle, onOpen, o
           </Menu.Dropdown>
         </Menu>
       </Group>
-      {open && <FolderBody catalog={catalog} node={node} depth={depth} sort={sort} folded={folded} onToggle={onToggle} onOpen={onOpen} onAsk={onAsk} onHide={onHide} scopes={scopes} />}
+      {open && <FolderBody catalog={catalog} node={node} depth={depth} sort={sort} folded={folded} onToggle={onToggle} onOpen={onOpen} onAsk={onAsk} onHide={onHide} onMove={onMove} scopes={scopes} />}
     </section>
   );
 };
@@ -190,7 +205,7 @@ export const FolderBody = ({ node, ...rest }: Readonly<FolderProps>) => {
   }
   return (
     <Stack gap="md">
-      {node.entries.length > 0 && <CardGrid catalog={rest.catalog} entries={node.entries} sort={rest.sort} onOpen={rest.onOpen} onAsk={rest.onAsk} />}
+      {node.entries.length > 0 && <CardGrid catalog={rest.catalog} entries={node.entries} sort={rest.sort} onOpen={rest.onOpen} onAsk={rest.onAsk} onMove={rest.onMove} />}
       {node.folders.map((child) => (
         <FolderSection key={child.key} {...rest} node={child} depth={rest.depth + 1} />
       ))}

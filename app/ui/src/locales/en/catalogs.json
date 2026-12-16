@@ -51,7 +51,9 @@
   "card": {
     "open": "Open {{title}}",
     "use": "Use",
-    "hours": "{{hours}} hours"
+    "hours": "{{hours}} hours",
+    "earlier": "Move {{title}} earlier",
+    "later": "Move {{title}} later"
   },
   "facts": {
     "title": "What Nightshift reads from it",
@@ -173,6 +175,7 @@
     "results_other": "{{count}} matches across every catalog"
   },
   "sort": {
+    "order": "As ordered",
     "label": "Order",
     "name": "By name",
     "source": "Yours and the team's first"

@@ -6,7 +6,8 @@
     "run": "実行",
     "item": "項目",
     "created": "保留",
-    "status": "状態"
+    "status": "状態",
+    "labels": "優先度とタグ"
   },
   "empty": "待っている判断はありません。",
   "notices": "通知",
@@ -85,7 +86,8 @@
     "answered": "回答したとき",
     "run": "実行",
     "title": "題名",
-    "state": "状態"
+    "state": "状態",
+    "priority": "優先度"
   },
   "order": {
     "asc": "古い順。新しい順に切り替える",

@@ -1,10 +1,11 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { Draft, DraftResponse, DraftsResponse, LabelsResponse } from "../contracts/drafts.js";
+import type { DecisionResponse, PlanResponse } from "../contracts/plans.js";
 import type { ProjectsOverview } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
 import { pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
@@ -25,6 +26,7 @@ describe("drafts over HTTP", () => {
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     const staging = join(project, ".nightshift/staging");
+    await mkdir(join(project, ".nightshift/inbox/decisions"), { recursive: true });
     await writeFile(join(staging, "work-orders.md"), "# Work Orders\n\n---\n\n## Work order — 2026-12-10T21:00\nHours: 5\n\n- [ ] **Bug hunt.**\n  - Only the API.\n");
     const server = await startServer({ HOME: root, XDG_CONFIG_HOME: await registerProjects(root, [project]), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     app = server;
@@ -60,6 +62,23 @@ describe("drafts over HTTP", () => {
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
     expect(await readFile(join(staging, "plans/lights.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
+
+    // The item keeps the draft's priority, and the plan shows it apart from its lines.
+    const { plan } = (await (await fetch(`${base}/plans/lights`, { headers })).json()) as PlanResponse;
+    expect(plan.items[0]).toMatchObject({ title: "Fix the lamp.", priority: "critical" });
+    expect(plan.items[0]?.body).not.toContain("Priority");
+
+    // A decision takes the same labels, and the built pages follow the order a person gives them.
+    await writeFile(join(project, ".nightshift/inbox/decisions/keep-the-name-ab12.md"), "---\nkind: decision\nstatus: open\ncreated: 2026-12-01 10:00\n---\n# Keep the name?\n\nYes.\n");
+    await writeFile(join(project, ".nightshift/inbox/decisions/drop-the-name-cd34.md"), "---\nkind: decision\nstatus: open\ncreated: 2026-12-02 10:00\n---\n# Drop the name?\n\nYes.\n");
+    const labelled = (await (await post("/decisions/ab12/labels", { priority: "low", tags: ["docs"] })).json()) as DecisionResponse;
+    expect(labelled.decision).toMatchObject({ state: "open", priority: "low", tags: ["docs"] });
+    await post("/decisions/cd34/labels", { priority: "high" });
+    const order = async () => [...(await readFile(join(project, ".nightshift/decisions.md"), "utf8")).matchAll(/\| \[(Keep|Drop) the name/g)].map((row) => row[1]);
+    expect(await order()).toEqual(["Drop", "Keep"]);
+    expect((await post("/catalogs/priorities/changes", { action: "order", scope: "team", keys: ["low", "high"] })).status).toBe(200);
+    expect(await order()).toEqual(["Keep", "Drop"]);
+    expect((await post("/decisions/ab12/labels", {})).status).toBe(400);
 
     const dropped = (await (await post(`/drafts/${glow.id}/move`, { move: "drop", reason: "Too bright." })).json()) as DraftResponse;
     expect(dropped.draft.state).toBe("dropped");

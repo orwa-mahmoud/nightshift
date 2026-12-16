@@ -60,6 +60,15 @@ describe("a project's drafts", () => {
     expect(await screen.findByText(DONE.title)).toBeInTheDocument();
   });
 
+  it("narrows to a tag named in the address, and ranks a draft where it is listed", async () => {
+    show("/projects/p1?tab=drafts&tags=bug");
+    expect((await card(LAMP)).getByText("Bug")).toBeInTheDocument();
+    expect(screen.queryByText(GLOW.title)).toBeNull();
+    await userEvent.click((await card(LAMP)).getByRole("button", { name: "Priority: High. Change it" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Critical" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/drafts/la1p", body: { priority: "critical" } }]); });
+  });
+
   it("writes a new draft with what the person chose", async () => {
     show();
     await userEvent.click(await screen.findByRole("button", { name: "New draft" }));

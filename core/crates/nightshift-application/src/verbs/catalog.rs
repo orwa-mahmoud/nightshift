@@ -12,6 +12,7 @@ use nightshift_domain::plan;
 use nightshift_domain::punch;
 use nightshift_infra::catalog::{self, Reach, Scope};
 use nightshift_infra::catalog_shape::{self as shape, Stop};
+use nightshift_infra::labels::{PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::{ids, write};
@@ -103,6 +104,13 @@ struct Ground {
     dir: PathBuf,
 }
 
+/// The project the call names, when it names one that has records.
+fn site_of(a: &Args) -> Option<Site> {
+    (!a.project.is_empty())
+        .then(|| Site::open(Path::new(&a.project), super::named_run()).ok())
+        .flatten()
+}
+
 fn ground(a: &Args) -> Result<Ground, Stop> {
     let row = catalog::row(&a.catalog)
         .ok_or_else(|| Stop::Refused(format!("unknown catalog: {}", a.catalog)))?;
@@ -114,9 +122,7 @@ fn ground(a: &Args) -> Result<Ground, Stop> {
         .or_else(nightshift_infra::plugin::root)
         .unwrap_or_default();
     let root = fs::canonicalize(&root).unwrap_or(root);
-    let site = (!a.project.is_empty())
-        .then(|| Site::open(Path::new(&a.project), super::named_run()).ok())
-        .flatten();
+    let site = site_of(a);
     let dir = catalog::scope_dir(site.as_ref(), &a.catalog, scope).ok_or_else(|| {
         Stop::Refused(match scope {
             Scope::Team => "the team's folder needs a project: pass --project".to_owned(),
@@ -338,6 +344,38 @@ fn refusal(kind: &str, why: &str) -> u8 {
     1
 }
 
+/// The pages that list records by their labels follow a change to the priorities or the tags: the
+/// project's, and for a person's own labels those of every project on their list.
+fn redraw(a: &Args) {
+    if ![PRIORITIES, TAGS].contains(&a.catalog.as_str()) {
+        return;
+    }
+    let mut sites: Vec<Site> = site_of(a).into_iter().collect();
+    if Scope::named(&a.scope) == Some(Scope::Person) {
+        // With no list there is no other project to bring up to date.
+        let listed = nightshift_infra::projects::paths().unwrap_or_default();
+        let here = sites.first().map(|s| s.workspace().to_path_buf());
+        sites.extend(
+            listed
+                .iter()
+                .map(PathBuf::from)
+                .filter(|p| here.as_ref() != Some(p))
+                .filter_map(|p| Site::open(&p, None).ok())
+                .filter(|s| s.state().root().is_dir()),
+        );
+    }
+    for site in sites {
+        let built = nightshift_infra::decision_pages::build(&site)
+            .and_then(|()| nightshift_infra::drafts::build(&site));
+        if let Err(why) = built {
+            eprintln!(
+                "{PREFIX}: the labels changed, but the pages of {} that show them were not rebuilt; run ns pages there: {why}",
+                site.workspace().display()
+            );
+        }
+    }
+}
+
 /// `ns catalog <action> ...`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
@@ -354,6 +392,7 @@ pub fn run(args: &[String]) -> u8 {
     match work(&parsed) {
         Ok(line) => {
             println!("{line}");
+            redraw(&parsed);
             0
         }
         Err(Stop::Refused(why)) => refusal("refused", &why),

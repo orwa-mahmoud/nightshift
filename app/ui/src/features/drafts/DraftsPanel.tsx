@@ -11,13 +11,15 @@ import { useAction } from "@shared/catalog/context";
 import { useProjectSession } from "@shared/chat/use-project-session";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { useFormat } from "@shared/format";
-import { priorityRank, useLabels } from "@shared/labels/use-labels";
+import { LabelFilters } from "@shared/labels/LabelFilters";
+import { keysOf, keysText, type LabelFilter, matchesLabels, priorityRank, useLabels } from "@shared/labels/use-labels";
 import { InlineText } from "@shared/markdown/InlineText";
 import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
-import { PagePrimary } from "@shared/ui/PageActions";
+import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
+import { InPageBar, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconArchive, IconArrowBackUp, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
@@ -37,6 +39,8 @@ type StateChoice = DraftState | typeof ALL_STATES;
 const STATE_CHOICES: readonly StateChoice[] = [DRAFT_STATES.open, DRAFT_STATES.planned, DRAFT_STATES.dropped, ALL_STATES];
 /** The list's state in the page's address; left out for the ones that wait. */
 const STATE_PARAM = "state";
+/** The priorities and the tags the list is narrowed to. */
+const LABEL_PARAMS = { priorities: "priority", tags: "tags" } as const;
 
 const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
 
@@ -61,13 +65,29 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       return changed;
     }, { replace: true });
   };
-  const shown = useMemo(() => every.filter((draft) => state === ALL_STATES || draft.state === state), [every, state]);
+  const [wantedPriorities, wantedTags] = [params.get(LABEL_PARAMS.priorities) ?? "", params.get(LABEL_PARAMS.tags) ?? ""];
+  const filter = useMemo<LabelFilter>(() => ({ priorities: keysOf(wantedPriorities), tags: keysOf(wantedTags) }), [wantedPriorities, wantedTags]);
+  const narrow = (next: LabelFilter) => {
+    setParams((now) => {
+      const changed = new URLSearchParams(now);
+      for (const [name, param] of Object.entries(LABEL_PARAMS) as [keyof LabelFilter, string][]) {
+        if (next[name].length === 0) changed.delete(param);
+        else changed.set(param, keysText(next[name]));
+      }
+      return changed;
+    }, { replace: true });
+  };
+  const shown = useMemo(() => every.filter((draft) => (state === ALL_STATES || draft.state === state) && matchesLabels(draft, filter)), [every, filter, state]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
   const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
   const reopening = useDraftAction(DRAFT_ACTIONS.move, () => undefined);
+  const ranking = useDraftAction(DRAFT_ACTIONS.save, () => undefined);
+  const { send: sendRank } = ranking;
+  /** Changes a waiting draft's priority where it is listed or read. */
+  const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { sendRank({ projectId, draftId: draft.id, priority }); } : undefined), [projectId, sendRank]);
 
   useDraftActions(projectId, every, labels);
   useNamedRecord((kind, id, next) => {
@@ -175,7 +195,7 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Group>
           {pick(draft)}
         </Group>
-        <DraftBadges draft={draft} labels={labels} />
+        <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />
         {waits(draft) !== null && (
           <Text size="xs" lineClamp={2} data-testid="waits-for">
             {waits(draft)}
@@ -187,19 +207,19 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         {actionsOf(draft)}
       </Stack>
     ),
-    [actionsOf, format, labels, pick, t, waits],
+    [actionsOf, format, labels, pick, rankOf, t, waits],
   );
 
   const columns = useMemo<ColumnInput<Draft>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
       { key: "title", header: t("columns.title"), sortable: true, accessor: (draft) => <Text size="sm" lineClamp={2} miw={220}><bdi><InlineText text={draft.title} /></bdi></Text> },
-      { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: (draft) => <DraftBadges draft={draft} labels={labels} /> },
+      { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: (draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} /> },
       { key: "after", header: t("columns.after"), accessor: (draft) => <Text size="sm" lineClamp={2}>{waitsFor(draft, every).map((other) => other.title).join(", ")}</Text> },
       { key: "created", header: t("columns.created"), sortable: true, accessor: (draft) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(draft.created)}</Text> },
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],
-    [actionsOf, every, format, labels, pick, t, tCommon],
+    [actionsOf, every, format, labels, pick, rankOf, t, tCommon],
   );
 
   const entries = useMemo<readonly RecordEntry[]>(
@@ -207,9 +227,9 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
       key: draft.id,
       title: draft.title,
       filePath: draft.path,
-      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} actions={actionsOf(draft)} />,
+      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} onPriority={rankOf(draft)} actions={actionsOf(draft)} />,
     })),
-    [actionsOf, every, labels, projectId, shown],
+    [actionsOf, every, labels, projectId, rankOf, shown],
   );
   const write = () => { setOver({ kind: "edit", draft: null }); };
   const close = () => { setOver(null); };
@@ -217,6 +237,15 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   return (
     <Stack gap="md">
       <PagePrimary label={t("new")} onClick={write} />
+      <InPageBar slot="tools">
+        <ShapeTools>
+          <FilterPopover active={filter.priorities.length + filter.tags.length > 0}>
+            <Stack gap="sm" w={260}>
+              <LabelFilters labels={labels} records={every} filter={filter} onChange={narrow} />
+            </Stack>
+          </FilterPopover>
+        </ShapeTools>
+      </InPageBar>
       {/* What is chosen sits beside the states, so choosing one never moves the list under the pointer. */}
       <Group justify="space-between" gap="xs" mih={32}>
         <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
@@ -240,14 +269,14 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
           </Group>
         )}
       </Group>
-      {[failure, reopening.problem].filter((problem) => problem !== null).map((problem) => (
+      {[failure, reopening.problem, ranking.problem].filter((problem) => problem !== null).map((problem) => (
         <Alert key={problem} color="red" variant="light" role="alert">
           {problem}
         </Alert>
       ))}
       <QueryState isPending={drafts.isPending} error={drafts.error} hasData={drafts.data !== undefined} onRetry={() => void drafts.refetch()}>
         {shown.length === 0 ? (
-          <StateView state={state === DRAFT_STATES.open ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") }} />
+          <StateView state={every.length === 0 || (state === DRAFT_STATES.open && !every.some((draft) => draft.state === state)) ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") }} />
         ) : (
           <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} />
         )}

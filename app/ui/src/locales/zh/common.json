@@ -179,5 +179,15 @@
       "update": "更新",
       "done": "{{agent}} 中的 Nightshift 已更新。新会话会使用它。重新启动应用，这里也会使用它。"
     }
+  },
+  "labels": {
+    "priority": "优先级",
+    "priorities": "优先级",
+    "tags": "标签",
+    "any": "任意",
+    "notSet": "未设置",
+    "set": "设置优先级",
+    "change": "优先级：{{name}}。更改",
+    "none": "无优先级"
   }
 }

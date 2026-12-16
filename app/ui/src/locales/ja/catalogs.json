@@ -50,7 +50,9 @@
   "card": {
     "open": "{{title}} を開く",
     "use": "使う",
-    "hours": "{{hours}} 時間"
+    "hours": "{{hours}} 時間",
+    "earlier": "{{title}}を前へ",
+    "later": "{{title}}を後ろへ"
   },
   "facts": {
     "title": "Nightshift がそこから読むもの",
@@ -170,6 +172,7 @@
     "results_other": "すべてのカタログで {{count}} 件一致"
   },
   "sort": {
+    "order": "並べた順",
     "label": "並び順",
     "name": "名前順",
     "source": "あなたとチームのものを先に"

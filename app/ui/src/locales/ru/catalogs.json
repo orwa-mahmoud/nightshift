@@ -53,7 +53,9 @@
   "card": {
     "open": "Открыть {{title}}",
     "use": "Использовать",
-    "hours": "{{hours}} ч"
+    "hours": "{{hours}} ч",
+    "earlier": "{{title}}: раньше",
+    "later": "{{title}}: позже"
   },
   "facts": {
     "title": "Что Nightshift из него читает",
@@ -179,6 +181,7 @@
     "results_other": "{{count}} совпадения во всех каталогах"
   },
   "sort": {
+    "order": "По порядку",
     "label": "Порядок",
     "name": "По названию",
     "source": "Сначала ваши и командные"

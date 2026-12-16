@@ -17,6 +17,9 @@ static PLAN_FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(Worker|Review|Fallback):(.*)$").expect("compiles"));
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
+/// An item's own `- Priority: High` line, which it keeps from the draft it came from.
+static PRIORITY_LINE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\s+- Priority:\s*(.+)$").expect("compiles"));
 static FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([A-Za-z][A-Za-z-]*):(.*)$").expect("compiles"));
 static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+$").expect("compiles"));
@@ -57,6 +60,8 @@ pub struct PlanItem {
     pub state: ItemState,
     /// The roles its own lines name; the plan's roles stand for the rest.
     pub roles: Roles,
+    /// Its priority as its own line says it; empty when it names none.
+    pub priority: String,
     /// The several attempts it asks for; `None` for an item worked once.
     pub attempts: Option<crate::attempts::Plan>,
     /// The lines under its item line, as written.
@@ -189,6 +194,7 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
                 title,
                 state,
                 roles: Roles::default(),
+                priority: String::new(),
                 attempts: None,
                 body: Vec::new(),
             });
@@ -196,6 +202,9 @@ fn plan_items(lines: &[String]) -> Vec<PlanItem> {
             close(&mut current, &mut body, &mut out);
         } else if let Some(item) = current.as_mut() {
             apply_field(&mut item.roles, &ITEM_FIELD, line);
+            if let Some(said) = PRIORITY_LINE.captures(line) {
+                said[1].trim().clone_into(&mut item.priority);
+            }
             body.push(line);
         }
     }

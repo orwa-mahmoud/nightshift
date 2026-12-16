@@ -16,10 +16,10 @@ import { ChangeDialog } from "./ChangeDialog";
 import { EntryView } from "./EntryView";
 import { Refusal } from "./Refusal";
 import type { CatalogPlace, TreeFilter } from "./tree";
-import { buildTree, entriesUnder, parentOf, scopesFor } from "./tree";
+import { buildTree, DEFAULT_SCOPE, entriesUnder, parentOf, scopesFor } from "./tree";
 import { useCatalogTitle } from "./words";
 import { useCatalogActions } from "./use-catalog-actions";
-import { CardGrid, FolderBody, Problems, type Sort, SORTS } from "./CatalogTree";
+import { CardGrid, FolderBody, type MoveEntry, Problems, type Sort, SORTS } from "./CatalogTree";
 
 /** The sources the filter offers, in the order it lists them; a folder a project's rules add shows as its own badge, not here. */
 const FILTER_SOURCES = [CATALOG_SOURCES.shipped, CATALOG_SOURCES.team, CATALOG_SOURCES.person] as const;
@@ -49,7 +49,10 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const [text, setText] = useState("");
   const [sources, setSources] = useState<CatalogSource[]>([]);
   const [showHidden, setShowHidden] = useState(false);
-  const [sort, setSort] = useState<Sort>("name");
+  const [chosenSort, setSort] = useState<Sort | null>(null);
+  // A catalog a person puts in order opens in that order; any other by name.
+  const sorts = SORTS.filter((each) => each !== "order" || catalog?.ordered === true);
+  const sort: Sort = chosenSort !== null && sorts.includes(chosenSort) ? chosenSort : (sorts[0] ?? "name");
   const [foldedKeys, setFoldedKeys] = useState<ReadonlySet<string>>(new Set());
   const [open, setOpen] = useState<Open | null>(null);
   const [ask, setAsk] = useState<{ readonly catalog: string; readonly ask: Ask } | null>(null);
@@ -111,13 +114,23 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       setOpen({ catalog: askCatalog.name, key });
     }
   };
+  const moveEntry: MoveEntry = (key, by) => {
+    // The whole order is written, entries the filter leaves out included, so none loses its place.
+    const keys = (catalog?.entries ?? []).map((entry) => entry.key);
+    const at = keys.indexOf(key);
+    const other = keys[at + by];
+    if (at < 0 || other === undefined) return;
+    keys[at + by] = key;
+    keys[at] = other;
+    send.mutate({ action: CATALOG_ACTIONS.order, scope: DEFAULT_SCOPE, keys });
+  };
   const onAsk = (catalogName: string, made: Ask) => { setAsk({ catalog: catalogName, ask: made }); };
 
   return (
     <Stack gap="md">
       <InPageBar slot="tools">
         <ShapeTools>
-          <SortMenu options={SORTS.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setSort(SORTS.find((each) => each === value) ?? "name"); }} />
+          <SortMenu options={sorts.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setSort(SORTS.find((each) => each === value) ?? "name"); }} />
           <FilterPopover active={sources.length > 0 || showHidden}>
             {/* A source is offered only when the catalogs hold entries from it, and only when there is a choice. */}
             {present.length > 1 && (
@@ -186,6 +199,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
                 onOpen={openEntry}
                 onAsk={onAsk}
                 onHide={(key, scope, hide) => { send.mutate({ action: hide ? CATALOG_ACTIONS.hide : CATALOG_ACTIONS.show, scope, key }); }}
+                onMove={catalog.ordered && sort === "order" ? moveEntry : undefined}
                 scopes={scopes}
               />
             )}

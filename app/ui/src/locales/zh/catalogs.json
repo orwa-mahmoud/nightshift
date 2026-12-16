@@ -50,7 +50,9 @@
   "card": {
     "open": "打开 {{title}}",
     "use": "使用",
-    "hours": "{{hours}} 小时"
+    "hours": "{{hours}} 小时",
+    "earlier": "将{{title}}前移",
+    "later": "将{{title}}后移"
   },
   "facts": {
     "title": "Nightshift 从中读取什么",
@@ -170,6 +172,7 @@
     "results_other": "所有目录中共有 {{count}} 个匹配"
   },
   "sort": {
+    "order": "按排定顺序",
     "label": "排序",
     "name": "按名称",
     "source": "你的和团队的优先"

@@ -21,7 +21,10 @@ import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { useProjects } from "@shared/projects/use-projects";
 import { ANSWER_COLOURS, type Answer, decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
+import { DecisionLabels, useDecisionLabel } from "@shared/decisions/DecisionLabels";
 import { DecisionReader, decisionTitle } from "@shared/decisions/DecisionView";
+import type { LabelsResponse } from "@contracts/drafts";
+import { keysOf, matchesLabels, priorityRank, useLabelsOf } from "@shared/labels/use-labels";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline } from "@shared/markdown/parse";
 import { READER_SURFACES } from "@shared/records/RecordReader";
@@ -190,10 +193,11 @@ const DecisionState = ({ decision }: Readonly<{ decision: ProjectDecision }>) =>
 /** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
 const DecisionCard = ({
   decision,
+  labels,
   showProject,
   onFull,
   onOpen,
-}: Readonly<{ decision: ProjectDecision; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: Opens }>) => {
+}: Readonly<{ decision: ProjectDecision; labels: LabelsResponse; showProject: boolean; onFull: (decision: ProjectDecision) => void; onOpen: Opens }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const format = useFormat();
   const open = decision.state === DECISION_STATES.open;
@@ -212,6 +216,7 @@ const DecisionCard = ({
           <FullView decision={decision} onFull={onFull} />
         </Group>
       </Group>
+      <DecisionLabels decision={decision} labels={labels} />
       <Text size="xs" c="dimmed" lineClamp={2}>
         {[showProject ? decision.projectName : null, decision.run === "" ? null : decision.run, decision.item === "" ? null : decision.item].filter((part) => part !== null).join(" · ")}
       </Text>
@@ -263,10 +268,15 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const openFull = useCallback((decision: ProjectDecision) => { setOpened({ key: decisionKey(decision), full: true }); }, []);
   const openCard = useCallback((decision: ProjectDecision, answer?: Answer) => { setOpened({ key: decisionKey(decision), full: false, answer }); }, []);
 
-  const shown = useMemo(
-    () => found.decisions.filter((decision) => filters.project === "" || decision.projectId === filters.project),
-    [found.decisions, filters.project],
-  );
+  const labels = useLabelsOf(found.projects.map((project) => project.id));
+  const shown = useMemo(() => {
+    const wanted = { priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) };
+    const all = found.decisions.filter((decision) => (filters.project === "" || decision.projectId === filters.project) && matchesLabels(decision, wanted));
+    if (filters.sort !== "priority") return all;
+    // Each project ranks its own labels; the sort keeps the order they came in within a rank.
+    const rank = (decision: ProjectDecision) => priorityRank(labels.of(decision.projectId).priorities, decision.priority);
+    return all.toSorted((left, right) => (filters.order === "asc" ? rank(right) - rank(left) : rank(left) - rank(right)));
+  }, [found.decisions, filters.project, filters.priorities, filters.tags, filters.sort, filters.order, labels]);
   useNamedRecord((kind, id, params) => {
     const decision = kind === DESTINATION_KINDS.decision ? every.decisions.find((candidate) => candidate.id === id) : undefined;
     if (decision === undefined) return false;
@@ -282,19 +292,22 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
       runs: sorted(every.decisions.filter(inProject).map((decision) => decision.run)),
       items: sorted(every.decisions.filter((decision) => inProject(decision) && (filters.run === "" || decision.run === filters.run)).map((decision) => decision.item)),
       people: sorted(every.decisions.map((decision) => decision.by)),
+      labels: labels.all,
+      records: every.decisions,
     }),
-    [found.projects, every.decisions, filters.project, filters.run],
+    [found.projects, every.decisions, filters.project, filters.run, labels.all],
   );
   const open = shown.filter((decision) => decision.state === DECISION_STATES.open);
   const ids = shown.map((decision) => decision.id);
   const decisionCard = useCallback(
-    (decision: ProjectDecision) => <DecisionCard decision={decision} showProject={showProject} onFull={openFull} onOpen={openCard} />,
-    [showProject, openFull, openCard],
+    (decision: ProjectDecision) => <DecisionCard decision={decision} labels={labels.of(decision.projectId)} showProject={showProject} onFull={openFull} onOpen={openCard} />,
+    [showProject, openFull, openCard, labels],
   );
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
   const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
   useDecisionAnswer(open);
+  useDecisionLabel(shown, labels.all);
 
   useAction(
     () => ({
@@ -334,7 +347,9 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
             run: { type: "string", description: "A run's name." },
             item: { type: "string", description: "An item's id." },
             by: { type: "string", description: "Who answered." },
-            sort: { type: "string", description: "parked, answered, run, title or state." },
+            sort: { type: "string", description: "parked, answered, run, title, state or priority." },
+            priorities: { type: "string", description: "Priorities by key, between commas; - for none set." },
+            tags: { type: "string", description: "Tags by key, between commas; - for none." },
             order: { type: "string", description: "asc or desc." },
             group: { type: "string", description: "none, project, run or state." },
           },
@@ -386,6 +401,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                   ),
                 },
                 { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => <DecisionState decision={decision} /> },
+                { key: "labels", header: t("columns.labels"), accessor: (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labels.of(decision.projectId)} /> },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
                 { key: "run", header: t("columns.run"), accessor: (decision: ProjectDecision) => <Words text={decision.run} /> },
                 { key: "item", header: t("columns.item"), accessor: (decision: ProjectDecision) => <Words text={decision.item} /> },

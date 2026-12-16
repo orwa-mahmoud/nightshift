@@ -6,7 +6,8 @@
     "run": "Run",
     "item": "Item",
     "created": "Parked",
-    "status": "Status"
+    "status": "Status",
+    "labels": "Priority and tags"
   },
   "empty": "No decision is waiting.",
   "notices": "Notices",
@@ -85,7 +86,8 @@
     "answered": "When answered",
     "run": "Run",
     "title": "Title",
-    "state": "State"
+    "state": "State",
+    "priority": "Priority"
   },
   "order": {
     "asc": "Earliest first. Switch to latest first",

@@ -1,14 +1,17 @@
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { InPageBar } from "@shared/ui/PageActions";
-import { DECISION_SORTS, DECISION_STATES } from "@contracts/plans";
+import { DECISION_STATES } from "@contracts/plans";
+import type { LabelsResponse } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
+import { LabelFilters } from "@shared/labels/LabelFilters";
+import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
 import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
 import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./decisions.module.css";
-import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, STATE_CHOICES, VIEWS } from "./filters";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, VIEWS } from "./filters";
 
 /** What each narrowing filter can be set to, from the decisions there are. */
 export interface FilterOptions {
@@ -16,6 +19,9 @@ export interface FilterOptions {
   readonly runs: readonly string[];
   readonly items: readonly string[];
   readonly people: readonly string[];
+  /** The labels a decision can carry, and the decisions there are. */
+  readonly labels: LabelsResponse;
+  readonly records: readonly Labelled[];
 }
 
 /** How long the search box waits after the last key before it asks. */
@@ -88,10 +94,10 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
       <InPageBar slot="tools">
         <ShapeTools>
           <SortMenu
-            options={DECISION_SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
+            options={SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
             value={filters.sort}
             direction={filters.order}
-            onChange={(sort, order) => { onChange({ sort: DECISION_SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
+            onChange={(sort, order) => { onChange({ sort: SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
             group={{
               options: GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) })),
               value: filters.group,
@@ -103,6 +109,12 @@ export const DecisionFilterBar = ({ filters, onChange, onClear, options, showPro
               {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
               {pick("run", options.runs)}
               {pick("item", options.items)}
+              <LabelFilters
+                labels={options.labels}
+                records={options.records}
+                filter={{ priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) }}
+                onChange={(filter) => { onChange({ priorities: keysText(filter.priorities), tags: keysText(filter.tags) }); }}
+              />
               {day("parkedFrom")}
               {day("parkedTo")}
               {/* An open decision has no answer, so who and when are asked only of the others. */}

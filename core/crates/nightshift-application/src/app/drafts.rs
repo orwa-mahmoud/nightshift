@@ -93,7 +93,7 @@ pub fn labels(project: &Path) -> Result<(Labels, Labels), PlansError> {
 }
 
 /// A list of one-line words, joined the way the verb reads them.
-fn words(v: &Value) -> Result<String, PlansError> {
+pub(super) fn words(v: &Value) -> Result<String, PlansError> {
     let all = v.as_array().ok_or(PlansError::Invalid)?;
     let each = all.iter().map(line).collect::<Result<Vec<_>, _>>()?;
     if each.iter().any(|w| w.contains(',')) {

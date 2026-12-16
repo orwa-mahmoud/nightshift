@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 export const STATE_COLOURS = { [DRAFT_STATES.open]: "blue", [DRAFT_STATES.planned]: "teal", [DRAFT_STATES.dropped]: "gray" } as const;
 
 /** What a draft is and where it stands, as badges. */
-export const DraftBadges = ({ draft, labels }: Readonly<{ draft: Draft; labels: LabelsResponse }>) => {
+export const DraftBadges = ({ draft, labels, onPriority }: Readonly<{ draft: Draft; labels: LabelsResponse; onPriority?: ((key: string) => void) | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   return (
     <Group gap={4}>
@@ -27,7 +27,7 @@ export const DraftBadges = ({ draft, labels }: Readonly<{ draft: Draft; labels: 
           {t(`state.${draft.state}`)}
         </Badge>
       )}
-      <LabelBadges labels={labels} priority={draft.priority} tags={draft.tags} />
+      <LabelBadges labels={labels} priority={draft.priority} tags={draft.tags} onPriority={onPriority} />
     </Group>
   );
 };
@@ -36,7 +36,7 @@ export const DraftBadges = ({ draft, labels }: Readonly<{ draft: Draft; labels: 
 export const waitsFor = (draft: Draft, drafts: readonly Draft[]): readonly Draft[] => drafts.filter((other) => other.state === DRAFT_STATES.open && draft.after.includes(other.id));
 
 /** One draft whole: what it is, what it holds, what it waits for, where it came from and what took it up. */
-export const DraftView = ({ draft, drafts, labels, projectId, onOpen, actions }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; actions: ReactNode }>) => {
+export const DraftView = ({ draft, drafts, labels, projectId, onOpen, onPriority, actions }: Readonly<{ draft: Draft; drafts: readonly Draft[]; labels: LabelsResponse; projectId: string; onOpen: (id: string) => void; onPriority?: ((key: string) => void) | undefined; actions: ReactNode }>) => {
   const { t } = useTranslation(NAMESPACES.drafts);
   const format = useFormat();
   const links = useMemo(() => recordLinks(projectId, draft.path), [projectId, draft.path]);
@@ -54,7 +54,7 @@ export const DraftView = ({ draft, drafts, labels, projectId, onOpen, actions }:
     ));
   return (
     <Stack gap="md" data-testid="draft-view">
-      <DraftBadges draft={draft} labels={labels} />
+      <DraftBadges draft={draft} labels={labels} onPriority={onPriority} />
       <RecordPart title={t("view.holds")} part="body">
         {blocks.length === 0 ? (
           <Text size="sm" c="dimmed">

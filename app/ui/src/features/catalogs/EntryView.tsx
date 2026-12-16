@@ -2,7 +2,7 @@ import type { Catalog, CatalogEntry, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SOURCES } from "@contracts/catalogs";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Alert, Badge, Button, Code, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Button, Code, ColorInput, Group, List, Menu, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, ThemeIcon, useMantineTheme } from "@mantine/core";
 import { pluginHost, useAgents } from "@shared/agents/use-agents";
 import { sendMessage, startSession } from "@shared/chat/api";
 import { useChatPanel } from "@shared/chat/panel";
@@ -19,7 +19,7 @@ import { useCatalogChange, useCatalogEntry } from "./api";
 import type { Ask } from "./ChangeDialog";
 import { Refusal } from "./Refusal";
 import classes from "./catalogs.module.css";
-import { kindColour, kindIcon } from "./kinds";
+import { COLOUR_FACT, kindColour, kindIcon, ownColour } from "./kinds";
 import { type EntryParts, fencedBlock, joinSections, splitSections } from "./sections";
 import { type CatalogPlace, DEFAULT_SCOPE, joinHeading, scopeOf, scopesFor, splitHeading } from "./tree";
 import { choicesOf, isFactChoice, isFactName } from "./words";
@@ -58,10 +58,10 @@ export const useFactWords = () => {
 const PROSE: BlockContext = { softBreaks: true };
 
 /** The picture of the entry's kind, beside its badges. */
-const KindMark = ({ name }: Readonly<{ name: string }>) => {
+const KindMark = ({ name, entry }: Readonly<{ name: string; entry: CatalogEntry }>) => {
   const KindIcon = kindIcon(name);
   return (
-    <ThemeIcon size={26} radius="md" variant="light" color={kindColour(name)} aria-hidden>
+    <ThemeIcon size={26} radius="md" variant="light" color={ownColour(entry) ?? kindColour(name)} aria-hidden>
       <KindIcon size={14} />
     </ThemeIcon>
   );
@@ -108,6 +108,9 @@ const EntrySections = ({ catalog, text, location }: Readonly<{ catalog: Catalog;
   );
 };
 
+/** The colours offered for a label; any other can be picked. */
+const COLOURS = ["#fa5252", "#fd7e14", "#fab005", "#40c057", "#12b886", "#15aabf", "#228be6", "#4c6ef5", "#7950f2", "#be4bdb", "#e64980", "#868e96"];
+
 /** The sections while they are edited, each with an id that stays with it as others come and go. */
 interface EditedParts extends EntryParts {
   readonly sections: readonly (EntryParts["sections"][number] & { readonly id: number })[];
@@ -129,6 +132,7 @@ interface FormProps {
 const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>) => {
   const { t } = useTranslation(NAMESPACES.catalogs);
   const words = useFactWords();
+  const theme = useMantineTheme();
   const send = useCatalogChange(place, catalog.name);
   const own = scopeOf(entry.source);
   const [split] = useState(() => splitHeading(text));
@@ -174,6 +178,7 @@ const EntryForm = ({ place, catalog, entry, text, onDone }: Readonly<FormProps>)
               const choices = choicesOf(name);
               const value = facts[name] ?? "";
               const set = (next: string) => { setFacts({ ...facts, [name]: next }); };
+              if (name === COLOUR_FACT) return <ColorInput key={name} label={words.name(name)} value={theme.colors[value]?.[6] ?? value} onChange={set} format="hex" swatches={COLOURS} swatchesPerRow={6} />;
               return choices === null ? (
                 <TextInput key={name} label={words.name(name)} value={value} onChange={(event) => { set(event.currentTarget.value); }} dir="ltr" />
               ) : (
@@ -283,7 +288,7 @@ export const EntryView = ({ place, catalog, entryKey, onAsk }: Readonly<Props>) 
       {entry !== undefined && detail.data !== undefined && (
         <Stack gap="md" data-testid="catalog-entry" data-key={entry.key}>
           <Group gap="xs" wrap="wrap">
-            <KindMark name={catalog.name} />
+            <KindMark name={catalog.name} entry={entry} />
             <SourceBadge entry={entry} />
             {entry.replaced.length > 0 && (
               <Badge size="xs" variant="outline" color="gray">

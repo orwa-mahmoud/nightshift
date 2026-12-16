@@ -49,7 +49,7 @@ const ALL: CatalogsResponse = { catalogs: [SHIFTS, { ...SHIFTS, name: "evidence"
 const TEXT = "# House lint — the team's linter\n\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
 
 /** Answers the page's reads and records each change it sends; `refuse` answers a change instead of accepting it. */
-const serve = (refuse?: (body: unknown) => Response | null) => {
+const serve = (refuse?: (body: unknown) => Response | null, all: CatalogsResponse = ALL) => {
   const sent: unknown[] = [];
   const read: string[] = [];
   stubFetch(({ url, method, body }) => {
@@ -57,7 +57,7 @@ const serve = (refuse?: (body: unknown) => Response | null) => {
       sent.push(body);
       return refuse?.(body) ?? Response.json({ said: "wrote it" });
     }
-    if (url.endsWith("/catalogs")) return Response.json(ALL);
+    if (url.endsWith("/catalogs")) return Response.json(all);
     if (url.endsWith("/api/projects")) return Response.json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
     if (url.includes("/entry?")) {
       const key = new URL(url, "http://app").searchParams.get("key") ?? "";
@@ -128,6 +128,18 @@ describe("the catalogs page", () => {
     // A search reaches every kind at once, each kind's matches under its own name.
     fireEvent.change(screen.getByRole("textbox", { name: "Search every catalog" }), { target: { value: "i" } });
     await waitFor(() => { expect(screen.getAllByTestId("catalog-search-kind").map((kind) => kind.getAttribute("data-catalog"))).toEqual(["shifts", "gates"]); });
+  });
+
+  it("shows priorities in the order a person gave them, and moves one a place at a time", async () => {
+    const priorities: Catalog = { name: "priorities", factNames: ["color"], ordered: true, ready: false, groups: [], problems: [], entries: [entry("urgent", { title: "Urgent" }), entry("low", { title: "Low" }), entry("later", { title: "Later" })] };
+    const { sent } = serve(undefined, { catalogs: [GATES, priorities] });
+    await show();
+    fireEvent.click(screen.getAllByTestId("catalog-kind")[1] ?? document.body);
+    // Not by name: that would put Later first.
+    await waitFor(() => { expect(cards()).toEqual(["urgent", "low", "later"]); });
+    expect(screen.getByRole("button", { name: "Move Urgent earlier" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Move Later earlier" }));
+    await waitFor(() => { expect(sent).toEqual([expect.objectContaining({ action: "order", keys: ["urgent", "later", "low"] })]); });
   });
 
   it("searches every level and filters by source", async () => {
