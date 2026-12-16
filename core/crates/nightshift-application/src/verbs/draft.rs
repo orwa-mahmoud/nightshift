@@ -358,6 +358,7 @@ fn work(args: &[String]) -> Result<String, Stop> {
     let a = parse(args)?;
     if matches!(a.action.as_str(), "list" | "show") {
         let site = site_of(&a)?;
+        drafts::settle(&site).map_err(unwritten)?;
         if a.action == "list" {
             return Ok(list(&site, &a));
         }

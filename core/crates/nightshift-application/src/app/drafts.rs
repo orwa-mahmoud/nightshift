@@ -41,6 +41,10 @@ fn site(project: &Path) -> Result<Site, PlansError> {
 /// The project's records cannot be read.
 pub fn waiting(project: &Path) -> Result<Waiting, PlansError> {
     let site = site(project)?;
+    // Read what there is when the table cannot be moved just now; the next look moves it.
+    if let Err(why) = nightshift_infra::drafts::settle(&site) {
+        eprintln!("ns ui: what was typed in the drafting table stays there for now: {why}");
+    }
     let listed = |kept: nightshift_infra::drafts::Kept| Listed {
         path: relative(project, &kept.file),
         draft: kept.draft,

@@ -37,6 +37,32 @@ work target, usage accounting and the evidence ledger — sits in `run/`, so the
 [state map](../plugins/nightshift/skills/nightshift/references/shift/state-map.md) names every
 file and who writes it.
 
+### What goes where, and how records link
+
+A shift leaves three kinds of things for you, and you turn them into work:
+
+- **A decision** is a question only you can answer. The shift chose a default and went on. You keep the
+  default, change it, put it into a plan as a follow-up, or put it off.
+- **A finding** is something a shift saw. A bug is fixed on the spot and the finding says how. One left
+  open waits for you: close it, or keep it as a draft.
+- **A draft** is known work for a later shift, yours to write or to ask for. An **idea** is a draft that
+  is not worked out yet. Pick some, and they become the items of a plan.
+
+Each can carry a **priority** and **tags**. Both are catalogs, so you can rename, recolour, reorder, hide
+or add to them for yourself or for the team. Critical, High, Medium and Low ship, each with the words for
+when to use it, and lists show the most urgent first.
+
+Records link both ways. Put a decision off, and the decision names the draft and the draft names the
+decision. Put the draft into a plan, and the item names the draft and the draft names the plan. From any
+of them you can follow the work back to the question it came from.
+
+**An older drafting table.** Drafts used to be lines of one page, `staging/drafting-table.md`. The page is
+now built from one file per draft. The first `ns draft` command, `ns pages` or a look in the app moves each
+box and bullet below the line into its own file, and the page lists it from there: nothing is rewritten by hand and nothing is lost.
+A `## Plan` heading and any other text on the page stay as you wrote them. When a team shares the folder
+through Git, everyone needs this version of Nightshift to see the drafts in full. An older version shows
+the table, and a line typed there with one becomes a draft the next time a newer version reads it.
+
 Completion lives in checkboxes, not in a conversational claim. Normal clock-out is reached only
 when every open `- [ ]` under `## Items` is ticked; checkboxes elsewhere in the file do not belong
 to the gate. A crash or compaction can discard conversation detail without discarding the
@@ -228,7 +254,7 @@ prompt payload carries.
 holding where the discussion stands, the decisions, the options rejected with the reason, and the
 open questions. The agent writes it as the discussion moves, without asking. `plan-enter` lists every
 open plan, so a new conversation, a compaction or a new day resumes where the last one stopped. An
-entry closes as `captured` (the plan went to the drafting table, on your yes) or `dropped`, and
+entry closes as `captured` (the plan is in its own file, on your yes) or `dropped`, and
 Archive files closed entries with the shift.
 
 **Morning review.** `plan-enter` also lists what the last shift left for you: the morning receipt,

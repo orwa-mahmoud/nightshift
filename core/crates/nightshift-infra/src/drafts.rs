@@ -449,6 +449,23 @@ pub fn build(site: &Site) -> Result<(), String> {
     build_held(site)
 }
 
+/// Give what a person typed in the table its files, so that whoever lists the drafts sees it too.
+/// Nothing is written when nothing was typed. The caller does not hold the site lock.
+///
+/// # Errors
+/// The lock is busy, or a file could not be written.
+pub fn settle(site: &Site) -> Result<(), String> {
+    let waits = folder(site).is_some()
+        && table(site)
+            .and_then(|t| fs::read_to_string(t).ok())
+            .is_some_and(|text| !typed(&nav::without(&text)).0.is_empty());
+    if waits {
+        build(site)
+    } else {
+        Ok(())
+    }
+}
+
 /// As [`build`], for a caller that holds the site lock.
 ///
 /// # Errors

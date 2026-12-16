@@ -81,8 +81,8 @@ line of meaning. Nothing is asked line by line.
   file changed), gone (the plugin no longer ships it), unmarked or missing. For a behind template,
   offer to show the plugin's current file beside the owner's; what to take from it is the owner's
   call, and the owner's file is changed only on their word.
-- **Catalogs** — for each of shifts, evidence entries, gate stacks and edge-case packs: the owner's
-  entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
+- **Catalogs** — for each of shifts, evidence entries, gate stacks, edge-case packs, priorities and
+  tags: the owner's entries and what each replaces, `catalogs.<catalog>.paths`, and the template in force
   (`ns catalog-index --catalog <catalog> --template`).
 - **Hosts and models** — `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" hosts`: every supported host,
   whether its CLI is installed, its version, whether it is signed in where the CLI can say so,

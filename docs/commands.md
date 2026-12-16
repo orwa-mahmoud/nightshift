@@ -9,7 +9,7 @@ or [archive finished shifts](archive.md#archive-and-continue). The commands belo
 | `/nightshift:setup` | Asks at most four questions: the gates, then every default on one screen. |
 | `/nightshift:plan` | Opens the plan room: explore and design with the agent; nothing is built. |
 | `/nightshift:plan-exit` | Leaves the plan room. `/nightshift:start` leaves and starts in one step. |
-| `/nightshift:import-issues` | Stages explicitly named GitHub issues onto the drafting table. |
+| `/nightshift:import-issues` | Stages explicitly named GitHub issues as drafts. |
 | `/nightshift:customize` | Shows every setting, template and catalog entry on one screen, and changes what you name. |
 | **Choose and run the work** | |
 | `/nightshift:start` | Works the queued items without questions; offers drafts only when the list is empty. |

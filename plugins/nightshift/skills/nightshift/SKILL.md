@@ -238,23 +238,26 @@ how to follow the owner's template, where the page goes, and why yours is never 
 ## Park, don't ask
 
 A shift usually runs while the owner sleeps, and the shipped setting parks questions rather than
-waiting on one. When the question tool for this host is denied, that is the answer: do NOT ask. The
-deny is the answer even where no hook enforces it: on a host whose question tool reaches no hook,
-Start says so, and you never open that tool while its entry denies questions.
+waiting on one. While the question tool for this host is denied, do NOT ask, also on a host whose
+question tool reaches no hook.
+
+**What only the owner knows is a decision**, however small: a price, a date, a name, a promise to
+customers, a policy. Filling it in without parking it invents a fact.
+
 Choose the most sensible production-grade default, add it below the `---` line of
-`$NS/inbox/parking-lot.md` as one `- ` bullet in plain language (question · default · why), run
-`ns pages`, and keep working. That gives the decision its own file in `$NS/inbox/decisions/`, where
-any later change to it goes. The owner answers in that file or with `ns decide`. Before acting on an
-answer that approves something, run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and act only on
-what it reports; an unsigned or unverified answer is recorded as such in the receipt, never treated
-as proof of who gave it.
+`$NS/inbox/parking-lot.md` as one `- ` bullet with a title and a priority, run `ns pages`, and keep
+working. Read `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/park-and-draft.md` before
+the first one. The decision gets its own file in `$NS/inbox/decisions/`, and later changes go there.
+The owner answers in it or with `ns decide`. Before acting on an answer that approves something, run
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" verify` and act only on what it reports; an unsigned or
+unverified answer is recorded as such in the receipt, never treated as proof of who gave it.
 
 A bug found on the shift is not a decision either. Fix it on this shift and record it in
 `$NS/inbox/snag-log.md` with the fix as its disposition; never stage it for later and never leave
 the owner to decide whether to fix it. Only a fix that would change behaviour users rely on is the
-owner's call: park it with the default chosen, apply that default, and keep working. The drafts
-are the owner's: write one only when the owner asks for it, as Quality's "draft for later" and
-Import issues do.
+owner's call: park it with the default chosen, apply that default, and keep working.
+
+Later work is a draft, and drafts are the owner's: write one only when asked to.
 
 The owner can lift that deny for a host — an empty value against its question tool allows it — and
 then asking is permitted and this section does not forbid it. Ask only about what genuinely needs

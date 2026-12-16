@@ -74,12 +74,14 @@ through them, one at a time, in this order:
 - `review parked` — each open decision (`ns path parking-lot` lists them). Show the default
   the shift chose and why, and ask whether it stands. Record the answer in that decision's file
   (`status`, `by` and the text), or with
-  `ns decide <id> approve|reject|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN]`,
-  then run `ns pages`.
+  `ns decide <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN]`,
+  then run `ns pages`. `follow-up` puts it into a plan and `later` into a draft; both keep the link.
+  `ns decide <id> label --priority <name>` ranks one the owner wants first or last.
 - `review snag` — each snag with no disposition in the snag log (`ns path snag-log`). Ask what to do:
   the owner's decision becomes its disposition (` · rejected-because: <why>` or
-  ` · accepted-tradeoff: <why>`), and a snag to fix becomes an item drafted for the next shift (section
-  6), its disposition written once the fix lands.
+  ` · accepted-tradeoff: <why>`), a snag to fix becomes an item drafted for the next shift (section
+  6), its disposition written once the fix lands, and one to keep for later becomes a draft with
+  `ns snag draft <id>`.
 - `review open` and `review stopped` — the items still open, and those closed at their hard budget,
   in the punch list (`ns path punch-list`). Ask for each: keep it for the next shift as it is, rework
   it (draft the new version, section 6), or drop it. The punch list is the owner's to edit: a box to
@@ -275,6 +277,22 @@ Estimate: <the shift-estimate figures for these items, or "no history yet">
   - Receipt: <only when this item's receipt takes another shape: a key of the receipts catalog>
   - Commit: `<type: message>`
 ```
+
+How this plan's own run works goes under a `## Run` heading above `## Plan`, only the lines the owner
+decides; a line left out keeps the project's setting:
+
+```text
+## Run
+
+- Checks: once, at the end
+- Questions: ask, wait 10 minutes, then use the default
+- Length: 5 hours
+- Main: claude model opus effort high
+- Helpers: at most 3 at once: 2 × cursor model <name>; 1 × codex
+```
+
+With helpers, give each item a `Touches: <file>, <folder>/` line: items that share no file are handed
+out together, and one that names none waits its turn.
 
 The catalogs are one set for every project: shipped entries and the owner's own, with any a
 project's team keeps. A plan takes from them per item: `Evidence:` lines from the evidence kinds,

@@ -7,7 +7,7 @@ first. Nothing here is loaded because it might come up.
 - `compose/` — read while composing a shift or its contract: Hunt, Quality, and Setup proposing
   gates. A shift already running one has no reason to open any of it. `compose/shifts/` holds the
   catalog entries; `ns catalog-index` lists them without reading them.
-- `shift/` — read by the shift that is working: direct-mode decisions, the cited-research contract,
+- `shift/` — read by the shift that is working: parking and drafting, direct-mode decisions, the cited-research contract,
   the state map, item budgets, reaching the owner while it runs, and filing as it ends.
 - `setup/` — read by Setup only: sharing by category or path, and a site that already exists.
 - `history/` — read by Archive and History cleanup: the history index, records that moved, an

@@ -142,7 +142,7 @@ impl Drop for Place {
 fn a_hand_written_table_becomes_files_and_loses_no_line() {
     let place = Place::new("import");
     place.file("staging/drafting-table.md", TABLE);
-    place.done(&["pages"]);
+    // The first look at the list is enough: nobody has to know a command that moves the table.
     let list = place.list();
     assert_eq!(
         list.iter()

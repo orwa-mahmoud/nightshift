@@ -12,7 +12,8 @@
 
 - During a shift, asking the user is denied — park, don't ask. A decision that is genuinely the
   owner's is a decision file, in plain language, with the most sensible production-grade
-  default chosen so work continues. Never block the run waiting for an answer.
+  default chosen so work continues. A fact only the owner knows, such as a price, a date or a
+  policy, is one too: use a sensible value and park it. Never block the run waiting for an answer.
 - A bug found while working is fixed on this shift and recorded in `snag-log.md` with the fix as its
   disposition — never staged for later, never left for the owner to decide. Only a fix that would
   change behaviour users rely on is the owner's: park it as a decision file, with the default

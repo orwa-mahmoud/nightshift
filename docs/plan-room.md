@@ -22,7 +22,7 @@ items you want to keep for later.
 ## Design the work together
 
 Bring a feature, a refactor, a bug, or a whole backlog. `/nightshift:import-issues` stages
-specific GitHub issues onto the drafting table as quoted source.
+specific GitHub issues as drafts, with their text as quoted source.
 
 The agent reads before it asks: it opens the files, tests and history the question touches and
 names paths and lines. For each decision that matters it lays out two or three options with what
