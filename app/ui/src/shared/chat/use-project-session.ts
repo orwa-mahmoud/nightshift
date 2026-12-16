@@ -6,7 +6,8 @@ import { ApiError } from "../api/client";
 import { sendMessage, startSession, useSessions } from "./api";
 import { useChatPanel } from "./panel";
 
-const latestOf = (sessions: readonly ChatSessionSummary[]): ChatSessionSummary | null => sessions.reduce<ChatSessionSummary | null>((latest, each) => (latest === null || each.createdAt > latest.createdAt ? each : latest), null);
+/** The conversation begun last. */
+export const latestOf = (sessions: readonly ChatSessionSummary[]): ChatSessionSummary | null => sessions.reduce<ChatSessionSummary | null>((latest, each) => (latest === null || each.createdAt > latest.createdAt ? each : latest), null);
 
 /** The connection, model and effort a conversation runs on, for another one like it. */
 const seatLike = ({ connection, model, effort }: ChatSessionSummary) => ({ ...(connection === null ? {} : { connection }), ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) });

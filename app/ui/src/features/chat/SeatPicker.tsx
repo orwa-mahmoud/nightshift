@@ -11,6 +11,7 @@ import { useModelPreferences } from "@shared/settings/use-settings";
 import { IconChevronDown } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useSessions } from "@shared/chat/api";
+import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 
 const WIDTH = 280;
 /** The lists open inside the popover, so choosing in one does not count as a click outside it. */
@@ -97,7 +98,7 @@ export const SeatPicker = ({ seat, projectId, onChange }: Readonly<{ seat: ChatS
   const runsOn = [title(seat.host), modelName, choices.effort].filter((part): part is string => part !== null && part !== "").join(" · ");
   return (
     <Group gap={4} wrap="nowrap">
-      <Popover position="top-start" shadow="md" width={WIDTH} trapFocus>
+      <Popover position="top-start" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS}>
         <Popover.Target>
           <Button size="compact-sm" variant="subtle" color="gray" maw="100%" aria-label={t("runsOn", { seat: runsOn })} rightSection={<IconChevronDown size={14} aria-hidden />} data-testid="chat-seat">
             <Text span size="xs" truncate>

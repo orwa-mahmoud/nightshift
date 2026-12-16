@@ -4,6 +4,7 @@ import { IconArrowsSort, IconCheck, IconFilter, IconSearch, IconSortAscending, I
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import bar from "../ui/page-bar.module.css";
+import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 
 const ICON = 18;
 const SEARCH_WIDTH = 220;
@@ -135,7 +136,7 @@ export const SortTool = <TRow,>({ link }: Readonly<{ link: TableLink<TRow> }>) =
 export const FilterPopover = ({ active, children }: Readonly<{ active: boolean; children: ReactNode }>) => {
   const { t } = useTranslation();
   return (
-    <Popover position="bottom-end" shadow="md" radius="md" trapFocus>
+    <Popover position="bottom-end" shadow="md" radius="md" trapFocus {...RELEASES_FOCUS}>
       <Popover.Target>
         <Tooltip label={t("tableTools.filter")}>
           <Indicator disabled={!active} size={8} offset={6}>

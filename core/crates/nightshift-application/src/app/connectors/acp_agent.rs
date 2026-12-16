@@ -13,6 +13,24 @@ use nightshift_infra::chat_wire::acp::{self, Host};
 
 use super::{lock, Agent, Hooks, Launch, Proc, Spawner, ACP_HANDSHAKE, METHOD_NOT_FOUND};
 
+/// What the agent has said in the turn in hand.
+#[derive(Default)]
+struct Said {
+    text: String,
+    /// It thought or used a tool since it last said something.
+    broke: bool,
+}
+
+impl Said {
+    /// Adds a piece as it streams in; one after a thought or a tool opens a paragraph of its own.
+    fn add(&mut self, piece: &mut String) {
+        if std::mem::take(&mut self.broke) && !self.text.is_empty() {
+            piece.insert_str(0, "\n\n");
+        }
+        self.text.push_str(piece);
+    }
+}
+
 #[derive(Default)]
 struct AcpState {
     next: u64,
@@ -20,7 +38,7 @@ struct AcpState {
     open: bool,
     busy: bool,
     introduced: bool,
-    turn_text: String,
+    said: Said,
     queue: VecDeque<Outgoing>,
     pending: BTreeMap<u64, Sender<Result<Value, String>>>,
 }
@@ -238,7 +256,7 @@ impl AcpAgent {
                 .collect();
             let text = message.words();
             s.busy = true;
-            s.turn_text.clear();
+            s.said = Said::default();
             let lead = self.host == Host::Cursor && !s.introduced && self.launch.resume.is_none();
             s.introduced = true;
             (
@@ -274,7 +292,7 @@ impl AcpAgent {
             if me.proc.has_exited() {
                 return;
             }
-            let text = lock(&me.state).turn_text.clone();
+            let text = lock(&me.state).said.text.clone();
             if me.turn_stopped() {
                 return;
             }
@@ -374,9 +392,13 @@ impl AcpAgent {
         if self.host == Host::Cursor && !lock(&self.state).open {
             return;
         }
-        for e in acp::update_events(self.host, data.get("params").unwrap_or(&Value::Null)) {
-            if let Event::TextDelta(t) = &e {
-                lock(&self.state).turn_text.push_str(t);
+        for mut e in acp::update_events(self.host, data.get("params").unwrap_or(&Value::Null)) {
+            match &mut e {
+                Event::TextDelta(t) => lock(&self.state).said.add(t),
+                Event::ThinkingDelta(_) | Event::ToolCall { .. } => {
+                    lock(&self.state).said.broke = true;
+                }
+                _ => {}
             }
             (self.hooks.event)(e);
         }
@@ -395,7 +417,7 @@ impl AcpAgent {
     /// A reply with no waiter: Antigravity's answer to a prompt, which ends the turn.
     fn antigravity_reply(self: &Arc<Self>, data: &Value, outcome: Result<Value, String>) {
         let busy = lock(&self.state).busy;
-        let text = std::mem::take(&mut lock(&self.state).turn_text);
+        let text = std::mem::take(&mut lock(&self.state).said).text;
         if busy && self.turn_stopped() {
             return;
         }

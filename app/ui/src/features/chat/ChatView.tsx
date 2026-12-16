@@ -31,7 +31,7 @@ import { useLiveSession } from "./use-live-session";
 import { withKeys } from "@shared/ui/keys";
 import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
 import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
-import { type Chosen, destinationConnection, destinationModel, nextChosen, NOTHING_CHOSEN, runFor } from "./session-choice";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, runFor, startingChoice } from "./session-choice";
 import { SeatPicker } from "./SeatPicker";
 import { AllowedHere } from "./AllowedHere";
 import { ChatHeader } from "./ChatHeader";
@@ -71,8 +71,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
   /** What is still arriving, for the scroll to follow. */
   const streaming = partial + thinking;
-  /** What a conversation not started yet will start on. */
-  const [chosen, setChosen] = useState<Chosen>(NOTHING_CHOSEN);
+  const [picked, setPicked] = useState<Chosen | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** What the message being written answers and quotes. */
@@ -87,6 +86,8 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
   const { agents } = useAgents();
+  /** What a conversation not started yet will start on. */
+  const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
   const host = session?.host ?? chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents);
   const agentTitle = useAgentTitle();
   const format = useFormat();
@@ -315,7 +316,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
 
   const change = (update: ChangeSessionRequest) => {
     if (sessionId === null) {
-      setChosen(nextChosen(chosen, update));
+      setPicked(nextChosen(chosen, update));
       return;
     }
     // Before a switch, only what is carried to the destination is weighed against its window.

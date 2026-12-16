@@ -1,5 +1,8 @@
+import type { AgentInfo } from "@contracts/agents";
 import type { ChangeSessionRequest, ChatSessionSummary } from "@contracts/chat";
 import type { RunSummary } from "@contracts/runs";
+import { chatHost } from "@shared/agents/use-agents";
+import { latestOf } from "@shared/chat/use-project-session";
 
 /** What a conversation not started yet will start on. */
 export interface Chosen {
@@ -19,6 +22,12 @@ export const runFor = (runId: string | undefined, going: readonly RunSummary[], 
   if (runId !== undefined) return runId;
   if (going.some((run) => run.id === pickedRun)) return pickedRun;
   return going.length === 1 ? (going[0]?.id ?? null) : null;
+};
+
+/** What a new conversation starts on when the person has picked nothing: the agent and model they spoke with last, while that agent can be spoken with. */
+export const startingChoice = (sessions: readonly ChatSessionSummary[], agents: readonly AgentInfo[]): Chosen => {
+  const latest = latestOf(sessions);
+  return latest !== null && chatHost(agents, latest.host) === latest.host ? { host: latest.host, connection: latest.connection, model: latest.model, effort: latest.effort } : NOTHING_CHOSEN;
 };
 
 /**

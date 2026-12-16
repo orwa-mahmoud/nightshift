@@ -903,11 +903,11 @@ mod tests {
         let events = p.events.lock().unwrap().clone();
         assert!(events.contains(&Event::Message {
             assistant: true,
-            text: "I'll search for that exact term now.pear".into()
+            text: "I'll search for that exact term now.\n\npear".into()
         }));
         assert!(events.contains(&Event::TurnEnd {
             is_error: false,
-            text: "I'll search for that exact term now.pear".into()
+            text: "I'll search for that exact term now.\n\npear".into()
         }));
         assert_eq!(*p.hosts.lock().unwrap(), ["sess-pear"]);
         p.end();

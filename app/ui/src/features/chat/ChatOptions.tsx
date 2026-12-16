@@ -5,6 +5,7 @@ import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { IconDots } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RELEASES_FOCUS } from "@shared/ui/releases-focus";
 
 const WIDTH = 320;
 
@@ -16,7 +17,7 @@ export const ChatOptions = ({ children }: Readonly<{ children?: ReactNode }>) =>
   const [opened, setOpened] = useState(false);
   return (
     // Its parts stay mounted while it is closed: they offer actions of their own to the assistant.
-    <Popover position="bottom-end" shadow="md" width={WIDTH} trapFocus keepMounted opened={opened} onChange={setOpened}>
+    <Popover position="bottom-end" shadow="md" width={WIDTH} trapFocus {...RELEASES_FOCUS} keepMounted opened={opened} onChange={setOpened}>
       <Popover.Target>
         <Tooltip label={t("options")} disabled={opened}>
           <ActionIcon variant="subtle" color="gray" aria-label={t("options")} onClick={() => { setOpened((was) => !was); }}>
