@@ -61,7 +61,7 @@
       "root": 0,
       "path": ".nightshift/runs/a/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Which database?](decisions/which-db-qq11.md) | open |  |  | 2026-12-10 |\n\n---\n\nA note someone left.\n"
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Which database?](decisions/which-db-qq11.md) | open |  |  | 2026-12-10 |\n\n---\n\nA note someone left.\n"
       },
       "keptTime": false
     },
@@ -77,7 +77,7 @@
       "root": 0,
       "path": ".nightshift/runs/a/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | main worker · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | [./02-second-thing-bb22.md](./02-second-thing-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | main worker · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | `02-second-thing-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
       },
       "keptTime": false
     },
@@ -109,7 +109,7 @@
       "root": 0,
       "path": ".nightshift/runs/b/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Only. | open | — | **—** | **—** | [./01-only-cc33.md](./01-only-cc33.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Only. | open | — | **—** | **—** | `01-only-cc33.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
       "keptTime": false
     },
@@ -120,6 +120,22 @@
         "text": "# Decisions\n\n---\n\n- A carried choice · answered by owner: 2026-12-04 11:00:00 +0400\n\n"
       },
       "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/inbox/decisions/carried-zz99.md",
+      "bytes": {
+        "text": "---\nstatus: approved\nby: owner\ncreated: 2026-12-02 10:00:00 +0400\nanswered: 2026-12-04 11:00:00 +0400\n---\n# A carried choice\n\n<!-- nightshift:nav -->\n[Index](../../decisions.md)\n<!-- /nightshift:nav -->\n\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/a/inbox/decisions/which-db-qq11.md",
+      "bytes": {
+        "text": "---\nstatus: open\nitem: bb22\ncreated: 2026-12-10 09:00:00 +0400\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nPostgres or SQLite.\n"
+      },
+      "keptTime": true
     }
   ]
 }

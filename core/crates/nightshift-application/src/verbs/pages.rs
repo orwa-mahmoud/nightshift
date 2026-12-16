@@ -61,7 +61,7 @@ pub fn run(args: &[String]) -> u8 {
             .and_then(|()| decision_pages::run_page(&one));
         ok &= report(built);
     }
-    ok &= report(decision_pages::build(&site));
+    ok &= report(decision_pages::pages(&site));
     ok &= report(drafts::build(&site));
     u8::from(!ok)
 }

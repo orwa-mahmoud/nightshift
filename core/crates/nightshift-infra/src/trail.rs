@@ -1,0 +1,612 @@
+//! The way from one record to the next: a decision, the draft it became, the plan or run whose
+//! item took it up, and that item's receipt. Each record links its index, the open ones beside it
+//! and the other steps. A record that moves keeps its links: one that no longer opens is pointed at
+//! where the record it names is now, found by its id.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::archive::{has_scheme, links, resolve, Relocation};
+use nightshift_domain::migrate::relative;
+use nightshift_domain::naming::slug;
+use nightshift_domain::nav;
+use nightshift_domain::{decision, path_text, punch, record};
+
+use crate::receipt_files::rewrite_keeping_time;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+/// Folders that hold no record a person reads: the runtime's own, worktrees and exports.
+const SKIPPED: [&str; 3] = ["run", "worktrees", "support"];
+
+/// Which record a page is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Decision,
+    Draft,
+    Receipt,
+    /// A plan, or a run's punch list, by how far its items have come: staged, filed, running.
+    List(u8),
+    /// A page that lists decisions or drafts.
+    Index,
+    Other,
+}
+
+/// One Markdown page of the records, by its path from the records folder.
+struct Page {
+    rel: String,
+    kind: Kind,
+    /// The id its file's name ends with; empty for a page that is no single record.
+    id: String,
+    text: String,
+}
+
+/// Where an item of a list is, and the records its lines link to.
+struct Item {
+    list: String,
+    /// What people call the list.
+    place: String,
+    from: Vec<String>,
+    stage: u8,
+}
+
+/// Every page under the records folder, and what is found by id.
+struct Records {
+    root: PathBuf,
+    pages: Vec<Page>,
+    items: BTreeMap<String, Item>,
+    /// Each decision, draft and receipt by its file's name.
+    named: HashMap<String, String>,
+    /// Where each list is, by the file name its plan has, and how far it has come.
+    lists: HashMap<String, (u8, String)>,
+}
+
+fn folder_of(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn name_of(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or(rel, |(_, name)| name)
+}
+
+/// The path a link in the page at `rel` names, and its fragment; `None` for a link that leaves
+/// the records: a web address, an absolute path or a place on the same page.
+fn named_path(rel: &str, target: &str) -> Option<(String, String)> {
+    let (path, fragment) = target.split_once('#').unwrap_or((target, ""));
+    if path.is_empty() || path_text::is_absolute(path) || has_scheme(path) {
+        return None;
+    }
+    Some((
+        resolve(folder_of(rel), &path.replace("%20", " ")),
+        fragment.to_owned(),
+    ))
+}
+
+/// The targets of the links in `text`.
+fn targets(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    links(text, |target| {
+        out.push(target.to_owned());
+        target.to_owned()
+    });
+    out
+}
+
+/// The ids of the decisions and drafts `text` links to.
+fn records_in(text: &str) -> Vec<String> {
+    targets(text)
+        .iter()
+        .filter_map(|t| {
+            let path = t.split('#').next().unwrap_or_default();
+            let folder = name_of(folder_of(path));
+            (folder == "decisions" || folder == "drafts")
+                .then(|| decision::file_id(name_of(path)))?
+        })
+        .collect()
+}
+
+/// `text` with its relative links still reaching what they named once it moves from the folder
+/// `from` to the folder `to`, both inside the records folder.
+#[must_use]
+pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
+    let inside = |p: &Path| p.strip_prefix(site.state().root()).map(Path::to_path_buf);
+    let (Ok(from), Ok(to)) = (inside(from), inside(to)) else {
+        return text.to_owned();
+    };
+    if from == to {
+        return text.to_owned();
+    }
+    let moved = Relocation {
+        back: "../".repeat(to.components().count()),
+        dir: from.to_string_lossy().replace('\\', "/"),
+        moved: &HashSet::new(),
+    }
+    .relocate(text);
+    if text.ends_with('\n') {
+        moved
+    } else {
+        moved.trim_end_matches('\n').to_owned()
+    }
+}
+
+/// The folders each kind of record lives in, as this workspace lays them out.
+struct Places {
+    plans: String,
+    drafts: String,
+    archive: String,
+    indexes: [String; 2],
+}
+
+impl Places {
+    fn of(site: &Site) -> Option<Self> {
+        let rel = |p: PathBuf| {
+            p.strip_prefix(site.state().root())
+                .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+        };
+        Some(Self {
+            plans: rel(site.path("plans")?),
+            drafts: rel(site.path("drafts")?),
+            archive: rel(crate::archive::root(site)?),
+            indexes: [
+                rel(site.path("decision-index")?),
+                rel(site.path("drafting-table")?),
+            ],
+        })
+    }
+
+    fn kind(&self, rel: &str) -> Kind {
+        let folder = folder_of(rel);
+        let filed = rel
+            .strip_prefix(&self.archive)
+            .is_some_and(|r| r.starts_with('/'));
+        if folder == self.plans {
+            Kind::List(0)
+        } else if name_of(rel) == "punch-list.md" {
+            Kind::List(if filed { 1 } else { 2 })
+        } else if self.indexes.iter().any(|i| i == rel) || rel.ends_with("inbox/parking-lot.md") {
+            Kind::Index
+        } else if folder == self.drafts {
+            Kind::Draft
+        } else if folder.ends_with("inbox/decisions") {
+            Kind::Decision
+        } else if name_of(folder) == "receipts" {
+            Kind::Receipt
+        } else {
+            Kind::Other
+        }
+    }
+}
+
+impl Records {
+    fn read(site: &Site) -> Option<Self> {
+        let places = Places::of(site)?;
+        let root = site.state().root().to_path_buf();
+        let mut out = Self {
+            pages: Vec::new(),
+            items: BTreeMap::new(),
+            named: HashMap::new(),
+            lists: HashMap::new(),
+            root,
+        };
+        let mut stack = vec![String::new()];
+        while let Some(dir) = stack.pop() {
+            out.read_folder(&places, &dir, &mut stack);
+        }
+        out.pages.sort_by(|a, b| a.rel.cmp(&b.rel));
+        out.index(&places);
+        Some(out)
+    }
+
+    fn read_folder(&mut self, places: &Places, dir: &str, stack: &mut Vec<String>) {
+        let entries = fs::read_dir(self.root.join(dir));
+        for entry in entries.into_iter().flatten().filter_map(Result::ok) {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if dir.is_empty() {
+                name.clone()
+            } else {
+                format!("{dir}/{name}")
+            };
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                // What sits in a receipt's own folder is evidence, kept as it was taken.
+                let evidence = name_of(dir) == "receipts";
+                if !name.starts_with('.') && !SKIPPED.contains(&name.as_str()) && !evidence {
+                    stack.push(rel);
+                }
+                continue;
+            }
+            let markdown = Path::new(&name).extension().is_some_and(|e| e == "md");
+            let readable = kind.is_file() && markdown && !name.ends_with(".original.md");
+            // A page that cannot be read as text is Doctor's to name; nothing is written to it.
+            let Some(text) = readable
+                .then(|| fs::read_to_string(entry.path()).ok())
+                .flatten()
+            else {
+                continue;
+            };
+            let kind = places.kind(&rel);
+            let one = matches!(kind, Kind::Decision | Kind::Draft | Kind::Receipt);
+            self.pages.push(Page {
+                id: one
+                    .then(|| decision::file_id(&name))
+                    .flatten()
+                    .unwrap_or_default(),
+                rel,
+                kind,
+                text,
+            });
+        }
+    }
+
+    fn index(&mut self, places: &Places) {
+        for page in &self.pages {
+            if let Kind::List(stage) = page.kind {
+                let called = punch::shift_name(&page.text);
+                let place = if called.is_empty() {
+                    name_of(folder_of(&page.rel)).to_owned()
+                } else {
+                    called
+                };
+                let plan = format!("{}.md", slug(&place));
+                if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
+                    self.lists.insert(plan, (stage, page.rel.clone()));
+                }
+                for id in punch::item_ids(&page.text) {
+                    if self
+                        .items
+                        .get(&id)
+                        .is_some_and(|known| known.stage >= stage)
+                    {
+                        continue;
+                    }
+                    let lines = punch::item_text(&page.text, Some(&id)).unwrap_or_default();
+                    let item = Item {
+                        list: page.rel.clone(),
+                        place: place.clone(),
+                        from: records_in(&lines),
+                        stage,
+                    };
+                    self.items.insert(id, item);
+                }
+            } else if !page.id.is_empty() {
+                // One still live is the record; a copy filed beside it is not.
+                let name = name_of(&page.rel).to_owned();
+                let live = !page.rel.starts_with(&format!("{}/", places.archive));
+                if live || !self.named.contains_key(&name) {
+                    self.named.insert(name, page.rel.clone());
+                }
+            }
+        }
+    }
+
+    /// The target a link of `page` has now: as it is while it opens, else where what it names went.
+    fn target_now(&self, page: &Page, target: &str, moves: &[(String, String)]) -> String {
+        let Some((path, fragment)) = named_path(&page.rel, target) else {
+            return target.to_owned();
+        };
+        let to = |rel: &str, fragment: &str| {
+            let path = relative(folder_of(&page.rel), rel).replace(' ', "%20");
+            if fragment.is_empty() {
+                path
+            } else {
+                format!("{path}#{fragment}")
+            }
+        };
+        let item = self.items.get(&fragment);
+        let opens = !path.starts_with("..") && self.root.join(&path).exists();
+        if opens {
+            // A list that is still there, and no longer holds the item the link names.
+            let gone = item.is_some_and(|item| {
+                item.list != path
+                    && self.pages.iter().any(|p| {
+                        p.rel == path
+                            && matches!(p.kind, Kind::List(_))
+                            && !punch::item_ids(&p.text).contains(&fragment)
+                    })
+            });
+            return match item {
+                Some(item) if gone => to(&item.list, &fragment),
+                _ => target.to_owned(),
+            };
+        }
+        if path.starts_with("..") {
+            return target.to_owned();
+        }
+        if let Some(item) = item {
+            return to(&item.list, &fragment);
+        }
+        if let Some(rel) = self.named.get(name_of(&path)) {
+            return to(rel, &fragment);
+        }
+        for (from, filed) in moves {
+            let Some(rest) = path.strip_prefix(&format!("{from}/")) else {
+                continue;
+            };
+            let rel = format!("{filed}/{rest}");
+            if self.root.join(&rel).exists() {
+                return to(&rel, &fragment);
+            }
+        }
+        // A plan that became a run, linked with no item.
+        if name_of(folder_of(&path)) == "plans" {
+            if let Some((_, rel)) = self.lists.get(name_of(&path)) {
+                return to(rel, &fragment);
+            }
+        }
+        // A filed page that names its own run where it was live.
+        if let Some((group, _)) = page.rel.split_once("/runs/") {
+            let rel = format!("{group}/{path}");
+            if self.root.join(&rel).exists() {
+                return to(&rel, &fragment);
+            }
+        }
+        target.to_owned()
+    }
+
+    fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &Page> {
+        self.pages
+            .iter()
+            .filter(move |p| p.kind == kind && !p.id.is_empty())
+    }
+
+    /// The link from `page` to another page.
+    fn link(page: &Page, label: &str, rel: &str, fragment: &str) -> String {
+        let mut target = relative(folder_of(&page.rel), rel);
+        if !fragment.is_empty() {
+            target.push('#');
+            target.push_str(fragment);
+        }
+        nav::link(label, &target)
+    }
+
+    /// The other steps of the way a decision or a draft is on: where it came from, the draft, the
+    /// item that took it up and that item's receipt.
+    fn steps(&self, page: &Page) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut ids = vec![page.id.clone()];
+        if page.kind == Kind::Draft {
+            for id in records_in(&record::get(&page.text, "from")) {
+                if let Some(one) = self.of_kind(Kind::Decision).find(|p| p.id == id) {
+                    out.push(Self::link(page, "Decision", &one.rel, ""));
+                }
+            }
+        } else {
+            for one in self.of_kind(Kind::Draft) {
+                if records_in(&record::get(&one.text, "from")).contains(&page.id) {
+                    out.push(Self::link(page, "Draft", &one.rel, ""));
+                    ids.push(one.id.clone());
+                }
+            }
+        }
+        for (id, item) in &self.items {
+            if !item.from.iter().any(|f| ids.contains(f)) {
+                continue;
+            }
+            out.push(Self::link(
+                page,
+                &format!("In {}", item.place),
+                &item.list,
+                id,
+            ));
+            let receipt = self.named.values().find(|rel| {
+                name_of(folder_of(rel)) == "receipts"
+                    && decision::file_id(name_of(rel)).as_deref() == Some(id)
+            });
+            if let Some(rel) = receipt {
+                out.push(Self::link(page, "Receipt", rel, ""));
+            }
+        }
+        out
+    }
+}
+
+/// How the records of one kind are listed: the page that lists them, the open ones in its order,
+/// and what one is called.
+struct Listed {
+    index: String,
+    open: Vec<String>,
+    word: &'static str,
+}
+
+impl Listed {
+    /// The navigation line of `page`.
+    fn line(&self, records: &Records, page: &Page) -> String {
+        let mut out = vec![Records::link(page, "Index", &self.index, "")];
+        if let Some(at) = self.open.iter().position(|rel| *rel == page.rel) {
+            let beside = [
+                (at.checked_sub(1), format!("← previous {}", self.word)),
+                (Some(at + 1), format!("next {} →", self.word)),
+            ];
+            for (at, label) in beside {
+                if let Some(rel) = at.and_then(|at| self.open.get(at)) {
+                    out.push(Records::link(page, &label, rel, ""));
+                }
+            }
+        }
+        out.extend(records.steps(page));
+        out.join(" · ")
+    }
+}
+
+/// Whether the list at `rel` belongs to a run that has started: its contract and items are on
+/// record then, and only its boxes change.
+fn started(root: &Path, rel: &str) -> bool {
+    let run = root.join(folder_of(rel)).join("run");
+    ["shift-policy.json", ".shift-armed"]
+        .iter()
+        .any(|f| run.join(f).exists())
+}
+
+/// Bring every record's links up to date: point the ones that no longer open at where the record
+/// is now, with `moves` naming folders that just moved, and write the navigation of each decision
+/// and draft. The caller holds the site lock.
+///
+/// # Errors
+/// A record could not be written.
+pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), String> {
+    let Some(mut records) = Records::read(site) else {
+        return Ok(());
+    };
+    let index = site.path("decision-index").filter(|p| !p.is_file());
+    if index.is_some() && records.of_kind(Kind::Decision).next().is_some() {
+        crate::decision_pages::index_page(site)?;
+        records = Records::read(site).unwrap_or(records);
+    }
+    let rel = |p: &Path| {
+        p.strip_prefix(&records.root)
+            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+    };
+    // A line naming two neighbours changes two more files with every new record, which makes
+    // teammates' branches conflict, so a shared project's records name only their index.
+    let beside = |shared: bool, open: Vec<String>| if shared { Vec::new() } else { open };
+    let index = |key: &str| site.path(key).map_or_default(|p| rel(&p));
+    let decisions = Listed {
+        index: index("decision-index"),
+        open: beside(
+            crate::archive::site_shares(site, "receipts"),
+            crate::decision_pages::open_in_order(site),
+        ),
+        word: "decision",
+    };
+    let drafts = Listed {
+        index: index("drafting-table"),
+        open: beside(
+            crate::archive::site_shares(site, "drafts"),
+            crate::drafts::listed(site)
+                .iter()
+                .map(|k| rel(&k.file))
+                .collect(),
+        ),
+        word: "draft",
+    };
+    for page in &records.pages {
+        if page.kind == Kind::List(2) && started(&records.root, &page.rel) {
+            continue;
+        }
+        let mut changed = false;
+        let mut text = links(&page.text, |target| {
+            let now = records.target_now(page, target, moves);
+            changed |= now != target;
+            now
+        });
+        if !changed {
+            text.clone_from(&page.text);
+        }
+        let listed = match page.kind {
+            Kind::Decision if !decision::is_notice(&page.text) => Some(&decisions),
+            Kind::Draft => Some(&drafts),
+            _ => None,
+        };
+        if let Some(listed) = listed.filter(|_| !page.id.is_empty()) {
+            text = nav::set(&text, &listed.line(&records, page));
+        }
+        if page.kind == Kind::Index {
+            let file = records.root.join(&page.rel);
+            let line = elsewhere(site, &file);
+            text = if line.is_empty() {
+                nav::without(&text)
+            } else {
+                nav::set(&text, &line)
+            };
+        }
+        if text != page.text {
+            rewrite_keeping_time(&records.root.join(&page.rel), &text)
+                .map_err(|e| format!("writing {}: {e}", page.rel))?;
+        }
+    }
+    Ok(())
+}
+
+/// As [`refresh_held`], taking the site lock.
+///
+/// # Errors
+/// The lock is busy, or a record could not be written.
+pub fn refresh(site: &Site, moves: &[(String, String)]) -> Result<(), String> {
+    let _held = crate::drafts::hold(site)?;
+    refresh_held(site, moves)
+}
+
+/// The links a receipt carries back to what its item came from: the item in `list`, the draft it
+/// was and the decision behind it. Nothing for an item that came from neither.
+#[must_use]
+pub fn behind(list: &Path, receipt: &Path, id: &str) -> Vec<String> {
+    let Ok(text) = fs::read_to_string(list) else {
+        return Vec::new();
+    };
+    let lines = punch::item_text(&text, Some(id)).unwrap_or_default();
+    let shown = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let (list, receipt) = (shown(list), shown(receipt));
+    let linked = |from: &str, text: &str, folder: &str| -> Vec<String> {
+        targets(text)
+            .iter()
+            .filter_map(|t| {
+                let (path, _) = named_path(from.trim_start_matches('/'), t)?;
+                let path = if from.starts_with('/') {
+                    format!("/{path}")
+                } else {
+                    path
+                };
+                (name_of(folder_of(&path)) == folder && is_plain_file(Path::new(&path)))
+                    .then_some(path)
+            })
+            .collect()
+    };
+    let drafts = linked(&list, &lines, "drafts");
+    let mut decisions = linked(&list, &lines, "decisions");
+    for draft in &drafts {
+        let from = fs::read_to_string(draft).map_or_default(|t| record::get(&t, "from"));
+        decisions.extend(linked(draft, &from, "decisions"));
+    }
+    if drafts.is_empty() && decisions.is_empty() {
+        return Vec::new();
+    }
+    let dir = folder_of(&receipt);
+    let mut out = vec![nav::link("Item", &format!("{}#{id}", relative(dir, &list)))];
+    let each = [("Draft", drafts), ("Decision", decisions)];
+    for (label, paths) in each {
+        out.extend(paths.iter().map(|p| nav::link(label, &relative(dir, p))));
+    }
+    out
+}
+
+/// The line a page of decisions or drafts opens with: the project's other pages, and the plans
+/// waiting in staging. `page` is where it is written; a filed page leaves the plans out, so that
+/// history does not change with what waits today. Empty when there is nothing else to open.
+#[must_use]
+pub fn elsewhere(site: &Site, page: &Path) -> String {
+    let Some(dir) = page.parent().map(|d| d.display().to_string()) else {
+        return String::new();
+    };
+    let mut out = Vec::new();
+    let mut to = |label: &str, file: &Path| {
+        if file != page {
+            out.push(nav::link(
+                label,
+                &relative(&dir, &file.display().to_string()),
+            ));
+        }
+    };
+    for (label, key) in [
+        ("Decisions", "decision-index"),
+        ("Drafts", "drafting-table"),
+    ] {
+        if let Some(file) = site.path(key).filter(|p| p.is_file()) {
+            to(label, &file);
+        }
+    }
+    let filed = crate::archive::root(site).is_some_and(|root| page.starts_with(root));
+    let plans = site
+        .path("plans")
+        .filter(|_| !filed)
+        .map_or_default(|d| crate::named_files::files(&d));
+    for plan in plans {
+        let name = fs::read_to_string(&plan).map_or_default(|t| punch::shift_name(&t));
+        if !name.is_empty() {
+            to(&format!("Plan: {name}"), &plan);
+        }
+    }
+    out.join(" · ")
+}

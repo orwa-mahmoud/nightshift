@@ -77,7 +77,7 @@
       "root": 0,
       "path": ".nightshift/archive/2026-12-12/runs/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: ended\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Items: 2 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | ticked | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) · [evidence](../../../../runs/night/receipts/01-one-aa11) |\n| 2. Two. | ticked | [receipts/02-two-bb22.md](receipts/02-two-bb22.md) |\n\n## Open decisions\n\n- Two · Which?\n\n## Records\n\n- [Parking lot](inbox/parking-lot.md)\n- [Snag log](inbox/snag-log.md)\n"
+        "text": "# night\n\n- State: ended\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Items: 2 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | ticked | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) · [evidence](receipts/01-one-aa11) |\n| 2. Two. | ticked | [receipts/02-two-bb22.md](receipts/02-two-bb22.md) |\n\n## Open decisions\n\n- Two · Which?\n\n## Records\n\n- [Parking lot](inbox/parking-lot.md)\n- [Snag log](inbox/snag-log.md)\n"
       },
       "keptTime": false
     },
@@ -93,7 +93,7 @@
       "root": 0,
       "path": ".nightshift/archive/2026-12-12/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking Lot\n\n---\n\n- a choice · answered with A\n"
+        "text": "# Parking Lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a choice · answered with A\n"
       },
       "keptTime": false
     },

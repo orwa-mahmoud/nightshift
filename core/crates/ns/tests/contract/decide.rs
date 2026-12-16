@@ -37,7 +37,9 @@ fn normal(text: &str) -> String {
         Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \(UTC[+-][0-9]{2}:[0-9]{2}\)")
             .expect("compiles");
     let id = Regex::new(r"<!-- id: [a-z0-9]{4} -->").expect("compiles");
-    id.replace_all(&time.replace_all(text, "<time>"), "<!-- id: <id> -->")
+    let linked = Regex::new(r"\.md#[a-z0-9]{4}\)").expect("compiles");
+    let text = linked.replace_all(text, ".md#<id>)");
+    id.replace_all(&time.replace_all(&text, "<time>"), "<!-- id: <id> -->")
         .into_owned()
 }
 

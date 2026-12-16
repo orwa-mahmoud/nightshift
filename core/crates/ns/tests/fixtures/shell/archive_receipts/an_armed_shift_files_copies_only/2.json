@@ -63,7 +63,7 @@
       "root": 0,
       "path": ".nightshift/archive/2026-12-12/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking Lot\n\n---\n\n- a choice · answered with A\n"
+        "text": "# Parking Lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a choice · answered with A\n"
       },
       "keptTime": false
     },
@@ -127,7 +127,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Two](decisions/two.md) | open |  |  |  |\n\n---\n\nFiled: [2026-12-12](../../../archive/2026-12-12/runs/night/inbox/parking-lot.md)\n"
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Two](decisions/two.md) | open |  |  |  |\n\n---\n\nFiled: [2026-12-12](../../../archive/2026-12-12/runs/night/inbox/parking-lot.md)\n"
       },
       "keptTime": false
     },

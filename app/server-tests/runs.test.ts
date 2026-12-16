@@ -92,7 +92,8 @@ describe("runs over HTTP", () => {
     const drafts = join(project, ".nightshift/staging/drafts");
     const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
     const draft = await readFile(join(drafts, revision ?? ""), "utf8");
-    expect(draft).toContain("# Revision of 1. Drop empty log lines\n\n- Revises [item t1dy of run tidy-logs]");
+    expect(draft).toContain("# Revision of 1. Drop empty log lines\n");
+    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
     expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);

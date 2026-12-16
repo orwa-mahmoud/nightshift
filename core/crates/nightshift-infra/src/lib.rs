@@ -104,6 +104,7 @@ pub mod sqlite;
 pub mod state_dir;
 pub mod status;
 pub mod time_states;
+pub mod trail;
 pub mod updates;
 pub mod usage;
 pub mod verdicts;

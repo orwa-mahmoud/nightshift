@@ -169,7 +169,13 @@ fn origin_of(site: &Site, source: &Source<'_>) -> Result<(Origin, String), Refus
 /// The new plan `name`: a run list's contract and open items, or the template filled in.
 fn plan_text(site: &Site, origin: &Origin, name: &str) -> std::io::Result<String> {
     match origin {
-        Origin::List(list) => fs::read_to_string(list).map(|t| plan::split_items(&t, Split::Open)),
+        Origin::List(list) => fs::read_to_string(list).map(|t| {
+            let open = plan::split_items(&t, Split::Open);
+            match (list.parent(), site.path("plans")) {
+                (Some(from), Some(to)) => crate::trail::moved(site, &open, from, &to),
+                _ => open,
+            }
+        }),
         Origin::Template(template) => fs::read_to_string(template).map(|t| {
             let ns = site.state().root().display().to_string();
             let run = if site.keeps_runs() {

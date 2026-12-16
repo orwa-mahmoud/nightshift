@@ -293,7 +293,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
     let table = read(&f, "staging/drafting-table.md");
     let at = format!("drafts/revision-of-1-keep-the-heading-{first}.md");
     assert!(table.contains(&format!("]({at})")), "{table}");
-    let draft = read(&f, &format!("staging/{at}"));
+    let draft = nightshift_domain::nav::without(&read(&f, &format!("staging/{at}")));
     assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of run done](../../runs/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
 
     // To a place in a plan.

@@ -34,7 +34,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/decisions/no-title-y01s.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n"
+        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [next decision →](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\n"
       },
       "keptTime": false
     },
@@ -50,7 +50,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/decisions/ship-it-bc77.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\nDefault: yes\n"
+        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](no-title-y01s.md) · [next decision →](which-database-ppci.md)\n<!-- /nightshift:nav -->\n\nDefault: yes\n"
       },
       "keptTime": false
     },
@@ -58,7 +58,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/decisions/which-database-ppci.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
+        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
       },
       "keptTime": false
     },
@@ -66,9 +66,17 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [· no title](decisions/no-title-y01s.md) | open | Item 1 — First item. |  | 2026-12-12 |\n| [Ship it?](decisions/ship-it-bc77.md) | open | Item 1 — First item. |  | 2026-12-12 |\n| [Which database?](decisions/which-database-ppci.md) | open | Item 1 — First item. |  | 2026-12-12 |\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] 2026-12-12 revived the shift after a crash](decisions/notice-2026-12-12-revived-the-shift-after-a-crash-fjhl.md) | Item 1 — First item. | 2026-12-12 |\n\n---\n\nA note someone left.\n"
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [· no title](decisions/no-title-y01s.md) | open | Item 1 — First item. |  | 2026-12-12 |\n| [Ship it?](decisions/ship-it-bc77.md) | open | Item 1 — First item. |  | 2026-12-12 |\n| [Which database?](decisions/which-database-ppci.md) | open | Item 1 — First item. |  | 2026-12-12 |\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] 2026-12-12 revived the shift after a crash](decisions/notice-2026-12-12-revived-the-shift-after-a-crash-fjhl.md) | Item 1 — First item. | 2026-12-12 |\n\n---\n\nA note someone left.\n"
       },
       "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/archive/2026-12-01/inbox/decisions/old-choice-zz99.md",
+      "bytes": {
+        "text": "---\nstatus: approved\nby: owner\ncreated: 2026-12-01 09:00:00 +0400\n---\n\n# An old choice\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n"
+      },
+      "keptTime": true
     }
   ]
 }

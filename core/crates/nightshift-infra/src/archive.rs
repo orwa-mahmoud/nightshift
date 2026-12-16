@@ -151,6 +151,7 @@ pub fn site_shares(site: &Site, record: &str) -> bool {
     let probe = match record {
         "plans" => at3("plans").map(|p| format!("{p}/plan.md")),
         "decisions" => at3("decisions").map(|p| format!("{p}/thread.md")),
+        "drafts" => at3("drafts").map(|p| format!("{p}/draft.md")),
         "rules" => at3("rules"),
         "receipts" => at3("receipts").map(|p| format!("{}/receipt.md", p.replacen('*', "run", 1))),
         "summaries" => {

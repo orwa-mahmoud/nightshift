@@ -55,6 +55,7 @@ pub mod loop_guard;
 pub mod migrate;
 pub mod morning_read;
 pub mod naming;
+pub mod nav;
 pub mod normalize;
 pub mod observed;
 pub mod path_text;

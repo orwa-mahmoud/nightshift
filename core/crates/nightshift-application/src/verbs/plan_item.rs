@@ -333,6 +333,11 @@ fn move_item(a: &Args) -> Result<String, Die> {
         return Err(both());
     }
     nightshift_infra::write::replace(&p.src, &rest).map_err(|_| both())?;
+    if let Err(why) = nightshift_infra::trail::refresh_held(&p.site, &[]) {
+        eprintln!(
+            "plan-item: the item moved, but links to it were not updated; run ns pages: {why}"
+        );
+    }
     Ok(format!("moved {} {}", a.id, p.dst_rel))
 }
 

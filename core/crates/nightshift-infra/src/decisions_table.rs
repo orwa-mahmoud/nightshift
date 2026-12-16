@@ -33,6 +33,8 @@ static DAY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}").expect("compiles"));
 static LOT_MARKER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
+static LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\[([^\]]*)\]\([^)]*\)").expect("compiles"));
 static RECEIPT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(^|/)receipts/").expect("compiles"));
 static RECEIPT_TAIL: LazyLock<Regex> =
@@ -127,6 +129,15 @@ struct Decision<'a> {
 pub struct Rows {
     pub lines: Vec<String>,
     pub ranked: bool,
+    /// The files of the open ones, in the order of their rows.
+    pub open: Vec<String>,
+}
+
+/// One row: what it is ordered by, its cells, and its file when the decision is open.
+struct Row {
+    key: String,
+    line: String,
+    open: Option<String>,
 }
 
 struct Builder<'a> {
@@ -134,7 +145,7 @@ struct Builder<'a> {
     table: Table,
     priorities: &'a Labels,
     ranked: bool,
-    ordered: Vec<(String, String)>,
+    ordered: Vec<Row>,
     receipts: HashMap<(String, String), (String, String)>,
 }
 
@@ -146,16 +157,18 @@ impl Builder<'_> {
                 .map_or_else(|| format!("../{path}"), str::to_owned),
             Page::Project => path.to_owned(),
         };
-        format!("[{}]({})", cell(text), path.replace(' ', "%20"))
+        // A link inside the words would end this one early.
+        let text = LINK.replace_all(text, "$1");
+        format!("[{}]({})", cell(&text), path.replace(' ', "%20"))
     }
 
-    fn place(&mut self, key: String, row: String) {
+    fn place(&mut self, row: Row) {
         let at = self
             .ordered
             .iter()
-            .position(|(k, _)| *k < key)
+            .position(|r| r.key < row.key)
             .unwrap_or(self.ordered.len());
-        self.ordered.insert(at, (key, row));
+        self.ordered.insert(at, row);
     }
 
     fn item_cell(&self, item: &str, root: &str) -> String {
@@ -209,14 +222,18 @@ impl Builder<'_> {
             format!("{} | ", cell(&shift))
         };
         let date: String = day.chars().take(10).collect();
-        let row = format!(
+        let line = format!(
             "| {} | {priority}{shift_cell}{} | {} | {} | {date} |",
             self.link(title, path),
             cell(status),
             self.item_cell(item, root),
             cell(by)
         );
-        self.place(key, row);
+        self.place(Row {
+            key,
+            line,
+            open: (open && path.contains("inbox/decisions/")).then(|| path.to_owned()),
+        });
     }
 
     fn add_notice(&mut self, title: &str, during: &str, day: &str, path: &str) {
@@ -225,8 +242,12 @@ impl Builder<'_> {
         }
         let during = if raw_id(during) { "" } else { during };
         let date: String = day.chars().take(10).collect();
-        let row = format!("| {} | {} | {date} |", self.link(title, path), cell(during));
-        self.place(day.to_owned(), row);
+        let line = format!("| {} | {} | {date} |", self.link(title, path), cell(during));
+        self.place(Row {
+            key: day.to_owned(),
+            line,
+            open: None,
+        });
     }
 
     fn decision(&mut self, base: &Path, path: &str, root: &str) {
@@ -392,7 +413,8 @@ pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities:
         }
     }
     Rows {
-        lines: rows.ordered.into_iter().map(|(_, row)| row).collect(),
+        open: rows.ordered.iter().filter_map(|r| r.open.clone()).collect(),
+        lines: rows.ordered.into_iter().map(|r| r.line).collect(),
         ranked,
     }
 }

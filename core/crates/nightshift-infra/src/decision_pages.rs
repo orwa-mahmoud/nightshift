@@ -2,7 +2,7 @@
 //! a decision file first, and the project's index of every decision of every run.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::is_marker;
 use nightshift_domain::inbox::read;
@@ -129,6 +129,16 @@ pub fn import(site: &Site) -> Result<Import, String> {
     })
 }
 
+/// The page `text` with the project's other pages under its heading.
+fn opened(site: &Site, page: &Path, text: &str) -> String {
+    let line = crate::trail::elsewhere(site, page);
+    if line.is_empty() {
+        text.to_owned()
+    } else {
+        nightshift_domain::nav::set(text, &line)
+    }
+}
+
 /// Put `text` into `file` unless it already holds it. Refused for empty text.
 fn put(file: &Path, text: &str) -> Result<(), String> {
     if text.is_empty() {
@@ -205,24 +215,25 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         page.push_str(&imported.left);
         page.push('\n');
     }
+    let page = opened(site, &lot, &page);
     put(&lot, &page)
 }
 
-/// The run's parking-lot page, then the project's index of every decision, live and filed.
+/// The run's parking-lot page and the project's index of every decision, then the links of every
+/// record.
 ///
 /// # Errors
-/// A page could not be built or written, or the archive root is refused.
+/// A page or a record could not be written, or the archive root is refused.
 pub fn build(site: &Site) -> Result<(), String> {
-    let Some(index) = site.path("decision-index") else {
-        return Ok(());
-    };
-    if fs::symlink_metadata(&index).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Ok(());
-    }
-    run_page(site)?;
+    pages(site)?;
+    crate::trail::refresh(site, &[])
+}
+
+/// Every decision of the project, live and filed, as its index lists them. `None` when the archive
+/// root is refused.
+fn project_rows(site: &Site) -> Option<Rows> {
     let ns = site.state().root();
-    let root =
-        archive::root(site).ok_or("archive.root must name a directory inside .nightshift/")?;
+    let root = archive::root(site)?;
     let root_rel = root
         .strip_prefix(ns)
         .map_or_default(|p| p.to_string_lossy().into_owned());
@@ -233,7 +244,48 @@ pub fn build(site: &Site) -> Result<(), String> {
     let under: Vec<&str> = under.iter().map(String::as_str).collect();
     let found = paths(ns, &under);
     let priorities = Labels::of(Some(site), PRIORITIES);
-    let all = rows(ns, &found, Page::Project, Table::Decisions, &priorities);
+    Some(rows(
+        ns,
+        &found,
+        Page::Project,
+        Table::Decisions,
+        &priorities,
+    ))
+}
+
+/// The files of the open decisions in the order the project's index lists them.
+#[must_use]
+pub fn open_in_order(site: &Site) -> Vec<String> {
+    project_rows(site).map_or_default(|rows| rows.open)
+}
+
+/// The run's parking-lot page, then the project's index of every decision, live and filed.
+///
+/// # Errors
+/// A page could not be built or written, or the archive root is refused.
+pub fn pages(site: &Site) -> Result<(), String> {
+    if index_file(site).is_none() {
+        return Ok(());
+    }
+    run_page(site)?;
+    index_page(site)
+}
+
+/// The project's index of decisions, in a layout that has one; never a link somebody put there.
+fn index_file(site: &Site) -> Option<PathBuf> {
+    site.path("decision-index")
+        .filter(|p| !fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()))
+}
+
+/// The project's index of every decision, live and filed. Nothing while there is none.
+///
+/// # Errors
+/// The page could not be written, or the archive root is refused.
+pub fn index_page(site: &Site) -> Result<(), String> {
+    let Some(index) = index_file(site) else {
+        return Ok(());
+    };
+    let all = project_rows(site).ok_or("archive.root must name a directory inside .nightshift/")?;
     if all.lines.is_empty() {
         return Ok(());
     }
@@ -241,5 +293,5 @@ pub fn build(site: &Site) -> Result<(), String> {
         "# Decisions\n\n{HEAD}\n\n{}\n",
         table(&["Decision", "Shift", "Status", "Item", "By", "Date"], &all)
     );
-    put(&index, &page)
+    put(&index, &opened(site, &index, &page))
 }

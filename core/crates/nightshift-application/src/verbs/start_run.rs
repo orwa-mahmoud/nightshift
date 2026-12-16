@@ -15,7 +15,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, clock, hosts, lease, plan_record, policy_write, records, recovery, rules_check, runs,
-    scaffold, shift_log, work_target, worker, workspace,
+    scaffold, shift_log, trail, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-run.txt");
@@ -222,6 +222,11 @@ impl Run<'_> {
         }
         self.unstaged = true;
         ok(&format!("plan {} left staging", self.o.plan));
+        if let Err(why) = trail::refresh(&self.site, &[]) {
+            warn(&format!(
+                "links the records that name this plan still point at its old place until ns pages runs: {why}"
+            ));
+        }
         Ok(())
     }
 
@@ -537,7 +542,11 @@ fn rendered(r: &Run) -> String {
         r.site.workspace().display().to_string()
     };
     let rel = run_rel(r);
-    owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")))
+    let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
+    match r.plan_file.parent() {
+        Some(from) => trail::moved(&r.site, &text, from, &r.ns().join(&rel)),
+        None => text,
+    }
 }
 
 fn write_punch_list(punch: &Path, name: &str, text: &str) -> Result<(), u8> {

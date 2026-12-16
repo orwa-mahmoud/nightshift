@@ -35,7 +35,7 @@
       "root": 0,
       "path": ".nightshift/staging/plans/night-work.md",
       "bytes": {
-        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](x.md)\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n"
+        "text": "# Punch List — Night work\n\n## Shift contract\n\nBe careful.\n\n## Items\n\n- [ ] **2. Open one.** <!-- id: bb22 -->\n  - [link](../../runs/night/x.md)\n- [ ] **4. Open two.** <!-- id: dd44 -->\n\n## Notes\n\nAfter the items.\n"
       },
       "keptTime": false
     }

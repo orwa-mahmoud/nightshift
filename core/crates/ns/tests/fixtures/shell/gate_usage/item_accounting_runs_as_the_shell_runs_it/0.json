@@ -41,7 +41,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-10\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | open | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| 3. Three. | open | — | **—** | **—** | [./03-three-cc33.md](./03-three-cc33.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-10\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | open | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) |\n| 2. Two. | open | — | **—** | **—** | `02-two-bb22.md` |\n| 3. Three. | open | — | **—** | **—** | `03-three-cc33.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
       "keptTime": false
     },

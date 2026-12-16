@@ -365,7 +365,12 @@ fn record_links(
     let wanted = [
         (Some(receipts.join("README.md")), "Receipts"),
         (site.path("parking-lot"), "Parking lot"),
-        (site.path("snag-log"), "Snag log"),
+        // An empty one has nothing to read, and is dropped when the run is filed.
+        (
+            site.path("snag-log")
+                .filter(|p| !crate::archive_files::page_stub(p)),
+            "Snag log",
+        ),
         (morning.map(|m| receipts.join(m)), "Morning page"),
         (plan, "Plan record"),
     ];

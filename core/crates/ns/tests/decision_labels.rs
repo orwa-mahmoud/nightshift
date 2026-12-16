@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use nightshift_domain::nav::without;
+
 struct Place {
     root: PathBuf,
 }
@@ -64,7 +66,7 @@ impl Place {
             .map(|p| {
                 (
                     p.file_stem().unwrap().to_string_lossy().into_owned(),
-                    std::fs::read_to_string(&p).unwrap(),
+                    without(&std::fs::read_to_string(&p).unwrap()),
                 )
             })
             .collect();
@@ -181,7 +183,7 @@ fn a_page_without_priorities_has_no_column_for_them_and_an_old_heading_is_shown_
         "{page}"
     );
     assert_eq!(
-        place.read("runs/night/inbox/decisions/item-25-g26t.md"),
+        without(&place.read("runs/night/inbox/decisions/item-25-g26t.md")),
         record
     );
 }

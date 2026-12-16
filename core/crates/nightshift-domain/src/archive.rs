@@ -25,7 +25,8 @@ pub fn named_base(layout: &str, date: &str, id: &str, name: &str) -> String {
 }
 
 /// A path relative to `dir`, with `.` and inner `..` steps resolved.
-fn resolve(dir: &str, path: &str) -> String {
+#[must_use]
+pub fn resolve(dir: &str, path: &str) -> String {
     let joined = if dir.is_empty() {
         path.to_owned()
     } else {
@@ -62,13 +63,7 @@ impl Relocation<'_> {
         if path.is_empty() || crate::path_text::is_absolute(path) || self.moved.contains(path) {
             return target.to_owned();
         }
-        let scheme = path.find(':').is_some_and(|c| {
-            let s = &path[..c];
-            s.chars().next().is_some_and(|f| f.is_ascii_alphabetic())
-                && s.chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || "+.-".contains(ch))
-        });
-        if scheme {
+        if has_scheme(path) {
             return target.to_owned();
         }
         let rel = resolve(&self.dir, path);
@@ -76,31 +71,6 @@ impl Relocation<'_> {
             return target.to_owned();
         }
         format!("{}{rel}{frag}", self.back)
-    }
-
-    fn rewrite(&self, line: &str) -> String {
-        let b = line.as_bytes();
-        let mut out = String::new();
-        let mut i = 0;
-        while i < b.len() {
-            if b[i] == b'`' {
-                let close = code_span_end(b, i);
-                out.push_str(&line[i..close]);
-                i = close;
-                continue;
-            }
-            if let Some(stop) = link_target_end(b, i) {
-                out.push_str("](");
-                out.push_str(&self.repoint(&line[i + 2..stop]));
-                out.push(')');
-                i = stop + 1;
-                continue;
-            }
-            let ch = line[i..].chars().next().unwrap_or(' ');
-            out.push(ch);
-            i += ch.len_utf8();
-        }
-        out
     }
 
     /// The record with its relative links repointed for where its copy sits.
@@ -117,26 +87,57 @@ impl Relocation<'_> {
             dir,
             moved: self.moved,
         };
-        let mut fence = false;
-        let mut out = String::new();
-        for line in text.split_terminator('\n') {
-            let lead = line.trim_start();
-            if lead.starts_with("```") || lead.starts_with("~~~") {
-                fence = !fence;
-                out.push_str(line);
-            } else if fence {
-                out.push_str(line);
-            } else if let Some(def) = reference(line) {
-                for part in [def.0.as_str(), &me.repoint(def.1), def.2] {
-                    out.push_str(part);
-                }
-            } else {
-                out.push_str(&me.rewrite(line));
-            }
-            out.push('\n');
-        }
-        out
+        links(text, |target| me.repoint(target))
     }
+}
+
+/// The text with the target of every link replaced by what `repoint` gives for it, code spans and
+/// fenced blocks left as written.
+pub fn links(text: &str, mut repoint: impl FnMut(&str) -> String) -> String {
+    let mut fence = false;
+    let mut out = String::new();
+    for line in text.split_terminator('\n') {
+        let lead = line.trim_start();
+        if lead.starts_with("```") || lead.starts_with("~~~") {
+            fence = !fence;
+            out.push_str(line);
+        } else if fence {
+            out.push_str(line);
+        } else if let Some(def) = reference(line) {
+            for part in [def.0.as_str(), &repoint(def.1), def.2] {
+                out.push_str(part);
+            }
+        } else {
+            out.push_str(&line_links(line, &mut repoint));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+fn line_links(line: &str, repoint: &mut impl FnMut(&str) -> String) -> String {
+    let b = line.as_bytes();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'`' {
+            let close = code_span_end(b, i);
+            out.push_str(&line[i..close]);
+            i = close;
+            continue;
+        }
+        if let Some(stop) = link_target_end(b, i) {
+            out.push_str("](");
+            out.push_str(&repoint(&line[i + 2..stop]));
+            out.push(')');
+            i = stop + 1;
+            continue;
+        }
+        let ch = line[i..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 /// A reference definition `[label]: target rest` split into its head, target and tail.
@@ -375,7 +376,9 @@ pub fn evidence_folders(text: &str) -> Vec<String> {
     seen
 }
 
-fn has_scheme(path: &str) -> bool {
+/// Whether a link's target opens with a scheme, as `https:` does.
+#[must_use]
+pub fn has_scheme(path: &str) -> bool {
     let Some((scheme, _)) = path.split_once(':') else {
         return false;
     };

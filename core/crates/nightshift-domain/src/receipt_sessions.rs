@@ -169,7 +169,7 @@ impl<'a> Redraw<'a> {
         if self.stage != Stage::Nav {
             return false;
         }
-        if line == "<!-- /nightshift:nav -->" {
+        if line == crate::nav::CLOSE {
             self.out.extend([raw, ""]);
             self.emit(false);
             self.stage = Stage::Top;
@@ -190,7 +190,7 @@ impl<'a> Redraw<'a> {
         if self.stage != Stage::Top {
             return false;
         }
-        if line == "<!-- nightshift:nav -->" {
+        if line == crate::nav::OPEN {
             self.out.extend(["", raw]);
             self.stage = Stage::Nav;
             return true;

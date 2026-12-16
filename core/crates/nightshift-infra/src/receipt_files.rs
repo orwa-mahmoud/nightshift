@@ -75,10 +75,15 @@ pub fn evidence_dir(receipts: &Path, name: &str) -> Option<PathBuf> {
     (is_plain_folder(&dir) && holds_a_file(&dir)).then_some(dir)
 }
 
-/// An index row's Receipt cell: the receipt, and its evidence folder when it holds anything.
+/// An index row's Receipt cell: the receipt, and its evidence folder when it holds anything. One
+/// not written yet is named without a link, which would open nothing.
 #[must_use]
 pub fn cell(receipts: &Path, name: &str) -> String {
-    let mut out = format!("[./{name}](./{name})");
+    let mut out = if receipts.join(name).exists() {
+        format!("[./{name}](./{name})")
+    } else {
+        format!("`{name}`")
+    };
     if evidence_dir(receipts, name).is_some() {
         out.push_str(" · [evidence](./");
         out.push_str(name.strip_suffix(".md").unwrap_or(name));

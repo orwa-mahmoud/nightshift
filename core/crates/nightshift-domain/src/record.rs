@@ -81,7 +81,7 @@ pub fn get(text: &str, key: &str) -> String {
         .map_or_default(|l| field_value(l).to_owned())
 }
 
-/// The text after the header, or empty when there is none.
+/// The words after the header, without the navigation line; empty when there is no header.
 #[must_use]
 pub fn body(text: &str) -> String {
     let (lines, ended) = lines(text);
@@ -89,7 +89,7 @@ pub fn body(text: &str) -> String {
         return String::new();
     };
     let rest: Vec<String> = lines[close + 1..].iter().map(|l| (*l).to_owned()).collect();
-    join(&rest, ended)
+    crate::nav::without(&join(&rest, ended))
 }
 
 /// The text with one header field replaced, or added before the closing fence; every other line

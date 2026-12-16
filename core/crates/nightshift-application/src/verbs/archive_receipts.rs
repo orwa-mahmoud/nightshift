@@ -516,13 +516,23 @@ fn refuse_retire(armed: bool) -> u8 {
     }
 }
 
-/// The live pages that follow a filing: the receipts index of what is left, the decisions pages.
-fn redraw_live(site: &Site) {
+/// The live pages that follow a filing into `group`, which keeps each record at its path: the
+/// receipts index of what is left, the decisions pages, and every record's links to what was filed.
+/// `run_rel` is the run's folder before the filing.
+fn redraw_live(site: &Site, group: &Path, run_rel: &str) {
     if let Err(e) = receipts_index::write_index(site, true) {
         eprintln!("{VERB}: the receipts index was not rewritten: {e}");
     }
     if decision_pages::build(site).is_err() {
         eprintln!("{VERB}: the decisions pages were not rebuilt");
+    }
+    let rel = |p: &Path| {
+        p.strip_prefix(site.state().root())
+            .map_or_default(|r| r.to_string_lossy().replace('\\', "/"))
+    };
+    let moves = [(run_rel.to_owned(), format!("{}/{run_rel}", rel(group)))];
+    if let Err(why) = nightshift_infra::trail::refresh(site, &moves) {
+        eprintln!("{VERB}: some links still name the live place of what was filed, until ns pages runs: {why}");
     }
 }
 
@@ -649,6 +659,8 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
         return Ok(());
     }
+    let run_rel = nightshift_domain::layout::run_dir(site.state(), &run)
+        .unwrap_or_else(|| format!("runs/{run}"));
     rebuild(site);
     let date = if o.date.is_empty() {
         nightshift_infra::clock::today()
@@ -681,6 +693,8 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if rotate {
         close_run(site, &mut f, (&run, &t.group, &label), o.carry, &mut lines)?;
     }
+    // Before the index, which writes each filed receipt's links as they read from the archive.
+    repoint(&mut f, site, &prefiled, &repointed);
     if f.dest.is_dir() {
         if let Err(e) =
             receipts_index::write_archive_index(&f.dest, &receipts_index::shift_date(site), &open)
@@ -688,8 +702,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
             eprintln!("{VERB}: the archive index was not written: {e}");
         }
     }
-    repoint(&mut f, site, &prefiled, &repointed);
-    redraw_live(site);
+    redraw_live(site, &t.group, &run_rel);
     report(&f, &o.retire, &lines);
     // The archive has finished only when no record it meant to file was left behind: one kept
     // live because it could not be written, or because a different record is filed under its

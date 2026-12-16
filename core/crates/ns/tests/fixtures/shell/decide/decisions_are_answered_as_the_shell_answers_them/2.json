@@ -29,7 +29,7 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/decisions/rename-ss33.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 18:41 (UTC+04:00)\n---\n# Rename the flag?\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
+        "text": "---\nkind: decision\nrun: night\nstatus: ignored\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Bo\nanswered: 2026-12-12 18:41 (UTC+04:00)\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\nignored by Bo\n"
       },
       "keptTime": false
     },
@@ -37,9 +37,25 @@
       "root": 0,
       "path": ".nightshift/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Another later?](decisions/again-uu55.md) | open |  |  | 2026-12-10 |\n| [Do it later?](decisions/later-tt44.md) | open |  |  | 2026-12-10 |\n| [Rename the flag?](decisions/rename-ss33.md) | ignored |  | Bo | 2026-12-12 |\n| [Ship it?](decisions/ship-it-rr22.md) | rejected |  | Ana | 2026-12-12 |\n| [Which database?](decisions/which-db-qq11.md) | approved |  | Ana | 2026-12-12 |\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] revived the shift](decisions/notice-vv66.md) |  | 2026-12-10 |\n\n---\n"
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Another later?](decisions/again-uu55.md) | open |  |  | 2026-12-10 |\n| [Do it later?](decisions/later-tt44.md) | open |  |  | 2026-12-10 |\n| [Rename the flag?](decisions/rename-ss33.md) | ignored |  | Bo | 2026-12-12 |\n| [Ship it?](decisions/ship-it-rr22.md) | rejected |  | Ana | 2026-12-12 |\n| [Which database?](decisions/which-db-qq11.md) | approved |  | Ana | 2026-12-12 |\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] revived the shift](decisions/notice-vv66.md) |  | 2026-12-10 |\n\n---\n"
       },
       "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/inbox/decisions/carried-ww77.md",
+      "bytes": {
+        "text": "---\nkind: decision\nstatus: open\ncreated: <time>\n---\n# A carried choice\n\n<!-- nightshift:nav -->\n[Index](../../decisions.md) · [← previous decision](../../runs/night/inbox/decisions/later-tt44.md)\n<!-- /nightshift:nav -->\n\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/later-tt44.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: open\ncreated: <time>\n---\n# Do it later?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](again-uu55.md) · [next decision →](../../../../inbox/decisions/carried-ww77.md)\n<!-- /nightshift:nav -->\n\nSome context.\n"
+      },
+      "keptTime": true
     }
   ]
 }

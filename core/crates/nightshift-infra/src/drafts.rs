@@ -2,14 +2,12 @@
 //! page built from them: a box or a bullet typed below its rule becomes a file, and anything else
 //! there stays as it was written.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::archive::Relocation;
 use nightshift_domain::draft::{circle, Draft, Kind, State};
 use nightshift_domain::inbox::{read, Piece};
-use nightshift_domain::{plan, punch};
+use nightshift_domain::{nav, plan, punch};
 
 use crate::clock::{epoch_now, local_time, Precision};
 use crate::labels::{Labels, PRIORITIES, TAGS};
@@ -18,7 +16,7 @@ use crate::named_files;
 use crate::paths::relative;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{ids, write};
+use crate::{ids, trail, write};
 
 /// How often a busy site lock is tried.
 const LOCK_TRIES: u32 = 50;
@@ -175,25 +173,6 @@ pub fn save(kept: &Kept) -> Result<(), String> {
     write::replace(&kept.file, &kept.draft.text()).map_err(|e| io("writing", &kept.file, &e))
 }
 
-/// `text` with its relative links still reaching what they named once it moves from the folder
-/// `from` to the folder `to`, both inside the records folder.
-fn links_moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
-    let inside = |p: &Path| p.strip_prefix(site.state().root()).map(Path::to_path_buf);
-    let (Ok(from), Ok(to)) = (inside(from), inside(to)) else {
-        return text.to_owned();
-    };
-    if from == to {
-        return text.to_owned();
-    }
-    let moved = Relocation {
-        back: "../".repeat(to.components().count()),
-        dir: from.to_string_lossy().replace('\\', "/"),
-        moved: &HashSet::new(),
-    }
-    .relocate(text);
-    moved.trim_end_matches('\n').to_owned()
-}
-
 /// The draft `id`.
 #[must_use]
 pub fn find(site: &Site, id: &str) -> Option<Kept> {
@@ -264,7 +243,7 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
     ));
     let mut item = kept.draft.clone();
     if let (Some(from), Some(to)) = (kept.file.parent(), file.parent()) {
-        item.body = links_moved(site, &item.body, from, to);
+        item.body = trail::moved(site, &item.body, from, to);
     }
     let next = plan::insert_items(&text, &item.item(&id, &lines));
     write::replace(file, &next).map_err(|e| io("writing", file, &e))?;
@@ -359,12 +338,12 @@ pub fn import(site: &Site) -> Result<String, String> {
         return Ok(String::new());
     };
     let text = fs::read_to_string(&file).map_err(|e| io("reading", &file, &e))?;
-    let (entries, left) = typed(&text);
+    let (entries, left) = typed(&nav::without(&text));
     let now = epoch_now();
     let table_folder = table(site).and_then(|t| t.parent().map(Path::to_path_buf));
     for (mut draft, n) in entries.into_iter().zip(0..) {
         if let (Some(from), Some(to)) = (&table_folder, folder(site)) {
-            draft.body = links_moved(site, &draft.body, from, &to);
+            draft.body = trail::moved(site, &draft.body, from, &to);
         }
         // The same entry again, after a pass that stopped before the page was written.
         let again = all(site)
@@ -475,6 +454,25 @@ pub fn build(site: &Site) -> Result<(), String> {
 /// # Errors
 /// A file could not be written.
 pub fn build_held(site: &Site) -> Result<(), String> {
+    page_held(site)?;
+    trail::refresh_held(site, &[])
+}
+
+/// The open drafts and ideas in the order their page lists them.
+#[must_use]
+pub fn listed(site: &Site) -> Vec<Kept> {
+    let (mut drafts, ideas): (Vec<Kept>, Vec<Kept>) = open(site)
+        .into_iter()
+        .partition(|k| k.draft.kind == Kind::Draft);
+    drafts.extend(ideas);
+    drafts
+}
+
+/// The page alone, as [`build_held`] writes it before the records' links.
+///
+/// # Errors
+/// A file could not be written.
+pub fn page_held(site: &Site) -> Result<(), String> {
     let (Some(_), Some(page)) = (folder(site), site.path("drafting-table")) else {
         return Ok(());
     };
@@ -495,6 +493,7 @@ pub fn build_held(site: &Site) -> Result<(), String> {
     let (drafts, ideas): (Vec<&Kept>, Vec<&Kept>) =
         open.iter().partition(|k| k.draft.kind == Kind::Draft);
     let mut text = format!("# Drafting table\n\n{HEAD}\n\n");
+    let elsewhere = trail::elsewhere(site, &page);
     if !drafts.is_empty() {
         text.push_str(&rows("Draft", &drafts, &page, &every, &labels));
         text.push('\n');
@@ -510,6 +509,9 @@ pub fn build_held(site: &Site) -> Result<(), String> {
     } else if !left.is_empty() {
         text.push('\n');
         text.push_str(&left);
+    }
+    if !elsewhere.is_empty() {
+        text = nav::set(&text, &elsewhere);
     }
     if fs::read_to_string(&page).is_ok_and(|now| now == text) {
         return Ok(());

@@ -88,7 +88,7 @@
       "root": 0,
       "path": ".nightshift/archive/2026-12-12/runs/night/README.md",
       "bytes": {
-        "text": "# night\n\n- State: ended\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Items: 1 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | ticked | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) · [evidence](../../../../runs/night/receipts/01-one-aa11) |\n| 2. Two. | open | [receipts/02-two-bb22.md](receipts/02-two-bb22.md) |\n\n## Open decisions\n\n- Two · Which?\n\n## Records\n\n- [Parking lot](inbox/parking-lot.md)\n- [Snag log](inbox/snag-log.md)\n"
+        "text": "# night\n\n- State: ended\n- Started: 2026-12-11 18:40 (UTC+04:00)\n- Items: 1 done, 2 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | ticked | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) · [evidence](receipts/01-one-aa11) |\n| 2. Two. | open | [receipts/02-two-bb22.md](receipts/02-two-bb22.md) |\n\n## Open decisions\n\n- Two · Which?\n\n## Records\n\n- [Parking lot](inbox/parking-lot.md)\n- [Snag log](inbox/snag-log.md)\n"
       },
       "keptTime": false
     },
@@ -96,7 +96,7 @@
       "root": 0,
       "path": ".nightshift/archive/2026-12-12/runs/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking Lot\n\n---\n\n- a choice · answered with A\n"
+        "text": "# Parking Lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n---\n\n- a choice · answered with A\n"
       },
       "keptTime": false
     },
@@ -176,7 +176,7 @@
       "root": 0,
       "path": ".nightshift/decisions.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Two](inbox/decisions/two.md) | live | open |  |  |  |\n| [a choice](archive/2026-12-12/runs/night/inbox/parking-lot.md) | night | approved |  |  | 2026-12-12 |\n"
+        "text": "# Decisions\n\n<!-- nightshift:nav -->\n[Plan: night](staging/plans/night.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Two](inbox/decisions/two.md) | live | open |  |  |  |\n| [a choice](archive/2026-12-12/runs/night/inbox/parking-lot.md) | night | approved |  |  | 2026-12-12 |\n"
       },
       "keptTime": false
     },

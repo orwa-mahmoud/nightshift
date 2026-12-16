@@ -428,11 +428,12 @@ impl Gathered {
     }
 }
 
-/// One navigation line under each existing receipt's heading, in index order.
+/// One navigation line under each existing receipt's heading, in index order, with the way back to
+/// what its item in `list` came from.
 ///
 /// # Errors
 /// A receipt could not be rewritten.
-pub fn stamp_nav(dir: &Path, nav: &[PathBuf]) -> io::Result<()> {
+pub fn stamp_nav(dir: &Path, nav: &[PathBuf], list: Option<&Path>) -> io::Result<()> {
     if !is_plain_file(&dir.join("README.md")) {
         return Ok(());
     }
@@ -449,8 +450,17 @@ pub fn stamp_nav(dir: &Path, nav: &[PathBuf]) -> io::Result<()> {
             name(have[i - 1])
         };
         let next = have.get(i + 1).map_or_default(|p| name(p));
+        let mut line = index::nav_line(&prev, &next, &morning);
+        let id = nightshift_domain::decision::file_id(&name(receipt)).unwrap_or_default();
+        for link in list
+            .filter(|_| !id.is_empty())
+            .map_or_default(|list| crate::trail::behind(list, receipt, &id))
+        {
+            line.push_str(" · ");
+            line.push_str(&link);
+        }
         let text = fs::read_to_string(receipt)?;
-        let updated = index::set_nav(&text, &index::nav_line(&prev, &next, &morning));
+        let updated = nightshift_domain::nav::set(&text, &line);
         if updated != text {
             rewrite_keeping_time(receipt, &updated)?;
         }
@@ -509,7 +519,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         &time,
     );
     write::replace(&index_file, &page)?;
-    let stamped = stamp_nav(&dir, &g.nav);
+    let stamped = stamp_nav(&dir, &g.nav, site.path("punch-list").as_deref());
     run_page(site);
     stamped
 }
@@ -639,5 +649,6 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
         );
         return Ok(());
     }
-    stamp_nav(dir, &g.nav)
+    let list = dir.parent().map(|group| group.join("punch-list.md"));
+    stamp_nav(dir, &g.nav, list.as_deref())
 }

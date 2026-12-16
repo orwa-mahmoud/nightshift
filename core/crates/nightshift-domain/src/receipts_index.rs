@@ -52,66 +52,6 @@ pub fn nav_line(previous: &str, next: &str, morning: &str) -> String {
     line
 }
 
-fn blank(s: &str) -> bool {
-    s.chars().all(char::is_whitespace)
-}
-
-/// The receipt with `nav` under its first heading, between the navigation markers. A receipt
-/// with no heading is returned unchanged.
-#[must_use]
-pub fn set_nav(text: &str, nav: &str) -> String {
-    let raw: Vec<&str> = text.split_terminator('\n').collect();
-    let plain: Vec<&str> = raw
-        .iter()
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .collect();
-    let (open, close) = ("<!-- nightshift:nav -->", "<!-- /nightshift:nav -->");
-    let joined = |lines: &[&str]| lines.iter().fold(String::new(), |out, l| out + l + "\n");
-    let Some(h) = plain.iter().position(|l| l.starts_with("# ")) else {
-        return joined(&raw);
-    };
-    let start = plain[h + 1..]
-        .iter()
-        .position(|l| !blank(l))
-        .map(|i| h + 1 + i)
-        .filter(|&i| plain[i] == open);
-    let end = start.and_then(|s| {
-        plain[s + 1..]
-            .iter()
-            .position(|l| *l == close)
-            .map(|i| s + 1 + i)
-    });
-    if let (Some(s), Some(e)) = (start, end) {
-        if e == s + 2 && plain[s + 1] == nav {
-            return joined(&raw);
-        }
-        let mut out: Vec<&str> = raw[..=s].to_vec();
-        out.push(nav);
-        out.extend(&raw[e..]);
-        return joined(&out);
-    }
-    let mut out: Vec<&str> = raw[..=h].to_vec();
-    out.extend(["", open, nav, close, ""]);
-    let (mut i, mut skipped) = (h + 1, false);
-    while i < raw.len() {
-        if plain[i] == open {
-            if let Some(c) = plain[i + 1..].iter().position(|l| *l == close) {
-                i += c + 2;
-                continue;
-            }
-        }
-        if !skipped && blank(plain[i]) {
-            skipped = true;
-            i += 1;
-            continue;
-        }
-        skipped = true;
-        out.push(raw[i]);
-        i += 1;
-    }
-    joined(&out)
-}
-
 /// One session interval of an index: its item, span, working seconds and whose run it was, then
 /// what the timeline draws: how it ended, its host and its token figures.
 #[derive(Debug, Clone, Default)]

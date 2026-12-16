@@ -275,7 +275,7 @@ fn decision_file_id(path: &str) -> String {
 /// One decision file; `None` for one without front matter or an id.
 #[must_use]
 pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
-    let text = markdown.replace("\r\n", "\n");
+    let text = crate::nav::without(&markdown.replace("\r\n", "\n"));
     let rest = text.strip_prefix("---\n")?;
     let end = rest.find("\n---\n")?;
     let fields: Vec<(String, String)> = rest[..end]
@@ -530,6 +530,17 @@ mod tests {
 mod card_tests {
     use super::decision;
     use crate::ask::{CardState, OnTimeout};
+
+    #[test]
+    fn a_decisions_text_leaves_out_the_links_around_it() {
+        let file = "---\nstatus: open\n---\n# Item 25\n\nKeep both? · yes\n";
+        let linked = crate::nav::set(file, "[Index](../../decisions.md)");
+        let shown = |text: &str| {
+            let one = decision("inbox/decisions/item-25-ab12.md", text).expect("a decision");
+            (one.title, one.text)
+        };
+        assert_eq!(shown(&linked), shown(file));
+    }
 
     #[test]
     fn a_decision_titled_only_by_its_item_shows_its_question() {

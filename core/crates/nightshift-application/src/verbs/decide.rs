@@ -547,7 +547,7 @@ fn follow(site: &Site, file: &Path, title: &str, id: &str, name: &str) -> Result
     }
     let pad = format!("\n- [ ] **{title}** <!-- id: {item} -->\n  - [{id}]({href})\n");
     write::replace(&plan_file, &plan::insert_items(&text, &pad)).map_err(|_| ())?;
-    Ok(format!("[{name}]({back})"))
+    Ok(format!("[{name}]({back}#{item})"))
 }
 
 /// `ns decide <id> wait`: return once the decision has an answer, or after `--seconds`, saying

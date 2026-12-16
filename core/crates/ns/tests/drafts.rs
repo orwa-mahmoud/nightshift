@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use nightshift_domain::nav::without;
+
 struct Place {
     root: PathBuf,
 }
@@ -116,7 +118,7 @@ impl Place {
         let mut all: Vec<_> = std::fs::read_dir(self.state().join("staging/drafts"))
             .unwrap()
             .map(|e| e.unwrap().path())
-            .map(|p| (p.clone(), std::fs::read_to_string(p).unwrap()))
+            .map(|p| (p.clone(), without(&std::fs::read_to_string(p).unwrap())))
             .collect();
         all.sort();
         all
