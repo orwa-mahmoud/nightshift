@@ -344,6 +344,7 @@ fn conversations(
 ) -> Result<Conversations, String> {
     let sink: Arc<dyn catalog::Sink> = hub.clone();
     let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
+    nightshift_infra::agent_process::keep_in(&app_folder);
     let chat = Chat::new(
         Arc::clone(&sink),
         bridge,

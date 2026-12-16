@@ -3,13 +3,90 @@
 //! these, so a test plays a recorded agent through the same shape.
 
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+
+use crate::process::{recorded, signal, start_time, Alive, Signal};
 
 /// How often a wait looks whether the agent has exited.
 const WAIT_STEP: Duration = Duration::from_millis(20);
+
+/// The folder in the app's own that names the agents now at work, a file for each by its process id.
+const ROLL: &str = "agents";
+static KEPT: OnceLock<PathBuf> = OnceLock::new();
+
+/// A process as a record names it: its id and when it started, so another that took the id over is
+/// never mistaken for it.
+fn named(pid: u32) -> String {
+    let pid = pid.to_string();
+    let start = start_time(&pid);
+    format!("{pid} {start}")
+}
+
+/// Whether the process a record's line names still runs.
+fn runs(line: &str) -> bool {
+    line.split_once(' ')
+        .is_some_and(|(pid, start)| !start.is_empty() && recorded(pid, start) == Alive::Yes)
+}
+
+/// Keep the agents this app starts on a roll in `app_folder`, and end those an app that is gone
+/// left behind: an agent may go on after the app it spoke with has closed.
+pub fn keep_in(app_folder: &Path) {
+    let roll = app_folder.join(ROLL);
+    for entry in std::fs::read_dir(&roll)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+    {
+        let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+        let mut lines = text.lines();
+        let (agent, app) = (
+            lines.next().unwrap_or_default(),
+            lines.next().unwrap_or_default(),
+        );
+        if runs(app) {
+            continue;
+        }
+        if runs(agent) {
+            let pid = agent.split(' ').next().and_then(|p| p.parse().ok());
+            if !pid.is_some_and(|p| signal(p, Signal::Term)) {
+                eprintln!(
+                    "ns ui: the agent process {agent} of an app that is gone could not be ended"
+                );
+                continue;
+            }
+        }
+        strike(&entry.path());
+    }
+    if KEPT.set(roll).is_err() {
+        eprintln!("ns ui: the roll of agents is already kept");
+    }
+}
+
+/// Take an agent off the roll.
+fn strike(record: &Path) {
+    if let Err(e) = std::fs::remove_file(record) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("ns ui: {} was not removed: {e}", record.display());
+        }
+    }
+}
+
+/// Put the agent `pid` on the roll, when one is kept.
+fn enter(pid: u32) -> Option<PathBuf> {
+    let roll = KEPT.get()?;
+    let record = roll.join(pid.to_string());
+    let text = format!("{}\n{}\n", named(pid), named(std::process::id()));
+    match std::fs::create_dir_all(roll).and_then(|()| std::fs::write(&record, text)) {
+        Ok(()) => Some(record),
+        Err(e) => {
+            eprintln!("ns ui: {} was not written: {e}", record.display());
+            None
+        }
+    }
+}
 
 /// Stops and waits for an agent process.
 pub trait Control: Send + Sync {
@@ -32,11 +109,13 @@ pub struct Pipes {
 struct Process {
     child: Mutex<Child>,
     pid: u32,
+    /// Its place on the roll of agents, until it has exited.
+    record: Option<PathBuf>,
 }
 
 impl Control for Process {
     fn terminate(&self) {
-        if !crate::process::signal(self.pid, crate::process::Signal::Term) {
+        if !signal(self.pid, Signal::Term) {
             self.kill();
         }
     }
@@ -60,7 +139,12 @@ impl Control for Process {
         loop {
             let looked = self.child.lock().ok().map(|mut child| child.try_wait());
             match looked {
-                Some(Ok(Some(status))) => return status.code(),
+                Some(Ok(Some(status))) => {
+                    if let Some(record) = &self.record {
+                        strike(record);
+                    }
+                    return status.code();
+                }
                 Some(Ok(None)) => std::thread::sleep(WAIT_STEP),
                 Some(Err(e)) => {
                     eprintln!(
@@ -116,6 +200,39 @@ pub fn spawn(
         control: Box::new(Process {
             child: Mutex::new(child),
             pid,
+            record: enter(pid),
         }),
     })
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{keep_in, named, ROLL};
+
+    #[test]
+    fn an_agent_left_by_an_app_that_is_gone_is_ended_and_one_of_a_living_app_is_not() {
+        let folder = std::env::temp_dir().join(format!("ns-roll-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join(ROLL)).expect("a folder");
+        let sleeper = || {
+            std::process::Command::new("sleep")
+                .arg("60")
+                .spawn()
+                .expect("a process")
+        };
+        let (mut left, mut kept) = (sleeper(), sleeper());
+        let enter = |name: &str, agent: u32, app: &str| {
+            let record = folder.join(ROLL).join(name);
+            std::fs::write(&record, format!("{}\n{app}\n", named(agent))).expect("written");
+            record
+        };
+        let gone = enter("left", left.id(), "999999 Thu Jan  1 00:00:00 1970");
+        let held = enter("kept", kept.id(), &named(std::process::id()));
+        keep_in(&folder);
+        assert!(!left.wait().expect("it ended").success());
+        assert!(!gone.exists() && held.exists());
+        assert!(kept.try_wait().expect("looked").is_none());
+        kept.kill().expect("ended");
+        kept.wait().expect("reaped");
+        std::fs::remove_dir_all(&folder).expect("cleaned");
+    }
 }
