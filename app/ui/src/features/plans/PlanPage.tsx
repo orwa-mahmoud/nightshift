@@ -32,6 +32,7 @@ import { ItemEditor } from "./ItemEditor";
 import { PlanItemCard } from "./PlanItemCard";
 import { PlanLacks, type PlanPlace } from "./PlanLacks";
 import { GATES_HEADING, TextEditor } from "./TextEditor";
+import { RunSettings } from "./RunSettings";
 import { StartDialog } from "./StartDialog";
 
 const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat: Seat; choices: { value: string; label: string }[] }>) => {
@@ -163,6 +164,8 @@ export const PlanPage = () => {
             projectId={projectId}
             opened={starting}
             onClose={() => { setStarting(false); }}
+            planKey={planKey}
+            run={plan.data.plan.run}
             planSeat={choiceOfSeat(plan.data.plan.roles.worker)}
             choices={startChoices}
             error={start.error}
@@ -202,6 +205,11 @@ export const PlanPage = () => {
               </Group>
             )}
           </Section>
+          {plan.data.plan.run !== null && (
+            <Section title={t("run.label")}>
+              <RunSettings projectId={projectId} planKey={planKey} run={plan.data.plan.run} />
+            </Section>
+          )}
           <Section title={t("defaults.label")}>
             <QueryState
               isPending={workers.isPending}

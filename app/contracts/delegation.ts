@@ -57,7 +57,7 @@ export const CHANGE_KINDS = {
   decisions: ["decision.answer", "decision.label", "decision.rest-later"],
   drafts: ["draft.save", "draft.move"],
   findings: ["finding.close", "finding.keep"],
-  plans: ["plan.create", "draft.to-plan", "plan.add-item", "plan.change-item", "plan.move-item", "plan.set-gates", "plan.set-section", "plan.assign"],
+  plans: ["plan.create", "draft.to-plan", "plan.add-item", "plan.change-item", "plan.move-item", "plan.set-gates", "plan.set-section", "plan.set-run", "plan.assign"],
 } as const;
 export type ChangeKind = keyof typeof CHANGE_KINDS;
 

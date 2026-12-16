@@ -66,7 +66,8 @@
     "moveItem": "プランの項目を移動する",
     "removeItem": "プランから項目を削除する",
     "setGates": "プランで実行する確認を決める",
-    "setSection": "プランの取り決めの一節を書く"
+    "setSection": "プランの取り決めの一節を書く",
+    "setRun": "シフトの進め方を決める"
   },
   "facts": {
     "answer": "回答",
@@ -96,7 +97,10 @@
     "place": "位置",
     "worker": "作成",
     "review": "レビュー",
-    "fallback": "引き継ぎ"
+    "fallback": "引き継ぎ",
+    "checks": "確認を実行するとき",
+    "questions": "あなたにしか決められないとき",
+    "hours": "続けてよい時間"
   },
   "by": {
     "label": "許可",

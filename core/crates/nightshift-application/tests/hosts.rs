@@ -4832,7 +4832,8 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     made(
         json!({ "op": "add", "title": "Ring the bell", "what": "- After item 1.", "verify": "it rings", "place": 2 }),
     );
-    let (_, lacks, text) = extras(&project, "evening-work").expect("it reads");
+    let before = extras(&project, "evening-work").expect("it reads");
+    let (lacks, text) = (before.lacks, before.text);
     assert_eq!(
         lacks,
         json!([{ "kind": "verify", "items": [1] }, { "kind": "gates", "items": [] }, { "kind": "evidence", "items": [1, 2] }])
@@ -4861,6 +4862,28 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     let whole = std::fs::read_to_string(&file).unwrap();
     assert!(whole.contains("  - Make it shine all night.\n  - Verify: it shines\n"));
     assert!(whole.contains("- `npm test`") && whole.contains("  - After item 2.\n"));
+    // How the run works is on the plan, over the project's rules and what every run starts with.
+    std::fs::write(
+        project.join(".nightshift/rules.json"),
+        r#"{ "shift": { "verificationProfile": "strict" }, "askOwner": { "mode": "ask", "waitMinutes": 7, "onTimeout": "wait" } }"#,
+    )
+    .unwrap();
+    let run = || extras(&project, "evening-work").unwrap().run;
+    assert_eq!(
+        run()["checks"],
+        json!({ "value": { "kind": "item", "count": null }, "source": "project" })
+    );
+    assert_eq!(
+        run()["questions"]["value"],
+        json!({ "ask": true, "minutes": 7, "then": "wait" })
+    );
+    made(json!({ "op": "run", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
+    assert_eq!(
+        run()["checks"],
+        json!({ "value": { "kind": "items", "count": 2 }, "source": "plan" })
+    );
+    assert_eq!(run()["hours"], json!({ "value": 3, "source": "plan" }));
+    assert_eq!(run()["questions"]["source"], "project");
     made(json!({ "op": "remove", "item": id }));
     assert_eq!(
         plans::plan(&project, "evening-work").unwrap().items.len(),
@@ -4870,6 +4893,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         json!({ "op": "add" }),
         json!({ "op": "burn", "item": 1 }),
         json!({ "op": "remove", "item": 9 }),
+        json!({ "op": "run", "checks": { "kind": "items" } }),
     ] {
         assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
     }

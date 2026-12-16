@@ -43,7 +43,9 @@
 - Effort is never a reason to defer. "This deserves a focused session" — this IS the focused
   session. Size, difficulty, or hours already spent never justify a stub, a narrowed scope, or
   splitting an item for later. Only correctness does.
-- Run the item gate (the `## Gates` block below) right before each commit or artifact receipt; it must be green to tick.
+- Run the checks, the commands of the `## Gates` block below, when this run's checks are due: as
+  `## Run` says when the plan has one, else as the resolved policy does. `ns punch-list next` says
+  which, with each item. A check that runs must be green.
 - No suppression — fix root causes. No lint disables without a written reason next to them.
 - One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$RUN/receipts/`. Local only. Never fake a tick.
 - Work alone, unless a line here names other workers.
@@ -66,7 +68,7 @@ item. Only the Items list changes.
 ## Gates
 
 <!-- Nightshift Setup fills this from your stack, or leaves it empty (no automated checks).
-     Item gate: runs every item, right before its commit or artifact receipt — must be green to tick.
+     Item gate: the quick checks, run as often as this run's checks are due; one that runs must be green.
      Site inspection: the heavier batch (coverage, dead code, Sonar), every N items or H hours. -->
 
 _None configured._

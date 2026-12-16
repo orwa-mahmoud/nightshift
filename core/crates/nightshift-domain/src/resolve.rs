@@ -72,6 +72,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "shift.itemBudget",
     "shift.prepare",
     "shift.toolingPolicy",
+    "shift.verificationEvery",
     "shift.verificationProfile",
     "shift.worktreeRoot",
     "workers.coordinator.effort",
@@ -100,6 +101,7 @@ const FROZEN: &[(&str, &[&str])] = &[
             "itemBudget",
             "prepare",
             "toolingPolicy",
+            "verificationEvery",
             "verificationProfile",
             "worktreeRoot",
         ],
@@ -218,6 +220,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "shift.isolation" => "\"none\"",
         "shift.itemBudget"
         | "shift.prepare"
+        | "shift.verificationEvery"
         | "receipts.evidence.default"
         | "receipts.evidence.unavailable" => "\"\"",
         "shift.worktreeRoot" => "\".nightshift/worktrees\"",

@@ -1,4 +1,5 @@
 import type { Delegation } from "@contracts/delegation";
+import type { RunChecks, RunQuestions } from "@contracts/plans";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Button, getDefaultZIndex, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
@@ -8,6 +9,8 @@ import { APPROVAL_MODES, type PendingApproval } from "@shared/catalog/catalog";
 import { useCatalog, usePendingApprovals } from "@shared/catalog/context";
 import { useSessions } from "@shared/chat/api";
 import { ANSWERS } from "@shared/decisions/answer";
+import { isRecord } from "@shared/catalog/arguments";
+import { useRunLines } from "@shared/records/run-lines";
 import { grantDelegation, refreshDelegations } from "@shared/delegation/api";
 import { type Allowable, allowableOf, useChangeWords } from "@shared/delegation/change-words";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
@@ -19,7 +22,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -37,6 +40,7 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const { t } = useTranslation(NAMESPACES.approval);
   const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const says = useChangeWords();
+  const lines = useRunLines();
   const client = useQueryClient();
   const projects = useProjects();
   const { call, descriptor } = waiting;
@@ -44,8 +48,16 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
   // A revision only guards the change: it tells a person nothing.
   const named = new Set([...NAMES_A_RECORD, "projectId", "revision"]);
+  /** A choice the app has words for, in those words; any other value as it is. */
+  const inWords = (name: string, value: unknown): string => {
+    if (name === "answer" && isAnswer(value)) return tDecisions(`answer.${value}`);
+    if (name === "checks" && isRecord(value)) return lines.checks({ count: null, ...value } as RunChecks);
+    if (name === "questions" && isRecord(value)) return lines.questions({ minutes: null, then: "default", ...value } as RunQuestions);
+    if (name === "hours" && typeof value === "number") return lines.hours(value);
+    return readable(value);
+  };
   const facts = Object.entries(call.args).flatMap(([name, value]) => {
-    const text = name === "answer" && isAnswer(value) ? tDecisions(`answer.${value}`) : readable(value);
+    const text = inWords(name, value);
     return named.has(name) || text === "" ? [] : [{ label: isFact(name) ? t(`facts.${name}`) : name, text }];
   });
   return (

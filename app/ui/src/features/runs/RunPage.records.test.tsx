@@ -46,7 +46,7 @@ const runOf = (projectId: string, id: string, title: string, over: Partial<RunDe
       { command: "npm test", itemId: "b2bb", result: CHECK_RESULTS.notVerified, attempts: [] },
       { command: "npm run lint", itemId: "c3cc", result: CHECK_RESULTS.notVerified, attempts: [] },
       { command: "npm test", itemId: "c3cc", result: CHECK_RESULTS.notVerified, attempts: [] },
-    ],
+    ], checking: null,
     review: {
       findings: [
         { kind: FINDING_KINDS.finished, itemId: "a1aa", receiptId: "01-write-it-a1aa", decisionId: null, title: `Write it for ${title}.`, note: null },

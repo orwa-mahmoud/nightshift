@@ -4,6 +4,7 @@
 //! and never fatal: a tool call never fails because the pulse could not write.
 
 mod cadence;
+pub mod checks;
 mod owner;
 mod spending;
 
@@ -569,6 +570,14 @@ fn remember_pulse(
 fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
+    let helper = site
+        .selected_run()
+        .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
+    let checks_part = if armed(site) && !helper && !exists(site.path("stop")) {
+        checks::notice(site)
+    } else {
+        String::new()
+    };
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
     // A question or a request on a receipt, of this run or an earlier one, reaches the shift.
@@ -589,6 +598,7 @@ fn notices(site: &Site) -> String {
         comments,
         verdicts,
         receipts_part,
+        checks_part,
         budget_part,
     ]
     .into_iter()

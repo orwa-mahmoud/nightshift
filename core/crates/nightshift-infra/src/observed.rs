@@ -6,7 +6,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::events::Kind;
+use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
+use nightshift_domain::run_choices::RAN_GATES;
 use serde_json::Value;
 
 use crate::hook_io::field;
@@ -86,12 +88,22 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         bytes: output.len() as u64,
     };
     let item = crate::usage::active(site).unwrap_or_default();
+    let mut data = seen.data();
+    // The whole command is known only here: what is kept to show is its first line.
+    let gates: Vec<Value> = gate_commands(&crate::punch_file::text(site))
+        .into_iter()
+        .filter(|gate| command.contains(gate.as_str()))
+        .map(Value::from)
+        .collect();
+    if !gates.is_empty() {
+        data.insert(RAN_GATES.to_owned(), gates.into());
+    }
     let note = crate::events::Note {
         kind: Kind::Command,
         worker: session,
         item: &item,
         reason: &seen.shown,
-        data: seen.data(),
+        data,
     };
     let writer = crate::events::writer(&format!("session-{session}"));
     let id = (!call.is_empty()).then(|| format!("command-{call}"));

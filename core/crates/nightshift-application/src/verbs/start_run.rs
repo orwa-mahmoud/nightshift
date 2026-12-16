@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::{self, shift_name, ItemState};
+use nightshift_domain::run_choices::Choices;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
@@ -498,10 +499,12 @@ fn place(r: &mut Run) -> Result<(), u8> {
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
-    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
-        isolate_run(r)?;
-    }
-    Ok(())
+    let text = r
+        .site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    own_rules(r, &text)
 }
 
 /// The run's folder inside the records, as the layout names it.
@@ -603,8 +606,24 @@ fn place_punch_list(r: &mut Run) -> Result<(), u8> {
     Ok(())
 }
 
-/// Gives the run its own rules file that works in a worktree, unless it has one.
-fn isolate_run(r: &Run) -> Result<(), u8> {
+/// Gives the run its own rules file, unless it has one: what its plan says of how it works, and in
+/// repository mode a worktree of its own. A length the plan names becomes the run's deadline.
+fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
+    let choices = Choices::of(text);
+    if let Some(hours) = choices.hours.filter(|h| *h > 0) {
+        give_deadline(r, hours)?;
+    }
+    let mut rules = serde_json::Map::new();
+    if work_target::work_mode(&r.site) != Some(WorkMode::Artifact) {
+        rules.insert(
+            "shift".to_owned(),
+            serde_json::json!({ "isolation": "worktree" }),
+        );
+    }
+    choices.into_rules(&mut rules);
+    if rules.is_empty() {
+        return Ok(());
+    }
     let rules_rel = r
         .site
         .table()
@@ -617,18 +636,35 @@ fn isolate_run(r: &Run) -> Result<(), u8> {
         ));
     };
     let run_rules = r.ns().join(run_rel(r)).join(rules_rel);
-    if fs::symlink_metadata(&run_rules).is_err()
-        && fs::write(
-            &run_rules,
-            "{\n  \"shift\": {\n    \"isolation\": \"worktree\"\n  }\n}\n",
-        )
-        .is_err()
-    {
+    let said = nightshift_domain::json::pretty(&serde_json::Value::Object(rules)) + "\n";
+    if fs::symlink_metadata(&run_rules).is_err() && fs::write(&run_rules, said).is_err() {
         return Err(super::refuse(
             &format!("rules could not write {}", run_rules.display()),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
+    Ok(())
+}
+
+/// Sets the run's quitting time `hours` from now, unless it already has one.
+fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
+    let Some(file) = r.site.path("deadline") else {
+        return Ok(());
+    };
+    if fs::symlink_metadata(&file).is_ok() {
+        return Ok(());
+    }
+    let until = nightshift_infra::clock::epoch_now()
+        + i64::try_from(hours.saturating_mul(3600)).unwrap_or(i64::MAX);
+    let made = file.parent().map_or(Ok(()), fs::create_dir_all);
+    made.and_then(|()| nightshift_infra::write::replace(&file, &format!("{until}\n")))
+        .map_err(|e| {
+            super::refuse(
+                &format!("deadline could not write {}: {e}", file.display()),
+                Some("check that .nightshift/ is writable, then run this again"),
+            )
+        })?;
+    ok(&format!("length the plan ends this run after {hours}h"));
     Ok(())
 }
 

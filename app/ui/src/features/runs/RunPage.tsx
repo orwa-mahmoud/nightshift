@@ -1,5 +1,5 @@
 import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
-import { DIFF_PROBLEMS, RUN_PATHS } from "@contracts/runs";
+import { DIFF_PROBLEMS, RUN_PATHS, RUN_STATES } from "@contracts/runs";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
@@ -36,6 +36,7 @@ import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
+import { CheckingLine } from "./CheckingLine";
 import { GateHistory } from "@shared/records/GateChecks";
 import { receiptImageUrl } from "@shared/records/paths";
 import { OpenFileLink } from "@shared/records/RecordReader";
@@ -297,6 +298,7 @@ export const RunPage = () => {
               )}
               {section === SECTIONS.gates && (
                 <Section title={t("sections.gates")}>
+                  {data.checking && <CheckingLine checking={data.checking} live={data.state === RUN_STATES.armed && data.open > 0} />}
                   <GateHistory checks={data.checks} items={data.items} onOpenItem={(item) => { if (item.receiptId !== null) setReceiptId(item.receiptId); }} />
                 </Section>
               )}

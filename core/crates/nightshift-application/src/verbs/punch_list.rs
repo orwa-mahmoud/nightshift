@@ -4,7 +4,10 @@ use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{gates_block, item_text};
+use nightshift_domain::run_choices::Checks;
+use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::{workspace_root, LINK_FILE};
@@ -83,7 +86,14 @@ pub fn run(args: &[String]) -> u8 {
         return 2;
     };
     let (report, missing) = match item_text(&text, want.as_deref()) {
-        Some(body) => (format!("{}{body}\n", gates_block(&text)), None),
+        Some(body) => (
+            format!(
+                "{}{}{body}\n",
+                gates_block(&text),
+                when_checked(&site, &text)
+            ),
+            None,
+        ),
         None if want.is_some() => (gates_block(&text), want),
         None => (format!("{}none\n", gates_block(&text)), None),
     };
@@ -96,4 +106,31 @@ pub fn run(args: &[String]) -> u8 {
         return 2;
     }
     0
+}
+
+/// When the run's checks run, beside the item they are read with; empty when nobody chose, or
+/// there is nothing to run.
+fn when_checked(site: &Site, text: &str) -> String {
+    if gate_commands(text).is_empty() {
+        return String::new();
+    }
+    let Some(checks) = checks_of(site, text) else {
+        return String::new();
+    };
+    let now = match checks {
+        Checks::Never => "run none of them",
+        Checks::End => "not with this item, unless it is the last one open",
+        Checks::EachItem => "run them before this item is ticked",
+        Checks::Items(_) | Checks::Minutes(_) => {
+            "a `checks: due` notice says when; not with this item before that"
+        }
+    };
+    format!("checks: {checks}. {}.\n", capital(now))
+}
+
+fn capital(words: &str) -> String {
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map_or_default(|c| c.to_uppercase().chain(chars).collect())
 }

@@ -251,7 +251,11 @@
     "wholeShift": "シフト全体",
     "stated": "レシートが述べていること。それを裏付ける記録された試行はありません。",
     "showOutput": "出力を表示",
-    "hideOutput": "出力を隠す"
+    "hideOutput": "出力を隠す",
+    "notYet": "まだ実行されていません。",
+    "lastRan": "前回：{{when}}。",
+    "due": "実行するとき",
+    "left": "次回まで残り{{number}}項目"
   },
   "review": {
     "progress": "ここまでの進捗",

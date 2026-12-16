@@ -27,7 +27,7 @@ export const emptyRun = (id: string, over: Partial<RunDetail> = {}): RunDetail =
   messages: null,
   shiftLog: null,
   helpers: [],
-  checks: [],
+  checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],

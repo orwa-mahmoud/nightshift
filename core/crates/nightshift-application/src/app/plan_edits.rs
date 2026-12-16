@@ -6,9 +6,12 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use nightshift_domain::ask::OnTimeout;
 use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
 use nightshift_domain::plan_records::Plan;
 use nightshift_domain::punch;
+use nightshift_domain::run_choices::{Checks, Choices, Questions};
+use nightshift_infra::rules_loader;
 
 use super::council::{NsPlans, PlanFiles, PlanText, Written};
 use super::plans::{self, PlansError};
@@ -156,7 +159,84 @@ fn asked(
                 part,
             )
         }
+        "run" => {
+            let read = |v: &Value| (!v.is_null()).then(|| v.clone());
+            let refused = |why: String| PlansError::Refused(Some(why));
+            let choices = Choices {
+                checks: f
+                    .get("checks")
+                    .and_then(read)
+                    .map(|v| Checks::from_json(&v))
+                    .transpose()
+                    .map_err(refused)?,
+                questions: f
+                    .get("questions")
+                    .and_then(read)
+                    .map(|v| Questions::from_json(&v))
+                    .transpose()
+                    .map_err(refused)?,
+                hours: match f.get("hours") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_u64().ok_or(PlansError::Invalid)?),
+                },
+            };
+            (choices.edit(now), None)
+        }
         _ => return Err(PlansError::Invalid),
+    })
+}
+
+/// How the plan's run would work: each choice with where it comes from, the plan itself, the
+/// project's rules or the default every run starts with.
+fn run_json(project: &Path, text: &str) -> Value {
+    let mine = Choices::of(text);
+    let rules = nightshift_infra::site::Site::open(project, None)
+        .ok()
+        .and_then(|site| {
+            rules_loader::load(
+                &site,
+                rules_loader::Strictness::Lenient,
+                &nightshift_infra::decisions::ParkNotice,
+            )
+            .ok()
+        });
+    let said = |block: &str, key: &str| {
+        rules
+            .as_ref()
+            .and_then(|r| r.get_in(block, key))
+            .filter(|v| !v.is_empty())
+    };
+    let from = |plan: bool, project: bool| match (plan, project) {
+        (true, _) => "plan",
+        (_, true) => "project",
+        _ => "built-in",
+    };
+    let profile = said("shift", "verificationProfile");
+    let every = said("shift", "verificationEvery").unwrap_or_default();
+    let checks = mine.checks.or_else(|| {
+        profile
+            .as_ref()
+            .map_or(Some(Checks::Never), |p| Checks::of_rules(p, &every))
+    });
+    let mode = said("askOwner", "mode");
+    let questions = mine.questions.unwrap_or_else(|| {
+        if mode.as_deref() == Some("ask") {
+            Questions::Ask {
+                minutes: said("askOwner", "waitMinutes")
+                    .and_then(|m| m.parse().ok())
+                    .unwrap_or(10),
+                then: said("askOwner", "onTimeout")
+                    .and_then(|w| OnTimeout::parse(&w))
+                    .unwrap_or(OnTimeout::Default),
+            }
+        } else {
+            Questions::Default
+        }
+    });
+    json!({
+        "checks": { "value": checks.map(Checks::to_json), "source": from(mine.checks.is_some(), profile.is_some()) },
+        "questions": { "value": questions.to_json(), "source": from(mine.questions.is_some(), mode.is_some()) },
+        "hours": { "value": mine.hours.unwrap_or(0), "source": from(mine.hours.is_some(), false) },
     })
 }
 
@@ -169,8 +249,21 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
     let f = plans::object(
         body,
         &[
-            "op", "item", "title", "what", "verify", "evidence", "commit", "place", "commands",
-            "heading", "text", "revision",
+            "op",
+            "item",
+            "title",
+            "what",
+            "verify",
+            "evidence",
+            "commit",
+            "place",
+            "commands",
+            "heading",
+            "text",
+            "checks",
+            "questions",
+            "hours",
+            "revision",
         ],
     )?;
     for _ in 0..TRIES {
@@ -230,11 +323,21 @@ pub fn lacks_json(text: &str) -> Value {
         .collect()
 }
 
-/// The contract's sections with what each is at, and what the plan lacks, for its page.
+/// What a plan's page shows beyond the plan's own fields.
+pub struct Extras {
+    /// The contract's sections, with what each is at.
+    pub sections: Value,
+    pub lacks: Value,
+    /// How its run would work.
+    pub run: Value,
+    pub text: String,
+}
+
+/// What the page of the plan `key` shows beyond its own fields.
 ///
 /// # Errors
 /// The plan cannot be read.
-pub fn extras(project: &Path, key: &str) -> Result<(Value, Value, String), PlansError> {
+pub fn extras(project: &Path, key: &str) -> Result<Extras, PlansError> {
     let now = read(project, key)?;
     let sections: Value = plan_edit::section_names(&now.text)
         .into_iter()
@@ -243,5 +346,10 @@ pub fn extras(project: &Path, key: &str) -> Result<(Value, Value, String), Plans
             json!({ "heading": heading, "text": part, "revision": revision(&part) })
         })
         .collect();
-    Ok((sections, lacks_json(&now.text), now.text))
+    Ok(Extras {
+        sections,
+        lacks: lacks_json(&now.text),
+        run: run_json(project, &now.text),
+        text: now.text,
+    })
 }

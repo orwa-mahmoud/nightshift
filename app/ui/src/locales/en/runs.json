@@ -257,7 +257,11 @@
     "wholeShift": "The whole shift",
     "stated": "What the receipt says; no recorded attempt backs it.",
     "showOutput": "Show the output",
-    "hideOutput": "Hide the output"
+    "hideOutput": "Hide the output",
+    "notYet": "Not run yet.",
+    "lastRan": "Last ran {{when}}.",
+    "due": "Due now",
+    "left": "Items until the next: {{number}}"
   },
   "review": {
     "progress": "Progress so far",

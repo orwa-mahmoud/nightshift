@@ -66,7 +66,8 @@
     "moveItem": "Move an item of a plan",
     "removeItem": "Remove an item from a plan",
     "setGates": "Set the checks a plan runs",
-    "setSection": "Write a section of a plan's contract"
+    "setSection": "Write a section of a plan's contract",
+    "setRun": "Set how a run works"
   },
   "facts": {
     "answer": "Answer",
@@ -96,7 +97,10 @@
     "place": "Place",
     "worker": "Builds it",
     "review": "Reviews it",
-    "fallback": "Takes over"
+    "fallback": "Takes over",
+    "checks": "When the checks run",
+    "questions": "When only you can decide",
+    "hours": "How long it may last"
   },
   "by": {
     "label": "Allowed by",

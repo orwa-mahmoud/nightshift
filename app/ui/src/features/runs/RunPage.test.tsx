@@ -45,7 +45,7 @@ const RUN: RunDetail = {
   },
   shiftLog: null,
   helpers: [],
-  checks: [],
+  checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],

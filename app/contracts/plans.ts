@@ -73,6 +73,39 @@ export interface Plan {
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
   readonly lacks: readonly PlanLack[];
+  /** How its run would work; null when the plan's file could not be read whole. */
+  readonly run: PlanRun | null;
+}
+
+/** When a run's checks, the commands its gates name, run. All but `never` also run them at the end. */
+export const CHECK_TIMES = { never: "never", end: "end", item: "item", items: "items", minutes: "minutes" } as const;
+export interface RunChecks {
+  readonly kind: (typeof CHECK_TIMES)[keyof typeof CHECK_TIMES];
+  /** For `items` and `minutes`, how many. */
+  readonly count: number | null;
+}
+
+/** What happens to a question only the owner can answer: its default ships, or the shift asks, waits, and then does as `then` says. */
+export interface RunQuestions {
+  readonly ask: boolean;
+  readonly minutes: number | null;
+  readonly then: AskTimeout;
+}
+
+/** Where a choice comes from: the plan's own lines, the project's rules, or the default every run starts with. */
+export const RUN_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
+export interface RunChoice<T> {
+  readonly value: T;
+  readonly source: (typeof RUN_CHOICE_SOURCES)[number];
+}
+
+/** How a plan's run works: written on the plan, and in that run's own rules once it starts. */
+export interface PlanRun {
+  /** Null when the project leaves the cadence to words of the plan's own. */
+  readonly checks: RunChoice<RunChecks | null>;
+  readonly questions: RunChoice<RunQuestions>;
+  /** Whole hours the run may last; 0 is no limit. */
+  readonly hours: RunChoice<number>;
 }
 
 export interface PlanSection {
@@ -111,7 +144,8 @@ export type PlanEdit =
   | { readonly op: "move"; readonly item: PlanItemRef; readonly place: number }
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
-  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string };
+  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
+  | { readonly op: "run"; readonly checks?: RunChecks; readonly questions?: RunQuestions; readonly hours?: number };
 
 export interface PlanEditResponse {
   readonly plan: Plan;

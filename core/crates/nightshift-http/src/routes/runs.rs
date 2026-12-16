@@ -280,7 +280,9 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         let (checks, review) = runs::insight(&project, &run, &helpers)?;
         // Attempts that cannot be read leave the run readable: its items then show no lanes.
         let attempts = runs::attempts(&project, &run).unwrap_or_default();
-        Ok(detail(&run, &helpers, &checks, &review, &attempts))
+        let mut body = detail(&run, &helpers, &checks, &review, &attempts);
+        body["checking"] = runs::checking(&project, &run)?.unwrap_or(Value::Null);
+        Ok(body)
     });
     match read {
         Ok(body) => Answer::json(status("ok"), &body),

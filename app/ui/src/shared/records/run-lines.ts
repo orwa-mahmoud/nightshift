@@ -1,0 +1,22 @@
+import type { RunChecks, RunQuestions } from "@contracts/plans";
+import { CHECK_TIMES } from "@contracts/plans";
+import { NAMESPACES } from "@core/constants";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+
+/** What each choice of how a run works does, as one line; every screen that shows one says it alike. */
+export const useRunLines = () => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return useMemo(
+    () => ({
+      checks: (checks: RunChecks | null): string => {
+        if (checks === null) return t("run.checks.says.plan");
+        if (checks.kind === CHECK_TIMES.items || checks.kind === CHECK_TIMES.minutes) return t(`run.checks.says.${checks.kind}`, { number: checks.count ?? 0 });
+        return t(`run.checks.says.${checks.kind}`);
+      },
+      questions: (questions: RunQuestions): string => (questions.ask ? t(`run.questions.says.${questions.then}`, { number: questions.minutes ?? 0 }) : t("run.questions.says.go-on")),
+      hours: (hours: number): string => (hours === 0 ? t("run.hours.says.none") : t("run.hours.says.some", { number: hours })),
+    }),
+    [t],
+  );
+};

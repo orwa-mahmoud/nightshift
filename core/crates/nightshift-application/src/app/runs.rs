@@ -13,6 +13,7 @@ use nightshift_domain::run_records::{
 };
 use nightshift_domain::run_review as review;
 use nightshift_infra::record_files;
+use serde_json::{json, Value};
 
 pub use super::records::RunError;
 use super::records::{
@@ -532,6 +533,45 @@ fn open_decisions(project: &Path, run: &Run) -> Result<Vec<review::OpenDecision>
             item: d.item,
         })
         .collect())
+}
+
+/// When the run's checks run and where they stand, for its page: the cadence, when they last ran,
+/// how many items are done since, and whether they are due. `None` when the run leaves the cadence
+/// to words of its own, or names no check.
+///
+/// # Errors
+/// The run's records cannot be read.
+pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
+    let table = layout()?;
+    let punch = text(&run.dir.join(in_run(&table, "punch-list")?))?.unwrap_or_default();
+    let gates = nightshift_domain::morning_read::gate_commands(&punch);
+    let site = nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| RunError::Unreadable(format!("the layout table: {e:?}")))?
+        .for_run(&run.run_name);
+    let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
+        return Ok(None);
+    };
+    if gates.is_empty() {
+        return Ok(None);
+    }
+    let events = nightshift_domain::events::merge(&event_streams(&table, &run.dir)?).events;
+    let ticked: Vec<String> = nightshift_domain::punch::items(&punch)
+        .into_iter()
+        .filter(|i| i.state == ItemState::Ticked)
+        .map(|i| i.label)
+        .collect();
+    let now = nightshift_infra::clock::epoch_now();
+    // The first thing the log says happened: a background start records none of its own.
+    let started = events.iter().map(|e| e.at).min().unwrap_or(now);
+    let at =
+        nightshift_domain::run_choices::standing(checks, &events, &gates, &ticked, started, now);
+    let live = run.state == RunState::Armed;
+    Ok(Some(json!({
+        "checks": checks.to_json(),
+        "lastRanAt": at.last.map(nightshift_domain::calendar::utc_text),
+        "itemsSince": at.items_since,
+        "due": live && at.due,
+    })))
 }
 
 /// What a run's page says beyond its records: every gate check with its attempts, and the

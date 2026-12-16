@@ -312,7 +312,12 @@
             "strict",
             "custom"
           ],
-          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence the owner names in the punch list itself. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence verificationEvery names, or else the one the punch list itself names. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+        },
+        "verificationEvery": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]* (items?|minutes?|hours?))?$",
+          "description": "With the profile custom, how often the gates run: \"3 items\" for after every three items, \"45 minutes\" for every three quarters of an hour, and once more at the end either way. The shift is told when they are due. Empty leaves the cadence to the punch list."
         },
         "hours": {
           "type": [

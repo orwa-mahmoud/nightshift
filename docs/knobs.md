@@ -415,7 +415,8 @@ the default in the table.
 
 | Key | Default | Values |
 |---|---|---|
-| `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence the punch list itself names |
+| `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence `verificationEvery` names, or the punch list itself when it is empty |
+| `verificationEvery` | `""` | With `custom`, how often the gates run: `3 items` after every three items, `45 minutes` by the clock, and once more at the end. The shift is told when they are due, and the run's page shows when they ran |
 | `hours` | `null` | A whole number of hours for a composed shift, or `null` to be asked. A finite punch list can still end at its last tick with no clock |
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
 | `toolingPolicy` | `auto-add` | `existing-tools`, `review-missing`, or `auto-add`. Artifact mode is always `existing-tools` |
@@ -427,6 +428,23 @@ the default in the table.
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
+
+A plan can say how its own run works, under a `## Run` heading above its items. Start writes what it
+says into that run's own rules file, so the project's rules and other runs stay as they are:
+
+```text
+## Run
+
+- Checks: after every 3 items
+- Questions: ask, wait 10 minutes, then use the default
+- Length: 5 hours
+```
+
+`Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
+minutes`. `Questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use the
+default`, `leave it open and go on` and `keep waiting`. `Length` is `no limit` or a number of hours,
+after which the run starts nothing new. A line left out keeps the project's setting. The app's plan
+page and Start window write the same lines.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start
 runs each `## Gates` command once in the work target before arming: a green gate is reported, and a

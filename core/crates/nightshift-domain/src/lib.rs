@@ -78,6 +78,7 @@ pub mod retention;
 pub mod review;
 pub mod roster;
 pub mod rules;
+pub mod run_choices;
 pub mod run_records;
 pub mod run_review;
 pub mod run_timeline;

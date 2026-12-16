@@ -1,3 +1,4 @@
+import type { RunChecks } from "./plans.js";
 import type { ItemState } from "./punch-list.js";
 
 export { ITEM_STATES, type ItemState } from "./punch-list.js";
@@ -336,6 +337,15 @@ export interface RunSummary {
   readonly time: RunTime;
 }
 
+export interface RunChecking {
+  readonly checks: RunChecks;
+  /** When one of them last ran, as an ISO time. */
+  readonly lastRanAt: string | null;
+  /** How many items were done since. */
+  readonly itemsSince: number;
+  readonly due: boolean;
+}
+
 export interface RunDetail extends RunSummary {
   readonly items: readonly RunItem[];
   readonly receipts: readonly ReceiptLink[];
@@ -345,6 +355,8 @@ export interface RunDetail extends RunSummary {
   readonly shiftLog: ShiftLog | null;
   readonly helpers: readonly RunSummary[];
   readonly checks: readonly GateCheck[];
+  /** When the checks run and where they stand; null when the run names none or words the cadence itself. */
+  readonly checking: RunChecking | null;
   readonly review: RunReview;
   /** The review record of each item that has a receipt: its comments, and whether it was accepted or sent back. */
   readonly reviews: readonly ItemReview[];

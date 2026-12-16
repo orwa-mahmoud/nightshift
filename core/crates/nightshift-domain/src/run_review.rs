@@ -9,6 +9,7 @@ use regex::Regex;
 
 use crate::events::{Event, Kind};
 use crate::morning_read::gate_commands;
+use crate::observed::Outcome;
 use crate::punch::{self, ItemState};
 use crate::run_records::RunItem;
 
@@ -135,7 +136,8 @@ pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> 
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
-    let recorded = recorded_checks(events, &punch_items, items);
+    let mut recorded = recorded_checks(events, &gates, &punch_items, items);
+    cover_earlier_items(&gates, events, &punch_items, items, &mut recorded);
     let mut out = Vec::new();
     item_checks(None, &gates, &recorded, &mut out);
     for item in items {
@@ -150,10 +152,20 @@ type Recorded = (Option<String>, String, Vec<Attempt>);
 /// The check events grouped by item and command, in the order the log first records each.
 fn recorded_checks(
     events: &[Event],
+    gates: &[String],
     punch_items: &[punch::Item],
     items: &[RunItem],
 ) -> Vec<Recorded> {
     let mut recorded: Vec<Recorded> = Vec::new();
+    let mut put = |item: Option<String>, command: &str, attempt: Attempt| {
+        let slot = recorded
+            .iter()
+            .position(|(i, c, _)| *i == item && c == command);
+        match slot {
+            Some(at) => recorded[at].2.push(attempt),
+            None => recorded.push((item, command.to_owned(), vec![attempt])),
+        }
+    };
     for event in events.iter().filter(|e| e.kind == Kind::Check) {
         let Some(command) = event
             .data
@@ -162,17 +174,84 @@ fn recorded_checks(
         else {
             continue;
         };
-        let item = item_of(&event.item, punch_items, items);
         // A check that names an item the list does not hold stays with the shift.
-        let slot = recorded
-            .iter()
-            .position(|(i, c, _)| *i == item && c == command);
-        match slot {
-            Some(at) => recorded[at].2.push(attempt(event)),
-            None => recorded.push((item, command.to_owned(), vec![attempt(event)])),
-        }
+        put(
+            item_of(&event.item, punch_items, items),
+            command,
+            attempt(event),
+        );
+    }
+    // A gate an agent typed itself is a check like any other.
+    for ran in crate::run_choices::gate_runs(events, gates) {
+        let result = match ran.outcome {
+            Outcome::Passed => CheckResult::Passed,
+            Outcome::Failed => CheckResult::Failed,
+            _ => CheckResult::Unavailable,
+        };
+        put(
+            item_of(&ran.item, punch_items, items),
+            &ran.gate,
+            Attempt {
+                at: ran.at,
+                result,
+                exit: ran.exit,
+                reason: String::new(),
+            },
+        );
+    }
+    for (_, _, attempts) in &mut recorded {
+        attempts.sort_by_key(|a| a.at);
     }
     recorded
+}
+
+/// A finished item no gate ran for by name is checked by the next time it ran: the work it checked
+/// held that item too. The attempt says which item was in hand.
+fn cover_earlier_items(
+    gates: &[String],
+    events: &[Event],
+    punch_items: &[punch::Item],
+    items: &[RunItem],
+    recorded: &mut Vec<Recorded>,
+) {
+    let mut covered: Vec<Recorded> = Vec::new();
+    for item in items.iter().filter(|i| i.state == ItemState::Ticked) {
+        let Some(worked) = events
+            .iter()
+            .filter(|e| item_of(&e.item, punch_items, items).as_ref() == Some(&item.id))
+            .map(|e| e.at)
+            .max()
+        else {
+            continue;
+        };
+        for gate in gates {
+            let mine = Some(item.id.clone());
+            if recorded.iter().any(|(i, c, _)| *i == mine && c == gate) {
+                continue;
+            }
+            let next = recorded
+                .iter()
+                .filter(|(_, c, _)| c == gate)
+                .flat_map(|(i, _, attempts)| attempts.iter().map(move |a| (i, a)))
+                .filter(|(_, a)| a.at > worked)
+                .min_by_key(|(_, a)| a.at);
+            if let Some((with, attempt)) = next {
+                let number = items
+                    .iter()
+                    .find(|i| Some(&i.id) == with.as_ref())
+                    .map(|i| i.number);
+                covered.push((
+                    mine,
+                    gate.clone(),
+                    vec![Attempt {
+                        reason: number.map_or_default(|n| format!("with item {n}")),
+                        ..attempt.clone()
+                    }],
+                ));
+            }
+        }
+    }
+    recorded.extend(covered);
 }
 
 /// The checks of one item, or of the shift for `None`: an item's gate commands first, then the
@@ -462,6 +541,33 @@ mod tests {
             r#"{{"id":"{id}","at":{at},"kind":"check","item":"{item}","data":{{"command":"{command}","exit":{exit}}}}}"#
         ))
         .expect("an event")
+    }
+
+    #[test]
+    fn a_gate_an_agent_typed_checks_its_item_and_the_finished_ones_before_it() {
+        let list = items(Some(PUNCH));
+        let typed = |id: &str, at: i64, item: &str, gates: &str, outcome: &str| {
+            Event::parse(&format!(
+                r#"{{"id":"{id}","at":{at},"kind":"command","item":"{item}","data":{{"shown":"cd app (+2 lines)","outcome":"{outcome}","gates":[{gates}]}}}}"#
+            ))
+            .expect("an event")
+        };
+        let log = [
+            typed("c1", 10, "1. Write the export.", "", "passed"),
+            typed("c2", 20, "2. Keep the heading.", r#""npm test""#, "passed"),
+        ];
+        let all = checks(Some(PUNCH), &list, &log);
+        let of = |item: &str, command: &str| {
+            all.iter()
+                .find(|c| c.item_id.as_deref() == Some(item) && c.command == command)
+                .expect("the check is there")
+        };
+        assert_eq!(of("n2co", "npm test").result, CheckResult::Passed);
+        let covered = of("w1ex", "npm test");
+        assert_eq!(covered.result, CheckResult::Passed);
+        assert_eq!(covered.attempts[0].reason, "with item 2");
+        assert_eq!(of("w1ex", "npm run lint").result, CheckResult::NotVerified);
+        assert_eq!(of("f3na", "npm test").result, CheckResult::Pending);
     }
 
     #[test]

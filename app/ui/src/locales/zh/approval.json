@@ -66,7 +66,8 @@
     "moveItem": "移动计划条目",
     "removeItem": "从计划移除条目",
     "setGates": "设置计划运行的检查",
-    "setSection": "编写计划合约的一个部分"
+    "setSection": "编写计划合约的一个部分",
+    "setRun": "设置班次如何运行"
   },
   "facts": {
     "answer": "回答",
@@ -96,7 +97,10 @@
     "place": "位置",
     "worker": "负责构建",
     "review": "负责审查",
-    "fallback": "接替"
+    "fallback": "接替",
+    "checks": "何时运行检查",
+    "questions": "只有你能决定时",
+    "hours": "可以持续多久"
   },
   "by": {
     "label": "允许者",

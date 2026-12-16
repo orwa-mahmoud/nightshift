@@ -251,7 +251,11 @@
     "wholeShift": "整个班次",
     "stated": "回执所说的；没有记录的尝试支撑它。",
     "showOutput": "显示输出",
-    "hideOutput": "隐藏输出"
+    "hideOutput": "隐藏输出",
+    "notYet": "尚未运行。",
+    "lastRan": "上次运行：{{when}}。",
+    "due": "现在应运行",
+    "left": "距下次还差 {{number}} 个条目"
   },
   "review": {
     "progress": "到目前的进展",

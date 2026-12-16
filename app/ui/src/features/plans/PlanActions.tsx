@@ -1,6 +1,7 @@
 import { ACTION_KINDS, NO_ARGUMENTS, type ActionKind } from "@contracts/catalog";
 import { ERROR_CODES } from "@contracts/api";
-import type { Plan, PlanEdit, PlanItemParts, PlanItemRef } from "@contracts/plans";
+import type { Plan, PlanEdit, PlanItemParts, PlanItemRef, RunChecks, RunQuestions } from "@contracts/plans";
+import { ASK_TIMEOUTS, CHECK_TIMES } from "@contracts/plans";
 import { QUERY_KEYS } from "@core/constants";
 import { ApiError } from "@shared/api/client";
 import { isRecord, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
@@ -19,6 +20,7 @@ export const PLAN_ACTIONS = {
   remove: "plan.remove-item",
   gates: "plan.set-gates",
   section: "plan.set-section",
+  run: "plan.set-run",
   assign: "plan.assign",
 } as const;
 
@@ -43,6 +45,7 @@ const toldOf = (projectId: string, plan: Plan, itemId: string | null = null) => 
   gates: plan.gates,
   sections: plan.sections.map((section) => section.heading),
   lacks: plan.lacks,
+  run: plan.run,
 });
 
 const refOf = (value: unknown): PlanItemRef => {
@@ -153,6 +156,29 @@ export const PlanActions = () => {
     op: "section",
     heading: requiredTextArgument(args, "heading"),
     text: textArgument(args.text),
+  }));
+
+  useEdit(PLAN_ACTIONS.run, ACTION_KINDS.write, "Set how a waiting plan's run works: when its checks run, what happens to a question only the person can answer, and how long it may last. One left out stays. It reaches that run alone; say its effect in a line.", {
+    checks: {
+      type: "object",
+      description: "When the gates' commands run. All but never also run them at the end.",
+      properties: { kind: { type: "string", enum: Object.values(CHECK_TIMES), description: "item: after each item. items and minutes: after every count of them." }, count: { type: ["integer", "null"], minimum: 1 } },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+    questions: {
+      type: "object",
+      description: "ask false: the default ships and work goes on. ask true: the shift asks, waits minutes, then applies the default, defers it and goes on, or keeps waiting.",
+      properties: { ask: { type: "boolean" }, minutes: { type: ["integer", "null"], minimum: 1 }, then: { type: "string", enum: [...ASK_TIMEOUTS] } },
+      required: ["ask"],
+      additionalProperties: false,
+    },
+    hours: { type: "integer", minimum: 0, description: "The most whole hours it may last; 0 for no limit." },
+  }, [], (args) => ({
+    op: "run",
+    ...(isRecord(args.checks) ? { checks: args.checks as unknown as RunChecks } : {}),
+    ...(isRecord(args.questions) ? { questions: args.questions as unknown as RunQuestions } : {}),
+    ...(args.hours === undefined ? {} : { hours: Number(args.hours) }),
   }));
 
   useAction(

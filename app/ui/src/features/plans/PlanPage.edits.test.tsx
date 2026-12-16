@@ -104,6 +104,21 @@ describe("writing a plan on its page", () => {
     expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "plan-changed", said: expect.stringContaining("Light both lamps") as unknown });
   });
 
+  it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
+    plan = { ...plan, run: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, then: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    start();
+    const settings = await screen.findByTestId("run-settings");
+    expect(settings).toHaveTextContent("No check runs. The built-in value.");
+    expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
+    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
+    await userEvent.click(within(settings).getByRole("combobox", { name: "When the checks run" }));
+    await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
+    await waitFor(() => { expect(edits[0]).toEqual({ op: "run", checks: { kind: "items", count: 3 } }); });
+    await userEvent.clear(within(settings).getByRole("textbox", { name: "Hours" }));
+    await userEvent.type(within(settings).getByRole("textbox", { name: "Hours" }), "8{Enter}");
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "run", hours: 8 }); });
+  });
+
   it("adds, moves and removes items, and writes the gates one command a line", async () => {
     const { catalog } = start();
     await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));

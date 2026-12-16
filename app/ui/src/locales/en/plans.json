@@ -447,5 +447,60 @@
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
     "later": "Item {{item}} waits for item {{other}}, which comes after it.",
     "worker": "{{agent}} is not signed in or not installed here, and these items name it."
+  },
+  "run": {
+    "label": "How the run works",
+    "source": {
+      "plan": "Set on this plan.",
+      "project": "The project's setting.",
+      "built-in": "The built-in value."
+    },
+    "units": {
+      "items": "items",
+      "minutes": "min",
+      "hours": "h"
+    },
+    "checks": {
+      "label": "When the checks run",
+      "count": "How many",
+      "plan": "As the plan words it",
+      "never": "Never",
+      "end": "Once, at the end",
+      "item": "After each item",
+      "items": "After every so many items",
+      "minutes": "Every so many minutes",
+      "says": {
+        "never": "No check runs.",
+        "end": "Checks run once, after the last item.",
+        "item": "Checks run before each item is ticked, and once more at the end.",
+        "items": "Checks run after every {{number}} items, and once more at the end.",
+        "minutes": "Checks run every {{number}} minutes, and once more at the end.",
+        "plan": "The plan says in its own words when the checks run."
+      }
+    },
+    "questions": {
+      "label": "When only you can decide",
+      "go-on": "Use the default and go on",
+      "default": "Ask me, then use the default",
+      "defer": "Ask me, then leave it open",
+      "says": {
+        "go-on": "The shift picks the default, goes on, and leaves the question for you.",
+        "default": "It asks you, waits {{number}} minutes, then uses the default.",
+        "defer": "It asks you, waits {{number}} minutes, then goes on with other work.",
+        "wait": "It asks you and waits until you answer."
+      },
+      "waitMinutes": "Minutes to wait",
+      "wait": "Ask me and wait for my answer"
+    },
+    "hours": {
+      "label": "How long it may last",
+      "count": "Hours",
+      "none": "Until the list is done",
+      "some": "At most so many hours",
+      "says": {
+        "none": "It ends when every item is done.",
+        "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
+      }
+    }
   }
 }

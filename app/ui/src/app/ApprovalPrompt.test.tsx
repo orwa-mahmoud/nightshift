@@ -92,6 +92,15 @@ describe("asking before an agent's change", () => {
     expect((await ask(...answer("a1"))).status).toBe(RECEIPT_STATUSES.awaitingApproval);
   });
 
+  it("says a run's settings as the plan's page does", async () => {
+    const { ask } = open();
+    await ask("decision.answer", { projectId: "p1", checks: { kind: "items", count: 2 }, questions: { ask: true, minutes: 5, then: "default" }, hours: 3 });
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Checks run after every 2 items, and once more at the end.");
+    expect(dialog).toHaveTextContent("It asks you, waits 5 minutes, then uses the default.");
+    expect(dialog).toHaveTextContent("It starts nothing new after 3 hours");
+  });
+
   it("allows one kind of change in one project for one conversation, until it is taken back", async () => {
     const { ask, ran } = open();
     await ask(...answer("a1"));

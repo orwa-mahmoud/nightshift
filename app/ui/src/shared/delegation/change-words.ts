@@ -25,6 +25,7 @@ const DOES = {
   "plan.remove-item": "removeItem",
   "plan.set-gates": "setGates",
   "plan.set-section": "setSection",
+  "plan.set-run": "setRun",
   "workers.set": "setWorkers",
   "plan.start": "startShift",
   "assistant.run.start": "startShift",

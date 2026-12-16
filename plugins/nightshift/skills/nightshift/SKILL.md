@@ -91,8 +91,11 @@ Read the resolved policy once at the start of the shift and follow it:
 ```
 
 Two rows decide how the loop below runs. `verificationLevel` is the gate cadence: `none` runs the `## Gates` block never,
-`final` once before clock-out, `per-item` before every tick, and `custom` on the cadence the punch
-list itself names. `toolingPolicy` says what to do about tooling the project does not have. The
+`final` once before clock-out, `per-item` before every tick, and `custom` on the cadence the
+`shift.verificationEvery` row names ("3 items", "45 minutes"), or the one the punch list names when
+that row is empty. On a cadence a `checks: due` notice says when; the gates run once more before
+clock-out whatever it was. A `Checks:` line under the punch list's `## Run` is the same choice in
+words. `toolingPolicy` says what to do about tooling the project does not have. The
 rest of the table is guards and the owner's preference blocks — `receipts.*`, `handoff.*`,
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
 
@@ -121,7 +124,8 @@ Top to bottom, one item:
   do it now. Effort is never a reason to defer: "this deserves a focused session" — this IS the
   focused session. Only correctness justifies narrowing an item.
 3. **Gate** — at `per-item`, run the `## Gates` commands right before the commit or artifact
-  receipt, and require green. At `custom`, follow the cadence the punch list states. At `final`,
+  receipt, and require green. At `custom`, run them when a `checks: due` notice says so, or on the cadence the punch list
+  states, and once more before clock-out. At `final`,
   run them once before clock-out instead. At `none`, run nothing and record that nothing ran.
   Whenever a gate does run, it must be green, and no suppression goes in without a written reason
   beside it.

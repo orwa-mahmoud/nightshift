@@ -1,3 +1,4 @@
+import type { PlanRun } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Autocomplete, Button, Modal, Select, Stack, Text } from "@mantine/core";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
@@ -6,18 +7,22 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { leavePlanRoom, useStartOptions } from "./api";
+import { RunSettings } from "./RunSettings";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
 const NO_SETTINGS = "";
 
 /**
- * Start asks for the branch and the settings only, each with today's choice already in place: the
- * branch the checkout is on, and the project's own rules. The agent the shift starts on is the one
+ * Start shows the branch, the settings and how the run will work, each with today's choice already
+ * in place: the branch the checkout is on, the project's own rules, and what the plan says. The agent the shift starts on is the one
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
  */
-export const StartDialog = ({ projectId, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
+export const StartDialog = ({ projectId, planKey, run, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
   projectId: string;
+  planKey: string;
+  /** How the run will work, as the plan and the project say it. */
+  run: PlanRun | null;
   opened: boolean;
   onClose: () => void;
   /** The coordinator the plan's own Worker line names, as a picker value. */
@@ -75,6 +80,7 @@ export const StartDialog = ({ projectId, opened, onClose, planSeat, choices, onS
                 comboboxProps={{ withinPortal: false }}
               />
             )}
+            {run !== null && <RunSettings projectId={projectId} planKey={planKey} run={run} />}
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
                 <Stack gap="xs" align="flex-start">

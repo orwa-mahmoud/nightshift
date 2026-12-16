@@ -59,7 +59,7 @@ const RUN = {
   messages: null,
   shiftLog: null,
   helpers: [],
-  checks: [],
+  checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],

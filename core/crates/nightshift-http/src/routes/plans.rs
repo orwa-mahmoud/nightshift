@@ -85,21 +85,20 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
     // The key of the label an item names; its own words when the catalog holds no such label.
     let priority =
         |said: &str| (!said.is_empty()).then(|| priorities.key_of(said).unwrap_or(said).to_owned());
-    let (sections, lacks, text) = plan_edits::extras(project, &p.key).unwrap_or_else(|e| {
-        eprintln!("ns ui: the plan {} could not be read whole: {e:?}", p.key);
-        (json!([]), json!([]), String::new())
-    });
+    let extras = plan_edits::extras(project, &p.key)
+        .map_err(|e| eprintln!("ns ui: the plan {} could not be read whole: {e:?}", p.key))
+        .ok();
+    let text = extras.as_ref().map_or("", |e| e.text.as_str());
     let written = |id: &Option<String>| {
-        let part = id
-            .as_ref()
-            .and_then(|id| plan_edit::item_written(&text, id));
+        let part = id.as_ref().and_then(|id| plan_edit::item_written(text, id));
         plan_edits::revision(&part.unwrap_or_default())
     };
     json!({
         "key": p.key,
         "path": plans::plan_path(project, &p.key).ok(),
-        "sections": sections,
-        "lacks": lacks,
+        "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
+        "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
+        "run": extras.as_ref().map(|e| e.run.clone()),
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
