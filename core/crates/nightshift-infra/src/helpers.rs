@@ -72,17 +72,38 @@ fn last_said<'a>(log: &'a str, helper: &str) -> Option<&'a str> {
         .find(|m| m.starts_with(&mine))
 }
 
+/// A helper whose worker is gone before its item was done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gone {
+    pub helper: String,
+    pub item: String,
+}
+
+/// The helpers of `run` whose worker is gone and that the shift log `log` still has at work.
+#[must_use]
+pub fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
+    of(site, run)
+        .into_iter()
+        .filter(|h| {
+            last_said(log, h)
+                .is_some_and(|m| m.contains(" started on item ") || m.contains(" resumed on item "))
+        })
+        .filter(|h| abandoned(site, h))
+        .filter_map(|helper| {
+            let item = site.layout().helper_field(&helper, "item")?;
+            Some(Gone { helper, item })
+        })
+        .collect()
+}
+
 /// The shift log's lines for the helpers of `run` whose worker is gone and that `log` still has at
 /// work, each at the time the worker last wrote: whoever looks at the run sees it at once, before
 /// the coordinator does.
 #[must_use]
 pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<String> {
-    of(site, run)
+    gone(site, run, log)
         .into_iter()
-        .filter(|h| last_said(log, h).is_some_and(|m| m.contains(" started on item ")))
-        .filter(|h| abandoned(site, h))
-        .filter_map(|helper| {
-            let item = site.layout().helper_field(&helper, "item")?;
+        .filter_map(|Gone { helper, item }| {
             let written = site.for_run(&helper).path("worker-output")?;
             let at = std::fs::metadata(written)
                 .and_then(|m| m.modified())

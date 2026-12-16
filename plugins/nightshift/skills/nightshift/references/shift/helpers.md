@@ -21,9 +21,9 @@ from this shift: it gets a run of its own, a worktree branched from your current
 headless worker. Keep working the next item yourself; the helper's item stays open.
 
 If Start refuses because the host executable is missing, retry the same item after restoring it.
-Starting the same item again resumes a helper that has ended: the same worktree and branch, its
-commits and uncommitted files kept, and a fresh worker told to continue from what is there. A
-helper that is still running is refused. Never delete its worktree or its run folder to go on.
+Starting an item again, on the same host or its fallback, goes on from where the last helper
+stopped: the same worktree and branch, its commits and uncommitted files kept, and a fresh worker
+told to continue from what is there. A helper that is still running is refused. Never delete its worktree or its run folder to go on.
 
 When the host's CLI exits at once on a first launch, the refusal prints the CLI's own message and
 the command to retry with. Read that message and the CLI's `--help`, add the option it names after
@@ -46,8 +46,10 @@ review), then your own choice. Your own choice is a host `ns hosts` shows as ins
 in, with usage left. A contract sentence that names which hosts may be used still limits that
 choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
 
-When a helper stops or never starts, read why (its output, `worker-result`, its transcript) and
-start the next entry in that order with `start-helper`. End one that is stuck first, with
+When a helper stops before its item is done, or never starts, it has dropped out: start the next
+entry in that order with `start-helper` at once, before you review or merge anything, then read why
+(its output, `worker-result`, its transcript). The same worker gets the item again only when the
+item names no fallback. A line from Nightshift says when a helper's process is gone. End one that is stuck first, with
 `ns stop-shift --run <helper> --reason "stuck: <what you saw>"`, so the records say why it left. Stuck means no commit and no receipt progress for the item's
 soft budget, or for the shift's stall window when the item names none. Say each fallback in the
 receipt, with the host, model and effort and the reason. At the end of the order, work the item

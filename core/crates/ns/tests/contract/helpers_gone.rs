@@ -36,3 +36,37 @@ fn a_helper_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
         "the log says it now"
     );
 }
+
+#[test]
+fn the_coordinator_is_told_once_who_takes_over() {
+    let fixture = Fixture::new("helper-takes-over");
+    fixture.file("state-version", "3\n");
+    fixture.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **One.** <!-- id: bb22 -->\n  - Worker: antigravity model hydrogen\n  - Fallback: cursor model grok-4.7-low; codex\n",
+    );
+    let mut sleeper = helper_at_work(&fixture);
+    let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
+    let helper = of(&site, "night").into_iter().next().expect("the helper");
+    let run = site.for_run(&helper);
+    let put = |site: &Site, key: &str, text: &str| {
+        let path = site.path(key).expect("its path");
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+        std::fs::write(path, text).expect("written");
+    };
+    put(&run, "armed", "");
+    put(&run, "worker-result", "host=antigravity\n");
+    put(&site, "armed", "");
+    put(&site, "session", "s1\nclaude\n");
+    put(
+        &site,
+        "shift-log",
+        &STARTED.replace("helper helper-bb22", &format!("helper {helper}")),
+    );
+    let told = || nightshift_infra::pulse::notices_for(&site, "s1", "claude");
+    assert!(!told().contains("is gone"), "still at work");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+    assert!(told().contains("ns start-helper --item bb22 --host cursor --model grok-4.7-low"));
+    assert!(!told().contains("is gone"), "said once");
+}

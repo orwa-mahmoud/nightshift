@@ -5,6 +5,7 @@
 
 mod cadence;
 pub mod checks;
+mod gone;
 mod owner;
 mod spending;
 
@@ -568,7 +569,7 @@ fn remember_pulse(
     }
 }
 
-/// Every notice for the session that owns the shift: messages, unanswered phone questions, the
+/// Every notice for the session that owns the shift: a helper that is gone, messages, unanswered phone questions, the
 /// receipt lines, then a budget just spent.
 fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
@@ -578,6 +579,11 @@ fn notices(site: &Site) -> String {
         .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
     let checks_part = if armed(site) && !helper && !exists(site.path("stop")) {
         checks::notice(site)
+    } else {
+        String::new()
+    };
+    let gone_part = if armed(site) && !helper && !exists(site.path("stop")) {
+        gone::notice(site)
     } else {
         String::new()
     };
@@ -596,6 +602,7 @@ fn notices(site: &Site) -> String {
         String::new()
     };
     [
+        gone_part,
         messages,
         ask,
         comments,
