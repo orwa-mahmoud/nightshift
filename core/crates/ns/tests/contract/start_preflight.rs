@@ -7,7 +7,7 @@ use std::process::Command;
 
 use regex::Regex;
 
-use crate::support::{compare_writes, compare_writes_as, Fixture};
+use crate::support::{compare_writes, compare_writes_as, Fixture, POLICY};
 
 fn normal(text: &str) -> String {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})? \(UTC[+-][0-9:]+\)")
@@ -20,8 +20,6 @@ fn normal(text: &str) -> String {
 fn case(name: &str, build: impl Fn(&Fixture), args: impl Fn(&Path) -> Vec<String>) {
     compare_writes_as("start-preflight", name, build, args, &normal);
 }
-
-const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")

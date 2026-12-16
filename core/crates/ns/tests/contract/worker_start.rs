@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use nightshift_infra::site::Site;
 use nightshift_infra::worker::{start_background, Spec};
 
-use crate::support::Fixture;
+use crate::support::{Fixture, POLICY};
 
 #[test]
 fn a_background_worker_runs_detached_and_records_its_end() {
@@ -204,4 +204,55 @@ fn a_helper_whose_worker_fails_stays_open() {
         run.join(".shift-armed").exists(),
         "a failed worker leaves its run armed"
     );
+}
+
+/// Whether a shift on Cursor with `items` is over once its own worker has ended.
+fn over_after_its_worker(name: &str, items: &str) -> bool {
+    let f = Fixture::new(name);
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        &format!("# Punch List — night\n\n## Items\n\n{items}"),
+    );
+    f.file("rules.json", "{\"watchAgent\": \"true\"}\n");
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    let at = |key: &str| site.path(key).expect("the layout keeps it");
+    let out = at("worker-output");
+    std::fs::create_dir_all(out.parent().expect("a folder")).expect("the run's folder");
+    std::fs::write(at("armed"), "").expect("the shift is armed");
+    std::fs::write(at("shift-policy"), POLICY).expect("the shift's policy");
+    let spec = Spec {
+        ns: std::path::Path::new(env!("CARGO_BIN_EXE_ns")),
+        host: "cursor",
+        work: &f.project,
+        project_env: "CURSOR_PROJECT_DIR",
+        output: &out,
+        scope: "host-default",
+        prompt: "resume the list",
+        model: "",
+        effort: "",
+        extra: &[],
+        env: &[],
+    };
+    start_background(&site, &spec).expect("the worker starts");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        let result = std::fs::read_to_string(at("worker-result")).unwrap_or_default();
+        if result.contains("\nended=") {
+            let over = at("ended").is_file() && !at("armed").exists();
+            let log = std::fs::read_to_string(at("shift-log")).unwrap_or_default();
+            assert!(!over || !log.contains("failed"), "{log}");
+            return over;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    panic!("the worker's end was not recorded");
+}
+
+#[test]
+fn a_finished_shift_on_cursor_ends_with_its_worker() {
+    let done = "- [x] **1. One.** <!-- id: aa11 -->\n";
+    assert!(over_after_its_worker("worker-finished", done));
+    let open = format!("{done}- [ ] **2. Two.** <!-- id: bb22 -->\n");
+    assert!(!over_after_its_worker("worker-left-work", &open));
 }

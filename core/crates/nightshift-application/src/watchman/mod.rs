@@ -11,6 +11,7 @@ mod cursor;
 mod revival;
 mod start;
 
+pub(crate) use cursor::worker_ended;
 pub use start::run;
 pub(crate) use start::shipped;
 

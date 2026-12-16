@@ -391,6 +391,9 @@ fn isolate(command: &mut Command, fixture: &Fixture) {
     }
 }
 
+/// A shift policy as composing a shift writes it, with the owner's defaults.
+pub const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
+
 /// Run a command and give its output and status. The core runs live; anything else is the shell
 /// runtime, answered from its recorded fixture (see `recorded`).
 /// What marks a process as a shift's own worker. A test run from inside a shift would hand them

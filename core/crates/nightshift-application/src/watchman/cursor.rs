@@ -9,12 +9,15 @@ use std::path::PathBuf;
 use nightshift_infra::host_adapter::{self, CursorStore};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
-use nightshift_infra::process::Alive;
+use nightshift_infra::process::{self, Alive};
 use nightshift_infra::recovery::{self, Hold};
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
+use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
-use nightshift_infra::{evidence, idle, lease, list_history, punch_file, shift_end, watch};
+use nightshift_infra::{
+    evidence, idle, lease, list_history, punch_file, shift_end, shift_log, watch,
+};
 
 use super::{Baseline, Clocked, Spawned, Watch, WatchHost};
 
@@ -111,7 +114,7 @@ impl Cursor {
                 );
             }
             return false;
-        }
+        };
         self.worker = minted;
         true
     }
@@ -272,100 +275,122 @@ impl Cursor {
             idle::Idle::Quiet | idle::Idle::Unavailable | idle::Idle::Stuck => Quiet::Working,
         }
     }
+}
 
-    /// The shared ending, run from the watchman under the site lock. `false`, said in the shift
-    /// log, when the shift could not be ended.
-    fn end_shift(w: &Watch, why: &str, how: &str) -> bool {
-        let caller = Caller {
-            host: "cursor".into(),
-            nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
-            generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
-            ..Caller::default()
-        };
-        if let Verdict::Refuse(m) = ownership::unbound(&w.site, &caller, Mode::Gate, false) {
-            w.log(&format!("watchman: clock-out refused: ownership — {m}"));
-            return false;
-        }
-        if let Verdict::Refuse(m) = ownership::ownership(&w.site, &caller, Mode::Gate) {
-            w.log(&format!("watchman: clock-out refused: ownership — {m}"));
-            return false;
-        }
-        let punch = w.path("punch-list");
-        let open = punch
-            .as_deref()
-            .and_then(|p| punch_file::count(p, ' '))
-            .unwrap_or(0);
-        let ticked = punch
-            .as_deref()
-            .and_then(|p| punch_file::count(p, 'x'))
-            .unwrap_or(0);
-        let total = open + ticked;
-        if why == "ticked" {
-            // Whether the list moved only decides the shift-log line the note writes itself.
-            let _ = list_history::note(&w.site);
-            match evidence::park_unreadable(&w.site) {
-                Ok(note) if !note.is_empty() => w.log(&format!("watchman: {note}")),
-                Ok(_) => {}
-                Err(e) => w.log(&format!("watchman: {e}")),
-            }
-            if let Some(hold) = evidence::hold(&w.site) {
-                w.log(&format!("watchman: clock-out refused: {hold}"));
-                return false;
-            }
-        }
-        let Some(_held) = w
-            .path("lock")
-            .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
-        else {
-            w.log("watchman: clock-out refused: site lock stayed busy");
-            return false;
-        };
-        let (summary, detail) = match why {
-            "stop" => {
-                let reason = w
-                    .path("stop")
-                    .and_then(|f| std::fs::read_to_string(f).ok())
-                    .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
-                    .filter(|r| !r.is_empty())
-                    .map_or_default(|r| format!(" ({r})"));
-                (
-                    format!("shift ended{reason}: {ticked}/{total} done"),
-                    format!("stop-work order, session {how}"),
-                )
-            }
-            "deadline" => {
-                if let Some(stop) = w.path("stop") {
-                    if let Err(e) = std::fs::write(&stop, "deadline\n") {
-                        eprintln!("nightshift: {} was not written: {e}", stop.display());
-                    }
-                }
-                w.log(&format!(
-                    "quitting time — shift ended, {ticked}/{total} done, items left open"
-                ));
-                (
-                    format!("quitting time: {ticked}/{total} done, items left open"),
-                    format!("deadline passed, session {how}"),
-                )
-            }
-            _ => (
-                format!("shift done: {ticked}/{total}"),
-                format!("every box ticked, session {how}"),
-            ),
-        };
-        w.log(&format!("watchman: clocking out — {detail}"));
-        if !shift_end::end(&w.site, &summary) {
-            w.log("watchman: clock-out refused: the ended marker was not written");
-            return false;
-        }
-        if let Some(run) = w.site.selected_run() {
-            crate::verbs::clean::after(
-                w.site.workspace(),
-                &run,
-                crate::verbs::clean::After::Completion,
-            );
-        }
-        true
+/// Ends the shift whose own background worker has just ended with every item ticked. Called by the
+/// worker's launcher, so nobody waits for the watchman to find the session quiet. A run that
+/// another process took over meanwhile is left to it.
+pub fn worker_ended(site: &Site) {
+    let Some(lease) = lease::load(site).filter(|l| l.host == "cursor") else {
+        return;
+    };
+    let launcher = process::parent(&std::process::id().to_string()).unwrap_or_default();
+    let mine = lease.pid == launcher || process::recorded(&lease.pid, &lease.start) == Alive::No;
+    let count = |mark| {
+        site.path("punch-list")
+            .and_then(|p| punch_file::count(&p, mark))
+            .unwrap_or(0)
+    };
+    let armed = site.path("armed").is_some_and(|a| a.exists());
+    if armed && mine && count('x') > 0 && count(' ') == 0 {
+        end_shift(site, "worker", "ticked", "ended");
     }
+}
+
+/// The shared ending of a shift no agent clocks out, run by `who` under the site lock. `false`, said
+/// in the shift log, when the shift could not be ended.
+pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
+    let log = |line: &str| shift_log::note(site, &format!("{who}: {line}"));
+    let caller = Caller {
+        host: "cursor".into(),
+        nonce: std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default(),
+        generation: std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default(),
+        ..Caller::default()
+    };
+    if let Verdict::Refuse(m) = ownership::unbound(site, &caller, Mode::Gate, false) {
+        log(&format!("clock-out refused: ownership — {m}"));
+        return false;
+    }
+    if let Verdict::Refuse(m) = ownership::ownership(site, &caller, Mode::Gate) {
+        log(&format!("clock-out refused: ownership — {m}"));
+        return false;
+    }
+    let punch = site.path("punch-list");
+    let open = punch
+        .as_deref()
+        .and_then(|p| punch_file::count(p, ' '))
+        .unwrap_or(0);
+    let ticked = punch
+        .as_deref()
+        .and_then(|p| punch_file::count(p, 'x'))
+        .unwrap_or(0);
+    let total = open + ticked;
+    if why == "ticked" {
+        // Whether the list moved only decides the shift-log line the note writes itself.
+        let _ = list_history::note(site);
+        match evidence::park_unreadable(site) {
+            Ok(note) if !note.is_empty() => log(&note),
+            Ok(_) => {}
+            Err(e) => log(&e),
+        }
+        if let Some(hold) = evidence::hold(site) {
+            log(&format!("clock-out refused: {hold}"));
+            return false;
+        }
+    }
+    let Some(_held) = site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+    else {
+        log("clock-out refused: site lock stayed busy");
+        return false;
+    };
+    let (summary, detail) = match why {
+        "stop" => {
+            let reason = site
+                .path("stop")
+                .and_then(|f| std::fs::read_to_string(f).ok())
+                .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+                .filter(|r| !r.is_empty())
+                .map_or_default(|r| format!(" ({r})"));
+            (
+                format!("shift ended{reason}: {ticked}/{total} done"),
+                format!("stop-work order, session {how}"),
+            )
+        }
+        "deadline" => {
+            if let Some(stop) = site.path("stop") {
+                if let Err(e) = std::fs::write(&stop, "deadline\n") {
+                    eprintln!("nightshift: {} was not written: {e}", stop.display());
+                }
+            }
+            shift_log::note(
+                site,
+                &format!("quitting time — shift ended, {ticked}/{total} done, items left open"),
+            );
+            (
+                format!("quitting time: {ticked}/{total} done, items left open"),
+                format!("deadline passed, session {how}"),
+            )
+        }
+        _ => (
+            format!("shift done: {ticked}/{total}"),
+            format!("every box ticked, session {how}"),
+        ),
+    };
+    log(&format!("clocking out — {detail}"));
+    if !shift_end::end(site, &summary) {
+        log("clock-out refused: the ended marker was not written");
+        return false;
+    }
+    if let Some(run) = site.selected_run() {
+        crate::verbs::clean::after(
+            site.workspace(),
+            &run,
+            crate::verbs::clean::After::Completion,
+        );
+    }
+    true
 }
 
 impl WatchHost for Cursor {
@@ -463,7 +488,7 @@ impl WatchHost for Cursor {
             Quiet::Gone => "gone",
             Quiet::Idle => "idle",
         };
-        if Self::end_shift(w, why, how) {
+        if end_shift(&w.site, "watchman", why, how) {
             Clocked::Ended
         } else {
             Clocked::FailedQuiet

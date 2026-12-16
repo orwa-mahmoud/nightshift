@@ -95,12 +95,15 @@ fn record_ending(site: &Site, id: &str) {
 /// kept off this hook's reply, and its first line names a failure.
 fn run_verb(site: &Site, args: &[&str]) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let out = Command::new(exe)
-        .args(args)
+    let mut verb = Command::new(exe);
+    verb.args(args)
         .current_dir(site.workspace())
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| e.to_string())?;
+        .stdin(Stdio::null());
+    // The verb reads which run it is for from here: whoever ends the shift may hold no run itself.
+    if let Some(run) = site.selected_run() {
+        verb.env("NIGHTSHIFT_RUN", run);
+    }
+    let out = verb.output().map_err(|e| e.to_string())?;
     if out.status.success() {
         return Ok(());
     }
