@@ -29,7 +29,7 @@
     "assignItem": "Choose who works an item",
     "setWorkers": "Change who works by default",
     "startShift": "Start a shift",
-    "stopShift": "Stop a shift",
+    "stopShift": "Stop a shift or a helper",
     "messageShift": "Send a message to a shift",
     "relay": "Pass your words to another conversation",
     "convene": "Start a council on a plan",
@@ -69,7 +69,8 @@
     "setSection": "Write a section of a plan's contract",
     "setRun": "Set how a run works",
     "setTeam": "Choose the main agent and helpers",
-    "acceptSuggestions": "Use the suggestions on a plan"
+    "acceptSuggestions": "Use the suggestions on a plan",
+    "tryAgent": "Try an agent with one tiny request"
   },
   "facts": {
     "answer": "Answer",
@@ -104,7 +105,8 @@
     "questions": "When only you can decide",
     "hours": "How long it may last",
     "main": "Main agent",
-    "helpers": "Helpers"
+    "helpers": "Helpers",
+    "seat": "Agent and model"
   },
   "by": {
     "label": "Allowed by",

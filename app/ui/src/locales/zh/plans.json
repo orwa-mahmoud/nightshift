@@ -444,8 +444,7 @@
     "gates": "没有检查整体工作的命令。",
     "addGates": "添加检查",
     "missing": "条目 {{item}} 等待条目 {{other}}，但计划中没有它。",
-    "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。",
-    "worker": "{{agent}} 尚未登录或未安装，但这些条目指定了它。"
+    "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。"
   },
   "run": {
     "label": "班次如何运行",

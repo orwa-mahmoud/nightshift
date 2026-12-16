@@ -1,0 +1,46 @@
+import type { AgentInfo } from "@contracts/agents";
+import { ITEM_STATES, type Plan } from "@contracts/plans";
+import { AgentActions } from "@features/agents/AgentActions";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../test/agents";
+import { stubFetch } from "../../test/fetch-stub";
+import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../test/plans";
+import { renderWithProviders } from "../../test/render";
+import { AgentChecks } from "@features/plans/AgentChecks";
+
+const PLAN: Plan = {
+  key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
+  team: { main: { host: "claude" }, helpers: null },
+  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, worker: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS }],
+};
+
+describe("whether a plan's agents can work", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says a sign-in it cannot read, asks nothing of the agent until the click, and then says what came back", async () => {
+    let antigravity = agentOf("antigravity", ["hydrogen"], { connection: "none", signedIn: "unknown" });
+    const tries: unknown[] = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST" && url === "/api/agents/antigravity/try") {
+        tries.push(body);
+        antigravity = { ...antigravity, lastTry: { answer: "out-of-usage", said: "Quota exceeded", model: "hydrogen", at: "2026-12-16T18:00:00Z" } } satisfies AgentInfo;
+        return Response.json(antigravity);
+      }
+      if (url === "/api/agents") return Response.json(overviewOf(["claude", "antigravity"]));
+      if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
+      if (url === "/api/agents/antigravity") return Response.json(antigravity);
+      return Response.json({});
+    });
+    renderWithProviders(<><AgentActions /><AgentChecks plan={PLAN} /></>, { catalog: new ActionCatalog() });
+    const check = await screen.findByTestId("try-agent");
+    expect(check).toHaveAttribute("data-standing", "unknown");
+    expect(tries).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Try it" }));
+    await waitFor(() => { expect(screen.getByTestId("try-agent")).toHaveAttribute("data-standing", "out-of-usage"); });
+    expect(screen.getByTestId("try-agent")).toHaveTextContent("Quota exceeded");
+    expect(tries).toEqual([{ model: "hydrogen" }]);
+  });
+});

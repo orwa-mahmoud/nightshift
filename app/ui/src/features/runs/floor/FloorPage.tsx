@@ -136,7 +136,8 @@ export const FloorPage = () => {
   const [cursor, setCursor] = useState<number | null>(null);
   const [cinematic, setCinematic] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [following, setFollowing] = useState(false);
+  /** Whether the newest moment is followed, as the person last chose; a live run is until they seek. */
+  const [followed, setFollowing] = useState<boolean | null>(null);
   const [speed, setSpeed] = useState<Speed>("normal");
   const [picked, setPicked] = useState<FloorPick | null>(null);
 
@@ -147,6 +148,7 @@ export const FloorPage = () => {
   const span = spanOf(events);
   const items = run.data?.items ?? [];
   const live = run.data?.state === RUN_STATES.armed;
+  const following = followed ?? live;
   // Following live reads the newest moment in the same render it arrives in, so no update waits.
   const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
   const order = timeline.data?.after;
@@ -336,6 +338,14 @@ export const FloorPage = () => {
     },
     [floorDecisions],
   );
+  /** The agent and model at a worker's desk at the moment shown. */
+  const agentOf = (worker: FloorWorker): string | null => {
+    const turn = cast.turns.filter((each) => each.workerId === worker.id && each.from <= at).at(-1);
+    const figure = cast.figures.find((each) => each.id === turn?.figureId);
+    if (figure === undefined || figure.host === "") return null;
+    const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });
+    return figure.name === null ? host : `${figure.name} · ${host}`;
+  };
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
   const helperRun = helperRunOf(run.data?.helpers ?? [], pickedWorker);
@@ -360,7 +370,7 @@ export const FloorPage = () => {
               </Paper>
               <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <ScrollArea.Autosize mah="50%">
-                  <FloorGlance state={state} decisionTitle={decisionTitle} onPick={setPicked} />
+                  <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
                 </ScrollArea.Autosize>
                 <Divider />
                 <Text size="sm" fw={600}>

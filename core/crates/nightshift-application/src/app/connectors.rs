@@ -110,6 +110,14 @@ const WORKER_MARKS: [&str; 3] = [
     "NIGHTSHIFT_REVIVAL",
 ];
 
+/// The variables that bind a process to the conversation or the shift it was started from.
+pub(super) fn session_marks() -> Vec<String> {
+    nightshift_infra::hosts::conversation_bindings()
+        .into_iter()
+        .chain(WORKER_MARKS.map(str::to_owned))
+        .collect()
+}
+
 /// The person's own CLIs, from the computer's path. An agent starts without the bindings of the
 /// conversation the app itself was started from, so it works in the folder its session names.
 #[must_use]
@@ -117,9 +125,8 @@ pub fn system_spawner() -> Spawner {
     Arc::new(|command, args, cwd, env| {
         // Nor does it start as a shift's worker: the marks of a worker's lease stay behind, so a
         // chat that watches a run never takes that run's lease, whichever agent it moves to.
-        let unset: Vec<String> = nightshift_infra::hosts::conversation_bindings()
+        let unset: Vec<String> = session_marks()
             .into_iter()
-            .chain(WORKER_MARKS.map(str::to_owned))
             .filter(|name| !env.iter().any(|(k, _)| k == name))
             .collect();
         nightshift_infra::agent_process::spawn(command, args, cwd, env, &unset)

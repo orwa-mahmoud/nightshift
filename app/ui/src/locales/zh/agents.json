@@ -171,5 +171,20 @@
     "model-id": "模型标识是一个词，没有空格。",
     "fields": "有一个字段里放了它不能接受的东西。请检查每一项后再试。",
     "seat-text": "写一个代理，或写成 agent/connection 的代理和连接，或者在其后跟上模型和力度。"
+  },
+  "try": {
+    "answered": "{{agent}} 已回应，可以使用。",
+    "action": "试一下",
+    "again": "再试一次",
+    "all": "试用此计划的所有代理",
+    "standing": {
+      "ready": "{{agent}} 已登录。",
+      "unknown": "Nightshift 无法得知 {{agent}} 是否已登录。发送一个很小的请求即可确认，会消耗少量用量。",
+      "missing": "{{agent}} 未安装在此处。",
+      "silent": "{{agent}} 未在时限内回应。",
+      "failed": "{{agent}} 无法回应。",
+      "signed-out": "{{agent}} 未登录。",
+      "out-of-usage": "{{agent}} 的用量已用完。"
+    }
   }
 }

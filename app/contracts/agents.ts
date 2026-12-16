@@ -123,12 +123,28 @@ export interface AgentInfo {
   readonly models: readonly string[];
   readonly capabilities: AgentCapabilities;
   readonly plugin: AgentPlugin;
+  /** True when the agent can be tried with one tiny request. */
+  readonly triable: boolean;
+  /** What came back when the person last had it tried, since the app opened; null before that. */
+  readonly lastTry: AgentTry | null;
   /** True when the app can hand this agent an API key. */
   readonly takesApiKey: boolean;
   /** What a person runs in a terminal to sign the agent in; null when it has no such command. */
   readonly signInCommand: string | null;
   /** The agent's own install and sign-in steps, for a person to follow. */
   readonly guideUrl: string;
+}
+
+/** What one tiny request to an agent came back with. */
+export const TRY_ANSWERS = { ready: "ready", signedOut: "signed-out", outOfUsage: "out-of-usage", silent: "silent", failed: "failed" } as const;
+export type TryAnswer = (typeof TRY_ANSWERS)[keyof typeof TRY_ANSWERS];
+export interface AgentTry {
+  readonly answer: TryAnswer;
+  /** The agent's own line about why not; null when it is ready. */
+  readonly said: string | null;
+  /** The model it was tried on; null for the agent's default. */
+  readonly model: string | null;
+  readonly at: string;
 }
 
 export interface AppRuntime {
@@ -195,6 +211,8 @@ export const AGENT_PATHS = {
   scheduleDefault: "/api/agents-schedule-default",
   agent: (host: string) => `/api/agents/${encodeURIComponent(host)}`,
   key: (host: string) => `/api/agents/${encodeURIComponent(host)}/key`,
+  /** POST a seat's connection, model and effort: one tiny request, on the person's yes; answers with the agent as it then stands. */
+  try: (host: string) => `/api/agents/${encodeURIComponent(host)}/try`,
   plugin: (host: string) => `/api/agents/${encodeURIComponent(host)}/plugin`,
   defaultConnection: (host: string) => `/api/agents/${encodeURIComponent(host)}/default-connection`,
   connection: (host: string, connection: string) => `/api/agents/${encodeURIComponent(host)}/connections/${encodeURIComponent(connection)}`,

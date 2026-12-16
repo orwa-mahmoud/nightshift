@@ -64,6 +64,7 @@ const DOES = {
   "history.organize": "organizeHistory",
   "agent.key.remove": "removeKey",
   "agent.plugin.install": "installPlugin",
+  "agent.try": "tryAgent",
   "updates.plugin": "installPlugin",
   "updates.screens": "updateScreens",
   "schedule.add": "addSchedule",

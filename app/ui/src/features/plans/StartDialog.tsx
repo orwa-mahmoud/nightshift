@@ -1,4 +1,4 @@
-import type { PlanRun } from "@contracts/plans";
+import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Alert, Autocomplete, Button, Modal, Select, Stack, Text } from "@mantine/core";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
@@ -7,6 +7,7 @@ import { StateView } from "@shared/ui/StateView";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { leavePlanRoom, useStartOptions } from "./api";
+import { AgentChecks } from "./AgentChecks";
 import { RunSettings } from "./RunSettings";
 
 /** The choice that starts a plan on the project's own rules, with no member settings. */
@@ -18,11 +19,9 @@ const NO_SETTINGS = "";
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
  */
-export const StartDialog = ({ projectId, planKey, run, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
   projectId: string;
-  planKey: string;
-  /** How the run will work, as the plan and the project say it. */
-  run: PlanRun | null;
+  plan: Plan;
   opened: boolean;
   onClose: () => void;
   /** The coordinator the plan's own Worker line names, as a picker value. */
@@ -80,7 +79,8 @@ export const StartDialog = ({ projectId, planKey, run, opened, onClose, planSeat
                 comboboxProps={{ withinPortal: false }}
               />
             )}
-            {run !== null && <RunSettings projectId={projectId} planKey={planKey} run={run} />}
+            {plan.run !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.run} />}
+            <AgentChecks plan={plan} all />
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
                 <Stack gap="xs" align="flex-start">

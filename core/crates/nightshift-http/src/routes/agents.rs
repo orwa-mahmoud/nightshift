@@ -144,6 +144,15 @@ fn routed(call: &Call) -> Option<Answer> {
         ));
     }
     if let (true, Some(h)) = (
+        call.method == "POST",
+        path_match(value("AGENT_PATHS", "try"), path),
+    ) {
+        return Some(answered(
+            "trying an agent",
+            agents::try_agent(&h[0], &body(call)),
+        ));
+    }
+    if let (true, Some(h)) = (
         call.method == "GET",
         path_match(value("AGENT_PATHS", "agent"), path),
     ) {

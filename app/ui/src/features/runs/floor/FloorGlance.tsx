@@ -45,9 +45,10 @@ const Row = ({ label, detail, onClick }: Readonly<{ label: string; detail: strin
  */
 export const FloorGlance = ({
   state,
+  agentOf,
   decisionTitle,
   onPick,
-}: Readonly<{ state: FloorState; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
+}: Readonly<{ state: FloorState; /** The agent and model a worker is; null when the records do not say. */ agentOf: (worker: FloorWorker) => string | null; decisionTitle: (decisionId: string) => string; onPick: (pick: FloorPick) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const workerName = useWorkerName();
@@ -87,7 +88,7 @@ export const FloorGlance = ({
             <Row
               key={worker.id}
               label={`${workerName(worker)} · ${worker.itemId === null && worker.role === COORDINATOR ? t("floor.betweenItems") : itemName(worker.itemId)}`}
-              detail={worker.itemId === null ? "" : lastRecord(worker.itemId)}
+              detail={[agentOf(worker), worker.itemId === null ? null : lastRecord(worker.itemId)].filter((part) => part !== null).join(" · ")}
               onClick={() => { onPick({ kind: "worker", workerId: worker.id }); }}
             />
           ))}

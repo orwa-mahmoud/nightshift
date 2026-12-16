@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../test/agents";
 import { charactersOf } from "../../test/characters";
 import { type StubRequest, stubFetch } from "../../test/fetch-stub";
+import { NO_ROLES } from "../../test/plans";
 import { renderWithProviders } from "../../test/render";
 import { Frame } from "./frame/Frame";
 
@@ -44,6 +45,8 @@ const RunStub = () => {
 /** Answers a find with what the test says, when the test says. */
 let answerFind: (request: string) => Promise<Response>;
 let sent: StubRequest[];
+/** The shifts at work now, by id. */
+let live: string[];
 
 const openWindow = (initial = "/") => {
   const catalog = new ActionCatalog();
@@ -79,6 +82,7 @@ const DISPATCHING = [REPRESENTATIVE_KEYS.conversation, REPRESENTATIVE_KEYS.relay
 describe("finding a place and going there", () => {
   beforeEach(() => {
     sent = [];
+    live = [];
     answerFind = () => Promise.resolve(json({ destinations: [MONDAY, TUESDAY] }));
     stubFetch((request) => {
       const { url, method } = request;
@@ -98,6 +102,9 @@ describe("finding a place and going there", () => {
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
       if (url === "/api/characters") return json(charactersOf([]));
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url === "/api/projects/p1/plans/inspection") return json({ plan: { key: "inspection", name: "Inspection", team: { main: { host: "codex", model: "gpt-5" }, helpers: null }, roles: NO_ROLES, items: [] } });
+      if (url === "/api/projects/p1/start-options") return json({ branch: "main", branches: ["main"], settings: [], coordinator: { host: "claude", model: "", effort: "" }, planRoomOpen: false });
+      if (url === "/api/projects/p1/runs") return json({ runs: live.map((id) => ({ id, title: `Shift ${id}`, state: "armed", role: "shift" })) });
       return json({ error: "not-found" }, 404);
     });
   });
@@ -139,6 +146,32 @@ describe("finding a place and going there", () => {
     const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startRun, { projectId: "p1", planKey: "inspection", branch: "nightly", host: "claude" }));
     expect(receipt).toMatchObject({ status: "executed", result: { runId: "r-new" } });
     expect(sent).toEqual([expect.objectContaining({ url: "/api/projects/p1/runs", method: "POST", body: { plan: "inspection", host: "claude", background: true, branch: "nightly" } })]);
+    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
+  });
+
+  it("starts a plan on the agent it names when the person names none, and goes to the live run", async () => {
+    const window = openWindow();
+    await settled(window);
+    const receipt = await window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.startRun, { projectId: "p1", planKey: "inspection" }));
+    expect(receipt).toMatchObject({ status: "executed", result: { runId: "r-new", floor: "/projects/p1/runs/r-new/floor" } });
+    expect(sent[0]?.body).toEqual({ plan: "inspection", host: "codex", model: "gpt-5", background: true, branch: "main" });
+    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-new");
+  });
+
+  it("goes between a live run's list and its Floor from any page, and moves nothing when several are live", async () => {
+    const window = openWindow();
+    await settled(window);
+    const show = (args: Record<string, string>) => window.catalog.execute(clickCall(REPRESENTATIVE_KEYS.showRun, args));
+    live = ["r-a", "r-b"];
+    expect(await show({ view: "floor" })).toMatchObject({ status: "executed", result: { shown: null, live: [{ project: "harbor", title: "Shift r-a", link: "/projects/p1/runs/r-a/floor" }, { title: "Shift r-b" }] } });
+    expect(window.router.state.location.pathname).toBe("/");
+    live = ["r-a"];
+    await show({ view: "floor" });
+    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-a/floor");
+    live = ["r-a", "r-b"];
+    // The run on the page is the one meant, however many are live.
+    await show({ view: "list" });
+    expect(window.router.state.location.pathname).toBe("/projects/p1/runs/r-a");
   });
 
   it("prepares a plan for the person to review and starts no run", async () => {

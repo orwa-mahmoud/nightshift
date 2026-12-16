@@ -71,7 +71,7 @@ describe("writing a plan on its page", () => {
   it("says what is missing, and one click opens where it is written", async () => {
     start();
     const lacks = await screen.findByTestId("plan-lacks");
-    await waitFor(() => { expect(lacks).toHaveTextContent("codex is not signed in"); });
+    await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
     expect(lacks).toHaveTextContent("Item 2 waits for item 9, which is not in the plan.");
     const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("No way to check"));
     if (checks === undefined) throw new Error("no row about checks");

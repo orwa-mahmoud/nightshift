@@ -1,5 +1,5 @@
 import type { FloorState, FloorStation, FloorWorker } from "./replay";
-import { STATION_STATES, WORKER_STATES } from "./replay";
+import { COORDINATOR, STATION_STATES, WORKER_STATES } from "./replay";
 
 /** A decision waiting for the owner, and the station it was parked at; null for one that names no item. */
 export interface WaitingDecision {
@@ -29,8 +29,10 @@ const ACTIVE: ReadonlySet<string> = new Set([STATION_STATES.working, STATION_STA
 /** The floor's state as lists; it adds nothing the state does not hold. */
 export const glanceOf = (state: FloorState): FloorGlance => {
   const where = (match: (station: FloorStation) => boolean) => state.stations.filter(match);
+  const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR).map((worker) => worker.itemId));
   return {
-    workers: state.workers.filter((worker) => worker.state !== WORKER_STATES.away),
+    // The coordinator looks in on an item a helper holds; the item is the helper's.
+    workers: state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR && helped.has(worker.itemId) ? { ...worker, itemId: null } : worker)),
     active: where((station) => ACTIVE.has(station.state)),
     blocked: where((station) => station.state === STATION_STATES.blocked),
     review: where((station) => station.state === STATION_STATES.review),

@@ -347,50 +347,66 @@ pub fn probe(bin: &str, args: &str, merge: bool) -> String {
 /// [`probe`] with `env` added to the CLI's environment: a connection's own settings and key.
 #[must_use]
 pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) -> String {
+    let mut command = Command::new(invocable(bin));
+    command
+        .args(args.split_whitespace())
+        .envs(env.iter().map(|(k, v)| (k, v)));
+    captured(command, bin, merge, probe_limit()).0
+}
+
+/// What `command` prints and its exit code, `None` when it did not start, was ended by a signal or
+/// was still running at `limit` and was ended then. Its input is closed.
+#[must_use]
+pub fn captured(
+    mut command: Command,
+    name: &str,
+    merge: bool,
+    limit: Duration,
+) -> (String, Option<i32>) {
     let file = std::env::temp_dir().join(format!(
         "ns-hosts-{}-{}",
         std::process::id(),
         PROBES.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
     ));
     let Ok(out) = std::fs::File::create(&file) else {
-        return String::new();
+        return (String::new(), None);
     };
     let err = if merge {
         out.try_clone().map_or_else(|_| Stdio::null(), Stdio::from)
     } else {
         Stdio::null()
     };
-    let mut command = Command::new(invocable(bin));
     command
-        .args(args.split_whitespace())
-        .envs(env.iter().map(|(k, v)| (k, v)))
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
         .stderr(err);
-    if let Ok(mut child) = command.spawn() {
-        await_probe(&mut child, bin);
-    }
-    let text = probe_output(&file, bin);
+    let exit = command
+        .spawn()
+        .ok()
+        .and_then(|mut child| await_probe(&mut child, name, limit));
+    let text = probe_output(&file, name);
     if let Err(e) = crate::write::drop_path(&file) {
         eprintln!(
             "ns: the probe output {} was not removed: {e}",
             file.display()
         );
     }
-    String::from_utf8_lossy(&text).into_owned()
+    (String::from_utf8_lossy(&text).into_owned(), exit)
 }
 
-/// A probe waited for until it exits, or ended once the probe's time is up.
-fn await_probe(child: &mut std::process::Child, bin: &str) {
+/// A probe waited for until it exits, or ended once its time is up: its exit code.
+fn await_probe(child: &mut std::process::Child, bin: &str, limit: Duration) -> Option<i32> {
     let started = Instant::now();
-    let limit = probe_limit();
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => return,
+            Ok(Some(status)) => return status.code(),
             Ok(None) if started.elapsed() < limit => {
                 std::thread::sleep(Duration::from_millis(100));
             }
-            _ => return end_probe(child, bin),
+            _ => {
+                end_probe(child, bin);
+                return None;
+            }
         }
     }
 }

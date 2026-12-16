@@ -8,7 +8,7 @@ import { ApiError } from "@shared/api/client";
 import { isRecord, projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { useQueryClient } from "@tanstack/react-query";
-import { useModelChoices, useSignedIn } from "@shared/agents/use-agents";
+import { standingOf, useAgents, useCanWork, useModelChoices } from "@shared/agents/use-agents";
 import { useWorkerEfforts } from "@shared/agents/use-efforts";
 import { assignItem, assignItemIds, changePlanWork, choiceOfSeat, createPlan, editPlan, readPlan, readPlanWork, seatOfChoice } from "./api";
 import { planPagePath } from "./paths";
@@ -93,9 +93,10 @@ export const PlanActions = () => {
   const changed = (projectId: string, planKey: string) => Promise.all([client.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) }), client.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
 
   /** The models that can be suggested: of an agent that is signed in, and left on by the person. */
-  const signedIn = useSignedIn();
+  const canWork = useCanWork();
+  const { agents } = useAgents();
   const effortsOf = useWorkerEfforts();
-  const models = useModelChoices({ role: MODEL_ROLES.helper }).filter((choice) => signedIn(seatOfChoice(choice.value).host)).map(({ value, label }) => ({ seat: value, name: label, efforts: effortsOf(value) }));
+  const models = useModelChoices({ role: MODEL_ROLES.helper }).filter((choice) => canWork(seatOfChoice(choice.value).host)).map(({ value, label }) => ({ seat: value, name: label, efforts: effortsOf(value) }));
 
   const changeWork = async (args: Readonly<Record<string, unknown>>, change: PlanWorkChange) => {
     const projectId = requiredTextArgument(args, "projectId");
@@ -240,7 +241,7 @@ export const PlanActions = () => {
       descriptor: {
         key: PLAN_ACTIONS.work,
         kind: ACTION_KINDS.read,
-        description: "Read who could work on what in a waiting plan: which open items can run at the same time and why the others cannot, how earlier items went with each model on this project, who the plan names now, the models to suggest from, and what is already suggested.",
+        description: "Read who could work on what in a waiting plan: which open items can run at the same time and why the others cannot, how earlier items went with each model on this project, who the plan names now, the models to suggest from, how each agent stands for work (unknown: its sign-in cannot be read), and what is already suggested.",
         projectArgument: "projectId",
         arguments: { type: "object", properties: { projectId: projectIdField(), planKey: PLAN }, required: ["projectId", "planKey"], additionalProperties: false },
       },
@@ -248,10 +249,10 @@ export const PlanActions = () => {
         const projectId = requiredTextArgument(args, "projectId");
         const planKey = requiredTextArgument(args, "planKey");
         const [{ plan }, { work }] = await Promise.all([readPlan(projectId, planKey), readPlanWork(projectId, planKey)]);
-        return { ...toldOf(projectId, plan), ...work, models };
+        return { ...toldOf(projectId, plan), ...work, models, agents: agents.map((agent) => ({ host: agent.host, name: agent.title, standing: standingOf(agent) })) };
       },
     }),
-    [models.map((model) => model.seat).join("|")],
+    [models.map((model) => model.seat).join("|"), agents.map((agent) => standingOf(agent)).join("|")],
   );
 
   useAction(

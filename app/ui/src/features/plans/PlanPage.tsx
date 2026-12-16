@@ -175,8 +175,7 @@ export const PlanPage = () => {
             projectId={projectId}
             opened={starting}
             onClose={() => { setStarting(false); }}
-            planKey={planKey}
-            run={plan.data.plan.run}
+            plan={plan.data.plan}
             planSeat={mainOf(plan.data.plan)}
             choices={startChoices}
             error={start.error}

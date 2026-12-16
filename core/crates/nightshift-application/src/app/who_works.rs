@@ -65,9 +65,6 @@ impl Suggestion {
     }
 }
 
-/// What a session line writes for a model its agent did not name.
-const UNNAMED: &str = "-";
-
 /// How the items one model built went on this project.
 #[derive(Debug, Clone, Default)]
 struct Went {
@@ -85,7 +82,7 @@ fn built_by(lines: &[String]) -> Option<(String, String, u64)> {
     let mut spent: BTreeMap<(String, String), u64> = BTreeMap::new();
     for session in session_spend::dedupe(&refs) {
         // A session whose agent named no model says nothing about one.
-        let model = session.model.filter(|m| m != UNNAMED);
+        let model = session.model.filter(|m| m != session_spend::UNNAMED);
         if let (Some(host), Some(model)) = (session.host, model) {
             *spent.entry((host, model)).or_default() += session.working_seconds.unwrap_or(0);
         }

@@ -445,8 +445,7 @@
     "gates": "No command checks the work as a whole.",
     "addGates": "Add checks",
     "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
-    "later": "Item {{item}} waits for item {{other}}, which comes after it.",
-    "worker": "{{agent}} is not signed in or not installed here, and these items name it."
+    "later": "Item {{item}} waits for item {{other}}, which comes after it."
   },
   "run": {
     "label": "How the run works",

@@ -172,5 +172,20 @@
     "model-id": "A model's id is one word, with no spaces.",
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
+  },
+  "try": {
+    "answered": "{{agent}} answered. It is ready.",
+    "action": "Try it",
+    "again": "Try again",
+    "all": "Try every agent this plan uses",
+    "standing": {
+      "ready": "{{agent}} is signed in.",
+      "unknown": "Nightshift cannot read whether {{agent}} is signed in. One tiny request finds out, and spends a little usage.",
+      "missing": "{{agent}} is not installed here.",
+      "silent": "{{agent}} did not answer in time.",
+      "failed": "{{agent}} could not answer.",
+      "signed-out": "{{agent}} is signed out.",
+      "out-of-usage": "{{agent}} is out of usage."
+    }
   }
 }

@@ -1,5 +1,5 @@
 import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
-import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, seatOf, seatText } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
 import type { ModelRole } from "@contracts/settings";
 import { modelConnectionKey } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
@@ -55,10 +55,22 @@ export const useAgents = (how: AgentReading = {}) => {
   return { overview, entries, agents };
 };
 
-/** Whether an agent can be given work: installed, and not known to be signed out. */
-export const useSignedIn = (): ((host: string) => boolean) => {
+/** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
+export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed } as const;
+export type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
+
+/** An agent's standing, from what came back when it was last tried, else from what its CLI says of its sign-in. */
+export const standingOf = (agent: Pick<AgentInfo, "installed" | "connection" | "signedIn" | "lastTry">): AgentStanding => {
+  if (!agent.installed) return AGENT_STANDINGS.missing;
+  if (agent.lastTry !== null) return agent.lastTry.answer;
+  if (agent.connection !== CONNECTIONS.none) return AGENT_STANDINGS.ready;
+  return agent.signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
+};
+
+/** Whether an agent can be given work: nothing known stands against it. */
+export const useCanWork = (): ((host: string) => boolean) => {
   const { agents } = useAgents();
-  return (host) => agents.some((agent) => agent.host === host && agent.installed && agent.connection !== CONNECTIONS.none);
+  return (host) => agents.some((agent) => agent.host === host && ([AGENT_STANDINGS.ready, AGENT_STANDINGS.unknown] as readonly string[]).includes(standingOf(agent)));
 };
 
 /** A model as a picker names it: the person's alias for it, else its id. */
@@ -103,11 +115,11 @@ export const useConnectionName = (): ((connection: AgentConnection) => string) =
 /** True when a connection can be used now: any but a key connection whose key was never saved. */
 export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
 
-type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection">;
+type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection" | "signedIn" | "lastTry">;
 
 /** The agent a conversation about a project runs on: `last`, the one the person spoke with last, when it can, else the first that is signed in, else the first; null when there is none. */
 const hostAmong = (able: readonly Runnable[], last: string | null): string | null => {
-  const ready = able.filter((agent) => agent.connection !== CONNECTIONS.none);
+  const ready = able.filter((agent) => standingOf(agent) === AGENT_STANDINGS.ready);
   return (ready.find((agent) => agent.host === last) ?? ready[0] ?? able[0])?.host ?? null;
 };
 

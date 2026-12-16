@@ -823,6 +823,13 @@ pub fn seats(records: &Records) -> Vec<Seat> {
         let Some(seat) = worker_seat(folder, text) else {
             continue;
         };
+        // The launch names the model where a session of the same helper does not.
+        for s in &mut seats {
+            let same = s.item_id == seat.item_id && s.role == seat.role && s.host == seat.host;
+            if same && s.model == session_spend::UNNAMED {
+                s.model.clone_from(&seat.model);
+            }
+        }
         let covered = seats.iter().any(|s| {
             s.item_id == seat.item_id
                 && s.role == seat.role
@@ -832,6 +839,22 @@ pub fn seats(records: &Records) -> Vec<Seat> {
         if !covered {
             seats.push(seat);
         }
+    }
+    let named: Vec<Seat> = seats
+        .iter()
+        .filter(|s| s.model != session_spend::UNNAMED)
+        .cloned()
+        .collect();
+    for s in seats
+        .iter_mut()
+        .filter(|s| s.model == session_spend::UNNAMED)
+    {
+        // One worker on one agent: the nearest stretch that names its model speaks for this one.
+        s.model = named
+            .iter()
+            .filter(|n| n.host == s.host && n.role == s.role)
+            .min_by_key(|n| (n.from - s.from).abs())
+            .map_or_default(|n| n.model.clone());
     }
     seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
     seats
@@ -859,7 +882,7 @@ pub fn order(punch_list: Option<&str>) -> Vec<(String, Vec<String>)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build, format_at, order, stamp, Kind, Records};
+    use super::{build, format_at, order, seats, stamp, Kind, Records};
     use crate::run_records::HelperRole;
 
     #[test]
@@ -871,6 +894,34 @@ mod tests {
         let (epoch, offset) = stamp("2026-11-18 06:00 (UTC+04:00)").unwrap();
         assert_eq!(format_at(epoch, offset), "2026-11-18T06:00:00+04:00");
         assert_eq!(stamp("2026-02-30 06:00 +0400"), None);
+    }
+
+    #[test]
+    fn a_stretch_that_names_no_model_is_the_one_its_launch_or_its_neighbour_names() {
+        let records = Records {
+            punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
+            ledgers: vec![(
+                "01-one-w1ex.md.tsv".into(),
+                "s 1797443600 1797443640 40 - - switched-away host=cursor/- run=night-helper-w1ex\ns 1797443650 1797443660 10 - - switched-away host=codex/- run=night\ns 1797443660 1797443670 10 5 5 ticked host=codex/gpt-6 run=night\n".into(),
+            )],
+            workers: vec![(
+                "helper-w1ex".into(),
+                "host=cursor\nmodel=grok-4.7\nstarted=2026-12-16 18:33:10 (UTC+00:00)\n".into(),
+            )],
+            run_id: "night".into(),
+            ..Records::default()
+        };
+        let told: Vec<(String, String)> = seats(&records)
+            .into_iter()
+            .map(|s| (s.host, s.model))
+            .collect();
+        let of = |h: &str, m: &str| (h.to_owned(), m.to_owned());
+        assert!(told.contains(&of("cursor", "grok-4.7")), "{told:?}");
+        assert!(!told.iter().any(|(_, m)| m == "-"), "{told:?}");
+        assert_eq!(
+            told.iter().filter(|s| **s == of("codex", "gpt-6")).count(),
+            2
+        );
     }
 
     #[test]

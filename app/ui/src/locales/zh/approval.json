@@ -29,7 +29,7 @@
     "assignItem": "选择由谁处理条目",
     "setWorkers": "更改默认执行者",
     "startShift": "开始班次",
-    "stopShift": "停止班次",
+    "stopShift": "停止班次或助手",
     "messageShift": "向班次发送消息",
     "relay": "把你的话转给另一个对话",
     "convene": "就计划召开评议",
@@ -69,7 +69,8 @@
     "setSection": "编写计划合约的一个部分",
     "setRun": "设置班次如何运行",
     "setTeam": "选择主代理和助手",
-    "acceptSuggestions": "在计划中采用建议"
+    "acceptSuggestions": "在计划中采用建议",
+    "tryAgent": "用一个很小的请求试用代理"
   },
   "facts": {
     "answer": "回答",
@@ -104,7 +105,8 @@
     "questions": "只有你能决定时",
     "hours": "可以持续多久",
     "main": "主代理",
-    "helpers": "助手"
+    "helpers": "助手",
+    "seat": "代理和模型"
   },
   "by": {
     "label": "允许者",

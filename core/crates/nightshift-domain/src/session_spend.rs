@@ -5,6 +5,9 @@
 /// The positional fields a session line opens with.
 const POSITIONAL: usize = 7;
 
+/// What a line writes for a model its agent did not name.
+pub const UNNAMED: &str = "-";
+
 /// One session. `None` is a figure the line left out, which is not zero.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Spend {

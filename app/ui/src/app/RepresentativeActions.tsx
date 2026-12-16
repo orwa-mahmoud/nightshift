@@ -1,26 +1,35 @@
+import { API_PATHS } from "@contracts/api";
 import type { ArgumentSchema } from "@contracts/catalog";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import type { ChatSessionSummary, SessionPurpose } from "@contracts/chat";
 import { CHAT_PATHS, SESSION_PURPOSES } from "@contracts/chat";
 import type { CouncilDetail, ParticipantRequest } from "@contracts/council";
 import { COUNCIL_PATHS } from "@contracts/council";
-import type { RunDetail } from "@contracts/runs";
+import type { OnBehalf } from "@contracts/delegation";
+import type { ProjectsResponse } from "@contracts/projects";
+import { PROJECT_STATES } from "@contracts/projects";
+import type { RunDetail, RunsResponse } from "@contracts/runs";
+import { RUN_PATHS, RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { QUERY_KEYS } from "@core/constants";
 import { addParticipant, startCouncil } from "@features/plans/council/api";
-import { startPlan } from "@features/plans/api";
+import { readPlan, readStartOptions, startPlan } from "@features/plans/api";
 import { stopRun } from "@features/runs/api";
 import { getJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
 import { isRecord, requiredTextArgument, textArgument } from "@shared/catalog/arguments";
 import { useAction, useCatalog } from "@shared/catalog/context";
 import { type SessionsResponse, sendMessage, startSession } from "@shared/chat/api";
 import { ASSISTANT, useChatPanel } from "@shared/chat/panel";
 import { findDestinations } from "@shared/delegation/api";
-import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
+import { dispatchAllowed, isAppPath, REPRESENTATIVE_KEYS, runOnPage, runPagePath } from "@shared/delegation/guidance";
 import { runQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { until } from "./FrameActions";
 import { useBeside } from "./use-beside";
+
+/** The two ways a run is shown. */
+const RUN_VIEWS = { list: "list", floor: "floor" } as const;
 
 const PROJECT = { type: "string", description: "The project it acts on, by id. Always named, so the project is never guessed." } as const;
 const RUN = { type: "string", description: "The run, by id." } as const;
@@ -55,8 +64,19 @@ const PARTICIPANT_FIELDS = {
   character: { type: "string", description: "The character it acts as, by id." },
 } as const;
 
+/** Every shift now at work, of one project or of them all. */
+const liveRuns = async (projectId: string): Promise<readonly { readonly projectId: string; readonly project: string; readonly runId: string; readonly title: string }[]> => {
+  const { projects } = await getJson<ProjectsResponse>(API_PATHS.projects);
+  const asked = projects.filter((project) => project.state === PROJECT_STATES.ready && (projectId === "" || project.id === projectId));
+  const runs = await Promise.all(asked.map(async (project) => (await getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId: project.id }))).runs.filter((run) => run.state === RUN_STATES.armed && run.role === RUN_ROLES.shift).map((run) => ({ projectId: project.id, project: project.name, runId: run.id, title: run.title }))));
+  return runs.flat();
+};
+
 /** What a run's progress is: how far it is, and what it is on. */
-const progressOf = (run: RunDetail) => ({ runId: run.id, title: run.title, state: run.state, open: run.open, ticked: run.ticked, stopped: run.stopped, openItemId: run.openItemId });
+const progressOf = (run: RunDetail) => ({
+  runId: run.id, title: run.title, state: run.state, open: run.open, ticked: run.ticked, stopped: run.stopped, openItemId: run.openItemId,
+  helpers: run.helpers.map((helper) => ({ runId: helper.id, role: helper.role, itemId: helper.itemId, state: helper.state, models: helper.models })),
+});
 
 /** What a run actually came to: its state and each item's, and each check's result, as the records say. */
 const reportOf = (run: RunDetail) => ({
@@ -77,8 +97,14 @@ export const RepresentativeActions = () => {
   const panel = useChatPanel();
   const beside = useBeside();
   const queryClient = useQueryClient();
-  const allowed = dispatchAllowed(location.pathname);
   const readRun = (projectId: string, runId: string) => queryClient.query({ ...runQuery(projectId, runId), staleTime: 0 });
+  // Read when asked: the run on the Floor may have ended since the page opened.
+  const allowed = () => dispatchAllowed(location.pathname, (projectId, runId) => queryClient.getQueryData<RunDetail>(QUERY_KEYS.run(projectId, runId))?.state === RUN_STATES.armed);
+  const show = async (path: string, onBehalf: OnBehalf) => {
+    beside(onBehalf);
+    await navigate(path);
+    await until(() => catalog.state().path === path, `the page ${path} did not open`);
+  };
 
   useAction(
     () => ({
@@ -128,7 +154,7 @@ export const RepresentativeActions = () => {
           ["projectId", "sessionId", "purpose"],
         ),
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const projectId = textArgument(args.projectId);
         const sessionId = textArgument(args.sessionId);
@@ -142,7 +168,7 @@ export const RepresentativeActions = () => {
         panel.open(projectId === "" ? { ...ASSISTANT } : { sessionId: null, purpose, projectId });
       },
     }),
-    [allowed, panel.open],
+    [location.pathname, panel.open],
   );
 
   useAction(
@@ -154,13 +180,13 @@ export const RepresentativeActions = () => {
         arguments: schema({ projectId: PROJECT, sessionId: { type: "string", description: "The session to relay to." }, text: { type: "string", description: "The instruction." } }, ["projectId", "sessionId", "text"]),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const session = await sessionIn(textArgument(args.projectId), requiredTextArgument(args, "sessionId"));
         return sendMessage(session.id, requiredTextArgument(args, "text"));
       },
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -182,7 +208,7 @@ export const RepresentativeActions = () => {
         },
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const listed = args.participants;
         if (!Array.isArray(listed) || listed.length === 0) throw new Error("participants must name at least one participant");
@@ -192,7 +218,7 @@ export const RepresentativeActions = () => {
         return { councilId: result.council.id };
       },
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -207,7 +233,7 @@ export const RepresentativeActions = () => {
         ),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const councilId = requiredTextArgument(args, "councilId");
         const projectId = requiredTextArgument(args, "projectId");
@@ -218,7 +244,7 @@ export const RepresentativeActions = () => {
         return result;
       },
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -233,7 +259,7 @@ export const RepresentativeActions = () => {
         ),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const session = await startSession({ host: requiredTextArgument(args, "host"), purpose: SESSION_PURPOSES.plan, projectId: requiredTextArgument(args, "projectId") });
         await sendMessage(session.id, requiredTextArgument(args, "instructions"));
@@ -241,7 +267,7 @@ export const RepresentativeActions = () => {
         return { sessionId: session.id };
       },
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -253,10 +279,10 @@ export const RepresentativeActions = () => {
         arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => progressOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -264,30 +290,37 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.startRun,
         kind: ACTION_KINDS.write,
-        description: "Start a waiting plan of a project as a shift, on the branch and agent named, in the background. Answers with the run it began; report its actual result with the report action.",
+        description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live run. Left out, the agent is the plan's main one, else the project's coordinator, and the branch is the one the project is on. Before it, offer to try an agent whose sign-in cannot be read. Answers with the run it began and its Floor; report its actual result with the report action.",
         arguments: schema(
           {
             projectId: PROJECT,
             planKey: { type: "string", description: "The waiting plan, by key." },
-            branch: { type: "string", description: "The branch the shift works on. Always named." },
-            host: { type: "string", description: "The agent that coordinates." },
+            branch: { type: "string", description: "The branch the shift works on; left out, the project's own now." },
+            host: { type: "string", description: "The agent that coordinates; left out, the plan's main one." },
             model: { type: "string", description: "Its model; left out, its default." },
           },
-          ["projectId", "planKey", "branch", "host"],
+          ["projectId", "planKey"],
         ),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
-      run: async (args) => {
+      isAvailable: allowed,
+      run: async (args, _signal, onBehalf) => {
         const projectId = requiredTextArgument(args, "projectId");
+        const planKey = requiredTextArgument(args, "planKey");
+        const [{ plan }, options] = await Promise.all([readPlan(projectId, planKey), readStartOptions(projectId)]);
+        if (options.planRoomOpen) throw new Error("the project's plan room is open, and no shift starts while it is; the person leaves it in the plan's Start window");
+        const host = textArgument(args.host);
         const model = textArgument(args.model);
-        const seat = { host: requiredTextArgument(args, "host"), ...(model === "" ? {} : { model }) };
-        const result = await startPlan(projectId, requiredTextArgument(args, "planKey"), { seat, branch: requiredTextArgument(args, "branch"), settings: null });
+        const own = plan.team.main ?? plan.roles.worker ?? options.coordinator;
+        const seat = host === "" ? own : { host, ...(model === "" ? {} : { model }) };
+        if (seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || options.branch, settings: null });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
-        return result;
+        await show(runPagePath(projectId, result.runId, false), onBehalf);
+        return { ...result, link: runPagePath(projectId, result.runId, false), floor: runPagePath(projectId, result.runId, true), say: "The same work shows in 3D on the Floor; offer it." };
       },
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -299,10 +332,10 @@ export const RepresentativeActions = () => {
         arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => reportOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
     }),
-    [allowed],
+    [location.pathname],
   );
 
   useAction(
@@ -314,7 +347,7 @@ export const RepresentativeActions = () => {
         arguments: schema({ projectId: PROJECT, runId: RUN, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
-      isAvailable: () => allowed,
+      isAvailable: allowed,
       run: async (args) => {
         const projectId = requiredTextArgument(args, "projectId");
         const reason = textArgument(args.reason);
@@ -323,7 +356,34 @@ export const RepresentativeActions = () => {
         return result;
       },
     }),
-    [allowed],
+    [location.pathname],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: REPRESENTATIVE_KEYS.showRun,
+        kind: ACTION_KINDS.navigate,
+        description: "Show a run as its list or on the Floor, the same work in 3D, from any page, when the person asks for either. Left out, the run is the one on their page, else the only one live; with several live nothing moves and the answer lists them, so ask which one.",
+        arguments: schema({ view: { type: "string", enum: Object.values(RUN_VIEWS), description: "list, or floor." }, projectId: { type: "string", description: "The run's project, by id, when they named one." }, runId: RUN }, ["view"]),
+      },
+      run: async (args, _signal, onBehalf) => {
+        const floor = args.view === RUN_VIEWS.floor;
+        const runId = textArgument(args.runId);
+        const projectId = textArgument(args.projectId);
+        const here = runOnPage(location.pathname);
+        if (runId !== "" && projectId === "") throw new Error("projectId must name the run's project");
+        const named = runId === "" ? here : { projectId, runId };
+        const live = named === null ? await liveRuns(projectId) : [];
+        const only = live.length === 1 ? live[0] : undefined;
+        const run = named ?? only;
+        if (run === undefined) return { shown: null, live: live.map(({ project, title, ...each }) => ({ project, title, link: runPagePath(each.projectId, each.runId, floor) })) };
+        const path = runPagePath(run.projectId, run.runId, floor);
+        await show(path, onBehalf);
+        return { shown: path };
+      },
+    }),
+    [location.pathname, navigate, catalog, beside],
   );
 
   return null;

@@ -97,6 +97,7 @@ pub mod support_bundle;
 pub mod team;
 pub mod time_states;
 pub mod timeline;
+pub mod trial;
 pub mod url_text;
 pub mod usage;
 pub mod usage_read;

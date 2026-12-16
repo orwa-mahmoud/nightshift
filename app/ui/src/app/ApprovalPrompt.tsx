@@ -1,5 +1,6 @@
 import type { Delegation } from "@contracts/delegation";
 import type { RunChecks, RunQuestions } from "@contracts/plans";
+import { isLasting } from "@contracts/catalog";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Button, getDefaultZIndex, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
@@ -24,7 +25,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "seat", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -62,7 +63,7 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
     if (name === "checks" && isRecord(value)) return lines.checks({ count: null, ...value } as RunChecks);
     if (name === "questions" && isRecord(value)) return lines.questions({ minutes: null, then: "default", ...value } as RunQuestions);
     if (name === "helpers" && isRecord(value)) return lines.helpers(Number(value.atOnce), (Array.isArray(value.seats) ? value.seats.filter(isRecord) : []).map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
-    if (name === "main" || name === "worker") return seatWords(value);
+    if (name === "main" || name === "worker" || name === "seat") return seatWords(value);
     if (name === "hours" && typeof value === "number") return lines.hours(value);
     return readable(value);
   };
@@ -146,7 +147,7 @@ const Ask = ({ waiting }: Readonly<{ waiting: PendingApproval }>) => {
         )}
         <Button disabled={allowing.isPending} onClick={() => { decide(true); }}>{draft ? tDelegation("draft.send") : t("once")}</Button>
       </Group>
-      {!draft && waiting.origin !== null && (
+      {!draft && waiting.origin !== null && (allowable !== null || isLasting(waiting.descriptor)) && (
         <Group justify="space-between" gap="xs" wrap="nowrap" align="flex-start" className={classes.reach}>
           <Text size="xs" c="dimmed">
             {allowable === null ? t("asksEachTime") : t("covers", { kind: allowable.kind === null ? says(waiting.call.key, waiting.descriptor.description) : t(`kinds.${allowable.kind}`), project: projectById(projects.data, allowable.projectId)?.name ?? "" })}

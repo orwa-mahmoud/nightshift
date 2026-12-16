@@ -2,6 +2,7 @@ import type { AgentInfo } from "@contracts/agents";
 import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Button, Code, Drawer, Group, Modal, Stack, Text } from "@mantine/core";
+import { TryAgent } from "@shared/agents/TryAgent";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
@@ -114,6 +115,7 @@ const StatusSection = ({ agent }: Readonly<{ agent: AgentInfo }>) => {
           <Badge variant="light" color={SIGN_IN_COLORS[agent.signedIn]} data-testid="agent-sign-in">{t(`status.signedIn.${agent.signedIn}`)}</Badge>
         </Fact>
       )}
+      {agent.installed && <TryAgent agent={agent} />}
       <Fact label={t("status.runtime")}>
         <PluginState agent={agent} />
       </Fact>

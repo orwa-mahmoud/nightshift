@@ -13,6 +13,8 @@ use nightshift_domain::agent_facts::version_at_least;
 use nightshift_domain::agent_identity::{
     self as identity, Config, Connection, ConnectionNote, ModelNote, Seat, API_KEY, SIGN_IN,
 };
+use nightshift_domain::trial;
+use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::host_adapter::HooksState;
 use nightshift_infra::installs::Integration;
 use nightshift_infra::{agents_config, hosts, keychain};
@@ -301,10 +303,96 @@ fn read_agent(host: &str) -> Result<Value, AgentError> {
     };
     agent["connection"] = json!(connection);
     agent["plugin"] = plugin_json(host);
+    agent["triable"] = json!(hosts::field(host, "ASK_ARGS").is_some_and(|a| !a.is_empty()));
+    agent["lastTry"] = last_try(host);
     agent["takesApiKey"] = json!(key_variable(host).is_some());
     agent["signInCommand"] = json!(sign_in_command(host));
     agent["guideUrl"] = json!(hosts::field(host, "GUIDE_URL").unwrap_or_default());
     Ok(agent)
+}
+
+/// How long an agent has for one tiny request; some start slowly.
+const TRY_LIMIT: Duration = Duration::from_secs(90);
+
+/// What came back the last time each agent was tried, until the app closes: a sign-in read as good
+/// can have expired, and one nothing reads can be fine.
+static TRIED: LazyLock<Mutex<HashMap<String, Value>>> = LazyLock::new(Mutex::default);
+
+fn last_try(host: &str) -> Value {
+    TRIED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(host)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+/// Try `host` with one tiny request, on the connection, model and effort `body` names, and say
+/// what came back. It spends a little of the person's usage, so it runs only when they ask.
+///
+/// # Errors
+/// No such agent, one whose CLI answers no single request, or a seat that cannot be launched.
+pub fn try_agent(host: &str, body: &Value) -> Result<Value, AgentError> {
+    let host = known(host)?;
+    let invalid = |why: String| AgentError::Invalid(refusal("fields"), why);
+    let named = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
+    let (connection, model, effort) = (named("connection"), named("model"), named("effort"));
+    let args = hosts::field(host, "ASK_ARGS").unwrap_or_default();
+    let cli = hosts::field(host, "BIN").unwrap_or_default();
+    if args.is_empty() || cli.is_empty() {
+        return Err(invalid(format!(
+            "{} answers no single request, so it cannot be tried",
+            host_registry::title(host)
+        )));
+    }
+    let choice = launch_choice(&hosts::spelling(host), &model, &effort, &[]).map_err(invalid)?;
+    let env = environment_for(host, Some(connection.as_str()).filter(|c| !c.is_empty()))
+        .map_err(invalid)?;
+    // A folder of its own: it reads nothing of the person's and belongs to no shift.
+    let folder = std::env::temp_dir().join(format!(
+        "nightshift-try-{}",
+        nightshift_infra::worker::new_uuid()
+    ));
+    std::fs::create_dir_all(&folder)
+        .map_err(|e| invalid(format!("no folder to try it in, {}: {e}", folder.display())))?;
+    let mut command = std::process::Command::new(hosts::invocable(&cli));
+    let mut words = args.split_whitespace().peekable();
+    // A subcommand comes first; the model's flags are its own.
+    if let Some(subcommand) = words.next_if(|w| !w.starts_with(['-', '@'])) {
+        command.arg(subcommand);
+    }
+    command.args(&choice.flags);
+    command.args(words.map(|w| w.replace("@PROMPT@", trial::REQUEST)));
+    command
+        .current_dir(&folder)
+        .envs(env.iter().map(|(k, v)| (k, v)));
+    for name in super::connectors::session_marks() {
+        command.env_remove(name);
+    }
+    let (printed, exit) = hosts::captured(command, &cli, true, TRY_LIMIT);
+    if let Err(e) = std::fs::remove_dir_all(&folder) {
+        eprintln!("ns ui: {} was not removed: {e}", folder.display());
+    }
+    let answer = trial::read(&printed, exit);
+    if answer != trial::Answer::Ready {
+        eprintln!(
+            "ns ui: trying {host} gave {} (exit {exit:?}): {}",
+            answer.key(),
+            trial::said(&printed, answer).unwrap_or_default()
+        );
+    }
+    let tried = json!({
+        "answer": value("TRY_ANSWERS", answer.key()),
+        "said": trial::said(&printed, answer),
+        "model": (!model.is_empty()).then_some(model),
+        "at": nightshift_infra::clock::utc_millis(),
+    });
+    TRIED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(host.to_owned(), tried);
+    forget_answers();
+    agent(host)
 }
 
 /// What a person runs in a terminal to sign `host`'s CLI in: its sign-in command, or the CLI by

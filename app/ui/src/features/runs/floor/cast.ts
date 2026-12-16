@@ -45,7 +45,8 @@ const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model
 
 /** The shift's own worker through the run: a new stretch each time another model takes over. */
 const coordinatorStretches = (seats: readonly TimelineSeat[], known: Agent): readonly Stretch[] => {
-  const own = seats.filter((seat) => seat.role === null).sort((left, right) => left.from - right.from);
+  // A stretch that names only the agent is the run's own model on it.
+  const own = seats.filter((seat) => seat.role === null).map((seat) => (seat.model === "" && seat.host === known.host ? { ...seat, model: known.model } : seat)).sort((left, right) => left.from - right.from);
   const changes = own.filter((seat, index) => index === 0 || keyOf(seat) !== keyOf(own[index - 1] ?? seat));
   if (changes.length === 0) return [{ workerId: COORDINATOR, agent: known, from: -Infinity, to: Infinity }];
   return changes.map((seat, index) => ({
