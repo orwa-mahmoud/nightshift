@@ -3,6 +3,20 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.58.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.57.0...v0.58.0) (2026-12-16)
+
+
+### Features
+
+* add a data-pipelines evidence kind ([773d35d](https://github.com/orwa-mahmoud/nightshift/commit/773d35d28b7fc6619943d0b7c80c24c26138c468))
+* add a data-pipelines evidence kind ([#383](https://github.com/orwa-mahmoud/nightshift/issues/383)) ([afecf87](https://github.com/orwa-mahmoud/nightshift/commit/afecf879e5b77d76fd576e8f75334d03f0462247))
+
+
+### Bug Fixes
+
+* fail the draft check when the draft cannot be read ([b50ea25](https://github.com/orwa-mahmoud/nightshift/commit/b50ea2503faebcb95c0caa0130b59574dcd1e816))
+* fail the draft check when the draft cannot be read ([#385](https://github.com/orwa-mahmoud/nightshift/issues/385)) ([22601bc](https://github.com/orwa-mahmoud/nightshift/commit/22601bc2ca18df1fe72f45fdefaa859d7488dda2))
+
 ## [0.57.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.56.0...v0.57.0) (2026-12-15)
 
 
