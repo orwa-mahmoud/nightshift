@@ -107,6 +107,7 @@
     "receipt": "Receipt",
     "evidence": "Evidence",
     "decision": "Decision",
+    "draft": "Draft",
     "plan": "Plan",
     "session": "Conversation",
     "council": "Council"

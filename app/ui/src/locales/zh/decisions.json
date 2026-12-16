@@ -22,8 +22,6 @@
     "ignore": "忽略",
     "note": "备注（可选）",
     "plan": "后续所加入的计划",
-    "planNew": "选择一个计划，或输入新计划的名称",
-    "planStarts": "将开始新计划：{{name}}",
     "answer": "用文字回答",
     "hints": {
       "approve": "保留班次的默认选择。",

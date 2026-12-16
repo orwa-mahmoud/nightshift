@@ -13,6 +13,7 @@ pub mod connectors;
 pub mod contract;
 pub mod council;
 pub mod delegations;
+pub mod drafts;
 pub mod find;
 pub mod folders;
 pub mod health;

@@ -19,6 +19,8 @@ export const QUERY_KEYS = {
   /** Every council read so far, and every project's list of them. */
   everyCouncil: ["council"],
   everyCouncilList: ["councils"],
+  drafts: (projectId: string) => ["drafts", projectId] as const,
+  labels: (projectId: string) => ["labels", projectId] as const,
   /** A plan's proposal board. */
   board: (projectId: string, planKey: string) => ["boards", projectId, planKey] as const,
   contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
@@ -70,6 +72,7 @@ export const NAMESPACES = {
   runs: "runs",
   plans: "plans",
   decisions: "decisions",
+  drafts: "drafts",
   history: "history",
   catalogs: "catalogs",
   health: "health",

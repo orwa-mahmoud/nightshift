@@ -2,9 +2,9 @@ ns draft — known work for a later shift, one file each.
 
   ns draft list    [--all] [--json]
   ns draft show    ID
-  ns draft new     --title TEXT [--kind draft|idea] [--body FILE|-] [--from TEXT] [--after ID,ID]
+  ns draft new     --title TEXT [--kind draft|idea] [--body FILE|- | --text TEXT] [--from TEXT] [--after ID,ID]
                    [--priority NAME] [--tags NAME,NAME]
-  ns draft set     ID [--title TEXT] [--kind draft|idea] [--body FILE|-] [--after ID,ID]
+  ns draft set     ID [--title TEXT] [--kind draft|idea] [--body FILE|- | --text TEXT] [--after ID,ID]
                    [--priority NAME] [--tags NAME,NAME]
   ns draft plan    ID[,ID...] --plan NAME | --punch-list
   ns draft drop    ID [--reason TEXT]
@@ -19,7 +19,7 @@ is the page built from them, and a box or a bullet typed below its line becomes 
 
 list    prints the open ones, most urgent first, drafts before ideas: id, kind, priority, state,
         title, and the ids it waits for. --all adds the planned and the dropped ones.
-new     writes one. --body - reads the body from standard input. --from says what it came from.
+new     writes one. --body - reads the body from standard input, and --text is the body itself. --from says what it came from.
         --after names the drafts that must be done first; drafts that would wait for each other
         are refused.
 set     changes the fields named; an empty value takes a priority, tags or --after off.

@@ -17,7 +17,7 @@ use crate::Answer;
 const TEMPLATE_ID: &str = "punch-list";
 const TEMPLATE_SOURCE: &str = "shipped";
 
-fn failed(what: &str, e: PlansError) -> Answer {
+pub(super) fn failed(what: &str, e: PlansError) -> Answer {
     let (code, key) = match e {
         PlansError::NotFound => ("notFound", "notFound"),
         PlansError::Invalid => ("badRequest", "invalidRequest"),
@@ -37,7 +37,7 @@ fn failed(what: &str, e: PlansError) -> Answer {
     Answer::error(status(code), error(key), None)
 }
 
-fn project(id: &str) -> Result<PathBuf, Answer> {
+pub(super) fn project(id: &str) -> Result<PathBuf, Answer> {
     match projects::by_id(id) {
         Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
         Ok(_) => Err(Answer::error(
@@ -222,7 +222,7 @@ fn body(call: &Call) -> Result<Value, Answer> {
         .map_err(|_| Answer::error(status("badRequest"), error("invalidRequest"), None))
 }
 
-fn ok(v: &Value) -> Answer {
+pub(super) fn ok(v: &Value) -> Answer {
     Answer::json(status("ok"), v)
 }
 
@@ -314,7 +314,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
 }
 
 /// The answer `work` gives the request's body, or the refusal of a body that is not one.
-fn with_body(call: &Call, work: impl FnOnce(Value) -> Answer) -> Answer {
+pub(super) fn with_body(call: &Call, work: impl FnOnce(Value) -> Answer) -> Answer {
     match body(call) {
         Ok(b) => work(b),
         Err(a) => a,

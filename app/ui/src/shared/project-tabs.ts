@@ -5,7 +5,7 @@ export const PROJECTS_LIST_PATH = "/";
 export const PROJECTS_FOLDER_PATH = "/projects";
 export const PROJECT_PATH = "/projects/:projectId";
 export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
-export const PROJECT_TABS = ["runs", "plans", "decisions", "history", "health"] as const;
+export const PROJECT_TABS = ["runs", "plans", "drafts", "decisions", "history", "health"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
 

@@ -96,6 +96,7 @@
     "tabs": {
       "runs": "Runs",
       "plans": "Plans",
+      "drafts": "Drafts",
       "decisions": "Decisions",
       "history": "History",
       "health": "Health"

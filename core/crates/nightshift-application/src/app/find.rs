@@ -27,6 +27,8 @@ const COUNCILS_SEGMENT: &str = "/councils/";
 const SESSIONS_PAGE: &str = "/sessions/";
 /// The project page's tab that lists its decisions.
 pub(super) const DECISIONS_TAB: &str = "?tab=decisions";
+/// The project page's tab that lists its drafts and ideas.
+pub(super) const DRAFTS_TAB: &str = "?tab=drafts";
 /// The run page's section that lists its evidence.
 const EVIDENCE_SECTION: &str = "?section=receipts";
 /// An answered decision's status.
@@ -279,7 +281,49 @@ fn run_candidates(
     Ok(())
 }
 
-/// Every candidate of one project: itself, its runs, its decisions and its plans.
+/// Each draft's candidate.
+fn draft_candidates(
+    project: &Project,
+    page: &str,
+    day_of: &dyn Fn(i64) -> Option<String>,
+    out: &mut Vec<Candidate<Place>>,
+) -> Result<(), String> {
+    use nightshift_domain::draft::State;
+    let waiting = super::drafts::waiting(&project.path)
+        .map_err(|e| format!("the drafts of the project {}: {e:?}", project.name))?;
+    for d in waiting.drafts.iter().map(|d| &d.draft) {
+        let at = nightshift_domain::scheduled::parse_stamp(&d.created);
+        let outcome = match d.state {
+            State::Open => Outcome::Waiting,
+            State::Planned => Outcome::Done,
+            State::Dropped => Outcome::Stopped,
+        };
+        out.push(candidate(
+            Place {
+                kind: Kind::Draft,
+                project_id: Some(project.id.clone()),
+                run_id: None,
+                title: d.title.clone(),
+                path: highlighted(&format!("{page}{DRAFTS_TAB}"), Kind::Draft, &d.id),
+                at,
+            },
+            &[
+                &d.title,
+                &d.id,
+                &d.tags.join(" "),
+                &d.priority,
+                &project.name,
+            ],
+            vec![Facet {
+                outcomes: vec![outcome],
+                day: at.and_then(day_of),
+            }],
+        ));
+    }
+    Ok(())
+}
+
+/// Every candidate of one project: itself, its runs, its decisions, its drafts and its plans.
 fn project_candidates(
     project: &Project,
     day_of: &dyn Fn(i64) -> Option<String>,
@@ -338,6 +382,7 @@ fn project_candidates(
             }],
         ));
     }
+    draft_candidates(project, &page, day_of, out)?;
     let plans = super::plans::plans(&project.path)
         .map_err(|e| format!("the plans of the project {}: {e:?}", project.name))?;
     for p in plans {

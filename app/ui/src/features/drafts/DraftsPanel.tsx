@@ -1,0 +1,262 @@
+import { ACTION_KINDS } from "@contracts/catalog";
+import { SESSION_PURPOSES } from "@contracts/chat";
+import { DESTINATION_KINDS } from "@contracts/delegation";
+import type { Draft, DraftsResponse, DraftState } from "@contracts/drafts";
+import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
+import { NAMESPACES } from "@core/constants";
+import type { ColumnInput } from "@adapttable/mantine";
+import { ActionIcon, Alert, Button, Checkbox, Chip, Group, Menu, Stack, Text, Tooltip } from "@mantine/core";
+import { enumOf } from "@shared/catalog/arguments";
+import { useAction } from "@shared/catalog/context";
+import { useProjectSession } from "@shared/chat/use-project-session";
+import { useNamedRecord } from "@shared/delegation/use-named-record";
+import { useFormat } from "@shared/format";
+import { priorityRank, useLabels } from "@shared/labels/use-labels";
+import { InlineText } from "@shared/markdown/InlineText";
+import type { RecordEntry } from "@shared/records/RecordReader";
+import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { CardTitle } from "@shared/table/CardTitle";
+import { CatalogTable } from "@shared/table/CatalogTable";
+import { PagePrimary } from "@shared/ui/PageActions";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { IconArchive, IconArrowBackUp, IconBulb, IconClipboardPlus, IconDots, IconFileDescription, IconMessagePlus, IconPencil } from "@tabler/icons-react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
+import { useDrafts } from "./api";
+import { DraftEditor } from "./DraftEditor";
+import { DraftBadges, DraftView, waitsFor } from "./DraftView";
+import { DropDialog } from "./DropDialog";
+import { Orders } from "./Orders";
+import { ToPlanDialog } from "./ToPlanDialog";
+import { DRAFT_ACTIONS, useDraftAction, useDraftActions } from "./use-draft-actions";
+
+const ALL_STATES = "all";
+type StateChoice = DraftState | typeof ALL_STATES;
+const STATE_CHOICES: readonly StateChoice[] = [DRAFT_STATES.open, DRAFT_STATES.planned, DRAFT_STATES.dropped, ALL_STATES];
+/** The list's state in the page's address; left out for the ones that wait. */
+const STATE_PARAM = "state";
+
+const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
+
+/** What is open over the list: a draft being written or changed, drafts on their way to a plan, or one being dropped. */
+type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly draft: Draft };
+
+/** A project's drafts and ideas: what is known and waits for a later shift, each one read, ranked, changed, planned or dropped. Hunt's timed orders sit below. */
+export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.drafts);
+  const { t: tCommon } = useTranslation();
+  const format = useFormat();
+  const drafts = useDrafts(projectId);
+  const labels = useLabels(projectId);
+  const { drafts: every, orders, ordersPath } = drafts.data ?? NOTHING;
+  const [params, setParams] = useSearchParams();
+  const state = STATE_CHOICES.find((choice) => choice === params.get(STATE_PARAM)) ?? DRAFT_STATES.open;
+  const show = (next: StateChoice) => {
+    setParams((now) => {
+      const changed = new URLSearchParams(now);
+      if (next === DRAFT_STATES.open) changed.delete(STATE_PARAM);
+      else changed.set(STATE_PARAM, next);
+      return changed;
+    }, { replace: true });
+  };
+  const shown = useMemo(() => every.filter((draft) => state === ALL_STATES || draft.state === state), [every, state]);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [over, setOver] = useState<Over | null>(null);
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  const picked = chosen.flatMap((id) => every.find((draft) => draft.id === id && draft.state === DRAFT_STATES.open) ?? []);
+  const { start, failure } = useProjectSession(projectId, SESSION_PURPOSES.plan, t("workOut.needsAgent"));
+  const reopening = useDraftAction(DRAFT_ACTIONS.move, () => undefined);
+
+  useDraftActions(projectId, every, labels);
+  useNamedRecord((kind, id, next) => {
+    const draft = kind === DESTINATION_KINDS.draft ? every.find((candidate) => candidate.id === id) : undefined;
+    if (draft === undefined) return false;
+    if (draft.state !== state && state !== ALL_STATES) next.set(STATE_PARAM, draft.state);
+    setOpenKey(id);
+    return true;
+  });
+
+  const ids = every.map((draft) => draft.id);
+  useAction(
+    () => ({
+      descriptor: {
+        key: "draft.open",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a draft or an idea of the project, to read it whole.",
+        arguments: { type: "object", properties: { draftId: { type: "string", enum: enumOf(ids), description: "The draft." } }, required: ["draftId"], additionalProperties: false },
+      },
+      isAvailable: () => ids.length > 0,
+      run: (args) => {
+        const draft = every.find((candidate) => candidate.id === args.draftId);
+        if (draft === undefined) return null;
+        if (state !== ALL_STATES && draft.state !== state) show(draft.state);
+        setOpenKey(draft.id);
+        return draft;
+      },
+    }),
+    [ids.join("|"), state],
+  );
+
+  const choose = useCallback((id: string, on: boolean) => { setChosen((now) => (on ? [...now, id] : now.filter((each) => each !== id))); }, []);
+  const workOut = useCallback((draft: Draft) => { start.mutate(t("workOut.message", { title: draft.title, id: draft.id, path: draft.path })); }, [start, t]);
+
+  /** What can be done with a draft where it is listed or read. */
+  const actionsOf = useCallback(
+    (draft: Draft): ReactNode => {
+      if (draft.state !== DRAFT_STATES.open) {
+        return (
+          <Button size="xs" variant="light" style={{ alignSelf: "flex-start" }} leftSection={<IconArrowBackUp size={14} />} loading={reopening.pending} onClick={() => { reopening.send({ projectId, draftId: draft.id, move: "reopen" }); }}>
+            {t("actions.reopen")}
+          </Button>
+        );
+      }
+      const idea = draft.kind === DRAFT_KINDS.idea;
+      const plan = { icon: IconClipboardPlus, label: t("actions.toPlan"), run: () => { setOver({ kind: "plan", drafts: [draft] }); } };
+      const work = { icon: IconMessagePlus, label: t("actions.workOut"), run: () => { workOut(draft); } };
+      // An idea is worked out before it is planned, so that comes first for it.
+      const [first, second] = idea ? [work, plan] : [plan, work];
+      return (
+        <Group gap={6} wrap="nowrap" onClick={(event) => { event.stopPropagation(); }}>
+          <Button size="xs" variant="light" leftSection={<first.icon size={14} />} onClick={first.run}>
+            {first.label}
+          </Button>
+          <Menu position="bottom-start" withinPortal>
+            <Menu.Target>
+              <Tooltip label={t("actions.more")} openDelay={300}>
+                <ActionIcon variant="default" size={30} radius="md" aria-label={`${t("actions.more")}: ${draft.title}`}>
+                  <IconDots size={16} />
+                </ActionIcon>
+              </Tooltip>
+            </Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconPencil size={16} />} onClick={() => { setOver({ kind: "edit", draft }); }}>
+                {t("actions.edit")}
+              </Menu.Item>
+              <Menu.Item leftSection={<second.icon size={16} />} onClick={second.run}>
+                {second.label}
+              </Menu.Item>
+              <Menu.Item leftSection={<IconArchive size={16} />} onClick={() => { setOver({ kind: "drop", draft }); }}>
+                {t("actions.drop")}
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </Group>
+      );
+    },
+    [projectId, reopening, t, workOut],
+  );
+
+  const pick = useCallback(
+    (draft: Draft) =>
+      draft.state === DRAFT_STATES.open && (
+        <Checkbox size="sm" aria-label={t("pick.one", { title: draft.title })} checked={chosen.includes(draft.id)} onClick={(event) => { event.stopPropagation(); }} onChange={(event) => { choose(draft.id, event.currentTarget.checked); }} />
+      ),
+    [choose, chosen, t],
+  );
+  const waits = useCallback(
+    (draft: Draft) => {
+      const first = waitsFor(draft, every);
+      return first.length === 0 ? null : t("waitsFor", { titles: first.map((other) => other.title).join(", ") });
+    },
+    [every, t],
+  );
+
+  const card = useCallback(
+    (draft: Draft) => (
+      <Stack gap="xs" data-testid="draft-card" data-draft={draft.id}>
+        <Group gap={8} wrap="nowrap" align="flex-start" justify="space-between">
+          <Group gap={8} wrap="nowrap" align="flex-start" style={{ flex: 1, minWidth: 0 }}>
+            {draft.kind === DRAFT_KINDS.idea ? <IconBulb size={18} color="var(--mantine-color-yellow-6)" style={{ flex: "none", marginTop: 2 }} /> : <IconFileDescription size={18} color="var(--mantine-primary-color-filled)" style={{ flex: "none", marginTop: 2 }} />}
+            <CardTitle fw={600} lineClamp={3}>
+              <InlineText text={draft.title} />
+            </CardTitle>
+          </Group>
+          {pick(draft)}
+        </Group>
+        <DraftBadges draft={draft} labels={labels} />
+        {waits(draft) !== null && (
+          <Text size="xs" lineClamp={2} data-testid="waits-for">
+            {waits(draft)}
+          </Text>
+        )}
+        <Text size="xs" c="dimmed">
+          {t("created", { when: format.dateTime(draft.created) })}
+        </Text>
+        {actionsOf(draft)}
+      </Stack>
+    ),
+    [actionsOf, format, labels, pick, t, waits],
+  );
+
+  const columns = useMemo<ColumnInput<Draft>[]>(
+    () => [
+      { key: "pick", header: t("columns.pick"), accessor: pick },
+      { key: "title", header: t("columns.title"), sortable: true, accessor: (draft) => <Text size="sm" lineClamp={2} miw={220}><bdi><InlineText text={draft.title} /></bdi></Text> },
+      { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: (draft) => <DraftBadges draft={draft} labels={labels} /> },
+      { key: "after", header: t("columns.after"), accessor: (draft) => <Text size="sm" lineClamp={2}>{waitsFor(draft, every).map((other) => other.title).join(", ")}</Text> },
+      { key: "created", header: t("columns.created"), sortable: true, accessor: (draft) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(draft.created)}</Text> },
+      { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
+    ],
+    [actionsOf, every, format, labels, pick, t, tCommon],
+  );
+
+  const entries = useMemo<readonly RecordEntry[]>(
+    () => shown.map((draft) => ({
+      key: draft.id,
+      title: draft.title,
+      filePath: draft.path,
+      render: () => <DraftView draft={draft} drafts={every} labels={labels} projectId={projectId} onOpen={setOpenKey} actions={actionsOf(draft)} />,
+    })),
+    [actionsOf, every, labels, projectId, shown],
+  );
+  const write = () => { setOver({ kind: "edit", draft: null }); };
+  const close = () => { setOver(null); };
+
+  return (
+    <Stack gap="md">
+      <PagePrimary label={t("new")} onClick={write} />
+      {/* What is chosen sits beside the states, so choosing one never moves the list under the pointer. */}
+      <Group justify="space-between" gap="xs" mih={32}>
+        <Chip.Group value={state} onChange={(value) => { show(STATE_CHOICES.find((choice) => choice === value) ?? DRAFT_STATES.open); }}>
+          <Group gap={6} role="group" aria-label={t("filter")}>
+            {STATE_CHOICES.map((choice) => (
+              <Chip key={choice} value={choice} size="sm" variant="light">
+                {t(`state.${choice}`)}
+              </Chip>
+            ))}
+          </Group>
+        </Chip.Group>
+        {picked.length > 0 && (
+          <Group gap="xs" data-testid="picked">
+            <Text size="sm">{t("pick.count", { number: picked.length })}</Text>
+            <Button size="compact-sm" variant="subtle" onClick={() => { setChosen([]); }}>
+              {t("pick.clear")}
+            </Button>
+            <Button size="compact-sm" leftSection={<IconClipboardPlus size={14} />} onClick={() => { setOver({ kind: "plan", drafts: picked }); }}>
+              {t("actions.toPlan")}
+            </Button>
+          </Group>
+        )}
+      </Group>
+      {[failure, reopening.problem].filter((problem) => problem !== null).map((problem) => (
+        <Alert key={problem} color="red" variant="light" role="alert">
+          {problem}
+        </Alert>
+      ))}
+      <QueryState isPending={drafts.isPending} error={drafts.error} hasData={drafts.data !== undefined} onRetry={() => void drafts.refetch()}>
+        {shown.length === 0 ? (
+          <StateView state={state === DRAFT_STATES.open ? { kind: "empty", message: t("empty"), action: { label: t("new"), onClick: write } } : { kind: "empty", message: t("emptyFound") }} />
+        ) : (
+          <CatalogTable<Draft> tableId={`drafts-${projectId}`} label={t("table")} rows={shown} rowKey={(draft) => draft.id} onRowClick={(draft) => { setOpenKey(draft.id); }} columns={columns} card={card} />
+        )}
+        <Orders projectId={projectId} orders={orders} path={ordersPath} />
+      </QueryState>
+      <RecordReader projectId={projectId} entries={entries} openKey={openKey} onOpen={setOpenKey} surface={READER_SURFACES.dialog} />
+      {over?.kind === "edit" && <DraftEditor projectId={projectId} draft={over.draft} drafts={every} labels={labels} onClose={close} />}
+      {over?.kind === "plan" && <ToPlanDialog projectId={projectId} chosen={over.drafts} drafts={every} onClose={close} onDone={() => { setChosen([]); }} />}
+      {over?.kind === "drop" && <DropDialog projectId={projectId} draft={over.draft} onClose={close} />}
+    </Stack>
+  );
+};

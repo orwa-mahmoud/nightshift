@@ -25,7 +25,8 @@
     "state": "状态",
     "runs": "班次",
     "waiting": "等待你处理",
-    "plans": "计划"
+    "plans": "计划",
+    "drafts": "草稿"
   },
   "add": {
     "open": "添加项目",
@@ -105,6 +106,7 @@
     "running": "{{run}} 正在运行 · 已完成 {{done}}/{{total}}",
     "decisions_other": "{{count}} 项决定等待您处理",
     "plans_other": "{{count}} 个计划可以开始",
+    "drafts_other": "{{count}} 份草稿等待中",
     "nothing": "这里还没有内容"
   }
 }

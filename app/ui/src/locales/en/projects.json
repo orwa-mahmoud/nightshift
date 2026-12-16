@@ -25,7 +25,8 @@
     "state": "State",
     "runs": "Shifts",
     "waiting": "Waiting for you",
-    "plans": "Plans"
+    "plans": "Plans",
+    "drafts": "Drafts"
   },
   "add": {
     "open": "Add a project",
@@ -107,6 +108,8 @@
     "decisions_other": "{{count}} decisions wait for you",
     "plans_one": "{{count}} plan ready to start",
     "plans_other": "{{count}} plans ready to start",
+    "drafts_one": "{{count}} draft waiting",
+    "drafts_other": "{{count}} drafts waiting",
     "nothing": "Nothing here yet"
   }
 }

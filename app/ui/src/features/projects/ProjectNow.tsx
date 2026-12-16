@@ -5,13 +5,16 @@ import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { useFormat } from "@shared/format";
 import { projectTabPath } from "@shared/project-tabs";
-import { IconClipboardList, IconGavel, IconHistory, IconPlayerPlay } from "@tabler/icons-react";
+import { IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 
 const ICON = 14;
+
+/** How many drafts, ideas and timed orders wait in a project. */
+export const waitingDrafts = (now: ProjectOverview | undefined): number => (now === undefined ? 0 : now.draftsWaiting.drafts + now.draftsWaiting.ideas + now.draftsWaiting.orders);
 
 /** What goes on in each ready project, by its id; `pending` while it is first read. */
 export const useProjectsNow = () => {
@@ -72,6 +75,18 @@ export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   );
 };
 
+/** The drafts, ideas and timed orders a project keeps for later. */
+export const ProjectDrafts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const waiting = waitingDrafts(now);
+  if (waiting === 0) return null;
+  return (
+    <Line icon={<IconNotes size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "drafts")}>
+      {t("now.drafts", { count: waiting })}
+    </Line>
+  );
+};
+
 /** What goes on in a ready project, on its card. */
 export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
@@ -86,12 +101,13 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.plansWaiting.length === 0;
+  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
       <ProjectRuns now={now} />
       <ProjectDecisions now={now} />
       <ProjectPlans now={now} />
+      <ProjectDrafts now={now} />
       {quiet && (
         <Text size="xs" c="dimmed">
           {t("now.nothing")}

@@ -32,8 +32,10 @@ export const linkedPath = (from: string, href: string): string | null => {
 export const recordLinks = (projectId: string, from: string | null): BlockContext => ({
   softBreaks: true,
   link: (href) => {
-    if (from === null || !MARKDOWN_FILE.test(href)) return null;
-    const path = linkedPath(from, href);
+    // A link may name a place in the record, such as a plan's item.
+    const [file = ""] = href.split("#");
+    if (from === null || !MARKDOWN_FILE.test(file)) return null;
+    const path = linkedPath(from, file);
     return path === null ? null : { href: recordFileUrl(projectId, path) };
   },
 });

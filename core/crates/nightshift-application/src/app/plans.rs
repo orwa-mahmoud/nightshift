@@ -281,7 +281,10 @@ pub fn template() -> Result<Option<String>, PlansError> {
     )?)
 }
 
-fn object<'a>(body: &'a Value, allowed: &[&str]) -> Result<&'a Map<String, Value>, PlansError> {
+pub(super) fn object<'a>(
+    body: &'a Value,
+    allowed: &[&str],
+) -> Result<&'a Map<String, Value>, PlansError> {
     let fields = body.as_object().ok_or(PlansError::Invalid)?;
     if fields.keys().any(|k| !allowed.contains(&k.as_str())) {
         return Err(PlansError::Invalid);
@@ -290,7 +293,7 @@ fn object<'a>(body: &'a Value, allowed: &[&str]) -> Result<&'a Map<String, Value
 }
 
 /// One line of text, no line break in it.
-fn line(v: &Value) -> Result<String, PlansError> {
+pub(super) fn line(v: &Value) -> Result<String, PlansError> {
     match v {
         Value::String(s) if !s.contains(['\n', '\r']) => Ok(s.clone()),
         _ => Err(PlansError::Invalid),
@@ -302,7 +305,7 @@ fn run(project: &Path, args: &[String]) -> Result<(), PlansError> {
     Ok(())
 }
 
-fn base(verb: &str, project: &Path) -> Vec<String> {
+pub(super) fn base(verb: &str, project: &Path) -> Vec<String> {
     vec![
         verb.to_owned(),
         "--project".to_owned(),

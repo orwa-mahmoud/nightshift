@@ -96,6 +96,7 @@
     "tabs": {
       "runs": "実行",
       "plans": "計画",
+      "drafts": "下書き",
       "decisions": "判断",
       "history": "履歴",
       "health": "健康"

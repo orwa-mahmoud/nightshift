@@ -48,6 +48,7 @@ struct Args {
     title: Option<String>,
     kind: Option<String>,
     body: Option<String>,
+    text: Option<String>,
     from: Option<String>,
     after: Option<String>,
     priority: Option<String>,
@@ -82,6 +83,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     "--title" => a.title = Some(line),
                     "--kind" => a.kind = Some(line),
                     "--body" => a.body = Some(value.clone()),
+                    "--text" => a.text = Some(value.clone()),
                     "--from" => a.from = Some(line),
                     "--after" => a.after = Some(line),
                     "--priority" => a.priority = Some(line),
@@ -128,7 +130,12 @@ fn body_of(from: &str) -> Result<String, Stop> {
         std::fs::read_to_string(from).map(|t| text = t)
     };
     read.map_err(|e| refuse(format!("{from} was not read: {e}"), "name a readable file"))?;
-    Ok(text.replace("\r\n", "\n").trim_matches('\n').to_owned())
+    Ok(text)
+}
+
+/// A body as its file holds it: plain line ends, and no blank lines around it.
+fn tidy(text: &str) -> String {
+    text.replace("\r\n", "\n").trim_matches('\n').to_owned()
 }
 
 /// The keys `said` names in `catalog`.
@@ -159,8 +166,14 @@ fn fill(site: &Site, a: &Args, draft: &mut Draft) -> Result<(), Stop> {
         draft.kind = Kind::parse(kind)
             .ok_or_else(|| Stop::Usage(format!("--kind is draft or idea, not {kind}")))?;
     }
+    if a.body.is_some() && a.text.is_some() {
+        return usage("pass --body or --text, not both");
+    }
     if let Some(from) = &a.body {
-        draft.body = body_of(from)?;
+        draft.body = tidy(&body_of(from)?);
+    }
+    if let Some(text) = &a.text {
+        draft.body = tidy(text);
     }
     if let Some(from) = &a.from {
         from.clone_into(&mut draft.from);

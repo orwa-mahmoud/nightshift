@@ -24,7 +24,9 @@ export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => voi
  */
 export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProps & { opens?: boolean; children: ReactNode }>) => {
   const open = useContext(CardOpen);
-  if (open === null || !opens) return <Text {...text}>{children}</Text>;
+  // A title is often in another language than the app, so its words run their own way.
+  const words = <bdi>{children}</bdi>;
+  if (open === null || !opens) return <Text {...text}>{words}</Text>;
   return (
     <UnstyledButton
       className={classes.cardTitle}
@@ -36,7 +38,7 @@ export const CardTitle = ({ opens = true, children, ...text }: Readonly<TextProp
     >
       {/* The button is the block; the text keeps its own display, so a line clamp it asks for holds. */}
       <Text component="span" {...text}>
-        {children}
+        {words}
       </Text>
     </UnstyledButton>
   );

@@ -22,8 +22,6 @@
     "ignore": "Ignore",
     "note": "Note (optional)",
     "plan": "Plan for the follow-up",
-    "planNew": "Pick a plan, or name a new one",
-    "planStarts": "Starts a new plan: {{name}}",
     "answer": "Answer in words",
     "hints": {
       "approve": "Keep the shift's default as it stands.",

@@ -25,7 +25,8 @@
     "state": "状態",
     "runs": "シフト",
     "waiting": "あなた待ち",
-    "plans": "計画"
+    "plans": "計画",
+    "drafts": "下書き"
   },
   "add": {
     "open": "プロジェクトを追加",
@@ -105,6 +106,7 @@
     "running": "{{run}} を実行中 · {{total}} 件中 {{done}} 件完了",
     "decisions_other": "{{count}} 件の決定があなたを待っています",
     "plans_other": "開始できるプラン {{count}} 件",
+    "drafts_other": "下書き{{count}}件が待機中",
     "nothing": "まだ何もありません"
   }
 }

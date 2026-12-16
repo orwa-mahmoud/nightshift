@@ -399,5 +399,9 @@
     "message": "请用 plan 技能打开此项目的计划室。先问我想构建什么，再和我一起制定计划。",
     "needsAgent": "请安装带有 Nightshift 插件的智能体来制定计划。"
   },
-  "inheritAll": "构建、审查和接手均使用项目默认设置"
+  "inheritAll": "构建、审查和接手均使用项目默认设置",
+  "pick": {
+    "placeholder": "选择一个计划，或输入新计划的名称",
+    "starts": "将开始新计划：{{name}}"
+  }
 }

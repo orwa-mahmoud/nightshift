@@ -14,6 +14,7 @@ mod chat;
 pub(crate) use chat::{is_upload, upload};
 mod council;
 mod delegations;
+mod drafts;
 mod health;
 mod history;
 mod plans;
@@ -282,6 +283,7 @@ fn client_error(body: &[u8]) -> Answer {
 pub fn route(shared: &Shared, call: &Call) -> Answer {
     if let Some(answer) = runs::route(call)
         .or_else(|| plans::route(call))
+        .or_else(|| drafts::route(call))
         .or_else(|| history::route(call))
         .or_else(|| catalogs::route(call))
         .or_else(|| health::route(call))

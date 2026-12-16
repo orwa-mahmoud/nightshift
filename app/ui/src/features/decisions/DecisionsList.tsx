@@ -379,7 +379,9 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                   header: t("columns.title"),
                   accessor: (decision: ProjectDecision) => (
                     <Text size="sm" lineClamp={2} miw={220}>
-                      <Inlines inline={parseInline(decision.title)} />
+                      <bdi>
+                        <Inlines inline={parseInline(decision.title)} />
+                      </bdi>
                     </Text>
                   ),
                 },

@@ -100,6 +100,7 @@ pub mod usage_scan;
 pub mod usage_section;
 pub mod usage_turns;
 pub mod watch_reason;
+pub mod work_order;
 pub mod worker_choice;
 pub mod worker_seats;
 pub mod xml_text;

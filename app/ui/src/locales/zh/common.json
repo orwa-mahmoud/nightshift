@@ -96,6 +96,7 @@
     "tabs": {
       "runs": "运行",
       "plans": "计划",
+      "drafts": "草稿",
       "decisions": "决定",
       "history": "历史",
       "health": "健康"

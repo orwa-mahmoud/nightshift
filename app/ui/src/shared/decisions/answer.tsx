@@ -2,7 +2,7 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Autocomplete, Button, Group, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,11 +10,10 @@ import { errorCodeOf, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { reportError } from "../api/report-error";
 import { clickCall, useAction, useCatalog } from "../catalog/context";
-import { QueryState } from "../ui/QueryState";
 import { StateView } from "../ui/StateView";
 import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useReceiptProblem } from "../catalog/receipt-problem";
-import { usePlans } from "../plans/use-plans";
+import { PlanPicker } from "../plans/PlanPicker";
 
 export const ANSWERS = ["approve", "reject", "later", "follow-up", "ignore"] as const;
 export type Answer = (typeof ANSWERS)[number];
@@ -67,10 +66,8 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
   const [plan, setPlan] = useState("");
   const hints = useId();
   const followUp = answer === "follow-up";
-  const plans = usePlans(decision.projectId, followUp);
-  const planNames = (plans.data?.plans ?? []).map((candidate) => candidate.name);
   const chosenPlan = plan.trim();
-  const canSubmit = !followUp || (chosenPlan !== "" && plans.error === null);
+  const canSubmit = !followUp || chosenPlan !== "";
   const submission = useMutation({
     mutationFn: () => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? chosenPlan : "" })),
     onError: (error) => { reportError(error, "decision.answer"); },
@@ -119,7 +116,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
           ))}
         </SimpleGrid>
       </Stack>
-      {followUp && <FollowUpPlans plans={plans} choices={planNames} value={plan} onChange={setPlan} />}
+      {followUp && <PlanPicker projectId={decision.projectId} label={t("answer.plan")} value={plan} onChange={setPlan} />}
       <Textarea
         label={answer === "reject" ? t("answer.why") : t("answer.note")}
         value={note}
@@ -135,29 +132,6 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
       </Group>
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Stack>
-  );
-};
-
-const FollowUpPlans = ({ plans, choices, value, onChange }: Readonly<{
-  plans: ReturnType<typeof usePlans>;
-  choices: string[];
-  value: string;
-  onChange: (value: string) => void;
-}>) => {
-  const { t } = useTranslation(NAMESPACES.decisions);
-  const name = value.trim();
-  return (
-    <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
-      <Autocomplete
-        label={t("answer.plan")}
-        placeholder={t("answer.planNew")}
-        description={name !== "" && !choices.includes(name) ? t("answer.planStarts", { name }) : undefined}
-        inputWrapperOrder={["label", "input", "description"]}
-        data={choices}
-        value={value}
-        onChange={onChange}
-      />
-    </QueryState>
   );
 };
 

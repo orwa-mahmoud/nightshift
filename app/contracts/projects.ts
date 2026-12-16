@@ -43,6 +43,8 @@ export interface ProjectOverview {
   readonly projectId: string;
   readonly running: readonly OverviewRun[];
   readonly openDecisions: { readonly total: number; readonly link: string };
+  /** What is kept for a later shift, and Hunt's parked orders. */
+  readonly draftsWaiting: { readonly drafts: number; readonly ideas: number; readonly orders: number; readonly link: string };
   readonly plansWaiting: readonly { readonly plan: string; readonly link: string }[];
   /** The latest shift that is not running; null when there was none. */
   readonly lastRun: OverviewRun | null;

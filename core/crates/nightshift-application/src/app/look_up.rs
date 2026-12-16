@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::decision::State as Standing;
+use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
@@ -21,7 +22,7 @@ use super::find;
 use super::mcp::Door;
 use super::projects::{self, State, Summary};
 use super::runs::{self, Role, Run};
-use super::{plans, records};
+use super::{drafts, plans, records};
 
 /// How many records one answer lists; the rest are counted.
 const LISTED: usize = 40;
@@ -199,9 +200,21 @@ fn overview(projects: &[Summary]) -> Result<Value, String> {
             .iter()
             .map(|plan| json!({ "plan": plain(&plan.name), "link": plan_link(&p.id, &plan.key) }))
             .collect();
+        let staged = drafts::waiting(Path::new(&p.path)).map_err(|e| unreadable(p, "drafts", e))?;
+        let count = |kind: DraftKind| {
+            staged
+                .drafts
+                .iter()
+                .filter(|d| d.draft.state == DraftState::Open && d.draft.kind == kind)
+                .count()
+        };
         each.push(json!({
             "projectId": p.id, "project": p.name, "link": page, "running": &live,
             "openDecisions": { "total": open, "link": format!("{page}{}", find::DECISIONS_TAB) },
+            "draftsWaiting": {
+                "drafts": count(DraftKind::Draft), "ideas": count(DraftKind::Idea),
+                "orders": staged.orders.len(), "link": format!("{page}{}", find::DRAFTS_TAB),
+            },
             "plansWaiting": waiting, "lastRun": rest.first().map(|r| run_json(p, r)),
         }));
         running.extend(live);
@@ -268,6 +281,42 @@ fn decisions_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Val
         "decisions",
         out.into_iter().map(|(_, d)| d).collect(),
     ))
+}
+
+fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
+    let page = format!("{}{}", find::project_path(&project.id), find::DRAFTS_TAB);
+    let d = &d.draft;
+    json!({
+        "draft": plain(&d.title), "kind": d.kind.word(), "project": project.name,
+        "state": d.state.word(), "priority": (!d.priority.is_empty()).then_some(&d.priority),
+        "tags": d.tags, "waitsFor": d.after, "id": d.id,
+        "link": find::highlighted(&page, Kind::Draft, &d.id),
+    })
+}
+
+/// The drafts and ideas of `projects`, the most urgent first in each.
+fn drafts_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, String> {
+    let state = given(args, "state").unwrap_or("open");
+    let mut out = Vec::new();
+    for p in projects {
+        let waiting =
+            drafts::waiting(Path::new(&p.path)).map_err(|e| unreadable(p, "drafts", e))?;
+        out.extend(
+            waiting
+                .drafts
+                .iter()
+                .filter(|d| state == "all" || d.draft.state.word() == state)
+                .filter(|d| {
+                    let d = &d.draft;
+                    says(
+                        given(args, "words"),
+                        &format!("{} {} {} {}", d.title, d.body, d.priority, d.tags.join(" ")),
+                    )
+                })
+                .map(|d| draft_json(p, d)),
+        );
+    }
+    Ok(listed("drafts", out))
 }
 
 /// What a link of the app names: its project, then a run or a plan of it, and what it highlights.
@@ -391,6 +440,12 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             out["text"] = json!(clipped(&d.text));
             Ok(out)
         }
+        (None, Some((kind, id))) if kind == Kind::Draft.key() => {
+            let found = drafts::one(folder, id).map_err(|e| unreadable(project, "draft", e))?;
+            let mut out = draft_json(project, &found);
+            out["text"] = json!(clipped(&found.draft.body));
+            Ok(out)
+        }
         (None, _) => overview(std::slice::from_ref(project)),
         _ => Err(format!("{link} is a page the person reads in the app")),
     }
@@ -496,7 +551,7 @@ impl SessionTools for LookUp {
         let words =
             json!({ "type": "string", "description": "Words it must hold; left out, any." });
         vec![
-            tool("overview", "What is going on now in every project: the shifts running and what each works on, how many decisions wait for the person, the plans waiting and the last shift. Start here for what is running, what is new or what needs the person.", &json!({ "project": project }), &[]),
+            tool("overview", "What is going on now in every project: the shifts running and what each works on, how many decisions wait for the person, the drafts, ideas and plans waiting and the last shift. Start here for what is running, what is new or what needs the person.", &json!({ "project": project }), &[]),
             tool("runs", "Shifts, newest first: their state, how many items are done, what is being worked on and when something last happened.", &json!({
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": RUN_STATES.map(state_word), "description": "Left out, every state." },
@@ -505,10 +560,14 @@ impl SessionTools for LookUp {
                 "project": project, "words": words,
                 "state": { "type": "string", "enum": ["open", "answered", "all"], "description": "Left out, the open ones." },
             }), &[]),
-            tool("find", "The runs, items, receipts, evidence, decisions, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
+            tool("drafts", "Work kept for a later shift: drafts ready to become a plan's items and ideas not worked out yet, the most urgent first, with what each waits for.", &json!({
+                "project": project, "words": words,
+                "state": { "type": "string", "enum": ["open", "planned", "dropped", "all"], "description": "Left out, the ones still waiting." },
+            }), &[]),
+            tool("find", "The runs, items, receipts, evidence, decisions, drafts, plans and conversations a request names, best first. Words such as failed, running, yesterday or receipt narrow it.", &json!({
                 "project": project, "request": { "type": "string", "description": "What to look for, in a few words." },
             }), &["request"]),
-            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision or a plan.", &json!({
+            tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
             tool("takeThere", "Takes the person's open window to a link. Only when they ask to go, or say yes to the offer.", &json!({
@@ -532,6 +591,9 @@ impl SessionTools for LookUp {
         } else if is("decisions") {
             self.projects(session, args)
                 .and_then(|p| decisions_tool(&p, args))
+        } else if is("drafts") {
+            self.projects(session, args)
+                .and_then(|p| drafts_tool(&p, args))
         } else if is("find") {
             self.find(session, args)
         } else if is("read") {
