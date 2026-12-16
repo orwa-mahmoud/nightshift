@@ -1,8 +1,6 @@
 //! What the coordinator is told when a helper's process is gone before its item was done: it cannot
 //! see a process end, and until it looks, nobody works the item.
 
-use nightshift_domain::leaving::Why;
-
 use crate::helpers::{self, Gone};
 use crate::site::Site;
 
@@ -26,15 +24,15 @@ pub(super) fn notice(site: &Site) -> String {
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default()
     };
-    let gone = helpers::gone(site, &run, &read("shift-log"));
+    let gone = helpers::gone_unsaid(site, &run, &read("shift-log"));
     if gone.is_empty() {
         return String::new();
     }
     let punch = read("punch-list");
     gone.iter()
-        .map(|g| {
-            helpers::left(&site.for_run(&g.helper), Why::Crashed, None);
-            line(site, &punch, g)
+        .map(|(helper, said)| {
+            crate::shift_log::note_stamped(site, said);
+            line(site, &punch, helper)
         })
         .collect::<Vec<_>>()
         .join("\n")

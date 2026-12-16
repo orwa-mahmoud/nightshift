@@ -1,6 +1,6 @@
 //! A helper whose process is gone is told as gone to whoever reads the run, before anyone logs it.
 
-use nightshift_infra::helpers::{gone_unsaid, of};
+use nightshift_infra::helpers::{dropped_out, gone_unsaid, of};
 use nightshift_infra::site::Site;
 
 use crate::support::{helper_at_work, Fixture};
@@ -29,12 +29,17 @@ fn a_helper_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
     sleeper.wait().expect("the sleeper is reaped");
     let said = gone_unsaid(&site, "night", &started);
     assert_eq!(said.len(), 1);
-    assert!(said[0].contains(&format!("helper {helper} left item bb22")));
-    let told = format!("{started}{}\n", said[0]);
+    let (gone, line) = &said[0];
+    assert_eq!((&gone.helper, gone.item.as_str()), (&helper, "bb22"));
+    assert!(line.contains(&format!("helper {helper} left item bb22")));
+    let told = format!("{started}{line}\n");
     assert!(
         gone_unsaid(&site, "night", &told).is_empty(),
         "the log says it now"
     );
+    assert!(!dropped_out(&started, &helper) && dropped_out(&told, &helper));
+    let taken = format!("{told}{}", started.replace(" started ", " resumed "));
+    assert!(!dropped_out(&taken, &helper), "somebody took it over");
 }
 
 #[test]

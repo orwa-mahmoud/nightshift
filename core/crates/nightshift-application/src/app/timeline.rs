@@ -97,7 +97,7 @@ fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String 
     if live.is_none_or(|l| !l.starts_with(dir)) {
         return log;
     }
-    for line in nightshift_infra::helpers::gone_unsaid(&site, name, &log) {
+    for (_, line) in nightshift_infra::helpers::gone_unsaid(&site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }

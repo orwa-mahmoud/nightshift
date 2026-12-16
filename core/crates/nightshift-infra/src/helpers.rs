@@ -112,6 +112,26 @@ pub fn taken_over_by(punch: &str, item: &str, host: &str) -> Option<String> {
     next(punch, item, host).map(|seat| format!("ns start-helper --item {item} {}", flags(&seat)))
 }
 
+/// Whether the shift log's `log` last has a helper leave its item before it was done, with nobody
+/// on it since.
+#[must_use]
+pub fn dropped_out(log: &str, helper: &str) -> bool {
+    let (mine, mut out) = (format!("helper {helper} "), false);
+    for message in log
+        .lines()
+        .filter_map(|l| l.split_once(" · "))
+        .map(|(_, message)| message)
+        .filter(|m| m.starts_with(&mine))
+    {
+        if Left::parse(message).is_some() {
+            out = true;
+        } else if message.contains(" started on item ") || message.contains(" resumed on item ") {
+            out = false;
+        }
+    }
+    out
+}
+
 /// A helper whose worker is gone before its item was done.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gone {
@@ -120,8 +140,7 @@ pub struct Gone {
 }
 
 /// The helpers of `run` whose worker is gone and that the shift log `log` still has at work.
-#[must_use]
-pub fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
+fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
     of(site, run)
         .into_iter()
         .filter(|h| {
@@ -137,30 +156,33 @@ pub fn gone(site: &Site, run: &str, log: &str) -> Vec<Gone> {
 }
 
 /// The shift log's lines for the helpers of `run` whose worker is gone and that `log` still has at
-/// work, each at the time the worker last wrote: whoever looks at the run sees it at once, before
-/// the coordinator does.
+/// work, each with the helper and at the time its worker last wrote: whoever looks at the run sees
+/// it at once, and it is the same moment once the log has the line.
 #[must_use]
-pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<String> {
+pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
     gone(site, run, log)
         .into_iter()
-        .filter_map(|Gone { helper, item }| {
-            let written = site.for_run(&helper).path("worker-output")?;
-            let at = std::fs::metadata(written)
-                .and_then(|m| m.modified())
-                .ok()?
-                .duration_since(std::time::UNIX_EPOCH)
-                .ok()?
-                .as_secs();
-            let at =
-                crate::clock::local_time(i64::try_from(at).ok()?, crate::clock::Precision::Second)?;
+        .filter_map(|gone| {
+            // One that never wrote is gone as of now.
+            let wrote = site
+                .for_run(&gone.helper)
+                .path("worker-output")
+                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .and_then(|d| i64::try_from(d.as_secs()).ok());
+            let at = crate::clock::local_time(
+                wrote.unwrap_or_else(crate::clock::epoch_now),
+                crate::clock::Precision::Second,
+            )?;
             let line = Left {
-                helper,
-                item,
+                helper: gone.helper.clone(),
+                item: gone.item.clone(),
                 why: Why::Crashed,
                 said: None,
             }
             .line();
-            Some(format!("{at} · {line}"))
+            Some((gone, format!("{at} · {line}")))
         })
         .collect()
 }

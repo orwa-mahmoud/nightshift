@@ -175,13 +175,19 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
 
 #[test]
 fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
-    let start = |name: &str, line: &str, working: &[(&str, &str)], host: &str, model: &str| {
+    let start_after = |log: &str,
+                       name: &str,
+                       line: &str,
+                       working: &[(&str, &str)],
+                       host: &str,
+                       model: &str| {
         let f = Fixture::new(name);
         site(&f);
         f.file(
             "runs/night/punch-list.md",
             &format!("# Punch List — night\n\n## Run\n\n- Helpers: {line}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n"),
         );
+        f.file("runs/night/run/shift-log.md", log);
         for (at, (host, model)) in working.iter().enumerate() {
             let item = format!("cc1{at}");
             let run = format!("runs/night/helpers/helper-{item}/run");
@@ -216,6 +222,9 @@ fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
             .expect("ns runs");
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
+    let start = |name: &str, line: &str, working: &[(&str, &str)], host: &str, model: &str| {
+        start_after("# Shift Log\n", name, line, working, host, model)
+    };
     let refused = |text: &str| text.contains("refuse helpers ");
     let team = "at most 3 at once: 2 × cursor model grok; 1 × codex";
     let (grok, codex) = (("cursor", "grok"), ("codex", "gpt"));
@@ -223,6 +232,20 @@ fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
     assert!(text.contains("3 of at most 3 are working"), "{text}");
     let text = start("sh-two-grok", team, &[grok, grok], "cursor", "grok");
     assert!(text.contains("2 of 2 on cursor model grok"), "{text}");
+    // Whoever takes an item over from one that dropped out counts in the total alone.
+    let left =
+        "2026-12-17 02:00:31 (UTC+04:00) · helper night-helper-aa11 left item aa11: crashed\n";
+    let text = start_after(left, "sh-takes-over", team, &[grok, grok], "cursor", "grok");
+    assert!(!refused(&text), "{text}");
+    let text = start_after(
+        left,
+        "sh-no-seat",
+        team,
+        &[grok, grok, codex],
+        "cursor",
+        "grok",
+    );
+    assert!(text.contains("3 of at most 3 are working"), "{text}");
     for (name, host, model) in [
         ("sh-room-codex", "codex", "gpt"),
         ("sh-room-fallback", "claude", "opus"),

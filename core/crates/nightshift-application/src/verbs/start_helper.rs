@@ -909,7 +909,8 @@ fn finish(h: &Helper, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
 
 /// Refuses a helper beyond what the punch list's `Helpers:` line allows: more at once than it says,
 /// or more of one agent than it names. An agent the line does not name is an item's own choice or
-/// its fallback, and counts in the total alone.
+/// its fallback, and counts in the total alone, as does whoever takes an item over from one that
+/// dropped out.
 fn room_for(h: &Helper, list: &str) -> Result<(), u8> {
     let Some(allowed) = Team::of(list).helpers else {
         return Ok(());
@@ -943,6 +944,14 @@ fn room_for(h: &Helper, list: &str) -> Result<(), u8> {
             working.len(),
             allowed.at_once
         ));
+    }
+    let log = h
+        .parent
+        .path("shift-log")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    if helpers::dropped_out(&log, &h.name) {
+        return Ok(());
     }
     let Some(wanted) = allowed.wanted(&h.o.host, &h.model) else {
         return Ok(());
