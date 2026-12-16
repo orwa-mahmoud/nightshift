@@ -19,7 +19,7 @@ use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::{catalog, connectors, contract, settings};
-use tiny_http::{Header, Request, Server};
+use tiny_http::{Request, Server};
 
 pub use answer::Answer;
 
@@ -276,11 +276,11 @@ fn handle(shared: &Shared, mut request: Request) {
         &shared.key,
     );
     if let Some(r) = refused {
-        return answer::send(request, Answer::error(r.status, r.code, None));
+        return answer::send(request, &Answer::error(r.status, r.code, None));
     }
     if method == "GET" && !url.starts_with("/api/") {
         if let Some(answer) = key_redirect(shared, &url) {
-            return answer::send(request, answer);
+            return answer::send(request, &answer);
         }
     }
     if url.starts_with("/api/") {
@@ -296,14 +296,14 @@ fn handle(shared: &Shared, mut request: Request) {
         if routes::is_upload(&method, &url, &content_type) {
             let length = header(&request, "content-length").and_then(|v| v.trim().parse().ok());
             let answer = routes::upload(shared, &url, &content_type, length, request.as_reader());
-            return answer::send(request, answer);
+            return answer::send(request, &answer);
         }
         let image = nightshift_application::app::settings::is_image_type(&content_type);
         let body = match read_body(&mut request, image) {
             Ok(b) => b,
             Err(answer) => {
                 eprintln!("ns ui: {method} {url}: the request body was refused");
-                return answer::send(request, answer);
+                return answer::send(request, &answer);
             }
         };
         let authorization = header(&request, "authorization").map(str::to_owned);
@@ -320,9 +320,9 @@ fn handle(shared: &Shared, mut request: Request) {
             body: &body,
         };
         let answer = routes::route(shared, &call);
-        return answer::send(request, answer);
+        return answer::send(request, &answer);
     }
-    answer::send(request, ui::page(shared, &method, path_of(&url)));
+    answer::send(request, &ui::page(shared, &method, path_of(&url)));
 }
 
 /// The app's conversations, planning councils, proposal boards, characters and delegations.
@@ -456,9 +456,4 @@ fn key_redirect(shared: &Shared, url: &str) -> Option<Answer> {
         answer = answer.with_header("set-cookie", &guard::key_cookie(&shared.key));
     }
     Some(answer)
-}
-
-/// A header for a response, from its name and value.
-pub(crate) fn make_header(name: &str, value: &str) -> Option<Header> {
-    Header::from_bytes(name.as_bytes(), value.as_bytes()).ok()
 }

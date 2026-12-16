@@ -1,8 +1,12 @@
 //! What the server sends back: a status, headers and a body, built from an operation's result.
 
+use std::fmt::Write as _;
+use std::io::Write as _;
+
 use nightshift_application::app::contract;
+use nightshift_domain::put;
 use serde_json::{json, Value};
-use tiny_http::{Request, Response};
+use tiny_http::{Method, Request, StatusCode};
 
 /// One response.
 pub struct Answer {
@@ -85,14 +89,64 @@ impl Answer {
 }
 
 /// Send `answer` for `request`; a client gone before the answer is only logged.
-pub fn send(request: Request, answer: Answer) {
-    let mut response = Response::from_data(answer.body).with_status_code(answer.status);
-    for (name, value) in &answer.headers {
-        if let Some(h) = crate::make_header(name, value) {
-            response.add_header(h);
-        }
-    }
-    if let Err(e) = request.respond(response) {
+///
+/// Each connection carries one request. The HTTP library hands a new connection to a worker it
+/// takes for idle, and two that arrive together can go to the same one; the second then waits for
+/// as long as the browser keeps the first open. Closed after its answer, the first frees the worker
+/// at once.
+pub fn send(request: Request, answer: &Answer) {
+    let bodiless = *request.method() == Method::Head;
+    let mut out = request.into_writer();
+    let sent = out
+        .write_all(head_of(answer).as_bytes())
+        .and_then(|()| {
+            if bodiless {
+                Ok(())
+            } else {
+                out.write_all(&answer.body)
+            }
+        })
+        .and_then(|()| out.flush());
+    if let Err(e) = sent {
         eprintln!("ns ui: the answer was not sent: {e}");
+    }
+}
+
+/// The status line and the headers of `answer`, ended by the blank line.
+fn head_of(answer: &Answer) -> String {
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nConnection: close\r\n",
+        answer.status,
+        StatusCode(answer.status).default_reason_phrase()
+    );
+    if answer.status != contract::status("noContent") {
+        put!(head, "Content-Length: {}\r\n", answer.body.len());
+    }
+    for (name, value) in &answer.headers {
+        // A line break would end the header, and could add one of its own.
+        if name.contains(['\r', '\n']) || value.contains(['\r', '\n']) {
+            eprintln!("ns ui: the header {name:?} holds a line break and was left out");
+            continue;
+        }
+        put!(head, "{name}: {value}\r\n");
+    }
+    head.push_str("\r\n");
+    head
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_head_carries_its_length_and_no_header_that_could_end_it() {
+        let answer = Answer::bytes(200, "text/plain", b"four".to_vec())
+            .with_header("x-a", "b")
+            .with_header("x-bad", "b\r\nset-cookie: no");
+        assert_eq!(
+            head_of(&answer),
+            "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 4\r\ncontent-type: text/plain\r\nx-a: b\r\n\r\n"
+        );
+        assert!(!head_of(&Answer::no_content()).contains("Content-Length"));
     }
 }
