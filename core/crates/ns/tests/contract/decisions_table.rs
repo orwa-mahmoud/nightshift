@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_infra::decisions_table::{paths, rows, Page, Table};
+use nightshift_infra::labels::Labels;
 
 fn shell(root: &Path, under: &[&str], page: &str, mode: &str) -> (String, String) {
     let program = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -70,7 +71,8 @@ fn decision_tables_match_the_shell() {
                     "the paths under {}",
                     root.display()
                 );
-                let actual: String = rows(root, &found, *page, table)
+                let actual: String = rows(root, &found, *page, table, &Labels::default())
+                    .lines
                     .iter()
                     .fold(String::new(), |out, r| out + r + "\n");
                 assert_eq!(actual, expected, "the {mode} table of {}", root.display());

@@ -254,45 +254,10 @@ pub struct Decision {
     pub card: Option<crate::ask::Card>,
     /// Whether its answer came after the default had shipped.
     pub follow_up: bool,
-}
-
-static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\[?[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?(?: ?\(UTC[+-][0-9]{2}:[0-9]{2}\))?\]?[ \t]*[—–:·-]*[ \t]*$")
-        .expect("compiles")
-});
-
-/// The title a decision is shown under: its own, or the first line of its text when the title is
-/// only a date, as older parking-lot entries were written. A title that only names its item is
-/// shown as the question its text opens with, the part before the first ` · `.
-fn shown_title(title: &str, text: &str) -> String {
-    if crate::decision::is_item_only(title) {
-        if let Some(question) = text
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .and_then(|l| l.split(crate::decision::SEPARATOR).next())
-            .map(str::trim)
-            .filter(|q| !q.is_empty())
-        {
-            return question.to_owned();
-        }
-    }
-    if !DATE_ONLY.is_match(title.trim()) {
-        return title.to_owned();
-    }
-    // The first line as words: a list mark, a quote mark and emphasis marks are not the title.
-    text.lines()
-        .map(|l| {
-            l.trim()
-                .trim_start_matches(['-', '#', '>', ' '])
-                .replace("**", "")
-                .replace("__", "")
-                .replace('`', "")
-                .trim()
-                .to_owned()
-        })
-        .find(|l| !l.is_empty())
-        .unwrap_or_else(|| title.to_owned())
+    /// The key of its priority; empty when none is set.
+    pub priority: String,
+    /// The keys of its tags.
+    pub tags: Vec<String>,
 }
 
 /// The id at the end of a decision's file name, `keep-the-name-k7qm.md` → `k7qm`.
@@ -348,11 +313,13 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
     let after = heading.map_or(0, |at| at + 1);
     let text = body[after.min(body.len())..].join("\n").trim().to_owned();
     let (answered_at, answer) = crate::decision::answered_parts(&field("answered"));
+    let notice = crate::decision::is_notice_record(&kind, &title);
+    let (title, text) = crate::decision::headline(&title, &text);
     Some(Decision {
-        notice: crate::decision::is_notice_record(&kind, &title),
+        notice,
         state: crate::decision::State::of(&field("status")),
         archived: path.starts_with(FILED_PREFIX) || path.contains(&format!("/{FILED_PREFIX}")),
-        title: shown_title(&title, &text),
+        title,
         answered_at,
         answer,
         text,
@@ -374,6 +341,8 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
                 state: crate::ask::CardState::parse(&field(crate::ask::STATE)),
             }),
         follow_up: !field(crate::ask::FOLLOW_UP).is_empty(),
+        priority: field(crate::decision::PRIORITY),
+        tags: crate::decision::tags_of(&field(crate::decision::TAGS)),
         id,
         kind,
     })

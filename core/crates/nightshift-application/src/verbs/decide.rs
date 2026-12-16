@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::ask::{self, Card};
 use nightshift_domain::{decision, naming, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
+use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::plans::start_named;
@@ -42,6 +43,7 @@ fn one_line(s: &str) -> String {
     s.replace(['\r', '\n'], "")
 }
 
+#[derive(Default)]
 struct Call {
     project: PathBuf,
     id: String,
@@ -51,24 +53,22 @@ struct Call {
     plan: String,
     submission: String,
     seconds: u64,
+    priority: Option<String>,
+    tags: Option<String>,
 }
 
 fn parse(args: &[String]) -> Result<Call, u8> {
     let mut c = Call {
         project: super::host_project(),
-        id: String::new(),
-        answer: String::new(),
-        by: String::new(),
-        note: String::new(),
-        plan: String::new(),
-        submission: String::new(),
         seconds: WAIT_SECONDS,
+        ..Call::default()
     };
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
-            "--project" | "--by" | "--note" | "--plan" | "--submission" | "--seconds" => {
+            "--project" | "--by" | "--note" | "--plan" | "--submission" | "--seconds"
+            | "--priority" | "--tags" => {
                 let Some(value) = args.get(i + 1) else {
                     return Err(usage_error(&format!("{arg} needs a value")));
                 };
@@ -76,6 +76,8 @@ fn parse(args: &[String]) -> Result<Call, u8> {
                     "--project" => c.project = value.into(),
                     "--by" => value.clone_into(&mut c.by),
                     "--note" => value.clone_into(&mut c.note),
+                    "--priority" => c.priority = Some(one_line(value)),
+                    "--tags" => c.tags = Some(one_line(value)),
                     "--submission" => value.clone_into(&mut c.submission),
                     "--seconds" => match value.parse() {
                         Ok(seconds) => c.seconds = seconds,
@@ -130,6 +132,9 @@ pub fn run(args: &[String]) -> u8 {
     }
     if c.answer == "wait" {
         return wait(&c);
+    }
+    if c.answer == "label" {
+        return label(&c);
     }
     let status = match asked(&c) {
         Ok(status) => status,
@@ -199,16 +204,91 @@ pub fn run(args: &[String]) -> u8 {
     0
 }
 
-/// The decision's title: its record's first heading, or its id when it has none.
+/// The decision's title as people read it, or its id when its record has none.
 fn title_of(text: &str, id: &str) -> String {
-    let body = record::body(text);
-    let first = body.split('\n').next().unwrap_or("").trim_end_matches('\r');
-    let title = first.strip_prefix("# ").unwrap_or(first);
-    if title.is_empty() {
-        id.to_owned()
-    } else {
-        title.to_owned()
+    Some(decision::shown_title(text))
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| id.to_owned())
+}
+
+/// Set the decision's priority or its tags, answered or not; an empty value takes them off.
+fn label(c: &Call) -> u8 {
+    if c.priority.is_none() && c.tags.is_none() {
+        return usage_error("label needs --priority or --tags");
     }
+    let (site, ns, _) = match resolve(&Call {
+        by: "label".to_owned(),
+        project: c.project.clone(),
+        id: c.id.clone(),
+        ..Call::default()
+    }) {
+        Ok(found) => found,
+        Err(code) => return code,
+    };
+    let Some(held) = site
+        .path("lock")
+        .and_then(|lock| PidLock::acquire(&lock, 10))
+    else {
+        return refuse("the lock is busy", "wait, then run ns decide again");
+    };
+    let Some(file) = find(&ns, &c.id) else {
+        return refuse(
+            &format!("no decision {}", c.id),
+            &format!("open decisions:{}", open_ids(&ns)),
+        );
+    };
+    let mut text = fs::read_to_string(&file).unwrap_or_default();
+    for (field, catalog, said) in [
+        (decision::PRIORITY, PRIORITIES, &c.priority),
+        (decision::TAGS, TAGS, &c.tags),
+    ] {
+        let Some(said) = said else { continue };
+        let keys = match keys_of(&site, catalog, said) {
+            Ok(keys) => keys,
+            Err(code) => return code,
+        };
+        if field == decision::PRIORITY && keys.len() > 1 {
+            return usage_error("a decision has one priority");
+        }
+        let Some(set) = record::set(&text, field, &keys.join(", ")) else {
+            return refuse(
+                &format!("decision {} has no header to write", c.id),
+                "open its file and check the lines between the first two ---",
+            );
+        };
+        text = set;
+    }
+    if write::replace(&file, &text).is_err() {
+        return refuse(
+            &format!("decision {} was not updated", c.id),
+            "check that .nightshift/ is writable, then run this again",
+        );
+    }
+    drop(held);
+    if decision_pages::build(&pages_site(site, &ns, &file)).is_err() {
+        return refuse(
+            "the labels are saved, but the decision pages were not rewritten",
+            "run ns pages",
+        );
+    }
+    println!("ok label {}", c.id);
+    0
+}
+
+/// The keys `said` names in `catalog`, or the refusal that lists what it holds.
+fn keys_of(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, u8> {
+    let labels = Labels::of(Some(site), catalog);
+    decision::tags_of(said)
+        .iter()
+        .map(|one| {
+            labels.key_of(one).map(str::to_owned).ok_or_else(|| {
+                refuse(
+                    &format!("{one} is none of the {catalog}"),
+                    &format!("use one of: {}", labels.offered().join(", ")),
+                )
+            })
+        })
+        .collect()
 }
 
 /// The link to the plan item a follow-up answer adds, or none for any other answer; a plan that
@@ -243,7 +323,7 @@ fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
 fn asked(c: &Call) -> Result<&'static str, u8> {
     let Some(status) = status_of(&c.answer) else {
         return Err(usage_error(
-            "the answer is approve, reject, answer, follow-up, ignore or wait",
+            "the answer is approve, reject, answer, follow-up, ignore, wait or label",
         ));
     };
     if c.answer == "answer" && c.note.trim().is_empty() {
@@ -477,11 +557,7 @@ fn wait(c: &Call) -> u8 {
         by: "wait".to_owned(),
         project: c.project.clone(),
         id: c.id.clone(),
-        answer: String::new(),
-        note: String::new(),
-        plan: String::new(),
-        submission: String::new(),
-        seconds: 0,
+        ..Call::default()
     }) {
         Ok(found) => found,
         Err(code) => return code,

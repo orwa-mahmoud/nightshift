@@ -111,7 +111,7 @@
       "root": 0,
       "path": ".nightshift/decisions.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [a choice](archive/2026-12-12/runs/night/inbox/parking-lot.md) | night | approved |  |  | 2026-12-12 |\n| [Two](runs/night/inbox/decisions/two.md) | night | open |  |  |  |\n"
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Two](runs/night/inbox/decisions/two.md) | night | open |  |  |  |\n| [a choice](archive/2026-12-12/runs/night/inbox/parking-lot.md) | night | approved |  |  | 2026-12-12 |\n"
       },
       "keptTime": false
     },

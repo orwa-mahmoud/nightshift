@@ -48,6 +48,7 @@ pub mod idle;
 pub mod ids;
 pub mod installs;
 pub mod keychain;
+pub mod labels;
 pub mod lease;
 pub mod limits;
 pub mod list_history;

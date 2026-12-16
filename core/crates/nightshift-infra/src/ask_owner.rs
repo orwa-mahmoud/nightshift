@@ -106,7 +106,7 @@ pub fn cards_tick(site: &Site) -> String {
         if record::get(&text, "status") != "open" {
             continue;
         }
-        let (title, id) = (decision::title(&text), id_of(&file, &text));
+        let (title, id) = (decision::shown_title(&text), id_of(&file, &text));
         let (next, notice) = match card.state {
             CardState::New if !card.expired(now) => (
                 CardState::Shown,

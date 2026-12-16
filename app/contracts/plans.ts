@@ -147,6 +147,10 @@ export interface Decision {
   readonly ask: DecisionCard | null;
   /** Whether its answer came after the default had shipped. */
   readonly followUp: boolean;
+  /** The key of its priority, from the priorities catalog; null when none is set. */
+  readonly priority: string | null;
+  /** The keys of its tags, from the tags catalog. */
+  readonly tags: readonly string[];
 }
 
 /** Whether a parked decision is put to the owner live: `default` parks it and ships its default, `ask` opens a card. */

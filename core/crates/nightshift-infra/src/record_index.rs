@@ -10,7 +10,7 @@ use rusqlite::{params, params_from_iter, Connection};
 
 /// The version of the tables below and of how a record is read into them, such as the title a
 /// decision is shown under; a file written by another version is rebuilt.
-const SCHEMA: i64 = 3;
+const SCHEMA: i64 = 4;
 
 /// A decision record as the index is told about it: its path below the records folder, and when
 /// and how large the file was.
@@ -164,7 +164,8 @@ impl Index {
                 created TEXT NOT NULL, answered TEXT NOT NULL, answered_at TEXT NOT NULL,
                 answer TEXT NOT NULL, notice INTEGER NOT NULL, archived INTEGER NOT NULL,
                 text TEXT NOT NULL, ask_until INTEGER, ask_on_timeout TEXT NOT NULL,
-                ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL
+                ask_state TEXT NOT NULL, follow_up INTEGER NOT NULL,
+                priority TEXT NOT NULL, tags TEXT NOT NULL
             );
             CREATE VIRTUAL TABLE IF NOT EXISTS decisions_fts USING fts5(path UNINDEXED, title, text);",
         )
@@ -223,7 +224,7 @@ impl Index {
                 continue;
             };
             tx.execute(
-                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+                "INSERT INTO decisions VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
                 params![
                     stamp.path, stamp.modified_ns, stamp.size, d.id, d.title, d.kind, d.status,
                     d.state.word(), d.run, d.item, d.by, d.created, d.answered, d.answered_at,
@@ -231,7 +232,7 @@ impl Index {
                     d.card.map(|c| c.until),
                     d.card.map_or("", |c| c.on_timeout.word()),
                     d.card.map_or("", |c| c.state.word()),
-                    d.follow_up
+                    d.follow_up, d.priority, d.tags.join(", ")
                 ],
             )
             .and_then(|_| {
@@ -298,7 +299,7 @@ impl Index {
         let sql = format!(
             "SELECT d.path, d.id, d.title, d.kind, d.status, d.state, d.run, d.item, d.by, d.created,
                     d.answered, d.answered_at, d.answer, d.notice, d.archived, d.text,
-                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up
+                    d.ask_until, d.ask_on_timeout, d.ask_state, d.follow_up, d.priority, d.tags
              FROM decisions d {filter} ORDER BY d.{} {direction}, d.id ASC, d.path ASC",
             query.sort.column()
         );
@@ -319,6 +320,8 @@ impl Index {
                         state: nightshift_domain::ask::CardState::parse(&card_state),
                     }),
                     follow_up: r.get(19)?,
+                    priority: r.get(20)?,
+                    tags: nightshift_domain::decision::tags_of(&r.get::<_, String>(21)?),
                     path: r.get(0)?,
                     id: r.get(1)?,
                     title: r.get(2)?,

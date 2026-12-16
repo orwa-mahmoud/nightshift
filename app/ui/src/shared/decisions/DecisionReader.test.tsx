@@ -26,7 +26,7 @@ const DECISION: ProjectDecision = {
   path: "inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
   ask: null,
-  followUp: false,
+  followUp: false, priority: null, tags: [],
   projectId: "p1",
   projectName: "harbor",
 } satisfies Decision & Record<string, unknown>;

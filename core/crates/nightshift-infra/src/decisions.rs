@@ -5,7 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
-    decision_file, file_id, is_notice_title, notice_file, parse, prose, title, Bullet, Context,
+    decision_file, file_id, is_notice_title, notice_file, parse, prose, tags_of, title, Bullet,
+    Context,
 };
 use nightshift_domain::naming::{number, slug, title as words_of};
 use nightshift_domain::punch::items;
@@ -14,6 +15,7 @@ use nightshift_domain::record;
 use crate::active;
 use crate::clock::{local_now, Precision};
 use crate::ids;
+use crate::labels::{Labels, PRIORITIES, TAGS};
 use crate::lock::PidLock;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -139,6 +141,27 @@ fn new_file(site: &Site, dir: &Path, heading: &str) -> Result<PathBuf, StoreErro
     Err(failed("no free file name"))
 }
 
+/// Put the keys of the catalogs where the bullet wrote a label's name. A label the catalogs do not
+/// hold stays as written.
+fn set_labels(site: &Site, bullet: &mut Bullet) {
+    let keyed = |catalog: &str, said: &str| {
+        Labels::of(Some(site), catalog)
+            .key_of(said)
+            .unwrap_or(said)
+            .to_owned()
+    };
+    if !bullet.priority.is_empty() {
+        bullet.priority = keyed(PRIORITIES, &bullet.priority);
+    }
+    if !bullet.tags.is_empty() {
+        let tags: Vec<String> = tags_of(&bullet.tags)
+            .iter()
+            .map(|t| keyed(TAGS, t))
+            .collect();
+        bullet.tags = tags.join(", ");
+    }
+}
+
 /// Store one bullet. The caller holds the site lock.
 ///
 /// # Errors
@@ -157,6 +180,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
     ) {
         "open".clone_into(&mut parsed.status);
     }
+    set_labels(site, &mut parsed);
     let dir = site
         .path("parked")
         .ok_or_else(|| failed("no decisions folder"))?;

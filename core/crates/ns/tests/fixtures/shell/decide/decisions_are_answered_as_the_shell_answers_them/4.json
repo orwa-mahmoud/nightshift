@@ -25,7 +25,7 @@
       "root": 0,
       "path": ".nightshift/decisions.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Another later?](runs/night/inbox/decisions/again-uu55.md) | night | follow-up |  | Ana | 2026-12-12 |\n| [Do it later?](runs/night/inbox/decisions/later-tt44.md) | night | follow-up |  | Ana | 2026-12-12 |\n| [Rename the flag?](runs/night/inbox/decisions/rename-ss33.md) | night | ignored |  | Bo | 2026-12-12 |\n| [Ship it?](runs/night/inbox/decisions/ship-it-rr22.md) | night | rejected |  | Ana | 2026-12-12 |\n| [Which database?](runs/night/inbox/decisions/which-db-qq11.md) | night | approved |  | Ana | 2026-12-12 |\n| [A carried choice](inbox/decisions/carried-ww77.md) | live | open |  |  | 2026-12-02 |\n"
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [A carried choice](inbox/decisions/carried-ww77.md) | live | open |  |  | 2026-12-02 |\n| [Another later?](runs/night/inbox/decisions/again-uu55.md) | night | follow-up |  | Ana | 2026-12-12 |\n| [Do it later?](runs/night/inbox/decisions/later-tt44.md) | night | follow-up |  | Ana | 2026-12-12 |\n| [Rename the flag?](runs/night/inbox/decisions/rename-ss33.md) | night | ignored |  | Bo | 2026-12-12 |\n| [Ship it?](runs/night/inbox/decisions/ship-it-rr22.md) | night | rejected |  | Ana | 2026-12-12 |\n| [Which database?](runs/night/inbox/decisions/which-db-qq11.md) | night | approved |  | Ana | 2026-12-12 |\n"
       },
       "keptTime": false
     },

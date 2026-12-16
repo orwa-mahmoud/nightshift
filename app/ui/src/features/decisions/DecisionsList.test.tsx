@@ -29,7 +29,7 @@ const DECISION: Decision = {
   notice: false,
   text: "Renaming it would break the one reader.\n\n<!-- kept for tools -->\n**Default:** keep the heading.",
   path: "inbox/decisions/keep-the-column-name-k7qm.md",
-  receipt: null, ask: null, followUp: false,
+  receipt: null, ask: null, followUp: false, priority: null, tags: [],
 };
 
 const SECOND: Decision = { ...DECISION, id: "k2aa", title: "Keep the scheduled check", text: "Run it nightly?\n\n**Default:** keep the schedule.\n**Rollback:** turn the schedule off." };

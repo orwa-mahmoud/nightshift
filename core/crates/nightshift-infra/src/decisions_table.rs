@@ -10,7 +10,10 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use nightshift_domain::decision::is_notice_title;
+use nightshift_domain::decision::{is_notice_title, shown_title, PRIORITY};
+use nightshift_domain::record;
+
+use crate::labels::Labels;
 
 /// Which page the rows are for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,16 +117,28 @@ struct Decision<'a> {
     item: &'a str,
     by: &'a str,
     day: &'a str,
+    /// The key of its priority; empty when none is set.
+    priority: &'a str,
 }
 
-struct Builder {
+/// The rows of a table, and whether any decision in it carries a priority, which gives the table
+/// a column for them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rows {
+    pub lines: Vec<String>,
+    pub ranked: bool,
+}
+
+struct Builder<'a> {
     page: Page,
     table: Table,
+    priorities: &'a Labels,
+    ranked: bool,
     ordered: Vec<(String, String)>,
     receipts: HashMap<(String, String), (String, String)>,
 }
 
-impl Builder {
+impl Builder<'_> {
     fn link(&self, text: &str, path: &str) -> String {
         let path = match self.page {
             Page::Run => path
@@ -164,16 +179,25 @@ impl Builder {
             item,
             by,
             day,
+            priority,
         } = *d;
         if title.is_empty() || self.table == Table::Notices {
             return;
         }
-        let first = if self.page == Page::Run && status == "open" {
-            "1"
+        // Open ones first, the most urgent of them first, then the newest. The rows sort by their
+        // key downwards, so a rank counts down too.
+        let open = status == "open";
+        let rank = if open {
+            999usize.saturating_sub(self.priorities.rank(priority))
         } else {
-            "0"
+            0
         };
-        let key = format!("{first}{day}");
+        let key = format!("{}{rank:03}{day}", u8::from(open));
+        let priority = if self.ranked {
+            format!("{} | ", cell(self.priorities.name(priority)))
+        } else {
+            String::new()
+        };
         let trimmed = root.strip_suffix('/').unwrap_or(root);
         let mut shift = trimmed.rsplit('/').next().unwrap_or_default().to_owned();
         if shift.is_empty() && path.contains("inbox/decisions/") {
@@ -186,7 +210,7 @@ impl Builder {
         };
         let date: String = day.chars().take(10).collect();
         let row = format!(
-            "| {} | {shift_cell}{} | {} | {} | {date} |",
+            "| {} | {priority}{shift_cell}{} | {} | {} | {date} |",
             self.link(title, path),
             cell(status),
             self.item_cell(item, root),
@@ -233,7 +257,12 @@ impl Builder {
             );
             return;
         }
-        let (title, status, item, by) = (get("title"), get("status"), get("item"), get("by"));
+        let (status, item, by) = (get("status"), get("item"), get("by"));
+        let title = if get("title").is_empty() {
+            String::new()
+        } else {
+            shown_title(&text)
+        };
         let day = or(get("answered"), get("created"));
         self.add(
             &Decision {
@@ -242,6 +271,7 @@ impl Builder {
                 item: &item,
                 by: &by,
                 day: &day,
+                priority: &get("priority"),
             },
             path,
             root,
@@ -273,6 +303,7 @@ impl Builder {
                 item: "",
                 by: "",
                 day,
+                priority: "",
             },
             path,
             root,
@@ -313,12 +344,23 @@ impl Builder {
     }
 }
 
-/// The table rows for the records under `base` at `paths`.
+/// Whether the decision file at `path` carries a priority.
+fn has_priority(base: &Path, path: &str) -> bool {
+    path.contains("inbox/decisions/")
+        && fs::read_to_string(base.join(path))
+            .is_ok_and(|text| !record::get(&text, PRIORITY).is_empty())
+}
+
+/// The table rows for the records under `base` at `paths`, each priority by its name in
+/// `priorities` and the open ones in its order.
 #[must_use]
-pub fn rows(base: &Path, paths: &[String], page: Page, table: Table) -> Vec<String> {
+pub fn rows(base: &Path, paths: &[String], page: Page, table: Table, priorities: &Labels) -> Rows {
+    let ranked = table == Table::Decisions && paths.iter().any(|p| has_priority(base, p));
     let mut rows = Builder {
         page,
         table,
+        priorities,
+        ranked,
         ordered: Vec::new(),
         receipts: HashMap::new(),
     };
@@ -349,5 +391,8 @@ pub fn rows(base: &Path, paths: &[String], page: Page, table: Table) -> Vec<Stri
             rows.decision(base, &path, &root);
         }
     }
-    rows.ordered.into_iter().map(|(_, row)| row).collect()
+    Rows {
+        lines: rows.ordered.into_iter().map(|(_, row)| row).collect(),
+        ranked,
+    }
 }

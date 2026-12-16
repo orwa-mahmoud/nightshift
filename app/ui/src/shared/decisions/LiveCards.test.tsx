@@ -29,7 +29,7 @@ const ASKED: Decision = {
   path: "runs/export-notes/inbox/decisions/keep-the-column-name-k7qm.md",
   receipt: null,
   ask: { until: UNTIL, onTimeout: "default", state: "shown" },
-  followUp: false,
+  followUp: false, priority: null, tags: [],
 };
 /** A decision parked by a run that does not ask live. */
 const PARKED: Decision = { ...ASKED, id: "p0rk", title: "Rename the folder", ask: null };

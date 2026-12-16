@@ -27,6 +27,30 @@ static ITEM_ONLY: LazyLock<Regex> =
 static JOIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
 
+/// The header field that holds a record's priority, and the one that holds its tags.
+pub const PRIORITY: &str = "priority";
+pub const TAGS: &str = "tags";
+
+/// How many characters a title has before it is cut at a pause: what a card or a table row shows.
+const TITLE_ROOM: usize = 100;
+/// The least a title keeps when it is cut at a pause rather than between words.
+const TITLE_LEAST: usize = 30;
+
+/// A line or a part of a bullet that gives its priority or its tags.
+static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^ *(?:- )?(?:\*\*)?(priority|tags):(?:\*\*)? *(.*?) *$").expect("compiles")
+});
+/// The item a heading opens with, when the question follows it.
+static ITEM_LEAD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^item [0-9]+ *(?:[—–:·-]) *").expect("compiles"));
+/// The end of a sentence that another one follows.
+static SENTENCE_END: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("[.?!][\"”)`]* +[\"“(`*]*\\p{Lu}").expect("compiles"));
+static DATE_ONLY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^\[?[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?(?: ?\(UTC[+-][0-9]{2}:[0-9]{2}\))?\]?[ \t]*[—–:·-]*[ \t]*$")
+        .expect("compiles")
+});
+
 static ANSWERED_AT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"^([0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2})?(?: ?(?:\(UTC[+-][0-9]{2}:[0-9]{2}\)|[+-][0-9]{2}:[0-9]{2}|Z))?)[ \t]*(?:[—–·:;,-]+[ \t]*)?(.*)$",
@@ -106,6 +130,158 @@ pub struct Bullet {
     pub by: String,
     pub rest: String,
     pub markers: Vec<String>,
+    /// The priority and the tags it names, as written; empty when it names none.
+    pub priority: String,
+    pub tags: String,
+}
+
+/// The tags a `tags` field lists, separated by commas.
+#[must_use]
+pub fn tags_of(field: &str) -> Vec<String> {
+    field
+        .split(',')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `text` as a person starts a sentence with it.
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_default(|first| first.to_uppercase().collect::<String>() + chars.as_str())
+}
+
+/// The short title `question` is shown under: its bold opening, else all of it when a row shows as
+/// much, else its first sentence, cut at a pause when that is still too long.
+fn short(question: &str) -> String {
+    if let Some((lead, _)) = question
+        .strip_prefix("**")
+        .and_then(|rest| rest.split_once("**"))
+    {
+        return cut(lead.trim().trim_end_matches('.'));
+    }
+    if question.chars().count() <= TITLE_ROOM {
+        return question.trim_end_matches('.').to_owned();
+    }
+    let sentence = SENTENCE_END
+        .find_iter(question)
+        .map(|m| m.start())
+        // A mark inside code is part of a name, and one after a number alone counts an item.
+        .find(|&at| {
+            let before = &question[..at];
+            before.matches('`').count().is_multiple_of(2)
+                && before
+                    .rsplit(' ')
+                    .next()
+                    .is_none_or(|word| !word.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map_or(question, |at| &question[..=at]);
+    cut(sentence.trim_end_matches('.'))
+}
+
+fn cut(title: &str) -> String {
+    let Some((room, _)) = title.char_indices().nth(TITLE_ROOM) else {
+        return title.to_owned();
+    };
+    let head = &title[..room];
+    let least = title
+        .char_indices()
+        .nth(TITLE_LEAST)
+        .map_or(0, |(at, _)| at);
+    let end_at = |pauses: &[&str]| {
+        pauses
+            .iter()
+            .filter_map(|p| head.rfind(p))
+            .max()
+            .filter(|&at| at >= least)
+    };
+    // A comma may only part the words of a list, so a stronger pause goes before it.
+    let at = end_at(&["; ", ": ", " — ", " ("])
+        .or_else(|| end_at(&[", "]))
+        .or_else(|| head.rfind(' '))
+        .unwrap_or(room);
+    let mut kept = head[..at].trim_end().to_owned();
+    // A name in code that the cut opened is closed again.
+    if !kept.matches('`').count().is_multiple_of(2) {
+        kept.push('`');
+    }
+    kept + "…"
+}
+
+/// The title a decision is shown under and the text below it, from its heading and its body.
+///
+/// A heading that only names the item gives way to the question its text opens with, and one that
+/// only dates it to the text's first line. A heading that holds the whole question is shown short,
+/// and the text then opens with all of it: nothing a record says is left out.
+#[must_use]
+pub fn headline(heading: &str, text: &str) -> (String, String) {
+    let heading = heading.trim();
+    if is_item_only(heading) {
+        let question = text
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .and_then(|l| l.split(SEPARATOR).next())
+            .map(str::trim)
+            .filter(|q| !q.is_empty());
+        if let Some(question) = question {
+            return (short(&capitalised(question)), text.to_owned());
+        }
+    }
+    if DATE_ONLY.is_match(heading) {
+        // The first line as words: a list mark, a quote mark and emphasis marks are not the title.
+        let first = text
+            .lines()
+            .map(|l| {
+                l.trim()
+                    .trim_start_matches(['-', '#', '>', ' '])
+                    .replace("**", "")
+                    .replace("__", "")
+                    .replace('`', "")
+                    .trim()
+                    .to_owned()
+            })
+            .find(|l| !l.is_empty());
+        return (first.unwrap_or_else(|| heading.to_owned()), text.to_owned());
+    }
+    if heading.starts_with('[') {
+        return (heading.to_owned(), text.to_owned());
+    }
+    let question = match ITEM_LEAD.find(heading) {
+        Some(lead) if lead.end() < heading.len() => capitalised(&heading[lead.end()..]),
+        _ => heading.to_owned(),
+    };
+    let title = short(&question);
+    if title == question.trim_end_matches('.') || question == format!("**{title}**") {
+        return (title, text.to_owned());
+    }
+    let text = if text.is_empty() {
+        question
+    } else {
+        format!("{question}\n\n{text}")
+    };
+    (title, text)
+}
+
+/// The title the decision file `text` is shown under, from its first heading; empty when it has
+/// none.
+#[must_use]
+pub fn shown_title(text: &str) -> String {
+    let body = record::body(text).replace("\r\n", "\n");
+    let Some(at) = body
+        .starts_with("# ")
+        .then_some(0)
+        .or_else(|| body.find("\n# ").map(|at| at + 1))
+    else {
+        return String::new();
+    };
+    let (heading, after) = body[at + 2..]
+        .split_once('\n')
+        .unwrap_or((&body[at + 2..], ""));
+    headline(heading, after.trim()).0
 }
 
 /// Whether a line is a `Default:` or `Rollback:` line.
@@ -119,11 +295,12 @@ pub fn is_marker(line: &str) -> bool {
 #[must_use]
 pub fn parse(bullet: &str) -> Bullet {
     let (mut markers, mut prose_lines) = (Vec::new(), Vec::new());
+    let mut labels = Labels::default();
     for line in bullet.split('\n') {
         let line = line.strip_suffix('\r').unwrap_or(line);
         if is_marker(line) {
             markers.push(line.to_owned());
-        } else {
+        } else if !labels.takes(line) {
             prose_lines.push(line);
         }
     }
@@ -131,6 +308,14 @@ pub fn parse(bullet: &str) -> Bullet {
     let prose = JOIN.replace_all(&prose, " ");
     let prose = prose.strip_prefix("- ").unwrap_or(&prose);
     let prose = prose.trim_start_matches(' ').trim_end_matches(' ');
+    let kept = prose
+        .split(SEPARATOR)
+        .enumerate()
+        .filter(|(at, part)| *at == 0 || !labels.takes(part))
+        .map(|(_, part)| part)
+        .collect::<Vec<_>>()
+        .join(SEPARATOR);
+    let prose = kept.as_str();
     let (mut title, mut rest) = match prose.find(SEPARATOR) {
         Some(at) => (&prose[..at], &prose[at + SEPARATOR.len()..]),
         None => (prose, ""),
@@ -148,6 +333,8 @@ pub fn parse(bullet: &str) -> Bullet {
         by: String::new(),
         rest: rest.trim_matches(' ').to_owned(),
         markers,
+        priority: labels.priority,
+        tags: labels.tags,
     };
     if let Some((at, name, status)) = last_disposition(&prose.to_ascii_lowercase()) {
         status.clone_into(&mut parsed.status);
@@ -156,6 +343,29 @@ pub fn parse(bullet: &str) -> Bullet {
         }
     }
     parsed
+}
+
+/// The labels taken out of a bullet as it is read; the last one named is the one that counts.
+#[derive(Default)]
+struct Labels {
+    priority: String,
+    tags: String,
+}
+
+impl Labels {
+    /// Whether `part` gives a label and nothing else, in which case it is kept here.
+    fn takes(&mut self, part: &str) -> bool {
+        let Some(found) = LABEL.captures(part) else {
+            return false;
+        };
+        let value = found[2].to_owned();
+        if found[1].eq_ignore_ascii_case(PRIORITY) {
+            self.priority = value;
+        } else {
+            self.tags = value;
+        }
+        true
+    }
 }
 
 /// The last disposition the lowercased prose names: where, its name and the status it sets.
@@ -228,6 +438,11 @@ pub fn decision_file(bullet: &Bullet, context: &Context) -> String {
         fields.push(("item", &context.item));
     }
     fields.push(("status", &bullet.status));
+    for (name, value) in [(PRIORITY, &bullet.priority), (TAGS, &bullet.tags)] {
+        if !value.is_empty() {
+            fields.push((name, value));
+        }
+    }
     if !open && !bullet.by.is_empty() {
         fields.push(("by", &bullet.by));
     }
@@ -395,6 +610,78 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_heading_that_holds_the_question_is_shown_short_and_loses_nothing() {
+        let shown = |heading: &str, text: &str| headline(heading, text);
+        // The item has a place of its own in the record.
+        assert_eq!(
+            shown(
+                "Item 24: where a turned-off model is flagged",
+                "Default: here."
+            ),
+            (
+                "Where a turned-off model is flagged".to_owned(),
+                "Default: here.".to_owned()
+            )
+        );
+        let whole =
+            "**Releases are now one pull request per component.** Release Please opens three.";
+        let (title, text) = shown(whole, "Why not one?");
+        assert_eq!(title, "Releases are now one pull request per component");
+        assert_eq!(text, format!("{whole}\n\nWhy not one?"));
+        let whole = "The health page reads `app.v2 A` twice for item 8. Drafts and once more for the rest. Should both share one read? Default applied: no.";
+        let (title, text) = shown(whole, "");
+        assert_eq!(
+            title,
+            "The health page reads `app.v2 A` twice for item 8. Drafts and once more for the rest"
+        );
+        assert_eq!(text, whole);
+        let fits = "Evidence for 8. Park. could not be produced";
+        assert_eq!(shown(fits, ""), (fits.to_owned(), String::new()));
+        let long = format!(
+            "Animation timings are written into each stylesheet: {} and more",
+            "seven durations ".repeat(9)
+        );
+        let (title, text) = shown(&long, "");
+        assert_eq!(title, "Animation timings are written into each stylesheet…");
+        assert_eq!(text, long);
+    }
+
+    #[test]
+    fn a_record_is_titled_by_its_first_heading_wherever_it_stands() {
+        let titled = |body: &str| shown_title(&format!("---\nstatus: open\n---\n{body}"));
+        assert_eq!(titled("# Keep it\n\nWhy?\n"), "Keep it");
+        assert_eq!(titled("\n\r\n# Keep it\r\n"), "Keep it");
+        assert_eq!(titled("No heading here.\n"), "");
+    }
+
+    #[test]
+    fn a_heading_that_names_only_its_item_gives_way_to_the_question() {
+        let text = "does deleting a chat delete its files? · yes · nothing else can reach them";
+        assert_eq!(
+            headline("Item 25", text),
+            (
+                "Does deleting a chat delete its files?".to_owned(),
+                text.to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_bullet_gives_its_priority_and_tags_and_keeps_the_rest_as_written() {
+        let read = parse("- Keep the name · priority: High · Rename it later? · tags: docs, design\n  Default: keep it");
+        assert_eq!(read.title, "Keep the name");
+        assert_eq!(read.rest, "Rename it later?");
+        assert_eq!(
+            (read.priority.as_str(), read.tags.as_str()),
+            ("High", "docs, design")
+        );
+        assert_eq!(read.markers, ["  Default: keep it"]);
+        let read = parse("- Set the priority: high or low · which one?\n  Priority: low");
+        assert_eq!(read.title, "Set the priority: high or low");
+        assert_eq!(read.priority, "low");
+    }
 
     #[test]
     fn a_status_names_one_state_and_an_unknown_one_is_still_an_answer() {

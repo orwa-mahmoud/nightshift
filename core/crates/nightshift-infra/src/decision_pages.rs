@@ -9,7 +9,8 @@ use nightshift_domain::inbox::read;
 
 use crate::archive;
 use crate::decisions::{store, StoreError};
-use crate::decisions_table::{paths, rows, Page, Table};
+use crate::decisions_table::{paths, rows, Page, Rows, Table};
+use crate::labels::{Labels, PRIORITIES};
 use crate::lock::PidLock;
 use crate::site::Site;
 use crate::write;
@@ -139,8 +140,18 @@ fn put(file: &Path, text: &str) -> Result<(), String> {
     write::replace(file, text).map_err(|e| e.to_string())
 }
 
-fn table(lines: &[String]) -> String {
-    lines.join("\n")
+/// A table of `columns`, with a Priority column after the first when its rows carry one.
+fn table(columns: &[&str], rows: &Rows) -> String {
+    let mut columns = columns.to_vec();
+    if rows.ranked {
+        columns.insert(1, "Priority");
+    }
+    format!(
+        "| {} |\n|{}\n{}",
+        columns.join(" | "),
+        " --- |".repeat(columns.len()),
+        rows.lines.join("\n")
+    )
 }
 
 /// The selected run's parking lot as a table of its decisions and notices, after importing any
@@ -171,20 +182,21 @@ pub fn run_page(site: &Site) -> Result<(), String> {
         .map_or(lot_text.as_str(), |(head, _)| head);
     let root = Path::new(root);
     let found = paths(root, &["receipts", "inbox/decisions"]);
-    let decisions = rows(root, &found, Page::Run, Table::Decisions);
-    let notices = rows(root, &found, Page::Run, Table::Notices);
+    let priorities = Labels::of(Some(site), PRIORITIES);
+    let decisions = rows(root, &found, Page::Run, Table::Decisions, &priorities);
+    let notices = rows(root, &found, Page::Run, Table::Notices, &priorities);
     let mut page =
         format!("# Parking lot\n\n{HEAD} A bullet below the line becomes a decision.\n\n");
-    if !decisions.is_empty() {
-        page.push_str(
-            "| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n",
-        );
-        page.push_str(&table(&decisions));
+    if !decisions.lines.is_empty() {
+        page.push_str(&table(
+            &["Decision", "Status", "Item", "By", "Date"],
+            &decisions,
+        ));
         page.push_str("\n\n");
     }
-    if !notices.is_empty() {
-        page.push_str("## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n");
-        page.push_str(&table(&notices));
+    if !notices.lines.is_empty() {
+        page.push_str("## Information\n\n");
+        page.push_str(&table(&["Notice", "During", "Date"], &notices));
         page.push_str("\n\n");
     }
     page.push_str("---\n");
@@ -220,13 +232,14 @@ pub fn build(site: &Site) -> Result<(), String> {
     }
     let under: Vec<&str> = under.iter().map(String::as_str).collect();
     let found = paths(ns, &under);
-    let all = rows(ns, &found, Page::Project, Table::Decisions);
-    if all.is_empty() {
+    let priorities = Labels::of(Some(site), PRIORITIES);
+    let all = rows(ns, &found, Page::Project, Table::Decisions, &priorities);
+    if all.lines.is_empty() {
         return Ok(());
     }
     let page = format!(
-        "# Decisions\n\n{HEAD}\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n{}\n",
-        table(&all)
+        "# Decisions\n\n{HEAD}\n\n{}\n",
+        table(&["Decision", "Shift", "Status", "Item", "By", "Date"], &all)
     );
     put(&index, &page)
 }
