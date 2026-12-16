@@ -13,22 +13,30 @@ process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 
 // With NIGHTSHIFT_FAKE_AGENT_SCRIPT naming a JSON file, the stand-in also answers: the file holds
-// one list of steps for each message it is sent, in order, counted across restarts in a file
-// beside the script. A step is a line to print as the agent would, or one of two directions:
+// one list of steps for each message it is sent, in order, counted across restarts and across
+// stand-ins at work together by one file beside the script for each turn taken. A step is a line to print as the agent would, or one of two directions:
 // {"fake":"wait","file":PATH} holds the turn until that file exists, and {"fake":"exit","code":N}
 // ends the process there, in the middle of the turn. Every message it is sent is also written,
 // as it arrived, to a file beside the script named `<script>.received`.
 const script = process.env.NIGHTSHIFT_FAKE_AGENT_SCRIPT;
 if (script !== undefined) {
-  const { appendFileSync, existsSync, readFileSync } = await import("node:fs");
+  const { appendFileSync, closeSync, existsSync, openSync, readFileSync } = await import("node:fs");
   const turns = JSON.parse(readFileSync(script, "utf8"));
-  const counter = `${script}.count`;
+  // Takes the next turn nobody has: only one stand-in can create a turn's file.
+  const nextTurn = () => {
+    for (let turn = 0; ; turn += 1) {
+      try {
+        closeSync(openSync(`${script}.turn-${turn}`, "wx"));
+        return turn;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
+    }
+  };
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let queue = Promise.resolve();
   const play = async () => {
-    const done = existsSync(counter) ? Number(readFileSync(counter, "utf8")) : 0;
-    writeFileSync(counter, String(done + 1));
-    for (const step of turns[done] ?? []) {
+    for (const step of turns[nextTurn()] ?? []) {
       if (step.fake === "wait") {
         while (!existsSync(step.file)) await pause(10);
       } else if (step.fake === "exit") {
