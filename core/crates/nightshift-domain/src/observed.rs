@@ -227,6 +227,30 @@ fn exit_in(output: &str) -> Option<i64> {
         .and_then(|found| found[1].parse().ok())
 }
 
+/// What a command printed and its exit code, from a host that hands both over as one JSON object in
+/// place of the output; any other output as it is.
+#[must_use]
+pub fn opened(output: String) -> (String, Option<i64>) {
+    if !output.trim_start().starts_with('{') {
+        return (output, None);
+    }
+    let Ok(Value::Object(held)) = serde_json::from_str::<Value>(&output) else {
+        return (output, None);
+    };
+    let exit = ["exitCode", "exit_code"]
+        .iter()
+        .find_map(|key| held.get(*key).and_then(Value::as_i64));
+    let printed: Vec<&str> = ["output", "stdout", "stderr"]
+        .iter()
+        .filter_map(|key| held.get(*key).and_then(Value::as_str))
+        .collect();
+    // A command may print JSON of its own: only an exit code says this is the host's.
+    match exit {
+        Some(code) if !printed.is_empty() => (printed.join("\n"), Some(code)),
+        _ => (output, None),
+    }
+}
+
 /// How a command ended, from what its host reported. Nothing reported is unknown.
 #[must_use]
 pub fn outcome(reported: &Reported<'_>) -> (Outcome, Option<i64>) {
@@ -692,6 +716,22 @@ mod tests {
     const TWO_FAIL: &str = "test a::one ... FAILED\ntest a::two ... FAILED\ntest b::ok ... ok\n\ntest result: FAILED. 1 passed; 2 failed; 0 ignored\n";
     const OTHER_TWO_FAIL: &str = "test a::two ... FAILED\ntest c::new ... FAILED\ntest b::ok ... ok\n\ntest result: FAILED. 1 passed; 2 failed; 0 ignored\n";
     const ALL_PASS: &str = "test a::one ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored\n";
+
+    #[test]
+    fn a_host_that_wraps_the_output_in_json_still_says_how_the_command_ended() {
+        let wrapped = r#"{"output":"Ran 1 test\n\nOK\n","exitCode":0}"#;
+        assert_eq!(
+            super::opened(wrapped.to_owned()),
+            ("Ran 1 test\n\nOK\n".to_owned(), Some(0))
+        );
+        for own in [
+            r#"{"output":"a program's own JSON"}"#,
+            "{ not json",
+            "plain",
+        ] {
+            assert_eq!(super::opened(own.to_owned()), (own.to_owned(), None));
+        }
+    }
 
     #[test]
     fn a_command_is_described_without_its_secrets() {

@@ -63,12 +63,13 @@ pub fn record(site: &Site, host: &str, session: &str, payload: &str) {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("\n");
+    let (output, exit_inside) = observed::opened(output);
     let (outcome, exit) = observed::outcome(&Reported {
         failure_event: hosts::listed(host, "FAILED_EVENTS", &event),
         success_event: hosts::listed(host, "SUCCESS_EVENTS", &event),
         interrupted: of("IN_INTERRUPTED") == "true",
         output: &output,
-        exit: of("IN_EXIT").parse().ok(),
+        exit: of("IN_EXIT").parse().ok().or(exit_inside),
     });
     let call = of("IN_CALL");
     let seen = Observation {
