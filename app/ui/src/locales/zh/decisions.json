@@ -29,7 +29,8 @@
       "reject": "撤销默认选择。说明原因，以便班次修正。",
       "later": "放入草稿，留给以后的班次。默认选择暂时保留。",
       "follow-up": "把问题和默认选择加入等待中的计划或新计划。",
-      "ignore": "不作判断直接关闭，什么都不会改变。"
+      "ignore": "不作判断直接关闭，什么都不会改变。",
+      "answer": "用自己的话回答。班次会读到它。"
     },
     "why": "原因（班次会读取）",
     "do": {
@@ -37,7 +38,8 @@
       "reject": "拒绝默认选择",
       "later": "稍后处理",
       "follow-up": "添加后续事项",
-      "ignore": "作为已忽略关闭"
+      "ignore": "作为已忽略关闭",
+      "answer": "回答"
     }
   },
   "card": {
@@ -50,7 +52,11 @@
     "answeredOn": "回答于 {{when}}",
     "answeredBy": "由 {{who}}",
     "answeredUnknown": "已回答，时间没有记录",
-    "said": "说了什么"
+    "said": "说了什么",
+    "went": {
+      "plan": "所在计划",
+      "draft": "所在草稿"
+    }
   },
   "emptyFound": "没有决定符合你的选择。",
   "state": {
@@ -141,5 +147,27 @@
     "later": "全部稍后处理",
     "ignore": "全部忽略",
     "failed": "{{number}} 项未能回答，仍为待定。请重试。"
+  },
+  "walk": {
+    "start": "逐个处理",
+    "title": "逐个处理",
+    "place": "第 {{at}} 个，共 {{of}} 个",
+    "left": "还剩 {{number}} 个",
+    "back": "上一个",
+    "skip": "暂时跳过",
+    "next": "下一个",
+    "rest": "其余稍后处理",
+    "restAsk": "将 {{number}} 个放入草稿？它们的默认处理暂时保留。",
+    "restDo": "推后 {{number}} 个",
+    "stop": "停止",
+    "allDone": "这里的都已回答",
+    "stopped": "还有 {{number}} 个未回答",
+    "decided": "已决定",
+    "joined": "已加入计划",
+    "drafted": "已放入草稿",
+    "open": "未回答",
+    "goOn": "继续",
+    "openPlan": "打开 {{name}}",
+    "list": "查看所有决策"
   }
 }

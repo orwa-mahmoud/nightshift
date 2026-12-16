@@ -10,9 +10,9 @@ import { useReducedMotion } from "@mantine/hooks";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
 import { useAction } from "@shared/catalog/context";
-import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
+import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
-import { useOpenDecisions, useProjectQuestions } from "@shared/decisions/use-open-decisions";
+import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
@@ -119,7 +119,6 @@ export const FloorPage = () => {
   const navigate = useNavigate();
   const run = useRun(projectId, runId);
   const timeline = useTimeline(projectId, runId);
-  const decisions = useOpenDecisions(projectId);
   const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
@@ -251,7 +250,6 @@ export const FloorPage = () => {
   };
   const stationIds = items.map((item) => item.id);
   const decisionIds = glanceOf(state).decisions.map((decision) => decision.decisionId);
-  useDecisionAnswer(decisions);
 
   useAction(
     () => ({

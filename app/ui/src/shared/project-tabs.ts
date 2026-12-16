@@ -5,6 +5,7 @@ export const PROJECTS_LIST_PATH = "/";
 export const PROJECTS_FOLDER_PATH = "/projects";
 export const PROJECT_PATH = "/projects/:projectId";
 export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
+export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
 export const PROJECT_TABS = ["runs", "plans", "drafts", "decisions", "findings", "history", "health"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 export const PROJECT_TAB_PARAM = "tab";
@@ -20,3 +21,6 @@ export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
 
 /** The link to one run's page. */
 export const projectRunPath = (projectId: string, runId: string): string => fillPath(PROJECT_RUN_PATH, { projectId, runId });
+
+/** The link to one plan's page. */
+export const projectPlanPath = (projectId: string, planKey: string): string => fillPath(PROJECT_PLAN_PATH, { projectId, planKey });

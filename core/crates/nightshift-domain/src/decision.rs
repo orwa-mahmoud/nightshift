@@ -126,6 +126,31 @@ pub fn answered_parts(field: &str) -> (String, String) {
     )
 }
 
+/// The heading an answer is written under.
+pub const ANSWER_HEADING: &str = "\n## Answer\n";
+
+/// What the runtime itself writes under an answer, beside the person's words: where the question
+/// went, and that its default stays.
+static ADDED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\[(?:[^\]\\]|\\.)+\]\([^)]*\)|Put off into the draft \[.*|The default stays in force: .*|What the shift did stays in force\.|Nothing changes now\.|This answer came after the default was applied: a follow-up\.)$")
+        .expect("compiles")
+});
+
+/// The person's own words in the last answer under a record's `text`; empty when there are none.
+#[must_use]
+pub fn said_in(text: &str) -> String {
+    let Some((_, last)) = text.rsplit_once(ANSWER_HEADING) else {
+        return String::new();
+    };
+    last.trim()
+        .split("\n\n")
+        .skip(1)
+        .map(str::trim)
+        .filter(|part| !part.is_empty() && !ADDED.is_match(part))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// A bullet read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bullet {

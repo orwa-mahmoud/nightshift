@@ -1,16 +1,13 @@
-import type { Decision, DecisionsResponse } from "@contracts/plans";
-import { DECISION_QUERY, DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
+import type { Decision } from "@contracts/plans";
+import { DECISION_STATES } from "@contracts/plans";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import { PROJECT_STATES } from "@contracts/projects";
 import type { Receipt } from "@contracts/catalog";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
 import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
-import { getJson } from "@shared/api/client";
-import { fillPath } from "@shared/api/paths";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
@@ -19,68 +16,27 @@ import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { useProjects } from "@shared/projects/use-projects";
-import { ANSWER_COLOURS, type Answer, decisionKey, type ProjectDecision, STATE_COLOURS, useDecisionAnswer } from "@shared/decisions/answer";
-import { DecisionLabels, useDecisionLabel } from "@shared/decisions/DecisionLabels";
+import { ANSWER_COLOURS, type Answer, decisionKey, type ProjectDecision, STATE_COLOURS } from "@shared/decisions/answer";
+import { DecisionLabels } from "@shared/decisions/DecisionLabels";
 import { DecisionReader, decisionTitle } from "@shared/decisions/DecisionView";
 import type { LabelsResponse } from "@contracts/drafts";
 import { keysOf, matchesLabels, priorityRank, useLabelsOf } from "@shared/labels/use-labels";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline } from "@shared/markdown/parse";
 import { READER_SURFACES } from "@shared/records/RecordReader";
-import { useMutation, useQueries } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BulkAnswerBar } from "./BulkAnswer";
+import { EVERY_DECISION_QUERY, NOTICES_QUERY, useDecisionsOf, useProjectDecisions } from "./queries";
 import { DecisionFilterBar, type FilterOptions } from "./DecisionFilterBar";
 import { Notices } from "./Notices";
 import styles from "./decisions.module.css";
-import { ALL_STATES, type DecisionFilters, decisionQuery, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
+import { ALL_STATES, FILTER_PARAMS, type Group as Grouping, useDecisionFilters } from "./filters";
 import { enumOf } from "@shared/catalog/arguments";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
 type QuickAnswer = Extract<Answer, "approve" | "later" | "ignore">;
-
-const NOTICES_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "notice" }).toString();
-const EVERY_DECISION_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" }).toString();
-
-/** One request per project for `query`, each answer's decisions given the project they belong to. */
-const useDecisionsOf = (projectId: string | undefined, query: string) => {
-  const list = useProjects();
-  const projects = list.data?.projects.filter((project) => (projectId === undefined ? project.state === PROJECT_STATES.ready : project.id === projectId)) ?? [];
-  const results = useQueries({
-    queries: projects.map((project) => ({
-      queryKey: [...QUERY_KEYS.decisions(project.id), query] as const,
-      queryFn: ({ signal }) => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId: project.id })}?${query}`, signal),
-    })),
-  });
-  const decisions: ProjectDecision[] = results.flatMap((result, index) => {
-    const project = projects[index];
-    if (project === undefined || result.data === undefined) return [];
-    return result.data.decisions.map((decision) => ({ ...decision, projectId: project.id, projectName: project.name }));
-  });
-  return {
-    decisions,
-    projects,
-    isPending: list.isPending || results.some((result) => result.isPending),
-    error: list.error ?? results.find((result) => result.error !== null)?.error ?? null,
-    hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
-    refetch: () => {
-      if (list.error !== null) void list.refetch();
-      for (const result of results) {
-        if (result.error !== null) void result.refetch();
-      }
-    },
-  };
-};
-
-const OPEN_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.state]: DECISION_STATES.open }).toString();
-
-/** How many decisions wait for an answer across every ready project. */
-export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.length;
-
-/** The requested project's decisions that the filters ask for, or every ready project's. */
-export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => useDecisionsOf(projectId, decisionQuery(filters));
 
 const sorted = (values: Iterable<string>): string[] => [...new Set(values)].filter((value) => value !== "").sort((left, right) => left.localeCompare(right));
 
@@ -306,9 +262,6 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   const stateName = useCallback((decision: Decision) => t(`state.${decision.state}`), [t]);
   const groups = useMemo(() => grouped(shown, filters.group, stateName), [shown, filters.group, stateName]);
 
-  useDecisionAnswer(open);
-  useDecisionLabel(shown, labels.all);
-
   useAction(
     () => ({
       descriptor: {
@@ -368,7 +321,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
   return (
     <Stack gap="md">
       <DecisionFilterBar filters={filters} onChange={set} onClear={clear} options={options} showProject={showProject} />
-      <BulkAnswerBar decisions={open} />
+      <BulkAnswerBar projectId={projectId ?? ""} decisions={open} />
       <QueryState isPending={found.isPending} error={found.error} hasData={found.hasData} onRetry={found.refetch}>
       {shown.length === 0 ? (
         <StateView state={{ kind: "empty", message: filters.state === DECISION_STATES.open ? t("empty") : t("emptyFound") }} />

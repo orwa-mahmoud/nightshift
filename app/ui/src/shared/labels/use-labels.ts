@@ -1,7 +1,7 @@
 import type { Label, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_PATHS } from "@contracts/drafts";
 import { QUERY_KEYS } from "@core/constants";
-import { useQueries } from "@tanstack/react-query";
+import { queryOptions, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { getJson } from "../api/client";
 import { fillPath } from "../api/paths";
@@ -17,10 +17,20 @@ const merged = (lists: readonly (readonly Label[])[]): Label[] => {
   return [...all.values()];
 };
 
+export const labelsQuery = (projectId: string) => queryOptions({ queryKey: QUERY_KEYS.labels(projectId), queryFn: ({ signal }) => getJson<LabelsResponse>(fillPath(DRAFT_PATHS.labels, { projectId }), signal) });
+
+/** The key of the label `said` names, by its key or its name in any case; one that names none says which there are. */
+export const labelKeyOf = (labels: readonly Label[], said: string, what: string): string => {
+  if (said === "") return "";
+  const found = labels.find((label) => [label.key, label.name].some((word) => word.toLowerCase() === said.trim().toLowerCase()));
+  if (found === undefined) throw new Error(`no ${what} is called ${said}; there are ${labels.map((label) => label.name).join(", ")}`);
+  return found.key;
+};
+
 /** The priorities and tags each of the projects can carry, in their catalogs' order, and all of them together for a filter. */
 export const useLabelsOf = (projectIds: readonly string[]) => {
   const results = useQueries({
-    queries: projectIds.map((projectId) => ({ queryKey: QUERY_KEYS.labels(projectId), queryFn: ({ signal }: { signal: AbortSignal }) => getJson<LabelsResponse>(fillPath(DRAFT_PATHS.labels, { projectId }), signal) })),
+    queries: projectIds.map(labelsQuery),
   });
   const read = results.map((result) => result.data);
   const byProject = useMemo(() => new Map(projectIds.map((projectId, index) => [projectId, read[index] ?? NONE])), [projectIds.join("|"), ...read]);

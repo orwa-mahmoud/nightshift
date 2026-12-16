@@ -1,21 +1,22 @@
 import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans";
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
-import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
-import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ANSWER_ACTION } from "@contracts/delegation";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { NAMESPACES } from "@core/constants";
+import { Button, Group, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
+import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
 import { reportError } from "../api/report-error";
-import { clickCall, useAction, useCatalog } from "../catalog/context";
+import { clickCall, useCatalog } from "../catalog/context";
 import { StateView } from "../ui/StateView";
-import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments";
 import { useReceiptProblem } from "../catalog/receipt-problem";
+import { labelChoices, useLabels } from "../labels/use-labels";
 import { PlanPicker } from "../plans/PlanPicker";
 
-export const ANSWERS = ["approve", "reject", "later", "follow-up", "ignore"] as const;
+export const ANSWERS = ["approve", "reject", "answer", "later", "follow-up", "ignore"] as const;
 export type Answer = (typeof ANSWERS)[number];
 /** The colour each state is shown in, wherever a decision's state is a badge. */
 export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
@@ -32,6 +33,7 @@ export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
 export const ANSWER_COLOURS: Readonly<Record<Answer, string>> = {
   approve: STATE_COLOURS[DECISION_STATES.approved],
   reject: STATE_COLOURS[DECISION_STATES.rejected],
+  answer: STATE_COLOURS[DECISION_STATES.answered],
   later: STATE_COLOURS[DECISION_STATES.later],
   "follow-up": STATE_COLOURS[DECISION_STATES.followUp],
   ignore: STATE_COLOURS[DECISION_STATES.ignored],
@@ -44,33 +46,59 @@ export interface ProjectDecision extends Decision {
 
 export const decisionKey = (decision: ProjectDecision): string => `${decision.projectId}-${decision.id}`;
 
+/** Answers a decision nobody answered yet: one answered since, in another window or by a conversation, keeps that answer and this one is refused. */
 export const answerDecision = (projectId: string, decisionId: string, answer: Answer, note: string, plan: string) =>
   sendJson<DecisionResponse>(fillPath(PLAN_PATHS.decision, { projectId, decisionId }), "POST", {
     answer,
+    submission: crypto.randomUUID(),
     ...(note === "" ? {} : { note }),
     ...(answer === "follow-up" ? { plan } : {}),
   });
 
+/** What the form of an answer holds. */
+export interface AnswerFields {
+  readonly answer: Answer;
+  readonly note: string;
+  readonly plan: string;
+  /** The priority to set with the answer; null leaves the decision's own. */
+  readonly priority: string | null;
+}
+
+export const NEW_ANSWER: AnswerFields = { answer: "approve", note: "", plan: "", priority: null };
+
+/** Whether an answer says all it must: a follow-up names its plan, and an answer in words has some. */
+const isWhole = ({ answer, note, plan }: AnswerFields): boolean => (answer !== "follow-up" || plan.trim() !== "") && (answer !== "answer" || note.trim() !== "");
+
+/** The field below the answers, by what it holds: the reason the shift reads, the answer itself, or a note. */
+const WORDS_LABEL = { reject: "answer.why", answer: "answer.answer" } as const;
+const wordsLabel = (answer: Answer) => (answer === "reject" || answer === "answer" ? WORDS_LABEL[answer] : "answer.note");
+
+export interface AnswerFormState {
+  readonly fields: AnswerFields;
+  readonly onChange: (fields: AnswerFields) => void;
+}
+
 /**
  * The controls that answer an open decision: the answers, each saying what it does, the note
  * (for a rejection, the reason the shift reads), and the plan a follow-up joins or starts. `initial` is the
- * answer chosen when the form opens.
+ * answer chosen when the form opens; with `form`, what it holds is kept outside it, where a conversation fills it too.
  */
-export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined }>) => {
+export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; form?: AnswerFormState | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
-  const [answer, setAnswer] = useState<Answer>(initial);
-  const [note, setNote] = useState("");
-  const [plan, setPlan] = useState("");
+  const labels = useLabels(decision.projectId);
+  const [own, setOwn] = useState<AnswerFields>({ ...NEW_ANSWER, answer: initial });
+  const { fields, onChange } = form ?? { fields: own, onChange: setOwn };
+  const { answer, note, plan } = fields;
+  const priority = fields.priority ?? decision.priority ?? "";
+  const set = (change: Partial<AnswerFields>) => { onChange({ ...fields, ...change }); };
   const hints = useId();
   const followUp = answer === "follow-up";
-  const chosenPlan = plan.trim();
-  const canSubmit = !followUp || chosenPlan !== "";
   const submission = useMutation({
-    mutationFn: () => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? chosenPlan : "" })),
-    onError: (error) => { reportError(error, "decision.answer"); },
+    mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? plan.trim() : "", ...(fields.priority === null ? {} : { priority: fields.priority }) })),
+    onError: (error) => { reportError(error, ANSWER_ACTION); },
   });
   /** Why the answer did not go through: the request failed, or the catalog refused it. Null when it did, or is not sent yet. */
   const answerError = (): string | null => {
@@ -104,7 +132,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
               aria-pressed={value === answer}
               aria-label={t(`answer.${value}`)}
               aria-describedby={`${hints}-${value}`}
-              onClick={() => { setAnswer(value); }}
+              onClick={() => { set({ answer: value }); }}
             >
               <span>
                 {t(`answer.${value}`)}
@@ -116,60 +144,34 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
           ))}
         </SimpleGrid>
       </Stack>
-      {followUp && <PlanPicker projectId={decision.projectId} label={t("answer.plan")} value={plan} onChange={setPlan} />}
+      {followUp && <PlanPicker projectId={decision.projectId} label={t("answer.plan")} value={plan} onChange={(value) => { set({ plan: value }); }} />}
       <Textarea
-        label={answer === "reject" ? t("answer.why") : t("answer.note")}
+        label={t(wordsLabel(answer))}
         value={note}
-        onChange={(event) => { setNote(event.currentTarget.value); }}
+        onChange={(event) => { set({ note: event.currentTarget.value }); }}
         autosize
         minRows={1}
         data-autofocus={answer === "reject" ? true : undefined}
       />
-      <Group justify="flex-end">
-        <Button color={ANSWER_COLOURS[answer]} onClick={send} disabled={!canSubmit} loading={submission.isPending}>
+      <Group justify="space-between" align="flex-end">
+        {labels.priorities.length === 0 ? (
+          <span />
+        ) : (
+          <Select
+            size="xs"
+            w={170}
+            label={tCommon("labels.priority")}
+            data={[{ value: "", label: tCommon("labels.none") }, ...labelChoices(labels.priorities, priority === "" ? [] : [priority])]}
+            value={priority}
+            allowDeselect={false}
+            onChange={(value) => { set({ priority: value ?? "" }); }}
+          />
+        )}
+        <Button color={ANSWER_COLOURS[answer]} onClick={send} disabled={!isWhole(fields)} loading={submission.isPending}>
           {t(`answer.do.${answer}`)}
         </Button>
       </Group>
       {error !== null && <StateView state={{ kind: "failed", message: error }} />}
     </Stack>
   );
-};
-
-/** Lets the screen, and an agent through the catalog, answer the given decisions. */
-export const useDecisionAnswer = (decisions: readonly ProjectDecision[]): void => {
-  const queryClient = useQueryClient();
-  const ids = decisions.map((decision) => decision.id);
-  useAction(
-    () => ({
-      descriptor: {
-        key: "decision.answer",
-        kind: ACTION_KINDS.write,
-        description: "Answer a parked decision: approve its default, reject it, put it off into a draft (later) with its default in force, add a follow-up to a plan, or ignore it.",
-        projectArgument: "projectId",
-        arguments: {
-          type: "object",
-          properties: {
-            projectId: projectIdField(),
-            decisionId: { type: "string", enum: enumOf(ids), description: "The decision." },
-            answer: { type: "string", enum: [...ANSWERS], description: "The answer." },
-            note: { type: "string", description: "A note kept with the answer." },
-            plan: { type: "string", description: "For a follow-up, the plan it joins, or the name of a new one." },
-          },
-          required: ["projectId", "decisionId", "answer"],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => ids.length > 0,
-      run: async (args) => {
-        const projectId = String(args.projectId);
-        const answer = args.answer as Answer;
-        const result = await answerDecision(projectId, String(args.decisionId), answer, textArgument(args.note), textArgument(args.plan));
-        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) });
-        if (answer === "follow-up") void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) });
-        return result;
-      },
-    }),
-    [ids.join("|")],
-  );
-
 };

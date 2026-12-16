@@ -49,6 +49,11 @@ export type Authority = (typeof AUTHORITY)[keyof typeof AUTHORITY];
 /** The catalog actions that answer one of the owner's decisions: a delegation covers them only when it says `decisions`. */
 export const DECISION_ACTIONS = ["decision.answer", "council.decide"] as const;
 
+/** The action that answers a parked decision. */
+export const ANSWER_ACTION = "decision.answer" as const;
+/** The actions an agent's call runs with no screen open, when the person already allowed them: there is nobody to ask. */
+export const NO_SCREEN_ACTIONS = ["decision.answer", "decision.label"] as const;
+
 export interface AuthorityRequest {
   readonly representative: string | null;
   readonly action: string;

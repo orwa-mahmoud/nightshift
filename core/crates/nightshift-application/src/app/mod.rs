@@ -21,6 +21,7 @@ pub mod health;
 pub mod history;
 pub mod look_up;
 pub mod mcp;
+pub mod no_screen;
 pub mod overview;
 pub mod plans;
 pub mod plugin;

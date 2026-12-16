@@ -1,0 +1,42 @@
+.page {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.came {
+  min-width: 0;
+}
+
+.saved {
+  background: var(--mantine-color-teal-light);
+  animation: arrive 260ms ease-out;
+}
+
+.tick {
+  flex: none;
+  margin-top: 2px;
+  color: var(--mantine-color-teal-text);
+}
+
+.card {
+  animation: arrive 260ms ease-out;
+}
+
+:global([dir="rtl"]) .way {
+  transform: scaleX(-1);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved,
+  .card {
+    animation: none;
+  }
+}

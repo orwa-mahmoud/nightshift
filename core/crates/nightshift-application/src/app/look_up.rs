@@ -124,7 +124,7 @@ fn decision_json(project: &Summary, d: &Decision) -> Value {
         "decision": plain(&d.title), "project": project.name, "state": d.state.word(),
         "run": d.run, "item": plain(&d.item), "parked": d.created,
         "answer": (!d.answer.is_empty()).then_some(&d.answer),
-        "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id,
+        "priority": (!d.priority.is_empty()).then_some(&d.priority), "tags": d.tags, "id": d.id, "projectId": project.id,
         "link": decision_link(&project.id, &d.id),
     })
 }

@@ -322,6 +322,11 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
     let after = heading.map_or(0, |at| at + 1);
     let text = body[after.min(body.len())..].join("\n").trim().to_owned();
     let (answered_at, answer) = crate::decision::answered_parts(&field("answered"));
+    let answer = if answer.is_empty() {
+        crate::decision::said_in(&format!("\n{text}\n"))
+    } else {
+        answer
+    };
     let notice = crate::decision::is_notice_record(&kind, &title);
     let (title, text) = crate::decision::headline(&title, &text);
     Some(Decision {
@@ -559,6 +564,26 @@ mod card_tests {
         )
         .expect("a decision");
         assert_eq!(d.title, "Where may a damaged record be recovered from?");
+    }
+
+    #[test]
+    fn what_was_said_is_read_from_the_answer_without_what_the_runtime_added() {
+        let answered = |under: &str| {
+            let text = format!("---\nkind: decision\nstatus: rejected\nby: Ana\nanswered: 2026-12-16 18:45 (UTC+04:00)\n---\n# Cap it?\n\nAt 500.\n\n## Answer\n\nrejected by Ana\n{under}");
+            decision("inbox/decisions/cap-it-k1aa.md", &text)
+                .unwrap()
+                .answer
+        };
+        assert_eq!(
+            answered("\nWarn when there are more.\n"),
+            "Warn when there are more."
+        );
+        assert_eq!(answered("\nNot tonight.\n\nNext week.\n\nThe default stays in force: keep it.\n\nPut off into the draft [Cap it?](../../staging/drafts/cap-it-x1yy.md).\n"), "Not tonight.\n\nNext week.");
+        assert_eq!(
+            answered("\n[Harbour screens](../../staging/plans/harbour-screens.md#a1b2)\n"),
+            ""
+        );
+        assert_eq!(answered(""), "");
     }
 
     #[test]

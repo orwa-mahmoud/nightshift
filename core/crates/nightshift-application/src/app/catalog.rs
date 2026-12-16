@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::delegation::{ActionKind, Answer, Request};
+use nightshift_domain::delegation::{ActionKind, Answer, Authority, Request};
 
 use super::contract::{text, value};
+use super::no_screen;
 
 /// How long a forwarded call waits for the screen's receipt; a held write answers at once as
 /// awaiting approval.
@@ -19,6 +20,9 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Why a call cannot reach a screen.
 pub const NO_SCREEN: &str =
     "no screen of the app is open to run this action; open the app in the browser and try again";
+
+/// Why a change that needs the person's yes cannot run while no screen is open.
+const NOBODY_TO_ASK: &str = "no screen of the app is open to ask the person whether this may run, and they have not allowed it beforehand; ask them to open the app";
 
 /// Where the server sends what the open screens hear.
 pub trait Sink: Send + Sync {
@@ -56,14 +60,22 @@ pub struct Caller {
 }
 
 impl Caller {
-    /// The call `key` this caller makes, as the delegations are asked about it.
+    /// The call `key` this caller makes with `args`, as the delegations are asked about it: in the
+    /// project the call names, or else the session's own, and for the session it names, when it
+    /// relays to one.
     #[must_use]
-    pub fn request(&self, key: &str) -> Request {
+    pub fn request(&self, key: &str, args: &Value) -> Request {
+        let named = |field: &str| {
+            args[field]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+        };
         Request {
             representative: self.representative.clone(),
             action: key.to_owned(),
-            project_id: self.project_id.clone(),
-            session_id: Some(self.session_id.clone()),
+            project_id: named("projectId").or_else(|| self.project_id.clone()),
+            session_id: named("sessionId"),
         }
     }
 
@@ -202,14 +214,14 @@ impl Bridge {
         inner.descriptors = descriptors;
     }
 
-    /// What the open screen offers; nothing once no screen listens.
+    /// What the open screen offers; once no screen listens, only what runs without one.
     #[must_use]
     pub fn descriptors(&self) -> Vec<Value> {
+        let mut all = self.lock().descriptors.clone();
         if self.sink.listeners() == 0 {
-            Vec::new()
-        } else {
-            self.lock().descriptors.clone()
+            all.retain(|d| d["key"].as_str().is_some_and(no_screen::runs));
         }
+        all
     }
 
     /// Whether a screen reported its catalog and still listens.
@@ -232,7 +244,8 @@ impl Bridge {
             .to_owned();
         let (on_behalf, authority) = match (by, self.delegated()) {
             (Some(caller), Some(delegated)) => {
-                let answer = delegated.authority(&caller.request(&key), self.kind_of(&key))?;
+                let answer = delegated
+                    .authority(&caller.request(&key, &call["args"]), self.kind_of(&key))?;
                 (
                     Some(caller.on_behalf(answer.delegation.as_deref())),
                     Some(answer.to_json()),
@@ -241,18 +254,16 @@ impl Bridge {
             (Some(caller), None) => (Some(caller.on_behalf(None)), None),
             (None, _) => (None, None),
         };
+        if !self.has_screen() && no_screen::runs(&key) {
+            return self.run_without_screen(call, on_behalf, authority.as_ref());
+        }
         let (tx, rx) = mpsc::channel();
-        let (id, screen) = {
+        let id = self.next_call_id();
+        let screen = {
             let mut inner = self.lock();
             let Some(screen) = inner.screen.clone().filter(|_| self.sink.listeners() > 0) else {
                 return Err(NO_SCREEN.to_owned());
             };
-            inner.counter += 1;
-            let id = format!(
-                "call-{}-{}",
-                nightshift_infra::clock::epoch_now(),
-                inner.counter
-            );
             inner.waiting.insert(
                 id.clone(),
                 Waiting {
@@ -261,7 +272,7 @@ impl Bridge {
                     authority: authority.clone(),
                 },
             );
-            (id, screen)
+            screen
         };
         let mut event = json!({ "type": value("EVENT_TYPES", "catalogCall"), "callId": id, "screenId": screen, "call": call, "at": nightshift_infra::clock::utc_millis() });
         if let Some(caller) = by {
@@ -284,6 +295,53 @@ impl Bridge {
         })
     }
 
+    /// Runs a call on the records themselves, when the person allowed it beforehand: with no screen
+    /// open, nobody is there to ask.
+    fn run_without_screen(
+        &self,
+        call: &Value,
+        on_behalf: Option<Value>,
+        authority: Option<&Value>,
+    ) -> Result<Value, String> {
+        let allowed = authority.is_some_and(|a| a["authority"] == json!(Authority::Run.key()));
+        if !allowed {
+            return Err(NOBODY_TO_ASK.to_owned());
+        }
+        let args = call["args"].as_object().cloned().unwrap_or_default();
+        let ran = no_screen::run(call["key"].as_str().unwrap_or(""), &args);
+        let mut receipt = no_screen::receipt(call, ran);
+        if let Some(who) = on_behalf {
+            receipt["onBehalf"] = who;
+        }
+        let id = self.next_call_id();
+        self.keep(&id, &receipt, authority)?;
+        Ok(receipt)
+    }
+
+    /// A name no other call has.
+    fn next_call_id(&self) -> String {
+        let mut inner = self.lock();
+        inner.counter += 1;
+        format!(
+            "call-{}-{}",
+            nightshift_infra::clock::epoch_now(),
+            inner.counter
+        )
+    }
+
+    /// Keep the receipt of a call made for the person, with what the delegations decided for it.
+    fn keep(&self, id: &str, receipt: &Value, authority: Option<&Value>) -> Result<(), String> {
+        self.delegated().map_or(Ok(()), |delegated| {
+            delegated.keep(
+                id,
+                &json!({
+                    "callId": id, "receipt": receipt, "authority": authority,
+                    "at": nightshift_infra::clock::utc_millis(),
+                }),
+            )
+        })
+    }
+
     /// The screen's receipt for a forwarded call. A session's call's receipt carries who stood
     /// behind it, and is kept with what the delegations decided when it was forwarded.
     ///
@@ -298,15 +356,9 @@ impl Bridge {
         if let Some(who) = &waiting.on_behalf {
             receipt["onBehalf"] = who.clone();
         }
-        let kept = match (&waiting.on_behalf, self.delegated()) {
-            (Some(_), Some(delegated)) => delegated.keep(
-                call_id,
-                &json!({
-                    "callId": call_id, "receipt": receipt, "authority": waiting.authority,
-                    "at": nightshift_infra::clock::utc_millis(),
-                }),
-            ),
-            _ => Ok(()),
+        let kept = match &waiting.on_behalf {
+            Some(_) => self.keep(call_id, &receipt, waiting.authority.as_ref()),
+            None => Ok(()),
         };
         waiting
             .reply

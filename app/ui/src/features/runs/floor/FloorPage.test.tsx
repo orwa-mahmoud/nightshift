@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/render";
-import { stubFetch } from "../../../../test/fetch-stub";
+import { NO_LABELS, stubFetch } from "../../../../test/fetch-stub";
 import type { Stage } from "./stage";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-runs.fixture";
 
@@ -176,6 +176,7 @@ describe("the shift floor", () => {
     beforeEach(() => {
       stubFetch(({ url }) => {
         if (url.endsWith("/timeline")) return json(SIX_TIMELINE);
+        if (url.endsWith("/labels")) return json(NO_LABELS);
         if (url.endsWith("/decisions")) return json({ decisions: [DECISION] });
         if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
         if (url.endsWith("/commands")) return json({ groups: [], discrepancies: [] });

@@ -2,11 +2,13 @@ import type { ProjectsResponse, ProjectSummary } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
 import { API_PATHS } from "@contracts/api";
 import { QUERY_KEYS } from "@core/constants";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getJson } from "../api/client";
 
+export const projectsQuery = queryOptions({ queryKey: QUERY_KEYS.projects, queryFn: ({ signal }) => getJson<ProjectsResponse>(API_PATHS.projects, signal) });
+
 /** Every project on the person's list. */
-export const useProjects = () => useQuery({ queryKey: QUERY_KEYS.projects, queryFn: ({ signal }) => getJson<ProjectsResponse>(API_PATHS.projects, signal) });
+export const useProjects = () => useQuery(projectsQuery);
 
 /** The projects set up and ready to work, from a read of the list; none while it is still being read. */
 export const readyProjects = (response: ProjectsResponse | undefined): ProjectSummary[] => (response?.projects ?? []).filter((project) => project.state === PROJECT_STATES.ready);

@@ -9,6 +9,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { DecisionActions } from "./DecisionActions";
 import { DecisionsList } from "./DecisionsList";
 import { DecisionsPage } from "./DecisionsPage";
 
@@ -74,7 +75,10 @@ let asked: string[];
 /** A server with `records` in the first project and none in the second. */
 const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequest): Response => {
   if (method === "POST") {
-    sent.push({ url, body });
+    // Every answer is named, so the first one to a decision stays; the name itself is the window's own.
+    const { submission, ...rest } = body as { submission?: string };
+    if (!url.endsWith("/labels")) expect(submission).toBeTruthy();
+    sent.push({ url, body: rest });
     return Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } });
   }
   if (url === "/api/projects") return Response.json(PROJECTS);
@@ -87,7 +91,7 @@ const serve = (records: readonly Decision[]) => ({ url, method, body }: StubRequ
 };
 
 const open = (path: string, element: React.ReactNode, catalog?: ActionCatalog) => {
-  const router = createMemoryRouter([{ path: "/decisions", element }], { initialEntries: [path] });
+  const router = createMemoryRouter([{ path: "/decisions", element: <><DecisionActions beside={() => undefined} />{element}</> }], { initialEntries: [path] });
   renderWithProviders(<RouterProvider router={router} />, catalog === undefined ? {} : { catalog });
   return router;
 };
@@ -460,7 +464,7 @@ describe("the decisions page", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
     await userEvent.click(await within(drawer).findByRole("button", { name: "Add the follow-up" }));
-    await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: { answer: "follow-up", plan: "Keel maintenance" } }]); });
+    await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: expect.objectContaining({ answer: "follow-up", plan: "Keel maintenance" }) as unknown }]); });
   });
 
   it("starts a new plan with a follow-up when the project has none", async () => {

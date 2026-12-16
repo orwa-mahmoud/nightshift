@@ -13,6 +13,8 @@ import { NAV_ENTRIES } from "../nav";
 import { entryOf } from "@shared/nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
+import { useBeside } from "../use-beside";
+import { DecisionActions } from "@features/decisions/DecisionActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
@@ -49,6 +51,7 @@ export const Frame = () => {
   const reserved = dock.visibility === DOCK_VISIBILITY.shown;
   const assistantPlace = settings.data?.settings.assistantPlace ?? DEFAULT_ASSISTANT_PLACE;
   const panel = useChatPanel();
+  const beside = useBeside();
   // On a conversation's own page the assistant steps aside: the page is the conversation.
   const onConversation = useMatch(SESSIONS_PAGE_PATHS.session) !== null;
   const [move, setMove] = useState<AgentMove | null>(null);
@@ -62,6 +65,7 @@ export const Frame = () => {
   const menu = usePageMenuRegistry();
   const PageIcon = entryOf(NAV_ENTRIES, location.pathname)?.icon;
   const onMoved = useCallback((next: AgentMove) => { setMove(next); }, []);
+  const onMoveSeen = useCallback(() => { setMove(null); }, []);
 
   /** The dock's and the close button's clicks go through the catalog, like an agent's calls. */
   const call = (key: string, args: Record<string, unknown> = {}): void => {
@@ -76,6 +80,7 @@ export const Frame = () => {
     <>
       <FrameActions />
       <RepresentativeActions />
+      <DecisionActions beside={beside} />
       <UpdateActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />
@@ -117,7 +122,7 @@ export const Frame = () => {
           </PageMenuProvider>
         </main>
       </div>
-      {move !== null && <AgentMark move={move} onDone={() => { setMove(null); }} />}
+      {move !== null && <AgentMark move={move} onDone={onMoveSeen} />}
       <Dock entries={NAV_ENTRIES} side={dock.side} visibility={dock.visibility} onChange={changeDock} />
       {/* The panel follows its button, so Tab goes from the button straight into the panel it opened. */}
       <AssistantLauncher

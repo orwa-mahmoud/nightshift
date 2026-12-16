@@ -20,6 +20,7 @@ import { runQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { until } from "./FrameActions";
+import { useBeside } from "./use-beside";
 
 const PROJECT = { type: "string", description: "The project it acts on, by id. Always named, so the project is never guessed." } as const;
 const RUN = { type: "string", description: "The run, by id." } as const;
@@ -74,6 +75,7 @@ export const RepresentativeActions = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const panel = useChatPanel();
+  const beside = useBeside();
   const queryClient = useQueryClient();
   const allowed = dispatchAllowed(location.pathname);
   const readRun = (projectId: string, runId: string) => queryClient.query({ ...runQuery(projectId, runId), staleTime: 0 });
@@ -99,15 +101,16 @@ export const RepresentativeActions = () => {
         description: "Take this window to a path of the app, which opens and highlights what it names. With the revision from the last receipt, it is refused when the window moved since.",
         arguments: schema({ path: { type: "string", description: "The destination's path, from a find." } }, ["path"]),
       },
-      run: async (args) => {
+      run: async (args, _signal, onBehalf) => {
         const path = requiredTextArgument(args, "path");
         if (!isAppPath(path)) throw new Error(`${path} is not a path inside the app`);
         const pathname = new URL(path, window.location.origin).pathname;
+        beside(onBehalf);
         await navigate(path);
         await until(() => catalog.state().path === pathname, `the page ${path} did not open`);
       },
     }),
-    [navigate, catalog],
+    [navigate, catalog, beside],
   );
 
   useAction(

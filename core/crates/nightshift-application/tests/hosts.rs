@@ -4640,3 +4640,87 @@ fn an_overview_counts_every_project_says_what_matters_most_and_names_the_one_it_
     assert_eq!(page["unreadable"][0]["project"], "wreck");
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
+
+/// A screen that can be closed.
+struct Closing(std::sync::atomic::AtomicUsize);
+
+impl Sink for Closing {
+    fn publish(&self, _: &Value) {}
+    fn listeners(&self) -> usize {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[test]
+fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() {
+    let computer = Computer::new("no-screen");
+    computer.install_all();
+    let plugin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    std::fs::write(
+        computer.home().join(".gitconfig"),
+        "[user]\n\tname = Mina\n",
+    )
+    .unwrap();
+    six_projects(&computer);
+    let screen = Arc::new(Closing(std::sync::atomic::AtomicUsize::new(1)));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let (spawner, _) = recording_spawner();
+    let app = computer.root.join("app");
+    let chat = Chat::new(
+        sink,
+        Arc::clone(&bridge),
+        spawner,
+        app.clone(),
+        "http://127.0.0.1:1".into(),
+    );
+    let delegations = Delegations::new(&chat, app);
+    let session = probe_session(&chat);
+    let action = |key: &str| json!({ "key": key, "kind": "write", "description": "x", "arguments": { "type": "object", "properties": {}, "required": [], "additionalProperties": false } });
+    bridge.report(
+        "screen-1",
+        vec![action("decision.answer"), action("runs.stop")],
+    );
+    screen.0.store(0, std::sync::atomic::Ordering::SeqCst);
+    let door = chat.door(&session);
+    assert_eq!(
+        door.tools().len(),
+        1,
+        "only what runs without a screen stays"
+    );
+
+    let pier = nightshift_application::app::projects::list()
+        .expect("the list reads")
+        .1
+        .into_iter()
+        .find(|p| p.name == "pier")
+        .expect("pier is listed");
+    let answer = |idem: &str, words: &str| {
+        chat.door(&session).call(json!({ "key": "decision.answer", "idempotencyKey": idem,
+            "args": { "projectId": pier.id, "decisionId": "ab12", "answer": "answer", "note": words, "priority": "Low" } }))
+    };
+    let file = computer
+        .root
+        .join("pier/.nightshift/inbox/decisions/hash-the-tokens-ab12.md");
+    let before = std::fs::read_to_string(&file).unwrap();
+    assert!(answer("one", "Yes, with a salt.").is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+
+    delegations
+        .grant(
+            &json!({ "actions": ["decision.answer"], "decisions": true, "projects": [pier.id], "level": "execute" }),
+        )
+        .expect("the person allows it");
+    let receipt = answer("two", "Yes, with a salt.").expect("it runs");
+    assert_eq!(receipt["status"], "executed", "{receipt:#}");
+    assert_eq!(receipt["result"]["priority"], "low");
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.contains("status: answered") && after.contains("Yes, with a salt."));
+    let again = answer("three", "No.").expect("it is heard");
+    assert_eq!(again["status"], "failed");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+    assert_eq!(delegations.receipts().expect("the receipts read").len(), 2);
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}

@@ -1,6 +1,6 @@
 import type { NavEntry } from "@shared/nav";
 import { IconMessageQuestion } from "@tabler/icons-react";
-import { useWaitingDecisions } from "./DecisionsList";
+import { useWaitingDecisions } from "./queries";
 import { DECISIONS_PAGE_PATHS } from "./paths";
 
 /** The number of decisions waiting across every ready project. */

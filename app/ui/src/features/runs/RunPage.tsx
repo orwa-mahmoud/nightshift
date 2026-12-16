@@ -32,7 +32,7 @@ import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
 import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, RunReviewCard, Snags } from "./run-records";
 import { PathText } from "@shared/ui/PathText";
-import { decisionKey, useDecisionAnswer } from "@shared/decisions/answer";
+import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
@@ -143,7 +143,6 @@ export const RunPage = () => {
   const openDecisions = useOpenDecisions(projectId);
   const decisionIds = new Set((run.data?.review.findings ?? []).map((finding) => finding.decisionId).filter((id) => id !== null));
   const runDecisions = useMemo(() => openDecisions.filter((decision) => decisionIds.has(decision.id)), [openDecisions, [...decisionIds].join("|")]);
-  useDecisionAnswer(runDecisions);
 
   useAction(
     () => ({

@@ -29,7 +29,8 @@
       "reject": "Undo the default. Say why, so the shift can fix it.",
       "later": "Put it in a draft for a later shift. The default stays for now.",
       "follow-up": "Add its question and default to a plan, waiting or new.",
-      "ignore": "Close it without a verdict. Nothing changes."
+      "ignore": "Close it without a verdict. Nothing changes.",
+      "answer": "Say it in your own words. The shift reads it."
     },
     "why": "Why (the shift reads this)",
     "do": {
@@ -37,7 +38,8 @@
       "reject": "Reject the default",
       "later": "Do later",
       "follow-up": "Add the follow-up",
-      "ignore": "Close as ignored"
+      "ignore": "Close as ignored",
+      "answer": "Answer"
     }
   },
   "card": {
@@ -50,7 +52,11 @@
     "answeredOn": "answered {{when}}",
     "answeredBy": "by {{who}}",
     "answeredUnknown": "answered, time not recorded",
-    "said": "What was said"
+    "said": "What was said",
+    "went": {
+      "plan": "In the plan",
+      "draft": "In the draft"
+    }
   },
   "emptyFound": "No decision matches what you chose.",
   "state": {
@@ -141,5 +147,27 @@
     "later": "Do all later",
     "ignore": "Ignore all",
     "failed": "{{number}} could not be answered and stay open. Try again."
+  },
+  "walk": {
+    "start": "Go one by one",
+    "title": "One by one",
+    "place": "{{at}} of {{of}}",
+    "left": "{{number}} left",
+    "back": "Back",
+    "skip": "Skip for now",
+    "next": "Next",
+    "rest": "Do the rest later",
+    "restAsk": "Put {{number}} into drafts? Their defaults stay for now.",
+    "restDo": "Put {{number}} off",
+    "stop": "Stop",
+    "allDone": "Everything here is answered",
+    "stopped": "{{number}} still open",
+    "decided": "Decided",
+    "joined": "Added to a plan",
+    "drafted": "Put into drafts",
+    "open": "Still open",
+    "goOn": "Go on",
+    "openPlan": "Open {{name}}",
+    "list": "See all decisions"
   }
 }

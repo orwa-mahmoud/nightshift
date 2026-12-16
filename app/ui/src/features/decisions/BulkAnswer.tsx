@@ -1,45 +1,36 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Modal, Progress, Stack, Text } from "@mantine/core";
-import { reportUnexplained, useFailureText } from "@shared/api/failure";
+import { useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
-import { type Answer, ANSWER_COLOURS, answerDecision, type ProjectDecision } from "@shared/decisions/answer";
-import { IconCheck, IconClockPause, IconEyeOff } from "@tabler/icons-react";
+import { useActionClick } from "@shared/catalog/use-action-click";
+import { ANSWER_COLOURS, decisionKey, type ProjectDecision } from "@shared/decisions/answer";
+import { IconCheck, IconClockPause, IconEyeOff, IconPlayerPlay } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { answerEach, BULK_ANSWERS, type BulkAnswer } from "./answer-each";
+import { WALK_ACTIONS } from "./DecisionActions";
 
-/** The answers that need no words, so many decisions can take the same one. */
-const BULK_ANSWERS = ["approve", "later", "ignore"] as const satisfies readonly Answer[];
-type BulkAnswer = (typeof BULK_ANSWERS)[number];
 const ICONS = { approve: <IconCheck size={14} />, later: <IconClockPause size={14} />, ignore: <IconEyeOff size={14} /> } as const;
 const PERCENT = 100;
 
-/** Answers every open decision the list shows at once: the filters choose them, and a dialog says how many before anything is sent. */
-export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly ProjectDecision[] }>) => {
+/** What can be done with every open decision the list shows: go through them one by one, or answer them all at once, after a dialog says how many. The filters choose them. */
+export const BulkAnswerBar = ({ projectId, decisions }: Readonly<{ projectId: string; decisions: readonly ProjectDecision[] }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
   const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
   const failureText = useFailureText();
+  const walk = useActionClick(WALK_ACTIONS.start);
   const [asked, setAsked] = useState<BulkAnswer | null>(null);
   const [done, setDone] = useState(0);
   const answering = useMutation({
-    // One after another: each is a record of its own, and one that fails leaves the others answered.
     mutationFn: async (answer: BulkAnswer) => {
       setDone(0);
-      const failures: unknown[] = [];
-      for (const decision of decisions) {
-        try {
-          await answerDecision(decision.projectId, decision.id, answer, "", "");
-        } catch (error) {
-          reportUnexplained(error, `decision.answer:${decision.id}`);
-          failures.push(error);
-        }
-        setDone((count) => count + 1);
-      }
+      const result = await answerEach(decisions, answer, () => { setDone((count) => count + 1); });
       await Promise.all([...new Set(decisions.map((decision) => decision.projectId))].map((projectId) => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.decisions(projectId) })));
-      return { answered: decisions.length - failures.length, failed: failures.length, why: failures[0] };
+      return result;
     },
     onSuccess: ({ failed }) => { if (failed === 0) setAsked(null); },
   });
@@ -69,6 +60,10 @@ export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly Proj
       <Text size="sm" c="dimmed">
         {t("bulk.shown", { number: count })}
       </Text>
+      <Button size="compact-sm" leftSection={<IconPlayerPlay size={14} />} loading={walk.pending} onClick={() => { walk.send({ projectId, decisionIds: decisions.map(decisionKey) }); }}>
+        {t("walk.start")}
+      </Button>
+      {walk.problem !== null && <Text size="xs" c="red" role="alert">{walk.problem}</Text>}
       {BULK_ANSWERS.map((answer) => (
         <Button key={answer} size="compact-sm" variant="light" color={ANSWER_COLOURS[answer]} leftSection={ICONS[answer]} onClick={() => { answering.reset(); setAsked(answer); }}>
           {t(`bulk.${answer}`)}

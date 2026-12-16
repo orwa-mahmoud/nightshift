@@ -137,7 +137,7 @@ fn ask_permission(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Val
     )
 }
 
-/// The actions the open screen offers, or none when no screen is open.
+/// The actions the open screen offers, or the ones that run without one when no screen is open.
 fn catalog(door: &dyn Door) -> Value {
     if door.has_screen() {
         text(
@@ -146,7 +146,7 @@ fn catalog(door: &dyn Door) -> Value {
         )
     } else {
         text(
-            &json!({ "screenOpen": false, "actions": [], "detail": NO_SCREEN }),
+            &json!({ "screenOpen": false, "actions": entries(&door.tools()), "detail": NO_SCREEN }),
             false,
         )
     }
@@ -157,14 +157,14 @@ fn describe(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
     let Some(key) = text_arg(args, "key") else {
         return invalid(name, "key must be text");
     };
-    if !door.has_screen() {
-        return text(&json!(NO_SCREEN), true);
-    }
-    match door
+    let offered = door
         .tools()
         .into_iter()
-        .find(|t| t.descriptor["key"] == key)
-    {
+        .find(|t| t.descriptor["key"] == key);
+    if offered.is_none() && !door.has_screen() {
+        return text(&json!(NO_SCREEN), true);
+    }
+    match offered {
         Some(t) => {
             let mut d = t.descriptor.clone();
             d["arguments"] = t.schema;
@@ -189,15 +189,15 @@ fn execute(door: &dyn Door, name: &str, args: &Map<String, Value>) -> Value {
         Some(v) if v.is_i64() || v.is_u64() => Some(v.clone()),
         Some(_) => return invalid(name, "expectedRevision must be a whole number"),
     };
-    if !door.has_screen() {
+    let offered = door
+        .tools()
+        .into_iter()
+        .find(|t| t.descriptor["key"] == key);
+    if offered.is_none() && !door.has_screen() {
         return text(&json!(NO_SCREEN), true);
     }
     // An action the screen does not offer still reaches it, so the answer is its receipt.
-    let bound = door
-        .tools()
-        .into_iter()
-        .find(|t| t.descriptor["key"] == key)
-        .map_or_default(|t| t.bound);
+    let bound = offered.map_or_default(|t| t.bound);
     let mut sent = args
         .get("args")
         .and_then(Value::as_object)

@@ -1,6 +1,7 @@
 import { type Decision, DECISION_STATES } from "@contracts/plans";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { useState } from "react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "../../../test/render";
 import type { ProjectDecision } from "./answer";
@@ -57,7 +58,7 @@ describe("a decision open in its dialog", () => {
 });
 
 describe("a decision sent to a plan as a follow-up", () => {
-  it("opens the plan its answer links to, read from the decision's own folder", () => {
+  it("opens the plan its answer put the question in", () => {
     const followUp: ProjectDecision = {
       ...DECISION,
       status: "follow-up",
@@ -65,7 +66,7 @@ describe("a decision sent to a plan as a follow-up", () => {
       path: "runs/word-tools/inbox/decisions/show-a-tie-e2e4.md",
       text: "Show a tie?\n\n## Answer\n\nfollow-up by mina\n\n[Word tools](../../../../staging/plans/word-tools.md)",
     };
-    renderWithProviders(<DecisionView decision={followUp} onAnswered={() => undefined} />);
-    expect(screen.getByRole("link", { name: "Word tools" })).toHaveAttribute("href", "/api/projects/p1/record-files/staging/plans/word-tools.md");
+    renderWithProviders(<MemoryRouter><DecisionView decision={followUp} onAnswered={() => undefined} /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Word tools" })).toHaveAttribute("href", "/projects/p1/plans/word-tools");
   });
 });
