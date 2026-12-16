@@ -104,7 +104,7 @@
   },
   "now": {
     "running": "{{run}} 正在运行 · 已完成 {{done}}/{{total}}",
-    "decisions_other": "{{count}} 项决定等待您处理",
+    "decisions_other": "{{count}} 项决定等待你处理",
     "findings_other": "{{count}} 项未关闭的发现",
     "plans_other": "{{count}} 个计划可以开始",
     "drafts_other": "{{count}} 份草稿等待中",

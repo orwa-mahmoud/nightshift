@@ -115,7 +115,7 @@
     "reject": "却下",
     "later": "後で",
     "more": "ほかの回答",
-    "rejectHint": "理由を書けるよう決定を開きます"
+    "rejectHint": "理由を書けるよう判断を開きます"
   },
   "live": {
     "left": "残り {{time}}",
@@ -138,8 +138,8 @@
     "notification": "{{project}} で判断が待っています"
   },
   "reader": {
-    "heading": "決定",
-    "headingOn": "決定 · {{item}}"
+    "heading": "判断",
+    "headingOn": "判断 · {{item}}"
   },
   "bulk": {
     "shown": "ここで未回答: {{number}}件",

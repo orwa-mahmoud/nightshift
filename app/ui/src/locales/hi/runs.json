@@ -167,14 +167,14 @@
   "meta": {
     "crew": "{{coordinator}} समन्वय कर रहा है",
     "helpers": "सहायक {{hosts}} पर",
-    "decisions_one": "{{count}} में से {{answered}} फ़ैसले का जवाब दिया गया",
-    "decisions_other": "{{count}} में से {{answered}} फ़ैसलों का जवाब दिया गया"
+    "decisions_one": "{{count}} में से {{answered}} निर्णय का जवाब दिया गया",
+    "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया"
   },
   "tabs": {
     "timeline": "टाइमलाइन",
-    "decisions": "फ़ैसले"
+    "decisions": "निर्णय"
   },
-  "noDecisions": "इस शिफ़्ट में कोई फ़ैसला रोका नहीं गया।",
+  "noDecisions": "इस शिफ़्ट में कोई निर्णय रोका नहीं गया।",
   "noMoments": "अभी तक कोई पल दर्ज नहीं हुआ।",
   "modelNotRecorded": "मॉडल दर्ज नहीं",
   "receipt": {

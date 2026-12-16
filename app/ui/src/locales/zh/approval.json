@@ -12,16 +12,16 @@
   "trusts": "已信任：代理可以在其中运行代码和更改文件",
   "takeBack": "收回",
   "kinds": {
-    "decisions": "决策的回答和标签",
+    "decisions": "决定的回答和标签",
     "drafts": "草稿的更改",
     "findings": "发现的更改",
     "plans": "计划的更改"
   },
   "does": {
-    "answerDecision": "回答一个决策",
-    "labelDecision": "调整决策的优先级或标签",
-    "restLater": "将其余未回答的决策放入草稿",
-    "answerShown": "对列表中的所有决策给出同一回答",
+    "answerDecision": "回答一个决定",
+    "labelDecision": "调整决定的优先级或标签",
+    "restLater": "将其余未回答的决定放入草稿",
+    "answerShown": "对列表中的所有决定给出同一回答",
     "saveDraft": "编写或修改草稿",
     "moveDraft": "放弃草稿或将其恢复",
     "draftsToPlan": "将草稿加入计划",
