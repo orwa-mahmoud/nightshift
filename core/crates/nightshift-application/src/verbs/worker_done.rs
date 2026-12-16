@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::leaving::Why;
+use nightshift_domain::trial::{self, Answer};
+use nightshift_infra::helpers;
 use nightshift_infra::shift_end;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -41,6 +44,20 @@ fn after_worker(workspace: &str, run: &str, rc: i32) {
         return;
     }
     nightshift_infra::host_adapter::worker_usage_record(&site);
+    // A worker told to stop was told why; one that failed says it in its own last words.
+    if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
+        let words = site
+            .path("worker-output")
+            .map_or_default(|log| helpers::last_words(&log));
+        let why = Why::of_exit(rc, &words);
+        let said = match why {
+            Why::OutOfUsage => trial::said(&words, Answer::OutOfUsage),
+            Why::SignedOut => trial::said(&words, Answer::SignedOut),
+            _ if rc > 128 => None,
+            _ => trial::said(&words, Answer::Failed),
+        };
+        helpers::left(&site, why, said);
+    }
 }
 
 /// `ns worker-done <result> <status> [<workspace> <run>]`.

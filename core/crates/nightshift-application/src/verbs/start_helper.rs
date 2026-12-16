@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::{items, ItemState};
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
@@ -353,6 +354,15 @@ impl Helper<'_> {
         tip.is_empty() || tip == base
     }
 
+    /// The agent, model and effort it runs on, as a `Worker:` line writes them.
+    fn seat_words(&self) -> String {
+        nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
+            host: self.o.host.clone(),
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+        })
+    }
+
     fn log(&self, line: &str) {
         if let Err(e) = shift_log::append(&self.parent, line) {
             eprintln!("start-helper: the shift log was not written: {e}");
@@ -536,6 +546,7 @@ fn claim(h: &mut Helper, legacy: &Path) -> Result<(), u8> {
     let running = "check its status; a helper that is still running is left as it is";
     // A worker that crashed ended nothing: its run is closed first, so the item can go on.
     if nightshift_infra::helpers::abandoned(&h.parent, &h.name) {
+        nightshift_infra::helpers::left(&h.site, Why::Crashed, None);
         h.log(&format!(
             "helper {} ended without clocking out; its item is handed out again",
             h.name
@@ -622,11 +633,7 @@ fn record_text(h: &Helper) -> String {
     if h.o.attempt > 0 || h.o.judge > 0 {
         // Who works the lane, for the record of the item's attempts.
         let seat = if h.o.worker.is_empty() {
-            nightshift_domain::worker_seats::render(&nightshift_domain::worker_seats::Seat::Host {
-                host: h.o.host.clone(),
-                model: h.model.clone(),
-                effort: h.effort.clone(),
-            })
+            h.seat_words()
         } else {
             h.o.worker.clone()
         };
@@ -863,16 +870,22 @@ fn finish(h: &Helper, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
             Some("start the shift again before handing items out"),
         ));
     }
+    let verb = if h.resume { "resumed" } else { "started" };
+    // Written before the worker has settled: one that leaves at once has still held the item.
+    h.log(&format!(
+        "helper {} {verb} on item {} (pid {pid}, worktree {}){}",
+        h.name,
+        o.item,
+        work.display(),
+        if custom {
+            format!(" · {}", o.worker)
+        } else {
+            format!(" · {}", h.seat_words())
+        }
+    ));
     if !custom {
         settle(h, pid)?;
     }
-    let verb = if h.resume { "resumed" } else { "started" };
-    h.log(&format!(
-        "helper {} {verb} on item {} (pid {pid}, worktree {})",
-        h.name,
-        o.item,
-        work.display()
-    ));
     ok(&format!(
         "worker started for {} (pid {pid}) in {}",
         h.name,

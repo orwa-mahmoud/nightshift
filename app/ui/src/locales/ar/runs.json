@@ -140,7 +140,23 @@
     "lastRecord": "آخر سجل {{time}}",
     "noRecord": "لم يُسجَّل شيء بعد",
     "failedExit": "خرج بفشل",
-    "decision": "القرار {{id}}"
+    "decision": "القرار {{id}}",
+    "left": {
+      "out-of-usage": "نفد الرصيد",
+      "signed-out": "غير مسجّل الدخول",
+      "crashed": "تعطّل",
+      "stuck": "عالق",
+      "taken-off": "أُبعد"
+    },
+    "departed": {
+      "out-of-usage": "نفد رصيد {{who}} أثناء البند {{number}}.",
+      "signed-out": "فقد {{who}} تسجيل الدخول أثناء البند {{number}}.",
+      "crashed": "تعطّل {{who}} أثناء البند {{number}}.",
+      "stuck": "علق {{who}} في البند {{number}}.",
+      "taken-off": "أُبعد {{who}} عن البند {{number}}."
+    },
+    "tookOver": "تولّاه {{who}}.",
+    "nobodyYet": "لم يتولّه أحد بعد."
   },
   "hero": {
     "items": "البنود",

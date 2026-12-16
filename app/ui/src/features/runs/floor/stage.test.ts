@@ -1,4 +1,4 @@
-import type { TimelineKind, TimelineSeat } from "@contracts/timeline";
+import type { LeaveReason, TimelineKind, TimelineSeat } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { castOf } from "./cast";
 import { playOn } from "./playback";
@@ -26,6 +26,8 @@ const moment = (kind: TimelineKind, time: string, itemId: string | null, role: T
   role,
   lane: null,
   failed: false,
+  left: null,
+  said: null,
 });
 
 describe("the workshop at a moment", () => {
@@ -77,6 +79,46 @@ describe("the workshop at a moment", () => {
     const helpers = twice.turns.filter((turn) => turn.slot > 0);
     expect(new Set(helpers.map((turn) => turn.figureId)).size).toBe(2);
     expect(helpers[2]).toMatchObject({ figureId: helpers[0]?.figureId, slot: helpers[0]?.slot });
+  });
+});
+
+describe("an item that changes hands", () => {
+  // Claude is signed out, Grok is taken off by the person, and GPT finishes what they left.
+  const left = (time: string, reason: LeaveReason) => ({ ...moment("helper-ended", time, "b2bb", "helper"), left: reason });
+  const events = [
+    moment("start", "06:00", null), moment("item-started", "06:00", "a1aa"),
+    moment("helper-joined", "06:10", "b2bb", "helper"), left("06:11", "signed-out"),
+    moment("helper-joined", "06:12", "b2bb", "helper"), left("06:20", "taken-off"),
+    moment("helper-joined", "06:25", "b2bb", "helper"), moment("helper-ended", "06:40", "b2bb", "helper"), moment("item-finished", "06:41", "b2bb"),
+  ];
+  const cast = castOf(events, [seat("06:00", null, "a1aa", "cursor", "grok-4.7"), seat("06:10", "06:11", "b2bb", "claude", "claude-opus-5-5", "helper"), seat("06:12", "06:20", "b2bb", "cursor", "grok-4.7", "helper"), seat("06:25", "06:40", "b2bb", "codex", "gpt-6.2-sol", "helper")]);
+  const at = (time: string) => stageAt(floorAt(SIX_ITEMS, events, Date.parse(sixAt(time))), cast, Date.parse(sixAt(time)));
+  const name = (id: string | null) => cast.figures.find((figure) => figure.id === id)?.name ?? null;
+  const told = (time: string) => at(time).departures.map((each) => [name(each.figureId), each.reason, name(each.takenBy)]);
+
+  it("tells everyone who held it and why they left, at any moment", () => {
+    expect(told("06:10")).toEqual([]);
+    expect(told("06:11")).toEqual([["Opus 5.5", "signed-out", null]]);
+    expect(told("06:45")).toEqual([["Opus 5.5", "signed-out", "Grok 4.7"], ["Grok 4.7", "taken-off", "GPT 6.2"]]);
+  });
+
+  it("leaves the paper on the empty desk, neither done nor failed, and seats the next one there", () => {
+    const paper = at("06:21").papers.find((each) => each.itemId === "b2bb");
+    expect(paper).toMatchObject({ state: "working", failed: false, holders: [], left: { slot: 1 } });
+    expect(at("06:30").actors.filter((actor) => actor.slot === 1).map((actor) => name(actor.figureId))).toEqual(["GPT 6.2"]);
+    expect(at("06:30").papers.find((each) => each.itemId === "b2bb")?.left).toBeNull();
+  });
+
+  it("keeps the empty desk its place while its paper lies there, and seats a helper of another item elsewhere", () => {
+    const other = [...events, moment("helper-joined", "06:11", "c3cc", "helper")];
+    const busy = castOf(other, [seat("06:11", null, "c3cc", "cursor", "grok-4.7", "helper")]);
+    expect(busy.turns.find((turn) => turn.workerId === "helper-c3cc")?.slot).toBe(2);
+    expect(busy.turns.filter((turn) => turn.workerId === "helper-b2bb").map((turn) => turn.slot)).toEqual([1, 1, 1]);
+  });
+
+  it("numbers the figures of one model at work at once, the main agent's among them", () => {
+    expect(cast.figures.filter((figure) => figure.name === "Grok 4.7").map((figure) => figure.twin)).toEqual([1, 2]);
+    expect(cast.figures.find((figure) => figure.name === "Opus 5.5")?.twin).toBeNull();
   });
 });
 

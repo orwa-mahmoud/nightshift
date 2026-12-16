@@ -2,7 +2,7 @@ import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { RUN_STATES, type RunDetail } from "@contracts/runs";
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
-import { TIMELINE_KINDS } from "@contracts/timeline";
+import { LEAVE_REASONS, type LeaveReason, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
@@ -26,7 +26,9 @@ import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tab
 import { useRun, useTimeline } from "../api";
 import { RunActions } from "../run-panels";
 import { ReceiptReader } from "../run-records";
-import { castOf, type Figure } from "./cast";
+import { castOf } from "./cast";
+import { useFigureName } from "./departures";
+import { FloorDepartures } from "./FloorDepartures";
 import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
@@ -49,7 +51,12 @@ const usePalette = (): FloorPalette => {
   return useMemo(() => {
     const shade = (color: string, light: number, dark: number) => theme.colors[color]?.[scheme === "dark" ? dark : light] ?? "#888888";
     return {
-      labels: { plan: t("floor.planBoard"), parking: t("floor.parkingBoard") },
+      labels: {
+        plan: t("floor.planBoard"),
+        parking: t("floor.parkingBoard"),
+        item: (number) => t("floor.item", { number }),
+        left: Object.fromEntries(Object.values(LEAVE_REASONS).map((reason) => [reason, t(`floor.left.${reason}`)])) as Record<LeaveReason, string>,
+      },
       station: {
         waiting: shade("gray", 4, 5),
         blocked: shade("gray", 6, 7),
@@ -122,8 +129,7 @@ export const FloorPage = () => {
   const floorDecisions = useProjectQuestions(projectId);
   const workerName = useWorkerName();
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
-  /** A figure by its model, else by its agent, else by its part in the shift. */
-  const figureName = (figure: Figure): string => figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
+  const figureName = useFigureName();
   const { dir } = useDirection();
   const side = dir === "rtl" ? "left" : "right";
   const palette = usePalette();
@@ -216,7 +222,7 @@ export const FloorPage = () => {
       scene.current = null;
     };
     // The scene is built once per run's set of items; colours and state follow below.
-  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => figure.id).join("|"), cast.slots, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
+  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), cast.slots, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
 
   useEffect(() => {
     scene.current?.direct(cinematic && !reducedMotion);
@@ -344,7 +350,7 @@ export const FloorPage = () => {
     const figure = cast.figures.find((each) => each.id === turn?.figureId);
     if (figure === undefined || figure.host === "") return null;
     const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });
-    return figure.name === null ? host : `${figure.name} · ${host}`;
+    return figure.name === null ? host : `${figureName(figure)} · ${host}`;
   };
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
@@ -367,6 +373,7 @@ export const FloorPage = () => {
             <Group align="stretch" gap="sm" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
               <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
                 {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" data-testid="floor-canvas" />}
+                <FloorDepartures stage={stage} cast={cast} />
               </Paper>
               <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <ScrollArea.Autosize mah="50%">

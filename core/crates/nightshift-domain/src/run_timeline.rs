@@ -10,8 +10,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
+use crate::leaving::{self, Left, Why};
 use crate::run_records::{helper_dir_parts, helper_name_parts, items, HelperRole, RunItem};
 use crate::session_spend::{self, Spend};
+use crate::worker_seats::Seat as WorkerSeat;
 
 /// What a moment is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -110,6 +112,9 @@ pub struct Moment {
     pub role: Option<HelperRole>,
     /// A helper's end whose worker exited with a failure status.
     pub failed: bool,
+    /// Why a helper left its item before it was done, when the records say, and its own words.
+    pub left: Option<Why>,
+    pub said: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -122,6 +127,11 @@ struct Draft {
     title: Option<String>,
     role: Option<HelperRole>,
     failed: bool,
+    left: Option<Why>,
+    said: Option<String>,
+    /// A helper taking an item up or leaving it, as the shift log tells it: each line is one of its
+    /// own, however soon after the last.
+    own: bool,
 }
 
 impl Draft {
@@ -135,6 +145,9 @@ impl Draft {
             title: None,
             role: None,
             failed: false,
+            left: None,
+            said: None,
+            own: false,
         }
     }
 
@@ -331,8 +344,20 @@ fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
 fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
     let at = |kind| Draft::at(kind, epoch, Some(offset));
     if let Some(c) = HELPER_START.captures(message) {
-        let d =
+        let mut d =
             at(Kind::HelperJoined).helper(idx.helper_item(&c[1], Some(&c[2])), helper_role(&c[1]));
+        d.own = leaving::took(message).is_some();
+        return Some(d);
+    }
+    if let Some(left) = Left::parse(message) {
+        let mut d = at(Kind::HelperEnded).helper(
+            idx.helper_item(&left.helper, Some(&left.item)),
+            helper_role(&left.helper),
+        );
+        d.failed = left.why != Why::TakenOff;
+        d.left = Some(left.why);
+        d.said = left.said;
+        d.own = true;
         return Some(d);
     }
     if let Some(c) = HELPER_FINISHED.captures(message) {
@@ -650,6 +675,34 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
     let mut order: Vec<(Kind, String, i64)> = Vec::new();
     let mut kept: Vec<Draft> = Vec::new();
     for d in drafts {
+        // The shift log's own lines about a helper each stand; what other files say of it joins the
+        // nearest of them.
+        if d.own {
+            order.push((d.kind, d.subject(), i64::MIN));
+            kept.push(d);
+            continue;
+        }
+        if d.kind.about_helper() {
+            let mine = kept
+                .iter_mut()
+                .filter(|k| k.own && k.subject() == d.subject());
+            let near = if d.kind == Kind::HelperEnded {
+                // One that has left is gone until it, or another, takes the item up again, however
+                // late something else says so.
+                mine.filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + 60))
+                    .max_by_key(|k| k.epoch)
+                    .filter(|k| k.kind == Kind::HelperEnded)
+            } else {
+                mine.filter(|k| k.kind == d.kind)
+                    .min_by_key(|k| (k.epoch - d.epoch).abs())
+                    .filter(|k| (k.epoch - d.epoch).abs() <= 60)
+            };
+            if let Some(own) = near {
+                own.epoch = own.epoch.min(d.epoch);
+                own.failed |= d.failed && own.left.is_none();
+                continue;
+            }
+        }
         let bucket = if d.kind.minute_wide() {
             d.epoch.div_euclid(60)
         } else {
@@ -735,6 +788,8 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
                 title,
                 role: d.role,
                 failed: d.failed,
+                left: d.left,
+                said: d.said,
             }
         })
         .collect()
@@ -782,6 +837,52 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
         host: field("host").filter(|h| !h.is_empty())?.to_owned(),
         model: field("model").unwrap_or_default().to_owned(),
     })
+}
+
+/// Each time the shift log says a helper took an item up, as a seat that lasts until that helper's
+/// next line about it.
+fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
+    let mut out: Vec<(String, Seat)> = Vec::new();
+    for line in lines(text) {
+        let trimmed = line.trim();
+        let trimmed = trimmed.strip_prefix("- ").unwrap_or(trimmed);
+        let Some((when, message)) = trimmed.split_once(" · ") else {
+            continue;
+        };
+        let Some((at, _)) = stamp(when) else { continue };
+        let Some(name) = message
+            .strip_prefix("helper ")
+            .and_then(|m| m.split_whitespace().next())
+        else {
+            continue;
+        };
+        if let Some((_, open)) = out
+            .iter_mut()
+            .rev()
+            .find(|(n, s)| n == name && s.to.is_none())
+        {
+            open.to = Some(at);
+        }
+        let (Some(c), Some(WorkerSeat::Host { host, model, .. })) =
+            (HELPER_START.captures(message), leaving::took(message))
+        else {
+            continue;
+        };
+        if let Some(item_id) = idx.helper_item(name, Some(&c[2])) {
+            out.push((
+                name.to_owned(),
+                Seat {
+                    from: at,
+                    to: None,
+                    item_id,
+                    role: Some(helper_role(name)),
+                    host,
+                    model,
+                },
+            ));
+        }
+    }
+    out.into_iter().map(|(_, seat)| seat).collect()
 }
 
 /// Who held each item and when, oldest first: every session the receipts and ledgers record, and
@@ -840,6 +941,24 @@ pub fn seats(records: &Records) -> Vec<Seat> {
             seats.push(seat);
         }
     }
+    for logged in logged_seats(records.shift_log.as_deref(), &idx) {
+        let mut covered = false;
+        for s in seats.iter_mut().filter(|s| {
+            s.item_id == logged.item_id
+                && s.role == logged.role
+                && s.host == logged.host
+                && logged.to.is_none_or(|end| s.from <= end)
+                && s.to.is_none_or(|end| end >= logged.from)
+        }) {
+            covered = true;
+            if s.model == session_spend::UNNAMED || s.model.is_empty() {
+                s.model.clone_from(&logged.model);
+            }
+        }
+        if !covered {
+            seats.push(logged);
+        }
+    }
     let named: Vec<Seat> = seats
         .iter()
         .filter(|s| s.model != session_spend::UNNAMED)
@@ -883,6 +1002,7 @@ pub fn order(punch_list: Option<&str>) -> Vec<(String, Vec<String>)> {
 #[cfg(test)]
 mod tests {
     use super::{build, format_at, order, seats, stamp, Kind, Records};
+    use crate::leaving::Why;
     use crate::run_records::HelperRole;
 
     #[test]
@@ -894,6 +1014,48 @@ mod tests {
         let (epoch, offset) = stamp("2026-11-18 06:00 (UTC+04:00)").unwrap();
         assert_eq!(format_at(epoch, offset), "2026-11-18T06:00:00+04:00");
         assert_eq!(stamp("2026-02-30 06:00 +0400"), None);
+    }
+
+    #[test]
+    fn an_item_whose_hands_changed_twice_in_a_minute_tells_all_three_and_why() {
+        let log = |t: &str, m: &str| format!("2026-12-16 22:10:{t} (UTC+04:00) · {m}\n");
+        let name = "night-helper-w1ex";
+        let records = Records {
+            punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
+            shift_log: Some(
+                [
+                    log("01", &format!("helper {name} started on item w1ex (pid 1, worktree /w) · claude model opus")),
+                    log("05", &format!("helper {name} left item w1ex: signed out · “OAuth session expired”")),
+                    log("06", &format!("helper {name} exited at once: OAuth session expired")),
+                    log("20", &format!("helper {name} started on item w1ex (pid 2, worktree /w) · cursor model grok")),
+                    log("40", &format!("helper {name} left item w1ex: taken off by the owner")),
+                    log("50", &format!("helper {name} clocked out: its worker ended early")),
+                    log("50", &format!("helper {name} resumed on item w1ex (pid 3, worktree /w) · codex")),
+                    log("58", &format!("helper {name} clocked out: the worker finished")),
+                ]
+                .concat(),
+            ),
+            workers: vec![("helper-w1ex".into(), "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into())],
+            run_id: "night".into(),
+            ..Records::default()
+        };
+        let told: Vec<(Kind, Option<Why>, bool)> = build(&records, |k| k.key().to_owned())
+            .into_iter()
+            .map(|m| (m.kind, m.left, m.failed))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                (Kind::HelperJoined, None, false),
+                (Kind::HelperEnded, Some(Why::SignedOut), true),
+                (Kind::HelperJoined, None, false),
+                (Kind::HelperEnded, Some(Why::TakenOff), false),
+                (Kind::HelperJoined, None, false),
+                (Kind::HelperEnded, None, false),
+            ]
+        );
+        let held: Vec<String> = seats(&records).into_iter().map(|s| s.host).collect();
+        assert_eq!(held, ["claude", "cursor", "codex"]);
     }
 
     #[test]

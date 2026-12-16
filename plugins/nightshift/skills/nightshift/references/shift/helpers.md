@@ -47,7 +47,8 @@ in, with usage left. A contract sentence that names which hosts may be used stil
 choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
 
 When a helper stops or never starts, read why (its output, `worker-result`, its transcript) and
-start the next entry in that order with `start-helper`. Stuck means no commit and no receipt progress for the item's
+start the next entry in that order with `start-helper`. End one that is stuck first, with
+`ns stop-shift --run <helper> --reason "stuck: <what you saw>"`, so the records say why it left. Stuck means no commit and no receipt progress for the item's
 soft budget, or for the shift's stall window when the item names none. Say each fallback in the
 receipt, with the host, model and effort and the reason. At the end of the order, work the item
 yourself or leave it open with the reason, as the contract allows. The receipt also names who

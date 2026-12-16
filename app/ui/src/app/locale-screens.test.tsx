@@ -92,6 +92,7 @@ const payload = (url: string, language: string): unknown => {
   if (path === "/api/usage") return USAGE;
   if (path.endsWith("/history")) return { projectId: "p1", name: "harbor", entries: [], condensed: null, subjects: [], usage: USAGE };
   if (path.endsWith("/runs/tidy-logs")) return RUN;
+  if (path.endsWith("/runs/tidy-logs/timeline")) return { projectId: "p1", runId: "tidy-logs", events: [], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] };
   if (path.endsWith("/runs")) return { projectId: "p1", runs: [] };
   if (path.endsWith("/plans/tidy")) return { plan: { key: "tidy", path: ".nightshift/staging/plans/tidy.md", name: "Tidy", contract: "Do the work.", gates: [], roles: NO_ROLES, items: [], record: null, sections: [], lacks: [], run: null, team: { main: null, helpers: null } } };
   if (path.endsWith("/plans/tidy/work")) return { work: NO_WORK };

@@ -104,9 +104,9 @@ const answer = (url: string): Response | Promise<Response> => {
   }
   if (rest === "/timeline") {
     return json({ projectId, runId: run.id, events: [
-      { id: "e1", kind: TIMELINE_KINDS.start, at: "2026-11-18T06:00:00+04:00", itemId: null, decisionId: null, title: null },
-      { id: "e2", kind: TIMELINE_KINDS.itemFinished, at: "2026-11-18T07:00:00+04:00", itemId: "a1aa", decisionId: null, title: "Write it." },
-    ], decisions: { parked: 0, answered: 0 } });
+      { id: "e1", kind: TIMELINE_KINDS.start, at: "2026-11-18T06:00:00+04:00", itemId: null, decisionId: null, title: null, role: null, lane: null, failed: false, left: null, said: null },
+      { id: "e2", kind: TIMELINE_KINDS.itemFinished, at: "2026-11-18T07:00:00+04:00", itemId: "a1aa", decisionId: null, title: "Write it.", role: null, lane: null, failed: false, left: null, said: null },
+    ], decisions: { parked: 0, answered: 0 }, after: {}, seats: [] });
   }
   if (rest.endsWith("/commands")) return Response.json({ groups: [], discrepancies: [] });
   if (rest.startsWith("/receipts/")) {

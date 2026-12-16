@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, type Sprite } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Sprite } from "three";
 import type { Figure } from "../cast";
 import { MATERIALS } from "./palette";
 import { at, badge, ball, block, capsule, nameTag, picture, post, type Solid } from "./shapes";
@@ -8,9 +8,11 @@ const SIZE = 1.22;
 const EASE = 10;
 
 /** What a figure is doing with itself where it stands or sits. */
-export const POSES = { read: "read", queue: "queue", write: "write", stamp: "stamp", stand: "stand", walk: "walk", push: "push", reach: "reach", type: "type", sleep: "sleep", wait: "wait" } as const;
+export const POSES = { read: "read", queue: "queue", write: "write", stamp: "stamp", stand: "stand", walk: "walk", push: "push", reach: "reach", type: "type", sleep: "sleep", wait: "wait", weary: "weary", lost: "lost", slump: "slump", lie: "lie" } as const;
 export type Pose = (typeof POSES)[keyof typeof POSES];
-const SEATED: ReadonlySet<Pose> = new Set([POSES.read, POSES.stamp, POSES.type, POSES.sleep, POSES.wait]);
+const SEATED: ReadonlySet<Pose> = new Set([POSES.read, POSES.stamp, POSES.type, POSES.sleep, POSES.wait, POSES.weary, POSES.lost, POSES.slump]);
+/** Somebody who is unwell: its eyes are dim and it does nothing. */
+const UNWELL: ReadonlySet<Pose> = new Set([POSES.slump, POSES.lie]);
 
 /** Each agent's head has its own shape and crown, so two are told apart before their names are read. */
 const LOOKS: Readonly<Record<string, (head: Group, color: string) => void>> = {
@@ -65,6 +67,9 @@ export class Robot {
   readonly #paper: Solid;
   readonly #sleeps: Sprite[];
   readonly #tag: Sprite;
+  readonly #notes = new Group();
+  #task: string | null = null;
+  #word: string | null = null;
   #pose: Pose = POSES.stand;
   readonly #marker = new Group();
   readonly #extension = post(0.023, 0.016, 1, MATERIALS.metal);
@@ -147,9 +152,40 @@ export class Robot {
     this.#sleeps = [0.34, 0.26].map((scale) => badge("z", "#ffffff", null, scale));
     this.group.add(...this.#sleeps);
     this.#tag = at(nameTag(name, color, 0.26), 0, 1.66, 0);
-    this.group.add(this.#tag);
+    this.group.add(this.#tag, this.#notes);
     this.group.scale.setScalar(SIZE);
     this.pose(POSES.stand);
+  }
+
+  /** Scenery has no name to show. */
+  hideName(): void {
+    this.#tag.removeFromParent();
+  }
+
+  /** The item it works on, written under its name; null for none. */
+  task(text: string | null): void {
+    if (text === this.#task) return;
+    this.#task = text;
+    this.#write();
+  }
+
+  /** A word about it over its name, such as why it left; null for none. */
+  say(text: string | null): void {
+    if (text === this.#word) return;
+    this.#word = text;
+    this.#write();
+  }
+
+  #write(): void {
+    for (const note of [...this.#notes.children]) {
+      note.removeFromParent();
+      if (note instanceof Sprite) {
+        note.material.map?.dispose();
+        note.material.dispose();
+      }
+    }
+    if (this.#task !== null) this.#notes.add(at(nameTag(this.#task, MATERIALS.ink, 0.17), 0, -0.2, 0));
+    if (this.#word !== null) this.#notes.add(at(nameTag(this.#word, MATERIALS.pot, 0.27), 0, 0.3, 0));
   }
 
   wearCap(on: boolean): void {
@@ -179,12 +215,12 @@ export class Robot {
     this.#extension.visible = this.#marker.visible;
     this.#tag.visible = !this.#marker.visible;
     this.#seal.visible = pose === POSES.stamp;
-    const asleep = pose === POSES.sleep;
+    const asleep = pose === POSES.sleep || UNWELL.has(pose);
     for (const eye of this.#eyes) {
       eye.material.emissiveIntensity = asleep ? 0.15 : 1.6;
       eye.scale.y = asleep ? 0.18 : 1;
     }
-    for (const sleep of this.#sleeps) sleep.visible = asleep;
+    for (const sleep of this.#sleeps) sleep.visible = pose === POSES.sleep;
     if (still) this.live(0, 1);
   }
 
@@ -205,8 +241,14 @@ export class Robot {
       this.#extension.position.y = -0.34 - this.#extension.scale.y / 2;
       this.#marker.position.y = -0.36 - this.#extension.scale.y;
     }
-    const tagHeight = waiting ? 1.95 : 1.66;
+    // Somebody lying down keeps its name over it: up is along its front then.
+    const lying = this.#pose === POSES.lie;
+    const tagHeight = lying ? 0.75 : waiting ? 1.95 : 1.66;
     this.#tag.position.y += (tagHeight - this.#tag.position.y) * ease;
+    this.#tag.position.z += ((lying ? 0.85 : 0) - this.#tag.position.z) * ease;
+    this.#notes.position.copy(this.#tag.position);
+    this.#notes.rotation.x = lying ? Math.PI / 2 : 0;
+    this.#notes.visible = this.#tag.visible;
     const flick = Math.sin(Math.min(1, this.#elapsed * 1.9) * Math.PI);
     this.#paper.visible = reading || waiting || press || this.#carrying;
     this.#paper.position.y = reading ? 0.707 + 0.026 * flick : press ? 0.52 : 0.6;
@@ -225,6 +267,12 @@ export class Robot {
       type: [-1.1 + Math.sin(time * 14) * 0.16, -1.1 + Math.sin(time * 14 + 1.7) * 0.16],
       wait: [-0.5, -0.5],
       sleep: [-0.35, -0.35],
+      // The typing slows down to a stop.
+      weary: [-1.1 + Math.sin(time * 5) * 0.1 * Math.max(0, 1 - this.#elapsed), -1.1 + Math.sin(time * 5 + 1.7) * 0.1 * Math.max(0, 1 - this.#elapsed)],
+      // Both hands up: it does not know what happened.
+      lost: [-2.1, -2.1],
+      slump: [0.1, 0.1],
+      lie: [0, 0],
     };
     const [left, right] = armsFor[this.#pose];
     const held = this.#carrying && (striding || this.#pose === POSES.stand) ? -1.49 : null;
@@ -235,13 +283,16 @@ export class Robot {
 
     const penArm = this.#arms[1];
     if (penArm !== undefined) penArm.rotation.z = this.#pose === POSES.write ? Math.sin(time * 8) * 0.091 : press ? 0.45 : 0;
-    const asleep = this.#pose === POSES.sleep;
+    const asleep = this.#pose === POSES.sleep || UNWELL.has(this.#pose);
     const blink = (time + this.#phase) % 3.8;
     for (const eye of this.#eyes) eye.scale.y = asleep ? 0.14 : blink < 0.11 ? 0.18 : 1.4;
     const breath = Math.sin(time * 1.6 + this.#phase);
-    toward(this.#head, this.#marker.visible ? -0.55 : reading || press ? 0.34 + 0.08 * Math.sin(time * 5) : asleep ? 0.42 + breath * 0.03 : this.#pose === POSES.type ? 0.1 : 0);
+    toward(this.#head, this.#marker.visible ? -0.55 : reading || press ? 0.34 + 0.08 * Math.sin(time * 5) : this.#pose === POSES.slump ? 0.95 : this.#pose === POSES.weary ? 0.5 : this.#pose === POSES.lie ? 0 : asleep ? 0.42 + breath * 0.03 : this.#pose === POSES.type ? 0.1 : 0);
     this.#head.rotation.z += ((asleep ? 0.16 : 0) - this.#head.rotation.z) * ease;
-    const gaze = reading ? Math.sin(time * 5) * 0.19 : waiting ? Math.sin(time * 2 + this.#phase) * 0.47 : this.#pose === POSES.type ? Math.sin(time * 0.7 + this.#phase) * 0.18 : 0;
+    const lean = this.#pose === POSES.slump ? 0.42 : this.#pose === POSES.weary ? 0.14 : 0;
+    this.body.rotation.x += (lean - this.body.rotation.x) * ease;
+    this.#head.position.z += ((this.#pose === POSES.slump ? 0.2 : 0) - this.#head.position.z) * ease;
+    const gaze = this.#pose === POSES.lost ? Math.sin(time * 6) * 0.5 : reading ? Math.sin(time * 5) * 0.19 : waiting ? Math.sin(time * 2 + this.#phase) * 0.47 : this.#pose === POSES.type ? Math.sin(time * 0.7 + this.#phase) * 0.18 : 0;
     this.#head.rotation.y += (gaze - this.#head.rotation.y) * ease;
     this.#head.position.y = 0.95 + (striding ? Math.abs(Math.sin(beat)) * 0.04 : breath * 0.008);
     this.#sleeps.forEach((sleep, index) => {

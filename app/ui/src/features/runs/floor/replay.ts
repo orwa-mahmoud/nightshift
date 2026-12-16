@@ -1,6 +1,6 @@
 import type { RunItem } from "@contracts/runs";
 import { ITEM_STATES, RUN_ROLES } from "@contracts/runs";
-import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 
 export const STATION_STATES = {
@@ -28,6 +28,19 @@ export type WorkerRole = typeof COORDINATOR | HelperRole;
 /** Items each item comes after, by id. */
 export type ItemOrder = TimelineResponse["after"];
 
+/** A helper that left an item before it was done, and why, as the records say it. */
+export interface Exit {
+  /** The moment it left, by its id. */
+  readonly id: string;
+  readonly workerId: string;
+  readonly itemId: string;
+  readonly reason: LeaveReason;
+  /** Its own words about it; null when it said none. */
+  readonly said: string | null;
+  /** When, as a time. */
+  readonly at: number;
+}
+
 /** One punch-list item as a station on the floor. */
 export interface FloorStation {
   readonly itemId: string;
@@ -40,6 +53,8 @@ export interface FloorStation {
   readonly waitingOn: readonly string[];
   /** Its last worker failed or it stopped, and no work on it has begun since. */
   readonly failed: boolean;
+  /** Whoever worked it left, and nobody has taken it up since: its paper lies on the empty desk. */
+  readonly left: Exit | null;
   /** How many times work on it began: once, and once more after each failure. */
   readonly tries: number;
   /** How many times a reviewer handed it back to its worker. */
@@ -74,6 +89,8 @@ export interface FloorState {
   readonly decisionIds: readonly string[];
   /** Every decision waiting for the owner, at an item or not, in the order they were parked. */
   readonly parked: readonly ParkedDecision[];
+  /** Every helper that left its item so far, in order. */
+  readonly exits: readonly Exit[];
   /** The shift waits out a usage limit until the watchman brings it back. */
   readonly paused: boolean;
   readonly ended: boolean;
@@ -98,6 +115,7 @@ interface Floor {
   readonly workers: Map<string, FloorWorker>;
   decisionIds: string[];
   parked: ParkedDecision[];
+  readonly exits: Exit[];
   paused: boolean;
   ended: boolean;
 }
@@ -106,8 +124,9 @@ const coordinatorAt = (itemId: string | null, state: WorkerState): FloorWorker =
 
 /** Work on a station begins: the first time, or again after it failed, is one more try. */
 const begin = (station: MutableStation): void => {
-  if (station.tries === 0 || station.failed) station.tries += 1;
+  if (station.tries === 0 || station.failed || station.left !== null) station.tries += 1;
   station.failed = false;
+  station.left = null;
   if (station.state !== STATION_STATES.review) station.state = STATION_STATES.working;
 };
 
@@ -134,6 +153,7 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
     if (station === undefined) return;
     station.state = STATION_STATES.done;
     station.failed = false;
+    station.left = null;
   },
   [TIMELINE_KINDS.itemStopped]: (_floor, _event, station) => {
     if (station === undefined) return;
@@ -152,9 +172,14 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
   [TIMELINE_KINDS.helperEnded]: (floor, event, station) => {
     if (event.itemId === null) return;
     const role = event.role ?? RUN_ROLES.helper;
-    floor.workers.delete(workerId(role, event.lane, event.itemId));
+    const id = workerId(role, event.lane, event.itemId);
+    floor.workers.delete(id);
+    const exit = event.left === null ? null : { id: event.id, workerId: id, itemId: event.itemId, reason: event.left, said: event.said, at: Date.parse(event.at) };
+    if (exit !== null) floor.exits.push(exit);
     if (station === undefined || station.state === STATION_STATES.done) return;
-    if (event.failed) station.failed = true;
+    // Somebody who left is told as that; the item itself has not failed.
+    if (event.failed && exit === null) station.failed = true;
+    if (WORKING_ROLES.has(role)) station.left = exit;
     if (role === RUN_ROLES.review && station.state === STATION_STATES.review) {
       station.state = STATION_STATES.working;
       if (!event.failed) station.returns += 1;
@@ -198,6 +223,7 @@ const stationOf = (item: RunItem): MutableStation => ({
   decisionIds: [],
   waitingOn: [],
   failed: false,
+  left: null,
   tries: 0,
   returns: 0,
   since: null,
@@ -242,10 +268,10 @@ const markWaits = (floor: Floor, order: ItemOrder): void => {
  * out, an item the punch list marks stopped shows stopped.
  */
 export const floorAt = (items: readonly RunItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}): FloorState => {
-  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], parked: [], paused: false, ended: false };
+  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], parked: [], exits: [], paused: false, ended: false };
   const last = replayTo(floor, events, at);
   const span = spanOf(events);
   if (span !== null && at >= span.to) stopLeftovers(floor, items);
   markWaits(floor, order);
-  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, parked: floor.parked, paused: floor.paused, ended: floor.ended, last };
+  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, parked: floor.parked, exits: floor.exits, paused: floor.paused, ended: floor.ended, last };
 };

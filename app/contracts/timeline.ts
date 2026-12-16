@@ -22,6 +22,10 @@ export const TIMELINE_KINDS = {
   clockOut: "clock-out",
 } as const;
 
+/** Why a helper left an item before it was done. */
+export const LEAVE_REASONS = { outOfUsage: "out-of-usage", signedOut: "signed-out", crashed: "crashed", stuck: "stuck", takenOff: "taken-off" } as const;
+export type LeaveReason = (typeof LEAVE_REASONS)[keyof typeof LEAVE_REASONS];
+
 export type TimelineKind = (typeof TIMELINE_KINDS)[keyof typeof TIMELINE_KINDS];
 
 /** One moment, at the time the records give it. */
@@ -38,6 +42,10 @@ export interface TimelineEvent {
   readonly lane: number | null;
   /** A helper's end whose worker exited with a failure status. */
   readonly failed: boolean;
+  /** Why a helper left its item before it was done, when the records say; null for every other moment. */
+  readonly left: LeaveReason | null;
+  /** The agent's own words about why it left; null when it said none. */
+  readonly said: string | null;
 }
 
 /** A stretch of work at one item: who held it, on which agent and model, and for how long. */

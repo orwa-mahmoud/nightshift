@@ -252,7 +252,7 @@ export const RunPage = () => {
             </aside>
             <Stack gap="lg" className={layout.main}>
               <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
-              {section === SECTIONS.items && <ItemCards run={data} pace={pace} onOpen={setReceiptId} />}
+              {section === SECTIONS.items && <ItemCards run={data} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
               {section === SECTIONS.items && <AttemptLanes projectId={projectId} run={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">

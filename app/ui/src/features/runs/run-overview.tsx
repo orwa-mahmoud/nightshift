@@ -1,7 +1,7 @@
 import { scaledText, TYPE_SCALE } from "@core/theme";
 import type { ItemState, RunDetail, RunItem } from "@contracts/runs";
 import { ITEM_STATES } from "@contracts/runs";
-import type { TimelineEvent } from "@contracts/timeline";
+import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
 import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
@@ -13,8 +13,10 @@ import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
 import { IconBolt, IconCalendarTime, IconGavel, IconUsers } from "@tabler/icons-react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { crewOf, neverWorked, type RunPace, workersOf } from "./run-insights";
+import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, MOMENT_MARKS } from "./moments";
 import moments from "./moments.module.css";
 import classes from "./run.module.css";
@@ -192,7 +194,7 @@ const Chip = ({ model, host }: Readonly<{ model: string; host: string }>) => {
 };
 
 /** One item as a card: its state, who worked it and its own time; a click opens its receipt. */
-const ItemCard = ({ run, item, seconds, since, onOpen }: Readonly<{ run: RunDetail; item: RunItem; seconds: number | undefined; since: string | undefined; onOpen: (receiptId: string) => void }>) => {
+const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ run: RunDetail; item: RunItem; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   const helpers = run.helpers.filter((helper) => helper.itemId === item.id);
@@ -221,6 +223,11 @@ const ItemCard = ({ run, item, seconds, since, onOpen }: Readonly<{ run: RunDeta
           {working ? t("item.since", { time: format.time(since) }) : format.duration(seconds)}
         </Text>
       </Group>
+      {handovers.map((line) => (
+        <Text key={line} size="xs" c="dimmed" data-testid="item-handover">
+          {line}
+        </Text>
+      ))}
     </>
   );
   const look = { className: classNames(classes.card, surfaces.solid), style: { "--state-colour": colour }, "data-testid": "run-item" };
@@ -241,13 +248,25 @@ const ItemCard = ({ run, item, seconds, since, onOpen }: Readonly<{ run: RunDeta
   );
 };
 
-export const ItemCards = ({ run, pace, onOpen }: Readonly<{ run: RunDetail; pace: RunPace; onOpen: (receiptId: string) => void }>) => (
-  <div className={classes.cards}>
-    {run.items.map((item) => (
-      <ItemCard key={item.id} run={run} item={item} seconds={pace.itemSeconds.get(item.id)} since={pace.workingSince.get(item.id)} onOpen={onOpen} />
-    ))}
-  </div>
-);
+export const ItemCards = ({ run, timeline, pace, onOpen }: Readonly<{ run: RunDetail; timeline: TimelineResponse | undefined; pace: RunPace; onOpen: (receiptId: string) => void }>) => {
+  const words = useDepartureWords();
+  const changes = useMemo(() => (timeline === undefined ? null : departuresOf(run, timeline)), [run, timeline]);
+  return (
+    <div className={classes.cards}>
+      {run.items.map((item) => (
+        <ItemCard
+          key={item.id}
+          run={run}
+          item={item}
+          seconds={pace.itemSeconds.get(item.id)}
+          since={pace.workingSince.get(item.id)}
+          handovers={changes === null ? [] : changes.departures.filter((departure) => departure.itemId === item.id).map((departure) => words(departure, changes.cast, item.number))}
+          onOpen={onOpen}
+        />
+      ))}
+    </div>
+  );
+};
 
 /** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. */
 export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; empty: string }>) => {
@@ -268,7 +287,7 @@ export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; event
                 const number = numberOf(event.itemId);
                 const mark = MOMENT_MARKS[event.kind];
                 const MarkIcon = mark.icon;
-                const about = event.title ?? "";
+                const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
                 return (
                   <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
                     <Text size="xs" c="dimmed" className={moments.time}>

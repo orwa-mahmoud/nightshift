@@ -20,7 +20,7 @@ const at = (time: string, kind: TimelineKind, itemId: string | null = null, deci
   title: null,
   role: kind === "helper-joined" || kind === "helper-ended" ? "helper" : null,
   lane: null,
-  failed: false,
+  failed: false, left: null, said: null,
 });
 
 /** The fixture shift: a helper, a usage limit, a revival and a parked decision. */

@@ -125,7 +125,23 @@
     "lastRecord": "最後の記録 {{time}}",
     "noRecord": "まだ何も記録されていない",
     "failedExit": "失敗で終了した",
-    "decision": "判断 {{id}}"
+    "decision": "判断 {{id}}",
+    "left": {
+      "out-of-usage": "使用量切れ",
+      "signed-out": "サインアウト",
+      "crashed": "クラッシュ",
+      "stuck": "行き詰まり",
+      "taken-off": "担当を外れた"
+    },
+    "departed": {
+      "out-of-usage": "項目 {{number}} で {{who}} の使用量が切れました。",
+      "signed-out": "項目 {{number}} で {{who}} がサインアウトしました。",
+      "crashed": "項目 {{number}} で {{who}} がクラッシュしました。",
+      "stuck": "項目 {{number}} で {{who}} が行き詰まりました。",
+      "taken-off": "{{who}} は項目 {{number}} の担当を外れました。"
+    },
+    "tookOver": "{{who}} が引き継ぎました。",
+    "nobodyYet": "まだ誰も引き継いでいません。"
   },
   "hero": {
     "items": "項目",

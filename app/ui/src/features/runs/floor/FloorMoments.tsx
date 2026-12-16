@@ -36,7 +36,7 @@ export const FloorMoments = ({ events, at, lastId, numberOf, onSeek }: Readonly<
             const about = [
               event.role === null ? null : workerName({ role: event.role, lane: event.lane }),
               event.itemId === null ? null : t("floor.item", { number: numberOf(event.itemId) }),
-              event.failed ? t("floor.failedExit") : null,
+              event.failed && event.left === null ? t("floor.failedExit") : null,
             ].filter((part) => part !== null);
             return (
               <UnstyledButton
@@ -52,7 +52,7 @@ export const FloorMoments = ({ events, at, lastId, numberOf, onSeek }: Readonly<
                   <MarkIcon size={13} stroke={2} />
                 </Box>
                 <Text span size="xs" fw={600} truncate>
-                  {[t(`floor.kinds.${event.kind}`), ...about].join(" · ")}
+                  {[event.left === null ? t(`floor.kinds.${event.kind}`) : t(`floor.left.${event.left}`), ...about].join(" · ")}
                 </Text>
                 <Text span size="xs" c="dimmed" className={classes.time}>
                   {format.time(event.at)}

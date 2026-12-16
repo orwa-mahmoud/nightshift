@@ -128,7 +128,23 @@
     "lastRecord": "last record {{time}}",
     "noRecord": "nothing recorded yet",
     "failedExit": "exited with a failure",
-    "decision": "Decision {{id}}"
+    "decision": "Decision {{id}}",
+    "left": {
+      "out-of-usage": "Out of usage",
+      "signed-out": "Signed out",
+      "crashed": "Crashed",
+      "stuck": "Stuck",
+      "taken-off": "Taken off"
+    },
+    "departed": {
+      "out-of-usage": "{{who}} ran out of usage on item {{number}}.",
+      "signed-out": "{{who}} was signed out on item {{number}}.",
+      "crashed": "{{who}} crashed on item {{number}}.",
+      "stuck": "{{who}} got stuck on item {{number}}.",
+      "taken-off": "{{who}} was taken off item {{number}}."
+    },
+    "tookOver": "{{who}} took it over.",
+    "nobodyYet": "Nobody has taken it over yet."
   },
   "hero": {
     "items": "Items",

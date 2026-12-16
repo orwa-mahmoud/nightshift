@@ -74,7 +74,7 @@ const moment = (time: string, kind: TimelineKind, itemId: string | null = null, 
   title: null,
   role: null,
   lane: null,
-  failed: false,
+  failed: false, left: null, said: null,
 });
 
 const TIMELINE = {

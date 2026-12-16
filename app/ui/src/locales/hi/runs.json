@@ -128,7 +128,23 @@
     "lastRecord": "अंतिम रिकॉर्ड {{time}}",
     "noRecord": "अभी कुछ दर्ज नहीं",
     "failedExit": "असफलता से निकला",
-    "decision": "निर्णय {{id}}"
+    "decision": "निर्णय {{id}}",
+    "left": {
+      "out-of-usage": "उपयोग खत्म",
+      "signed-out": "साइन आउट",
+      "crashed": "क्रैश हुआ",
+      "stuck": "अटक गया",
+      "taken-off": "हटाया गया"
+    },
+    "departed": {
+      "out-of-usage": "आइटम {{number}} पर {{who}} का उपयोग खत्म हो गया।",
+      "signed-out": "आइटम {{number}} पर {{who}} साइन आउट हो गया।",
+      "crashed": "आइटम {{number}} पर {{who}} क्रैश हो गया।",
+      "stuck": "आइटम {{number}} पर {{who}} अटक गया।",
+      "taken-off": "{{who}} को आइटम {{number}} से हटाया गया।"
+    },
+    "tookOver": "{{who}} ने इसे सँभाला।",
+    "nobodyYet": "अभी किसी ने इसे नहीं सँभाला।"
   },
   "hero": {
     "items": "आइटम",

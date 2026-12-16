@@ -134,7 +134,23 @@
     "lastRecord": "последняя запись {{time}}",
     "noRecord": "пока ничего не записано",
     "failedExit": "вышел с ошибкой",
-    "decision": "Решение {{id}}"
+    "decision": "Решение {{id}}",
+    "left": {
+      "out-of-usage": "Лимит исчерпан",
+      "signed-out": "Вход не выполнен",
+      "crashed": "Сбой",
+      "stuck": "Застрял",
+      "taken-off": "Снят"
+    },
+    "departed": {
+      "out-of-usage": "{{who}}: лимит исчерпан на пункте {{number}}.",
+      "signed-out": "{{who}}: вход потерян на пункте {{number}}.",
+      "crashed": "{{who}}: сбой на пункте {{number}}.",
+      "stuck": "{{who}}: застрял на пункте {{number}}.",
+      "taken-off": "{{who}}: снят с пункта {{number}}."
+    },
+    "tookOver": "Дальше работает {{who}}.",
+    "nobodyYet": "Его пока никто не взял."
   },
   "hero": {
     "items": "Пункты",

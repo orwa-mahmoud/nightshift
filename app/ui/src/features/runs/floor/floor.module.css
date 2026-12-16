@@ -32,3 +32,28 @@
 .time {
   font-variant-numeric: tabular-nums;
 }
+
+/* Who left and who came on, over the foot of the scene. */
+.departures {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline: 12px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.departure {
+  max-inline-size: min(100%, 640px);
+  padding: 6px 14px;
+  border-radius: var(--mantine-radius-xl);
+  background: color-mix(in srgb, var(--mantine-color-body) 90%, transparent);
+  color: var(--mantine-color-text);
+  text-align: center;
+  animation: departure-in 400ms ease-out;
+}
+
+@keyframes departure-in {
+  from {
+    opacity: 0;
+  }
+}

@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::contract::status;
+use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::runs::Role;
 use nightshift_application::app::timeline;
 use nightshift_domain::run_timeline::{Moment, Seat};
@@ -23,6 +23,8 @@ pub fn moment_json(m: &Moment) -> Value {
         "role": m.role.map(|r| Role::Helper(r).word()),
         "lane": m.role.and_then(nightshift_domain::run_records::HelperRole::lane),
         "failed": m.failed,
+        "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
+        "said": m.said,
     })
 }
 

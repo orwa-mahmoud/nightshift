@@ -125,7 +125,23 @@
     "lastRecord": "最近记录 {{time}}",
     "noRecord": "还没有记录",
     "failedExit": "以失败退出",
-    "decision": "决定 {{id}}"
+    "decision": "决定 {{id}}",
+    "left": {
+      "out-of-usage": "用量已用完",
+      "signed-out": "已退出登录",
+      "crashed": "已崩溃",
+      "stuck": "卡住了",
+      "taken-off": "已撤下"
+    },
+    "departed": {
+      "out-of-usage": "{{who}} 在第 {{number}} 项时用量用完。",
+      "signed-out": "{{who}} 在第 {{number}} 项时退出了登录。",
+      "crashed": "{{who}} 在第 {{number}} 项时崩溃。",
+      "stuck": "{{who}} 在第 {{number}} 项上卡住了。",
+      "taken-off": "{{who}} 已从第 {{number}} 项撤下。"
+    },
+    "tookOver": "由 {{who}} 接手。",
+    "nobodyYet": "尚无人接手。"
   },
   "hero": {
     "items": "事项",

@@ -4,6 +4,8 @@ use std::fmt::Write as _;
 
 use nightshift_domain::layout::runs;
 
+use nightshift_domain::leaving::{Left, Why};
+
 use crate::hosts;
 use crate::lease;
 use crate::process::{pid_alive, recorded, Alive};
@@ -58,6 +60,71 @@ pub fn abandoned(site: &Site, helper: &str) -> bool {
     let started = worker_result(site, helper, "exit").is_some()
         || lease::load(&run).is_some_and(|lease| !lease.pid.is_empty());
     run.is_live() && started && !running(site, helper)
+}
+
+/// Says in the shift log why the helper of `site` left its item before it was done, once for each
+/// time it took it up. A run that is no helper, or one that has clocked out, says nothing.
+pub fn left(site: &Site, why: Why, said: Option<String>) {
+    let Some(run) = site.selected_run() else {
+        return;
+    };
+    let Some(item) = site.layout().helper_field(&run, "item") else {
+        return;
+    };
+    if site.path("ended").is_some_and(|e| e.is_file()) {
+        return;
+    }
+    let told = site
+        .path("shift-log")
+        .and_then(|log| std::fs::read_to_string(log).ok())
+        .unwrap_or_default();
+    let mine = format!("helper {run} ");
+    let last = told
+        .lines()
+        .rev()
+        .filter_map(|l| l.split_once(" · "))
+        .map(|(_, message)| message)
+        .find(|m| m.starts_with(&mine));
+    if last.and_then(Left::parse).is_some() {
+        return;
+    }
+    crate::shift_log::note(
+        site,
+        &Left {
+            helper: run,
+            item,
+            why,
+            said,
+        }
+        .line(),
+    );
+}
+
+/// The end of what a worker's CLI printed: the error its last JSON result tells, else its last
+/// lines in plain words.
+#[must_use]
+pub fn last_words(log: &std::path::Path) -> String {
+    const TAIL: u64 = 16 * 1024;
+    const LINES: usize = 4;
+    let text = crate::limits::tail(log, TAIL).unwrap_or_default();
+    let result = text
+        .lines()
+        .rev()
+        .filter(|l| l.trim_start().starts_with('{'))
+        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["is_error"] == true)
+        .and_then(|v| v["result"].as_str().map(str::to_owned));
+    result.unwrap_or_else(|| {
+        let mut lines: Vec<&str> = text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('{'))
+            .rev()
+            .take(LINES)
+            .collect();
+        lines.reverse();
+        lines.join("\n")
+    })
 }
 
 /// The items helpers of `run` are working now.

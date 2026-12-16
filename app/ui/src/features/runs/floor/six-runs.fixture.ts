@@ -32,6 +32,8 @@ const moment = (time: string, kind: TimelineKind, itemId: string | null = null, 
   role: null,
   lane: null,
   failed: false,
+  left: null,
+  said: null,
   ...extra,
 });
 

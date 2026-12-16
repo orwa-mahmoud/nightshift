@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::is_link;
+use nightshift_domain::leaving::Why;
 use nightshift_domain::punch;
 use nightshift_infra::control::{self, Resolved};
 use nightshift_infra::process::{self, pid_alive, recorded, Alive};
@@ -223,6 +224,30 @@ fn stop_named_helper(site: &Site, reason: &str) -> bool {
     wait_worker(&pid)
 }
 
+/// Says why a helper still at work is taken off its item, before it is stopped: the coordinator gives
+/// up on one that is stuck, and the person takes any other off. A coordinator that ends a helper
+/// whose work is done gives no reason, and none is told.
+fn taken_off(site: &Site, reason: &str) {
+    let Some(run) = site.selected_run() else {
+        return;
+    };
+    let Some(parent) = site.layout().helper_field(&run, "parent") else {
+        return;
+    };
+    if !nightshift_infra::helpers::running(site, &run) {
+        return;
+    }
+    let (word, rest) = reason.split_once(':').unwrap_or((reason, ""));
+    let said = Some(rest.trim().to_owned()).filter(|r| !r.is_empty());
+    if word.trim().eq_ignore_ascii_case(Why::Stuck.words()) {
+        nightshift_infra::helpers::left(site, Why::Stuck, said);
+    } else if std::env::var("NIGHTSHIFT_RUN").is_ok_and(|mine| mine == parent) {
+        // The coordinator's own command.
+    } else {
+        nightshift_infra::helpers::left(site, Why::TakenOff, None);
+    }
+}
+
 const STOP_USAGE: &str = include_str!("../../usage/stop-shift.txt");
 const RESET_USAGE: &str = include_str!("../../usage/reset-shift.txt");
 const PURGE_USAGE: &str = include_str!("../../usage/purge-workspace.txt");
@@ -241,6 +266,11 @@ pub fn run_stop(argv: &[String]) -> u8 {
         return fail("stop-shift", "--project is required", 1);
     };
     let reason = value(&pairs, "--reason").unwrap_or_else(|| "stopped by owner".to_owned());
+    if let Ok(r) = control::resolve(Path::new(&project)) {
+        if let Ok(site) = Site::choose(&r.workspace, value(&pairs, "--run")) {
+            taken_off(&site, &reason);
+        }
+    }
     let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--run"));
     if let Some((_, site)) = done {
         if (rc == 0 || rc == 2) && !stop_named_helper(&site, &reason) {

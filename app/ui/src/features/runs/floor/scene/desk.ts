@@ -154,6 +154,12 @@ export class Desk {
     this.show([], palette);
   }
 
+  /** Its screen goes dark, with the work still on it, or comes back on. */
+  dim(dark: boolean): void {
+    this.screen.material.emissiveIntensity = dark ? 0.05 : 0.95;
+    this.screen.material.color.set(dark ? "#3a4056" : "#ffffff");
+  }
+
   lead(coordinates: boolean): void {
     this.#organizer.visible = coordinates;
   }
@@ -175,6 +181,13 @@ export class Desk {
   bring(there: boolean): void {
     this.#there = there;
     if (there) this.group.visible = true;
+  }
+
+  /** Is gone at once, for another to stand in its place. */
+  vanish(): void {
+    this.#there = false;
+    this.group.scale.setScalar(0);
+    this.group.visible = false;
   }
 
   /** Rolls to the place it stands in, or is there at once where `still`. */
