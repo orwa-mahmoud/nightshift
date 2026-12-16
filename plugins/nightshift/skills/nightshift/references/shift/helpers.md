@@ -23,16 +23,18 @@ headless worker. Keep working the next item yourself; the helper's item stays op
 If Start refuses because the host executable is missing, retry the same item after restoring it.
 Starting an item again, on the same host or its fallback, goes on from where the last helper
 stopped: the same worktree and branch, its commits and uncommitted files kept, and a fresh worker
-told to continue from what is there. A helper that is still running is refused. Never delete its worktree or its run folder to go on.
+told to continue from what is there. A helper that is still running is refused. Never delete its
+worktree or its run folder to go on.
 
-When the host's CLI exits at once on a first launch, the refusal prints the CLI's own message and
-the command to retry with. Read that message and the CLI's `--help`, add the option it names after
-`--`, and retry. Nightshift has already cleared that launch, and its branch when that branch has
-no commit of its own, so the retry starts at once. A resume whose CLI exits at once leaves the
-worktree and the branch as they are, so the retry continues from them. Trust the shift's own
-folder freely: pass the option that accepts that folder. Remove a host's permission prompts only
-when the contract or the settings allow it. If the retry still will not start, try the next
-fallback entry, then work the item yourself.
+When the host's CLI exits at once on a first launch, the refusal prints the CLI's own message, who
+takes the item over, and the command to retry with. Retry only when that message asks for an option:
+read the CLI's `--help`, add the option after `--`, and retry once. Any other message, or none, is a
+helper that dropped out: run the command of the fallback. Nightshift has already cleared that
+launch, and its branch when that branch has no commit of its own, so the retry starts at once. A
+resume whose CLI exits at once leaves the worktree and the branch as they are, so the retry
+continues from them. Trust the shift's own folder freely: pass the option that accepts that folder.
+Remove a host's permission prompts only when the contract or the settings allow it. If the retry
+still will not start, try the next fallback entry, then work the item yourself.
 
 An item may name who builds it, who reviews it, and what takes over. The lines are `Worker:`,
 `Review:` and `Fallback:`. Each names a host and, when the owner wrote them, `model <name>` and

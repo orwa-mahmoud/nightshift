@@ -14,7 +14,7 @@ const TEMPLATE: &str =
 
 /// A shift `night` armed in a worktree of its own, whose rules name two stand-in workers: one
 /// that ends at once and one that works for a while.
-fn shift(name: &str, items: &str) -> Fixture {
+pub fn shift(name: &str, items: &str) -> Fixture {
     let f = Fixture::new(name);
     f.file("state-version", "3\n");
     // The slow worker is a script, since a worker's command is its words, not a shell line.
@@ -66,6 +66,11 @@ fn shift(name: &str, items: &str) -> Fixture {
 }
 
 fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
+    ns_with(f, args, &[])
+}
+
+/// `ns` on the shift `night`, with `env` on top of what the fixture sets.
+pub fn ns_with(f: &Fixture, args: &[&str], env: &[(&str, String)]) -> (String, String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .arg(args[0])
@@ -84,6 +89,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);
     command.env("NIGHTSHIFT_RUN", "night");
+    command.envs(env.iter().map(|(k, v)| (k, v)));
     execute(command, None)
 }
 

@@ -70,3 +70,45 @@ fn the_coordinator_is_told_once_who_takes_over() {
     assert!(told().contains("ns start-helper --item bb22 --host cursor --model grok-4.7-low"));
     assert!(!told().contains("is gone"), "said once");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = crate::attempts::shift(
+        "helper-exits-at-once",
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Fallback: cursor model grok\n",
+    );
+    let bin = fixture.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let cli = bin.join("claude");
+    std::fs::write(&cli, "#!/bin/sh\necho 'Error: Not logged in' >&2\nexit 1\n").expect("a CLI");
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    let plugins = fixture.project.join(".home/.claude/plugins");
+    std::fs::create_dir_all(&plugins).expect("a folder");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/nightshift");
+    std::fs::write(
+        plugins.join("installed_plugins.json"),
+        format!("{{\"plugins\": {{\"nightshift@here\": [{{\"installPath\": \"{root}\"}}]}}}}"),
+    )
+    .expect("the installs");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let (out, err, code) = crate::attempts::ns_with(
+        &fixture,
+        &["start-helper", "--item", "aa11", "--host", "claude"],
+        &[("PATH", format!("{}:{path}", bin.display()))],
+    );
+    assert_ne!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("ns start-helper --item aa11 --host cursor --model grok;"),
+        "{out}{err}"
+    );
+    let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    assert_eq!(
+        log.matches("left item aa11: signed out").count(),
+        1,
+        "{log}"
+    );
+}

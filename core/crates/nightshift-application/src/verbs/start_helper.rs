@@ -797,6 +797,11 @@ fn settle(h: &Helper, pid: u32) -> Result<(), u8> {
     }
     let out = h.site.path("worker-output").unwrap_or_default();
     let msg = worker::cli_text(&out);
+    // One that said nothing has only its exit to tell.
+    let said = fs::metadata(&out)
+        .is_ok_and(|m| m.len() > 0)
+        .then(|| msg.clone());
+    nightshift_infra::helpers::left(&h.site, Why::of_exit(1, &msg), said);
     h.log(&format!("helper {} exited at once: {msg}", h.name));
     let verdict = format!("worker the {} CLI exited at once: {msg}", h.o.host);
     if h.resume {
@@ -812,13 +817,18 @@ fn settle(h: &Helper, pid: u32) -> Result<(), u8> {
             )),
         ));
     }
-    Err(super::refuse(
-        &verdict,
-        Some(&format!(
-            "read the message and the CLI's --help, add the option after --, and retry: {}",
-            h.retry()
-        )),
-    ))
+    let punch = h
+        .parent
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    let retry = format!(
+        "read the message and the CLI's --help, add the option after --, and retry: {}",
+        h.retry()
+    );
+    let repair = nightshift_infra::helpers::taken_over_by(&punch, &h.o.item, &h.o.host)
+        .map_or_else(|| retry.clone(), |fallback| format!("hand the item to its fallback: {fallback}; only when the message asks for an option, {retry}"));
+    Err(super::refuse(&verdict, Some(&repair)))
 }
 
 /// The host program a helper's worker runs, at the launch scope; a custom worker has none.

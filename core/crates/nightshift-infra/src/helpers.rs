@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use nightshift_domain::layout::runs;
 
 use nightshift_domain::leaving::{Left, Why};
+use nightshift_domain::plan_records::{self, HostSeat};
 
 use crate::hosts;
 use crate::lease;
@@ -70,6 +71,45 @@ fn last_said<'a>(log: &'a str, helper: &str) -> Option<&'a str> {
         .filter_map(|l| l.split_once(" · "))
         .map(|(_, message)| message)
         .find(|m| m.starts_with(&mine))
+}
+
+/// The options that name a seat to `ns start-helper`.
+fn flags(seat: &HostSeat) -> String {
+    let mut out = format!("--host {}", seat.host);
+    for (flag, value) in [("--model", &seat.model), ("--effort", &seat.effort)] {
+        if let Some(value) = value {
+            write!(out, " {flag} {value}").expect("a String takes any text");
+        }
+    }
+    out
+}
+
+/// Who takes the item over after `host` dropped out: the entry after it in the item's order, which
+/// opens with its worker. The contract's order stands for an item that names none.
+fn next(punch: &str, item: &str, host: &str) -> Option<HostSeat> {
+    let plan = plan_records::plan("", punch, None);
+    let roles = &plan
+        .items
+        .iter()
+        .find(|i| i.id.as_deref() == Some(item))?
+        .roles;
+    let fallback = if roles.fallback.is_empty() {
+        &plan.roles.fallback
+    } else {
+        &roles.fallback
+    };
+    let from = fallback
+        .iter()
+        .position(|seat| seat.host == host)
+        .map_or(0, |at| at + 1);
+    fallback.get(from).cloned()
+}
+
+/// The command that hands `item` to who takes it over after `host` dropped out, as the punch list
+/// says; `None` when it names nobody more.
+#[must_use]
+pub fn taken_over_by(punch: &str, item: &str, host: &str) -> Option<String> {
+    next(punch, item, host).map(|seat| format!("ns start-helper --item {item} {}", flags(&seat)))
 }
 
 /// A helper whose worker is gone before its item was done.
