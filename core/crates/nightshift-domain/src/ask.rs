@@ -12,6 +12,8 @@ pub const STATE: &str = "ask-state";
 pub const SUBMISSION: &str = "submission";
 /// Set on an answer that came after the default had shipped.
 pub const FOLLOW_UP: &str = "follow-up";
+/// The status of a decision put off into a draft.
+pub const PUT_OFF: &str = "later";
 
 /// Whether a parked decision is put to the owner live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -197,6 +199,14 @@ pub fn expired_notice(title: &str, id: &str, minutes: i64, on_timeout: OnTimeout
 /// The message that carries the owner's answer to the shift.
 #[must_use]
 pub fn answer_message(title: &str, id: &str, status: &str, note: &str, late: bool) -> String {
+    if status == PUT_OFF {
+        let mut text = format!("The owner put off the decision '{title}' ({id}): your default stands, and the question waits as a draft for a later shift. Do not ask it again.");
+        if !note.trim().is_empty() {
+            text.push(' ');
+            text.push_str(note.trim());
+        }
+        return text;
+    }
     let mut text = format!("Answer to the decision '{title}' ({id}): {status}.");
     if !note.trim().is_empty() {
         text.push(' ');

@@ -1,6 +1,6 @@
 //! `ns decide`: answer one parked decision. Sets its status, who answered and when, appends the
 //! note under a new `## Answer`, and for a follow-up adds one open item to the named plan, linked
-//! both ways. The pages that list decisions are rebuilt after. With `--submission`, the first
+//! both ways. `later` puts the question into a draft instead, and its default stays in force. The pages that list decisions are rebuilt after. With `--submission`, the first
 //! answer is the answer: the same submission sent again changes nothing, and any other is told who
 //! answered. An answer that comes after a live card's default shipped is recorded as a follow-up,
 //! and an answer to a live card reaches the shift as a message. `wait` returns once the decision
@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::ask::{self, Card};
-use nightshift_domain::{decision, naming, plan, punch, record};
+use nightshift_domain::{decision, draft, naming, plan, punch, record};
 use nightshift_infra::clock::{epoch_now, local_now, Precision};
 use nightshift_infra::labels::{Labels, PRIORITIES, TAGS};
 use nightshift_infra::lock::PidLock;
@@ -19,7 +19,7 @@ use nightshift_infra::plans::start_named;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{decision_pages, ids, write};
+use nightshift_infra::{decision_pages, drafts, ids, trail, write};
 
 const USAGE: &str = include_str!("../../usage/decide.txt");
 
@@ -118,6 +118,7 @@ fn status_of(answer: &str) -> Option<&'static str> {
         "ignore" => Some("ignored"),
         "answer" => Some("answered"),
         "follow-up" => Some("follow-up"),
+        "later" => Some(ask::PUT_OFF),
         _ => None,
     }
 }
@@ -160,10 +161,20 @@ pub fn run(args: &[String]) -> u8 {
     if let Some(code) = settled(&text, &c) {
         return code;
     }
+    if status == ask::PUT_OFF && put_off(&site, &text, &c.id).is_some() {
+        // The same answer from a second window: the draft is there, and there is one of it.
+        println!(
+            "ok answer {status} {} by {}",
+            c.id,
+            record::get(&text, "by")
+        );
+        return 0;
+    }
     let card = Card::of(&text);
-    let late = card.is_some_and(|card| card.default_shipped(epoch_now()));
+    // Put off, the default simply stands: there is nothing for the shift to rework.
+    let late = status != ask::PUT_OFF && card.is_some_and(|card| card.default_shipped(epoch_now()));
     let title = title_of(&text, &c.id);
-    let link = match follow_up_link(&c, &site, &file, &title) {
+    let link = match taken_up(&c, &site, &file, &text) {
         Ok(link) => link,
         Err(code) => return code,
     };
@@ -194,9 +205,10 @@ pub fn run(args: &[String]) -> u8 {
             eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
         }
     }
-    if decision_pages::build(&pages_site).is_err() {
+    let drafted = status != ask::PUT_OFF || drafts::build(&pages_site).is_ok();
+    if decision_pages::build(&pages_site).is_err() || !drafted {
         return refuse(
-            "the answer is saved, but the decision pages were not rewritten",
+            "the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
         );
     }
@@ -291,18 +303,60 @@ fn keys_of(site: &Site, catalog: &str, said: &str) -> Result<Vec<String>, u8> {
         .collect()
 }
 
-/// The link to the plan item a follow-up answer adds, or none for any other answer; a plan that
-/// does not take the item is refused.
-fn follow_up_link(c: &Call, site: &Site, file: &Path, title: &str) -> Result<String, u8> {
-    if c.answer != "follow-up" {
-        return Ok(String::new());
+/// What takes the question up after an answer that leaves it for later, as the answer's own words:
+/// a follow-up's plan item, or the draft of one put off. Nothing for any other answer; a plan or a
+/// draft that could not be written is refused.
+fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8> {
+    match c.answer.as_str() {
+        "follow-up" => follow(site, file, text, &c.id, &c.plan).map_err(|()| {
+            refuse(
+                &format!("plan {} did not take the item", c.plan),
+                "run ns plan-new --name and read the reason",
+            )
+        }),
+        "later" => hold_for_later(site, file, text, &c.id).map_err(|why| {
+            refuse(
+                &format!("no draft was written: {why}"),
+                "check that .nightshift/ is writable, then run this again",
+            )
+        }),
+        _ => Ok(String::new()),
     }
-    follow(site, file, title, &c.id, &c.plan).map_err(|()| {
-        refuse(
-            &format!("plan {} did not take the item", c.plan),
-            "run ns plan-new --name and read the reason",
-        )
+}
+
+/// The draft the decision `id` was put off into, when it still stands as put off.
+fn put_off(site: &Site, text: &str, id: &str) -> Option<drafts::Kept> {
+    if record::get(text, "status") != ask::PUT_OFF {
+        return None;
+    }
+    drafts::all(site).into_iter().find(|k| {
+        trail::records_in(&k.draft.from)
+            .iter()
+            .any(|from| from == id)
     })
+}
+
+/// Writes the decision's question, options and default into a draft, with its priority and tags.
+/// The answer's words say the default stays and link the draft.
+fn hold_for_later(site: &Site, file: &Path, text: &str, id: &str) -> Result<String, String> {
+    let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
+    let dir = |p: &Path| p.display().to_string();
+    let here = file.parent().unwrap_or_else(|| Path::new(""));
+    let mut held = draft::of_decision(text);
+    held.body = trail::moved(site, &held.body, here, &folder);
+    held.from = format!("[{id}]({})", relative(&dir(&folder), &dir(file)));
+    let kept = drafts::add(site, &held)?;
+    let default = draft::default_of(text);
+    let stays = if default.is_empty() {
+        "What the shift did stays in force.".to_owned()
+    } else {
+        format!("The default stays in force: {default}.")
+    };
+    Ok(format!(
+        "{stays}\n\nPut off into the draft [{}]({}).",
+        kept.draft.title,
+        relative(&dir(here), &dir(&kept.file))
+    ))
 }
 
 /// The site whose pages show the decision at `file`: its run's, or the project's for a decision
@@ -323,7 +377,7 @@ fn pages_site(site: Site, ns: &Path, file: &Path) -> Site {
 fn asked(c: &Call) -> Result<&'static str, u8> {
     let Some(status) = status_of(&c.answer) else {
         return Err(usage_error(
-            "the answer is approve, reject, answer, follow-up, ignore, wait or label",
+            "the answer is approve, reject, answer, follow-up, later, ignore, wait or label",
         ));
     };
     if c.answer == "answer" && c.note.trim().is_empty() {
@@ -518,9 +572,9 @@ fn answer(file: &Path, given: &Given<'_>) -> Result<(), ()> {
     write::replace(file, &text).map_err(|_| ())
 }
 
-/// One open item on the named plan, linked both ways; the answer's link to the plan. The caller
-/// holds the lock.
-fn follow(site: &Site, file: &Path, title: &str, id: &str, name: &str) -> Result<String, ()> {
+/// One open item on the named plan, with the question and its default, linked both ways; the
+/// answer's link to the plan. The caller holds the lock.
+fn follow(site: &Site, file: &Path, decision: &str, id: &str, name: &str) -> Result<String, ()> {
     if naming::slug(name).is_empty() {
         return Err(());
     }
@@ -545,8 +599,12 @@ fn follow(site: &Site, file: &Path, title: &str, id: &str, name: &str) -> Result
     if href.is_empty() || back.is_empty() {
         return Err(());
     }
-    let pad = format!("\n- [ ] **{title}** <!-- id: {item} -->\n  - [{id}]({href})\n");
-    write::replace(&plan_file, &plan::insert_items(&text, &pad)).map_err(|_| ())?;
+    let mut asked = draft::of_decision(decision);
+    if let (Some(from), Some(to)) = (file.parent(), plan_file.parent()) {
+        asked.body = trail::moved(site, &asked.body, from, to);
+    }
+    let added = asked.item(&item, &[format!("Decision: [{id}]({href})")]);
+    write::replace(&plan_file, &plan::insert_items(&text, &added)).map_err(|_| ())?;
     Ok(format!("[{name}]({back}#{item})"))
 }
 

@@ -17,21 +17,26 @@
     "label": "回答",
     "approve": "批准默认",
     "reject": "拒绝",
+    "later": "稍后处理",
     "follow-up": "把后续加到一个计划",
     "ignore": "忽略",
     "note": "备注（可选）",
     "plan": "后续所加入的计划",
+    "planNew": "选择一个计划，或输入新计划的名称",
+    "planStarts": "将开始新计划：{{name}}",
     "answer": "用文字回答",
     "hints": {
       "approve": "保留班次的默认选择。",
       "reject": "撤销默认选择。说明原因，以便班次修正。",
-      "follow-up": "在计划中添加一项，稍后处理。",
+      "later": "放入草稿，留给以后的班次。默认选择暂时保留。",
+      "follow-up": "把问题和默认选择加入等待中的计划或新计划。",
       "ignore": "不作判断直接关闭，什么都不会改变。"
     },
     "why": "原因（班次会读取）",
     "do": {
       "approve": "批准",
       "reject": "拒绝默认选择",
+      "later": "稍后处理",
       "follow-up": "添加后续事项",
       "ignore": "作为已忽略关闭"
     }
@@ -56,6 +61,7 @@
     "approved": "已批准",
     "rejected": "已拒绝",
     "follow-up": "后续",
+    "later": "已推迟",
     "ignored": "已忽略"
   },
   "filters": {
@@ -101,6 +107,7 @@
   "quick": {
     "approve": "批准",
     "reject": "拒绝",
+    "later": "稍后",
     "more": "更多回答",
     "rejectHint": "打开该决定，以便说明原因"
   },
@@ -131,6 +138,7 @@
   "bulk": {
     "shown": "此处有 {{number}} 项待定",
     "approve": "全部批准",
+    "later": "全部稍后处理",
     "ignore": "全部忽略",
     "failed": "{{number}} 项未能回答，仍为待定。请重试。"
   }

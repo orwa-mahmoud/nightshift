@@ -8,7 +8,7 @@ import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { IconArrowsMaximize, IconCheck, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { reportError } from "@shared/api/report-error";
@@ -36,7 +36,7 @@ import { ALL_STATES, type DecisionFilters, decisionQuery, FILTER_PARAMS, type Gr
 import { enumOf } from "@shared/catalog/arguments";
 
 /** The answers a card sends in one click; a rejection asks why and a follow-up names a plan, so both open the decision. */
-type QuickAnswer = Extract<Answer, "approve" | "ignore">;
+type QuickAnswer = Extract<Answer, "approve" | "later" | "ignore">;
 
 const NOTICES_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "notice" }).toString();
 const EVERY_DECISION_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" }).toString();
@@ -118,6 +118,20 @@ const DecisionActions = ({ decision, onOpen }: Readonly<{ decision: ProjectDecis
         <Tooltip label={t("quick.rejectHint")} openDelay={300}>
           <Button size="xs" px="xs" variant="light" color={ANSWER_COLOURS.reject} leftSection={<IconX size={14} />} disabled={answering.isPending} onClick={() => { onOpen(decision, "reject"); }}>
             {t("quick.reject")}
+          </Button>
+        </Tooltip>
+        <Tooltip label={t("answer.hints.later")} openDelay={300}>
+          <Button
+            size="xs"
+            px="xs"
+            variant="light"
+            color={ANSWER_COLOURS.later}
+            leftSection={<IconClockPause size={14} />}
+            loading={answering.isPending && answering.variables === "later"}
+            disabled={answering.isPending}
+            onClick={() => { answering.mutate("later"); }}
+          >
+            {t("quick.later")}
           </Button>
         </Tooltip>
         <Menu position="bottom-start" width={260} withinPortal>
@@ -315,7 +329,7 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
         arguments: {
           type: "object",
           properties: {
-            state: { type: "string", description: "open, all, answered, approved, rejected, follow-up or ignored." },
+            state: { type: "string", description: "open, all, answered, approved, rejected, follow-up, later (put off into a draft) or ignored." },
             words: { type: "string", description: "Words to find in the title, the text and the answer." },
             run: { type: "string", description: "A run's name." },
             item: { type: "string", description: "An item's id." },

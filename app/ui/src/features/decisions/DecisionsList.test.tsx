@@ -193,6 +193,20 @@ describe("the decisions list", () => {
     expect(screen.queryByTestId("decision-view")).toBeNull();
   });
 
+  it("puts an open decision off from its card in one click, and a group of them after asking", async () => {
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    const card = (await screen.findAllByTestId("decision-card")).find((candidate) => candidate.textContent.includes(DECISION.title));
+    if (card === undefined) throw new Error("the decision's card is missing");
+    await userEvent.click(within(card).getByRole("button", { name: "Later" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "later" } }]); });
+    expect(screen.queryByTestId("decision-view")).toBeNull();
+    sent = [];
+    await userEvent.click(screen.getByRole("button", { name: "Do all later" }));
+    expect(sent).toEqual([]);
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Do later/ }));
+    await waitFor(() => { expect(sent.map(({ body }) => body)).toEqual([{ answer: "later" }, { answer: "later" }]); });
+  });
+
   it("rejects from a card by opening the decision to say why, and sends the reason with it", async () => {
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     const card = (await screen.findAllByTestId("decision-card")).find((candidate) => candidate.textContent.includes(DECISION.title));
@@ -415,5 +429,17 @@ describe("the decisions page", () => {
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
     await userEvent.click(await within(drawer).findByRole("button", { name: "Add the follow-up" }));
     await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: { answer: "follow-up", plan: "Keel maintenance" } }]); });
+  });
+
+  it("starts a new plan with a follow-up when the project has none", async () => {
+    stubFetch((request) => (request.url.endsWith("/plans") ? Response.json({ plans: [] }) : serve([DECISION])(request)));
+    sent = [];
+    open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
+    await userEvent.click(await screen.findByText(DECISION.title));
+    const view = await screen.findByTestId("decision-view");
+    await userEvent.click(within(view).getByRole("button", { name: "Add a follow-up to a plan" }));
+    await userEvent.type(await within(view).findByRole("combobox", { name: "Plan for the follow-up" }), "Tidy names ");
+    await userEvent.click(within(view).getByRole("button", { name: "Add the follow-up" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/decisions/k7qm", body: { answer: "follow-up", plan: "Tidy names" } }]); });
   });
 });

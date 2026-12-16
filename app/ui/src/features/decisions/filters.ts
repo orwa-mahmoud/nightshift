@@ -6,7 +6,7 @@ import { useSearchParams } from "react-router";
 export const ALL_STATES = "all";
 export type StateChoice = DecisionState | typeof ALL_STATES;
 
-export const STATE_CHOICES: readonly StateChoice[] = [DECISION_STATES.open, ALL_STATES, DECISION_STATES.answered, DECISION_STATES.approved, DECISION_STATES.rejected, DECISION_STATES.followUp, DECISION_STATES.ignored];
+export const STATE_CHOICES: readonly StateChoice[] = [DECISION_STATES.open, ALL_STATES, DECISION_STATES.answered, DECISION_STATES.approved, DECISION_STATES.rejected, DECISION_STATES.followUp, DECISION_STATES.later, DECISION_STATES.ignored];
 
 /** What the list can be grouped by; none is one list. */
 export const GROUPS = ["none", "project", "run", "state"] as const;

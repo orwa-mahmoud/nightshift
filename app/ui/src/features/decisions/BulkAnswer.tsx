@@ -5,15 +5,15 @@ import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { enumOf } from "@shared/catalog/arguments";
 import { useAction } from "@shared/catalog/context";
 import { type Answer, ANSWER_COLOURS, answerDecision, type ProjectDecision } from "@shared/decisions/answer";
-import { IconCheck, IconEyeOff } from "@tabler/icons-react";
+import { IconCheck, IconClockPause, IconEyeOff } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** The answers that need no words, so many decisions can take the same one. */
-const BULK_ANSWERS = ["approve", "ignore"] as const satisfies readonly Answer[];
+const BULK_ANSWERS = ["approve", "later", "ignore"] as const satisfies readonly Answer[];
 type BulkAnswer = (typeof BULK_ANSWERS)[number];
-const ICONS = { approve: <IconCheck size={14} />, ignore: <IconEyeOff size={14} /> } as const;
+const ICONS = { approve: <IconCheck size={14} />, later: <IconClockPause size={14} />, ignore: <IconEyeOff size={14} /> } as const;
 const PERCENT = 100;
 
 /** Answers every open decision the list shows at once: the filters choose them, and a dialog says how many before anything is sent. */
@@ -49,12 +49,12 @@ export const BulkAnswerBar = ({ decisions }: Readonly<{ decisions: readonly Proj
       descriptor: {
         key: "decision.answer-shown",
         kind: ACTION_KINDS.write,
-        description: "Give every open decision the list shows the same answer: approve each one's default, or ignore them. Narrow the list with decision.find first.",
+        description: "Give every open decision the list shows the same answer: approve each one's default, put each off into a draft of its own (later), or ignore them. Narrow the list with decision.find first.",
         arguments: { type: "object", properties: { answer: { type: "string", enum: enumOf(BULK_ANSWERS), description: "The answer." } }, required: ["answer"], additionalProperties: false },
       },
       isAvailable: () => decisions.length > 1,
       run: async (args) => {
-        const { answered, failed } = await answering.mutateAsync(args.answer === "approve" ? "approve" : "ignore");
+        const { answered, failed } = await answering.mutateAsync(args.answer as BulkAnswer);
         return { answered, failed };
       },
     }),

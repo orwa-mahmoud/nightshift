@@ -130,7 +130,7 @@ fn decisions_are_answered_as_the_shell_answers_them() {
         let (out, err, code) = call(&mut shell, &theirs.project);
         let err = err.replace(
             "approve, reject, follow-up or ignore",
-            "approve, reject, answer, follow-up, ignore, wait or label",
+            "approve, reject, answer, follow-up, later, ignore, wait or label",
         );
         assert_eq!(
             call(&mut native, &ours.project),

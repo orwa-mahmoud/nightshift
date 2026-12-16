@@ -94,7 +94,8 @@ fn targets(text: &str) -> Vec<String> {
 }
 
 /// The ids of the decisions and drafts `text` links to.
-fn records_in(text: &str) -> Vec<String> {
+#[must_use]
+pub fn records_in(text: &str) -> Vec<String> {
     targets(text)
         .iter()
         .filter_map(|t| {

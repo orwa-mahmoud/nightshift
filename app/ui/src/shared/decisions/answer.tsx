@@ -2,9 +2,9 @@ import type { Decision, DecisionResponse, DecisionState } from "@contracts/plans
 import { DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Button, Group, Select, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
+import { Autocomplete, Button, Group, SimpleGrid, Stack, Text, Textarea } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCodeOf, sendJson } from "../api/client";
 import { fillPath } from "../api/paths";
@@ -16,7 +16,7 @@ import { enumOf, projectIdField, textArgument } from "@shared/catalog/arguments"
 import { useReceiptProblem } from "../catalog/receipt-problem";
 import { usePlans } from "../plans/use-plans";
 
-export const ANSWERS = ["approve", "reject", "follow-up", "ignore"] as const;
+export const ANSWERS = ["approve", "reject", "later", "follow-up", "ignore"] as const;
 export type Answer = (typeof ANSWERS)[number];
 /** The colour each state is shown in, wherever a decision's state is a badge. */
 export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
@@ -25,6 +25,7 @@ export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
   [DECISION_STATES.approved]: "teal",
   [DECISION_STATES.rejected]: "red",
   [DECISION_STATES.followUp]: "grape",
+  [DECISION_STATES.later]: "indigo",
   [DECISION_STATES.ignored]: "gray",
 };
 
@@ -32,6 +33,7 @@ export const STATE_COLOURS: Readonly<Record<DecisionState, string>> = {
 export const ANSWER_COLOURS: Readonly<Record<Answer, string>> = {
   approve: STATE_COLOURS[DECISION_STATES.approved],
   reject: STATE_COLOURS[DECISION_STATES.rejected],
+  later: STATE_COLOURS[DECISION_STATES.later],
   "follow-up": STATE_COLOURS[DECISION_STATES.followUp],
   ignore: STATE_COLOURS[DECISION_STATES.ignored],
 };
@@ -51,8 +53,8 @@ export const answerDecision = (projectId: string, decisionId: string, answer: An
   });
 
 /**
- * The controls that answer an open decision: the four answers, each saying what it does, the note
- * (for a rejection, the reason the shift reads), and the plan a follow-up joins. `initial` is the
+ * The controls that answer an open decision: the answers, each saying what it does, the note
+ * (for a rejection, the reason the shift reads), and the plan a follow-up joins or starts. `initial` is the
  * answer chosen when the form opens.
  */
 export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined }>) => {
@@ -62,14 +64,15 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
   const problemOf = useReceiptProblem();
   const [answer, setAnswer] = useState<Answer>(initial);
   const [note, setNote] = useState("");
-  const [plan, setPlan] = useState<string | null>(null);
+  const [plan, setPlan] = useState("");
+  const hints = useId();
   const followUp = answer === "follow-up";
   const plans = usePlans(decision.projectId, followUp);
   const planNames = (plans.data?.plans ?? []).map((candidate) => candidate.name);
-  const selectedPlan = plan !== null && planNames.includes(plan) ? plan : null;
-  const canSubmit = !followUp || (selectedPlan !== null && plans.error === null);
+  const chosenPlan = plan.trim();
+  const canSubmit = !followUp || (chosenPlan !== "" && plans.error === null);
   const submission = useMutation({
-    mutationFn: () => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: selectedPlan ?? "" })),
+    mutationFn: () => catalog.execute(clickCall("decision.answer", { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? chosenPlan : "" })),
     onError: (error) => { reportError(error, "decision.answer"); },
   });
   /** Why the answer did not go through: the request failed, or the catalog refused it. Null when it did, or is not sent yet. */
@@ -89,31 +92,34 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
     <Stack gap="sm" data-testid="decision-answer">
       <Stack gap={6}>
         {/* Each answer is its own button, so Tab and Shift+Tab step through them; the one chosen is pressed. */}
-        <SimpleGrid cols={{ base: 2, xs: 4 }} spacing="xs" role="group" aria-label={t("answer.label")}>
+        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs" role="group" aria-label={t("answer.label")}>
           {ANSWERS.map((value) => (
             <Button
               key={value}
               size="sm"
               radius="md"
               color={ANSWER_COLOURS[value]}
-              variant={value === answer ? "filled" : "default"}
-              // A long answer wraps onto a second line rather than losing its end in a narrow dialog.
+              variant={value === answer ? "light" : "default"}
               h="100%"
-              mih={36}
-              py={6}
-              styles={{ label: { whiteSpace: "normal", textAlign: "center", lineHeight: 1.25 } }}
+              py={8}
+              justify="flex-start"
+              styles={{ label: { whiteSpace: "normal", textAlign: "start", lineHeight: 1.3 } }}
               aria-pressed={value === answer}
+              aria-label={t(`answer.${value}`)}
+              aria-describedby={`${hints}-${value}`}
               onClick={() => { setAnswer(value); }}
             >
-              {t(`answer.${value}`)}
+              <span>
+                {t(`answer.${value}`)}
+                <Text id={`${hints}-${value}`} component="span" display="block" size="xs" fw={400} c={value === answer ? "inherit" : "dimmed"}>
+                  {t(`answer.hints.${value}`)}
+                </Text>
+              </span>
             </Button>
           ))}
         </SimpleGrid>
-        <Text size="xs" c="dimmed" data-testid="answer-hint">
-          {t(`answer.hints.${answer}`)}
-        </Text>
       </Stack>
-      {followUp && <FollowUpPlans plans={plans} choices={planNames} value={selectedPlan} onChange={setPlan} />}
+      {followUp && <FollowUpPlans plans={plans} choices={planNames} value={plan} onChange={setPlan} />}
       <Textarea
         label={answer === "reject" ? t("answer.why") : t("answer.note")}
         value={note}
@@ -135,16 +141,22 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve" }: Readon
 const FollowUpPlans = ({ plans, choices, value, onChange }: Readonly<{
   plans: ReturnType<typeof usePlans>;
   choices: string[];
-  value: string | null;
-  onChange: (value: string | null) => void;
+  value: string;
+  onChange: (value: string) => void;
 }>) => {
   const { t } = useTranslation(NAMESPACES.decisions);
-  const { t: tPlans } = useTranslation(NAMESPACES.plans);
+  const name = value.trim();
   return (
     <QueryState isPending={plans.isPending} error={plans.error} hasData={plans.data !== undefined} onRetry={() => void plans.refetch()}>
-      {choices.length === 0
-        ? <StateView state={{ kind: "empty", message: tPlans("empty") }} />
-        : <Select label={t("answer.plan")} data={choices} value={value} onChange={onChange} searchable />}
+      <Autocomplete
+        label={t("answer.plan")}
+        placeholder={t("answer.planNew")}
+        description={name !== "" && !choices.includes(name) ? t("answer.planStarts", { name }) : undefined}
+        inputWrapperOrder={["label", "input", "description"]}
+        data={choices}
+        value={value}
+        onChange={onChange}
+      />
     </QueryState>
   );
 };
@@ -158,7 +170,7 @@ export const useDecisionAnswer = (decisions: readonly ProjectDecision[]): void =
       descriptor: {
         key: "decision.answer",
         kind: ACTION_KINDS.write,
-        description: "Answer a parked decision: approve its default, reject it, add a follow-up to a plan, or ignore it.",
+        description: "Answer a parked decision: approve its default, reject it, put it off into a draft (later) with its default in force, add a follow-up to a plan, or ignore it.",
         projectArgument: "projectId",
         arguments: {
           type: "object",
@@ -167,7 +179,7 @@ export const useDecisionAnswer = (decisions: readonly ProjectDecision[]): void =
             decisionId: { type: "string", enum: enumOf(ids), description: "The decision." },
             answer: { type: "string", enum: [...ANSWERS], description: "The answer." },
             note: { type: "string", description: "A note kept with the answer." },
-            plan: { type: "string", description: "For a follow-up, the plan it joins." },
+            plan: { type: "string", description: "For a follow-up, the plan it joins, or the name of a new one." },
           },
           required: ["projectId", "decisionId", "answer"],
           additionalProperties: false,

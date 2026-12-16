@@ -18,7 +18,14 @@ use super::verbs::{self, VerbError};
 /// process files, helpers' copies and the receipts repository.
 const SKIPPED: [&str; 4] = ["run", "worktrees", "helpers", ".git"];
 /// The answers `ns decide` takes.
-const ANSWERS: [&str; 5] = ["approve", "reject", "answer", "follow-up", "ignore"];
+const ANSWERS: [&str; 6] = [
+    "approve",
+    "reject",
+    "answer",
+    "follow-up",
+    "later",
+    "ignore",
+];
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
 const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];

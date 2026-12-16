@@ -17,21 +17,26 @@
     "label": "Answer",
     "approve": "Approve the default",
     "reject": "Reject",
+    "later": "Do later",
     "follow-up": "Add a follow-up to a plan",
     "ignore": "Ignore",
     "note": "Note (optional)",
     "plan": "Plan for the follow-up",
+    "planNew": "Pick a plan, or name a new one",
+    "planStarts": "Starts a new plan: {{name}}",
     "answer": "Answer in words",
     "hints": {
       "approve": "Keep the shift's default as it stands.",
       "reject": "Undo the default. Say why, so the shift can fix it.",
-      "follow-up": "Add an item to a plan to deal with it later.",
+      "later": "Put it in a draft for a later shift. The default stays for now.",
+      "follow-up": "Add its question and default to a plan, waiting or new.",
       "ignore": "Close it without a verdict. Nothing changes."
     },
     "why": "Why (the shift reads this)",
     "do": {
       "approve": "Approve",
       "reject": "Reject the default",
+      "later": "Do later",
       "follow-up": "Add the follow-up",
       "ignore": "Close as ignored"
     }
@@ -56,6 +61,7 @@
     "approved": "Approved",
     "rejected": "Rejected",
     "follow-up": "Follow-up",
+    "later": "Put off",
     "ignored": "Ignored"
   },
   "filters": {
@@ -101,6 +107,7 @@
   "quick": {
     "approve": "Approve",
     "reject": "Reject",
+    "later": "Later",
     "more": "More answers",
     "rejectHint": "Opens the decision so you can say why"
   },
@@ -131,6 +138,7 @@
   "bulk": {
     "shown": "{{number}} open here",
     "approve": "Approve all",
+    "later": "Do all later",
     "ignore": "Ignore all",
     "failed": "{{number}} could not be answered and stay open. Try again."
   }

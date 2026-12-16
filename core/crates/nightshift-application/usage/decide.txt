@@ -1,6 +1,6 @@
 ns decide — answer one parked decision.
 
-  ns decide [--project DIR] <id> approve|reject|answer|follow-up|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--submission ID]
+  ns decide [--project DIR] <id> approve|reject|answer|follow-up|later|ignore [--by NAME] [--note TEXT] [--plan PLAN] [--submission ID]
   ns decide [--project DIR] <id> wait [--seconds N]
   ns decide [--project DIR] <id> label [--priority NAME] [--tags NAME,NAME]
 
@@ -9,9 +9,11 @@ Sets that decision's status, by and answered, and appends the note under a new
 matches no decision is refused with the ids still open. Answering again appends
 another answer and leaves the earlier one in the file. answer gives an answer in
 words and needs --note. follow-up adds one open item to the plan named with
---plan, creating that plan when it is missing; the item links to the decision
-and the answer links to the plan. The pages that list decisions are rebuilt
-after the file is written.
+--plan, creating that plan when it is missing; the item carries the question and
+its default and links to the decision, and the answer links to the plan. later
+puts the question, its options and its default into a draft (see ns draft) and
+leaves the default in force; answered twice, there is still one draft. The pages
+that list decisions are rebuilt after the file is written.
 
 With --submission the first answer is the answer: the same submission sent again
 changes nothing and is acknowledged again, and any other submission to a decision

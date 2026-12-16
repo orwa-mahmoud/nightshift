@@ -67,6 +67,8 @@ pub enum State {
     Approved,
     Rejected,
     FollowUp,
+    /// Put off into a draft, its default in force.
+    Later,
     Ignored,
 }
 
@@ -80,6 +82,7 @@ impl State {
             "approved" => Self::Approved,
             "rejected" => Self::Rejected,
             "follow-up" => Self::FollowUp,
+            "later" => Self::Later,
             "ignored" => Self::Ignored,
             _ => Self::Answered,
         }
@@ -93,6 +96,7 @@ impl State {
             Self::Approved => "approved",
             Self::Rejected => "rejected",
             Self::FollowUp => "follow-up",
+            Self::Later => "later",
             Self::Ignored => "ignored",
         }
     }
@@ -592,7 +596,7 @@ fn disposition_suffix(status: &str, by: &str, answered: &str) -> String {
         s
     };
     match status {
-        "approved" | "follow-up" => {
+        "approved" | "follow-up" | "later" => {
             let mut s = format!("{SEPARATOR}answered by");
             if !by.is_empty() {
                 s.push(' ');

@@ -87,6 +87,7 @@ export const DECISION_STATES = {
   approved: "approved",
   rejected: "rejected",
   followUp: "follow-up",
+  later: "later",
   ignored: "ignored",
 } as const;
 

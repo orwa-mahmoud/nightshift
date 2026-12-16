@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::decision::{self, tags_of, Bullet, PRIORITY, TAGS};
+use crate::decision::{self, tags_of, PRIORITY, TAGS};
 use crate::punch::{self, ItemState};
 use crate::{naming, record};
 
@@ -340,24 +340,44 @@ pub fn circle(
     None
 }
 
-/// The draft a decision that is put off becomes: what it asked, its options and its default.
+/// The draft that holds the decision file `text`: its question as the title, then everything it
+/// says up to its first answer, with its priority and tags.
 #[must_use]
-pub fn of_decision(title: &str, bullet: &Bullet) -> Draft {
-    let mut body = bullet.rest.clone();
-    for marker in &bullet.markers {
-        if !body.is_empty() {
-            body.push('\n');
-        }
-        body.push_str("- ");
-        body.push_str(marker.trim().trim_start_matches("- "));
-    }
+pub fn of_decision(text: &str) -> Draft {
+    let body = record::body(text).replace("\r\n", "\n");
+    let body = body.trim_start_matches('\n');
+    let (heading, rest) = match body.strip_prefix("# ") {
+        Some(after) => after.split_once('\n').unwrap_or((after, "")),
+        None => ("", body),
+    };
+    let asked = rest.split("\n## Answer\n").next().unwrap_or_default();
+    let (title, words) = decision::headline(heading, asked.trim());
     Draft {
-        title: title.to_owned(),
-        body,
-        priority: bullet.priority.clone(),
-        tags: tags_of(&bullet.tags),
+        title,
+        body: words,
+        priority: record::get(text, PRIORITY),
+        tags: tags_of(&record::get(text, TAGS)),
         ..Draft::default()
     }
+}
+
+/// A default as decisions write it: a line of its own, or named inside a sentence and followed by
+/// how to undo it.
+static DEFAULT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?im)\bdefault(?: applied)?:\s*(.+?)\.?(?:\s+(?:reverse|rollback|undo)\b.*| · .*)?$",
+    )
+    .expect("compiles")
+});
+
+/// The default the decision file `text` says was applied; empty when it names none.
+#[must_use]
+pub fn default_of(text: &str) -> String {
+    let words = record::body(text).replace("**", "");
+    let asked = words.split("\n## Answer\n").next().unwrap_or_default();
+    DEFAULT
+        .captures(asked)
+        .map_or_default(|found| found[1].trim().to_owned())
 }
 
 #[cfg(test)]
@@ -402,6 +422,19 @@ mod tests {
             "Compare two plans side by side in separate worktrees"
         );
         assert!(idea.body.contains("let the person pick one"));
+    }
+
+    #[test]
+    fn a_default_is_read_from_its_own_line_or_from_a_sentence() {
+        for (said, default) in [
+            ("**Default:** keep them.\n**Rollback:** rename later.", "keep them"),
+            ("It stops. Default applied: left as it is, because it needs a crate. Reverse by approving one.", "left as it is, because it needs a crate"),
+            ("Which? · default applied: the first one · why: it is shorter", "the first one"),
+            ("Nothing is named here.", ""),
+        ] {
+            let text = format!("---\nstatus: open\n---\n# Which?\n\n{said}\n");
+            assert_eq!(default_of(&text), default, "{said}");
+        }
     }
 
     #[test]
