@@ -80,6 +80,9 @@
     "noReceipt": "这个条目还没有回执。",
     "onItem": "{{who}} 在条目 {{number}}",
     "openHelper": "打开助手的运行",
+    "camera": "跟随动作",
+    "planBoard": "任务清单",
+    "parkingBoard": "待议问题",
     "noHelperRun": "记录里还没有这个工作者自己的运行。",
     "kinds": {
       "start": "班次开始",

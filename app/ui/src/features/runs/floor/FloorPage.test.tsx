@@ -11,6 +11,7 @@ import type { Stage } from "./stage";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-runs.fixture";
 
 const shown: Stage[] = [];
+const direct = vi.fn();
 
 // jsdom has no WebGL: the scene is replaced by one that records what the page asks it to show.
 vi.mock("./floor-scene", () => ({
@@ -22,6 +23,7 @@ vi.mock("./floor-scene", () => ({
       shown.push(stage);
     }
     readonly repaint = vi.fn();
+    readonly direct = direct;
     readonly setTime = vi.fn();
     readonly dispose = vi.fn();
   },
@@ -107,6 +109,18 @@ describe("the shift floor", () => {
     renderWithProviders(<RouterProvider router={router} />, { catalog });
     return catalog;
   };
+
+  it("can follow the action without changing the selected moment", async () => {
+    start();
+    const button = await screen.findByRole("button", { name: "Follow action" });
+    const before = shown.at(-1);
+    await userEvent.click(button);
+    expect(direct).toHaveBeenLastCalledWith(true);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(button);
+    expect(direct).toHaveBeenLastCalledWith(false);
+    expect(shown.at(-1)).toEqual(before);
+  });
 
   it("lists the shift's moments, and shows the floor as it stood at the one clicked", async () => {
     start();

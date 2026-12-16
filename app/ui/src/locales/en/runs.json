@@ -80,6 +80,9 @@
     "noReceipt": "This item has no receipt yet.",
     "onItem": "{{who}} on item {{number}}",
     "openHelper": "Open this worker's run",
+    "camera": "Follow action",
+    "planBoard": "Punch list",
+    "parkingBoard": "Parking lot",
     "noHelperRun": "The records hold no run of its own for this worker yet.",
     "kinds": {
       "start": "Shift started",

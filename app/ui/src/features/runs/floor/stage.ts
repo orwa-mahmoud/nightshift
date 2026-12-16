@@ -1,7 +1,7 @@
 import { plainText, parseInline } from "@shared/markdown/parse";
 import type { Cast } from "./cast";
-import type { FloorState, FloorStation, StationState } from "./replay";
-import { COORDINATOR, STATION_STATES, WORKER_STATES } from "./replay";
+import type { FloorState, FloorStation, ParkedDecision, StationState } from "./replay";
+import { COORDINATOR, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
 
 /** One figure at a moment: on the bench, or at its desk with the papers it has in hand. */
 export interface Actor {
@@ -14,6 +14,8 @@ export interface Actor {
   /** The items in its hands, the one it works on last. */
   readonly papers: readonly string[];
   readonly asleep: boolean;
+  /** It is there to look at work already done, so it reads its paper rather than types. */
+  readonly reads: boolean;
 }
 
 /** One item as a paper: on the plan board, or in somebody's hands. */
@@ -34,6 +36,13 @@ export interface Paper {
 export interface Stage {
   readonly actors: readonly Actor[];
   readonly papers: readonly Paper[];
+  /** Every decision waiting for the owner, at an item or not, in the order they were parked: the notes on the decisions board. */
+  readonly decisionIds: readonly string[];
+  /**
+   * Who pins each decision's note up, by its id: the helper the parking moment names, else whoever has
+   * its item in hand, else the coordinator as messenger. A decision with nobody at a desk to bring it has none.
+   */
+  readonly notedBy: ReadonlyMap<string, string>;
   readonly paused: boolean;
 }
 
@@ -41,6 +50,20 @@ const IN_HAND: ReadonlySet<StationState> = new Set([STATION_STATES.working, STAT
 
 /** The item a worker is on goes last: the one its screen shows. */
 const currentLast = (papers: readonly string[], current: string | null): readonly string[] => (current !== null && papers.includes(current) ? [...papers.filter((id) => id !== current), current] : papers);
+
+/** Who brings each parked decision to the board, of those at a desk at this moment. */
+const notersOf = (parked: readonly ParkedDecision[], actors: readonly Actor[], papers: readonly Paper[], paused: boolean): ReadonlyMap<string, string> => {
+  const atDesk = actors.filter((actor) => actor.slot !== null);
+  const messenger = paused ? undefined : atDesk.find((actor) => actor.coordinates)?.figureId;
+  const noters = new Map<string, string>();
+  for (const { decisionId, itemId, by } of parked) {
+    const parker = by === null ? undefined : atDesk.find((actor) => actor.workerId === by)?.figureId;
+    const holder = itemId === null ? undefined : papers.find((paper) => paper.itemId === itemId)?.holders.at(-1);
+    const noter = parker ?? holder ?? messenger;
+    if (noter !== undefined) noters.set(decisionId, noter);
+  }
+  return noters;
+};
 
 /**
  * Places everyone for the floor as it stood at `at`. A helper has the paper of its item; the
@@ -85,7 +108,8 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       slot,
       papers: held,
       asleep: slot === null || held.length === 0 || (coordinates && state.paused),
+      reads: helping !== undefined && READING_ROLES.has(helping.worker.role),
     };
   });
-  return { actors, papers, paused: state.paused };
+  return { actors, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), paused: state.paused };
 };

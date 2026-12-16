@@ -18,6 +18,8 @@ vi.mock("three", async (importOriginal) => {
     readonly setPixelRatio = (): void => undefined;
     readonly setSize = (): void => undefined;
     render(scene: Scene, camera: Camera): void {
+      scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld(true);
       rendered.scene = scene;
       rendered.camera = camera;
     }
@@ -43,12 +45,12 @@ const SECOND = paper("b2", 2);
 const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300" };
 const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa" };
 const CAST: Cast = { figures: [OPUS, GROK], turns: [], slots: 2 };
-const opus = (papers: readonly string[]): Actor => ({ figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0 });
-const grok = (itemId: string | null): Actor => ({ figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null });
+const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0 });
+const grok = (itemId: string | null): Actor => ({ reads: false, figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null });
 /** Opus has the second item in hand and Grok sleeps on the bench. */
-const ALONE: Stage = { papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus(["b2"]), grok(null)], paused: false };
+const ALONE: Stage = { decisionIds: [], notedBy: new Map(), papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus(["b2"]), grok(null)], paused: false };
 /** Grok has taken the second item over. */
-const HELPED: Stage = { papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), grok("b2")], paused: false };
+const HELPED: Stage = { decisionIds: [], notedBy: new Map(), papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), grok("b2")], paused: false };
 
 const picked = (node: Object3D): FloorPick | undefined => (node.userData as { pick?: FloorPick }).pick;
 
@@ -173,6 +175,45 @@ describe("the floor scene", () => {
     expect(scene.busy).toBe(false);
     expect(setOut).toBeGreaterThan(1);
     expect(placeOf("helper-b2").distanceTo(seat)).toBeLessThan(0.05);
+  });
+
+  it("pins a run question, opens it from the board, and clears it on a seek", () => {
+    const { scene, picks, canvas } = open();
+    build(scene);
+    scene.show(ALONE, false);
+    scene.show({ ...ALONE, decisionIds: ["q"], notedBy: new Map([["q", OPUS.id]]) }, true);
+    expect(scene.busy).toBe(true);
+    for (let frame = 0; frame < 600 && scene.busy; frame++) nextFrame();
+    const notes: Object3D[] = [];
+    rendered.scene?.traverse((node) => { if (picked(node)?.kind === "decision") notes.push(node); });
+    expect(notes).toHaveLength(1);
+    click(canvas, notes[0]);
+    expect(picks).toEqual([{ kind: "decision", decisionId: "q" }]);
+    scene.show(ALONE, false);
+    nextFrame();
+    click(canvas, notes[0]);
+    expect(picks).toHaveLength(1);
+    scene.dispose();
+  });
+
+  it("keeps following on a click and gives the camera to a drag or zoom", () => {
+    const { scene, canvas } = open();
+    build(scene);
+    scene.show(ALONE, false);
+    const manual = vi.fn();
+    scene.onManualCamera = manual;
+    scene.direct(true);
+    nextFrame();
+    click(canvas, paperOf("a1"));
+    expect(manual).not.toHaveBeenCalled();
+    canvas.dispatchEvent(new MouseEvent("pointerdown", { clientX: 5 }));
+    canvas.dispatchEvent(new MouseEvent("pointermove", { clientX: 48 }));
+    canvas.dispatchEvent(new MouseEvent("pointerup", { clientX: 48 }));
+    expect(manual).toHaveBeenCalledTimes(1);
+    scene.direct(true);
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 8 }));
+    expect(manual).toHaveBeenCalledTimes(2);
+    scene.dispose();
   });
 
   it("puts everyone in place at once for a person who asked for less motion", () => {

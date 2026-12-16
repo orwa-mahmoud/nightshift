@@ -58,11 +58,22 @@ export interface FloorWorker {
   readonly state: WorkerState;
 }
 
+/** A decision waiting for the owner, as it was parked. */
+export interface ParkedDecision {
+  readonly decisionId: string;
+  /** The item it was parked at; null for one that names no item. */
+  readonly itemId: string | null;
+  /** The helper whose moment parked it; null when the moment names no helper. */
+  readonly by: string | null;
+}
+
 export interface FloorState {
   readonly stations: readonly FloorStation[];
   readonly workers: readonly FloorWorker[];
   /** Decisions waiting for the owner that name no item. */
   readonly decisionIds: readonly string[];
+  /** Every decision waiting for the owner, at an item or not, in the order they were parked. */
+  readonly parked: readonly ParkedDecision[];
   /** The shift waits out a usage limit until the watchman brings it back. */
   readonly paused: boolean;
   readonly ended: boolean;
@@ -86,6 +97,7 @@ interface Floor {
   readonly stations: Map<string, MutableStation>;
   readonly workers: Map<string, FloorWorker>;
   decisionIds: string[];
+  parked: ParkedDecision[];
   paused: boolean;
   ended: boolean;
 }
@@ -99,8 +111,10 @@ const begin = (station: MutableStation): void => {
   if (station.state !== STATION_STATES.review) station.state = STATION_STATES.working;
 };
 
-/** Roles whose work is the item's own; a reviewer and a judge look at work already done. */
+/** Roles whose work is the item's own. */
 const WORKING_ROLES: ReadonlySet<HelperRole> = new Set([RUN_ROLES.helper, RUN_ROLES.attempt]);
+/** Roles that look at work already done: they read it, and write none of it. */
+export const READING_ROLES: ReadonlySet<WorkerRole> = new Set([RUN_ROLES.review, RUN_ROLES.judge]);
 
 type Apply = (floor: Floor, event: TimelineEvent, station: MutableStation | undefined) => void;
 
@@ -160,10 +174,13 @@ const APPLY: Readonly<Record<TimelineKind, Apply>> = {
   [TIMELINE_KINDS.decisionParked]: (floor, event, station) => {
     if (event.decisionId === null) return;
     const id = event.decisionId;
+    const by = event.role === null || event.itemId === null ? null : workerId(event.role, event.lane, event.itemId);
+    floor.parked = [...floor.parked.filter((known) => known.decisionId !== id), { decisionId: id, itemId: station?.itemId ?? null, by }];
     if (station === undefined) floor.decisionIds = [...floor.decisionIds.filter((known) => known !== id), id];
     else station.decisionIds = [...station.decisionIds.filter((known) => known !== id), id];
   },
   [TIMELINE_KINDS.decisionAnswered]: (floor, event) => {
+    floor.parked = floor.parked.filter((known) => known.decisionId !== event.decisionId);
     floor.decisionIds = floor.decisionIds.filter((id) => id !== event.decisionId);
     for (const candidate of floor.stations.values()) candidate.decisionIds = candidate.decisionIds.filter((id) => id !== event.decisionId);
   },
@@ -225,10 +242,10 @@ const markWaits = (floor: Floor, order: ItemOrder): void => {
  * out, an item the punch list marks stopped shows stopped.
  */
 export const floorAt = (items: readonly RunItem[], events: readonly TimelineEvent[], at: number, order: ItemOrder = {}): FloorState => {
-  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], paused: false, ended: false };
+  const floor: Floor = { stations: new Map(items.map((item) => [item.id, stationOf(item)])), workers: new Map(), decisionIds: [], parked: [], paused: false, ended: false };
   const last = replayTo(floor, events, at);
   const span = spanOf(events);
   if (span !== null && at >= span.to) stopLeftovers(floor, items);
   markWaits(floor, order);
-  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, paused: floor.paused, ended: floor.ended, last };
+  return { stations: [...floor.stations.values()], workers: [...floor.workers.values()], decisionIds: floor.decisionIds, parked: floor.parked, paused: floor.paused, ended: floor.ended, last };
 };

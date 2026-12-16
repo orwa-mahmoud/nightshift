@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from "three";
+import { Group, type Object3D, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from "three";
 import type { Paper } from "../stage";
 import { STATION_STATES } from "../replay";
 import { type FloorPalette, MATERIALS } from "./palette";
@@ -7,7 +7,7 @@ import { at, badge, ball, block, drawing, FONT, post, type Solid, writeLines } f
 /** How high the board's lower edge hangs. */
 const LOWER_EDGE = 0.85;
 const MARGIN = 0.22;
-const GAP = 0.12;
+const GAP = 0.14;
 /** A paper is about this much wider than it is tall. */
 const SHAPE = 1.7;
 const [WIDE, TALL] = [544, 320];
@@ -38,18 +38,25 @@ const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =
     const color = paper.failed ? palette.failed : palette.station[paper.state];
     const closed = paper.state === STATION_STATES.done || paper.state === STATION_STATES.stopped;
     if (taken) {
+      context.fillStyle = "#fff5dc";
+      context.globalAlpha = 0.8;
+      context.fillRect(0, 0, WIDE, TALL);
       context.strokeStyle = holder;
       context.globalAlpha = 0.9;
       context.setLineDash([22, 16]);
       context.lineWidth = 9;
       context.strokeRect(12, 12, WIDE - 24, TALL - 24);
       context.setLineDash([]);
-      context.globalAlpha = 0.55;
+      context.globalAlpha = 0.84;
     } else {
       context.fillStyle = MATERIALS.paper;
       context.fillRect(0, 0, WIDE, TALL);
       context.fillStyle = color;
       context.fillRect(0, TALL - 16, WIDE, 16);
+    }
+    if (taken) {
+      context.fillStyle = holder;
+      context.fillRect(0, 0, 15, TALL);
     }
     const box = 84;
     context.lineWidth = 8;
@@ -70,6 +77,15 @@ const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =
       context.lineTo(92, 82);
       context.stroke();
     }
+    if (taken && !paper.failed) {
+      context.fillStyle = holder;
+      context.beginPath();
+      context.arc(WIDE - 76, 69, 22, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.roundRect(WIDE - 114, 94, 76, 30, [22, 22, 4, 4]);
+      context.fill();
+    }
     context.fillStyle = MATERIALS.ink;
     context.textBaseline = "middle";
     context.font = `700 72px ${FONT}`;
@@ -82,7 +98,7 @@ const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =
       context.fillStyle = palette.failed;
       context.font = `700 84px ${FONT}`;
       context.fillText("!", WIDE - 64, 86);
-    } else if (paper.after.length > 0 && !taken) {
+    } else if (paper.after.length > 0 && !taken && !closed) {
       // It waits for these.
       context.globalAlpha = 0.6;
       context.font = `600 40px ${FONT}`;
@@ -91,7 +107,24 @@ const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =
     }
   });
 
+const plaque = (text: string, width: number, accent: string) => {
+  const map = drawing(640, 112, (ctx) => {
+    ctx.fillStyle = MATERIALS.ink;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, 640, 112, 25);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.fillRect(25, 26, 10, 60);
+    ctx.font = '700 70px ' + FONT;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 334, 57, 550);
+  });
+  return new Mesh(new PlaneGeometry(width, 0.39), new MeshBasicMaterial({ map, transparent: true }));
+};
+
 interface Sheet {
+
   readonly group: Group;
   readonly face: Mesh<PlaneGeometry, MeshBasicMaterial>;
   readonly pin: Solid;
@@ -102,18 +135,33 @@ interface Sheet {
 /** The plan on the wall: every item a paper, ticked when it is done, an outline where one was taken. */
 export class Board {
   readonly group = new Group();
+  readonly #progress = new Map<string, Solid>();
+  readonly #parking = new Group();
+  readonly #notes: Group[] = [];
   readonly #sheets = new Map<string, Sheet>();
 
   constructor(papers: readonly Paper[], { width, height }: { readonly width: number; readonly height: number }, palette: FloorPalette) {
     const middle = LOWER_EDGE + height / 2;
     this.group.add(at(block(width + 0.16, height + 0.16, 0.1, MATERIALS.woodDark, 0.05), 0, middle, 0), at(block(width, height, 0.04, MATERIALS.cork, 0.02, { roughness: 1 }), 0, middle, 0.05));
-    const inner = { width: width - MARGIN * 2, height: height - MARGIN * 2 };
+    const header = 0.43;
+    const panel = this.#parking;
+    panel.position.set(width / 2 + 1.25, 2.46, 0.04);
+    panel.add(block(2.09, 2.03, 0.12, MATERIALS.woodDark),
+      at(block(1.94, 1.88, 0.04, "#42616b"), 0, 0, 0.07),
+      at(plaque(palette.labels?.parking ?? "?", 1.88, palette.decision), 0, 0.69, 0.1));
+    this.group.add(panel, at(plaque(palette.labels?.plan ?? "☷", 2.16, MATERIALS.bulb), 0, LOWER_EDGE + height - 0.29, 0.1));
+    const inner = { width: width - MARGIN * 2, height: height - MARGIN * 2 - header };
     const { columns, paper: size } = gridFor(papers.length, inner.width, inner.height);
     const tall = size / SHAPE;
     const rows = Math.ceil(papers.length / columns);
     papers.forEach((paper, index) => {
       const [column, row] = [index % columns, Math.floor(index / columns)];
-      const group = at(new Group(), (column - (columns - 1) / 2) * (size + GAP), middle + ((rows - 1) / 2 - row) * (tall + GAP), 0.085);
+      const segment = inner.width / papers.length;
+      const bar = at(block(segment * 0.95, 0.063, 0.025, MATERIALS.woodDark, 0.012),
+        -inner.width / 2 + (index + 0.5) * segment, LOWER_EDGE + 0.111, 0.084);
+      this.group.add(bar);
+      this.#progress.set(paper.itemId, bar);
+      const group = at(new Group(), (column - (columns - 1) / 2) * (size + GAP), middle - header / 2 + ((rows - 1) / 2 - row) * (tall + GAP), 0.085);
       group.rotation.z = (((index * 7) % 5) - 2) * 0.008;
       const face = new Mesh(new PlaneGeometry(size, tall), new MeshBasicMaterial({ transparent: true }));
       const pin = at(ball(0.035, MATERIALS.pot), 0, tall / 2 - 0.03, 0.02);
@@ -131,6 +179,38 @@ export class Board {
       lamp.rotation.x = 0.5;
       this.group.add(lamp, at(block(0.03, 0.03, 0.42, MATERIALS.metal, 0.01), x, middle + height / 2 + 0.28, 0.18));
     }
+  }
+
+  parkingPoint(): Vector3 {
+    return this.#parking.getWorldPosition(new Vector3());
+  }
+
+  /** Keep every open question selectable, including those without an item. */
+  showParking(ids: readonly string[], markNote: (id: string, obj: Object3D) => void): void {
+    const columns = Math.max(1, Math.ceil(Math.sqrt(ids.length)));
+    const rows = Math.max(1, Math.ceil(ids.length / columns));
+    const size = Math.min(0.91, 1.73 / columns, 1.31 / rows);
+    this.#notes.forEach((note) => { note.visible = false; });
+    ids.forEach((id, i) => {
+      let note = this.#notes[i];
+      if (note === undefined) {
+        note = new Group();
+        note.add(block(0.91, 0.9, 0.035, "#ffe17c", 0.014),
+          at(ball(0.065, MATERIALS.pot), 0, 0.38, 0.058),
+          at(badge("?", MATERIALS.ink, null, 0.84), 0, 0.034, 0.04),
+          at(block(0.58, 0.031, 0.009, "#c8953f"), 0, -0.29, 0.021));
+        this.#parking.add(note);
+        this.#notes.push(note);
+      }
+      note.visible = true;
+      note.scale.setScalar(size);
+      const col = i % columns;
+      const row = Math.floor(i / columns);
+      const across = Math.min(columns, ids.length - row * columns);
+      note.position.set((col - (across - 1) / 2) * size, -0.22 + ((rows - 1) / 2 - row) * size, 0.13);
+      note.rotation.z = i % 2 === 0 ? -0.066 : 0.055;
+      markNote(id, note);
+    });
   }
 
   /** The parts of one item's paper: the paper, and the note that a decision waits on it. */
@@ -154,6 +234,7 @@ export class Board {
     const shown = JSON.stringify([paper, holder, palette.station, palette.failed]);
     if (shown === sheet.shown) return;
     sheet.shown = shown;
+    this.#progress.get(paper.itemId)?.material.color.set(paper.failed ? palette.failed : (holder ?? palette.station[paper.state]));
     sheet.face.material.map?.dispose();
     sheet.face.material.map = drawPaper(paper, palette, holder);
     sheet.face.material.needsUpdate = true;

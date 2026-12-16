@@ -80,6 +80,9 @@
     "noReceipt": "この項目にはまだレシートがありません。",
     "onItem": "{{who}} が項目 {{number}}",
     "openHelper": "ヘルパーの実行を開く",
+    "camera": "動きを追う",
+    "planBoard": "作業リスト",
+    "parkingBoard": "保留中の質問",
     "noHelperRun": "記録には、この作業者自身の実行がまだありません。",
     "kinds": {
       "start": "シフト開始",

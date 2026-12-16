@@ -31,7 +31,7 @@ import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
-import { playOn, type Speed, SPEEDS } from "./playback";
+import { playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
 import { stageAt } from "./stage";
 import { SECOND_MS } from "@core/time";
@@ -43,11 +43,13 @@ const FEW_MOMENTS = 2;
 
 /** The floor's colours from the app's theme, so it follows light and dark. */
 const usePalette = (): FloorPalette => {
+  const { t } = useTranslation(NAMESPACES.runs);
   const theme = useMantineTheme();
   const scheme = useComputedColorScheme("light");
   return useMemo(() => {
     const shade = (color: string, light: number, dark: number) => theme.colors[color]?.[scheme === "dark" ? dark : light] ?? "#888888";
     return {
+      labels: { plan: t("floor.planBoard"), parking: t("floor.parkingBoard") },
       station: {
         waiting: shade("gray", 4, 5),
         blocked: shade("gray", 6, 7),
@@ -60,7 +62,7 @@ const usePalette = (): FloorPalette => {
       decision: shade("yellow", 5, 5),
       failed: shade("red", 6, 5),
     };
-  }, [theme, scheme]);
+  }, [theme, scheme, t]);
 };
 
 /** Opens a helper's own run; says so plainly when the records hold none for it. */
@@ -133,6 +135,7 @@ export const FloorPage = () => {
   const [noWebgl, setNoWebgl] = useState(false);
   const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
+  const [cinematic, setCinematic] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [following, setFollowing] = useState(false);
   const [speed, setSpeed] = useState<Speed>("normal");
@@ -175,7 +178,7 @@ export const FloorPage = () => {
 
   useEffect(() => {
     if (!playing || span === null) return undefined;
-    const times = events.map((event) => Date.parse(event.at)).sort((left, right) => left - right);
+    const times = playbackTimes(events);
     const timer = setInterval(() => {
       // The next moment waits until everyone has done what this one asked of them.
       if (scene.current?.busy === true) return;
@@ -196,6 +199,7 @@ export const FloorPage = () => {
     if (element === null || run.data === undefined) return undefined;
     try {
       const created = new FloorScene(element, palette, reducedMotion, setPicked);
+      created.onManualCamera = () => { setCinematic(false); };
       created.build(stageRef.current.papers, cast, figureName);
       created.show(stageRef.current, false);
       shownMoments.current = momentsBy(events, atRef.current);
@@ -211,8 +215,11 @@ export const FloorPage = () => {
       scene.current = null;
     };
     // The scene is built once per run's set of items; colours and state follow below.
-  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => figure.id).join("|"), cast.slots, reducedMotion]);
+  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => figure.id).join("|"), cast.slots, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
 
+  useEffect(() => {
+    scene.current?.direct(cinematic && !reducedMotion);
+  }, [cinematic, reducedMotion, holder, cast, palette]);
   useEffect(() => scene.current?.repaint(palette), [palette]);
   useEffect(() => {
     const moments = momentsBy(events, at);
@@ -373,6 +380,11 @@ export const FloorPage = () => {
                 <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={togglePlay}>
                   {playing ? t("floor.pause") : t("floor.play")}
                 </Button>
+                {!reducedMotion && !noWebgl && (
+                  <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
+                    {t("floor.camera")}
+                  </Button>
+                )}
                 {live && (
                   <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
                     {t("floor.live")}

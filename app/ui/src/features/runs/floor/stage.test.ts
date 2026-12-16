@@ -75,6 +75,50 @@ describe("the workshop at a moment", () => {
   });
 });
 
+describe("who reads and who brings a decision to the board", () => {
+  const decided = (kind: TimelineKind, time: string, itemId: string | null, decisionId: string, role: TimelineSeat["role"] = null) => ({ ...moment(kind, time, itemId, role), id: `${kind}:${decisionId}`, decisionId });
+  // Grok helps on item 1 and parks a question there; the shift parks one of its own; GPT reviews item 1 and parks another; the owner answers the first; the shift waits out a usage limit.
+  const events = [
+    moment("start", "06:00", null),
+    moment("item-started", "06:00", "a1aa"),
+    moment("helper-joined", "06:10", "a1aa", "helper"),
+    decided("decision-parked", "06:15", "a1aa", "d1", "helper"),
+    decided("decision-parked", "06:16", null, "d2"),
+    moment("helper-ended", "06:20", "a1aa", "helper"),
+    moment("helper-joined", "06:25", "a1aa", "review"),
+    decided("decision-parked", "06:27", "a1aa", "d3"),
+    decided("decision-answered", "06:30", null, "d1"),
+    moment("usage-limit", "06:40", null),
+  ];
+  const cast = castOf(events, [seat("06:00", null, "a1aa", "claude", "claude-opus-5-5"), seat("06:10", "06:20", "a1aa", "cursor", "grok-4.7-xhigh", "helper"), seat("06:25", null, "a1aa", "codex", "gpt-6.2-sol", "review")]);
+  const name = (id: string | undefined) => cast.figures.find((figure) => figure.id === id)?.name;
+  const stage = (time: string) => {
+    const at = Date.parse(sixAt(time));
+    return stageAt(floorAt(SIX_ITEMS.slice(0, 1), events, at), cast, at);
+  };
+  const noters = (time: string) => Object.fromEntries([...stage(time).notedBy].map(([decisionId, figureId]) => [decisionId, name(figureId)]));
+
+  it("puts every waiting decision on the board in the order it was parked, at an item or not, and takes an answered one down", () => {
+    expect(stage("06:17").decisionIds).toEqual(["d1", "d2"]);
+    expect(stage("06:28").decisionIds).toEqual(["d1", "d2", "d3"]);
+    expect(stage("06:31").decisionIds).toEqual(["d2", "d3"]);
+  });
+
+  it("has the helper its moment names bring a decision, else whoever has the item, else the coordinator as messenger", () => {
+    expect(noters("06:17")).toEqual({ d1: "Grok 4.7", d2: "Opus 5.5" });
+    expect(noters("06:28")).toMatchObject({ d2: "Opus 5.5", d3: "GPT 6.2" });
+  });
+
+  it("sends no messenger while the coordinator sleeps out a usage limit", () => {
+    expect(noters("06:45")).toEqual({ d3: "GPT 6.2" });
+  });
+
+  it("has a reviewer read its paper, and nobody else at a desk", () => {
+    const readers = stage("06:28").actors.filter((actor) => actor.slot !== null).map((actor) => [name(actor.figureId), actor.reads]);
+    expect(readers).toEqual([["Opus 5.5", false], ["GPT 6.2", true]]);
+  });
+});
+
 describe("playing a shift", () => {
   it("stops at each moment on the way, and gets through a long wait in seconds", () => {
     const hour = 60 * 60 * 1000;

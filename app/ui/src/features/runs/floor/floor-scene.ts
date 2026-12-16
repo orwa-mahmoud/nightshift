@@ -1,14 +1,16 @@
 import { AmbientLight, DirectionalLight, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PCFShadowMap, PerspectiveCamera, Raycaster, Scene, Sprite, Timer, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Cast, Figure } from "./cast";
+import { type Delivery, facingTo, type HandIn, lineOf, lineUp, sideBySide } from "./choreography";
 import { STATION_STATES } from "./replay";
 import { Bench, benchWidth, SEAT_HEIGHT } from "./scene/bench";
 import { Board } from "./scene/board";
 import { Burst } from "./scene/burst";
+import { Director } from "./scene/director";
 import { Desk, SEAT, SEAT_FACING } from "./scene/desk";
 import { Errands, type Spot } from "./scene/errands";
 import type { FloorPalette } from "./scene/palette";
-import { POSES, Robot } from "./scene/robot";
+import { type Pose, POSES, Robot } from "./scene/robot";
 import { Room, WALL_AT } from "./scene/room";
 import { at } from "./scene/shapes";
 import { skyAt, skyBackground } from "./scene/sky";
@@ -48,6 +50,26 @@ const OVER_BOARD = 1.3;
 const SITS = SEAT_HEIGHT - 0.21;
 const FACING_PERSON = 0;
 const FACING_WALL = Math.PI;
+/** How far the line of figures bringing papers back stands off the walkway, toward the next desk. */
+const LINE_SIDE = 0.79;
+/** Closer than this, a figure is already where it is going. */
+const THERE = 0.05;
+
+/** How long each beat lasts, in seconds of an ordinary walk: long enough to be seen and read. */
+const BEATS = {
+  /** Handing a paper over. */
+  hand: 0.45,
+  /** Whoever takes a paper over reads it before the one who brought it goes. */
+  read: 1.6,
+  /** The next in line lets the one before it walk off first. */
+  clear: 0.6,
+  /** The coordinator stamps an item it closes, at its desk, before it hangs it up. */
+  stamp: 0.8,
+  /** Pinning a decision's note on the decisions board. */
+  write: 1.1,
+  /** The longest anyone waits on somebody else, for each one ahead of it, before it goes on regardless. */
+  patience: 9,
+} as const;
 
 /** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
@@ -110,17 +132,37 @@ interface Trip {
   readonly hang: string[];
   /** Papers to take from the board. */
   readonly take: string[];
-  /** Figures to hand a paper to. */
-  readonly give: string[];
+  /** Of the papers it hangs, those it closes as the coordinator: it stamps them first. */
+  readonly stamp: string[];
+  /** Papers to bring to another figure. */
+  readonly give: Delivery[];
   /** Figures to get a paper from. */
   readonly receive: string[];
+}
+
+/** Decisions one figure brings to the decisions board, and where it stands to pin them. */
+interface Notes {
+  readonly decisionIds: readonly string[];
+  readonly at: Vector3;
+}
+
+/** Everything one figure has to act out for a change. */
+interface Cue {
+  readonly trip: Trip | undefined;
+  /** Somebody brings it a paper or it fetches one, so its desk shows the papers once they change hands. */
+  readonly waited: boolean;
+  /** The line at each desk papers are brought to. */
+  readonly handIns: ReadonlyMap<string, HandIn>;
+  /** The papers brought to its own desk in this change, to read as they come. */
+  readonly brought: readonly Delivery[];
+  readonly notes: Notes | undefined;
 }
 
 /** Every change of hands between two moments, as what each figure has to do about it. */
 const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
   const trips = new Map<string, Trip>();
   const tripOf = (figureId: string): Trip => {
-    const trip = trips.get(figureId) ?? { hang: [], take: [], give: [], receive: [] };
+    const trip = trips.get(figureId) ?? { hang: [], stamp: [], take: [], give: [], receive: [] };
     trips.set(figureId, trip);
     return trip;
   };
@@ -132,7 +174,9 @@ const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
     const closes = isClosed(paper) && !isClosed(was);
     if (paper.holders.length === 0) {
       const by = was.holders.at(-1) ?? (closes ? coordinator : undefined);
-      if (by !== undefined) tripOf(by).hang.push(paper.itemId);
+      if (by === undefined) continue;
+      tripOf(by).hang.push(paper.itemId);
+      if (closes && by === coordinator) tripOf(by).stamp.push(paper.itemId);
       continue;
     }
     const newcomers = paper.holders.filter((id) => !was.holders.includes(id));
@@ -141,7 +185,7 @@ const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
       const helped = from !== undefined && before.actors.some((actor) => actor.figureId === from && !actor.coordinates);
       if (from === undefined) tripOf(figureId).take.push(paper.itemId);
       // A helper brings the paper back to the coordinator; everyone else goes to get theirs.
-      else if (helped && figureId === coordinator) tripOf(from).give.push(figureId);
+      else if (helped && figureId === coordinator) tripOf(from).give.push({ from, to: figureId, itemId: paper.itemId });
       else tripOf(figureId).receive.push(from);
     }
   }
@@ -160,6 +204,15 @@ export class FloorScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 300);
+  readonly #director: Director;
+  #following = false;
+  onManualCamera?: () => void;
+
+  direct(on: boolean): void {
+    if (this.#following && !on) this.#director.reset();
+    this.#following = on && !this.reducedMotion;
+  }
+
   readonly #controls: OrbitControls;
   readonly #ambient = new AmbientLight(0xffffff, 1);
   readonly #sun = new DirectionalLight(0xffffff, 1);
@@ -177,6 +230,10 @@ export class FloorScene {
   #bench: Bench | null = null;
   #stage: Stage | null = null;
   #papers = new Map<string, Paper>();
+  /** Papers being brought to a desk, one line at each, until each has been read. */
+  #handIns: HandIn[] = [];
+  /** Decisions whose note somebody is on the way to pin up: the board shows them once it is there. */
+  readonly #unwritten = new Set<string>();
   #lamps = 1;
   /** Whether something on show still waits for an errand to bring it up to date. */
   #behind = false;
@@ -201,11 +258,13 @@ export class FloorScene {
     this.#sun.shadow.normalBias = 0.03;
     this.#scene.add(this.#ambient, this.#sun, this.#sun.target);
     this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement);
+    this.#director = new Director(this.#controls);
     this.#controls.enableDamping = !reducedMotion;
     this.#controls.maxPolarAngle = Math.PI / 2.1;
     this.#controls.minDistance = 5;
-    // Once the person has moved the camera, a change of the window's size leaves it where they put it.
-    this.#controls.addEventListener("start", () => { this.#moved = true; });
+    this.#renderer.domElement.addEventListener("pointermove", this.#drag);
+    this.#renderer.domElement.addEventListener("pointercancel", this.#cancel);
+    this.#renderer.domElement.addEventListener("wheel", this.#manual, { passive: true });
     this.#resize = new ResizeObserver(() => { this.#fit(); });
     this.#resize.observe(container);
     this.#renderer.domElement.addEventListener("pointerdown", this.#press);
@@ -228,6 +287,8 @@ export class FloorScene {
     }
     this.#players.clear();
     this.#stage = null;
+    this.#handIns = [];
+    this.#unwritten.clear();
     const board = boardSize(papers.length);
     const plan = board.width;
     const seats = benchWidth(cast.figures.length);
@@ -275,16 +336,23 @@ export class FloorScene {
     const trips = tripsBetween(before, stage);
     const carried = new Set([...trips.values()].flatMap((trip) => [...trip.hang, ...trip.take]));
     for (const paper of stage.papers) if (!carried.has(paper.itemId)) this.#hang(paper.itemId);
-    const waited = new Set([...trips.values()].flatMap((trip) => [...trip.give, ...trip.receive]));
+    const deliveries = [...trips.values()].flatMap((trip) => trip.give);
+    const { lines, at: handIns } = lineUp(this.#handIns, deliveries);
+    this.#handIns = [...lines];
+    const notes = this.#notesBetween(before, stage);
+    this.#park();
+    const waited = new Set([...trips.values()].flatMap((trip) => [...trip.give.map((delivery) => delivery.to), ...trip.receive]));
     for (const actor of stage.actors) {
       const was = before.actors.find((candidate) => candidate.figureId === actor.figureId);
-      if (was !== undefined) this.#act(was, actor, trips.get(actor.figureId), waited.has(actor.figureId));
+      const brought = deliveries.filter((delivery) => delivery.to === actor.figureId);
+      if (was !== undefined) this.#act(was, actor, { trip: trips.get(actor.figureId), waited: waited.has(actor.figureId), handIns, brought, notes: notes.get(actor.figureId) });
     }
     this.#behind = true;
   }
 
   /** Lights the workshop for the moment it shows, on the person's own clock. */
   setTime(time: number): void {
+    this.#room?.setTime(time);
     const sky = skyAt(time);
     this.container.style.background = skyBackground(sky);
     this.#lamps = sky.lamps;
@@ -305,6 +373,9 @@ export class FloorScene {
     this.#resize.disconnect();
     this.#renderer.domElement.removeEventListener("pointerdown", this.#press);
     this.#renderer.domElement.removeEventListener("pointerup", this.#release);
+    this.#renderer.domElement.removeEventListener("pointermove", this.#drag);
+    this.#renderer.domElement.removeEventListener("pointercancel", this.#cancel);
+    this.#renderer.domElement.removeEventListener("wheel", this.#manual);
     this.#controls.dispose();
     this.#timer.dispose();
     disposeAll(this.#scene);
@@ -324,6 +395,7 @@ export class FloorScene {
     if (player === undefined) return;
     mark(actor.workerId === null ? null : { kind: "worker", workerId: actor.workerId }, player.robot.group, player.robot.body, player.desk.group);
     player.robot.wearCap(actor.coordinates);
+    player.desk.lead(actor.coordinates);
   }
 
   /** Draws an item's paper on the board as it stands now. */
@@ -336,12 +408,25 @@ export class FloorScene {
     mark(decisionPick([paper]), parts.note);
   }
 
-  /** Lays on a figure's desk what it has in hand now. */
+  /** Pins up the notes of every decision waiting at this moment, but those somebody is still on the way to pin. */
+  #park(): void {
+    const ids = this.#stage?.decisionIds.filter((id) => !this.#unwritten.has(id)) ?? [];
+    this.#board?.showParking(ids, (decisionId, note) => { mark({ kind: "decision", decisionId }, note); });
+  }
+
+  /** A decision's note is on the board: whoever brought it has pinned it. */
+  #pin(decisionId: string): void {
+    this.#unwritten.delete(decisionId);
+    this.#park();
+  }
+
+  /** Lays on a figure's desk what it has in hand now, but papers still being brought to it and not yet read. */
   #lay(figureId: string): void {
     const player = this.#players.get(figureId);
     const actor = this.#stage?.actors.find((candidate) => candidate.figureId === figureId);
     if (player === undefined || actor === undefined) return;
-    const papers = actor.papers.flatMap((itemId) => this.#papers.get(itemId) ?? []);
+    const coming = new Set(this.#handIns.flatMap((line) => (line.to === figureId ? line.unread : [])));
+    const papers = actor.papers.filter((itemId) => !coming.has(itemId)).flatMap((itemId) => this.#papers.get(itemId) ?? []);
     player.desk.show(papers, this.palette);
     const current = papers.at(-1);
     mark(current === undefined ? null : { kind: "station", itemId: current.itemId }, player.desk.screen);
@@ -351,6 +436,7 @@ export class FloorScene {
   #refresh(stage: Stage): void {
     for (const paper of stage.papers) this.#hang(paper.itemId);
     for (const actor of stage.actors) this.#lay(actor.figureId);
+    this.#park();
     this.#behind = false;
   }
 
@@ -361,11 +447,14 @@ export class FloorScene {
       disposeAll(burst.group);
     }
     this.#bursts = [];
+    // A jump drops every errand on the way, so nobody waits on a line or a note any more.
+    for (const line of this.#handIns) line.end();
+    this.#handIns = [];
+    this.#unwritten.clear();
     for (const actor of stage.actors) {
       const player = this.#players.get(actor.figureId);
       if (player === undefined) continue;
       const spot = this.#spotOf(actor, player);
-      player.robot.carry(false);
       player.errands.jump(spot);
       player.where = spot.at;
       player.desk.bring(actor.slot !== null);
@@ -390,7 +479,7 @@ export class FloorScene {
   /** Beside a desk, where a paper changes hands. */
   #besideDesk(slot: number): Vector3 {
     const desk = this.#deskAt(slot);
-    return new Vector3(desk.x + DESK_SPACE.x / 2 - 0.35, 0, desk.z + SEAT.z);
+    return new Vector3(desk.x + DESK_SPACE.x / 2 - 0.14, 0, desk.z + SEAT.z);
   }
 
   #benchAt(seat: number): Vector3 {
@@ -411,57 +500,100 @@ export class FloorScene {
     return new Vector3(this.#size.width / 2 - 0.6, 0, this.#aisle);
   }
 
+  /** Where a figure is at a moment, and what it does there: a reviewer reads its paper, everyone else at work types. */
   #spotOf(actor: Actor, player: Player): Spot {
-    const pose = actor.asleep ? POSES.sleep : POSES.type;
-    return { at: actor.slot === null ? this.#benchAt(player.seat) : this.#seatAt(actor.slot), facing: actor.slot === null ? FACING_PERSON : SEAT_FACING, pose };
+    let pose: Pose = actor.reads ? POSES.read : POSES.type;
+    if (actor.asleep) pose = POSES.sleep;
+    return { at: actor.slot === null ? this.#benchAt(player.seat) : this.#seatAt(actor.slot), facing: actor.slot === null ? FACING_PERSON : SEAT_FACING, pose, holds: pose === POSES.read };
+  }
+
+  /** The walkway between the desks of a column and the next, at the x of a place in it. */
+  #gapBy(x: number): number {
+    const column = Math.round((x - this.#deskAt(0).x) / DESK_SPACE.x);
+    return this.#deskAt(0).x + column * DESK_SPACE.x + DESK_SPACE.x / 2 - 0.2;
   }
 
   /** The way between two places: out to the aisle, along it, and in again, round the desks and not through them. */
   #way(from: Vector3, to: Vector3): readonly Vector3[] {
     const first = -this.#size.depth / 2 + FIRST_ROW;
-    const gapBy = (x: number): number => {
-      const column = Math.round((x - this.#deskAt(0).x) / DESK_SPACE.x);
-      return this.#deskAt(0).x + column * DESK_SPACE.x + DESK_SPACE.x / 2 - 0.2;
-    };
     const turnsBy = (place: Vector3): readonly Vector3[] => {
       if (place.z < first) return [new Vector3(place.x, 0, this.#aisle)];
-      const gap = gapBy(place.x);
+      const gap = this.#gapBy(place.x);
       return [new Vector3(gap, 0, place.z), new Vector3(gap, 0, this.#aisle)];
     };
     return [...turnsBy(from), ...[...turnsBy(to)].reverse(), new Vector3(to.x, 0, to.z)];
   }
 
-  /** What a figure does about a change: hangs up and fetches papers, hands them over, brings its desk or takes it away. */
-  #act(was: Actor, now: Actor, trip: Trip | undefined, waited: boolean): void {
+  /** Where the decisions board is reached from, at the distance anyone stands from the wall. */
+  #atParking(): Vector3 {
+    const board = this.#board?.parkingPoint() ?? new Vector3();
+    return new Vector3(board.x + 0.34, 0, board.z + 0.93);
+  }
+
+  /**
+   * Every decision parked since the moment before, as the notes each figure brings to the board. Those
+   * who bring one stand side by side there; a decision nobody at a desk can bring is pinned at once.
+   */
+  #notesBetween(before: Stage, now: Stage): ReadonlyMap<string, Notes> {
+    const known = new Set(before.decisionIds);
+    const byNoter = new Map<string, string[]>();
+    for (const decisionId of now.decisionIds) {
+      const noter = now.notedBy.get(decisionId);
+      if (known.has(decisionId) || noter === undefined || !this.#players.has(noter)) continue;
+      byNoter.set(noter, [...(byNoter.get(noter) ?? []), decisionId]);
+      this.#unwritten.add(decisionId);
+    }
+    const places = sideBySide(this.#atParking(), byNoter.size);
+    return new Map([...byNoter].map(([noter, decisionIds], index) => [noter, { decisionIds, at: places[index] ?? this.#atParking() }]));
+  }
+
+  /** Walks a figure the way round the desks to a place, pushing its desk where `withDesk`; a figure already there stays put. */
+  #go(player: Player, to: Vector3, withDesk = false): void {
+    if (!withDesk && player.where.distanceTo(to) < THERE) return;
+    player.errands.walk(this.#way(player.where, to), withDesk ? player.desk : null);
+    player.where = to;
+  }
+
+  /**
+   * What a figure does about a change: stamps and hangs up the papers it closes, brings papers back in
+   * line, brings its desk or takes it away, fetches papers, reads what it is brought, and pins up the
+   * decisions it parked.
+   */
+  #act(was: Actor, now: Actor, { trip, waited, handIns, brought, notes }: Cue): void {
     const player = this.#players.get(now.figureId);
     if (player === undefined) return;
     const { robot, desk, errands } = player;
     const arrives = now.slot !== null && was.slot === null;
     const leaves = now.slot === null && was.slot !== null;
     const spot = this.#spotOf(now, player);
-    if (trip === undefined && !arrives && !leaves) {
+    const line = handIns.get(now.figureId);
+    if (trip === undefined && !arrives && !leaves && brought.length === 0 && notes === undefined) {
       if (!waited) this.#lay(now.figureId);
-      if (was.asleep !== now.asleep || errands.busy) errands.settle(spot);
+      if (was.asleep !== now.asleep || was.reads !== now.reads || errands.busy) errands.settle(spot);
       return;
     }
-    const go = (to: Vector3, withDesk = false): void => {
-      errands.walk(this.#way(player.where, to), withDesk ? desk : null);
-      player.where = to;
-    };
+    const go = (to: Vector3, withDesk = false): void => { this.#go(player, to, withDesk); };
     const stand = (seconds: number, done: () => void): void => { errands.act(POSES.stand, seconds, done); };
+    const sitDown = (): void => {
+      const walks = player.where.distanceTo(spot.at) >= THERE;
+      go(spot.at);
+      errands.act(walks ? POSES.stand : spot.pose, walks ? 0.05 : 0, () => {
+        robot.carry(false);
+        this.#lay(now.figureId);
+      });
+      errands.settle(spot);
+    };
 
     for (const itemId of trip?.hang ?? []) {
+      const seated = was.slot !== null && player.where.distanceTo(this.#seatAt(was.slot)) < THERE;
+      if (seated && trip?.stamp.includes(itemId) === true) errands.act(POSES.stamp, BEATS.stamp, () => undefined, SEAT_FACING);
       stand(0.1, () => { robot.carry(true); });
       go(this.#atBoard(itemId));
       errands.act(POSES.reach, 0.55, () => { this.#close(itemId, robot); }, FACING_WALL);
     }
-    for (const figureId of trip?.give ?? []) {
-      stand(0.1, () => { robot.carry(true); });
-      go(this.#besideDesk(this.#slotOf(figureId)));
-      stand(0.3, () => {
-        robot.carry(false);
-        this.#lay(figureId);
-      });
+    for (const delivery of trip?.give ?? []) {
+      const to = handIns.get(delivery.to);
+      if (to !== undefined) this.#deliver(player, delivery, to);
     }
     if (leaves) {
       if (trip !== undefined) go(this.#seatAt(was.slot));
@@ -483,11 +615,15 @@ export class FloorScene {
       stand(0.15, () => { desk.place(place.x, place.z); });
     }
     for (const figureId of trip?.receive ?? []) {
-      go(this.#besideDesk(this.#slotOf(figureId)));
-      stand(0.3, () => {
+      const slot = this.#slotOf(figureId);
+      const visitor = this.#besideDesk(slot);
+      const facing = facingTo(visitor, this.#seatAt(slot));
+      go(visitor);
+      errands.act(POSES.stand, BEATS.hand, () => {
         robot.carry(true);
         this.#lay(figureId);
-      });
+      }, facing);
+      errands.act(POSES.queue, BEATS.hand, () => undefined, facing);
     }
     for (const itemId of trip?.take ?? []) {
       go(this.#atBoard(itemId));
@@ -496,12 +632,77 @@ export class FloorScene {
         this.#hang(itemId);
       }, FACING_WALL);
     }
-    go(spot.at);
-    stand(0.05, () => {
+    if (line !== undefined && brought.length > 0) {
+      sitDown();
+      this.#readIn(player, now, line, brought);
+    }
+    if (notes !== undefined) this.#pinUp(player, notes);
+    sitDown();
+  }
+
+  /**
+   * Brings a paper back to the desk that takes it over. The first in line goes straight there; anyone
+   * after it waits in its own place, steps up once the one before has been read and has walked off,
+   * hands the paper over, and stays until it has been read too.
+   */
+  #deliver(player: Player, delivery: Delivery, line: HandIn): void {
+    const { robot, errands } = player;
+    const slot = this.#slotOf(delivery.to);
+    const head = this.#besideDesk(slot);
+    const reader = this.#seatAt(slot);
+    const place = Math.max(0, line.placeOf(delivery));
+    errands.act(POSES.stand, 0.1, () => { robot.carry(true); });
+    const path = this.#gapBy(head.x);
+    const waiting = place === 0 ? undefined : lineOf({ head, path, side: path + LINE_SIDE, aisle: this.#aisle }, line.deliveries.length - 1)[place - 1];
+    if (waiting === undefined) this.#go(player, head);
+    else {
+      errands.walk([...this.#way(player.where, waiting.approach), waiting.at]);
+      errands.wait({ pose: POSES.queue, facing: facingTo(waiting.at, reader), until: () => line.isTurn(delivery), longest: BEATS.patience * place });
+      errands.act(POSES.queue, BEATS.clear, () => undefined);
+      errands.walk(waiting.onward);
+      player.where = head;
+    }
+    const toReader = facingTo(head, reader);
+    errands.act(POSES.queue, BEATS.hand, () => {
       robot.carry(false);
-      this.#lay(now.figureId);
+      line.hand(delivery);
+    }, toReader);
+    errands.wait({ pose: POSES.stand, facing: toReader, until: () => line.isRead(delivery), longest: BEATS.patience * (place + 1) });
+  }
+
+  /** Reads each paper brought to it as it comes, and types at its own work, or waits, in between. */
+  #readIn(player: Player, now: Actor, line: HandIn, deliveries: readonly Delivery[]): void {
+    const { robot, errands } = player;
+    const slot = this.#slotOf(now.figureId);
+    const visitor = this.#besideDesk(slot);
+    const facing = facingTo(this.#seatAt(slot), visitor);
+    const brought = new Set(deliveries.map((delivery) => delivery.itemId));
+    const meanwhile = now.papers.some((itemId) => !brought.has(itemId)) ? POSES.type : POSES.wait;
+    deliveries.forEach((delivery) => {
+      const place = line.placeOf(delivery);
+      const helper = this.#players.get(delivery.from);
+      errands.wait({
+        pose: meanwhile, facing: SEAT_FACING,
+        until: () => line.isHanded(delivery) || (helper !== undefined && helper.robot.group.position.distanceTo(visitor) < THERE),
+        longest: BEATS.patience * (place + 1),
+      });
+      errands.wait({ pose: POSES.wait, facing, until: () => line.isHanded(delivery), longest: BEATS.hand + BEATS.clear });
+      errands.act(POSES.read, BEATS.read, () => {
+        robot.carry(false);
+        line.read(delivery);
+        this.#lay(now.figureId);
+      }, facing - 0.34);
+      errands.act(POSES.wait, 0.32, () => undefined, SEAT_FACING);
     });
-    errands.settle(spot);
+  }
+
+  /** Walks to the decisions board and pins each decision's note up, one after another. */
+  #pinUp(player: Player, { decisionIds, at }: Notes): void {
+    this.#go(player, at);
+    for (const decisionId of decisionIds) {
+      player.errands.act(POSES.write, BEATS.write * 0.38, () => { this.#pin(decisionId); }, FACING_WALL);
+      player.errands.act(POSES.write, BEATS.write * 0.62, () => undefined, FACING_WALL);
+    }
   }
 
   /** The place a figure's desk stands in; the coordinator's when it has none. */
@@ -539,13 +740,35 @@ export class FloorScene {
     this.#camera.position.copy(this.#controls.target).addScaledVector(VIEW, distance);
     this.#controls.maxDistance = distance * 1.8;
     this.#controls.update();
+    this.#director.frame();
     const reach = Math.hypot(width, depth) / 2 + 2;
     this.#sun.position.set(-reach * 0.5, reach * 1.2, reach * 0.8);
     Object.assign(this.#sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4 });
     this.#sun.shadow.camera.updateProjectionMatrix();
   }
 
+  readonly #manual = (): void => {
+    this.#moved = true;
+    if (this.#following) this.onManualCamera?.();
+    this.#following = false;
+  };
+
+  readonly #cancel = (): void => {
+    this.#pressedAt = null;
+  };
+
+  readonly #drag = (event: PointerEvent): void => {
+    if (this.#pressedAt === null || this.#pressedAt.distanceTo(new Vector2(event.clientX, event.clientY)) <= CLICK_SLOP_PX) return;
+    this.#manual();
+    this.#cancel();
+  };
+
   readonly #press = (event: PointerEvent): void => {
+    if (this.#pressedAt !== null) {
+      this.#manual();
+      this.#cancel();
+      return;
+    }
     this.#pressedAt = new Vector2(event.clientX, event.clientY);
   };
 
@@ -579,8 +802,10 @@ export class FloorScene {
       for (const { robot, desk, errands } of this.#players.values()) {
         errands.live(passed, this.pace);
         robot.live(time, passed);
+        if (robot.seated) desk.face(robot.group.rotation.y);
         desk.live(time, passed * this.pace);
       }
+      if (this.#following && this.#pressedAt === null) this.#director.follow(this.#players.values(), passed, this.#camera.aspect);
       this.#bursts = this.#bursts.filter((burst) => {
         if (burst.live(passed)) return true;
         this.#scene.remove(burst.group);

@@ -64,6 +64,9 @@ export class Desk {
   readonly screen: Solid;
   readonly bubble = new Group();
   readonly speech: Solid;
+  readonly #organizer = new Group();
+  readonly #wheels: Solid[] = [];
+  readonly #chair = new Group();
   readonly #sheets: Solid[];
   readonly #shade: Solid;
   readonly #glow: MeshBasicMaterial;
@@ -82,6 +85,8 @@ export class Desk {
       for (const z of [-0.34, 0.34]) {
         const wheel = at(post(0.07, 0.07, 0.06, MATERIALS.metal), x, 0.07, z);
         wheel.rotation.z = Math.PI / 2;
+        wheel.add(at(block(0.022, 0.068, 0.09, MATERIALS.shell), 0, 0, 0));
+        this.#wheels.push(wheel);
         this.group.add(wheel);
       }
     }
@@ -96,6 +101,22 @@ export class Desk {
     keyboard.rotation.y = SEAT_FACING + Math.PI;
     this.group.add(keyboard, at(post(0.07, 0.06, 0.14, colour), 0.5, TOP + 0.07, -0.32));
 
+    const cup = at(post(0.058, 0.058, 0.01, "#492c26"), 0.5, TOP + 0.141, -0.32);
+    this.group.add(cup, at(block(0.065, 0.08, 0.032, colour, 0.015), 0.571, TOP + 0.072, -0.32));
+    for (const z of [-0.051, 0.016, 0.074]) keyboard.add(at(block(0.515, 0.009, 0.03, MATERIALS.metal, 0.004), 0, 0.015, z));
+    this.#organizer.add(at(block(2.53, 0.114, 1.064, MATERIALS.woodDark), 0, HEIGHT - 0.06, 0),
+      at(block(0.96, 0.022, 0.5, "#326963", 0.01), 0.25, TOP + 0.001, 0.068));
+    for (const x of [-1.055, 0.84]) {
+      const tray = at(new Group(), x, TOP, 0.1);
+      tray.add(block(0.38, 0.025, 0.47, MATERIALS.metal),
+        at(block(0.38, 0.092, 0.02, MATERIALS.metal), 0, 0.04, -0.23));
+      for (const sign of [-1, 1]) tray.add(at(block(0.019, 0.083, 0.47, MATERIALS.metal), sign * 0.187, 0.035, 0));
+      this.#organizer.add(tray);
+    }
+    this.#organizer.add(at(post(0.064, 0.04, 0.132, MATERIALS.pot), -0.22, TOP + 0.089, 0.325),
+      at(block(0.176, 0.053, 0.14, MATERIALS.ink), -0.22, TOP + 0.03, 0.325));
+    this.#organizer.visible = false;
+    this.group.add(this.#organizer);
     this.#sheets = Array.from({ length: MOST_SHEETS }, (_, index) => {
       const sheet = at(block(0.3, 0.014, 0.4, MATERIALS.paper, 0.005), 0.82 + (index % 2) * 0.03, TOP + 0.01 + index * 0.017, 0.12);
       sheet.rotation.y = (index % 3) * 0.13 - 0.1;
@@ -106,6 +127,12 @@ export class Desk {
 
     // Its stool rolls along with it.
     this.group.add(at(post(0.26, 0.26, 0.07, colour), SEAT.x, SEAT_HEIGHT - 0.035, SEAT.z), at(post(0.04, 0.04, 0.3, MATERIALS.metal), SEAT.x, 0.25, SEAT.z), at(post(0.2, 0.24, 0.07, MATERIALS.metal), SEAT.x, 0.06, SEAT.z));
+
+    this.#chair.position.set(SEAT.x, 0, SEAT.z);
+    this.#chair.add(at(block(0.48, 0.36, 0.088, colour), 0, 0.64, -0.274),
+      at(block(0.074, 0.38, 0.055, MATERIALS.metal), 0, 0.46, -0.315));
+    this.#chair.rotation.y = SEAT_FACING;
+    this.group.add(this.#chair);
 
     const lamp = at(new Group(), 0.94, TOP, -0.34);
     const arm = at(post(0.018, 0.018, 0.5, MATERIALS.metal), -0.06, 0.26, 0);
@@ -127,8 +154,18 @@ export class Desk {
     this.show([], palette);
   }
 
+  lead(coordinates: boolean): void {
+    this.#organizer.visible = coordinates;
+  }
+
+  face(angle: number): void {
+    this.#chair.rotation.y = angle;
+  }
+
   /** Rolled along by whoever is behind it. */
   push(x: number, z: number, facing: number): void {
+    const distance = Math.hypot(x - this.group.position.x, z - this.group.position.z);
+    for (const wheel of this.#wheels) wheel.rotation.y += distance / 0.07;
     this.#place = null;
     this.group.position.set(x, 0, z);
     this.group.rotation.y = facing;
