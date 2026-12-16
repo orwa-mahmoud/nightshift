@@ -14,7 +14,7 @@ import { entryOf } from "@shared/nav";
 import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { RepresentativeActions } from "../RepresentativeActions";
-import { UpdateActions } from "../UpdateActions";
+import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
 import { type AgentMove, CatalogBridge } from "../CatalogBridge";
 import { AgentMark } from "./AgentMark";

@@ -9,6 +9,7 @@ import { UP_TO_DATE } from "../../../test/updates";
 import { renderWithProviders } from "../../../test/render";
 import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
 import { stubFetch } from "../../../test/fetch-stub";
+import { UpdateActions } from "@shared/updates/UpdateActions";
 import { AgentsPage } from "./AgentsPage";
 
 const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
@@ -73,6 +74,7 @@ const start = () => {
   const catalog = new ActionCatalog();
   renderWithProviders(
     <MemoryRouter>
+      <UpdateActions />
       <AgentsPage />
     </MemoryRouter>,
     { catalog },
@@ -106,12 +108,14 @@ describe("the agents screen", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("marks an agent whose copy works and is older than the newest one, and updates it from its panel", async () => {
+    agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, plugin: plugin({ version: "0.55.0" }) } : entry));
     report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
     start();
     expect(await screen.findByText("Update ready")).toBeInTheDocument();
     await userEvent.click(screen.getByText("Claude Code"));
     expect(await screen.findByText(/Version 0.99.0 is out/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Update" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Update Nightshift" }));
+    await waitFor(() => { expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["POST /api/agents/claude/plugin"]); });
   });
 
   it("shows each agent as it is connected", async () => {

@@ -1,8 +1,8 @@
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
-import { enumOf } from "@shared/catalog/arguments";
-import { useAction } from "@shared/catalog/context";
-import { useUpdateSettings } from "@shared/settings/use-settings";
-import { lookNow, UPDATE_ACTIONS, updatePlugin, updateScreens, useUpdates } from "@shared/updates/use-updates";
+import { enumOf } from "../catalog/arguments";
+import { useAction } from "../catalog/context";
+import { useUpdateSettings } from "../settings/use-settings";
+import { lookNow, UPDATE_ACTIONS, updatePlugin, updateScreens, useUpdates } from "./use-updates";
 import { useQueryClient } from "@tanstack/react-query";
 
 /** The actions behind the update buttons, on every screen. */

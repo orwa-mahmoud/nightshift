@@ -7,7 +7,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { UpdatesSection } from "@features/settings/UpdatesSection";
 import { UpdateList } from "@shared/updates/UpdateList";
-import { UpdateActions } from "../UpdateActions";
+import { UpdateActions } from "@shared/updates/UpdateActions";
 import { UpdatePill } from "./UpdatePill";
 
 const CLAUDE = { host: "claude", title: "Claude Code", version: "0.55.0", updatable: true };

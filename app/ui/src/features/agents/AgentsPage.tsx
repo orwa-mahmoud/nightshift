@@ -77,7 +77,7 @@ const AgentCard = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
       {entry.query.isError ? (
         <AgentFailure entry={entry} />
       ) : (
-        <Text size="sm" c="dimmed">
+        <Text component="div" size="sm" c="dimmed">
           <AgentCell entry={entry}>{(agent) => installedText(t, agent)}</AgentCell>
         </Text>
       )}
