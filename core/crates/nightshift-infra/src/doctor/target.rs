@@ -45,7 +45,12 @@ pub(super) fn damaged(r: &mut Report, site: &Site, origin: &Origin) {
         .iter()
         .filter_map(|key| site.path(key))
         .collect();
-    if let Ok(entries) = fs::read_dir(receipts::dir(site)) {
+    let folders = [Some(receipts::dir(site)), site.path("drafts")];
+    for entries in folders
+        .iter()
+        .flatten()
+        .filter_map(|d| fs::read_dir(d).ok())
+    {
         let mut pages: Vec<PathBuf> = entries
             .filter_map(Result::ok)
             .map(|e| e.path())

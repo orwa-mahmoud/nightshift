@@ -66,6 +66,7 @@ impl Category {
                 "plan-record",
                 "run-plan-record",
                 "drafting-table",
+                "drafts",
                 "work-orders",
                 "punch-list",
             ],

@@ -1,0 +1,36 @@
+ns draft — known work for a later shift, one file each.
+
+  ns draft list    [--all] [--json]
+  ns draft show    ID
+  ns draft new     --title TEXT [--kind draft|idea] [--body FILE|-] [--from TEXT] [--after ID,ID]
+                   [--priority NAME] [--tags NAME,NAME]
+  ns draft set     ID [--title TEXT] [--kind draft|idea] [--body FILE|-] [--after ID,ID]
+                   [--priority NAME] [--tags NAME,NAME]
+  ns draft plan    ID[,ID...] --plan NAME | --punch-list
+  ns draft drop    ID [--reason TEXT]
+  ns draft reopen  ID
+
+  every form: [--project DIR]
+
+A draft is worked out enough to become a plan's item: its body holds the lines the item would
+have, its Verify line among them. An idea is not worked out yet and needs none. Each is one file
+in .nightshift/staging/drafts/, named by its title and an id; .nightshift/staging/drafting-table.md
+is the page built from them, and a box or a bullet typed below its line becomes a file too.
+
+list    prints the open ones, most urgent first, drafts before ideas: id, kind, priority, state,
+        title, and the ids it waits for. --all adds the planned and the dropped ones.
+new     writes one. --body - reads the body from standard input. --from says what it came from.
+        --after names the drafts that must be done first; drafts that would wait for each other
+        are refused.
+set     changes the fields named; an empty value takes a priority, tags or --after off.
+plan    adds each draft named, in that order, to the plan NAME as an item of its own, started when
+        it is not there, and marks it planned. The item and the draft link to each other.
+        --punch-list adds them to the punch list of the run in hand instead.
+drop    closes a draft and keeps its file, with the reason.
+reopen  puts a planned or dropped one back on the list. A plan that took it keeps its item.
+
+A priority or a tag is the key or the name ns catalog-index --catalog priorities (or tags) lists.
+
+Prints one verdict per line: `ok new ID PATH`, `ok set ID`, `ok plan ID ITEM PATH`, `ok drop ID`,
+`ok reopen ID`, or `refuse` followed by its `repair`.
+Exit: 0 done · 1 refused · 2 usage

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use nightshift_domain::inbox;
 use nightshift_domain::layout::runs;
-use nightshift_domain::punch::{count_boxes, open_boxes_anywhere, open_drafts};
+use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
     transitions,
@@ -558,12 +558,11 @@ fn parked(out: &mut String, site: &Site) {
 }
 
 fn staged(out: &mut String, site: &Site, open: usize) {
-    let drafts = plain_or_read(site.path("drafting-table"));
     let orders = plain_or_read(site.path("work-orders"));
     let plans = plan_count(site);
     let counts = format!(
         "drafts={} orders={} plans={plans}",
-        open_drafts(&drafts),
+        crate::drafts::waiting(site).drafts,
         open_boxes_anywhere(&orders)
     );
     if open > 0 {

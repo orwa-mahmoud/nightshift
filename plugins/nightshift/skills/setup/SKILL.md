@@ -10,7 +10,7 @@ Set up Nightshift in this project in at most four questions. Scaffold first, the
 questions in section 3, apply every answer in the same turn, then print the summary in section 7.
 
 The four state files and what each holds are in
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Ordinary plans belong in the drafting table, never in Hunt or the parking lot.
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Known later work is a draft (`ns draft new`), never an order for Hunt or a parked decision.
 
 Resolve `$NIGHTSHIFT_PLUGIN_ROOT` to the copy this host installed, as an absolute path.
 On Claude Code that is `${CLAUDE_PLUGIN_ROOT}`, on Cursor `${CURSOR_PLUGIN_ROOT}`, and on
@@ -304,8 +304,8 @@ Print the workspace-state path and resolved work target, what was scaffolded, wh
 repo was created, the gates that were written (or that none were), and the defaults now in
 `$NS/rules.json`. Close that summary with the one sentence that starts a shift, for example:
 say *"improve this project for 5 hours"*. Hunt composes it from the catalog and starts.
-Hand-written work goes in `$NS/staging/drafting-table.md`, is promoted into the punch list,
-and starts with `/nightshift:start` on Claude Code, or by asking Nightshift to start on Codex. Name
+Hand-written work goes in as a draft (`ns draft new`, or a line typed in
+`$NS/staging/drafting-table.md`), joins a plan, and starts with `/nightshift:start` on Claude Code, or by asking Nightshift to start on Codex. Name
 `/nightshift:customize` for every other setting; editing `$NS/rules.json` by hand or asking in
 plain words works the same. The open-ended product-evolution shift keeps its evidence and ranked
 work in `$NS/product/product-research.md` and `$NS/product/opportunity-map.md`, written the first

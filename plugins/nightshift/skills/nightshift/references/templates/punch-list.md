@@ -4,8 +4,8 @@
 > while any item in the **Items** list below is an open `- [ ]`. Everything above that heading is
 > the contract — binding for the duration of the shift. Only the Items list changes: tick boxes to
 > `- [x]` as work finishes.
-> Owner-approved active work belongs here. The owner stages known later work in
-> `drafting-table.md`; findings go to `snag-log.md`; unresolved owner decisions are decision
+> Owner-approved active work belongs here. The owner keeps known later work as
+> drafts; findings go to `snag-log.md`; unresolved owner decisions are decision
 > files; timed Hunt orders belong in `work-orders.md`.
 
 ## Never idle, never ask, never wait
@@ -16,8 +16,8 @@
 - A bug found while working is fixed on this shift and recorded in `snag-log.md` with the fix as its
   disposition — never staged for later, never left for the owner to decide. Only a fix that would
   change behaviour users rely on is the owner's: park it as a decision file, with the default
-  chosen, apply that default, and keep working. The drafting table is the owner's; write it only
-  when the owner asks.
+  chosen, apply that default, and keep working. The drafts are the owner's; write one only when
+  the owner asks.
 - There is always a next concrete edit. A walkthrough cycle that finds nothing new is success, not
   idleness.
 
@@ -73,7 +73,7 @@ _None configured._
 
 ## Items
 
-<!-- Empty until you promote work here from drafting-table.md — while this is empty the gate stays
+<!-- Empty until you put work here, from a draft or by hand — while this is empty the gate stays
      inert. One top-level open checkbox per task (a dash, a space, then a bracketed space), each
      with its own sub-bullets, a Verify line, and a Commit line (repository) or receipt (artifact). Tick to a bracketed x when done.
      An optional Budget line limits one item: "Budget: soft 30m / 1M tokens, hard 45m / 2M tokens",
@@ -81,5 +81,5 @@ _None configured._
      dash and a Stopped line, and is never ticked. An optional Evidence line names what shows the
      work to a reviewer. check off leaves the tick alone, report names a missing file, and block
      keeps the stop open.
-     drafting-table.md carries the exact shape. Keep the illustration out of this file: any
+     The plugin's plan/item-shape.md carries the exact shape. Keep the illustration out of this file: any
      bracketed-space checkbox here, even in a comment, counts as an open item. -->

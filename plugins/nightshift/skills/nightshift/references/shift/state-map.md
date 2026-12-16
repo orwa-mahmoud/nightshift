@@ -5,7 +5,8 @@ work points here.
 
 - `runs/<run>/punch-list.md` → owner-approved work active in this shift.
 - `runs/<run>/README.md` → what the run is, when its folder is opened.
-- `staging/drafting-table.md` → known work the owner stages for a later shift.
+- `staging/drafts/<slug>-<id>.md` → one draft or idea: known work for a later shift.
+- `staging/drafting-table.md` → the table of the drafts and ideas still open.
 - `runs/<run>/inbox/parking-lot.md` → unresolved owner decisions, as a table of the decision files, plus the default chosen so work continues.
 - `runs/<run>/inbox/decisions/<slug>-<id>.md` → one parked decision, so answering one does not rewrite another.
 - `.nightshift/decisions.md` → every decision of the project, live and filed. A decision carried forward is listed with the shift `live`.
@@ -16,8 +17,8 @@ work points here.
 - `staging/plans/<key>.md` → one plan each: a complete punch list waiting its turn.
 - `staging/decisions/` → on a site that shares its decisions, one planning question and its answers per file.
 
-Ordinary plans belong in the drafting table, never in Hunt or the parking lot, and the drafting
-table is the owner's: the agent writes it only when the owner asks. A bug found on a shift is fixed
+Known later work is a draft, never an order for Hunt or a parked decision, and the drafts are the
+owner's: the agent writes one only when the owner asks. A bug found on a shift is fixed
 on that shift and recorded in the snag log, never staged for later; only a fix that would change
 behaviour users rely on becomes a decision file, with the default chosen and applied. Each
 file keeps its own lifecycle; never reclassify one as another.
@@ -46,7 +47,7 @@ choices as `archive.layout`; Setup creates the first one. Each folder names what
   carries them forward on its own, since nobody is there to answer. A decline leaves open items on the run, and files the remaining
   decisions and snags only when nothing is open or stopped. A stopped item stays on the list and
   keeps the folder. A plan that already has the key is kept, and that run's list is left as it is.
-- `staging/` — work waiting for a later shift: the drafting table, the work orders, the plans and
+- `staging/` — work waiting for a later shift: the drafts, the work orders, the plans and
   the plan record.
 - `product/` — the product-evolution notebook: the opportunity map and the research notes.
 - `archive/` — filed shifts.
@@ -76,7 +77,8 @@ and refuses deleting or forging the control files: `STOP`, and in `run/` `.shift
 | File | Written by | Rebuilt | Changes | Leaves live storage | Governed by |
 |---|---|---|---|---|---|
 | `runs/<run>/punch-list.md` | Owner, and the agent through Start, Hunt or Quality. The agent ticks boxes. The runtime adds each item's `<!-- id: … -->` comment when the shift policy is written, before arming. | No | Composed before arming; while armed only boxes tick | Once the shift has ended, `archive-receipts` files the contract and the ticked items into the shift's folder at the same path. While an item is open or stopped, the contract and those items stay live. When the run is carried forward, open items leave this list for a plan first. When nothing is open or stopped, the contract is filed with the items, the live list is removed, and what is left in the run folder moves to the same paths under the shift's archive folder; the empty folder is removed. A page that is only the shipped template does not keep the folder; a paragraph a person wrote stays and is named. Lease and lock files are dropped, not filed | The contract above `## Items`; its digests in `run/shift-policy.json` |
-| `staging/drafting-table.md` | The owner; the agent only when the owner asks, as Quality's "draft for later" and Import issues do | No | When work is staged, or cut into the punch list | Start moves an item out when it cuts it; never archived | — |
+| `staging/drafts/<slug>-<id>.md` | The owner, in the file, in the app or with `ns draft`; the agent only when the owner asks, as Quality's "draft for later" and Import issues do | No | When a draft is written, ranked, planned or dropped | Never: a planned or dropped draft keeps its file and its `status` | `kind`, `status`, `priority`, `tags`, `after`, `from`, `created`, then `plan` or `closed`; the title, then the lines its item would have |
+| `staging/drafting-table.md` | The runtime, from the draft files. A box or a bullet typed below its line becomes a file; any other line there stays as written | Yes | When `ns pages` or `ns draft` runs | Never archived | — |
 | `staging/work-orders.md` | Hunt; `ns scaffold work-orders` creates it the first time Hunt stages an order | No | Hunt composes; Start cuts | Archive files an order ticked in place and drops an empty heading | — |
 | `staging/plan-record.md` | The planning conversation, freely: the plan room's own notebook. `ns plan-enter` creates it on first entry | No | Throughout the plan room: decisions, rejected options, open questions, where the discussion stands | Archive files captured and dropped entries into the shift's folder at the same path, then keeps open plans live, with a `Filed:` pointer | One `- ` bullet per plan; ` · captured: <the plan's file>` or ` · dropped: <why>` closes it |
 | `staging/plans/<key>.md` | The planning conversation, each item on the owner's yes. `ns plan-new` creates it from the shipped contract and an empty gates block, or with `--from-run` from a run that is not armed: that run's contract, gates and open items | No | Throughout the plan room, while that plan is being worked out | Start moves it over `punch-list.md` when the owner picks it; the punch list is then archived with its shift | A complete punch list titled `# Punch List — <name>`, with a `## Plan` notes section above `## Items` |

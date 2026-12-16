@@ -3,7 +3,7 @@
 Read this only after the owner picks at least one option when the plan starts (in Hunt, when the
 shift is composed), and run only the options picked. Nothing here is offered again, and nothing is
 added unasked: every line an option proposes is the owner's to keep, edit or drop, and only kept
-lines reach the drafting table.
+lines reach the plan.
 
 ## Recording
 

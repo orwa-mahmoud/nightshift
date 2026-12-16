@@ -83,7 +83,7 @@ impl Main<'_> {
             v.ok(&format!("punch-list open={open} ticked={ticked}"));
         }
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
-        let drafts = self.count("drafting-table", nightshift_domain::punch::open_drafts);
+        let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
         let plans = self
             .site
             .path("plans")

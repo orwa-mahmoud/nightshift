@@ -6,10 +6,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::draft::Draft;
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
 use nightshift_domain::{done_criteria, plan};
 use nightshift_infra::clock::{local_now, Precision};
+use nightshift_infra::drafts;
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::paths::relative;
 use nightshift_infra::site::Site;
@@ -258,16 +260,48 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
     }
 }
 
+/// The finished item a revision came from, linked from a file of the folder `from`.
+fn origin(a: &Args, it: &Item, from: &Path) -> String {
+    let link = relative(
+        &from.display().to_string(),
+        &it.receipt.display().to_string(),
+    );
+    format!("[item {} of run {}]({link})", a.item, a.run)
+}
+
+/// Stage the revision of a finished item as a draft for a later shift.
+fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String), Stop> {
+    let unwritten = |why: String| refuse(why, "check that .nightshift/ is writable");
+    let criteria = done_criteria::of_label(&it.punch, &it.label);
+    let origin = origin(a, it, folder);
+    let entry = review::revision_item("", &it.label, &origin, by, &a.reason, &criteria);
+    let draft = Draft::of_entry(entry.trim())
+        .ok_or_else(|| refuse("item its title is empty", "name the item in the punch list"))?;
+    let kept = drafts::add(
+        &it.site,
+        &Draft {
+            from: origin,
+            ..draft
+        },
+    )
+    .map_err(unwritten)?;
+    drafts::build_held(&it.site).map_err(unwritten)?;
+    Ok((kept.draft.id, "the next shift".to_owned()))
+}
+
 /// Open the revision of a finished item where the person chose, and return its id and place.
 fn revise(a: &Args, it: &Item, by: &str) -> Result<(String, String), Stop> {
+    if matches!(a.to.as_str(), "" | "next") {
+        if let Some(folder) = drafts::folder(&it.site) {
+            return draft(a, it, by, &folder);
+        }
+    }
     let (file, place_name) = destination(a, it)?;
     let text = fs::read_to_string(&file).unwrap_or_default();
     let taken = punch::item_ids(&text);
     let id = ids::fresh(&it.site, &taken)
         .ok_or_else(|| refuse("id no free item id", "run this again"))?;
-    let dir = |p: &Path| p.parent().map_or_default(|d| d.display().to_string());
-    let link = relative(&dir(&file), &it.receipt.display().to_string());
-    let origin = format!("[item {} of run {}]({link})", a.item, a.run);
+    let origin = origin(a, it, file.parent().unwrap_or(&file));
     let criteria = done_criteria::of_label(&it.punch, &it.label);
     let add = review::revision_item(&id, &it.label, &origin, by, &a.reason, &criteria);
     let next = match a.to.as_str() {

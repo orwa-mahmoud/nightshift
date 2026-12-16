@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use nightshift_domain::punch::{count_boxes, open_boxes_anywhere, open_drafts};
+use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::host_adapter;
 use nightshift_infra::hosts;
@@ -464,7 +464,7 @@ fn parked_work(
     if n > 0 {
         out.push(orders(n));
     }
-    let n = e.open("drafting-table", open_drafts);
+    let n = nightshift_infra::drafts::waiting(&e.site).drafts;
     if n > 0 {
         out.push(drafts(n));
     }
@@ -589,7 +589,7 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
         out.extend(parked_work(
             e,
             &|n| format!("NOTE {n} parked Hunt work order(s) — start will not promote them"),
-            &|n| format!("NOTE {n} drafting-table item(s) — start will not promote them"),
+            &|n| format!("NOTE {n} draft(s) — start will not promote them"),
         ));
     } else {
         out.push(format!("OK   punch list has {open} open item(s)"));

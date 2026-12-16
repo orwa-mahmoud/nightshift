@@ -75,6 +75,8 @@ messages	3	runs/*/inbox/messages.md	file
 staging	2	staging	group
 drafting-table	0	drafting-table.md	file
 drafting-table	2	staging/drafting-table.md	file
+# One Markdown file per draft or idea. The drafting table is the page built from them.
+drafts	2	staging/drafts	dir
 work-orders	0	work-orders.md	file
 work-orders	2	staging/work-orders.md	file
 product	2	product	group

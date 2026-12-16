@@ -5,20 +5,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::decision::{
-    decision_file, file_id, is_notice_title, notice_file, parse, prose, tags_of, title, Bullet,
-    Context,
+    decision_file, is_notice_title, notice_file, parse, prose, tags_of, title, Bullet, Context,
 };
-use nightshift_domain::naming::{number, slug, title as words_of};
+use nightshift_domain::naming::{number, title as words_of};
 use nightshift_domain::punch::items;
 use nightshift_domain::record;
 
 use crate::active;
 use crate::clock::{local_now, Precision};
-use crate::ids;
 use crate::labels::{Labels, PRIORITIES, TAGS};
 use crate::lock::PidLock;
+use crate::named_files;
 use crate::site::Site;
-use crate::state_dir::{is_plain_file, is_plain_folder};
+use crate::state_dir::is_plain_folder;
 use crate::write;
 
 /// Why a bullet was not stored.
@@ -98,47 +97,9 @@ pub fn item_label(site: &Site) -> String {
     }
 }
 
-fn decision_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> =
-        fs::read_dir(dir).map_or_default(|e| e.filter_map(Result::ok).map(|e| e.path()).collect());
-    files.retain(|f| f.extension().is_some_and(|e| e == "md") && is_plain_file(f));
-    files.sort();
-    files
-}
-
-fn taken(dir: &Path) -> Vec<String> {
-    decision_files(dir)
-        .iter()
-        .filter_map(|f| {
-            let text = fs::read_to_string(f).ok()?;
-            let id = record::get(&text, "id");
-            if id.is_empty() {
-                file_id(&f.file_name()?.to_string_lossy())
-            } else {
-                Some(id)
-            }
-        })
-        .collect()
-}
-
-/// A new file in `dir` named by the title's slug and a fresh id.
+/// A path for a new decision titled `heading`.
 fn new_file(site: &Site, dir: &Path, heading: &str) -> Result<PathBuf, StoreError> {
-    let mut taken = taken(dir);
-    for _ in 0..8 {
-        let id = ids::fresh(site, &taken).ok_or_else(|| failed("no fresh id"))?;
-        taken.push(id.clone());
-        let s = slug(heading);
-        let base = if s.is_empty() {
-            format!("{id}.md")
-        } else {
-            format!("{s}-{id}.md")
-        };
-        let dest = dir.join(base);
-        if fs::symlink_metadata(&dest).is_err() {
-            return Ok(dest);
-        }
-    }
-    Err(failed("no free file name"))
+    named_files::new_file(site, dir, heading).map_err(failed)
 }
 
 /// Put the keys of the catalogs where the bullet wrote a label's name. A label the catalogs do not
@@ -197,7 +158,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
         let dest = new_file(site, &dir, &parsed.title)?;
         return write::replace(&dest, &notice_file(&parsed, &context())).map_err(failed);
     }
-    let known: Vec<PathBuf> = decision_files(&dir)
+    let known: Vec<PathBuf> = named_files::files(&dir)
         .into_iter()
         .filter(|f| {
             fs::read_to_string(f)

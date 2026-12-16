@@ -23,7 +23,8 @@ Markdown:
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the run; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
-- `staging/drafting-table.md` — known work that has not been promoted into the active shift;
+- `staging/drafts/` — one file per draft or idea: known work for a later shift, with
+  `staging/drafting-table.md` as the table of them;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
   stages an order;
 - `product/product-research.md` and `product/opportunity-map.md` — evidence and continuation state

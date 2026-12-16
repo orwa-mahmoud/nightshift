@@ -90,10 +90,10 @@ work target cannot be resolved, work-mode is missing or malformed, or `$NS/recei
 not a usable directory. Never `git init` a notes folder to get past a refusal.
 
 The GitHub issue-hunt entry is offered with the rest of the catalog. It consumes only
-drafting-table entries the Import issues skill created (canonical Source URL and
-`Status: proposed`); list them by reading `$NS/staging/drafting-table.md`. Promote a selection by cutting
-the item — never a copy — from the drafting table into `## Items`. An import with review flags
-other than `none` stays on the table unless the owner overrides after seeing the flags.
+drafts the Import issues skill created (canonical Source URL and `Status: proposed`); list them with
+`ns draft list` and read each with `ns draft show <id>`. Put a selection into the list with
+`ns draft plan <id>,<id> --punch-list`, which marks each draft planned. An import with review flags
+other than `none` stays a draft unless the owner overrides after seeing the flags.
 It does not replace defect hunt or product evolution, and never searches or writes back to GitHub.
 Never select it when work mode is artifact.
 
@@ -207,7 +207,7 @@ shift. Record significant discovery and selection decisions as decision files.
 
 On approval, run `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" scaffold work-orders`, which creates
 `$NS/staging/work-orders.md` from its template the first time and keeps it after, then append to it —
-hunt's own file; the drafting table stays the owner's room. Never clobber orders already sitting
+hunt's own file; the drafts stay the owner's. Never clobber orders already sitting
 there — append below them:
 
 ```text

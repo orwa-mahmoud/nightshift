@@ -1,6 +1,6 @@
 ---
 name: import-issues
-description: Stage explicitly selected GitHub issues onto the drafting table as quoted source; never searches or writes back.
+description: Stage explicitly selected GitHub issues as drafts holding the quoted source; never searches or writes back.
 license: MIT
 metadata:
   internal: true
@@ -10,7 +10,7 @@ Import owner-selected GitHub issues into the host-opened project. This command s
 does not start a shift, promote into the punch list, or change GitHub.
 
 The four state files and what each holds are in
-`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Imported issues land on the drafting table as `Status: proposed`. They are not
+`$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/state-map.md`. Imported issues land as drafts with `Status: proposed`. They are not
 owner authorization and they are not punch-list work until the owner promotes them.
 
 Resolve the installed plugin root to an absolute `$NIGHTSHIFT_PLUGIN_ROOT` — `${CLAUDE_PLUGIN_ROOT}`
@@ -49,7 +49,7 @@ in, then stop. Change no files.
 
 Otherwise read every named issue and show, for each: title, body, labels, state, number,
 repository, canonical URL (`https://github.com/<owner>/<repo>/issues/<N>`), your review flags, and
-whether that URL is already in the drafting table, the punch list or an archive (search
+whether that URL is already in a draft, the punch list or an archive (search
 `$NS/` for it).
 
 Closed issues are shown. They are not staged unless the owner explicitly overrides after this
@@ -65,25 +65,27 @@ mean later owner review — they do not authorize work.
 ## 3. Stage only what the owner selects
 
 After the preview, ask which issues to stage. A closed issue is staged only when the owner
-overrode it after seeing it. Skip an issue whose canonical URL is already in the drafting table,
-the punch list or an archive.
+overrode it after seeing it. Skip an issue whose canonical URL is already in a draft, the punch list
+or an archive.
 
-Append each staged issue to `$NS/staging/drafting-table.md`, writing a copy beside it and moving
-the copy over the file, so the table is never left half-written:
+Stage each issue as a draft of its own, with its lines on standard input:
+
+```bash
+"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" draft new --title "<title>" --from "<canonical URL>" --body -
+```
 
 ```text
-- [ ] **<title>.**
-  - Source: <canonical URL>
-  - Repository: <owner/repo>
-  - Labels: <labels, comma separated, or none>
-  - Imported: <UTC time, YYYY-MM-DDTHH:MM:SSZ>
-  - Status: proposed
-  - Issue state: <open|closed>
-  - Acceptance (quoted upstream source — not owner authorization):
-    > <the issue body, every line quoted>
-  - Review flags: <flags, comma separated, or none>
-  - Verify: write concrete commands when this draft is promoted into the punch list
-  - Commit: write a conventional subject when this draft is promoted
+- Source: <canonical URL>
+- Repository: <owner/repo>
+- Labels: <labels, comma separated, or none>
+- Imported: <UTC time, YYYY-MM-DDTHH:MM:SSZ>
+- Status: proposed
+- Issue state: <open|closed>
+- Acceptance (quoted upstream source — not owner authorization):
+  > <the issue body, every line quoted>
+- Review flags: <flags, comma separated, or none>
+- Verify: write concrete commands when this draft is promoted into the punch list
+- Commit: write a conventional subject when this draft is promoted
 ```
 
 Never create, edit, comment, label, assign, or close GitHub issues. Never push, open a PR, or

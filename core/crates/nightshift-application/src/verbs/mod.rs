@@ -11,6 +11,7 @@ pub mod clean;
 mod continuity_handoff;
 mod decide;
 mod doctor;
+mod draft;
 mod evidence;
 mod evidence_archive;
 mod evidence_compare;
@@ -92,6 +93,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("ask-owner", ask_owner::run),
     ("decide", decide::run),
     ("doctor", doctor::run),
+    ("draft", draft::run),
     ("evidence", evidence::run),
     ("evidence-archive", evidence_archive::run),
     ("evidence-compare", evidence_compare::run),

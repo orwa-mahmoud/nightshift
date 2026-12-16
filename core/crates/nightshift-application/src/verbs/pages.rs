@@ -3,6 +3,7 @@
 
 use nightshift_infra::archive;
 use nightshift_infra::decision_pages;
+use nightshift_infra::drafts;
 use nightshift_infra::history::history_table;
 use nightshift_infra::receipts_index::write_index;
 use nightshift_infra::site::Site;
@@ -61,6 +62,7 @@ pub fn run(args: &[String]) -> u8 {
         ok &= report(built);
     }
     ok &= report(decision_pages::build(&site));
+    ok &= report(drafts::build(&site));
     u8::from(!ok)
 }
 

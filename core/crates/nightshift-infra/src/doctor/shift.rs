@@ -264,7 +264,7 @@ pub(super) fn staged_lines(
     if drafts > 0 && idle {
         r.act(
             Act::Confirm,
-            "promote agreed drafting-table items into punch-list.md, or start to be offered them",
+            "add the agreed drafts to a plan with ns draft plan, or start to be offered them",
         );
     }
     if plans > 0 && idle {

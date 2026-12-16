@@ -33,16 +33,16 @@ If the work target cannot be resolved, refuse to print or install a job; a sched
 ## 2. Is there work queued?
 
 A scheduled start works the punch list it finds and **promotes nothing** — parked work orders and
-drafting-table entries stay exactly where they are. So an empty `## Items` means the scheduled run
+drafts stay exactly where they are. So an empty `## Items` means the scheduled run
 does nothing at all, and this is the moment to fix that, not 4am.
 
 Count the open `- [ ]` in `$NS/punch-list.md`:
 
 - **Items present** — say what they are in one line and carry on.
 - **None** — say so plainly and offer the ways to fix it: compose a shift now with
- Hunt (answer **later**, not **now** — a shift started here defeats scheduling it), cut an
- ordinary draft from `$NS/staging/drafting-table.md`, cut a `Status: proposed` import the same way, or write an
- item by hand. Then re-check. Never schedule an empty list without saying it will do nothing.
+ Hunt (answer **later**, not **now** — a shift started here defeats scheduling it), add
+ drafts the owner picks from `ns draft list` (`ns draft plan <id> --punch-list`), imported ones the
+ same way, or write an item by hand. Then re-check. Never schedule an empty list without saying it will do nothing.
 
 A parked work order is not queued work. If one exists, say so: it must be moved into the punch list
 before the scheduled time, because start will not promote it.

@@ -269,7 +269,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
         "a reason is required"
     );
 
-    // By default: first on the drafting table, for the next shift.
+    // By default: a draft of its own, for the next shift.
     let (out, err, code) = ns(
         &f,
         &with(
@@ -291,7 +291,10 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
         .to_owned();
     assert!(out.ends_with("the next shift\n"), "{out}");
     let table = read(&f, "staging/drafting-table.md");
-    assert!(table.contains(&format!("- [ ] **Revision of 1. Keep the heading** <!-- id: {first} -->\n  - Revises [item aa11 of run done](../runs/done/receipts/01-keep-the-heading-aa11.md).\n  - Sent back by Sam: The PDF still shows the old heading.\n  - Done when:\n    1. The export keeps its heading.\n    2. The old file still opens.\n    3. The PDF still shows the old heading.\n")), "{table}");
+    let at = format!("drafts/revision-of-1-keep-the-heading-{first}.md");
+    assert!(table.contains(&format!("]({at})")), "{table}");
+    let draft = read(&f, &format!("staging/{at}"));
+    assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of run done](../../runs/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
 
     // To a place in a plan.
     let (out, _, code) = ns(

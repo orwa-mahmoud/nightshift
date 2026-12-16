@@ -95,9 +95,10 @@ one building entry is inconsistent state: keep the earliest one active, mark the
 `candidate`, record the repair in `$NS/run/shift-log.md`, and continue.
 
 **Only when the punch list is empty, offer what is staged.** The `ok staged` verdict already counts
-the plans in `$NS/staging/plans/`, `$NS/staging/work-orders.md` and `$NS/staging/drafting-table.md`.
-Read them (a file that is not there holds nothing), show what they hold in one short list, plans
-first by name with their open items, and ask which to work now.
+the plans in `$NS/staging/plans/`, the orders in `$NS/staging/work-orders.md` and the drafts
+`ns draft list` prints, most urgent first. Read them (a file that is not there holds nothing), show
+what they hold in one short list, plans first by name with their open items, and ask which to work
+now. An idea is not worked out yet: offer it to the plan room, never to a shift.
 
 **A plan is cut whole.** A plan file is a complete punch list: its contract, gates, plan notes and
 items. The plan's title line, `# Punch List — <name>`, names the shift, and Archive files it under
@@ -140,10 +141,13 @@ In a workspace that keeps one shift, the plan replaces `$NS/punch-list.md` and i
 holds ticked items that Archive has not filed, run Archive first so they are filed with their
 shift; nothing in the old list is dropped.
 
-For a draft or an order, on the owner's choice, **cut it — move, never copy**: the item goes under `## Items` and is removed from the file it came from, so it never exists in two places. An
-imported draft (`Status: proposed` and a canonical `Source:` GitHub URL) is cut the same way in the
-skill — move the item under `## Items` and remove it from the drafting table. A flagged import stays refused unless the owner
-overrides after seeing the flags. From a work order, remove the whole `## Work order` section
+For drafts, on the owner's choice, put them into a plan and start that plan:
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" draft plan <id>,<id> --plan "<name>"`. It carries every line of each
+draft, marks it planned and links the two, so nothing waits in two places. In a workspace that keeps
+one shift, `--punch-list` puts them under `## Items` instead. An imported draft (`Status: proposed`
+and a canonical `Source:` GitHub URL) goes the same way. A flagged import stays refused unless the
+owner overrides after seeing the flags. An order is **cut — moved, never copied**: the item goes
+under `## Items` and leaves the file it came from. From a work order, remove the whole `## Work order` section
 (heading, hours, and item), not just the checkbox, then write `$NS/run/deadline` as a UNIX epoch from
 the recorded hours (`now + hours*3600`; compute now with `date +%s` on POSIX, or
 `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()` on native Windows); an order marked finite with no hours writes no

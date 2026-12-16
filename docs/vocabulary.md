@@ -29,7 +29,8 @@ The working files and the terms you will see during a shift. Who writes each fil
 | **doctor** | `/nightshift:doctor` | read-only diagnosis — facts, warnings, classified next actions; invoking it never repairs |
 | **evidence catalog** | `catalogs/evidence/` and the shipped entries | what to capture for each sort of change, such as screenshots for a layout or figures for a speed-up; suggested per item in the plan room |
 | **plan** | `.nightshift/staging/plans/<name>.md` | a complete punch list with its own contract, checks and items, written in the plan room and waiting its turn; Start runs the one you pick |
-| **drafting table** | `.nightshift/staging/drafting-table.md` | loose items kept for a later shift |
+| **draft** | `.nightshift/staging/drafts/<slug>-<id>.md` | known work for a later shift, one file each; an **idea** is one not worked out yet |
+| **drafting table** | `.nightshift/staging/drafting-table.md` | the table of the open drafts and ideas; a line typed below its rule becomes one |
 | **plan room** | `/nightshift:plan` + `.nightshift/run/plan-room` | a planning conversation reminded on each owner message that it builds nothing; its edit tools write only the plan, and the owner's `planRoom` lists block what they name; only the owner leaves it, by typing `/nightshift:plan-exit` or `/nightshift:start` or running `ns plan-exit` |
 | **plan record** | `.nightshift/staging/plan-record.md` | the plan room's notebook — decisions, rejected options, open questions and where the discussion stands, so a new conversation resumes; an entry closes as captured or dropped |
 | **item budget** | `Budget:` sub-bullet, `shift.itemBudget` | a soft and/or hard limit in working time and/or tokens; soft tells the agent once to finish up, hard allows only wrap-up |

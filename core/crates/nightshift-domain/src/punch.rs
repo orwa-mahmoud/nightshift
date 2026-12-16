@@ -40,7 +40,7 @@ fn strip_cr(line: &str) -> &str {
 }
 
 /// The checkbox at the start of an item line, `- [ ]`, `- [x]`, `- [X]` or `- [-]`.
-fn checkbox(line: &str) -> Option<ItemState> {
+pub(crate) fn checkbox(line: &str) -> Option<ItemState> {
     let rest = line.strip_prefix("- [")?;
     let mut chars = rest.chars();
     let state = match chars.next()? {

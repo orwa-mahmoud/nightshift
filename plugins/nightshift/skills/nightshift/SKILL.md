@@ -30,7 +30,8 @@ for what it holds:
 - `inbox/decisions/` — one file per parked decision. `inbox/parking-lot.md` is the table `ns pages` builds from those files, and `$NS/decisions.md` lists every decision of the project.
 - `inbox/snag-log.md` — findings with dispositions, so a later pass never re-reports an earlier one.
 - `.nightshift/inbox/decisions/` and `.nightshift/inbox/snag-log.md` — open decisions and open snags carried forward when a finished run is filed. Read these with the run's own, so a later pass does not report them again.
-- `staging/drafting-table.md` — known work the owner stages for a later shift.
+- `staging/drafts/` — one file per draft or idea: known work for a later shift.
+  `staging/drafting-table.md` is the table built from them.
 - `staging/work-orders.md` — timed catalog work composed only through Hunt.
 - `run/shift-log.md` — the journal: one line per cycle, plus a handover line if the night ended
   early. Everything else under `run/` is the runtime's own.
@@ -144,7 +145,7 @@ did, and write the `Diagram:` line the notice gives. `Diagram: unchanged — <wh
 answer and never a gap. The runtime keeps the snapshots and links.
 
 Then the next item. Item anatomy: one top-level checkbox per task, plain `-` sub-bullets, its own
-**Verify** and **Commit** lines. Promotion from `$NS/staging/drafting-table.md` into `## Items` happens only
+**Verify** and **Commit** lines. Promoting a draft into `## Items` happens only
 when the punch list has no open item, and only through Start; on shift, drafts stay where the owner
 left them, and you never invent scope the owner didn't ask for.
 
@@ -246,8 +247,8 @@ as proof of who gave it.
 A bug found on the shift is not a decision either. Fix it on this shift and record it in
 `$NS/inbox/snag-log.md` with the fix as its disposition; never stage it for later and never leave
 the owner to decide whether to fix it. Only a fix that would change behaviour users rely on is the
-owner's call: park it with the default chosen, apply that default, and keep working. The drafting
-table is the owner's: write it only when the owner asks for it, as Quality's "draft for later" and
+owner's call: park it with the default chosen, apply that default, and keep working. The drafts
+are the owner's: write one only when the owner asks for it, as Quality's "draft for later" and
 Import issues do.
 
 The owner can lift that deny for a host — an empty value against its question tool allows it — and

@@ -2,9 +2,8 @@
 //! the receipts, what is staged and the inbox.
 
 use super::{
-    count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, open_drafts,
-    policy_view, provision, shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site,
-    REVIEW_DISPOSITIONS,
+    count_boxes, first_line, fs, inbox, is_plain_file, open_boxes_anywhere, policy_view, provision,
+    shift_records, status, Act, PathBuf, Report, Seen, ShiftPolicy, Site, REVIEW_DISPOSITIONS,
 };
 
 /// The resolved policy lines, after the snapshot's own check.
@@ -145,9 +144,19 @@ pub(super) fn staged_counts(r: &mut Report, site: &Site) -> (usize, usize, usize
     if orders > 0 {
         r.fact(format!("pending Hunt work orders={orders}"));
     }
-    let drafts = open_drafts(&plain(site.path("drafting-table")));
+    let waiting = crate::drafts::waiting(site);
+    let drafts = waiting.drafts;
     if drafts > 0 {
-        r.fact(format!("staged drafting-table items={drafts}"));
+        r.fact(format!("staged drafts={drafts}"));
+    }
+    if waiting.ideas > 0 {
+        r.fact(format!("staged ideas={}", waiting.ideas));
+    }
+    for (line, text) in crate::drafts::strays(site) {
+        r.fact(format!(
+            "{} line {line} is no draft and no idea, so it stays there as it is: {text}",
+            site.name("drafting-table")
+        ));
     }
     let plans = status::plan_count(site);
     if plans > 0 {

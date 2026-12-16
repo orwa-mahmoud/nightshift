@@ -34,7 +34,8 @@ cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
 decision-index	derived	core	rebuilt by ns pages	parked project-decisions	kept
 decisions	historical	model	filed with the run by Archive	-	kept
-drafting-table	personal	owner	the owner's own file	-	kept
+drafting-table	personal	owner	the owner's own file	drafts	kept
+drafts	personal	owner	the owner's own folder	-	kept
 edge-case-packs	personal	owner	the owner's own folder	-	kept
 ended	operational	core	Start replaces it	-	kept
 events	historical	core	filed with the run by Archive	-	kept

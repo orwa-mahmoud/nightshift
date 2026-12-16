@@ -5,7 +5,7 @@ Read this only after the owner says yes to an edge-case pass. List the packs wit
 An owner's pack of the same key replaces the shipped one, and the index names the source.
 For each drafted item, pick the cases that the item can actually meet, never every case for every
 item, and turn each into one WHEN/THEN line a test could fail on. The owner keeps, edits or drops
-each line; only the kept ones reach the drafting table. Suggest from the owner's packs where they
+each line; only the kept ones reach the plan. Suggest from the owner's packs where they
 fit, and offer once to draft a new pack from the template when none fits, written only after the
 owner says yes.
 

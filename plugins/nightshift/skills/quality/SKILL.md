@@ -144,10 +144,10 @@ numbers, then show the exact ordered work order. Offer three answers:
  the punch list first. Preserve every entry's contract. Apply the one deadline chosen for the
  combined shift. Follow Start's entire preflight before cutting or arming, exactly as run
  directly does.
-- **draft for later** — append them to `$NS/staging/drafting-table.md` and arm nothing. The
- drafting table is staging: it is never read by the gate, which is exactly why proposals can wait
- there safely. Tell the owner they can promote what they want into the punch list and run Start
- after promotion (`/nightshift:start` on Claude Code, or ask Nightshift to start on Codex), or
+- **draft for later** — write each with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" draft new
+ --title "<title>" --body -`, its lines on standard input, and arm nothing. The gate never reads a
+ draft, which is exactly why proposals can wait there safely. Tell the owner they can add what they
+ want to a plan (`ns draft plan <id> --plan <name>`) and start that plan (`/nightshift:start` on Claude Code, or ask Nightshift to start on Codex), or
  compose it later through Hunt.
 - **ignore** — write nothing at all; fully respected. A finding the owner does not care about is
  not a defect.

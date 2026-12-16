@@ -100,7 +100,7 @@ through them, one at a time, in this order:
   the review continues.
 
 Nothing is written without the owner's answer to that entry. The decision files, the snag log, the
-drafting table, the plan files and the plan record are the only files the room writes, apart from a
+drafts, the plan files and the plan record are the only files the room writes, apart from a
 yes that sends open items back to a plan and then files the run. An archived shift reads the
 same way, from what Archive left live.
 
@@ -130,7 +130,9 @@ It writes the shipped contract and an empty gates block into `$NS/staging/plans/
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
 punch list only when the owner asks to reuse a decision from it. Everything this plan writes
-goes into that one file, so plans never mix. When `plan-new` says the workspace keeps plans in its
+goes into that one file, so plans never mix. A draft the plan takes up goes in with
+`ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
+draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the workspace keeps plans in its
 drafting table, write the plan there under a `## Plan: <title>` heading instead.
 
 That same question also asks who builds an item, who reviews it, and what takes over when that
@@ -289,7 +291,7 @@ item's receipt should take a shape other than the shift's.
   scenarios.
 - **The item shape is a punch list's**: one top-level checkbox per item, everything else plain
   indented bullets, never a nested checkbox — a nested box counts as an open item once the item is
-  promoted.
+  promoted. `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/plan/item-shape.md` shows it.
 - In artifact mode, an item names its receipt instead of a `Commit:` line.
 - **Size it from the owner's history.** Once the list is nearly complete, or when the owner asks, run
   `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" shift-estimate --items <N>` for the N items drafted. It reads

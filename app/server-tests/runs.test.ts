@@ -86,12 +86,14 @@ describe("runs over HTTP", () => {
     const review = (await detail()).reviews.find((candidate) => candidate.itemId === "t1dy");
     expect(review?.standing).toBe("sent-back");
     expect(review?.verdicts.map((verdict) => verdict.verdict)).toEqual(["accepted", "sent-back"]);
-    // The record sits beside the receipt, and the revision is first on the drafting table.
+    // The record sits beside the receipt, and the revision is a draft of its own.
     const record = await readFile(join(project, ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review.md"), "utf8");
     expect(record).toContain("Was the sample two lines?");
-    const table = await readFile(join(project, ".nightshift/staging/drafting-table.md"), "utf8");
-    expect(table).toMatch(/- \[ \] \*\*Revision of 1\. Drop empty log lines\*\* <!-- id: \w{4} -->\n {2}- Revises \[item t1dy of run tidy-logs\]/);
-    expect(table).toContain("1. Blank lines at the end are still kept.");
+    const drafts = join(project, ".nightshift/staging/drafts");
+    const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
+    const draft = await readFile(join(drafts, revision ?? ""), "utf8");
+    expect(draft).toContain("# Revision of 1. Drop empty log lines\n\n- Revises [item t1dy of run tidy-logs]");
+    expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
   });
