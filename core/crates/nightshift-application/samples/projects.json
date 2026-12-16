@@ -1,0 +1,272 @@
+[
+  {
+    "name": "harborlight",
+    "about": "Opening hours of a small harbour, and its notices.",
+    "files": {
+      "README.md": "# Harborlight\n\nOpening hours of a small harbour, and the notices its boats read.\n\nRun the tests with `python3 -m unittest discover -s tests`.\n",
+      "hours.py": "\"\"\"Opening hours of the harbour.\"\"\"\n\nOPEN = {\"mon\": (8, 18), \"tue\": (8, 18), \"wed\": (8, 18), \"thu\": (8, 18), \"fri\": (8, 20), \"sat\": (9, 20)}\n\n\ndef is_open(day: str, hour: int) -> bool:\n    \"\"\"Whether the harbour is open on a day at an hour.\"\"\"\n    if day not in OPEN:\n        return False\n    first, last = OPEN[day]\n    return first <= hour < last\n",
+      "notices.py": "\"\"\"Notices for the boats, newest first.\"\"\"\n\n\ndef newest(notices: list[dict]) -> list[dict]:\n    \"\"\"The notices by their date, the newest first.\"\"\"\n    return sorted(notices, key=lambda notice: notice[\"date\"], reverse=True)\n",
+      "clock.py": "\"\"\"The times the page shows.\"\"\"\n\nfrom datetime import datetime\n\n\ndef shown(moment: datetime) -> str:\n    \"\"\"A moment as the page shows it, in the reader's own time.\"\"\"\n    return moment.astimezone().strftime(\"%H:%M\")\n",
+      "index.html": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <title>Harborlight</title>\n    <link rel=\"stylesheet\" href=\"page.css\" />\n  </head>\n  <body>\n    <h1>Harborlight</h1>\n    <table class=\"hours\">\n      <tr><th>Monday to Thursday</th><td>08:00 to 18:00</td></tr>\n      <tr><th>Friday</th><td>08:00 to 20:00</td></tr>\n      <tr><th>Saturday</th><td>09:00 to 20:00</td></tr>\n    </table>\n  </body>\n</html>\n",
+      "page.css": "body {\n  font: 1rem/1.5 system-ui, sans-serif;\n  margin: 2rem auto;\n  max-width: 40rem;\n}\n\n.hours {\n  font-size: 1rem;\n}\n",
+      "tests/test_hours.py": "import unittest\n\nfrom hours import is_open\n\n\nclass Hours(unittest.TestCase):\n    def test_weekday(self):\n        self.assertEqual(is_open(\"mon\", 9), True)\n\n    def test_sunday(self):\n        self.assertEqual(is_open(\"sun\", 9), False)\n\n    def test_closing(self):\n        self.assertEqual(is_open(\"fri\", 20), False)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+      "tests/test_notices.py": "import unittest\n\nfrom notices import newest\n\n\nclass Notices(unittest.TestCase):\n    def test_newest_first(self):\n        notices = [{\"text\": \"Fog\", \"date\": \"2026-11-02\"}, {\"text\": \"Gale\", \"date\": \"2026-11-09\"}]\n        self.assertEqual([notice[\"text\"] for notice in newest(notices)], [\"Gale\", \"Fog\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    },
+    "decisions": [
+      {
+        "title": "Show times in the harbour's own time zone",
+        "text": "`clock.py` shows a time in the reader's own time zone, so a visitor in another country reads the wrong hour. Should it show the harbour's time instead? Default applied: the harbour's time, with its name beside it.",
+        "priority": "high",
+        "tags": [
+          "ux"
+        ]
+      },
+      {
+        "title": "Keep notices for a year, or for ever",
+        "text": "Old notices make the list slow to read. Default applied: keep them for ever and show the last thirty.",
+        "priority": "medium",
+        "tags": []
+      },
+      {
+        "title": "Ask before a notice is deleted",
+        "text": "One wrong click removes a notice for every boat. Default applied: ask first, and keep a copy for a week.",
+        "priority": "critical",
+        "tags": [
+          "data"
+        ]
+      },
+      {
+        "title": "Send notices by e-mail as well",
+        "text": "Some crews never open the page. Sending needs a mail service and an address list. Default applied: no e-mail for now.",
+        "priority": "medium",
+        "tags": [
+          "feature"
+        ]
+      },
+      {
+        "title": "Open on Sundays in summer",
+        "text": "`hours.py` and the table in `index.html` say closed on Sundays all year. The harbour office mentioned summer Sundays. Default applied: closed, as written today.",
+        "priority": "high",
+        "tags": []
+      },
+      {
+        "title": "Let boats book a berth from the page",
+        "text": "This is a feature of its own, with payments and cancellations. Default applied: a telephone number on the page.",
+        "priority": "low",
+        "tags": [
+          "feature"
+        ]
+      },
+      {
+        "title": "Say the tide next to the hours",
+        "text": "The tide decides when a deep boat can enter. The numbers would come from a public table. Default applied: leave the tide out.",
+        "priority": "medium",
+        "tags": [
+          "feature"
+        ]
+      },
+      {
+        "title": "Use larger text for the hours",
+        "text": "`page.css` gives the hours the size of the rest, and they are read on a wet deck, at arm's length. Default applied: one size larger than the rest.",
+        "priority": "low",
+        "tags": [
+          "ux"
+        ]
+      },
+      {
+        "title": "Refuse a notice with no date",
+        "text": "`notices.py` sorts a notice with no date first for ever. Default applied: refuse it and say why.",
+        "priority": "high",
+        "tags": [
+          "bug"
+        ]
+      },
+      {
+        "title": "Name the harbour master on the page",
+        "text": "It helps crews, and it puts a person's name in public. Default applied: the office's number, and no name.",
+        "priority": "critical",
+        "tags": [
+          "privacy"
+        ]
+      }
+    ],
+    "drafts": [],
+    "plans": [],
+    "findings": [],
+    "damaged": {}
+  },
+  {
+    "name": "tidepool",
+    "about": "Tide notes for one beach, with a plan ready to start.",
+    "files": {
+      "README.md": "# Tidepool\n\nShort notes about the tide on one beach, kept in `notes/`.\n",
+      "tidepool.py": "\"\"\"Counts and lists the tide notes.\"\"\"\n\nfrom pathlib import Path\n\n\ndef notes(folder: str) -> list[str]:\n    \"\"\"The names of the notes in a folder, in order.\"\"\"\n    return sorted(path.stem for path in Path(folder).glob(\"*.md\"))\n",
+      "notes/dawn.md": "The tide is low at dawn, and the rock pools are open.\n",
+      "index.md": "# Notes\n\n- [Dawn](notes/dawn.md)\n",
+      "tests/test_notes.py": "import unittest\n\nfrom tidepool import notes\n\n\nclass Notes(unittest.TestCase):\n    def test_lists(self):\n        self.assertEqual(notes(\"notes\")[:1], [\"dawn\"])\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    },
+    "plans": [
+      {
+        "name": "Evening notes",
+        "gates": [
+          "python3 -m unittest discover -s tests"
+        ],
+        "items": [
+          {
+            "title": "Write the dusk note",
+            "what": "- Write `notes/dusk.md`: three plain sentences about the tide at dusk.",
+            "verify": "the file holds three sentences.",
+            "commit": "`docs: note the tide at dusk`"
+          },
+          {
+            "title": "Write the midnight note",
+            "what": "- Write `notes/midnight.md`: three plain sentences about the tide at midnight.",
+            "verify": "the file holds three sentences.",
+            "commit": "`docs: note the tide at midnight`"
+          },
+          {
+            "title": "List the new notes",
+            "what": "- After items 1 and 2.\n- Link every note in `notes/` from `index.md`.",
+            "verify": "every link opens a file.",
+            "commit": "`docs: list the notes`"
+          }
+        ]
+      }
+    ],
+    "decisions": [],
+    "drafts": [],
+    "findings": [],
+    "damaged": {}
+  },
+  {
+    "name": "lanternworks",
+    "about": "A one-page site for a lantern maker, with ideas waiting.",
+    "files": {
+      "README.md": "# Lanternworks\n\nThe one-page site of a small lantern maker. Open `index.html`.\n",
+      "index.html": "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"utf-8\" />\n    <title>Lanternworks</title>\n    <link rel=\"stylesheet\" href=\"style.css\" />\n  </head>\n  <body>\n    <main>\n      <h1>Lanterns, made by hand</h1>\n      <p>Paper, brass and glass, from a workshop of three.</p>\n    </main>\n  </body>\n</html>\n",
+      "style.css": "body {\n  font-family: system-ui, sans-serif;\n  max-width: 40rem;\n  margin: 4rem auto;\n}\n"
+    },
+    "drafts": [
+      {
+        "title": "Show the lanterns in a gallery",
+        "kind": "draft",
+        "priority": "high",
+        "tags": [
+          "feature"
+        ],
+        "body": "- Add a gallery of six pictures under the first paragraph of `index.html`.\n- Verify: the page shows six pictures, and they wrap on a narrow window."
+      },
+      {
+        "title": "Say how long an order takes",
+        "kind": "draft",
+        "priority": "medium",
+        "tags": [
+          "ux"
+        ],
+        "body": "- Add one sentence with the waiting time under the price.\n- Verify: the sentence is on the page."
+      },
+      {
+        "title": "Follow the dark theme of the system",
+        "kind": "draft",
+        "priority": "low",
+        "tags": [
+          "ux"
+        ],
+        "body": "- Add colours for a dark system theme to `style.css`.\n- Verify: the text is easy to read in both themes."
+      },
+      {
+        "title": "Let people order from the page",
+        "kind": "idea",
+        "priority": "medium",
+        "tags": [
+          "feature"
+        ],
+        "body": "Orders come by telephone today. A form would need somebody to answer it."
+      }
+    ],
+    "decisions": [],
+    "plans": [],
+    "findings": [],
+    "damaged": {}
+  },
+  {
+    "name": "breakwater",
+    "about": "A small calculator for wave heights, with findings still open.",
+    "files": {
+      "README.md": "# Breakwater\n\nAdds up wave heights and says how rough the sea is.\n",
+      "breakwater.py": "\"\"\"How rough the sea is.\"\"\"\n\n\ndef average(heights: list[float]) -> float:\n    \"\"\"The average of the wave heights, in metres.\"\"\"\n    return sum(heights) / len(heights)\n\n\ndef rough(heights: list[float]) -> bool:\n    \"\"\"Whether the sea is rough: more than two metres on average.\"\"\"\n    return average(heights) > 2\n",
+      "tests/test_waves.py": "import unittest\n\nfrom breakwater import average, rough\n\n\nclass Waves(unittest.TestCase):\n    def test_average(self):\n        self.assertEqual(average([1.0, 3.0]), 2.0)\n\n    def test_calm(self):\n        self.assertEqual(rough([1.0, 1.0]), False)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    },
+    "findings": [
+      "`average` fails with a division by zero when the list is empty · seen by reading `breakwater.py`",
+      "A height below zero is accepted, so one wrong reading can make a rough sea look calm · seen by trying `rough([9, -9])`",
+      "The README does not say the heights are in metres · seen while reading it"
+    ],
+    "drafts": [
+      {
+        "title": "Answer for an empty list of heights",
+        "kind": "draft",
+        "priority": "high",
+        "tags": [
+          "bug"
+        ],
+        "body": "- Make `average` in `breakwater.py` answer 0 for an empty list.\n- Verify: a test calls it with an empty list."
+      }
+    ],
+    "decisions": [],
+    "plans": [],
+    "damaged": {}
+  },
+  {
+    "name": "beacon",
+    "about": "A countdown helper, freshly set up.",
+    "files": {
+      "README.md": "# Beacon\n\nSays how many minutes are left until a time of day.\n",
+      "beacon.py": "\"\"\"Minutes until a time of day.\"\"\"\n\n\ndef left(now: str, until: str) -> int:\n    \"\"\"The minutes from one `HH:MM` to a later one on the same day.\"\"\"\n    first, last = (int(t[:2]) * 60 + int(t[3:]) for t in (now, until))\n    return last - first\n",
+      "tests/test_beacon.py": "import unittest\n\nfrom beacon import left\n\n\nclass Left(unittest.TestCase):\n    def test_an_hour(self):\n        self.assertEqual(left(\"08:00\", \"09:00\"), 60)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"
+    },
+    "plans": [
+      {
+        "name": "Past midnight",
+        "gates": [
+          "python3 -m unittest discover -s tests"
+        ],
+        "items": [
+          {
+            "title": "Count past midnight",
+            "what": "- Make `left` in `beacon.py` count on when the later time is on the next day.",
+            "verify": "a test from 23:00 to 01:00 gives 120.",
+            "commit": "`feat: count past midnight`"
+          }
+        ]
+      }
+    ],
+    "decisions": [
+      {
+        "title": "Count seconds as well",
+        "text": "Minutes are enough for a kettle and too coarse for a race. Default applied: minutes only.",
+        "priority": "low",
+        "tags": [
+          "feature"
+        ]
+      }
+    ],
+    "drafts": [],
+    "findings": [],
+    "damaged": {}
+  },
+  {
+    "name": "driftwood",
+    "about": "A project whose settings file is damaged, to see how that looks.",
+    "files": {
+      "README.md": "# Driftwood\n\nIts Nightshift settings file is cut short on purpose, so you can see how a project that needs a repair looks.\n"
+    },
+    "damaged": {
+      "rules.json": "{\n  \"watchMinutes\": 10,\n  \"shift\": {\n"
+    },
+    "decisions": [],
+    "drafts": [],
+    "plans": [],
+    "findings": []
+  }
+]

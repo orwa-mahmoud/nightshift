@@ -39,6 +39,7 @@ mod repair;
 mod retain_history;
 mod review;
 mod room;
+mod sample_projects;
 mod scaffold;
 mod schedule;
 mod schedule_records;
@@ -125,6 +126,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("purge-workspace", stop_shift::run_purge),
     ("reset-shift", stop_shift::run_reset),
     ("retain-history", retain_history::run),
+    ("sample-projects", sample_projects::run),
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
     ("recall", recall::run),
