@@ -91,18 +91,7 @@ impl Cursor {
                 .unwrap_or_else(|_| "minted-cli-worker".into());
             return true;
         }
-        let minted = std::process::Command::new("agent")
-            .arg("create-chat")
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .output()
-            .map_or_default(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .chars()
-                    .filter(|c| !c.is_whitespace())
-                    .collect::<String>()
-            });
-        if minted.is_empty() {
+        let Ok(minted) = nightshift_infra::worker::mint_cursor_chat("agent") else {
             w.log("watchman: could not mint a CLI worker — not passing the IDE conversation to agent --resume");
             if self.mint_failed.is_symlink() {
                 if let Err(e) = std::fs::remove_file(&self.mint_failed) {

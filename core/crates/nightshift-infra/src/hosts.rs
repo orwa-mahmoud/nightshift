@@ -358,10 +358,38 @@ pub fn probe_with(bin: &str, args: &str, merge: bool, env: &[(String, String)]) 
 /// was still running at `limit` and was ended then. Its input is closed.
 #[must_use]
 pub fn captured(
+    command: Command,
+    name: &str,
+    merge: bool,
+    limit: Duration,
+) -> (String, Option<i32>) {
+    captured_until(command, name, merge, limit, |_| false)
+}
+
+/// The first line `command` prints within `limit`, `None` when it prints none. The command is
+/// ended once it has answered: a CLI can print its answer and stay at work.
+#[must_use]
+pub fn first_line(command: Command, name: &str, limit: Duration) -> Option<String> {
+    let line = |text: &[u8]| {
+        String::from_utf8_lossy(text)
+            .split_inclusive('\n')
+            .filter(|l| l.ends_with('\n'))
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(str::to_owned)
+    };
+    let (text, _) = captured_until(command, name, false, limit, |text| line(text).is_some());
+    // A command that has ended may leave its last line open.
+    line(format!("{text}\n").as_bytes())
+}
+
+/// [`captured`], ended before `limit` once what was printed is `enough`.
+fn captured_until(
     mut command: Command,
     name: &str,
     merge: bool,
     limit: Duration,
+    enough: impl Fn(&[u8]) -> bool,
 ) -> (String, Option<i32>) {
     let file = std::env::temp_dir().join(format!(
         "ns-hosts-{}-{}",
@@ -380,10 +408,11 @@ pub fn captured(
         .stdin(Stdio::null())
         .stdout(Stdio::from(out))
         .stderr(err);
-    let exit = command
-        .spawn()
-        .ok()
-        .and_then(|mut child| await_probe(&mut child, name, limit));
+    let exit = command.spawn().ok().and_then(|mut child| {
+        await_probe(&mut child, name, limit, || {
+            enough(&probe_output(&file, name))
+        })
+    });
     let text = probe_output(&file, name);
     if let Err(e) = crate::write::drop_path(&file) {
         eprintln!(
@@ -394,13 +423,18 @@ pub fn captured(
     (String::from_utf8_lossy(&text).into_owned(), exit)
 }
 
-/// A probe waited for until it exits, or ended once its time is up: its exit code.
-fn await_probe(child: &mut std::process::Child, bin: &str, limit: Duration) -> Option<i32> {
+/// A probe waited for until it exits, or ended once its time is up or it `answered`: its exit code.
+fn await_probe(
+    child: &mut std::process::Child,
+    bin: &str,
+    limit: Duration,
+    answered: impl Fn() -> bool,
+) -> Option<i32> {
     let started = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => return status.code(),
-            Ok(None) if started.elapsed() < limit => {
+            Ok(None) if started.elapsed() < limit && !answered() => {
                 std::thread::sleep(Duration::from_millis(100));
             }
             _ => {
@@ -729,6 +763,32 @@ pub fn env_host() -> String {
 #[cfg(test)]
 mod tests {
     use super::listed_models;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_answers_and_stays_is_not_waited_for() {
+        use std::time::{Duration, Instant};
+        let sh = |script: &str| {
+            let mut command = std::process::Command::new("sh");
+            command.args(["-c", script]);
+            command
+        };
+        let started = Instant::now();
+        let limit = Duration::from_secs(20);
+        assert_eq!(
+            super::first_line(sh("echo; echo chat-1; exec sleep 20"), "sh", limit).as_deref(),
+            Some("chat-1")
+        );
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            super::first_line(sh("printf chat-2"), "sh", limit).as_deref(),
+            Some("chat-2")
+        );
+        assert_eq!(
+            super::first_line(sh("exec sleep 20"), "sh", Duration::from_millis(300)),
+            None
+        );
+    }
 
     #[test]
     fn a_listed_name_drops_the_marks_that_say_which_model_is_in_use() {

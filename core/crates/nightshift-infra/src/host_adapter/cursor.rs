@@ -56,8 +56,7 @@ impl HostAdapter for Cursor {
         let minted = if ask.plan {
             "chat".to_owned()
         } else {
-            let id = crate::worker::mint_cursor_chat(&program)
-                .ok_or_else(|| Refused::NoCommand(String::new()))?;
+            let id = crate::worker::mint_cursor_chat(&program)?;
             crate::worker::cursor_record(site, &id)
                 .map_err(|_| Refused::NoCommand(String::new()))?;
             id

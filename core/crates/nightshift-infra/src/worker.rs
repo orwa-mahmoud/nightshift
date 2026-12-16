@@ -6,6 +6,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
@@ -124,19 +125,22 @@ pub fn cursor_record(site: &Site, id: &str) -> std::io::Result<()> {
     crate::write::replace_private(&rec, &format!("{id}\n"))
 }
 
+/// How long the Cursor CLI may take to open a chat.
+const CHAT_WAIT: Duration = Duration::from_secs(30);
+
 /// A new, empty chat of the Cursor CLI `program`, by id.
-pub(crate) fn mint_cursor_chat(program: &str) -> Option<String> {
-    let out = Command::new(crate::hosts::invocable(program))
-        .arg("create-chat")
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let id: String = String::from_utf8_lossy(&out.stdout)
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    (!id.is_empty()).then_some(id)
+///
+/// # Errors
+/// The CLI gave no id in time.
+pub fn mint_cursor_chat(program: &str) -> Result<String, Refused> {
+    let mut command = Command::new(crate::hosts::invocable(program));
+    command.arg("create-chat");
+    crate::hosts::first_line(command, program, CHAT_WAIT).ok_or_else(|| {
+        Refused::NoCommand(format!(
+            "`{program} create-chat` did not open a chat within {} seconds",
+            CHAT_WAIT.as_secs()
+        ))
+    })
 }
 
 /// What a host's command line is asked for: the host, the launch scope, the project, the prompt,
