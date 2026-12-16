@@ -4724,3 +4724,90 @@ fn a_decision_is_answered_with_no_screen_open_only_when_the_person_allowed_it() 
     assert_eq!(delegations.receipts().expect("the receipts read").len(), 2);
     std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
 }
+
+#[test]
+fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_with_the_conversation(
+) {
+    use nightshift_domain::delegation::Authority;
+    let computer = Computer::new("asked");
+    let screen = Arc::new(OneScreen(Mutex::new(Vec::new())));
+    let sink: Arc<dyn Sink> = screen.clone();
+    let bridge = Arc::new(Bridge::new(Arc::clone(&sink)));
+    let app = computer.root.join("app");
+    let opened = || {
+        let (spawner, _) = recording_spawner();
+        let chat = Chat::new(
+            Arc::clone(&sink),
+            Arc::clone(&bridge),
+            spawner,
+            app.clone(),
+            "http://127.0.0.1:1".into(),
+        );
+        chat.load().expect("the conversations load");
+        let delegations = Delegations::new(&chat, app.clone());
+        (chat, delegations)
+    };
+    let (chat, delegations) = opened();
+    let session = probe_session(&chat);
+    bridge.report("screen-1", vec![json!({ "key": "draft.save", "kind": "write", "description": "x",
+        "arguments": { "type": "object", "properties": {}, "required": [], "additionalProperties": false } })]);
+    let yes = delegations
+        .grant(&json!({ "conversation": session, "actions": ["draft.save"], "level": "execute" }))
+        .expect("the person allows it here");
+
+    let asked = {
+        let (screen, bridge) = (Arc::clone(&screen), Arc::clone(&bridge));
+        let delegation = yes.id.clone();
+        std::thread::spawn(move || {
+            let call = loop {
+                let heard = screen
+                    .0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|e| e["type"] == json!("catalog-call"))
+                    .cloned();
+                if let Some(event) = heard {
+                    break event["callId"].as_str().unwrap().to_owned();
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            };
+            let said = |status: &str, behind: Value| json!({ "key": "draft.save", "idempotencyKey": "k", "status": status, "onBehalf": behind });
+            bridge
+                .resolve(&call, said("awaiting-approval", json!({})))
+                .expect("it is asked");
+            std::thread::sleep(Duration::from_millis(50));
+            bridge
+                .resolve(&call, said("executed", json!({ "delegation": delegation })))
+                .expect("it ran");
+        })
+    };
+    let receipt = chat
+        .door(&session)
+        .call(json!({ "key": "draft.save", "args": {}, "idempotencyKey": "k" }))
+        .expect("the person answers");
+    asked.join().expect("the screen answered");
+    assert_eq!(receipt["status"], "executed");
+    assert_eq!(receipt["onBehalf"]["delegation"], json!(yes.id));
+
+    let request = |conversation: &str| nightshift_domain::delegation::Request {
+        representative: None,
+        action: "draft.save".into(),
+        project_id: None,
+        session_id: None,
+        conversation: Some(conversation.to_owned()),
+    };
+    let decided = |delegations: &Delegations, conversation: &str| {
+        delegations
+            .authority(&request(conversation))
+            .expect("it is decided")
+            .authority
+    };
+    assert_eq!(decided(&delegations, &session), Authority::Run);
+    assert_eq!(decided(&delegations, "another"), Authority::Ask);
+    // The app closes, and with it the conversation; opened again, the yes is over.
+    let (_chat, delegations) = opened();
+    assert_eq!(decided(&delegations, &session), Authority::Ask);
+    let ended = delegations.list().expect("they read");
+    assert!(ended[0].revoked_at.is_some(), "{ended:?}");
+}

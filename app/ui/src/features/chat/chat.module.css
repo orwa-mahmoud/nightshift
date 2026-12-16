@@ -114,3 +114,11 @@
   padding-block: 4px;
   padding-inline-start: 20px;
 }
+
+/* What the conversation may change without asking, above the box the person writes in. */
+.allowed {
+  padding: 2px 4px 2px 10px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-teal-text);
+  background: var(--mantine-color-teal-light);
+}

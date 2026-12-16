@@ -86,12 +86,6 @@
     "health": "健康",
     "catalogs": "カタログ"
   },
-  "approval": {
-    "title": "この変更を許可しますか？",
-    "body": "エージェントがこの変更を求めています。許可するまで何も起きません。",
-    "approve": "許可",
-    "decline": "拒否"
-  },
   "project": {
     "tabs": {
       "runs": "実行",

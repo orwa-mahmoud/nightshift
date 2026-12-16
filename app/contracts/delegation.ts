@@ -21,6 +21,8 @@ export interface Delegation {
   readonly actions: readonly string[];
   /** The sessions it may relay instructions to by id; empty is every session in its projects. */
   readonly sessions: readonly string[];
+  /** The conversation whose agent it is for, by its session id, and with which it ends; null is any. */
+  readonly conversation: string | null;
   /** Whether it may answer the owner's parked decisions. */
   readonly decisions: boolean;
   readonly level: DelegationLevel;
@@ -37,6 +39,7 @@ export interface DelegationChange {
   readonly projects?: readonly string[];
   readonly actions?: readonly string[];
   readonly sessions?: readonly string[];
+  readonly conversation?: string | null;
   readonly decisions?: boolean;
   readonly level?: DelegationLevel;
   readonly until?: string | null;
@@ -47,7 +50,15 @@ export const AUTHORITY = { run: "run", ask: "ask", draft: "draft", refuse: "refu
 export type Authority = (typeof AUTHORITY)[keyof typeof AUTHORITY];
 
 /** The catalog actions that answer one of the owner's decisions: a delegation covers them only when it says `decisions`. */
-export const DECISION_ACTIONS = ["decision.answer", "council.decide"] as const;
+export const DECISION_ACTIONS = ["decision.answer", "decision.answer-shown", "decision.rest-later", "council.decide"] as const;
+
+/** The changes a person allows together, as one kind; an action in none of them is a kind of its own. */
+export const CHANGE_KINDS = {
+  decisions: ["decision.answer", "decision.label", "decision.rest-later"],
+  drafts: ["draft.save", "draft.move", "draft.to-plan"],
+  findings: ["finding.close", "finding.keep"],
+} as const;
+export type ChangeKind = keyof typeof CHANGE_KINDS;
 
 /** The action that answers a parked decision. */
 export const ANSWER_ACTION = "decision.answer" as const;
@@ -59,6 +70,8 @@ export interface AuthorityRequest {
   readonly action: string;
   readonly projectId: string | null;
   readonly sessionId: string | null;
+  /** The conversation whose agent makes the call. */
+  readonly conversation: string | null;
 }
 
 export interface AuthorityAnswer {

@@ -14,9 +14,12 @@ use nightshift_domain::delegation::{ActionKind, Answer, Authority, Request};
 use super::contract::{text, value};
 use super::no_screen;
 
-/// How long a forwarded call waits for the screen's receipt; a held write answers at once as
-/// awaiting approval.
+/// How long a forwarded call waits for the screen's receipt.
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a call the person is asked about waits for their answer, under an agent that waits.
+const ANSWER_WAIT: Duration = Duration::from_mins(9);
+/// The same under any other agent: less than the minute after which many give a tool up.
+const SHORT_WAIT: Duration = Duration::from_secs(50);
 /// Why a call cannot reach a screen.
 pub const NO_SCREEN: &str =
     "no screen of the app is open to run this action; open the app in the browser and try again";
@@ -57,6 +60,8 @@ pub struct Caller {
     pub project_id: Option<String>,
     /// The character the session acts as; `None` for the assistant with no character.
     pub representative: Option<String>,
+    /// Whether its agent waits for a call as long as the person takes to answer it.
+    pub waits: bool,
 }
 
 impl Caller {
@@ -76,6 +81,7 @@ impl Caller {
             action: key.to_owned(),
             project_id: named("projectId").or_else(|| self.project_id.clone()),
             session_id: named("sessionId"),
+            conversation: Some(self.session_id.clone()),
         }
     }
 
@@ -93,11 +99,21 @@ impl Caller {
     }
 }
 
+/// What an agent is told when the person has not answered yet.
+const STILL_ASKED: &str = "the person has not answered yet; execute it again with the same idempotencyKey to wait for their answer";
+
+/// Whether a receipt says the person is being asked.
+fn asks_the_person(receipt: &Value) -> bool {
+    receipt["status"] == json!(value("RECEIPT_STATUSES", "awaitingApproval"))
+}
+
 /// A forwarded call waiting for the screen's receipt, with who stood behind it.
 struct Waiting {
     reply: Sender<Value>,
     on_behalf: Option<Value>,
     authority: Option<Value>,
+    /// Nobody waits for it any more: the person's answer, when it comes, is only kept.
+    left: bool,
 }
 
 #[derive(Default)]
@@ -270,6 +286,7 @@ impl Bridge {
                     reply: tx,
                     on_behalf: on_behalf.clone(),
                     authority: authority.clone(),
+                    left: false,
                 },
             );
             screen
@@ -285,14 +302,30 @@ impl Bridge {
             event["authority"] = answer;
         }
         self.sink.publish(&event);
-        let receipt = rx.recv_timeout(CALL_TIMEOUT);
-        self.lock().waiting.remove(&id);
-        receipt.map_err(|_| {
-            format!(
+        let Ok(receipt) = rx.recv_timeout(CALL_TIMEOUT) else {
+            self.lock().waiting.remove(&id);
+            return Err(format!(
                 "the screen did not answer the call {key} within {} seconds",
                 CALL_TIMEOUT.as_secs()
-            )
-        })
+            ));
+        };
+        if !asks_the_person(&receipt) {
+            return Ok(receipt);
+        }
+        // The person is being asked: their answer comes as a second receipt.
+        let wait = if by.is_some_and(|caller| caller.waits) {
+            ANSWER_WAIT
+        } else {
+            SHORT_WAIT
+        };
+        Ok(rx.recv_timeout(wait).unwrap_or_else(|_| {
+            if let Some(waiting) = self.lock().waiting.get_mut(&id) {
+                waiting.left = true;
+            }
+            let mut receipt = receipt;
+            receipt["detail"] = json!(STILL_ASKED);
+            receipt
+        }))
     }
 
     /// Runs a call on the records themselves, when the person allowed it beforehand: with no screen
@@ -303,7 +336,10 @@ impl Bridge {
         on_behalf: Option<Value>,
         authority: Option<&Value>,
     ) -> Result<Value, String> {
-        let allowed = authority.is_some_and(|a| a["authority"] == json!(Authority::Run.key()));
+        let decided =
+            |as_: Authority| authority.is_some_and(|a| a["authority"] == json!(as_.key()));
+        let allowed =
+            decided(Authority::Run) || (decided(Authority::Ask) && super::settings::never_asks());
         if !allowed {
             return Err(NOBODY_TO_ASK.to_owned());
         }
@@ -348,23 +384,38 @@ impl Bridge {
     /// # Errors
     /// No call by that id is waiting, it stopped waiting, or its receipt cannot be kept.
     pub fn resolve(&self, call_id: &str, mut receipt: Value) -> Result<(), String> {
-        let waiting = self
-            .lock()
-            .waiting
-            .remove(call_id)
-            .ok_or_else(|| format!("no forwarded call {call_id} is waiting for a receipt"))?;
-        if let Some(who) = &waiting.on_behalf {
-            receipt["onBehalf"] = who.clone();
-        }
-        let kept = match &waiting.on_behalf {
-            Some(_) => self.keep(call_id, &receipt, waiting.authority.as_ref()),
-            None => Ok(()),
+        let asked = asks_the_person(&receipt);
+        let (reply, on_behalf, authority, left) = {
+            let mut inner = self.lock();
+            let waiting = inner
+                .waiting
+                .get(call_id)
+                .ok_or_else(|| format!("no forwarded call {call_id} is waiting for a receipt"))?;
+            let parts = (
+                waiting.reply.clone(),
+                waiting.on_behalf.clone(),
+                waiting.authority.clone(),
+                waiting.left,
+            );
+            if !asked {
+                inner.waiting.remove(call_id);
+            }
+            parts
         };
-        waiting
-            .reply
+        if let Some(mut who) = on_behalf {
+            // Allowed while it was asked about: the receipt says under which delegation.
+            if let Some(since) = receipt["onBehalf"]["delegation"].as_str() {
+                who["delegation"] = json!(since);
+            }
+            receipt["onBehalf"] = who;
+            self.keep(call_id, &receipt, authority.as_ref())?;
+        }
+        if left {
+            return Ok(());
+        }
+        reply
             .send(receipt)
-            .map_err(|_| format!("the call {call_id} stopped waiting for its receipt"))?;
-        kept
+            .map_err(|_| format!("the call {call_id} stopped waiting for its receipt"))
     }
 }
 

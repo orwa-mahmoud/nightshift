@@ -86,12 +86,6 @@
     "health": "健康",
     "catalogs": "目录"
   },
-  "approval": {
-    "title": "允许这项更改吗？",
-    "body": "有代理请求进行这项更改。在你允许之前，什么都不会发生。",
-    "approve": "允许",
-    "decline": "拒绝"
-  },
   "project": {
     "tabs": {
       "runs": "运行",

@@ -149,7 +149,7 @@ const Current = ({ walk, decision, decisions }: Readonly<{ walk: Walk; decision:
               <Button size="sm" variant="default" disabled={later.pending} onClick={() => { setAsking(false); }}>
                 {tCommon("actions.cancel")}
               </Button>
-              <Button size="sm" color={STATE_COLOURS.later} loading={later.pending} onClick={() => { later.send({}); }}>
+              <Button size="sm" color={STATE_COLOURS.later} loading={later.pending} onClick={() => { later.send({ projectId: walk.projectId }); }}>
                 {t("walk.restDo", { number: left })}
               </Button>
             </>

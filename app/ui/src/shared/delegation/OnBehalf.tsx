@@ -1,9 +1,11 @@
+import { ALLOWED_BY, type AllowedBy } from "@contracts/catalog";
 import type { OnBehalf } from "@contracts/delegation";
 import { REQUESTER } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
 import { Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 import { useCharacterLookup } from "../characters/characters";
+import { useDelegations } from "./api";
 
 /** A representative's name: its character's, or the assistant with none. */
 export const useRepresentativeName = (): ((representative: string | null) => string) => {
@@ -24,8 +26,16 @@ const Line = ({ label, value, part }: Readonly<{ label: string; value: string; p
 );
 
 /** Who stood behind one call, each apart: the person who asked, the representative that acted, and the agent that ran it. */
-export const OnBehalfLines = ({ onBehalf }: Readonly<{ onBehalf: OnBehalf }>) => {
+export const OnBehalfLines = ({ onBehalf, allowedBy }: Readonly<{ onBehalf: OnBehalf; allowedBy?: AllowedBy | undefined }>) => {
   const { t } = useTranslation(NAMESPACES.delegation);
+  const { t: tApproval } = useTranslation(NAMESPACES.approval);
+  const delegations = useDelegations().data?.delegations;
+  /** A delegation for one conversation is the person's yes to it; another is one they set up. */
+  const allower = (): string | null => {
+    if (onBehalf.delegation !== null && allowedBy !== ALLOWED_BY.person) return tApproval(delegations?.find((one) => one.id === onBehalf.delegation)?.conversation == null ? "by.delegation" : "by.conversation");
+    return allowedBy === undefined ? null : tApproval(`by.${allowedBy}`);
+  };
+  const allowed = allower();
   const nameOf = useRepresentativeName();
   const requester = onBehalf.requester === REQUESTER ? t("who.you") : onBehalf.requester;
   if (onBehalf.agent === null) {
@@ -42,7 +52,7 @@ export const OnBehalfLines = ({ onBehalf }: Readonly<{ onBehalf: OnBehalf }>) =>
       <Line part="requester" label={t("who.requester")} value={requester} />
       <Line part="representative" label={t("who.representative")} value={nameOf(onBehalf.representative)} />
       <Line part="agent" label={t("who.agent")} value={agent} />
-      {onBehalf.delegation !== null && <Line part="delegation" label={t("who.delegation")} value={onBehalf.delegation} />}
+      {allowed !== null && <Line part="delegation" label={tApproval("by.label")} value={allowed} />}
     </Stack>
   );
 };

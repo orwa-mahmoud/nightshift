@@ -82,7 +82,8 @@
       "active": "生效中",
       "revoked": "已撤销",
       "ended": "已结束"
-    }
+    },
+    "withConversation": "在“{{title}}”持续期间"
   },
   "history": {
     "label": "代理请求了什么",

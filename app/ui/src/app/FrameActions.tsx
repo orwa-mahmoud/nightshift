@@ -23,7 +23,7 @@ import {
 } from "@contracts/settings";
 import { LANGUAGES } from "@core/languages";
 import { useAction, useCatalog } from "@shared/catalog/context";
-import { useSettings, useUpdateSettings } from "@shared/settings/use-settings";
+import { useAskBefore, useSettings, useUpdateSettings } from "@shared/settings/use-settings";
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { NAV_ENTRIES } from "./nav";
@@ -81,6 +81,9 @@ export const FrameActions = () => {
   const settings = useSettings();
   const update = useUpdateSettings();
   const current = settings.data?.settings;
+
+  const askBefore = useAskBefore();
+  useEffect(() => { catalog.setPolicy(askBefore); }, [catalog, askBefore]);
 
   useEffect(() => {
     catalog.setStateSource(() => ({

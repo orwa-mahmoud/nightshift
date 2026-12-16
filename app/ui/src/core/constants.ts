@@ -73,6 +73,7 @@ export const NAMESPACES = {
   runs: "runs",
   plans: "plans",
   decisions: "decisions",
+  approval: "approval",
   drafts: "drafts",
   findings: "findings",
   history: "history",

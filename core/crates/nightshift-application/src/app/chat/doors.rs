@@ -38,12 +38,14 @@ impl Door for SessionDoor {
 
     fn call(&self, mut call: Value) -> Result<Value, String> {
         let session = self.chat.session(&self.id).map_err(|e| format!("{e:?}"))?;
+        let waits = crate::host_registry::waits_for_the_person(&session.host);
         let caller = Caller {
             session_id: session.id,
             title: session.title,
             host: session.host,
             model: session.model,
             project_id: session.project_id,
+            waits,
             representative: session.character.character,
         };
         // The session's id keeps its replay keys apart from every other agent's.

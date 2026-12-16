@@ -69,7 +69,7 @@ fn tool_list(door: &dyn Door, permission: bool) -> Vec<Value> {
     }));
     tools.push(json!({
         "name": value("CATALOG_TOOLS", "execute"),
-        "description": "Runs one action on the open screen and returns its receipt. Pass expectedRevision from the last receipt so a stale call is refused, and your own idempotencyKey so the same key runs once. A write waits for approval in the app, and the receipt then says awaiting-approval.",
+        "description": "Runs one action on the open screen and returns its receipt. Pass expectedRevision from the last receipt so a stale call is refused, and your own idempotencyKey so the same key runs once. A change waits while the person is asked in the app, and its receipt says what became of it; one that still says awaiting-approval is executed again with the same idempotencyKey to go on waiting.",
         "inputSchema": { "type": "object", "properties": {
             "key": { "type": "string", "description": "The action key from catalog." },
             "args": { "type": "object", "additionalProperties": {}, "description": "The action's arguments. Omit them when it takes none." },

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use nightshift_domain::chat::State;
 use nightshift_domain::delegation::{self as domain, ActionKind, Answer, Delegation, Request};
 use nightshift_infra::app_store::{AppStore, Lazy};
 
@@ -61,7 +62,8 @@ impl Delegations {
         self.store.with(work).map_err(DelegationError::Store)
     }
 
-    /// Every delegation, revoked ones included, oldest first.
+    /// Every delegation, revoked ones included, oldest first. One granted for a conversation that
+    /// has ended is revoked by then.
     ///
     /// # Errors
     /// A delegation cannot be read.
@@ -77,7 +79,22 @@ impl Delegations {
             })
             .collect::<Result<Vec<_>, _>>()?;
         all.sort_by(|a, b| (&a.created_at, &a.id).cmp(&(&b.created_at, &b.id)));
+        for d in &mut all {
+            if d.revoked_at.is_none() && self.is_over(d) {
+                *d = d.revoked(&nightshift_infra::clock::utc_millis());
+                self.keep(d)?;
+            }
+        }
         Ok(all)
+    }
+
+    /// Whether the conversation it was granted for has ended: stopped, or left when the app closed.
+    fn is_over(&self, d: &Delegation) -> bool {
+        d.conversation.as_ref().is_some_and(|id| {
+            self.chat
+                .session(id)
+                .map_or(true, |s| s.state == State::Ended)
+        })
     }
 
     fn find(&self, id: &str) -> Result<Delegation, DelegationError> {
@@ -102,7 +119,7 @@ impl Delegations {
                 .map_err(DelegationError::Store)?
                 .ok_or_else(|| DelegationError::Invalid(format!("there is no project {p}")))?;
         }
-        for s in &d.sessions {
+        for s in d.sessions.iter().chain(&d.conversation) {
             self.chat.session(s).map_err(|e| match e {
                 ChatError::Unknown(_) => {
                     DelegationError::Invalid(format!("there is no session {s}"))

@@ -308,25 +308,31 @@ pub fn launch(
     connector(spawner, l, hooks)
 }
 
-/// The connectors of the hosts the plugin ships, by host name.
+/// The connectors of the hosts the plugin ships, by host name, each with whether its agent waits
+/// for a tool as long as the person takes: Claude Code already does for its permissions, and
+/// Codex is given the time with its server. The others give a tool up on a clock of their own.
 #[must_use]
-pub fn shipped() -> Vec<(&'static str, crate::host_registry::ChatLauncher)> {
+pub fn shipped() -> Vec<(&'static str, crate::host_registry::ChatLauncher, bool)> {
     vec![
         (
             "claude",
             Arc::new(|spawner, l, hooks| Claude::launch(spawner, &l, hooks)),
+            true,
         ),
         (
             "codex",
             Arc::new(|spawner, l, hooks| Codex::launch(spawner, l, hooks)),
+            true,
         ),
         (
             "cursor",
             Arc::new(|spawner, l, hooks| AcpAgent::launch(Host::Cursor, spawner, l, hooks)),
+            false,
         ),
         (
             "antigravity",
             Arc::new(|spawner, l, hooks| AcpAgent::launch(Host::Antigravity, spawner, l, hooks)),
+            false,
         ),
     ]
 }

@@ -1,11 +1,12 @@
 import type { Receipt } from "@contracts/catalog";
 import { RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Code, Group, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Paper, Stack, Text } from "@mantine/core";
 import { reportError } from "@shared/api/report-error";
 import { CALL_STATES, type CallRecord } from "@shared/catalog/catalog";
 import { clickCall, useCallHistory, useCatalog } from "@shared/catalog/context";
 import { OnBehalfLines } from "@shared/delegation/OnBehalf";
+import { useChangeWords } from "@shared/delegation/change-words";
 import { REPRESENTATIVE_KEYS } from "@shared/delegation/guidance";
 import { useFormat } from "@shared/format";
 import surfaces from "@shared/ui/surfaces.module.css";
@@ -41,6 +42,7 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const format = useFormat();
   const catalog = useCatalog();
+  const says = useChangeWords();
   const outcome = outcomeOf(record);
   const open = outcome === "queued" || outcome === "running" || outcome === "waiting";
   const run = startedRun(record);
@@ -52,7 +54,7 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
       <Stack gap={6}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap" style={{ minInlineSize: 0 }}>
-            <Code dir="ltr">{record.key}</Code>
+            <Text size="sm" fw={500} title={record.key}>{says(record.key, record.key)}</Text>
             <Badge variant="light" color={COLORS[outcome]}>
               {t(`history.outcomes.${outcome}`)}
             </Badge>
@@ -61,7 +63,7 @@ const Entry = ({ record }: Readonly<{ record: CallRecord }>) => {
             {format.dateTime(record.at)}
           </Text>
         </Group>
-        <OnBehalfLines onBehalf={record.onBehalf} />
+        <OnBehalfLines onBehalf={record.onBehalf} allowedBy={record.receipt?.allowedBy} />
         <Group gap="xs">
           {open && (
             <Button size="compact-xs" variant="light" color="red" onClick={() => { catalog.takeOver(record.idempotencyKey); }}>

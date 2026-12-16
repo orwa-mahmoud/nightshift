@@ -19,7 +19,7 @@ describe("delegations over HTTP", () => {
     fetch(`${app.url}${path}`, { method, headers: { [AUTH.headerName]: app.key, "content-type": "application/json", ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   const byPerson = { [PERSON_CLICK_HEADER]: "1", ...FROM_THE_APP };
   const listed = async () => ((await (await send(DELEGATION_PATHS.delegations, "GET")).json()) as { delegations: Delegation[] }).delegations;
-  const stopRun: AuthorityRequest = { representative: null, action: "runs.stop", projectId: null, sessionId: null };
+  const stopRun: AuthorityRequest = { representative: null, action: "runs.stop", projectId: null, sessionId: null, conversation: null };
   const authority = async (request: AuthorityRequest) => (await (await send(DELEGATION_PATHS.authority, "POST", request)).json()) as AuthorityAnswer;
 
   beforeEach(async () => {

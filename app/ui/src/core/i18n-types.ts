@@ -5,6 +5,7 @@ import type runs from "../locales/en/runs.json";
 import type plans from "../locales/en/plans.json";
 import type decisions from "../locales/en/decisions.json";
 import type drafts from "../locales/en/drafts.json";
+import type approval from "../locales/en/approval.json";
 import type findings from "../locales/en/findings.json";
 import type history from "../locales/en/history.json";
 import type catalogs from "../locales/en/catalogs.json";
@@ -28,6 +29,7 @@ declare module "i18next" {
       plans: typeof plans;
       decisions: typeof decisions;
       drafts: typeof drafts;
+      approval: typeof approval;
       findings: typeof findings;
       history: typeof history;
       catalogs: typeof catalogs;

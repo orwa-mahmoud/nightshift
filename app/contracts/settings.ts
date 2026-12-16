@@ -1,3 +1,5 @@
+import type { ApprovalPolicy } from "./catalog.js";
+
 export const THEME_MODES = { light: "light", dark: "dark", system: "system" } as const;
 export type ThemeMode = (typeof THEME_MODES)[keyof typeof THEME_MODES];
 
@@ -282,6 +284,8 @@ export interface AppSettings extends AppAppearance {
   readonly tourSeen: boolean;
   /** Look up newer versions of Nightshift twice a day. */
   readonly updateChecks: boolean;
+  /** Which of an agent's changes the person is asked about first. Only their own click changes it. */
+  readonly askBefore: ApprovalPolicy;
 }
 
 export interface SettingsResponse {
@@ -301,6 +305,7 @@ export interface SettingsPatch {
   readonly models?: ModelPreferencesPatch;
   readonly tourSeen?: boolean;
   readonly updateChecks?: boolean;
+  readonly askBefore?: ApprovalPolicy;
   readonly colors?: Partial<AppColors>;
   readonly textScale?: number;
   readonly corners?: Corners;

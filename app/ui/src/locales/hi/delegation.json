@@ -82,7 +82,8 @@
       "active": "लागू",
       "revoked": "रद्द",
       "ended": "समाप्त"
-    }
+    },
+    "withConversation": "जब तक “{{title}}” चले"
   },
   "history": {
     "label": "एजेंटों ने क्या माँगा",

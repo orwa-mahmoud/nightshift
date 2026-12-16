@@ -82,7 +82,8 @@
       "active": "有効",
       "revoked": "取り消し済み",
       "ended": "終了"
-    }
+    },
+    "withConversation": "「{{title}}」が続く間"
   },
   "history": {
     "label": "エージェントが求めたもの",

@@ -1,6 +1,6 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
-import type { ActionCall } from "@contracts/catalog";
+import type { ActionCall, Receipt } from "@contracts/catalog";
 import { CHAT_PATHS } from "@contracts/chat";
 import { getJson, sendJson } from "@shared/api/client";
 import { reportError } from "@shared/api/report-error";
@@ -85,10 +85,12 @@ export const CatalogBridge = ({ onMoved }: Readonly<{ onMoved?: (move: AgentMove
       if (event.type !== EVENT_TYPES.catalogCall || event.screenId !== SCREEN_ID) return;
       // A forwarded call comes from an agent, so it always goes through approval.
       const previous = placeNow();
+      const post = (callId: string, receipt: Receipt) => sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId, receipt: { ...receipt, onBehalf: catalog.behind(receipt.idempotencyKey) } });
       runForwarded(catalog, { ...event.call, byPerson: false }, event.by?.sessionId)
         .then((receipt) => {
           if (receipt.status === RECEIPT_STATUSES.executed && placeNow() !== previous) onMoved?.({ by: event.by ?? null, previous });
-          return sendJson(CHAT_PATHS.catalogReceipts, "POST", { callId: event.callId, receipt });
+          // The agent waits while the person is asked, and hears their answer.
+          return receipt.status === RECEIPT_STATUSES.awaitingApproval ? post(event.callId, receipt).then(() => catalog.settled(receipt.idempotencyKey)).then((answered) => post(event.callId, answered)) : post(event.callId, receipt);
         })
         .catch((error: unknown) => { reportError(error, `catalog:${event.call.key}`); });
     },

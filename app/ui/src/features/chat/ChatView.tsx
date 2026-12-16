@@ -33,6 +33,7 @@ import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
 import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
 import { type Chosen, destinationConnection, destinationModel, nextChosen, NOTHING_CHOSEN, runFor } from "./session-choice";
 import { SeatPicker } from "./SeatPicker";
+import { AllowedHere } from "./AllowedHere";
 import { ChatHeader } from "./ChatHeader";
 import { ChatOptions } from "./ChatOptions";
 import classes from "./chat.module.css";
@@ -406,6 +407,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           />
         )}
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {sessionId !== null && <AllowedHere sessionId={sessionId} />}
         {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
         {startsFresh && (
           <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">

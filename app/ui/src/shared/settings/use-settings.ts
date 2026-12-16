@@ -1,5 +1,6 @@
 import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
 import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
+import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
 import { QUERY_KEYS } from "@core/constants";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getJson, sendJson } from "../api/client";
@@ -30,6 +31,9 @@ export const useChatSettings = (): ChatSettings => useSentSettings()?.chat ?? DE
 
 /** How characters show: with `plain`, agents by host and model alone. */
 export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.characters ?? DEFAULT_CHARACTERS;
+
+/** Which of an agent's changes the person is asked about first. */
+export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;
 
 const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) => {
   const queryClient = useQueryClient();

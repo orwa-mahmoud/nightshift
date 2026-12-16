@@ -1,0 +1,103 @@
+import type { ActionCall, ActionDescriptor } from "@contracts/catalog";
+import { isLasting } from "@contracts/catalog";
+import type { ChangeKind } from "@contracts/delegation";
+import { CHANGE_KINDS, DECISION_ACTIONS } from "@contracts/delegation";
+import { NAMESPACES } from "@core/constants";
+import { useCallback } from "react";
+import { useTranslation } from "react-i18next";
+
+/** What each change does, as the words that say it are named. */
+const DOES = {
+  "decision.answer": "answerDecision",
+  "decision.label": "labelDecision",
+  "decision.rest-later": "restLater",
+  "decision.answer-shown": "answerShown",
+  "draft.save": "saveDraft",
+  "draft.move": "moveDraft",
+  "draft.to-plan": "draftsToPlan",
+  "finding.close": "closeFinding",
+  "finding.keep": "keepFinding",
+  "plan.assign": "assignItem",
+  "workers.set": "setWorkers",
+  "plan.start": "startShift",
+  "assistant.run.start": "startShift",
+  "board.dispatch": "startShift",
+  "run.stop": "stopShift",
+  "assistant.run.stop": "stopShift",
+  "run.message": "messageShift",
+  "assistant.relay": "relay",
+  "assistant.council.convene": "convene",
+  "council.start": "convene",
+  "assistant.council.join": "joinCouncil",
+  "council.join": "joinCouncil",
+  "council.decide": "decideCouncil",
+  "assistant.shift.prepare": "prepareShift",
+  "chat.rewind": "rewindChat",
+  "chat.compact": "compactChat",
+  "chat.queue.add": "changeLine",
+  "chat.queue.edit": "changeLine",
+  "chat.queue.remove": "changeLine",
+  "chat.queue.reorder": "changeLine",
+  "chat.queue.sendNow": "changeLine",
+  "chat.queue.clear": "changeLine",
+  "chat.attachRecord": "attachRecord",
+  "chat.character": "chatCharacter",
+  "chat.character.seat": "chatCharacter",
+  "project.add": "addProject",
+  "project.setup": "setupProject",
+  "project.setupWithChoices": "setupProject",
+  "project.remove": "removeProject",
+  "maintenance.clean": "cleanUp",
+  "retention.apply": "cleanUp",
+  "retention.export": "exportHistory",
+  "retention.restore": "restoreHistory",
+  "history.organize": "organizeHistory",
+  "agent.key.remove": "removeKey",
+  "agent.plugin.install": "installPlugin",
+  "updates.plugin": "installPlugin",
+  "updates.screens": "updateScreens",
+  "schedule.add": "addSchedule",
+  "schedule.run": "runSchedule",
+  "schedule.pause": "pauseSchedule",
+  "schedule.resume": "resumeSchedule",
+  "schedule.remove": "removeSchedule",
+  "catalogs.change": "changeCatalog",
+  "catalogs.delete": "deleteCatalog",
+  "character.create": "changeCharacter",
+  "character.change": "changeCharacter",
+  "character.retire": "changeCharacter",
+  "character.restore": "changeCharacter",
+  "character.choose": "changeCharacter",
+  "tour.open": "showTour",
+} as const;
+
+const saidAs = (key: string): (typeof DOES)[keyof typeof DOES] | null => (Object.hasOwn(DOES, key) ? DOES[key as keyof typeof DOES] : null);
+
+/** A change in plain words, from its action's key; one the app has no words for reads as `otherwise`. */
+export const useChangeWords = (): ((key: string, otherwise: string) => string) => {
+  const { t } = useTranslation(NAMESPACES.approval);
+  return useCallback((key, otherwise) => {
+    const name = saidAs(key);
+    return name === null ? otherwise : t(`does.${name}`);
+  }, [t]);
+};
+
+/** The kind of change an action is, when the person can allow several together. */
+export const kindOf = (key: string): ChangeKind | null => (Object.keys(CHANGE_KINDS) as ChangeKind[]).find((kind) => (CHANGE_KINDS[kind] as readonly string[]).includes(key)) ?? null;
+
+/** What saying yes to a call beyond this once would allow; null for what asks each time, or acts on no one project. */
+export interface Allowable {
+  readonly kind: ChangeKind | null;
+  readonly projectId: string;
+  readonly actions: readonly string[];
+  readonly decisions: boolean;
+}
+
+export const allowableOf = (call: ActionCall, descriptor: ActionDescriptor, sessionProject: string | null): Allowable | null => {
+  const named = call.args[descriptor.projectArgument ?? "projectId"];
+  const projectId = typeof named === "string" && named !== "" ? named : sessionProject;
+  if (isLasting(descriptor) || projectId === null) return null;
+  const kind = kindOf(call.key);
+  const actions: readonly string[] = kind === null ? [call.key] : CHANGE_KINDS[kind];
+  return { kind, projectId, actions, decisions: actions.some((action) => (DECISION_ACTIONS as readonly string[]).includes(action)) };
+};

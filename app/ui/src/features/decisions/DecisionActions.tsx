@@ -232,10 +232,12 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
         key: WALK_ACTIONS.restLater,
         kind: ACTION_KINDS.write,
         description: "While going one by one, do the rest later: put every one still open into a draft of its own, each default in force, and end. Answers with what it all came to.",
-        arguments: NO_ARGUMENTS,
+        projectArgument: "projectId",
+        arguments: { type: "object", properties: { projectId: { ...projectIdField(), description: "The project being gone through, as its answer gives it; empty for every project." } }, required: ["projectId"], additionalProperties: false },
       },
-      run: async () => {
+      run: async (args) => {
         const walk = walkOpen();
+        if (walk.projectId !== textArgument(args.projectId)) throw new Error(`the decisions gone through are those of ${walk.projectId === "" ? "every project" : walk.projectId}`);
         const rest = leftIn(walk, await readDecisions(client, walk.projectId));
         const { failed } = await answerEach(rest, "later");
         await Promise.all([...new Set(rest.map((decision) => decision.projectId))].map(changed));

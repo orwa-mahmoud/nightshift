@@ -64,7 +64,7 @@ const receiptFor = (call: ActionCall, ran: string[]): Receipt => {
   if (call.expectedRevision !== undefined && call.expectedRevision !== revision) {
     return { ...base, status: RECEIPT_STATUSES.stale, reason: RECEIPT_REASONS.staleRevision };
   }
-  if (needsApproval(descriptor.kind, APPROVAL_POLICIES.writes)) return { ...base, status: RECEIPT_STATUSES.awaitingApproval };
+  if (needsApproval(descriptor, APPROVAL_POLICIES.writes)) return { ...base, status: RECEIPT_STATUSES.awaitingApproval };
   ran.push(call.key);
   return { ...base, status: RECEIPT_STATUSES.executed, result: { applied: true } };
 };
@@ -152,11 +152,15 @@ describe("the catalog over MCP", () => {
           if (event.type !== EVENT_TYPES.catalogCall || answered.has(event.callId)) continue;
           answered.add(event.callId);
           forwarded.push(event.call);
-          await fetch(`${app.url}${CHAT_PATHS.catalogReceipts}`, {
+          const post = (receipt: Receipt) => fetch(`${app.url}${CHAT_PATHS.catalogReceipts}`, {
             method: "POST",
             headers: { [AUTH.headerName]: app.key, "content-type": "application/json" },
-            body: JSON.stringify({ callId: event.callId, receipt: receiptFor(event.call, ran) }),
+            body: JSON.stringify({ callId: event.callId, receipt }),
           });
+          const receipt = receiptFor(event.call, ran);
+          await post(receipt);
+          // The person is asked, and declines: the agent hears that, not that they are being asked.
+          if (receipt.status === RECEIPT_STATUSES.awaitingApproval) await post({ ...receipt, status: RECEIPT_STATUSES.rejected, reason: RECEIPT_REASONS.declinedByPerson });
         }
       }
     })();
@@ -217,7 +221,7 @@ describe("the catalog over MCP", () => {
         arguments: { key: "decision.answer", args: { choice: "yes" }, idempotencyKey: "write-1" },
       }),
     );
-    expect(write).toMatchObject({ status: "awaiting-approval", key: "decision.answer", idempotencyKey: "write-1" });
+    expect(write).toMatchObject({ status: "rejected", reason: "declined-by-person", key: "decision.answer", idempotencyKey: "write-1" });
     expect(ran).toEqual(["dock.move"]);
 
     await client.close();

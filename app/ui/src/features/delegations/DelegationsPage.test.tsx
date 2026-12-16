@@ -19,6 +19,7 @@ const delegationOf = (id: string, overrides: Partial<Delegation> = {}): Delegati
   projects: [],
   actions: [],
   sessions: [],
+  conversation: null,
   decisions: false,
   level: "approve",
   until: null,

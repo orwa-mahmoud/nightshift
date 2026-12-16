@@ -82,7 +82,8 @@
       "active": "Действует",
       "revoked": "Отозвано",
       "ended": "Истекло"
-    }
+    },
+    "withConversation": "Пока длится «{{title}}»"
   },
   "history": {
     "label": "О чём просили агенты",

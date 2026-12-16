@@ -571,6 +571,7 @@ impl Boards {
                 action: text("BOARD_DISPATCH_ACTION").to_owned(),
                 project_id: Some(key.0.clone()),
                 session_id: None,
+                conversation: None,
             };
             let answer = self
                 .delegations

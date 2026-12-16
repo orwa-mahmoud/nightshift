@@ -2,6 +2,7 @@ import type {
   ActionCall,
   ActionDescriptor,
   ActionKind,
+  AllowedBy,
   AppState,
   ApprovalPolicy,
   CatalogEntry,
@@ -9,7 +10,7 @@ import type {
   ReceiptReason,
   ReceiptStatus,
 } from "@contracts/catalog";
-import { ACTION_KINDS, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
+import { ACTION_KINDS, ALLOWED_BY, APPROVAL_POLICIES, checkArguments, needsApproval, RECEIPT_REASONS, RECEIPT_STATUSES } from "@contracts/catalog";
 import type { AuthorityAnswer, AuthorityRequest, OnBehalf } from "@contracts/delegation";
 import { AUTHORITY, REQUESTER } from "@contracts/delegation";
 import { ApiError } from "../api/client";
@@ -84,6 +85,9 @@ const textOf = (args: Readonly<Record<string, unknown>>, name: string): string |
   return typeof value === "string" && value !== "" ? value : null;
 };
 
+/** Who let a call run that the delegations were asked about: one of them, or the person's setting. */
+const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.authority === AUTHORITY.run ? ALLOWED_BY.delegation : ALLOWED_BY.setting);
+
 type Listener = () => void;
 
 /** How long a receipt waits for what an action changed to reach the screen, in steps. */
@@ -123,9 +127,14 @@ export class ActionCatalog {
   });
 
   constructor(
-    private readonly policy: ApprovalPolicy = APPROVAL_POLICIES.writes,
+    private policy: ApprovalPolicy = APPROVAL_POLICIES.writes,
     private readonly onError: (error: unknown, key: string) => void = () => undefined,
   ) {}
+
+  /** Which changes the person is asked about first, as they chose. */
+  setPolicy(policy: ApprovalPolicy): void {
+    this.policy = policy;
+  }
 
   /** What decides an agent's call: the delegations the person granted. */
   setAuthority(check: AuthorityCheck): void {
@@ -253,7 +262,7 @@ export class ActionCatalog {
   async #dispatch(call: ActionCall, action: ActionDefinition, origin: CallOrigin | undefined): Promise<Receipt> {
     if (call.byPerson === true) return this.#run(action, call);
     if (origin === undefined) {
-      if (!needsApproval(action.descriptor.kind, this.policy)) return this.#run(action, call);
+      if (!needsApproval(action.descriptor, this.policy)) return this.#run(action, call, isWrite(action.descriptor.kind) ? ALLOWED_BY.setting : undefined);
       this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin: null, reason: null });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval);
     }
@@ -294,11 +303,11 @@ export class ActionCatalog {
       this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.draft, origin, reason: answer.reason });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval, { detail: answer.reason });
     }
-    if (answer.authority === AUTHORITY.ask && needsApproval(action.descriptor.kind, this.policy)) {
+    if (answer.authority === AUTHORITY.ask && needsApproval(action.descriptor, this.policy)) {
       this.#hold({ call, descriptor: action.descriptor, mode: APPROVAL_MODES.approve, origin, reason: answer.reason });
       return this.#answer(call, RECEIPT_STATUSES.awaitingApproval, { detail: answer.reason });
     }
-    return this.#run(action, call);
+    return this.#run(action, call, isWrite(action.descriptor.kind) ? allowedBy(answer) : undefined);
   }
 
   #ask(action: ActionDefinition, call: ActionCall, origin: CallOrigin): Promise<AuthorityAnswer> {
@@ -307,6 +316,7 @@ export class ActionCatalog {
       action: call.key,
       projectId: textOf(call.args, action.descriptor.projectArgument ?? "projectId") ?? origin.projectId,
       sessionId: textOf(call.args, "sessionId"),
+      conversation: origin.onBehalf.agent?.sessionId ?? null,
     });
   }
 
@@ -336,10 +346,42 @@ export class ActionCatalog {
       } catch (error) {
         return this.#fail(waiting.call, error);
       }
-      this.#update(idempotencyKey, { authority: answer });
+      this.#update(idempotencyKey, { authority: answer, onBehalf: { ...waiting.origin.onBehalf, delegation: answer.delegation } });
       if (answer.authority === AUTHORITY.refuse) return this.#answer(waiting.call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.notAvailable, detail: answer.reason });
     }
-    return this.#run(action, waiting.call);
+    return this.#run(action, waiting.call, ALLOWED_BY.person);
+  }
+
+  /** Runs the held calls that what the person allowed since covers, each in its turn. */
+  async reconsider(): Promise<void> {
+    for (const waiting of this.pending()) {
+      const { call, origin } = waiting;
+      const action = this.#actions.get(call.key);
+      if (action === undefined || origin === null || waiting.mode !== APPROVAL_MODES.approve) continue;
+      const answer = await this.#ask(action, call, origin);
+      if (answer.authority !== AUTHORITY.run || !this.#pending.delete(call.idempotencyKey)) continue;
+      this.#update(call.idempotencyKey, { authority: answer, onBehalf: { ...origin.onBehalf, delegation: answer.delegation } });
+      await this.#run(action, call, ALLOWED_BY.delegation);
+    }
+  }
+
+  /** What became of a call the person is asked about, once they answered or it ran. */
+  settled(idempotencyKey: string): Promise<Receipt> {
+    return new Promise((resolve) => {
+      const look = (): void => {
+        const receipt = this.#receipts.get(idempotencyKey);
+        if (receipt === undefined || receipt.status === RECEIPT_STATUSES.awaitingApproval) return;
+        stop();
+        resolve(receipt);
+      };
+      const stop = this.subscribe(look);
+      look();
+    });
+  }
+
+  /** Who stood behind a call, as far as it is decided now. */
+  behind(idempotencyKey: string): OnBehalf | undefined {
+    return this.#records.get(idempotencyKey)?.onBehalf;
   }
 
   /**
@@ -360,7 +402,7 @@ export class ActionCatalog {
     return this.#answer(call, RECEIPT_STATUSES.rejected, { reason: RECEIPT_REASONS.declinedByPerson, detail: TAKEN_OVER_DETAIL });
   }
 
-  async #run(action: ActionDefinition, call: ActionCall): Promise<Receipt> {
+  async #run(action: ActionDefinition, call: ActionCall, allowedBy?: AllowedBy): Promise<Receipt> {
     const controller = new AbortController();
     this.#running.set(call.idempotencyKey, controller);
     this.#update(call.idempotencyKey, { state: CALL_STATES.running });
@@ -377,7 +419,7 @@ export class ActionCatalog {
       if (action.descriptor.kind !== ACTION_KINDS.read) {
         for (let step = 0; step < SETTLE_STEPS && this.#revision === before; step += 1) await pause(SETTLE_STEP_MS);
       }
-      return this.#answer(call, RECEIPT_STATUSES.executed, result === undefined ? {} : { result });
+      return this.#answer(call, RECEIPT_STATUSES.executed, { ...(result === undefined ? {} : { result }), ...(allowedBy === undefined ? {} : { allowedBy }) });
     } catch (error) {
       const taken = controller.signal.aborted ? this.#receipts.get(call.idempotencyKey) : undefined;
       if (taken !== undefined) return taken;
@@ -430,7 +472,7 @@ export class ActionCatalog {
   #answer(
     call: ActionCall,
     status: ReceiptStatus,
-    extra: { reason?: ReceiptReason; detail?: string; code?: string; result?: unknown } = {},
+    extra: { reason?: ReceiptReason; detail?: string; code?: string; result?: unknown; allowedBy?: AllowedBy } = {},
   ): Receipt {
     const receipt: Receipt = { key: call.key, idempotencyKey: call.idempotencyKey, status, ...extra, state: this.state() };
     const record = this.#records.get(call.idempotencyKey);

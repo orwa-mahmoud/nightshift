@@ -27,11 +27,12 @@ export const toldOf = (walk: Walk, decisions: readonly ProjectDecision[], folder
   const last = queue.find((decision) => decisionKey(decision) === walk.last);
   const came = outcomesOf(walk, decisions);
   if (now === undefined) {
-    return { finished: true, decided: came.decided.map(result), joinedPlans: came.plans.map(({ decision }) => result(decision)), becameDrafts: came.drafts.map(({ decision }) => result(decision)), stillOpen: came.open.map(decisionTitle) };
+    return { finished: true, goingThrough: walk.projectId, decided: came.decided.map(result), joinedPlans: came.plans.map(({ decision }) => result(decision)), becameDrafts: came.drafts.map(({ decision }) => result(decision)), stillOpen: came.open.map(decisionTitle) };
   }
   const filled: AnswerFields = formOf(walk, walk.at ?? "");
   return {
     finished: false,
+    goingThrough: walk.projectId,
     position: queue.indexOf(now) + 1,
     of: queue.length,
     stillOpen: came.open.length,

@@ -21,6 +21,8 @@ const CHAT: &str = "chat";
 /// The voice settings' field, and the parts of it kept entry by entry.
 const VOICE: &str = "voice";
 const MODELS: &str = "models";
+/// Which of an agent's changes the person is asked about first.
+const ASK_BEFORE: &str = "askBefore";
 /// The parts of the model choices whose entries are keyed one level further down.
 const MODELS_BY: [&str; 2] = ["roles", "projects"];
 const VOICE_KEYED: [&str; 2] = ["voices", "consent"];
@@ -64,6 +66,7 @@ pub fn defaults() -> Value {
         "commentKind": value("DEFAULT_COMMENT_KINDS", "note"),
         "tourSeen": false,
         "updateChecks": true,
+        ASK_BEFORE: value("APPROVAL_POLICIES", "writes"),
         "contextThresholds": {
             "amber": number_in("CONTEXT_THRESHOLDS", "amber"),
             "red": number_in("CONTEXT_THRESHOLDS", "red"),
@@ -225,6 +228,9 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         "density" => one_of("DENSITIES", v).then(|| v.clone()).ok_or_else(fail),
         "contrast" => one_of("CONTRASTS", v).then(|| v.clone()).ok_or_else(fail),
         "motion" => one_of("MOTIONS", v).then(|| v.clone()).ok_or_else(fail),
+        ASK_BEFORE => one_of("APPROVAL_POLICIES", v)
+            .then(|| v.clone())
+            .ok_or_else(fail),
         "commentKind" => one_of("DEFAULT_COMMENT_KINDS", v)
             .then(|| v.clone())
             .ok_or_else(fail),
@@ -277,6 +283,13 @@ fn field(key: &str, v: &Value) -> Result<Value, Invalid> {
         }
         _ => Err(fail()),
     }
+}
+
+/// Whether the person chose never to be asked about an agent's changes. Settings that cannot be
+/// read ask.
+#[must_use]
+pub fn never_asks() -> bool {
+    read().is_ok_and(|now| now.settings[ASK_BEFORE] == json!(value("APPROVAL_POLICIES", "never")))
 }
 
 /// A change, checked field by field; anything unknown or out of range is refused by its name.

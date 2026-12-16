@@ -29,6 +29,7 @@ pub(crate) type WatchmanFactory = fn() -> Box<dyn WatchHost>;
 #[derive(Clone, Default)]
 pub struct Capabilities {
     chat: Option<ChatLauncher>,
+    waits: bool,
     watchman: Option<WatchmanFactory>,
 }
 
@@ -37,6 +38,14 @@ impl Capabilities {
     #[must_use]
     pub fn with_chat(mut self, launcher: ChatLauncher) -> Self {
         self.chat = Some(launcher);
+        self
+    }
+
+    /// A host whose agent waits for a tool as long as the person takes to answer, so a call they
+    /// are asked about comes back with their answer.
+    #[must_use]
+    pub fn that_waits(mut self) -> Self {
+        self.waits = true;
         self
     }
 
@@ -52,7 +61,10 @@ static REGISTRY: LazyLock<RwLock<BTreeMap<String, Capabilities>>> = LazyLock::ne
     let mut all = BTreeMap::new();
     for (host, capabilities) in connectors::shipped()
         .into_iter()
-        .map(|(host, chat)| (host, Capabilities::default().with_chat(chat)))
+        .map(|(host, chat, waits)| {
+            let holds = Capabilities::default().with_chat(chat);
+            (host, if waits { holds.that_waits() } else { holds })
+        })
     {
         all.insert(host.to_owned(), capabilities);
     }
@@ -97,6 +109,12 @@ fn of(host: &str) -> Capabilities {
 #[must_use]
 pub fn chat(host: &str) -> Option<ChatLauncher> {
     of(host).chat
+}
+
+/// Whether `host`'s agent waits for a tool as long as the person takes to answer.
+#[must_use]
+pub fn waits_for_the_person(host: &str) -> bool {
+    of(host).waits
 }
 
 /// `host`'s watchman adapter; `None` when nothing supervises an unattended shift on it.

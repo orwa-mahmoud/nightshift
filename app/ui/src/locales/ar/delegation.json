@@ -82,7 +82,8 @@
       "active": "سارٍ",
       "revoked": "ملغى",
       "ended": "منتهٍ"
-    }
+    },
+    "withConversation": "ما دامت «{{title}}» قائمة"
   },
   "history": {
     "label": "ما طلبه الوكلاء",

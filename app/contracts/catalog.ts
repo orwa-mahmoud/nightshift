@@ -110,17 +110,28 @@ export interface Receipt {
   readonly said?: string;
   readonly state: AppState;
   readonly result?: unknown;
+  /** For a change an agent made, who let it run. */
+  readonly allowedBy?: AllowedBy;
 }
 
 /** Which kinds the person is asked about before they run. */
 export const APPROVAL_POLICIES = { writes: "writes", destructive: "destructive", never: "never" } as const;
 export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[keyof typeof APPROVAL_POLICIES];
 
-export const needsApproval = (kind: ActionKind, policy: ApprovalPolicy): boolean => {
+/** The actions that start or stop a shift: asked about each on its own, and as what cannot be undone. */
+export const SHIFT_ACTIONS = ["assistant.run.start", "assistant.run.stop", "plan.start", "run.stop", "schedule.run", "board.dispatch"] as const;
+
+/** Whether an action's change cannot simply be undone: it says so, or it starts or stops a shift. */
+export const isLasting = (action: Pick<ActionDescriptor, "key" | "kind">): boolean => action.kind === ACTION_KINDS.destructive || (action.kind === ACTION_KINDS.write && (SHIFT_ACTIONS as readonly string[]).includes(action.key));
+
+export const needsApproval = (action: Pick<ActionDescriptor, "key" | "kind">, policy: ApprovalPolicy): boolean => {
   if (policy === APPROVAL_POLICIES.never) return false;
-  if (kind === ACTION_KINDS.destructive) return true;
-  return policy === APPROVAL_POLICIES.writes && kind === ACTION_KINDS.write;
+  return isLasting(action) || (policy === APPROVAL_POLICIES.writes && action.kind === ACTION_KINDS.write);
 };
+
+/** Who let an agent's change run: the person when asked, a delegation of theirs, or their setting. */
+export const ALLOWED_BY = { person: "person", delegation: "delegation", setting: "setting" } as const;
+export type AllowedBy = (typeof ALLOWED_BY)[keyof typeof ALLOWED_BY];
 
 type FieldOf<T extends ArgumentField["type"]> = Extract<ArgumentField, { type: T }>;
 

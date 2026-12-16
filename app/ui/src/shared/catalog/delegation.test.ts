@@ -67,7 +67,7 @@ describe("an agent's call under the person's delegations", () => {
     expect(drafted.status).toBe("awaiting-approval");
     expect(catalog.pending()).toEqual([expect.objectContaining({ mode: APPROVAL_MODES.draft, origin: ANA })]);
     expect(start.run).not.toHaveBeenCalled();
-    expect(authority.asked[0]).toEqual({ representative: "ana", action: START, projectId: "p1", sessionId: null });
+    expect(authority.asked[0]).toEqual({ representative: "ana", action: START, projectId: "p1", sessionId: null, conversation: ANA.onBehalf.agent?.sessionId });
 
     const sending = catalog.decide("draft-1", true);
     await settle(() => start.started() === 1);

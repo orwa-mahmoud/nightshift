@@ -12,6 +12,7 @@ import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
 import { useSessions } from "@shared/chat/api";
 import { changeDelegation, grantDelegation, refreshDelegations, revokeDelegation, useDelegations } from "@shared/delegation/api";
+import { useChangeWords } from "@shared/delegation/change-words";
 import { useRepresentativeName } from "@shared/delegation/OnBehalf";
 import { useFormat } from "@shared/format";
 import { useProjects } from "@shared/projects/use-projects";
@@ -83,16 +84,20 @@ const useDelegationWords = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
   const format = useFormat();
   const nameOf = useRepresentativeName();
+  const says = useChangeWords();
   const projects = useProjects().data?.projects;
   const sessions = useSessions().data?.sessions;
   return useMemo(() => ({
     who: (delegation: Delegation) => nameOf(delegation.representative),
     projects: (delegation: Delegation) => namesOf(delegation.projects, (id) => projects?.find((project) => project.id === id)?.name, t("form.everyProject")),
-    actions: (delegation: Delegation) => namesOf(delegation.actions, () => undefined, t("form.everyAction")),
+    actions: (delegation: Delegation) => namesOf(delegation.actions, (key) => says(key, key), t("form.everyAction")),
     sessions: (delegation: Delegation) => namesOf(delegation.sessions, (id) => sessions?.find((session) => session.id === id)?.title, t("form.everySession")),
-    until: (delegation: Delegation) => (delegation.until === null ? t("list.untilRevoked") : t("list.until", { at: format.dateTime(delegation.until) })),
+    until: (delegation: Delegation) => {
+      if (delegation.conversation !== null) return t("list.withConversation", { title: sessions?.find((session) => session.id === delegation.conversation)?.title ?? "" });
+      return delegation.until === null ? t("list.untilRevoked") : t("list.until", { at: format.dateTime(delegation.until) });
+    },
     revoked: (delegation: Delegation) => t("list.revokedAt", { at: format.dateTime(delegation.revokedAt) }),
-  }), [t, format, nameOf, projects, sessions]);
+  }), [t, format, nameOf, says, projects, sessions]);
 };
 
 type Words = ReturnType<typeof useDelegationWords>;
@@ -129,7 +134,7 @@ const DelegationCard = ({ delegation, words, onEdit }: Readonly<{ delegation: De
   const name = words.who(delegation);
   return (
     <Stack gap={6} data-testid="delegation" data-delegation={delegation.id} data-standing={standsNow(delegation)}>
-      <Group gap="xs" wrap="nowrap" justify="space-between">
+      <Group gap="xs" justify="space-between">
         <Text fw={600} size="sm">
           {name}
         </Text>

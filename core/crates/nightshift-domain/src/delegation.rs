@@ -124,6 +124,8 @@ pub struct Delegation {
     pub actions: Vec<String>,
     /// The sessions it covers; empty is every session in its projects.
     pub sessions: Vec<String>,
+    /// The conversation whose agent it is for, and with which it ends; `None` is any.
+    pub conversation: Option<String>,
     /// Whether it may answer the owner's decisions.
     pub decisions: bool,
     pub level: Level,
@@ -175,6 +177,7 @@ impl Delegation {
             projects: Vec::new(),
             actions: Vec::new(),
             sessions: Vec::new(),
+            conversation: None,
             decisions: false,
             level,
             until: None,
@@ -208,6 +211,7 @@ impl Delegation {
                 "projects" => self.projects = texts(key, v)?,
                 "actions" => self.actions = texts(key, v)?,
                 "sessions" => self.sessions = texts(key, v)?,
+                "conversation" => self.conversation = optional_text(key, v)?,
                 "decisions" => {
                     self.decisions = v
                         .as_bool()
@@ -270,15 +274,18 @@ impl Delegation {
             && within(&self.projects, request.project_id.as_deref())
             && within(&self.sessions, request.session_id.as_deref())
             && within(&self.actions, Some(&request.action))
+            && (self.conversation.is_none() || self.conversation == request.conversation)
             && (!decision || self.decisions)
     }
 
-    /// How narrowly it is scoped: one for each of its projects, sessions and actions it narrows.
+    /// How narrowly it is scoped: one for each of its projects, sessions and actions it narrows,
+    /// and one for a single conversation.
     fn narrowed(&self) -> usize {
         [&self.projects, &self.sessions, &self.actions]
             .iter()
             .filter(|l| !l.is_empty())
             .count()
+            + usize::from(self.conversation.is_some())
     }
 
     /// The delegation as the app contract shapes it.
@@ -286,7 +293,7 @@ impl Delegation {
     pub fn to_json(&self) -> Value {
         json!({
             "id": self.id, "representative": self.representative, "projects": self.projects,
-            "actions": self.actions, "sessions": self.sessions, "decisions": self.decisions,
+            "actions": self.actions, "sessions": self.sessions, "conversation": self.conversation, "decisions": self.decisions,
             "level": self.level.key(), "until": self.until, "createdAt": self.created_at,
             "revokedAt": self.revoked_at,
         })
@@ -326,7 +333,10 @@ pub struct Request {
     pub representative: Option<String>,
     pub action: String,
     pub project_id: Option<String>,
+    /// The session the call names, when it relays to one.
     pub session_id: Option<String>,
+    /// The conversation whose agent makes the call.
+    pub conversation: Option<String>,
 }
 
 impl Request {
@@ -341,6 +351,7 @@ impl Request {
             action: field("action")?.ok_or_else(|| refused("action", "is required"))?,
             project_id: field("projectId")?,
             session_id: field("sessionId")?,
+            conversation: field("conversation")?,
         })
     }
 }
@@ -448,7 +459,50 @@ mod tests {
             action: action.into(),
             project_id: Some("p1".into()),
             session_id: Some("s1".into()),
+            conversation: Some("c1".into()),
         }
+    }
+
+    #[test]
+    fn one_for_a_conversation_covers_that_one_alone_and_never_what_cannot_be_undone() {
+        let here = granted(
+            "d1",
+            &json!({ "representative": "ada", "projects": ["p1"], "actions": ["decision.label"], "conversation": "c1", "level": "execute" }),
+        );
+        let asks = granted(
+            "d2",
+            &json!({ "representative": "ada", "projects": ["p1"], "actions": ["decision.label"], "level": "approve" }),
+        );
+        let all = [here, asks];
+        let r = request("decision.label");
+        assert_eq!(
+            decided(&all, &r, ActionKind::Write),
+            (Authority::Run, Some("d1".into()))
+        );
+        assert_eq!(decided(&all, &r, ActionKind::Destructive).0, Authority::Ask);
+        for other in [
+            Request {
+                conversation: Some("c2".into()),
+                ..r.clone()
+            },
+            Request {
+                conversation: None,
+                ..r.clone()
+            },
+        ] {
+            assert_eq!(
+                decided(&all, &other, ActionKind::Write),
+                (Authority::Ask, Some("d2".into()))
+            );
+        }
+        let elsewhere = Request {
+            project_id: Some("p2".into()),
+            ..r
+        };
+        assert_eq!(
+            decided(&all, &elsewhere, ActionKind::Write),
+            (Authority::Ask, None)
+        );
     }
 
     fn decided(all: &[Delegation], r: &Request, kind: ActionKind) -> (Authority, Option<String>) {

@@ -82,7 +82,8 @@
       "active": "In force",
       "revoked": "Revoked",
       "ended": "Ended"
-    }
+    },
+    "withConversation": "While “{{title}}” lasts"
   },
   "history": {
     "label": "What agents asked for",

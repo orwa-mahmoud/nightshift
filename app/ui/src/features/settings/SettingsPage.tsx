@@ -18,7 +18,7 @@ import { LANGUAGES } from "@core/languages";
 import { Button, FileButton, Group, Radio, SegmentedControl, Select, Stack } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { useClick } from "@shared/catalog/use-click";
-import { useRemoveBackground, useSetBackground, useSettings } from "@shared/settings/use-settings";
+import { useRemoveBackground, useAskBefore, useSetBackground, useSettings } from "@shared/settings/use-settings";
 import { useCallback, useState } from "react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -35,6 +35,7 @@ import { AskOwnerSection } from "./AskOwnerSection";
 import { ReviewSection } from "./ReviewSection";
 import { ContextSection } from "./ContextSection";
 import { AttachmentsSection } from "./AttachmentsSection";
+import { AskBeforeSection } from "./AskBeforeSection";
 import { ChatSection } from "./ChatSection";
 import { CharactersSection } from "./CharactersSection";
 import { ModelsSection } from "./ModelsSection";
@@ -80,6 +81,7 @@ export const SettingsPage = () => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
   const settings = useSettings();
+  const askBefore = useAskBefore();
   /** Each control calls the same catalog action an agent would; true once the action is done. */
   const { click: run, error: callProblem } = useClick();
   const call = (key: string, args: Record<string, unknown>): void => { void run(key, args); };
@@ -161,6 +163,7 @@ export const SettingsPage = () => {
 
             <AttachmentsSection />
 
+            <AskBeforeSection askBefore={askBefore} />
             <ChatSection />
 
             <CharactersSection />

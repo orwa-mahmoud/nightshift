@@ -243,5 +243,13 @@
     "check": "Look now",
     "automatic": "Look by itself",
     "automaticHint": "Twice a day the app asks npm which versions are published. It sends nothing about you or your projects."
+  },
+  "askBefore": {
+    "title": "What agents may change",
+    "label": "Ask me first",
+    "hint": "Before an agent you talk to changes your records. Saying yes for a conversation or a delegation still applies.",
+    "writes": "Before every change",
+    "destructive": "Before what cannot be undone, or a shift starts or stops",
+    "never": "Never"
   }
 }

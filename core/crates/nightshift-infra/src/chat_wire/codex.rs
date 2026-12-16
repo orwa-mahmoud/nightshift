@@ -52,6 +52,9 @@ pub struct Thread<'a> {
     pub instructions: &'a str,
 }
 
+/// How long, in seconds, Codex waits for one of the app's tools: a change waits for the person's yes.
+const TOOL_WAIT: u64 = 600;
+
 /// Start a thread, resume the session's own, or fork one through an earlier turn. The MCP block
 /// is Codex config, in snake case.
 #[must_use]
@@ -62,7 +65,7 @@ pub fn thread(id: u64, t: &Thread) -> Value {
         "sandbox": SANDBOX,
         "approvalsReviewer": REVIEWER,
         "developerInstructions": t.instructions,
-        "config": { "mcp_servers": { t.server: { "url": t.mcp_url, "bearer_token_env_var": TOKEN_ENV } } },
+        "config": { "mcp_servers": { t.server: { "url": t.mcp_url, "bearer_token_env_var": TOKEN_ENV, "tool_timeout_sec": TOOL_WAIT } } },
     });
     if let Some(m) = t.model {
         params["model"] = json!(m);
