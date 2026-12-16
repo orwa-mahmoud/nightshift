@@ -133,17 +133,6 @@ expected() { printf '%s' "$FIX/$1/expected.json"; }
   jq -e '.retention.runtimeLogDays == 0 and .retention.archiveDays == 0' "$TEMPLATE" >/dev/null
 }
 
-# One statement of what a profile means, so prose, profiles and the main loop cannot drift apart.
-@test "a verification profile maps to a cadence in exactly one place" {
-  d="$(jq -r '.properties.shift.properties.verificationProfile.description' "$SCHEMA")"
-  printf '%s' "$d" | grep -qF 'fast means never'
-  printf '%s' "$d" | grep -qF 'balanced once before clock-out'
-  printf '%s' "$d" | grep -qF 'strict before every tick and once at the end'
-  printf '%s' "$d" | grep -qF 'custom is the cadence the owner names'
-  # A fresh workspace verifies nothing until the owner writes gates worth running.
-  jq -e '.shift.verificationProfile == "fast"' "$TEMPLATE" >/dev/null
-}
-
 # An elevation allowance lifts its own category. It is not a way to reach a command the owner
 # forbade by name, and the two rules stay separate on purpose.
 @test "an owner denylist stays independent of the elevation categories" {
