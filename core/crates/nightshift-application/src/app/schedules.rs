@@ -709,6 +709,7 @@ impl Scheduler {
                     effort: seat.effort,
                     settings: None,
                     branch: None,
+                    trust_folder: false,
                 };
                 super::run_actions::start(Path::new(project), &request, &env)
                     .map_err(|e| format!("{e:?}"))

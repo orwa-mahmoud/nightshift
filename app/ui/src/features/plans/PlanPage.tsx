@@ -1,4 +1,5 @@
 import { seatText } from "@contracts/agents";
+import { RUN_ERROR_CODES } from "@contracts/runs";
 import type { Plan, Seat, WorkerRole } from "@contracts/plans";
 import { WORKER_ROLES } from "@contracts/plans";
 import { ACTION_KINDS } from "@contracts/catalog";
@@ -143,6 +144,7 @@ export const PlanPage = () => {
             seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
             branch: { type: "string", description: "The branch the shift works on." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
+            trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
           },
           required: [],
           additionalProperties: false,
@@ -154,7 +156,7 @@ export const PlanPage = () => {
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null });
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         return result;
       },
@@ -179,6 +181,7 @@ export const PlanPage = () => {
             planSeat={mainOf(plan.data.plan)}
             choices={startChoices}
             error={start.error}
+            untrusted={start.code === RUN_ERROR_CODES.folderUntrusted}
             onStart={(args) => { start.call("plan.start", args, () => void navigate(projectTabPath(projectId, "runs"))); }}
           />
           <Group justify="space-between" align="center">
@@ -187,7 +190,7 @@ export const PlanPage = () => {
               {t("start.label")}
             </Button>
           </Group>
-          <PlanLacks plan={plan.data.plan} onPick={pick} />
+          <PlanLacks projectId={projectId} plan={plan.data.plan} onPick={pick} />
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (

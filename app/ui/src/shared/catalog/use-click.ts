@@ -15,10 +15,13 @@ export const useClick = () => {
   const failure = useFailureText();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The server's code for what went wrong, when it gave one. */
+  const [code, setCode] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   /** Runs `key`, answering whether it ran. */
   const click = (key: string, args: Readonly<Record<string, unknown>>): Promise<boolean> => {
     setError(null);
+    setCode(null);
     setDone(false);
     setBusy(key);
     return catalog
@@ -30,6 +33,7 @@ export const useClick = () => {
             return true;
           }
           setError(problemOf(receipt));
+          setCode(receipt.code ?? null);
           return false;
         },
         (cause: unknown) => {
@@ -44,5 +48,5 @@ export const useClick = () => {
   const call = (key: string, args: Readonly<Record<string, unknown>>, after?: () => void) => {
     void click(key, args).then((ran) => { if (ran) after?.(); });
   };
-  return { click, call, busy, error, done };
+  return { click, call, busy, error, code, done };
 };

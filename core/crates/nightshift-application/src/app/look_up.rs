@@ -13,6 +13,7 @@ use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::RunState;
 use nightshift_domain::scheduled::parse_stamp;
+use nightshift_domain::told_commands;
 
 use nightshift_infra::labels::Labels;
 
@@ -34,6 +35,45 @@ const READ_CHARS: usize = 24_000;
 
 /// What asks for the records that carry no priority or no tag.
 const NONE_SET: &str = "none";
+
+/// The notes of a project that may tell how it is built and tested.
+const NOTES: [&str; 4] = ["README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md"];
+
+/// A file of a project's own folder as text; `None` when it has none.
+fn project_file(folder: &Path, name: &str) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(folder.join(name)) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!(
+            "{name} of {} cannot be read: {e}",
+            folder.display()
+        )),
+    }
+}
+
+/// The commands a project names: in its notes, in `package.json` and in its Makefile.
+fn commands_tool(found: &[Summary]) -> Result<Value, String> {
+    let project = found.first().ok_or("no such project")?;
+    let folder = Path::new(&project.path);
+    let mut notes = Map::new();
+    for name in NOTES {
+        let lines =
+            project_file(folder, name)?.map_or_default(|text| told_commands::in_note(&text));
+        if !lines.is_empty() {
+            notes.insert(name.to_owned(), json!(lines));
+        }
+    }
+    let scripts = project_file(folder, "package.json")?
+        .map(|text| serde_json::from_str::<Value>(&text))
+        .transpose()
+        .map_err(|e| format!("package.json of {} cannot be read: {e}", project.name))?
+        .map_or(Value::Null, |package| package["scripts"].clone());
+    let targets =
+        project_file(folder, "Makefile")?.map_or_default(|text| told_commands::in_makefile(&text));
+    Ok(
+        json!({ "project": project.name, "notes": notes, "packageScripts": scripts, "makeTargets": targets }),
+    )
+}
 
 /// The look-up tools, offered to every conversation.
 pub struct LookUp {
@@ -586,7 +626,8 @@ impl LookUp {
                 .map_err(|e| format!("the move could not be named: {e}"))?,
         }))?;
         if receipt["status"] == json!(value("RECEIPT_STATUSES", "executed")) {
-            return Ok(json!({ "opened": link }));
+            // What is called next is planned against the page as it is now.
+            return Ok(json!({ "opened": link, "revision": receipt["state"]["revision"] }));
         }
         Err(format!(
             "the screen did not go there: {}",
@@ -627,6 +668,9 @@ impl SessionTools for LookUp {
             tool("read", "One record whole, by its link: a run with its items, checks and what to look at, a receipt, a decision, a finding, a draft or a plan.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
+            tool("projectCommands", "The commands a project's own notes and scripts name, such as how it is tested or built. Read it before asking the person for such a command.", &json!({
+                "project": { "type": "string", "description": "The project's name." },
+            }), &["project"]),
             tool("takeThere", "Takes the person's open window to a link. Only when they ask to go, or say yes to the offer.", &json!({
                 "link": { "type": "string", "description": "The link of a result." },
             }), &["link"]),
@@ -658,6 +702,11 @@ impl SessionTools for LookUp {
         } else if is("read") {
             self.projects(session, &Map::new())
                 .and_then(|p| read_tool(&p, args))
+        } else if is("projectCommands") {
+            given(args, "project")
+                .ok_or_else(|| "project is the project's name".to_owned())
+                .and_then(|_| self.projects(session, args))
+                .and_then(|p| commands_tool(&p))
         } else if is("takeThere") {
             self.take_there(session, args)
         } else {

@@ -38,6 +38,7 @@ mod gate_inert;
 mod gate_usage;
 mod hardhat;
 mod hardhat_control;
+mod helpers_gone;
 mod hooks;
 mod hosts;
 mod inbox;

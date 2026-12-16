@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentOf, overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
-import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../test/plans";
+import { NO_PARTS, NO_ROLES, NOTHING_LACKS, NO_WORK } from "../../test/plans";
 import { renderWithProviders } from "../../test/render";
 import { AgentChecks } from "@features/plans/AgentChecks";
 
@@ -32,9 +32,10 @@ describe("whether a plan's agents can work", () => {
       if (url === "/api/agents") return Response.json(overviewOf(["claude", "antigravity"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude"));
       if (url === "/api/agents/antigravity") return Response.json(antigravity);
+      if (url.endsWith("/plans/tides/work")) return Response.json({ work: NO_WORK });
       return Response.json({});
     });
-    renderWithProviders(<><AgentActions /><AgentChecks plan={PLAN} /></>, { catalog: new ActionCatalog() });
+    renderWithProviders(<><AgentActions /><AgentChecks projectId="p1" plan={PLAN} /></>, { catalog: new ActionCatalog() });
     const check = await screen.findByTestId("try-agent");
     expect(check).toHaveAttribute("data-standing", "unknown");
     expect(tries).toEqual([]);

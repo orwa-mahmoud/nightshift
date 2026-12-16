@@ -72,8 +72,8 @@ const receiptOf = (markdown: string): ReceiptDocument => ({ id: BASE, itemId: "n
 
 const RUN: RunDetail = emptyRun("export-notes", {
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [] },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [] },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: ITEM_STATES.ticked, receiptId: "01-write-the-folder-export-w1ex", criteria: [], worker: null },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: ITEM_STATES.ticked, receiptId: BASE, criteria: [], worker: null },
   ],
   receipts: [
     { id: "01-write-the-folder-export-w1ex", itemId: "w1ex", path: `${FOLDER}/01-write-the-folder-export-w1ex.md`, kind: RECEIPT_KINDS.receipt },

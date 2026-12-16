@@ -28,6 +28,9 @@
     "host": "由",
     "hostHint": "项目没有协调者默认，所以请选班次开始所用的代理。",
     "hostFromPlan": "计划指定了班次开始时用的代理。这次想换就在这里改。",
+    "trustTitle": "你信任这个文件夹吗？",
+    "trust": "代理在新文件夹中工作前会先询问：信任之后，它可以在其中运行代码和更改文件。",
+    "trustAndStart": "信任文件夹并开始",
     "planRoomTitle": "计划室开着",
     "planRoom": "一个计划对话还在整理这个项目的工作，班次不会在它之上开始。计划好了就离开计划室。",
     "leavePlanRoom": "离开计划室",
@@ -397,7 +400,7 @@
   "new": {
     "label": "新建计划",
     "message": "请用 plan 技能打开此项目的计划室。先问我想构建什么，再和我一起制定计划。",
-    "needsAgent": "请安装带有 Nightshift 插件的智能体来制定计划。"
+    "needsAgent": "请安装带有 Nightshift 插件的代理来制定计划。"
   },
   "inheritAll": "构建、审查和接手均使用项目默认设置",
   "pick": {

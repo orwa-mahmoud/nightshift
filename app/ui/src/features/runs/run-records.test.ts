@@ -32,8 +32,8 @@ const run: RunDetail = {
   reviews: [],
   attempts: [],
   items: [
-    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, receiptId: "01-first-aa11", criteria: [] },
-    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, receiptId: "02-second-bb22", criteria: [] },
+    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, receiptId: "01-first-aa11", criteria: [], worker: null },
+    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, receiptId: "02-second-bb22", criteria: [], worker: null },
   ],
   receipts: [
     { id: "02-second-bb22", itemId: "bb22", path: `${RECEIPTS}/02-second-bb22.md`, kind: RECEIPT_KINDS.receipt },

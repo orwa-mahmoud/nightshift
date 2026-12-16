@@ -9,6 +9,7 @@
   "covers": "不再询问：{{project}} 中的{{kind}}。",
   "asksEachTime": "开始或停止班次以及无法撤销的更改每次都会询问。",
   "allowedHere": "此对话中已允许",
+  "trusts": "已信任：代理可以在其中运行代码和更改文件",
   "takeBack": "收回",
   "kinds": {
     "decisions": "决策的回答和标签",
@@ -73,6 +74,7 @@
     "tryAgent": "用一个很小的请求试用代理"
   },
   "facts": {
+    "trustFolder": "这个项目的文件夹",
     "answer": "回答",
     "note": "备注",
     "plan": "计划",

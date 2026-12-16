@@ -173,6 +173,7 @@
     "fields": "One of the fields holds something it cannot take. Check each one and try again.",
     "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
   },
+  "asksFirst": "{{agent}} asks before it runs a command. A run works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
   "try": {
     "answered": "{{agent}} answered. It is ready.",
     "action": "Try it",

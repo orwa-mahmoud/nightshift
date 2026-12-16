@@ -1,6 +1,7 @@
 //! The item being worked: the open item whose receipt the model wrote last since Start, else the
 //! item the running span is charged to, else the first open one. A helper works the one item its
-//! record names; its coordinator never takes an item a running helper holds.
+//! record names; its coordinator never takes an item a running helper holds, and while one runs, an
+//! item the list gives to a worker waits for that worker.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,17 @@ fn receipt_touched(
     modified(&file).filter(|when| reference.is_none_or(|r| *when > r))
 }
 
+/// The ids of the open items the list gives to a worker of their own.
+fn given(punch: &str) -> Vec<String> {
+    let plan = nightshift_domain::plan_records::plan("", punch, None);
+    let all = plan.roles.worker.is_some();
+    plan.items
+        .into_iter()
+        .filter(|i| all || i.roles.worker.is_some())
+        .filter_map(|i| i.id)
+        .collect()
+}
+
 /// The label of the item being worked, or `None` without a punch list.
 #[must_use]
 pub fn item(site: &Site) -> Option<String> {
@@ -98,6 +110,11 @@ pub fn item(site: &Site) -> Option<String> {
         );
     }
     let held = held_items(site, &named);
+    let given = if held.is_empty() {
+        Vec::new()
+    } else {
+        given(&text)
+    };
     let dir = receipts::dir(site);
     let (reference, active) = item_start(&site.path("usage").unwrap_or_default());
     let (mut first, mut current, mut best): (
@@ -109,7 +126,9 @@ pub fn item(site: &Site) -> Option<String> {
         if !item.id.is_empty() && held.contains(&item.id) {
             continue;
         }
-        first.get_or_insert(&item.label);
+        if !given.contains(&item.id) {
+            first.get_or_insert(&item.label);
+        }
         if item.label == active {
             current = Some(&item.label);
         }

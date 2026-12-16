@@ -25,7 +25,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "seat", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "checks", "questions", "hours", "main", "helpers", "seat", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as", "trustFolder"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -64,6 +64,8 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
     if (name === "questions" && isRecord(value)) return lines.questions({ minutes: null, then: "default", ...value } as RunQuestions);
     if (name === "helpers" && isRecord(value)) return lines.helpers(Number(value.atOnce), (Array.isArray(value.seats) ? value.seats.filter(isRecord) : []).map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
     if (name === "main" || name === "worker" || name === "seat") return seatWords(value);
+    if (name === "fallback" && typeof value === "string") return value.split(";").map((each) => seatWords(each.trim())).join(", ");
+    if (name === "trustFolder") return value === true ? t("trusts") : "";
     if (name === "hours" && typeof value === "number") return lines.hours(value);
     return readable(value);
   };

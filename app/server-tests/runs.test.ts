@@ -246,8 +246,8 @@ describe("runs over HTTP", () => {
     const before = await read();
     expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
     expect(before.items).toEqual([
-      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [] },
-      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [] },
+      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], worker: null },
+      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: null },
     ]);
     const initial = await readFile(punchList, "utf8");
     await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));

@@ -98,6 +98,7 @@ pub mod support_bundle;
 pub mod team;
 pub mod time_states;
 pub mod timeline;
+pub mod told_commands;
 pub mod trial;
 pub mod url_text;
 pub mod usage;

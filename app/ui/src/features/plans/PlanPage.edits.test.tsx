@@ -60,7 +60,7 @@ describe("writing a plan on its page", () => {
       if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
       if (url === "/api/agents/codex") return json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
       if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
-      if (url.endsWith("/work")) return json({ work: NO_WORK });
+      if (url.endsWith("/work")) return json({ work: { ...NO_WORK, asksFirst: [{ host: "codex", file: "/home/mina/.codex/config.toml" }, { host: "cursor", file: "/home/mina/.cursor/cli-config.json" }] } });
       if (url.endsWith("/workers")) return json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
       return json({ plan });
@@ -71,6 +71,7 @@ describe("writing a plan on its page", () => {
   it("says what is missing, and one click opens where it is written", async () => {
     start();
     const lacks = await screen.findByTestId("plan-lacks");
+    expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
     await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
     expect(lacks).toHaveTextContent("Item 2 waits for item 9, which is not in the plan.");
     const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("No way to check"));

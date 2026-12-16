@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, ItemState};
 
 /// The mark between a filed run's archive folder and its name, `2026-11-18~export-notes`. Neither
@@ -280,6 +281,8 @@ pub struct RunItem {
     pub attempts: Option<crate::attempts::Plan>,
     /// The numbers of the items it comes after, as a line under it says; empty when none does.
     pub after: Vec<u64>,
+    /// Who the list says builds it; `None` when it leaves that to the coordinator.
+    pub worker: Option<HostSeat>,
 }
 
 /// The lines of the `## Items` section, up to the next section; `None` without one.
@@ -298,6 +301,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
     let Some(markdown) = markdown else {
         return Vec::new();
     };
+    let of_all = worker_of_all(markdown);
     let block = items_block(markdown);
     let sectioned = block.is_some();
     let lines = block.unwrap_or_else(|| {
@@ -314,6 +318,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             last.criteria = crate::done_criteria::in_body(body);
             last.attempts = crate::attempts::in_body(body);
             last.after = crate::item_order::in_body(body);
+            last.worker = worker_in(body).or_else(|| of_all.clone());
         }
         body.clear();
     };
@@ -344,6 +349,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             criteria: Vec::new(),
             attempts: None,
             after: Vec::new(),
+            worker: None,
         });
     }
     close(&mut out, &mut body);
@@ -678,5 +684,24 @@ mod tests {
         );
         assert_eq!(run_branch(None, Some(" main \n")).unwrap().branch, "main");
         assert_eq!(run_branch(None, None), None);
+    }
+
+    #[test]
+    fn an_item_says_who_builds_it_by_its_own_line_or_the_lists() {
+        let list = "Worker: cursor\n\n## Items\n\n- [ ] **One.** <!-- id: a1aa -->\n  - Worker: codex model gpt effort low\n- [ ] **Two.** <!-- id: b2bb -->\n";
+        let hosts = |text: &str| -> Vec<Option<String>> {
+            super::items(Some(text))
+                .into_iter()
+                .map(|i| i.worker.map(|w| w.host))
+                .collect()
+        };
+        assert_eq!(
+            hosts(list),
+            [Some("codex".to_owned()), Some("cursor".to_owned())]
+        );
+        assert_eq!(
+            hosts("## Items\n\n- [ ] **One.** <!-- id: a1aa -->\n"),
+            [None]
+        );
     }
 }

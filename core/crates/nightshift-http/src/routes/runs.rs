@@ -221,7 +221,7 @@ fn detail(
     let more = json!({
         "items": run.items.iter().map(|i| json!({
             "number": i.number, "id": i.id, "title": i.title, "state": item_state(i.state), "receiptId": i.receipt_id,
-            "criteria": i.criteria,
+            "criteria": i.criteria, "worker": i.worker.as_ref().map(super::plans::seat_json),
         })).collect::<Vec<_>>(),
         "receipts": run.receipts.iter().map(|r| json!({ "id": r.id, "itemId": r.item_id, "path": r.path, "kind": r.kind.word() })).collect::<Vec<_>>(),
         // A record that cannot be read leaves the run readable: its items then show no review.
@@ -541,6 +541,11 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
             status("conflict"),
             value("RUN_ERROR_CODES", "planRoomOpen"),
             None,
+        ),
+        Err(untrusted @ run_actions::StartError::Untrusted) => Answer::error(
+            status("conflict"),
+            value("RUN_ERROR_CODES", "folderUntrusted"),
+            Some(&untrusted.to_string()),
         ),
         Err(run_actions::StartError::Verb(e)) => verb_error(&e),
     }

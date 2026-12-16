@@ -62,6 +62,48 @@ pub fn abandoned(site: &Site, helper: &str) -> bool {
     run.is_live() && started && !running(site, helper)
 }
 
+/// The last thing a shift log says of a helper.
+fn last_said<'a>(log: &'a str, helper: &str) -> Option<&'a str> {
+    let mine = format!("helper {helper} ");
+    log.lines()
+        .rev()
+        .filter_map(|l| l.split_once(" · "))
+        .map(|(_, message)| message)
+        .find(|m| m.starts_with(&mine))
+}
+
+/// The shift log's lines for the helpers of `run` whose worker is gone and that `log` still has at
+/// work, each at the time the worker last wrote: whoever looks at the run sees it at once, before
+/// the coordinator does.
+#[must_use]
+pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<String> {
+    of(site, run)
+        .into_iter()
+        .filter(|h| last_said(log, h).is_some_and(|m| m.contains(" started on item ")))
+        .filter(|h| abandoned(site, h))
+        .filter_map(|helper| {
+            let item = site.layout().helper_field(&helper, "item")?;
+            let written = site.for_run(&helper).path("worker-output")?;
+            let at = std::fs::metadata(written)
+                .and_then(|m| m.modified())
+                .ok()?
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_secs();
+            let at =
+                crate::clock::local_time(i64::try_from(at).ok()?, crate::clock::Precision::Second)?;
+            let line = Left {
+                helper,
+                item,
+                why: Why::Crashed,
+                said: None,
+            }
+            .line();
+            Some(format!("{at} · {line}"))
+        })
+        .collect()
+}
+
 /// Says in the shift log why the helper of `site` left its item before it was done, once for each
 /// time it took it up. A run that is no helper, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
@@ -78,14 +120,7 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
         .path("shift-log")
         .and_then(|log| std::fs::read_to_string(log).ok())
         .unwrap_or_default();
-    let mine = format!("helper {run} ");
-    let last = told
-        .lines()
-        .rev()
-        .filter_map(|l| l.split_once(" · "))
-        .map(|(_, message)| message)
-        .find(|m| m.starts_with(&mine));
-    if last.and_then(Left::parse).is_some() {
+    if last_said(&told, &run).and_then(Left::parse).is_some() {
         return;
     }
     crate::shift_log::note(

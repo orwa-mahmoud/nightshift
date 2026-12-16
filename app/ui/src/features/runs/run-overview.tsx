@@ -182,13 +182,14 @@ export const RunHero = ({ run, pace }: Readonly<{ run: RunDetail; pace: RunPace 
 };
 
 /** One worker on an item, as a small chip in its model's colour. */
-const Chip = ({ model, host }: Readonly<{ model: string; host: string }>) => {
+const Chip = ({ model, host }: Readonly<{ /** Null for an agent on its own default model. */ model: string | null; host: string }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   return (
     <span className={classes.chip}>
-      <span className={classes.chipDot} style={{ background: modelColourOf(model) }} />
-      {modelNameOf(model) ?? t("modelNotRecorded")} · {tAgents(`hosts.${host}`, { defaultValue: host })}
+      <span className={classes.chipDot} style={{ background: modelColourOf(model ?? host) }} />
+      {model !== null && `${modelNameOf(model) ?? t("modelNotRecorded")} · `}
+      {tAgents(`hosts.${host}`, { defaultValue: host })}
     </span>
   );
 };
@@ -200,6 +201,10 @@ const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ r
   const helpers = run.helpers.filter((helper) => helper.itemId === item.id);
   const coordinator = crewOf(run)[0];
   const coordinatorModel = run.models.find((model) => coordinator?.hosts.includes(model.host));
+  const atWork = helpers.flatMap((helper) => helper.models.map((model) => ({ key: `${helper.id}-${model.model}`, model: model.model, host: model.host })));
+  // Until someone is on it, an item shows who it is meant for; one left to the coordinator shows the coordinator.
+  const planned = item.state === ITEM_STATES.open && item.worker !== null ? { model: item.worker.model ?? null, host: item.worker.host } : coordinatorModel;
+  const workers = atWork.length > 0 || planned === undefined ? atWork : [{ key: "planned", model: planned.model, host: planned.host }];
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
   const colour = working ? WORKING_COLOUR : ITEM_COLOURS[item.state];
@@ -217,8 +222,9 @@ const ItemCard = ({ run, item, seconds, since, handovers, onOpen }: Readonly<{ r
         <InlineText text={item.title} />
       </Text>
       <Group gap={6} wrap="wrap">
-        {helpers.flatMap((helper) => helper.models.map((model) => <Chip key={`${helper.id}-${model.model}`} model={model.model} host={model.host} />))}
-        {coordinatorModel !== undefined && <Chip model={coordinatorModel.model} host={coordinatorModel.host} />}
+        {workers.map(({ key, model, host }) => (
+          <Chip key={key} model={model} host={host} />
+        ))}
         <Text size="xs" c="dimmed" ms="auto">
           {working ? t("item.since", { time: format.time(since) }) : format.duration(seconds)}
         </Text>

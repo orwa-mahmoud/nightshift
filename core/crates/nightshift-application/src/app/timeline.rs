@@ -87,6 +87,26 @@ fn shift_of(
         .map(|(archive, name, dir)| (records::shift_run_id(archive.as_deref(), &name), name, dir)))
 }
 
+/// A live shift's log with a line for each helper whose worker is gone before anyone said so.
+fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
+    let Ok(site) = nightshift_infra::site::Site::open(project, Some(name.to_owned())) else {
+        return log;
+    };
+    // A filed shift of the same name has nobody at work.
+    let live = site.path("shift-log");
+    if live.is_none_or(|l| !l.starts_with(dir)) {
+        return log;
+    }
+    for line in nightshift_infra::helpers::gone_unsaid(&site, name, &log) {
+        if !log.ends_with('\n') {
+            log.push('\n');
+        }
+        log.push_str(&line);
+        log.push('\n');
+    }
+    log
+}
+
 fn read_shift(
     project: &Path,
     table: &LayoutTable,
@@ -123,7 +143,7 @@ fn read_shift(
     Ok(Records {
         run_id: id,
         punch_list: head(&at("punch-list")?)?,
-        shift_log: head(&at("shift-log")?)?,
+        shift_log: head(&at("shift-log")?)?.map(|log| with_gone(project, name, dir, log)),
         ended: head(&at("ended")?)?,
         pauses: head(&usage.join(PAUSES_FILE))?,
         resumes: head(&usage.join(RESUMES_FILE))?,

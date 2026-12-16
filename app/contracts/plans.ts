@@ -147,6 +147,8 @@ export interface PlanWork {
   readonly order: PlanOrder;
   readonly history: readonly ModelHistory[];
   readonly suggestions: readonly WorkSuggestion[];
+  /** The agents set to ask before they run a command, each with the settings file that says so. In the background nobody can answer, so a worker's commands are refused. */
+  readonly asksFirst: readonly { readonly host: string; readonly file: string }[];
 }
 
 /** A change to what is suggested: new suggestions, or some taken into the plan or let go; with no items named, all. */

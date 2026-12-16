@@ -222,6 +222,20 @@ describe("a plan's view", () => {
     expect(await within(dialog).findByText(/Leave the plan room, then start the plan again/)).toBeInTheDocument();
   });
 
+  it("asks whether the person trusts the folder when the agent does, and starts again only once they say so", async () => {
+    items = MIXED;
+    runsAnswer = () => json({ error: "folder-untrusted" }, 409);
+    start();
+    await screen.findAllByTestId("plan-item");
+    await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
+    const dialog = await screen.findByTestId("start-dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
+    const trust = await within(dialog).findByRole("button", { name: "Trust the folder and start" });
+    expect(posts.at(-1)?.body).not.toHaveProperty("trustFolder");
+    await userEvent.click(trust);
+    await waitFor(() => { expect(posts.at(-1)?.body).toMatchObject({ trustFolder: true }); });
+  });
+
   it("starts on the coordinator the plan names, even when the project names none", async () => {
     items = MIXED;
     roles = { ...NO_ROLES, worker: { host: "codex", model: "gpt-5" } };

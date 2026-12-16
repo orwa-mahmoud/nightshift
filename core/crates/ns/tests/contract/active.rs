@@ -81,17 +81,7 @@ fn the_active_item_matches_the_shell_runtime() {
     assert_eq!(native(&legacy), shell(&legacy), "a receipt named by label");
 
     let held = base("active-held");
-    let mut sleeper = crate::support::sleeper();
-    let pid = sleeper.id().to_string();
-    let start = nightshift_infra::process::start_time(&pid);
-    held.file(
-        "runs/night/helpers/helper-bb22/run/helper",
-        "parent=night\nitem=bb22\n",
-    );
-    held.file(
-        "runs/night/helpers/helper-bb22/run/.shift-lease",
-        &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
-    );
+    let mut sleeper = crate::support::helper_at_work(&held);
     touch(&held, "runs/night/receipts/02-second-bb22.md", 10);
     assert_eq!(
         native(&held),
@@ -100,4 +90,29 @@ fn the_active_item_matches_the_shell_runtime() {
     );
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
+}
+
+#[test]
+fn an_item_given_to_a_worker_is_not_the_coordinators_while_a_helper_runs() {
+    let site = base("active-given");
+    site.file(
+        "runs/night/punch-list.md",
+        &LIST.replace(
+            "<!-- id: cc33 -->\n",
+            "<!-- id: cc33 -->\n  - Worker: codex\n",
+        ),
+    );
+    let mut sleeper = crate::support::helper_at_work(&site);
+    assert_eq!(native(&site), "4. Fourth.", "the next one nobody was given");
+    touch(&site, "runs/night/receipts/03-third-cc33.md", 10);
+    assert_eq!(native(&site), "3. Third.", "its receipt says it took it on");
+    let receipt = ".nightshift/runs/night/receipts/03-third-cc33.md";
+    std::fs::remove_file(site.project.join(receipt)).expect("removed");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+    assert_eq!(
+        native(&site),
+        "2. Second.",
+        "with nobody at work, the first"
+    );
 }

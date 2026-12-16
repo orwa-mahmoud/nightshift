@@ -113,6 +113,13 @@ pub trait HostAdapter {
         Vec::new()
     }
 
+    /// The settings file that has this host ask before it runs a command in `project`, when it
+    /// does. A worker in the background has nobody to answer, so its commands are refused. `None`
+    /// when they run, or when the host keeps no record that says.
+    fn asks_first(&self, _project: &Path) -> Option<PathBuf> {
+        None
+    }
+
     /// Where this host keeps the Nightshift copies it installed for the person whose home is
     /// `home`, best first, and whether those places could be looked at. A host that says nothing
     /// cannot be inspected.
@@ -299,6 +306,18 @@ pub struct Cursor;
 /// Antigravity.
 pub struct Antigravity;
 
+/// Whether a Claude Code settings file in one of `folders` lets commands run unasked.
+fn claude_grants(folders: &[&Path]) -> bool {
+    folders
+        .iter()
+        .flat_map(|d| ["settings.local.json", "settings.json"].map(|f| d.join(f)))
+        .any(|f| {
+            fs::read_to_string(&f).is_ok_and(|t| {
+                t.contains("bypassPermissions") || t.contains("allow") || t.contains("\"auto\"")
+            })
+        })
+}
+
 impl HostAdapter for Claude {
     fn project_folders(&self) -> Vec<String> {
         crate::projects::claude_folders()
@@ -306,20 +325,18 @@ impl HostAdapter for Claude {
 
     /// A headless Claude Code run needs its permissions granted in one of the settings files.
     fn schedule_check(&self, project: &Path, home: &Path, _agent: &str) -> Vec<String> {
-        let granted = [project, home]
-            .iter()
-            .flat_map(|d| {
-                ["settings.local.json", "settings.json"].map(|f| d.join(".claude").join(f))
-            })
-            .any(|f| {
-                fs::read_to_string(&f)
-                    .is_ok_and(|t| t.contains("bypassPermissions") || t.contains("allow"))
-            });
+        let granted = claude_grants(&[&project.join(".claude"), &home.join(".claude")]);
         vec![if granted {
             "OK   headless permissions look granted".to_owned()
         } else {
             "WARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall".to_owned()
         }]
+    }
+
+    fn asks_first(&self, project: &Path) -> Option<PathBuf> {
+        let config = crate::host_checks::claude_config_dir();
+        (!claude_grants(&[&project.join(".claude"), &config]))
+            .then(crate::host_checks::claude_user_settings)
     }
 
     fn name(&self) -> &'static str {

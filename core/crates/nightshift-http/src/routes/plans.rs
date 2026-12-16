@@ -58,7 +58,7 @@ pub(super) fn project(id: &str) -> Result<PathBuf, Answer> {
     }
 }
 
-fn seat_json(s: &HostSeat) -> Value {
+pub(super) fn seat_json(s: &HostSeat) -> Value {
     let mut out = json!({ "host": s.host });
     if let Some(m) = &s.model {
         out["model"] = json!(m);
@@ -327,7 +327,7 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let (true, Some(h)) = (post, at("assignment")) {
         return Some(with(&h[0], &|p| {
             with_body(call, |b| {
-                plans::assign(&p, &h[1], &h[2], &b).map_or_else(
+                who_works::assign(&p, &h[0], &h[1], &h[2], &b).map_or_else(
                     |e| failed("assigning an item", e),
                     |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
                 )

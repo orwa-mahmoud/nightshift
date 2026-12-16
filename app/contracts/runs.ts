@@ -1,3 +1,4 @@
+import type { Seat } from "./agents.js";
 import type { RunChecks } from "./plans.js";
 import type { ItemState } from "./punch-list.js";
 
@@ -124,6 +125,8 @@ export const RUN_ERROR_CODES = {
   actionFailed: "run-action-failed",
   /** The project's plan room is open, and a shift never starts over it. */
   planRoomOpen: "plan-room-open",
+  /** The agent works only in folders the person trusts, and nobody trusted this one yet; a start with `trustFolder` says they do. */
+  folderUntrusted: "folder-untrusted",
 } as const;
 
 
@@ -155,6 +158,8 @@ export interface RunItem {
   readonly receiptId: string | null;
   /** Its definition of done as numbered criteria, in order; empty for an item written as prose. */
   readonly criteria: readonly string[];
+  /** Who the list says builds it; null when it leaves that to the coordinator. */
+  readonly worker: Seat | null;
 }
 
 /** What a comment on a receipt is: a note is kept and answered by nobody, a question is answered by the agent, a request is work on the item. */

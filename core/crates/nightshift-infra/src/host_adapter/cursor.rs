@@ -2,6 +2,9 @@
 //! a worker's conversation, and the commands that launch and resume one.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use serde_json::Value;
 
 use super::{
     cli, fs, gate_usage, io, is_plain_file, lease, lease_pid_live, record_line, session_line,
@@ -75,6 +78,15 @@ impl HostAdapter for Cursor {
             ask.prompt.to_owned(),
         ];
         Ok((argv, session))
+    }
+
+    /// Cursor's CLI runs what its allow list names, unless its mode runs everything or has its own
+    /// reviewer decide. A project's `.cursor/cli.json` adds to the list.
+    fn asks_first(&self, project: &Path) -> Option<PathBuf> {
+        let file = cursor_config_dir()?.join("cli-config.json");
+        let own = settings(&file)?;
+        let shared = settings(&project.join(".cursor").join("cli.json"));
+        asks(&own, shared.as_ref()).then_some(file)
     }
 
     fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
@@ -391,6 +403,41 @@ pub(super) fn cursor_cli_observed(from: u32) -> Option<CursorCli> {
     None
 }
 
+/// The folder Cursor's CLI keeps its settings in.
+fn cursor_config_dir() -> Option<PathBuf> {
+    let named = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    named("CURSOR_CONFIG_DIR")
+        .or_else(|| named("XDG_CONFIG_HOME").map(|d| d.join("cursor")))
+        .or_else(|| crate::paths::home().map(|h| h.join(".cursor")))
+}
+
+fn settings(file: &Path) -> Option<Value> {
+    serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
+}
+
+/// Whether the person's settings, with the project's, leave a command to be asked about.
+fn asks(own: &Value, shared: Option<&Value>) -> bool {
+    own["approvalMode"].as_str().unwrap_or("allowlist") == "allowlist"
+        && !allows_every_command(own)
+        && !shared.is_some_and(allows_every_command)
+}
+
+/// Whether a list of Cursor permissions allows any command, not only the ones it names.
+fn allows_every_command(settings: &Value) -> bool {
+    settings["permissions"]["allow"]
+        .as_array()
+        .is_some_and(|rules| {
+            rules
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|rule| matches!(rule, "Shell(*)" | "Shell(**)"))
+        })
+}
+
 /// `(force, trust)` when `recovery.cursorFlags` names a permission flag; `--yolo` is the
 /// documented alias of `--force`. An empty list is not an override.
 pub(super) fn cursor_rules_override(site: &Site) -> Option<(bool, bool)> {
@@ -619,4 +666,23 @@ pub fn cursor_resume_command(site: &Site, workspace: &Path) -> Option<String> {
     let workspace = workspace.display().to_string();
     (!worker.is_empty() && !workspace.is_empty())
         .then(|| format!("agent --resume=\"{worker}\" --workspace \"{workspace}\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::asks;
+    use serde_json::json;
+
+    #[test]
+    fn a_worker_is_asked_unless_the_settings_let_every_command_run() {
+        let fresh =
+            json!({ "permissions": { "allow": ["Shell(ls)"] }, "approvalMode": "allowlist" });
+        let open = json!({ "permissions": { "allow": ["Shell(*)", "Read(**)"] } });
+        assert!(asks(&fresh, None));
+        assert!(asks(&json!({}), None));
+        assert!(!asks(&open, None));
+        assert!(!asks(&fresh, Some(&open)));
+        assert!(!asks(&json!({ "approvalMode": "unrestricted" }), None));
+        assert!(!asks(&json!({ "approvalMode": "auto-review" }), None));
+    }
 }

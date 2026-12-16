@@ -158,6 +158,22 @@ fn contract_roles(contract: &str) -> Roles {
     roles
 }
 
+/// Who the contract says builds every item, when it names someone.
+#[must_use]
+pub fn worker_of_all(markdown: &str) -> Option<HostSeat> {
+    contract_roles(&split(markdown).0).worker
+}
+
+/// Who an item's own lines say builds it.
+#[must_use]
+pub fn worker_in(body: &[&str]) -> Option<HostSeat> {
+    let mut roles = Roles::default();
+    for line in body {
+        apply_field(&mut roles, &ITEM_FIELD, line);
+    }
+    roles.worker
+}
+
 /// The contract above `## Items` and the lines of the Items section, when the list has one.
 #[must_use]
 pub fn split(markdown: &str) -> (String, Option<Vec<String>>) {

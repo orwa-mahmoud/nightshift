@@ -32,7 +32,7 @@ const ATTEMPTS: ItemAttempts = {
 const runWith = (attempts: readonly ItemAttempts[], over: Partial<RunDetail> = {}): RunDetail =>
   emptyRun("night", {
     place: RUN_PLACES.live,
-    items: [{ number: 1, id: "aa11", title: "Speed up the export.", state: ITEM_STATES.open, receiptId: null, criteria: [] }],
+    items: [{ number: 1, id: "aa11", title: "Speed up the export.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: null }],
     attempts,
     ...over,
   });

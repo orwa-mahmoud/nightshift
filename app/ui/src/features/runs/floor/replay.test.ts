@@ -6,9 +6,9 @@ import { type FloorState, floorAt, spanOf } from "./replay";
 import { DECISION_ID, SIX_EVENTS, SIX_ITEMS, SIX_ORDER, sixAt } from "./six-runs.fixture";
 
 const ITEMS: RunItem[] = [
-  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [] },
-  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [] },
-  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [] },
+  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], worker: null },
+  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [], worker: null },
+  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [], worker: null },
 ];
 
 const at = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null): TimelineEvent => ({

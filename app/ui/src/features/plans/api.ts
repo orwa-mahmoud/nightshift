@@ -51,6 +51,8 @@ export interface StartChoices {
   readonly seat: StartSeat;
   readonly branch: string | null;
   readonly settings: string | null;
+  /** The person trusts the project's folder, for an agent that asks before it works in one. */
+  readonly trustFolder?: boolean;
 }
 
 export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
@@ -63,6 +65,7 @@ export const startPlan = (projectId: string, plan: string, choices: StartChoices
     ...(choices.seat.effort === undefined || choices.seat.effort === "" ? {} : { effort: choices.seat.effort }),
     ...(choices.branch === null ? {} : { branch: choices.branch }),
     ...(choices.settings === null ? {} : { settings: choices.settings }),
+    ...(choices.trustFolder === true ? { trustFolder: true } : {}),
   });
 
 /** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */

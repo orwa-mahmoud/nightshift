@@ -2,7 +2,6 @@ import type { Plan, PlanLack } from "@contracts/plans";
 import { PLAN_LACKS } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, Stack, Text } from "@mantine/core";
-import { AGENT_STANDINGS, standingOf } from "@shared/agents/use-agents";
 import { Section } from "@shared/ui/Section";
 import { IconAlertCircle, IconCircleDashed } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -45,9 +44,9 @@ const Row = ({ grave, text, items, onPick, action }: Readonly<{ grave: boolean; 
  * What the plan lacks, each with the click that opens where it is written. It is a list to read:
  * the plan starts with all of it there.
  */
-export const PlanLacks = ({ plan, onPick }: Readonly<{ plan: Plan; onPick: (place: PlanPlace) => void }>) => {
+export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: string; plan: Plan; onPick: (place: PlanPlace) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const unsure = useAgentChecks(plan).some(({ agent }) => standingOf(agent) !== AGENT_STANDINGS.ready || agent.lastTry !== null);
+  const unsure = useAgentChecks(projectId, plan).some((check) => check.unsure || check.asksIn !== null);
   if (plan.items.length === 0 || (plan.lacks.length === 0 && !unsure)) return null;
   const said = (lack: PlanLack): string => {
     if (lack.waitsFor === undefined) return t(`lacks.${lack.kind}`);
@@ -56,7 +55,7 @@ export const PlanLacks = ({ plan, onPick }: Readonly<{ plan: Plan; onPick: (plac
   return (
     <Section title={t("lacks.label")}>
       <Stack gap="xs" data-testid="plan-lacks">
-        <AgentChecks plan={plan} />
+        <AgentChecks projectId={projectId} plan={plan} />
         {plan.lacks.map((lack) => (
           <Row
             key={`${lack.kind}-${lack.items.join("-")}-${String(lack.waitsFor ?? "")}`}

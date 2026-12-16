@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_infra::hosts;
+
 use super::verbs::{self, VerbError};
 
 static NAME: LazyLock<Regex> =
@@ -39,6 +41,8 @@ pub struct Start {
     pub effort: Option<String>,
     pub settings: Option<String>,
     pub branch: Option<String>,
+    /// The person trusts the project's folder, for an agent that asks before it works in one.
+    pub trust_folder: bool,
 }
 
 fn object(body: &Value, allowed: &[&str]) -> Result<Map<String, Value>, Invalid> {
@@ -81,16 +85,17 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
             "effort",
             "settings",
             "branch",
+            "trustFolder",
         ],
     )?;
     let text = |name: &str, pattern: &Regex| match f.get(name) {
         Some(Value::String(s)) if pattern.is_match(s) => Ok(s.clone()),
         _ => Err(Invalid(name.into())),
     };
-    let background = match f.get("background") {
-        None => false,
-        Some(Value::Bool(b)) => *b,
-        Some(_) => return Err(Invalid("background".into())),
+    let flag = |name: &str| match f.get(name) {
+        None => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(Invalid(name.into())),
     };
     Ok(Start {
         plan: text("plan", &NAME)?,
@@ -102,7 +107,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
             }
             Some(_) => return Err(Invalid("connection".into())),
         },
-        background,
+        background: flag("background")?,
         model: match f.get("model") {
             None => None,
             Some(Value::String(m)) if nightshift_domain::worker_choice::name_ok(m) => {
@@ -113,6 +118,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         effort: optional_name(&f, "effort", &NAME)?,
         settings: optional_name(&f, "settings", &NAME)?,
         branch: optional_name(&f, "branch", &BRANCH)?,
+        trust_folder: flag("trustFolder")?,
     })
 }
 
@@ -150,15 +156,8 @@ fn args(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|&p| p.to_owned()).collect()
 }
 
-/// Start the plan; the started run's name.
-///
-/// # Errors
-/// No plugin, or the verb refused or printed no run.
-pub fn start(
-    project: &Path,
-    request: &Start,
-    env: &[(String, String)],
-) -> Result<String, VerbError> {
+/// What `ns` is asked to start the request's plan.
+fn start_args(project: &Path, request: &Start) -> Vec<String> {
     let path = project.to_string_lossy();
     let mut a = args(&[
         "start-run",
@@ -182,7 +181,25 @@ pub fn start(
             a.extend([flag.to_owned(), v.clone()]);
         }
     }
-    let stdout = verbs::run_accepted(project, &a, env, |c| c == 0)?;
+    // What follows `--` goes to the agent's own command line.
+    if let Some(trust) = hosts::field(&request.host, "TRUST_FLAG")
+        .filter(|flag| request.trust_folder && !flag.is_empty())
+    {
+        a.extend(["--".to_owned(), trust]);
+    }
+    a
+}
+
+/// Start the plan; the started run's name.
+///
+/// # Errors
+/// No plugin, or the verb refused or printed no run.
+pub fn start(
+    project: &Path,
+    request: &Start,
+    env: &[(String, String)],
+) -> Result<String, VerbError> {
+    let stdout = verbs::run_accepted(project, &start_args(project, request), env, |c| c == 0)?;
     stdout
         .lines()
         .find_map(|l| {
@@ -210,6 +227,8 @@ pub enum StartError {
     Unavailable(String),
     /// The project's plan room is open, and a shift never starts over it.
     PlanRoomOpen,
+    /// The agent asks whether the person trusts the project's folder, and nobody said so yet.
+    Untrusted,
     /// The verb did not start it.
     Verb(VerbError),
 }
@@ -221,6 +240,9 @@ impl std::fmt::Display for StartError {
             Self::PlanRoomOpen => {
                 f.write_str("the plan room is open, and a shift never starts over it")
             }
+            Self::Untrusted => f.write_str(
+                "the agent works only in folders the person trusts, and this one is not trusted yet",
+            ),
             Self::Verb(VerbError::PluginMissing) => {
                 f.write_str("no Nightshift plugin with a core is installed")
             }
@@ -268,7 +290,15 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<String, StartErr
     }
     let env = super::agents::environment_for(&request.host, request.connection.as_deref())
         .map_err(StartError::Unavailable)?;
-    start(project, request, &env).map_err(StartError::Verb)
+    start(project, request, &env).map_err(|e| {
+        let words = hosts::field(&request.host, "UNTRUSTED_WORDS").filter(|w| !w.is_empty());
+        match (&e, words) {
+            (VerbError::Refused { stderr, .. }, Some(w)) if stderr.contains(&w) => {
+                StartError::Untrusted
+            }
+            _ => StartError::Verb(e),
+        }
+    })
 }
 
 /// Stop the shift `run`.
@@ -456,7 +486,9 @@ pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Resul
 mod tests {
     use serde_json::json;
 
-    use super::{parse_message, parse_start, parse_stop, Invalid};
+    use std::path::Path;
+
+    use super::{parse_message, parse_start, parse_stop, start_args, Invalid};
 
     #[test]
     fn a_start_names_a_plan_and_a_host_and_nothing_else() {
@@ -477,6 +509,25 @@ mod tests {
         assert_eq!(
             parse_start(&json!({ "plan": "p", "host": "claude", "extra": 1 })),
             Err(Invalid("extra".into()))
+        );
+    }
+
+    #[test]
+    fn a_folder_is_trusted_only_when_the_person_says_so_and_the_agent_asks() {
+        let ends = |body| {
+            start_args(Path::new("/work"), &parse_start(&body).unwrap())
+                .ends_with(&["--".to_owned(), "--trust".to_owned()])
+        };
+        assert!(ends(
+            json!({ "plan": "p", "host": "cursor", "trustFolder": true })
+        ));
+        assert!(!ends(json!({ "plan": "p", "host": "cursor" })));
+        assert!(!ends(
+            json!({ "plan": "p", "host": "codex", "trustFolder": true })
+        ));
+        assert_eq!(
+            parse_start(&json!({ "plan": "p", "host": "cursor", "trustFolder": "yes" })),
+            Err(Invalid("trustFolder".into()))
         );
     }
 

@@ -174,7 +174,7 @@ export const NO_ARGUMENTS: ArgumentSchema = { type: "object", properties: {}, re
 export const CATALOG_TOOLS = { catalog: "catalog", describe: "describe", execute: "execute" } as const;
 
 /** The tools a conversation's agent answers from: the projects' own records, read by the server with or without a screen, and the way to a place they name. */
-export const LOOK_UP_TOOLS = { overview: "overview", runs: "runs", decisions: "decisions", drafts: "drafts", findings: "findings", find: "find", read: "read", takeThere: "take_there" } as const;
+export const LOOK_UP_TOOLS = { overview: "overview", runs: "runs", decisions: "decisions", drafts: "drafts", findings: "findings", find: "find", read: "read", projectCommands: "project_commands", takeThere: "take_there" } as const;
 
 export const toolNameOf = (key: string): string => key.replaceAll(".", "_");
 

@@ -30,8 +30,8 @@ const RUN: RunDetail = {
   models: [{ host: "claude", model: "claude-haiku" }],
   time: { workingSeconds: 1800, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [] },
-    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [] },
+    { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], worker: null },
+    { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: { host: "codex", model: "gpt-6.2-sol", effort: "low" } },
   ],
   receipts: [{ id: "01-drop-empty-log-lines-t1dy", itemId: "t1dy", path: ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md", kind: RECEIPT_KINDS.receipt }],
   evidence: [],
@@ -97,6 +97,14 @@ describe("the run page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("says who works each item: who it is meant for while it waits, and the main agent on what nobody else was given", async () => {
+    start();
+    const [done, waiting] = await screen.findAllByTestId("run-item");
+    expect(done).toHaveTextContent(/Haiku.*Claude/);
+    expect(waiting).toHaveTextContent(/GPT 6\.2.*Codex/);
+    expect(waiting).not.toHaveTextContent("Haiku");
   });
 
   it("opens an item's receipt without the blocks kept for tools", async () => {

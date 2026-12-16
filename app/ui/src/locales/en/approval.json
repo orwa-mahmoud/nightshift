@@ -9,6 +9,7 @@
   "covers": "Without asking again: {{kind}} in {{project}}.",
   "asksEachTime": "Starting or stopping a shift, and what cannot be undone, asks each time.",
   "allowedHere": "Allowed in this conversation",
+  "trusts": "Trusted: the agent may run code and change files there",
   "takeBack": "Take back",
   "kinds": {
     "decisions": "answers and labels of decisions",
@@ -73,6 +74,7 @@
     "tryAgent": "Try an agent with one tiny request"
   },
   "facts": {
+    "trustFolder": "This project's folder",
     "answer": "Answer",
     "note": "Note",
     "plan": "Plan",

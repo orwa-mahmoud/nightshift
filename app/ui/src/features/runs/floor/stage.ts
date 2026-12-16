@@ -14,7 +14,7 @@ export interface Actor {
   /** The items in its hands, the one it works on last. */
   readonly papers: readonly string[];
   readonly asleep: boolean;
-  /** It is there to look at work already done, so it reads its paper rather than types. */
+  /** It reads its paper rather than types: it looks at work already done, or gets work ready to give out. */
   readonly reads: boolean;
 }
 
@@ -86,7 +86,8 @@ const notersOf = (parked: readonly ParkedDecision[], actors: readonly Actor[], p
 /**
  * Places everyone for the floor as it stood at `at`. A helper has the paper of its item; the
  * coordinator has every other paper in hand; the rest hang on the board. Whoever has no part in the
- * shift just then sleeps on the bench, and a coordinator with nothing in hand dozes at its desk.
+ * shift just then sleeps on the bench. A coordinator with nothing in hand reads while nobody else has
+ * anything either, as it gets the work ready to give out, and dozes while its helpers work.
  */
 export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   const turnOf = (workerId: string) => cast.turns.filter((turn) => turn.workerId === workerId && turn.from <= at).at(-1);
@@ -125,6 +126,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     const next = cast.turns.find((turn) => turn.workerId === exit.workerId && turn.from > exit.at && turn.from <= at)?.figureId;
     return [{ ...exit, ...desk, takenBy: next ?? papers.find((paper) => paper.itemId === exit.itemId)?.holders[0] ?? null }];
   });
+  const preparing = !state.paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
   const actors = cast.figures.map((figure): Actor => {
     const coordinates = coordinating?.figureId === figure.id;
     const helping = helpers.find(({ turn }) => turn.figureId === figure.id);
@@ -137,8 +139,8 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
       coordinates,
       slot,
       papers: held,
-      asleep: slot === null || held.length === 0 || (coordinates && state.paused),
-      reads: helping !== undefined && READING_ROLES.has(helping.worker.role),
+      asleep: slot === null || (held.length === 0 && !(coordinates && preparing)) || (coordinates && state.paused),
+      reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
     };
   });
   return { actors, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), departures, paused: state.paused };

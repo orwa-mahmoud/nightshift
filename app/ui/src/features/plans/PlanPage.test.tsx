@@ -63,7 +63,7 @@ describe("the plan screen", () => {
         if (url.endsWith("/assignment") && refuseAssignment) return json({ error: "invalid-request", detail: "no item aa11" }, 400);
         if (url.endsWith("/workers")) return json({ workers: WORKERS });
         if (url.endsWith("/runs")) return json({ outcome: "started", runId: "alpha-run" });
-        return json({ assignment: {} });
+        return json({ plan: shown });
       }
       if (url.startsWith("/api/councils")) return json({ councils: [] });
       if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
@@ -97,12 +97,13 @@ describe("the plan screen", () => {
     expect(line).toHaveTextContent("Reviews it: Project default");
     expect(line).toHaveTextContent("Takes over: cursor · composer-2.5 then antigravity");
     await userEvent.click(within(row).getByRole("button", { name: "Change" }));
-    expect(within(row).getByRole("combobox", { name: "Builds it" })).toHaveAttribute("placeholder", "From the plan: codex model gpt-6.2-sol");
+    expect(within(row).getByRole("combobox", { name: "Builds it" })).toHaveAttribute("placeholder", "From the plan: codex · gpt-6.2-sol");
     expect(within(row).getByRole("combobox", { name: "Reviews it" })).toHaveAttribute("placeholder", "Project default");
-    expect(within(row).getByPlaceholderText(/^From the plan: cursor/)).toHaveAttribute("placeholder", "From the plan: cursor model composer-2.5 then antigravity");
+    expect(within(row).getByPlaceholderText(/^From the plan: cursor/)).toHaveAttribute("placeholder", "From the plan: cursor · composer-2.5 then antigravity");
   });
 
-  it("shows an item's text and the contract, and saves an item's changed seats", async () => {
+  it("shows an item's text and the contract, and saves an item's changed seats with the others as they were", async () => {
+    shown = { ...PLAN, items: PLAN.items.map((item) => ({ ...item, worker: { host: "claude", model: "opus", effort: "high" } })) };
     start();
     expect(await screen.findByText(/Keep the contract\./)).toBeInTheDocument();
     const item = await screen.findByTestId("plan-item");
@@ -114,7 +115,7 @@ describe("the plan screen", () => {
     await userEvent.click(await screen.findByRole("option", { name: "claude · opus" }));
     await userEvent.click(save);
     await waitFor(() => {
-      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
+      expect(posts).toEqual([{ url: "/api/projects/p1/plans/alpha/items/aa11/assignment", body: { worker: { host: "claude", model: "opus", effort: "high" }, review: { host: "claude", model: "opus" }, fallback: [{ host: "codex" }] } }]);
     });
     expect(await within(item).findByRole("status")).toHaveTextContent("Saved");
   });

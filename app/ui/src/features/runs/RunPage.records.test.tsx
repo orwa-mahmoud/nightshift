@@ -28,9 +28,9 @@ const runOf = (projectId: string, id: string, title: string, over: Partial<RunDe
     ticked: 2,
     stopped: 1,
     items: [
-      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "01-write-it-a1aa", criteria: [] },
-      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "02-check-it-b2bb", criteria: [] },
-      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, receiptId: null, criteria: [] },
+      { number: 1, id: "a1aa", title: `Write it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "01-write-it-a1aa", criteria: [], worker: null },
+      { number: 2, id: "b2bb", title: `Check it for ${title}.`, state: ITEM_STATES.ticked, receiptId: "02-check-it-b2bb", criteria: [], worker: null },
+      { number: 3, id: "c3cc", title: `Ship it for ${title}.`, state: ITEM_STATES.stopped, receiptId: null, criteria: [], worker: null },
     ],
     receipts: receiptsOf(folder, [["morning-2026-11-18-a11ce001", null], ["02-check-it-b2bb", "b2bb"], ["01-write-it-a1aa", "a1aa"]]),
     snags: { path: `${folder}/inbox/snag-log.md`, entries: [{ text: "A blank line was counted as an entry · fixed in the tidy pass" }, { text: "The export **skipped** hidden files, see [the receipt](../receipts/01-export.md)" }], filed: null },

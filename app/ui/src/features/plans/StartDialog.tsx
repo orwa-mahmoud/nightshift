@@ -19,7 +19,7 @@ const NO_SETTINGS = "";
  * the plan names, which the person may change; with none, a project with no coordinator default
  * picks it here.
  */
-export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, error }: Readonly<{
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, error, untrusted }: Readonly<{
   projectId: string;
   plan: Plan;
   opened: boolean;
@@ -29,6 +29,8 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
   choices: { value: string; label: string }[];
   onStart: (args: Record<string, unknown>) => void;
   error: string | null;
+  /** The agent asks whether the person trusts the project's folder before it works there. */
+  untrusted: boolean;
 }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const options = useStartOptions(projectId, opened);
@@ -54,6 +56,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
   const needsSeat = planSeat === null && data?.coordinator.host === "";
   const chosenSeat = seat ?? planSeat;
   const chosenBranch = branch ?? data?.branch ?? "";
+  const go = (trustFolder: boolean) => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
     <Modal opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
@@ -80,7 +83,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
               />
             )}
             {plan.run !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.run} />}
-            <AgentChecks plan={plan} all />
+            <AgentChecks projectId={projectId} plan={plan} all />
             {data.planRoomOpen && (
               <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
                 <Stack gap="xs" align="flex-start">
@@ -92,10 +95,20 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
                 </Stack>
               </Alert>
             )}
-            <Button fullWidth disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }) }); }}>
+            <Button fullWidth disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { go(false); }}>
               {t("start.go")}
             </Button>
-            {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+            {untrusted && (
+              <Alert color="yellow" variant="light" title={t("start.trustTitle")}>
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">{t("start.trust")}</Text>
+                  <Button size="xs" variant="light" color="yellow" onClick={() => { go(true); }}>
+                    {t("start.trustAndStart")}
+                  </Button>
+                </Stack>
+              </Alert>
+            )}
+            {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
           </Stack>
         )}
       </QueryState>

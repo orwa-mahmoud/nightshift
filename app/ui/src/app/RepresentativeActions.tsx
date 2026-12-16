@@ -10,6 +10,8 @@ import type { ProjectsResponse } from "@contracts/projects";
 import { PROJECT_STATES } from "@contracts/projects";
 import type { RunDetail, RunsResponse } from "@contracts/runs";
 import { RUN_PATHS, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { TimelineEvent, TimelineResponse } from "@contracts/timeline";
+import { TIMELINE_PATH } from "@contracts/timeline";
 import { QUERY_KEYS } from "@core/constants";
 import { addParticipant, startCouncil } from "@features/plans/council/api";
 import { readPlan, readStartOptions, startPlan } from "@features/plans/api";
@@ -26,6 +28,7 @@ import { runQuery } from "@shared/records/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { until } from "./FrameActions";
+import { progressOf, reportOf } from "./run-report";
 import { useBeside } from "./use-beside";
 
 /** The two ways a run is shown. */
@@ -72,19 +75,6 @@ const liveRuns = async (projectId: string): Promise<readonly { readonly projectI
   return runs.flat();
 };
 
-/** What a run's progress is: how far it is, and what it is on. */
-const progressOf = (run: RunDetail) => ({
-  runId: run.id, title: run.title, state: run.state, open: run.open, ticked: run.ticked, stopped: run.stopped, openItemId: run.openItemId,
-  helpers: run.helpers.map((helper) => ({ runId: helper.id, role: helper.role, itemId: helper.itemId, state: helper.state, models: helper.models })),
-});
-
-/** What a run actually came to: its state and each item's, and each check's result, as the records say. */
-const reportOf = (run: RunDetail) => ({
-  ...progressOf(run),
-  items: run.items.map((item) => ({ number: item.number, id: item.id, title: item.title, state: item.state })),
-  checks: run.checks.map((check) => ({ command: check.command, itemId: check.itemId, result: check.result })),
-});
-
 /**
  * What a representative finds, guides and works with, on every page. Each names the project, run
  * and session it is for, and goes through the same catalog as a click, so the delegations decide an
@@ -98,6 +88,13 @@ export const RepresentativeActions = () => {
   const beside = useBeside();
   const queryClient = useQueryClient();
   const readRun = (projectId: string, runId: string) => queryClient.query({ ...runQuery(projectId, runId), staleTime: 0 });
+  const readEvents = async (projectId: string, runId: string) => (await getJson<TimelineResponse>(fillPath(TIMELINE_PATH, { projectId, runId }))).events;
+  /** A run with its moments, as `told` says it. */
+  const tellRun = async <T,>(args: Readonly<Record<string, unknown>>, told: (run: RunDetail, events: readonly TimelineEvent[]) => T): Promise<T> => {
+    const [projectId, runId] = [requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId")];
+    const [run, events] = await Promise.all([readRun(projectId, runId), readEvents(projectId, runId)]);
+    return told(run, events);
+  };
   // Read when asked: the run on the Floor may have ended since the page opened.
   const allowed = () => dispatchAllowed(location.pathname, (projectId, runId) => queryClient.getQueryData<RunDetail>(QUERY_KEYS.run(projectId, runId))?.state === RUN_STATES.armed);
   const show = async (path: string, onBehalf: OnBehalf) => {
@@ -275,12 +272,12 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.progress,
         kind: ACTION_KINDS.read,
-        description: "How far one run of a project is: its state, items open, ticked and stopped, and the item it is on.",
+        description: "How far one run of a project is: its state, items open, ticked and stopped, the item it is on, and what each helper does now.",
         arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
-      run: async (args) => progressOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
+      run: (args) => tellRun(args, progressOf),
     }),
     [location.pathname],
   );
@@ -298,6 +295,7 @@ export const RepresentativeActions = () => {
             branch: { type: "string", description: "The branch the shift works on; left out, the project's own now." },
             host: { type: "string", description: "The agent that coordinates; left out, the plan's main one." },
             model: { type: "string", description: "Its model; left out, its default." },
+            trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
           },
           ["projectId", "planKey"],
         ),
@@ -314,7 +312,7 @@ export const RepresentativeActions = () => {
         const own = plan.team.main ?? plan.roles.worker ?? options.coordinator;
         const seat = host === "" ? own : { host, ...(model === "" ? {} : { model }) };
         if (seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || options.branch, settings: null });
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || options.branch, settings: null, trustFolder: args.trustFolder === true });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
         await show(runPagePath(projectId, result.runId, false), onBehalf);
         return { ...result, link: runPagePath(projectId, result.runId, false), floor: runPagePath(projectId, result.runId, true), say: "The same work shows in 3D on the Floor; offer it." };
@@ -328,12 +326,12 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.report,
         kind: ACTION_KINDS.read,
-        description: "What one run of a project actually came to, read from its records: its state, each item's state and each check's result.",
+        description: "What one run of a project actually came to, read from its records: its state, each item's state and who it is meant for, what each helper does or why it left, and each check's result.",
         arguments: schema({ projectId: PROJECT, runId: RUN }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
       isAvailable: allowed,
-      run: async (args) => reportOf(await readRun(requiredTextArgument(args, "projectId"), requiredTextArgument(args, "runId"))),
+      run: (args) => tellRun(args, reportOf),
     }),
     [location.pathname],
   );
@@ -343,7 +341,7 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.stopRun,
         kind: ACTION_KINDS.destructive,
-        description: "Issue a stop-work order to one run of a project; unfinished items stay open.",
+        description: "Issue a stop-work order to one run of a project; unfinished items stay open. Answers with what the run came to, read once it stopped.",
         arguments: schema({ projectId: PROJECT, runId: RUN, reason: { type: "string", description: "Why, in one line; empty for none." } }, ["projectId", "runId"]),
         projectArgument: "projectId",
       },
@@ -353,7 +351,7 @@ export const RepresentativeActions = () => {
         const reason = textArgument(args.reason);
         const result = await stopRun(projectId, requiredTextArgument(args, "runId"), reason === "" ? null : reason);
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.runs(projectId) });
-        return result;
+        return { ...result, ...(await tellRun(args, reportOf)) };
       },
     }),
     [location.pathname],

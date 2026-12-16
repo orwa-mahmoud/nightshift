@@ -10,4 +10,4 @@ export const NO_PARTS: Pick<PlanItem, "what" | "verify" | "evidence" | "commit" 
 export const NOTHING_LACKS: Pick<Plan, "sections" | "lacks" | "run" | "team"> = { sections: [], lacks: [], run: null, team: { main: null, helpers: null } };
 
 /** Nothing known about who could work on what, for a screen whose test is not about it. */
-export const NO_WORK: PlanWork = { order: { items: [], together: [], inTurn: [], waiting: [], unclear: [] }, history: [], suggestions: [] };
+export const NO_WORK: PlanWork = { order: { items: [], together: [], inTurn: [], waiting: [], unclear: [] }, history: [], suggestions: [], asksFirst: [] };

@@ -73,7 +73,6 @@ export const useCanWork = (): ((host: string) => boolean) => {
   return (host) => agents.some((agent) => agent.host === host && ([AGENT_STANDINGS.ready, AGENT_STANDINGS.unknown] as readonly string[]).includes(standingOf(agent)));
 };
 
-/** A model as a picker names it: the person's alias for it, else its id. */
 /**
  * The agent a new conversation starts with when the person has chosen none: the first of `hosts`
  * that is installed and connected, then the first installed, then the first listed.
@@ -83,6 +82,7 @@ export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentI
   return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
 };
 
+/** A model as a picker names it: the person's alias for it, else its id. */
 export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? model.id;
 
 /** A model's name by its id, as the pickers show it, from any agent's lists; the id itself when no agent lists it. */

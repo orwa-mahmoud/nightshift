@@ -906,3 +906,19 @@ pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
     all.extend(args.iter().map(std::ffi::OsString::from));
     lib_call(call, &all, Some("night"))
 }
+
+/// A helper of the run at work on item `bb22`, alive until the sleeper is stopped.
+pub fn helper_at_work(site: &Fixture) -> std::process::Child {
+    let sleeper = sleeper();
+    let pid = sleeper.id().to_string();
+    let start = nightshift_infra::process::start_time(&pid);
+    site.file(
+        "runs/night/helpers/helper-bb22/run/helper",
+        "parent=night\nitem=bb22\n",
+    );
+    site.file(
+        "runs/night/helpers/helper-bb22/run/.shift-lease",
+        &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
+    );
+    sleeper
+}

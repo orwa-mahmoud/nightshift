@@ -60,6 +60,10 @@ describe("the workshop at a moment", () => {
     expect(stage("06:45").hanging).toEqual(["a1aa", "b2bb"]);
   });
 
+  it("keeps the main agent awake while nobody has an item yet, since it is getting the work ready", () => {
+    expect(stage("06:45").atDesks).toEqual([["Opus 5.5", [], false]]);
+  });
+
   it("sends one coordinator to the bench when another model takes the shift over, and everyone once it ends", () => {
     expect(stage("07:10").atDesks).toEqual([["GPT 6.2", ["b2bb"], false]]);
     expect(stage("08:00").atDesks).toEqual([]);

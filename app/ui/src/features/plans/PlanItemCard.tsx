@@ -1,5 +1,5 @@
 import type { PlanItem, PlanRoles, ReviewSeat, Seat, WorkSuggestion } from "@contracts/plans";
-import { seatText } from "@contracts/agents";
+import { useSeatName } from "@shared/agents/use-seat-name";
 import { NAMESPACES } from "@core/constants";
 import { classNames } from "@core/class-names";
 import { ActionIcon, Badge, Button, Group, Menu, MultiSelect, Paper, Select, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
@@ -13,7 +13,7 @@ import surfaces from "@shared/ui/surfaces.module.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice } from "./api";
-import { ITEM_STATE_COLOURS, seatLabel } from "@shared/records/PlanView";
+import { ITEM_STATE_COLOURS } from "@shared/records/PlanView";
 import { Blocks } from "@shared/markdown/Blocks";
 import { LabelBadges } from "@shared/labels/LabelBadges";
 import { useLabels } from "@shared/labels/use-labels";
@@ -38,26 +38,26 @@ const reviewText = (review: ReviewSeat | null, noReview: string, words: (seat: S
 };
 
 /** What a role left empty on an item falls back to: the plan's own line for it, else the project's default. */
-const useInherited = (roles: PlanRoles) => {
+const useInherited = (roles: PlanRoles, nameOf: (seat: Seat) => string) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const fromPlan = (text: string | null) => (text === null ? t("inherit") : t("fromPlan", { seat: text }));
   return {
-    worker: fromPlan(roles.worker === null ? null : seatText(roles.worker)),
-    review: fromPlan(reviewText(roles.review, t("reviewNone"), seatText)),
-    fallback: fromPlan(roles.fallback.length === 0 ? null : roles.fallback.map(seatText).join(t("then"))),
+    worker: fromPlan(roles.worker === null ? null : nameOf(roles.worker)),
+    review: fromPlan(reviewText(roles.review, t("reviewNone"), nameOf)),
+    fallback: fromPlan(roles.fallback.length === 0 ? null : roles.fallback.map(nameOf).join(t("then"))),
   };
 };
 
 /** Who works an item, each role as the item names it, else as the plan does, else the project's default. */
-const useWhoWorks = (item: PlanItem, roles: PlanRoles) => {
+const useWhoWorks = (item: PlanItem, roles: PlanRoles, nameOf: (seat: Seat) => string) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const review = item.review ?? roles.review;
   const fallback = item.fallback.length > 0 ? item.fallback : roles.fallback;
   const worker = item.worker ?? roles.worker;
   return [
-    { label: t("worker"), value: worker === null ? t("inherit") : seatLabel(worker) },
-    { label: t("review"), value: reviewText(review, t("reviewNone"), seatLabel) ?? t("inherit") },
-    { label: t("fallback"), value: fallback.length === 0 ? t("inherit") : fallback.map(seatLabel).join(t("then")) },
+    { label: t("worker"), value: worker === null ? t("inherit") : nameOf(worker) },
+    { label: t("review"), value: reviewText(review, t("reviewNone"), nameOf) ?? t("inherit") },
+    { label: t("fallback"), value: fallback.length === 0 ? t("inherit") : fallback.map(nameOf).join(t("then")) },
   ];
 };
 
@@ -71,8 +71,9 @@ const BODY_FOLD = 150;
 export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked, roles, choices, reviewChoices, suggestion }: Readonly<{ projectId: string; planKey: string; planPath: string | null; item: PlanItem; count: number; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles"; readonly ask: number } | null; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[]; /** What an agent suggested for it; null for nothing. */ suggestion: WorkSuggestion | null }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const labels = useLabels(projectId);
-  const inherited = useInherited(roles);
-  const whoWorks = useWhoWorks(item, roles);
+  const nameOf = useSeatName(projectId);
+  const inherited = useInherited(roles, nameOf);
+  const whoWorks = useWhoWorks(item, roles, nameOf);
   const inheritsAll = whoWorks.every((role) => role.value === t("inherit"));
   const { t: tRuns } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();

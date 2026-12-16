@@ -9,6 +9,7 @@
   "covers": "次からは確認なし：{{project}}の{{kind}}。",
   "asksEachTime": "シフトの開始・停止と、元に戻せない変更は毎回確認します。",
   "allowedHere": "この会話で許可済み",
+  "trusts": "信頼済み: エージェントはそこでコードを実行し、ファイルを変更できます",
   "takeBack": "取り消す",
   "kinds": {
     "decisions": "判断への回答とラベル",
@@ -73,6 +74,7 @@
     "tryAgent": "小さなリクエストでエージェントを試す"
   },
   "facts": {
+    "trustFolder": "このプロジェクトのフォルダー",
     "answer": "回答",
     "note": "メモ",
     "plan": "プラン",

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use nightshift_domain::plan_records::PlanItem;
+use nightshift_domain::plan_records::{Plan, PlanItem};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::review::Verdict;
 use nightshift_domain::shift_estimate::{median, MIN_READINGS};
@@ -251,6 +251,10 @@ pub fn of(project: &Path, project_id: &str, key: &str) -> Result<Value, PlansErr
             "why": s.why,
             "files": s.files,
         })).collect::<Vec<_>>(),
+        "asksFirst": hosts::names().into_iter().filter_map(|host| {
+            let file = nightshift_infra::host_adapter::for_host(host)?.asks_first(project)?;
+            Some(json!({ "host": host, "file": file.display().to_string() }))
+        }).collect::<Vec<_>>(),
     }))
 }
 
@@ -327,6 +331,11 @@ fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
             &json!({ "worker": team::seat_json(seat) }),
         )?;
     }
+    touches(project, key, s)
+}
+
+/// Adds the files a suggestion names to those its item says it touches.
+fn touches(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
     if s.files.is_empty() {
         return Ok(());
     }
@@ -345,6 +354,33 @@ fn take(project: &Path, key: &str, s: &Suggestion) -> Result<(), PlansError> {
         &json!({ "op": "touches", "item": s.item, "files": files }),
     )
     .map(|_| ())
+}
+
+/// Writes who works an item as the person chose it, with the files a suggestion for it named: they
+/// hold whoever builds it, and say what can run at the same time.
+///
+/// # Errors
+/// No such plan or item, the request is not one, or a record cannot be written.
+pub fn assign(
+    project: &Path,
+    project_id: &str,
+    key: &str,
+    item: &str,
+    body: &Value,
+) -> Result<Plan, PlansError> {
+    let text = NsPlans
+        .read(project, key)
+        .map_err(PlansError::Unreadable)?
+        .text;
+    let suggestion = suggested(project_id, key, &text)?
+        .into_iter()
+        .find(|s| s.item == item);
+    let assigned = plans::assign(project, key, item, body)?;
+    let Some(suggestion) = suggestion.filter(|s| !s.files.is_empty()) else {
+        return Ok(assigned);
+    };
+    touches(project, key, &suggestion)?;
+    plans::plan(project, key)
 }
 
 /// Keeps suggestions for the plan's items, takes some into the plan, or lets some go, and says who

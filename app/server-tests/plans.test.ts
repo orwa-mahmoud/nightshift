@@ -248,6 +248,17 @@ describe("plans and decisions", () => {
 
   });
 
+  it("keeps the files a suggestion names on an item that another worker is chosen for", async () => {
+    const work = `/api/projects/${projectId}/plans/alpha/work`;
+    const suggested = await call("POST", work, { op: "suggest", items: [{ item: "aa11", seat: { host: "claude" }, why: "It is short.", files: ["src/tide.ts"] }] });
+    expect(suggested.status).toBe(200);
+    expect((await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, { worker: { host: "codex" } })).status).toBe(200);
+    const { work: now } = (await (await call("GET", work)).json()) as { work: { order: { items: { number: number; files: string[] }[] }; suggestions: unknown[] } };
+    expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
+    expect(now.suggestions).toEqual([]);
+    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toContain("Worker: codex");
+  });
+
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {
     expect((await call("POST", `/api/projects/${projectId}/workers`, {})).status).toBe(400);
     expect((await call("GET", `/api/projects/no-such-project/plans`)).status).toBe(404);

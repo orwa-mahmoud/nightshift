@@ -7,7 +7,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentOf, overviewOf } from "../../../test/agents";
+import { agentOf, connectionOf, modelOf, overviewOf } from "../../../test/agents";
 import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { NO_PARTS, NO_ROLES, NOTHING_LACKS } from "../../../test/plans";
 import { renderWithProviders } from "../../../test/render";
@@ -38,6 +38,7 @@ const WORK: PlanWork = {
     { item: "i1aa", number: 1, seat: { host: "claude", model: "opus" }, why: "It is short and a test checks it.", files: ["a.md"] },
     { item: "i2bb", number: 2, seat: null, why: "It does not say how it is checked.", files: [] },
   ],
+  asksFirst: [],
 };
 
 let edits: PlanEdit[];
@@ -66,9 +67,10 @@ describe("who works on what in a plan", () => {
       }
       if (url.startsWith("/api/councils")) return Response.json({ councils: [] });
       if (url === "/api/projects") return Response.json({ listPath: "", projects: [] });
-      if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex"]));
+      if (url === "/api/agents") return Response.json(overviewOf(["claude", "codex", "cursor"]));
       if (url === "/api/agents/claude") return Response.json(agentOf("claude", ["opus"]));
       if (url === "/api/agents/codex") return Response.json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
+      if (url === "/api/agents/cursor") return Response.json(agentOf("cursor", [], { connections: [connectionOf("sign-in", { models: ["low", "high"].map((effort) => modelOf(`grok-${effort}`, { carriedEffort: effort })) })] }));
       if (url.endsWith("/workers")) return Response.json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
       if (url.endsWith("/labels")) return Response.json(NO_LABELS);
       return Response.json({ plan });
@@ -109,7 +111,7 @@ describe("who works on what in a plan", () => {
   it("keeps an agent to the models that are signed in and on, and reads a team as it says it", async () => {
     const catalog = start();
     await screen.findByTestId("plan-order");
-    await waitFor(async () => { expect((await catalog.execute(clickCall(PLAN_ACTIONS.work, { projectId: "p1", planKey: "notes" }))).result).toMatchObject({ models: expect.arrayContaining([expect.objectContaining({ seat: "claude model opus" })]) as unknown }); });
+    await waitFor(async () => { expect((await catalog.execute(clickCall(PLAN_ACTIONS.work, { projectId: "p1", planKey: "notes" }))).result).toMatchObject({ models: { claude: expect.arrayContaining([expect.objectContaining({ model: "opus" })]) as unknown } }); });
     const suggest = (seat: string) => catalog.execute(clickCall(PLAN_ACTIONS.suggest, { projectId: "p1", planKey: "notes", items: [{ item: 3, seat, why: "It is hard." }] }));
     expect((await suggest("codex model gpt-5")).status).toBe(RECEIPT_STATUSES.failed);
     expect(changes).toEqual([]);
@@ -117,5 +119,11 @@ describe("who works on what in a plan", () => {
     expect(changes).toEqual([{ op: "suggest", items: [{ item: 3, seat: { host: "claude", model: "opus", effort: "high" }, why: "It is hard.", files: [] }] }]);
     await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: null, helpers: { atOnce: 1, seats: [{ count: 1, seat: "claude model opus" }] } }));
     expect(edits).toEqual([{ op: "team", main: null, helpers: { atOnce: 1, seats: [{ count: 1, seat: { host: "claude", model: "opus" } }] } }]);
+    await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model grok effort high" }));
+    expect(edits.at(-1)).toEqual({ op: "team", main: { host: "cursor", model: "grok-high" } });
+    const before = edits.length;
+    expect((await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model Grok high" }))).status).toBe(RECEIPT_STATUSES.failed);
+    expect(await catalog.execute(clickCall(PLAN_ACTIONS.team, { projectId: "p1", planKey: "notes", main: "cursor model grok-9 effort high" }))).toMatchObject({ status: RECEIPT_STATUSES.failed, detail: expect.stringContaining('"model":"grok"') as unknown });
+    expect(edits).toHaveLength(before);
   });
 });

@@ -7,13 +7,13 @@ import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/t
  * started again, and item 5 parks a decision nobody has answered.
  */
 export const SIX_ITEMS: RunItem[] = [
-  { number: 1, id: "a1aa", title: "Draw the export.", state: "ticked", receiptId: "01-draw-a1aa", criteria: [] },
-  { number: 2, id: "b2bb", title: "Keep the headings.", state: "ticked", receiptId: "02-keep-b2bb", criteria: [] },
-  { number: 3, id: "c3cc", title: "Name the files.", state: "ticked", receiptId: null, criteria: [] },
-  { number: 4, id: "d4dd", title: "Write the index.", state: "open", receiptId: null, criteria: [] },
-  { number: 5, id: "e5ee", title: "Pick a folder.", state: "open", receiptId: null, criteria: [] },
-  { number: 6, id: "f6ff", title: "Count the notes.", state: "open", receiptId: null, criteria: [] },
-  { number: 7, id: "g7gg", title: "Ship the export.", state: "open", receiptId: null, criteria: [] },
+  { number: 1, id: "a1aa", title: "Draw the export.", state: "ticked", receiptId: "01-draw-a1aa", criteria: [], worker: null },
+  { number: 2, id: "b2bb", title: "Keep the headings.", state: "ticked", receiptId: "02-keep-b2bb", criteria: [], worker: null },
+  { number: 3, id: "c3cc", title: "Name the files.", state: "ticked", receiptId: null, criteria: [], worker: null },
+  { number: 4, id: "d4dd", title: "Write the index.", state: "open", receiptId: null, criteria: [], worker: null },
+  { number: 5, id: "e5ee", title: "Pick a folder.", state: "open", receiptId: null, criteria: [], worker: null },
+  { number: 6, id: "f6ff", title: "Count the notes.", state: "open", receiptId: null, criteria: [], worker: null },
+  { number: 7, id: "g7gg", title: "Ship the export.", state: "open", receiptId: null, criteria: [], worker: null },
 ];
 
 export const SIX_ORDER: TimelineResponse["after"] = { g7gg: ["a1aa", "b2bb"] };
