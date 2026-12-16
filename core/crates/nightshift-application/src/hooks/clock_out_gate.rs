@@ -516,6 +516,10 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
         Verdict::Refuse(m) => return Some(Answer::Hold(m)),
         Verdict::Owner => {}
     }
+    // The turn waits for a command of its own and goes on by itself: nothing has stopped yet.
+    if hook.input.waits_on_itself {
+        return Some(Answer::Release);
+    }
     // A helper run is let go at its first stop; its coordinator ticks the item.
     let run = gate.site.selected_run()?;
     if gate.site.layout().helper_field(&run, "parent").is_some() {

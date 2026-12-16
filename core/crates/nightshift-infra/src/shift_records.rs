@@ -176,11 +176,21 @@ pub fn session_host(site: &Site) -> String {
 /// The effort the session was launched with, as its launch record says.
 #[must_use]
 pub fn launch_effort(site: &Site) -> String {
+    launched_with(site, "effort")
+}
+
+/// The model the session was launched on, as its launch record says.
+#[must_use]
+pub fn launch_model(site: &Site) -> String {
+    launched_with(site, "model")
+}
+
+fn launched_with(site: &Site, field: &str) -> String {
     if let Some(run) = std::env::var("NIGHTSHIFT_RUN")
         .ok()
         .filter(|r| !r.is_empty())
     {
-        return crate::helpers::worker_result(site, &run, "effort").unwrap_or_default();
+        return crate::helpers::worker_result(site, &run, field).unwrap_or_default();
     }
     let Some(file) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
         return String::new();
@@ -189,7 +199,7 @@ pub fn launch_effort(site: &Site) -> String {
         .unwrap_or_default()
         .lines()
         .rev()
-        .find_map(|l| l.strip_prefix("effort="))
+        .find_map(|l| l.strip_prefix(field)?.strip_prefix('='))
         .unwrap_or("")
         .to_owned()
 }

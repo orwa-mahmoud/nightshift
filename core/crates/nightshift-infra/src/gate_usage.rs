@@ -164,7 +164,9 @@ fn span(site: &Site) -> Option<Span> {
         let host = records::session_host(site);
         source = bound_source(site, &host);
         hosts = if source.is_empty() {
-            format!("{host}/-")
+            let model = crate::shift_records::launch_model(site);
+            let model = if model.is_empty() { "-" } else { &model };
+            format!("{host}/{model}")
         } else {
             source.clone()
         };

@@ -31,6 +31,9 @@ pub struct HookInput {
     pub command: String,
     pub cwd: String,
     pub stop_status: String,
+    /// The host says the turn only waits for a command or an agent of its own to finish, and goes on
+    /// by itself when it does.
+    pub waits_on_itself: bool,
     pub end_reason: String,
     pub file_path: String,
     pub prompt: String,
@@ -163,6 +166,18 @@ pub fn field(doc: &Value, expression: &str) -> String {
     String::new()
 }
 
+/// Whether the value at `path` is a plain `false`, which [`field`] reads as nothing said.
+fn says_no(doc: &Value, path: &str) -> bool {
+    let Some(path) = steps(path).filter(|p| !p.is_empty()) else {
+        return false;
+    };
+    let at = path.iter().try_fold(doc, |v, step| match step {
+        Step::Key(k) => v.get(k),
+        Step::Index(i) => v.get(*i),
+    });
+    at == Some(&Value::Bool(false))
+}
+
 /// The first non-empty variable among `names` (a space-separated descriptor list).
 fn first_env(names: &str) -> String {
     names
@@ -205,6 +220,9 @@ pub fn parse_input(host: &str, raw: String) -> HookInput {
         command: get(&desc(host, "IN_COMMAND")),
         cwd: get(&desc(host, "IN_CWD")),
         stop_status: get(&desc(host, "IN_STOP_STATUS")),
+        waits_on_itself: doc
+            .as_ref()
+            .is_some_and(|d| says_no(d, &desc(host, "IN_IDLE"))),
         end_reason: get(".reason"),
         file_path: get(&desc(host, "IN_FILEPATH")),
         prompt: get(&desc(host, "IN_PROMPT")),

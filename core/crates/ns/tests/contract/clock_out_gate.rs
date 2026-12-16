@@ -282,3 +282,39 @@ fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
         "a subagent silent past the idle window no longer counts"
     );
 }
+
+#[test]
+fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
+    let f = Fixture::new("gate-helper-waits");
+    armed(&f);
+    let run = "runs/night-helper-bb22/run";
+    f.file(&format!("{run}/helper"), "parent=night\nitem=bb22\n");
+    f.file(&format!("{run}/.shift-armed"), "");
+    f.file(&format!("{run}/.shift-session"), "a1\n\n\n\nantigravity\n");
+    let env = |project: &Path| {
+        vec![
+            (
+                "NIGHTSHIFT_PROJECT_DIR".into(),
+                project.display().to_string(),
+            ),
+            ("NIGHTSHIFT_RUN".into(), "night-helper-bb22".into()),
+        ]
+    };
+    let stop = |idle: bool| {
+        let payload = format!(
+            r#"{{"continuationActive":false,"conversationId":"a1","cwd":"{}","error":"","executionNum":0,"fullyIdle":{idle},"hookEventName":"Stop","terminationReason":"NO_TOOL_CALL"}}"#,
+            f.project.display()
+        );
+        native_hook(&f, &gate("antigravity", &payload, &env));
+        f.project
+            .join(".nightshift")
+            .join(run)
+            .join(".ended")
+            .is_file()
+    };
+    assert!(
+        !stop(false),
+        "a turn that waits on its command has not ended"
+    );
+    assert!(stop(true), "the real stop ends the helper");
+}
