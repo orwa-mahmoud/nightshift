@@ -175,6 +175,91 @@ owner_project() { # <name> — a v2 workspace whose user folder is empty
   [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
 }
 
+@test "a draft that cannot be read fails the check in every catalog and names the path, on both runtimes" {
+  missing="$BATS_TEST_TMPDIR/no-such-draft.md"
+  folder="$BATS_TEST_TMPDIR/folder.md"
+  dead_link="$BATS_TEST_TMPDIR/dead-link.md"
+  mkdir -p "$folder"
+  ln -s "$missing" "$dead_link"
+  for name in $(catalog_names); do
+    for draft in "$missing" "$folder" "$dead_link"; do
+      run --separate-stderr bash "$INDEX" --catalog "$name" --check-draft "$draft"
+      [ "$status" -eq 2 ] || { echo "$name/$draft: status $status: $output $stderr"; return 1; }
+      [ -z "$output" ] && [ "$stderr" = "catalog-index: cannot read the draft at $draft" ] \
+        || { echo "$name/$draft: $output $stderr"; return 1; }
+    done
+  done
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  for name in $(catalog_names); do
+    for draft in "$missing" "$folder" "$dead_link"; do
+      run --separate-stderr pwsh -NoProfile -File "$INDEX_PS1" --catalog "$name" --check-draft "$draft"
+      [ "$status" -eq 2 ] || { echo "$name/$draft: status $status: $output $stderr"; return 1; }
+      [ -z "$output" ] && [ "$stderr" = "catalog-index: cannot read the draft at $draft" ] \
+        || { echo "$name/$draft: $output $stderr"; return 1; }
+    done
+  done
+}
+
+@test "a draft without read permission fails the check and names the path" {
+  draft="$BATS_TEST_TMPDIR/locked.md"
+  printf '# Retries\n\nWHEN the network drops THEN the job retries once.\n' >"$draft"
+  chmod 000 "$draft"
+  run bash "$INDEX" --catalog edge-cases --check-draft "$draft"
+  chmod 644 "$draft"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  [ "$output" = "catalog-index: cannot read the draft at $draft" ] || { echo "$output"; return 1; }
+}
+
+@test "an empty draft path fails the check instead of listing the catalog, on both runtimes" {
+  run bash "$INDEX" --catalog edge-cases --check-draft ''
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'cannot read the draft'
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  run pwsh -NoProfile -Command "& '$INDEX_PS1' -Catalog edge-cases -CheckDraft ''; exit \$LASTEXITCODE"
+  [ "$status" -eq 2 ] || { echo "status $status: $output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'cannot read the draft'
+}
+
+@test "a draft is read whatever its file is called" {
+  cd "$BATS_TEST_TMPDIR"
+  for draft in 'retry=once.md' -v.md -; do
+    printf '```text\nnever closed\n' >"./$draft"
+    run bash "$INDEX" --catalog edge-cases --check-draft "$draft" </dev/null
+    [ "$status" -eq 1 ] || { echo "$draft: status $status: $output"; return 1; }
+    [ "$output" = "catalog-index: $draft: unclosed fence" ] || { echo "$draft: $output"; return 1; }
+  done
+}
+
+@test "a draft given through a pipe is checked like a file" {
+  run bash "$INDEX" --catalog edge-cases --check-draft <(printf '# Retries\n')
+  [ "$status" -eq 0 ] || { echo "status $status: $output"; return 1; }
+  run bash "$INDEX" --catalog edge-cases --check-draft <(printf '```text\nnever closed\n')
+  [ "$status" -eq 1 ] || { echo "status $status: $output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'unclosed fence'
+}
+
+@test "the PowerShell draft check reads a relative path from the session's current folder" {
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  start="$BATS_TEST_TMPDIR/start"
+  current="$BATS_TEST_TMPDIR/current"
+  mkdir -p "$start" "$current"
+  cd "$start"
+  check="Set-Location '$current'; & '$INDEX_PS1' -Catalog edge-cases -CheckDraft draft.md; exit \$LASTEXITCODE"
+  printf '# Retries\n' >"$start/draft.md"
+  run pwsh -NoProfile -Command "$check"
+  [ "$status" -eq 2 ] || { echo "only in the starting folder: status $status: $output"; return 1; }
+  printf '```text\nnever closed\n' >"$current/draft.md"
+  run pwsh -NoProfile -Command "$check"
+  [ "$status" -eq 1 ] || { echo "a faulty draft: status $status: $output"; return 1; }
+  printf '%s\n' "$output" | grep -qF 'unclosed fence'
+}
+
 @test "an owner shift is listed, replaces nothing by accident, and its file is found by key" {
   p="$(owner_project owner-shift)"
   mkdir -p "$p/.nightshift/catalogs/shifts"

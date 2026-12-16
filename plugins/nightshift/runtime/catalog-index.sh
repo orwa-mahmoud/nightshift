@@ -20,7 +20,7 @@
 # item is the model's judgement, not a score this helper computes.
 #
 # Exit: 0 listed · 1 usage, or a draft that fails its check · 2 no catalog to read, no such key,
-# or a template path that is not a file
+# a draft that cannot be read, or a template path that is not a file
 set -u
 
 _here="${BASH_SOURCE[0]%/*}"
@@ -78,7 +78,13 @@ case "$MODE" in
     exit 0
     ;;
   check)
-    problems="$(ns_catalog_entry_problems "$ARG" "$NS_CAT_RULE" notes || true)"
+    [ -r "$ARG" ] && [ ! -d "$ARG" ] || {
+      printf 'catalog-index: cannot read the draft at %s\n' "$ARG" >&2
+      exit 2
+    }
+    # awk reads the draft from standard input: it would take a path like name=value for an assignment
+    # and a leading dash for an option.
+    problems="$(ns_catalog_entry_problems - "$NS_CAT_RULE" notes <"$ARG" || true)"
     # A note says what the draft leaves to the owner; it never fails the check.
     printf '%s\n' "$problems" | sed -n "s|^note: |catalog-index: $ARG: |p"
     problems="$(printf '%s\n' "$problems" | grep -v '^note: ' || true)"
