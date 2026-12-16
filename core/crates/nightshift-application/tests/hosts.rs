@@ -4811,3 +4811,67 @@ fn a_call_the_person_is_asked_about_comes_back_with_their_answer_and_a_yes_ends_
     let ended = delegations.list().expect("they read");
     assert!(ended[0].revoked_at.is_some(), "{ended:?}");
 }
+
+#[test]
+fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere() {
+    use nightshift_application::app::plan_edits::{edit, extras, revision};
+    use nightshift_application::app::plans::{self, PlansError};
+    let computer = Computer::new("plan-edits");
+    let plugin =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
+    let project = computer.root.join("harbor");
+    let file = project.join(".nightshift/staging/plans/evening-work.md");
+    std::fs::create_dir_all(project.join(".nightshift")).unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "3\n").unwrap();
+    plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
+    let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
+
+    let lamp = made(json!({ "op": "add", "title": "Light the lamp", "what": "Make it shine." }));
+    let id = lamp.item.expect("it has an id");
+    made(
+        json!({ "op": "add", "title": "Ring the bell", "what": "- After item 1.", "verify": "it rings", "place": 2 }),
+    );
+    let (_, lacks, text) = extras(&project, "evening-work").expect("it reads");
+    assert_eq!(
+        lacks,
+        json!([{ "kind": "verify", "items": [1] }, { "kind": "gates", "items": [] }, { "kind": "evidence", "items": [1, 2] }])
+    );
+    let read_at =
+        revision(&nightshift_domain::plan_edit::item_written(&text, &id).expect("it is there"));
+
+    // Someone edits the item in an editor after the page read it.
+    std::fs::write(
+        &file,
+        text.replace("Make it shine.", "Make it shine all night."),
+    )
+    .unwrap();
+    let change = |revision: &str| json!({ "op": "change", "item": id, "verify": "it shines", "revision": revision });
+    match edit(&project, "evening-work", &change(&read_at)) {
+        Err(PlansError::Changed(now)) => assert!(now.contains("all night"), "{now}"),
+        other => panic!("it was written over: {other:?}"),
+    }
+    // An edit of another part is none of its business, and the person's choice then goes through.
+    made(json!({ "op": "gates", "commands": ["npm test"] }));
+    let now = std::fs::read_to_string(&file).unwrap();
+    made(change(&revision(
+        &nightshift_domain::plan_edit::item_written(&now, &id).unwrap(),
+    )));
+    made(json!({ "op": "move", "item": 2, "place": 1 }));
+    let whole = std::fs::read_to_string(&file).unwrap();
+    assert!(whole.contains("  - Make it shine all night.\n  - Verify: it shines\n"));
+    assert!(whole.contains("- `npm test`") && whole.contains("  - After item 2.\n"));
+    made(json!({ "op": "remove", "item": id }));
+    assert_eq!(
+        plans::plan(&project, "evening-work").unwrap().items.len(),
+        1
+    );
+    for wrong in [
+        json!({ "op": "add" }),
+        json!({ "op": "burn", "item": 1 }),
+        json!({ "op": "remove", "item": 9 }),
+    ] {
+        assert!(edit(&project, "evening-work", &wrong).is_err(), "{wrong}");
+    }
+    std::env::remove_var("NIGHTSHIFT_PLUGIN_ROOT");
+}

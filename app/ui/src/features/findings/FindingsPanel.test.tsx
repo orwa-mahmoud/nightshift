@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { FindingActions } from "./FindingActions";
 import { FindingsPanel } from "./FindingsPanel";
 
 const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", run: "night", runId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/runs/night/inbox/snag-log.md" };
@@ -34,7 +35,7 @@ describe("a project's open findings", () => {
   });
 
   const show = (path = "/") => {
-    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <FindingsPanel projectId="p1" /> }], { initialEntries: [path] })} />);
+    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <><FindingActions /><FindingsPanel projectId="p1" /></> }], { initialEntries: [path] })} />);
   };
 
   afterEach(() => vi.unstubAllGlobals());

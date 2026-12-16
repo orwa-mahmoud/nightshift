@@ -1,0 +1,936 @@
+//! Edits to a waiting plan, one at a time: an item written, changed, moved or taken out, and a
+//! section of its contract. Each leaves every other line as it was, and keeps what an item waits
+//! for pointing at the same item.
+
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+use crate::draft::Draft;
+use crate::punch::{self, ItemState};
+use crate::{item_order, plan, plan_records};
+
+const INDENT: &str = "  ";
+const ITEMS: &str = "Items";
+
+/// A line of an item that says how it is checked, what shows it, or how it is committed.
+static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^- (?:\*\*)?(Verify|Evidence|Commit)(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$")
+        .expect("compiles")
+});
+/// A line the screens show and change on its own.
+static KEPT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^- (?:Worker|Review|Fallback|Priority):").expect("compiles"));
+static LIST_ONLY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));
+static NUMBERED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([0-9]+)([.)] )").expect("compiles"));
+
+/// The parts of an item a person writes: what to build, how it is checked, what shows it and how
+/// it is committed. As a change, a part left out stays and an empty one is taken off.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Parts {
+    pub what: Option<String>,
+    pub verify: Option<String>,
+    pub evidence: Option<String>,
+    pub commit: Option<String>,
+}
+
+impl Parts {
+    fn field(&self, name: Field) -> Option<&String> {
+        match name {
+            Field::Verify => self.verify.as_ref(),
+            Field::Evidence => self.evidence.as_ref(),
+            Field::Commit => self.commit.as_ref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Field {
+    Verify,
+    Evidence,
+    Commit,
+}
+
+impl Field {
+    const ALL: [Self; 3] = [Self::Verify, Self::Evidence, Self::Commit];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Verify => "Verify",
+            Self::Evidence => "Evidence",
+            Self::Commit => "Commit",
+        }
+    }
+}
+
+/// What one top-level line of an item is, with the lines that continue it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kind {
+    What,
+    Kept,
+    Field(Field),
+}
+
+#[derive(Debug, Clone)]
+struct Bullet {
+    kind: Kind,
+    lines: Vec<String>,
+}
+
+/// An item's lines without the indentation they share.
+fn dedented(body: &[String]) -> Vec<String> {
+    let shared = body
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    body.iter()
+        .map(|l| l.get(shared..).unwrap_or(l.trim_start()).to_owned())
+        .collect()
+}
+
+/// An item's lines as its bullets, each with the lines under it; a code block is never taken apart.
+fn bullets(body: &[String]) -> Vec<Bullet> {
+    let mut out: Vec<Bullet> = Vec::new();
+    let mut fenced = false;
+    for line in dedented(body) {
+        let opens = line.starts_with("- ") && !fenced;
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        if !opens {
+            match out.last_mut() {
+                Some(last) => last.lines.push(line),
+                None => out.push(Bullet {
+                    kind: Kind::What,
+                    lines: vec![line],
+                }),
+            }
+            continue;
+        }
+        let kind = if KEPT.is_match(&line) {
+            Kind::Kept
+        } else {
+            FIELD.captures(&line).map_or(Kind::What, |c| {
+                Field::ALL
+                    .into_iter()
+                    .find(|f| f.word().eq_ignore_ascii_case(&c[1]))
+                    .map_or(Kind::What, Kind::Field)
+            })
+        };
+        out.push(Bullet {
+            kind,
+            lines: vec![line],
+        });
+    }
+    out
+}
+
+fn joined(bullets: &[&Bullet]) -> String {
+    bullets
+        .iter()
+        .flat_map(|b| b.lines.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
+/// What a field's bullet says, its first line without the field's name.
+fn said(bullet: &Bullet) -> String {
+    let first = FIELD
+        .captures(&bullet.lines[0])
+        .map_or_default(|c| c[2].to_owned());
+    std::iter::once(first.as_str())
+        .chain(
+            bullet.lines[1..]
+                .iter()
+                .map(|l| l.strip_prefix(INDENT).unwrap_or(l)),
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_owned()
+}
+
+/// What an item says under its line, without the lines the screens show on their own.
+#[must_use]
+pub fn body_text(body: &[String]) -> String {
+    let all = bullets(body);
+    joined(
+        &all.iter()
+            .filter(|b| b.kind != Kind::Kept)
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The parts of an item, each `None` where the item has none.
+#[must_use]
+pub fn parts(body: &[String]) -> Parts {
+    let all = bullets(body);
+    let field = |f: Field| {
+        all.iter()
+            .find(|b| b.kind == Kind::Field(f))
+            .map(said)
+            .filter(|s| !s.is_empty())
+    };
+    let what = joined(
+        &all.iter()
+            .filter(|b| b.kind == Kind::What)
+            .collect::<Vec<_>>(),
+    );
+    Parts {
+        what: (!what.is_empty()).then_some(what),
+        verify: field(Field::Verify),
+        evidence: field(Field::Evidence),
+        commit: field(Field::Commit),
+    }
+}
+
+/// A field as its bullet: the name, then what it says, its further lines under it.
+fn field_bullet(field: Field, text: &str) -> Bullet {
+    let mut lines = text.trim().lines();
+    let first = lines.next().unwrap_or_default();
+    let mut all = vec![format!("- {}: {first}", field.word())];
+    all.extend(lines.map(|l| {
+        if l.trim().is_empty() {
+            String::new()
+        } else {
+            format!("{INDENT}{l}")
+        }
+    }));
+    Bullet {
+        kind: Kind::Field(field),
+        lines: all,
+    }
+}
+
+/// An item's lines with `to` written over them: a part that stays keeps its place and its words.
+fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
+    let mut all = bullets(body);
+    if let Some(what) = &to.what {
+        let at = all
+            .iter()
+            .position(|b| b.kind == Kind::What)
+            .unwrap_or_default();
+        all.retain(|b| b.kind != Kind::What);
+        // The same rules as a draft's: a paragraph becomes a line of the item, so a box written in
+        // it never opens another item.
+        let lines = Draft::under_an_item(what);
+        if !lines.is_empty() {
+            all.insert(
+                at.min(all.len()),
+                Bullet {
+                    kind: Kind::What,
+                    lines: dedented(&lines),
+                },
+            );
+        }
+    }
+    for field in Field::ALL {
+        let Some(text) = to.field(field) else {
+            continue;
+        };
+        let had = all.iter().position(|b| b.kind == Kind::Field(field));
+        all.retain(|b| b.kind != Kind::Field(field));
+        if text.trim().is_empty() {
+            continue;
+        }
+        // Where it was, or before the first field that comes after it, or after everything else.
+        let at = had.unwrap_or_else(|| {
+            all.iter()
+                .position(|b| matches!(b.kind, Kind::Field(f) if f > field))
+                .unwrap_or_else(|| {
+                    all.iter()
+                        .rposition(|b| b.kind != Kind::Kept)
+                        .map_or(0, |i| i + 1)
+                })
+        });
+        all.insert(at.min(all.len()), field_bullet(field, text));
+    }
+    all.iter()
+        .flat_map(|b| b.lines.iter())
+        .map(|l| {
+            if l.trim().is_empty() {
+                String::new()
+            } else {
+                format!("{INDENT}{l}")
+            }
+        })
+        .collect()
+}
+
+/// A plan's text as lines, with where its items are.
+struct Lines {
+    all: Vec<String>,
+    /// Each item by its id, its line and the lines under it.
+    items: Vec<(String, Range<usize>)>,
+}
+
+impl Lines {
+    fn of(text: &str) -> Self {
+        let all: Vec<String> = text.lines().map(str::to_owned).collect();
+        let mut items: Vec<(String, Range<usize>)> = Vec::new();
+        let mut inside = false;
+        let mut open = false;
+        for (at, line) in all.iter().enumerate() {
+            if heading(line) == Some(ITEMS) {
+                inside = true;
+                continue;
+            }
+            if !inside {
+                continue;
+            }
+            if line.starts_with("## ") {
+                break;
+            }
+            if punch::box_state(line).is_some() {
+                items.push((punch::item_id(line), at..at + 1));
+                open = true;
+            } else if !line.is_empty() && !line.starts_with(char::is_whitespace) {
+                open = false;
+            } else if open && !line.trim().is_empty() {
+                if let Some((_, range)) = items.last_mut() {
+                    range.end = at + 1;
+                }
+            }
+        }
+        Self { all, items }
+    }
+
+    fn find(&self, id: &str) -> Option<Range<usize>> {
+        self.items
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, range)| range.clone())
+    }
+
+    fn text(&self) -> String {
+        let mut out = self.all.join("\n");
+        out.push('\n');
+        out
+    }
+
+    /// Writes what each item waits for by its new name; one that waits for an item taken out no
+    /// longer does.
+    fn renamed(&mut self, names: &BTreeMap<u64, Option<u64>>) {
+        let mut gone = Vec::new();
+        for (_, range) in &self.items {
+            let says = (range.start + 1..range.end)
+                .find(|at| item_order::on_line(&self.all[*at]).is_some());
+            let Some(at) = says else { continue };
+            let next = item_order::renamed(&self.all[at], &|n| {
+                names.get(&n).copied().unwrap_or(Some(n))
+            });
+            match next {
+                Some(line) => self.all[at] = line,
+                None => gone.push(at),
+            }
+        }
+        for at in gone.into_iter().rev() {
+            self.all.remove(at);
+        }
+    }
+}
+
+/// The name of the `## ` heading `line` is.
+fn heading(line: &str) -> Option<&str> {
+    line.strip_prefix("## ").map(str::trim)
+}
+
+/// The number an item's title opens with, which other items call it by.
+fn written_number(title: &str) -> Option<u64> {
+    NUMBERED.captures(title).and_then(|c| c[1].parse().ok())
+}
+
+/// What each place is called before and after its items move: only where titles carry no numbers,
+/// since a written number stays an item's name wherever it goes.
+fn places(
+    text: &str,
+    before: &[(String, Range<usize>)],
+    after: &[(String, Range<usize>)],
+) -> BTreeMap<u64, Option<u64>> {
+    if plan_records::plan("", text, None)
+        .items
+        .iter()
+        .any(|i| written_number(&i.title).is_some())
+    {
+        return BTreeMap::new();
+    }
+    let place = |n: usize| u64::try_from(n + 1).unwrap_or(u64::MAX);
+    before
+        .iter()
+        .enumerate()
+        .map(|(n, (id, _))| (place(n), after.iter().position(|(i, _)| i == id).map(place)))
+        .collect()
+}
+
+/// The plan with its items in `order`, each named by its id, and what they wait for following them.
+fn ordered(text: &str, order: &[String]) -> Option<String> {
+    let mut lines = Lines::of(text);
+    let blocks: BTreeMap<String, Vec<String>> = lines
+        .items
+        .iter()
+        .map(|(id, range)| (id.clone(), lines.all[range.clone()].to_vec()))
+        .collect();
+    let before = lines.items.clone();
+    // The same places in the file, filled again: what stands between two items stays there.
+    let slots: Vec<Range<usize>> = before.iter().map(|(_, r)| r.clone()).collect();
+    let mut all = Vec::with_capacity(lines.all.len());
+    let mut at = 0;
+    for (n, slot) in slots.iter().enumerate() {
+        all.extend_from_slice(&lines.all[at..slot.start]);
+        all.extend(blocks.get(order.get(n)?)?.iter().cloned());
+        at = slot.end;
+    }
+    all.extend_from_slice(&lines.all[at..]);
+    lines = Lines::of(&(all.join("\n") + "\n"));
+    let names = places(text, &before, &lines.items);
+    lines.renamed(&names);
+    Some(lines.text())
+}
+
+/// Why an edit could not be made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refused {
+    /// The plan has no such item.
+    NoItem,
+    /// What was given cannot be written, in words a person reads.
+    Invalid(String),
+}
+
+/// One edit to a plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Edit {
+    /// A new item, at a place counted from 1, or last.
+    Add {
+        id: String,
+        title: String,
+        parts: Parts,
+        place: Option<usize>,
+    },
+    /// An item's title or parts.
+    Change {
+        id: String,
+        title: Option<String>,
+        parts: Parts,
+    },
+    /// An item to another place, counted from 1.
+    Move {
+        id: String,
+        place: usize,
+    },
+    Remove {
+        id: String,
+    },
+    /// The commands its gates run, in place of the ones listed now.
+    Gates {
+        commands: Vec<String>,
+    },
+    /// The text under one heading of its contract; an empty one takes the section out.
+    Section {
+        heading: String,
+        text: String,
+    },
+}
+
+/// A title on an item's line, with the full stop and the number the plan's other items carry.
+fn titled(title: &str, number: Option<u64>) -> Result<String, Refused> {
+    let title = title
+        .trim()
+        .trim_start_matches("**")
+        .trim_end_matches("**")
+        .trim();
+    if title.is_empty() || title.contains('\n') {
+        return Err(Refused::Invalid("an item needs a title on one line".into()));
+    }
+    let bare = NUMBERED.replace(title, "").into_owned();
+    let ended = crate::draft::ended(&bare);
+    Ok(number.map_or(ended.clone(), |n| format!("{n}. {ended}")))
+}
+
+/// Makes `edit` in the plan `text`.
+///
+/// # Errors
+/// The item is not there, or what was given cannot be written.
+pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
+    match edit {
+        Edit::Add {
+            id,
+            title,
+            parts,
+            place,
+        } => add(text, id, title, parts, *place),
+        Edit::Change { id, title, parts } => change(text, id, title.as_deref(), parts),
+        Edit::Move { id, place } => {
+            let mut order: Vec<String> =
+                Lines::of(text).items.into_iter().map(|(i, _)| i).collect();
+            let at = order.iter().position(|i| i == id).ok_or(Refused::NoItem)?;
+            let moved = order.remove(at);
+            order.insert(place.saturating_sub(1).min(order.len()), moved);
+            ordered(text, &order).ok_or(Refused::NoItem)
+        }
+        Edit::Remove { id } => remove(text, id),
+        Edit::Gates { commands } => gates(text, commands),
+        Edit::Section { heading, text: to } => section(text, heading, to),
+    }
+}
+
+fn add(
+    text: &str,
+    id: &str,
+    title: &str,
+    parts: &Parts,
+    place: Option<usize>,
+) -> Result<String, Refused> {
+    let items = plan_records::plan("", text, None).items;
+    let number = items
+        .iter()
+        .filter_map(|i| written_number(&i.title))
+        .max()
+        .map(|n| n + 1);
+    let mut block = format!("\n- [ ] **{}** <!-- id: {id} -->\n", titled(title, number)?);
+    for line in rewritten(&[], parts) {
+        block.push_str(&line);
+        block.push('\n');
+    }
+    let next = plan::insert_items(text, &block);
+    match place {
+        Some(place) if place <= items.len() => apply(
+            &next,
+            &Edit::Move {
+                id: id.to_owned(),
+                place,
+            },
+        ),
+        _ => Ok(next),
+    }
+}
+
+fn change(text: &str, id: &str, title: Option<&str>, parts: &Parts) -> Result<String, Refused> {
+    let mut lines = Lines::of(text);
+    let range = lines.find(id).ok_or(Refused::NoItem)?;
+    let mut block = vec![lines.all[range.start].clone()];
+    if let Some(title) = title {
+        let line = &block[0];
+        let now = punch::item_line(line).map_or_default(|(_, _, t)| t);
+        let new = titled(title, written_number(&now))?;
+        block[0] = format!("{} **{new}** <!-- id: {id} -->", &line[..5]);
+    }
+    block.extend(rewritten(&lines.all[range.start + 1..range.end], parts));
+    lines.all.splice(range, block);
+    Ok(lines.text())
+}
+
+fn remove(text: &str, id: &str) -> Result<String, Refused> {
+    let mut lines = Lines::of(text);
+    let range = lines.find(id).ok_or(Refused::NoItem)?;
+    let before = lines.items.clone();
+    let gone =
+        punch::item_line(&lines.all[range.start]).and_then(|(_, _, title)| written_number(&title));
+    // The blank line that led to it goes with it.
+    let start = if range.start > 0 && lines.all[range.start - 1].trim().is_empty() {
+        range.start - 1
+    } else {
+        range.start
+    };
+    lines.all.drain(start..range.end);
+    let mut lines = Lines::of(&lines.text());
+    let mut names = places(text, &before, &lines.items);
+    if let Some(number) = gone {
+        names.insert(number, None);
+    }
+    lines.renamed(&names);
+    Ok(lines.text())
+}
+
+/// Where the section `name` of the contract is: its heading's line and the lines under it.
+fn section_at(lines: &[String], name: &str) -> Option<Range<usize>> {
+    let start = lines
+        .iter()
+        .position(|l| heading(l).is_some_and(|h| h.eq_ignore_ascii_case(name)))?;
+    let end = lines[start + 1..]
+        .iter()
+        .position(|l| l.starts_with("## "))
+        .map_or(lines.len(), |n| start + 1 + n);
+    Some(start..end)
+}
+
+fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
+    let name = name.trim();
+    if name.is_empty() || name.contains('\n') || name.eq_ignore_ascii_case(ITEMS) {
+        return Err(Refused::Invalid(
+            "a section needs a heading on one line, other than Items".into(),
+        ));
+    }
+    if to
+        .lines()
+        .any(|l| l.starts_with("## ") || l.starts_with("# "))
+    {
+        return Err(Refused::Invalid(
+            "a section's text holds no heading of its own level; write each section apart".into(),
+        ));
+    }
+    let mut all: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut block: Vec<String> = Vec::new();
+    if !to.trim().is_empty() {
+        block.extend([format!("## {name}"), String::new()]);
+        block.extend(to.trim().lines().map(str::to_owned));
+        block.push(String::new());
+    }
+    if let Some(range) = section_at(&all, name) {
+        if let Some(first) = block.first_mut() {
+            first.clone_from(&all[range.start]);
+        }
+        all.splice(range, block);
+    } else if !block.is_empty() {
+        // Before the gates, which are the last thing the contract says.
+        let at = section_at(&all, "Gates")
+            .or_else(|| section_at(&all, ITEMS))
+            .map_or(all.len(), |r| r.start);
+        all.splice(at..at, block);
+    }
+    Ok(all.join("\n") + "\n")
+}
+
+/// The text under one heading of the contract, trimmed; `None` when the contract has no such
+/// section.
+#[must_use]
+pub fn section_text(text: &str, name: &str) -> Option<String> {
+    let all: Vec<String> = text.lines().map(str::to_owned).collect();
+    section_at(&all, name).map(|r| all[r.start + 1..r.end].join("\n").trim().to_owned())
+}
+
+/// The headings of the contract, in order, without the one its items are under.
+#[must_use]
+pub fn section_names(text: &str) -> Vec<String> {
+    text.lines()
+        .map_while(|l| (heading(l) != Some(ITEMS)).then_some(l))
+        .filter_map(heading)
+        .map(str::to_owned)
+        .collect()
+}
+
+fn gates(text: &str, commands: &[String]) -> Result<String, Refused> {
+    if let Some(bad) = commands
+        .iter()
+        .find(|c| c.trim().is_empty() || c.contains(['`', '\n']))
+    {
+        return Err(Refused::Invalid(format!(
+            "a gate is one command on one line, without backticks: {bad}"
+        )));
+    }
+    let now = section_text(text, "Gates").unwrap_or_default();
+    let mut lines: Vec<String> = now
+        .lines()
+        .filter(|l| !LIST_ONLY.is_match(l) && l.trim() != "_None configured._")
+        .map(str::to_owned)
+        .collect();
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    if commands.is_empty() {
+        lines.push("_None configured._".to_owned());
+    }
+    lines.extend(commands.iter().map(|c| format!("- `{}`", c.trim())));
+    section(text, "Gates", &lines.join("\n"))
+}
+
+/// What a plan lacks, for a person to read; nothing here keeps it from starting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lack {
+    /// The open items that say no way to check them, by place.
+    Verify(Vec<usize>),
+    /// The open items that name nothing that shows the work.
+    Evidence(Vec<usize>),
+    /// The contract names no command to run.
+    Gates,
+    /// An open item waits for one the plan does not hold.
+    Missing { place: usize, waits_for: u64 },
+    /// An open item waits for one that comes after it.
+    Later { place: usize, waits_for: u64 },
+}
+
+/// What the plan `text` lacks, the gravest first.
+#[must_use]
+pub fn lacks(text: &str) -> Vec<Lack> {
+    let items = plan_records::plan("", text, None).items;
+    let open: Vec<_> = items
+        .iter()
+        .filter(|i| i.state == ItemState::Open)
+        .collect();
+    let called = |n: u64| {
+        items
+            .iter()
+            .find(|i| written_number(&i.title) == Some(n))
+            .or_else(|| {
+                items.iter().find(|i| {
+                    u64::try_from(i.number) == Ok(n) && written_number(&i.title).is_none()
+                })
+            })
+    };
+    let mut out = Vec::new();
+    for item in &open {
+        let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
+        for waits_for in item_order::in_body(&body) {
+            let place = item.number;
+            match called(waits_for) {
+                None => out.push(Lack::Missing { place, waits_for }),
+                Some(i) if i.state == ItemState::Open && i.number >= place => {
+                    out.push(Lack::Later { place, waits_for });
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let without = |has: fn(&Parts) -> bool| -> Vec<usize> {
+        open.iter()
+            .filter(|i| !has(&parts(&i.body)))
+            .map(|i| i.number)
+            .collect()
+    };
+    let unchecked = without(|p| p.verify.is_some());
+    if !unchecked.is_empty() {
+        out.push(Lack::Verify(unchecked));
+    }
+    if crate::morning_read::gate_commands(text).is_empty() {
+        out.push(Lack::Gates);
+    }
+    let unshown = without(|p| p.evidence.is_some());
+    if !unshown.is_empty() {
+        out.push(Lack::Evidence(unshown));
+    }
+    out
+}
+
+/// An item's line and the lines under it, as written; `None` when the plan has no such item.
+#[must_use]
+pub fn item_written(text: &str, id: &str) -> Option<String> {
+    let lines = Lines::of(text);
+    let range = lines.find(id)?;
+    Some(lines.all[range].join("\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PLAN: &str = "# Punch List — Harbour\n\nThe contract.\n\n## Site\n\n- Stay in the harbour.\n\n## Gates\n\n<!-- Item gate. -->\n\n_None configured._\n\n## Items\n\n<!-- work goes here -->\n\n- [ ] **Light the lamp.** <!-- id: la1p -->\n  - Make it shine\n    all night.\n  - Verify: it shines.\n  - Worker: cursor\n\n- [ ] **Ring the bell.** <!-- id: be2l -->\n  - After item 1.\n  - Commit: `feat: ring`\n\n- [ ] **Paint the buoy.** <!-- id: bu3y -->\n  - After items 1 to 2.\n\n## After\n\nNotes.\n";
+
+    fn item(text: &str, id: &str) -> String {
+        item_written(text, id).expect("the item is there")
+    }
+
+    fn done(text: &str, edit: &Edit) -> String {
+        apply(text, edit).expect("the edit is made")
+    }
+
+    #[test]
+    fn a_part_is_written_where_it_belongs_and_the_rest_stays_as_it_was() {
+        let changed = done(
+            PLAN,
+            &Edit::Change {
+                id: "la1p".into(),
+                title: None,
+                parts: Parts {
+                    verify: Some("it shines\nfrom the pier".to_owned()),
+                    evidence: Some("`lamp.png`".to_owned()),
+                    ..Parts::default()
+                },
+            },
+        );
+        assert_eq!(item(&changed, "la1p"), "- [ ] **Light the lamp.** <!-- id: la1p -->\n  - Make it shine\n    all night.\n  - Verify: it shines\n    from the pier\n  - Evidence: `lamp.png`\n  - Worker: cursor");
+        assert_eq!(
+            changed.replace(&item(&changed, "la1p"), &item(PLAN, "la1p")),
+            PLAN
+        );
+        let back = plan_records::plan("", &changed, None);
+        assert_eq!(
+            parts(&back.items[0].body),
+            Parts {
+                what: Some("- Make it shine\n  all night.".to_owned()),
+                verify: Some("it shines\nfrom the pier".to_owned()),
+                evidence: Some("`lamp.png`".to_owned()),
+                commit: None
+            }
+        );
+
+        let off = done(
+            &changed,
+            &Edit::Change {
+                id: "la1p".into(),
+                title: Some("Light both lamps".to_owned()),
+                parts: Parts {
+                    what: Some("Two lamps.\n- [ ] not an item".to_owned()),
+                    evidence: Some(String::new()),
+                    ..Parts::default()
+                },
+            },
+        );
+        assert_eq!(item(&off, "la1p"), "- [ ] **Light both lamps.** <!-- id: la1p -->\n  - Two lamps.\n  - [ ] not an item\n  - Verify: it shines\n    from the pier\n  - Worker: cursor");
+        assert_eq!(plan_records::plan("", &off, None).items.len(), 3);
+    }
+
+    #[test]
+    fn items_move_and_go_and_what_waits_for_them_follows() {
+        let moved = done(
+            PLAN,
+            &Edit::Move {
+                id: "la1p".into(),
+                place: 3,
+            },
+        );
+        let order: Vec<String> = punch::item_ids(&moved);
+        assert_eq!(order, ["be2l", "bu3y", "la1p"]);
+        assert!(item(&moved, "be2l").contains("- After item 3."));
+        assert!(item(&moved, "bu3y").contains("- After items 3 and 1."));
+        assert!(
+            moved.ends_with("\n## After\n\nNotes.\n") && moved.contains("<!-- work goes here -->")
+        );
+
+        let gone = done(PLAN, &Edit::Remove { id: "la1p".into() });
+        assert_eq!(
+            item(&gone, "be2l"),
+            "- [ ] **Ring the bell.** <!-- id: be2l -->\n  - Commit: `feat: ring`"
+        );
+        assert!(item(&gone, "bu3y").contains("- After item 1."));
+        assert_eq!(
+            apply(PLAN, &Edit::Remove { id: "none".into() }),
+            Err(Refused::NoItem)
+        );
+    }
+
+    #[test]
+    fn a_number_in_a_title_stays_its_name_wherever_the_item_goes() {
+        let plan = PLAN
+            .replace("**Light", "**1. Light")
+            .replace("**Ring", "**2. Ring")
+            .replace("**Paint", "**3. Paint");
+        let moved = done(
+            &plan,
+            &Edit::Move {
+                id: "bu3y".into(),
+                place: 1,
+            },
+        );
+        assert!(item(&moved, "bu3y").contains("- After items 1 to 2."));
+        let added = done(
+            &plan,
+            &Edit::Add {
+                id: "ne4w".into(),
+                title: "Sweep the pier".into(),
+                parts: Parts {
+                    verify: Some("it is clean".to_owned()),
+                    ..Parts::default()
+                },
+                place: Some(1),
+            },
+        );
+        assert_eq!(punch::item_ids(&added)[0], "ne4w");
+        assert_eq!(
+            item(&added, "ne4w"),
+            "- [ ] **4. Sweep the pier.** <!-- id: ne4w -->\n  - Verify: it is clean"
+        );
+        let renamed = done(
+            &plan,
+            &Edit::Change {
+                id: "be2l".into(),
+                title: Some("Ring both bells".to_owned()),
+                parts: Parts::default(),
+            },
+        );
+        assert!(item(&renamed, "be2l").starts_with("- [ ] **2. Ring both bells.**"));
+        assert!(
+            item(&done(&plan, &Edit::Remove { id: "be2l".into() }), "bu3y")
+                .contains("- After item 1.")
+        );
+    }
+
+    #[test]
+    fn gates_and_sections_change_on_their_own() {
+        let set = |text: &str, commands: &[&str]| {
+            done(
+                text,
+                &Edit::Gates {
+                    commands: commands.iter().map(|c| (*c).to_owned()).collect(),
+                },
+            )
+        };
+        let gated = set(PLAN, &["npm test", "npm run lint"]);
+        assert_eq!(
+            section_text(&gated, "Gates").unwrap(),
+            "<!-- Item gate. -->\n\n- `npm test`\n- `npm run lint`"
+        );
+        assert_eq!(set(&gated, &[]), PLAN);
+        let edit = |heading: &str, text: &str| Edit::Section {
+            heading: heading.into(),
+            text: text.into(),
+        };
+        let site = done(PLAN, &edit("site", "- Stay ashore."));
+        assert_eq!(site, PLAN.replace("Stay in the harbour", "Stay ashore"));
+        let added = done(PLAN, &edit("Tides", "- Watch them."));
+        assert_eq!(section_names(&added), ["Site", "Tides", "Gates"]);
+        assert_eq!(done(&added, &edit("Tides", "")), PLAN);
+        assert!(matches!(
+            apply(PLAN, &edit("Items", "x")),
+            Err(Refused::Invalid(_))
+        ));
+        assert!(matches!(
+            apply(PLAN, &edit("Site", "## Items")),
+            Err(Refused::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn what_a_plan_lacks_is_named_until_it_is_there() {
+        let late = PLAN.replace("After item 1.", "After items 3 and 9.");
+        assert_eq!(
+            lacks(&late),
+            [
+                Lack::Later {
+                    place: 2,
+                    waits_for: 3
+                },
+                Lack::Missing {
+                    place: 2,
+                    waits_for: 9
+                },
+                Lack::Verify(vec![2, 3]),
+                Lack::Gates,
+                Lack::Evidence(vec![1, 2, 3]),
+            ]
+        );
+        let mut whole = PLAN.to_owned();
+        for id in ["la1p", "be2l", "bu3y"] {
+            whole = done(
+                &whole,
+                &Edit::Change {
+                    id: id.into(),
+                    title: None,
+                    parts: Parts {
+                        verify: Some("look".to_owned()),
+                        evidence: Some("a picture".to_owned()),
+                        ..Parts::default()
+                    },
+                },
+            );
+        }
+        assert_eq!(
+            lacks(&done(
+                &whole,
+                &Edit::Gates {
+                    commands: vec!["npm test".into()]
+                }
+            )),
+            []
+        );
+    }
+}

@@ -27,6 +27,7 @@
     "run-action-failed": "Nightshift did not do that. The reason is in the terminal where the app runs.",
     "plan-room-open": "This project's plan room is open, and a shift never starts while it is. Leave the plan room, then start the plan again.",
     "decision-answered": "Another answer to this decision took effect first.",
+    "plan-changed": "This part of the plan changed since it was opened.",
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",
     "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved.",

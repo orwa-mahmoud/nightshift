@@ -13,7 +13,8 @@
   "kinds": {
     "decisions": "判断への回答とラベル",
     "drafts": "下書きの変更",
-    "findings": "指摘の変更"
+    "findings": "指摘の変更",
+    "plans": "プランの変更"
   },
   "does": {
     "answerDecision": "判断に回答する",
@@ -58,7 +59,14 @@
     "changeCatalog": "カタログの項目を変える",
     "deleteCatalog": "カタログの項目を削除する",
     "changeCharacter": "キャラクターを変える",
-    "showTour": "ツアーをもう一度見せる"
+    "showTour": "ツアーをもう一度見せる",
+    "createPlan": "新しいプランを始める",
+    "addItem": "プランに項目を追加する",
+    "changeItem": "プランの項目を変える",
+    "moveItem": "プランの項目を移動する",
+    "removeItem": "プランから項目を削除する",
+    "setGates": "プランで実行する確認を決める",
+    "setSection": "プランの取り決めの一節を書く"
   },
   "facts": {
     "answer": "回答",
@@ -78,7 +86,17 @@
     "name": "名前",
     "path": "フォルダー",
     "as": "結果",
-    "project": "プロジェクト"
+    "project": "プロジェクト",
+    "what": "作るもの",
+    "verify": "確認の方法",
+    "evidence": "示すもの",
+    "commit": "コミット",
+    "commands": "コマンド",
+    "heading": "節",
+    "place": "位置",
+    "worker": "作成",
+    "review": "レビュー",
+    "fallback": "引き継ぎ"
   },
   "by": {
     "label": "許可",

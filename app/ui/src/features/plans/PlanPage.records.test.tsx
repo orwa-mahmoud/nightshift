@@ -7,13 +7,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
-import { NO_ROLES } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../test/plans";
 
 const SEAT = { host: "", model: "", effort: "" };
 const CONTRACT = "# Punch List — Draft\n\n> The enforced to-do for this shift.\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Plan\n\nWhy: a morning that reads itself.\n\n| Part | Owner |\n| --- | --- |\n| Records | Mina |\n";
 
-const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, priority: null, ...over });
+const item = (number: number, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id: null, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, ...NO_PARTS, priority: null, ...over });
 
 /** A staged draft of 26 items, none with an id yet. */
 const UNTAGGED: readonly PlanItem[] = Array.from({ length: 26 }, (_, index) => item(index + 1, `${String(index + 1)}. Staged item`));
@@ -26,7 +27,7 @@ const MIXED: readonly PlanItem[] = [
   item(4, "Read the list.", { fallback: [{ host: "codex" }] }),
 ];
 
-const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null });
+const planOf = (items: readonly PlanItem[]): Plan => ({ key: "draft", path: ".nightshift/staging/plans/draft.md", name: "First draft", contract: CONTRACT, gates: ["npm run lint", "npm test"], roles, items, record: null, ...NOTHING_LACKS });
 
 let items: readonly PlanItem[];
 let workers: WorkerDefaults;
@@ -44,7 +45,7 @@ const withIds = (list: readonly PlanItem[]): PlanItem[] => list.map((entry) => (
 const start = () => {
   const router = createMemoryRouter(
     [
-      { path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> },
+      { path: "/projects/:projectId/plans/:planKey", element: <><PlanActions /><PlanPage /></> },
       { path: "/projects/:projectId", element: <p>Runs of the project</p> },
     ],
     { initialEntries: ["/projects/p1/plans/draft"] },

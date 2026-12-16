@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useFindings } from "./api";
 import { CloseDialog } from "./CloseDialog";
-import { FINDING_ACTIONS, useFindingActions } from "./use-finding-actions";
+import { FINDING_ACTIONS } from "./FindingActions";
 
 /** Where a finding was made: its run, linked, and the item it names. */
 const Place = ({ projectId, finding }: Readonly<{ projectId: string; finding: OpenFinding }>) => {
@@ -53,7 +53,6 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
   const [closing, setClosing] = useState<OpenFinding | null>(null);
   const [kept, setKept] = useState<string | null>(null);
   const keeping = useActionClick(FINDING_ACTIONS.keep);
-  useFindingActions(projectId, findings);
   useNamedRecord((kind, id) => {
     if (kind !== DESTINATION_KINDS.finding || !findings.some((finding) => finding.id === id)) return false;
     setOpenKey(id);

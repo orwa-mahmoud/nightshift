@@ -1,0 +1,247 @@
+//! One edit to a waiting plan, from its page or a conversation: made on the plan as it is now and
+//! written only while it still is, so a change made in an editor or by another session stays. A
+//! part that was read before such a change is refused with what it says now.
+
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use nightshift_domain::plan_edit::{self, Edit, Lack, Parts, Refused};
+use nightshift_domain::plan_records::Plan;
+use nightshift_domain::punch;
+
+use super::council::{NsPlans, PlanFiles, PlanText, Written};
+use super::plans::{self, PlansError};
+
+/// How many times an edit is made again on a plan that moved on while it was written.
+const TRIES: usize = 4;
+
+/// An edit's outcome: the plan as it stands, and the item it wrote.
+#[derive(Debug, Clone)]
+pub struct Edited {
+    pub plan: Plan,
+    pub item: Option<String>,
+}
+
+/// What a part of a plan is at, so a change made since it was read is seen.
+#[must_use]
+pub fn revision(part: &str) -> String {
+    punch::digest_bytes(part.as_bytes())
+}
+
+fn read(project: &Path, key: &str) -> Result<PlanText, PlansError> {
+    NsPlans.read(project, key).map_err(PlansError::Unreadable)
+}
+
+/// The text argument `name`; `None` when it is left out.
+fn text(f: &Map<String, Value>, name: &str) -> Result<Option<String>, PlansError> {
+    match f.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => Err(PlansError::Invalid),
+    }
+}
+
+fn needed(f: &Map<String, Value>, name: &str) -> Result<String, PlansError> {
+    text(f, name)?
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(PlansError::Invalid)
+}
+
+fn place(f: &Map<String, Value>) -> Result<Option<usize>, PlansError> {
+    match f.get("place") {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .map(Some)
+            .ok_or(PlansError::Invalid),
+    }
+}
+
+fn parts(f: &Map<String, Value>) -> Result<Parts, PlansError> {
+    Ok(Parts {
+        what: text(f, "what")?,
+        verify: text(f, "verify")?,
+        evidence: text(f, "evidence")?,
+        commit: text(f, "commit")?,
+    })
+}
+
+/// The id of the item the request names, by its id or by its place in the list.
+fn item(f: &Map<String, Value>, plan: &Plan) -> Result<String, PlansError> {
+    let id = match f.get("item") {
+        Some(Value::String(id)) => Some(id.clone()),
+        Some(Value::Number(n)) => plan
+            .items
+            .iter()
+            .find(|i| Some(i.number) == n.as_u64().and_then(|n| usize::try_from(n).ok()))
+            .and_then(|i| i.id.clone()),
+        _ => return Err(PlansError::Invalid),
+    };
+    id.filter(|id| plan.items.iter().any(|i| i.id.as_ref() == Some(id)))
+        .ok_or_else(|| PlansError::Refused(Some("the plan has no such item".to_owned())))
+}
+
+/// What the request asks for on the plan as it is now, and the part it changes as that reads now.
+fn asked(
+    project: &Path,
+    f: &Map<String, Value>,
+    plan: &Plan,
+    now: &str,
+) -> Result<(Edit, Option<String>), PlansError> {
+    let written = |id: &str| plan_edit::item_written(now, id);
+    Ok(match needed(f, "op")?.as_str() {
+        "add" => {
+            let site = nightshift_infra::site::Site::open(project, None)
+                .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?;
+            let id = nightshift_infra::ids::fresh(&site, &punch::item_ids(now))
+                .ok_or(PlansError::Refused(None))?;
+            (
+                Edit::Add {
+                    id,
+                    title: needed(f, "title")?,
+                    parts: parts(f)?,
+                    place: place(f)?,
+                },
+                None,
+            )
+        }
+        "change" => {
+            let id = item(f, plan)?;
+            let part = written(&id);
+            (
+                Edit::Change {
+                    id,
+                    title: text(f, "title")?,
+                    parts: parts(f)?,
+                },
+                part,
+            )
+        }
+        "move" => (
+            Edit::Move {
+                id: item(f, plan)?,
+                place: place(f)?.ok_or(PlansError::Invalid)?,
+            },
+            None,
+        ),
+        "remove" => {
+            let id = item(f, plan)?;
+            let part = written(&id);
+            (Edit::Remove { id }, part)
+        }
+        "gates" => {
+            let commands = f
+                .get("commands")
+                .and_then(Value::as_array)
+                .ok_or(PlansError::Invalid)?
+                .iter()
+                .map(|c| c.as_str().map(str::to_owned).ok_or(PlansError::Invalid))
+                .collect::<Result<_, _>>()?;
+            (
+                Edit::Gates { commands },
+                plan_edit::section_text(now, "Gates"),
+            )
+        }
+        "section" => {
+            let heading = needed(f, "heading")?;
+            let part = plan_edit::section_text(now, &heading);
+            (
+                Edit::Section {
+                    heading,
+                    text: text(f, "text")?.ok_or(PlansError::Invalid)?,
+                },
+                part,
+            )
+        }
+        _ => return Err(PlansError::Invalid),
+    })
+}
+
+/// Makes the edit `body` names in the plan `key`.
+///
+/// # Errors
+/// No such plan or item, the request is not one, the part changed since the revision it names, or
+/// the plan cannot be written.
+pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansError> {
+    let f = plans::object(
+        body,
+        &[
+            "op", "item", "title", "what", "verify", "evidence", "commit", "place", "commands",
+            "heading", "text", "revision",
+        ],
+    )?;
+    for _ in 0..TRIES {
+        // An item still without an id gets one the way Start gives it, so it can be named.
+        let plan = plans::assign_ids(project, key)?;
+        let now = read(project, key)?;
+        let (edit, part) = asked(project, f, &plan, &now.text)?;
+        if let Some(read_at) = text(f, "revision")? {
+            let part = part.unwrap_or_default();
+            if revision(&part) != read_at {
+                return Err(PlansError::Changed(part));
+            }
+        }
+        let next = plan_edit::apply(&now.text, &edit).map_err(|e| match e {
+            Refused::NoItem => PlansError::NotFound,
+            Refused::Invalid(why) => PlansError::Refused(Some(why)),
+        })?;
+        let item = match edit {
+            Edit::Add { id, .. } | Edit::Change { id, .. } | Edit::Move { id, .. } => Some(id),
+            _ => None,
+        };
+        if next != now.text {
+            match NsPlans
+                .write(project, key, &now.revision, &next)
+                .map_err(|e| PlansError::Refused(Some(e)))?
+            {
+                Written::Saved(_) => {}
+                Written::Stale(_) => continue,
+            }
+        }
+        return Ok(Edited {
+            plan: plans::plan(project, key)?,
+            item,
+        });
+    }
+    Err(PlansError::Refused(Some(
+        "the plan keeps changing; try again in a moment".to_owned(),
+    )))
+}
+
+/// What a plan's text lacks, as the contract's `PlanLack` shapes each.
+#[must_use]
+pub fn lacks_json(text: &str) -> Value {
+    plan_edit::lacks(text)
+        .iter()
+        .map(|lack| match lack {
+            Lack::Verify(items) => json!({ "kind": "verify", "items": items }),
+            Lack::Evidence(items) => json!({ "kind": "evidence", "items": items }),
+            Lack::Gates => json!({ "kind": "gates", "items": [] }),
+            Lack::Missing { place, waits_for } => {
+                json!({ "kind": "missing", "items": [place], "waitsFor": waits_for })
+            }
+            Lack::Later { place, waits_for } => {
+                json!({ "kind": "later", "items": [place], "waitsFor": waits_for })
+            }
+        })
+        .collect()
+}
+
+/// The contract's sections with what each is at, and what the plan lacks, for its page.
+///
+/// # Errors
+/// The plan cannot be read.
+pub fn extras(project: &Path, key: &str) -> Result<(Value, Value, String), PlansError> {
+    let now = read(project, key)?;
+    let sections: Value = plan_edit::section_names(&now.text)
+        .into_iter()
+        .map(|heading| {
+            let part = plan_edit::section_text(&now.text, &heading).unwrap_or_default();
+            json!({ "heading": heading, "text": part, "revision": revision(&part) })
+        })
+        .collect();
+    Ok((sections, lacks_json(&now.text), now.text))
+}

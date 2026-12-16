@@ -295,7 +295,7 @@ fn draft_json(project: &Summary, d: &drafts::Listed) -> Value {
     json!({
         "draft": plain(&d.title), "kind": d.kind.word(), "project": project.name,
         "state": d.state.word(), "priority": (!d.priority.is_empty()).then_some(&d.priority),
-        "tags": d.tags, "waitsFor": d.after, "id": d.id,
+        "tags": d.tags, "waitsFor": d.after, "id": d.id, "projectId": project.id,
         "link": find::highlighted(&page, Kind::Draft, &d.id),
     })
 }
@@ -354,7 +354,7 @@ fn finding_json(project: &Summary, f: &findings::Listed) -> Value {
     let found = &f.found;
     json!({
         "finding": plain(&found.finding.title), "seen": plain(&found.finding.evidence),
-        "project": project.name, "found": found.finding.day, "id": found.finding.id,
+        "project": project.name, "projectId": project.id, "found": found.finding.day, "id": found.finding.id,
         "run": found.run, "item": found.item.as_ref().map(|(_, title)| plain(title)),
         "link": finding_link(&project.id, &found.finding.id),
     })
@@ -469,7 +469,9 @@ fn read_tool(projects: &[Summary], args: &Map<String, Value>) -> Result<Value, S
             let markdown = records::text(&folder.join(path))
                 .map_err(|e| unreadable(project, "plan", e))?
                 .ok_or_else(|| format!("{link} names a plan that is no longer waiting"))?;
-            Ok(json!({ "plan": clipped(&markdown) }))
+            Ok(
+                json!({ "plan": clipped(&markdown), "planKey": key, "projectId": project.id, "lacks": super::plan_edits::lacks_json(&markdown) }),
+            )
         }
         (None, Some((kind, id))) if kind == Kind::Decision.key() => {
             let all = decisions_of(project)?;

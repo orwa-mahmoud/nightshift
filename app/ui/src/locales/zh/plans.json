@@ -403,5 +403,48 @@
   "pick": {
     "placeholder": "选择一个计划，或输入新计划的名称",
     "starts": "将开始新计划：{{name}}"
+  },
+  "edit": {
+    "item": "编辑条目",
+    "add": "添加条目",
+    "more": "{{title}} 的更多操作",
+    "up": "上移",
+    "down": "下移",
+    "remove": "移除",
+    "removeTitle": "移除此条目？",
+    "title": "标题",
+    "what": "要做什么",
+    "verify": "如何检查",
+    "evidence": "用什么展示",
+    "commit": "提交信息",
+    "heading": "标题",
+    "text": "正文",
+    "commands": "命令",
+    "addSection": "添加部分",
+    "hints": {
+      "what": "每件事一个要点。“After item 2.”表示它等待哪个条目。",
+      "verify": "算作完成之前必须成立的事：一条命令，或看一眼屏幕。",
+      "evidence": "读者可以查看的东西，例如截图。可选。",
+      "commit": "可选。",
+      "commands": "每行一条命令，按你输入的方式书写。"
+    },
+    "changed": {
+      "title": "在你编写时它已更改",
+      "body": "有人在编辑器或另一个会话中更改了它。现在的内容是：",
+      "theirs": "采用现在的内容",
+      "mine": "保留我的"
+    }
+  },
+  "lacks": {
+    "label": "此计划缺少什么",
+    "note": "仅供阅读。无论是否补上，计划都能开始。",
+    "item": "条目 {{item}}",
+    "verify": "没有写明如何检查这些条目。",
+    "evidence": "没有指明用什么展示这些条目已完成。",
+    "gates": "没有检查整体工作的命令。",
+    "addGates": "添加检查",
+    "missing": "条目 {{item}} 等待条目 {{other}}，但计划中没有它。",
+    "later": "条目 {{item}} 等待排在它后面的条目 {{other}}。",
+    "worker": "{{agent}} 尚未登录或未安装，但这些条目指定了它。"
   }
 }

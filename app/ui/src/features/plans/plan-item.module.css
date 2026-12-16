@@ -1,0 +1,21 @@
+/* An item that just changed, from this page, a conversation or an editor. */
+.fresh {
+  animation: landed 1800ms ease-out;
+}
+
+@keyframes landed {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--mantine-primary-color-filled);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh {
+    animation: none;
+    outline: 2px solid var(--mantine-primary-color-filled);
+  }
+}

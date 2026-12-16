@@ -9,9 +9,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NO_LABELS, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { PlanActions } from "./PlanActions";
 import { PlanPage } from "./PlanPage";
 import { agentOf, overviewOf } from "../../../test/agents";
-import { NO_ROLES } from "../../../test/plans";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES } from "../../../test/plans";
 
 const PLAN: Plan = {
   key: "alpha",
@@ -19,8 +20,8 @@ const PLAN: Plan = {
   path: ".nightshift/staging/plans/alpha.md",
   contract: "# Punch List — Alpha\n\nKeep the contract.\n",
   gates: [], roles: NO_ROLES,
-  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null, priority: null }],
-  record: null,
+  items: [{ id: "aa11", number: 1, title: "Keep this.", body: "Keep it short.", state: "open", worker: { host: "claude", model: "opus" }, review: "none", fallback: [{ host: "codex" }], attempts: null, ...NO_PARTS, priority: null }],
+  record: null, ...NOTHING_LACKS,
 };
 const SEAT = { host: "", model: "", effort: "" };
 const WORKERS: WorkerDefaults = { coordinator: { host: "claude", model: "opus", effort: "" }, helper: SEAT, reviewer: SEAT };
@@ -35,7 +36,7 @@ const start = () => {
   const catalog = new ActionCatalog();
   const router = createMemoryRouter(
     [
-      { path: "/projects/:projectId/plans/:planKey", element: <PlanPage /> },
+      { path: "/projects/:projectId/plans/:planKey", element: <><PlanActions /><PlanPage /></> },
       { path: "/projects/:projectId", element: <p>Runs of the project</p> },
     ],
     { initialEntries: ["/projects/p1/plans/alpha"] },
@@ -183,7 +184,7 @@ describe("the plan screen", () => {
   it("clears or sets every seat from one call, and starts the plan on the chosen agent", async () => {
     const { catalog, router } = start();
     await screen.findByTestId("plan-item");
-    await catalog.execute(clickCall("plan.assign", { itemId: "aa11", worker: "", review: "codex model gpt-5", fallback: "claude; codex model gpt-5 ;" }));
+    await catalog.execute(clickCall("plan.assign", { projectId: "p1", planKey: "alpha", item: "aa11", worker: "", review: "codex model gpt-5", fallback: "claude; codex model gpt-5 ;" }));
     await waitFor(() => {
       expect(posts[0]).toEqual({
         url: "/api/projects/p1/plans/alpha/items/aa11/assignment",

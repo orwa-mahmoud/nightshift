@@ -33,7 +33,7 @@ import { DraftBadges, DraftView, waitsFor } from "./DraftView";
 import { DropDialog } from "./DropDialog";
 import { Orders } from "./Orders";
 import { ToPlanDialog } from "./ToPlanDialog";
-import { DRAFT_ACTIONS, useDraftActions } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./DraftActions";
 
 const ALL_STATES = "all";
 type StateChoice = DraftState | typeof ALL_STATES;
@@ -90,7 +90,6 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   /** Changes a waiting draft's priority where it is listed or read. */
   const rankOf = useCallback((draft: Draft) => (draft.state === DRAFT_STATES.open ? (priority: string) => { sendRank({ projectId, draftId: draft.id, priority }); } : undefined), [projectId, sendRank]);
 
-  useDraftActions(projectId, every, labels);
   useNamedRecord((kind, id, next) => {
     const draft = kind === DESTINATION_KINDS.draft ? every.find((candidate) => candidate.id === id) : undefined;
     if (draft === undefined) return false;

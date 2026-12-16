@@ -10,9 +10,9 @@ import { agentOf, overviewOf } from "../../../../test/agents";
 import { stubFetch } from "../../../../test/fetch-stub";
 import { renderWithProviders } from "../../../../test/render";
 import { PlanPage } from "../PlanPage";
-import { NO_ROLES } from "../../../../test/plans";
+import { NOTHING_LACKS, NO_ROLES } from "../../../../test/plans";
 
-const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null };
+const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS };
 const SEAT = { host: "", model: "", effort: "" };
 const WORKERS: WorkerDefaults = { coordinator: SEAT, helper: SEAT, reviewer: SEAT };
 const summaryOf = (id: string, planKey: string, title: string): CouncilSummary => ({ id, projectId: "p1", planKey, title, createdAt: "2026-12-12T10:00:00Z", busy: false });

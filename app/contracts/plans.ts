@@ -26,6 +26,13 @@ export interface PlanItem {
   readonly title: string;
   /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
   readonly body: string;
+  /** The same text by its parts, each null where the item has none: what to build, how it is checked, what shows it and how it is committed. */
+  readonly what: string | null;
+  readonly verify: string | null;
+  readonly evidence: string | null;
+  readonly commit: string | null;
+  /** What the item is at; a change names the one it was read at. */
+  readonly revision: string;
   readonly state: ItemState;
   /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
   readonly priority: string | null;
@@ -62,6 +69,60 @@ export interface Plan {
   readonly roles: PlanRoles;
   readonly items: readonly PlanItem[];
   readonly record: string | null;
+  /** The contract's sections under their headings, the gates among them. */
+  readonly sections: readonly PlanSection[];
+  /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
+  readonly lacks: readonly PlanLack[];
+}
+
+export interface PlanSection {
+  readonly heading: string;
+  readonly text: string;
+  /** What the section is at; a change names the one it was read at. */
+  readonly revision: string;
+}
+
+/** What can lack: how items are checked, what shows them, a gate, and an item that waits for one that is not there or comes after it. */
+export const PLAN_LACKS = { verify: "verify", evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
+export interface PlanLack {
+  readonly kind: (typeof PLAN_LACKS)[keyof typeof PLAN_LACKS];
+  /** The items it is about, by place; none for the gates. */
+  readonly items: readonly number[];
+  /** The number of the item that is waited for. */
+  readonly waitsFor?: number;
+}
+
+/** An item's parts as an edit writes them: one left out stays, an empty one is taken off. */
+export interface PlanItemParts {
+  readonly title?: string;
+  readonly what?: string;
+  readonly verify?: string;
+  readonly evidence?: string;
+  readonly commit?: string;
+}
+
+/** An item by its id, or by its place in the list while it has none. */
+export type PlanItemRef = string | number;
+
+/** One edit to a waiting plan. With `revision`, it is refused when the part changed since it was read. */
+export type PlanEdit =
+  | ({ readonly op: "add"; readonly title: string; readonly place?: number } & PlanItemParts)
+  | ({ readonly op: "change"; readonly item: PlanItemRef; readonly revision?: string } & PlanItemParts)
+  | { readonly op: "move"; readonly item: PlanItemRef; readonly place: number }
+  | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
+  | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
+  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string };
+
+export interface PlanEditResponse {
+  readonly plan: Plan;
+  /** The item the edit wrote; null for the contract's parts and an item taken out. */
+  readonly itemId: string | null;
+}
+
+/** The body of the answer when a part changed since it was read: what it says now. */
+export interface PlanChangedBody {
+  readonly error: "plan-changed";
+  readonly now: string;
 }
 
 export interface PlansResponse {
@@ -284,6 +345,8 @@ export const PLAN_PATHS = {
   askOwner: "/api/projects/:projectId/ask-owner",
   workers: "/api/projects/:projectId/workers",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
+  /** POST a `PlanEdit`. */
+  planEdit: "/api/projects/:projectId/plans/:planKey/edits",
   itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
   startOptions: "/api/projects/:projectId/start-options",
 } as const;

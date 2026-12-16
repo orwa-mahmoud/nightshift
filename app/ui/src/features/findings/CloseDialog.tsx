@@ -6,7 +6,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FINDING_ACTIONS } from "./use-finding-actions";
+import { FINDING_ACTIONS } from "./FindingActions";
 
 /** Closes a finding: what became of it, each choice saying what it means, and the commit or the reason the log keeps. */
 export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectId: string; finding: OpenFinding; onClose: () => void }>) => {

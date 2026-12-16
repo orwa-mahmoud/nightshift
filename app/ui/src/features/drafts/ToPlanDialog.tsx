@@ -7,7 +7,7 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./DraftActions";
 
 /** Puts drafts into a plan that waits, or a new one, after showing them in order and what they still wait for. */
 export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {

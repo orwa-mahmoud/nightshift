@@ -13,7 +13,8 @@
   "kinds": {
     "decisions": "answers and labels of decisions",
     "drafts": "changes to drafts",
-    "findings": "changes to findings"
+    "findings": "changes to findings",
+    "plans": "changes to plans"
   },
   "does": {
     "answerDecision": "Answer a decision",
@@ -58,7 +59,14 @@
     "changeCatalog": "Change a catalog entry",
     "deleteCatalog": "Delete a catalog entry",
     "changeCharacter": "Change your characters",
-    "showTour": "Show the tour again"
+    "showTour": "Show the tour again",
+    "createPlan": "Start a new plan",
+    "addItem": "Add an item to a plan",
+    "changeItem": "Change an item of a plan",
+    "moveItem": "Move an item of a plan",
+    "removeItem": "Remove an item from a plan",
+    "setGates": "Set the checks a plan runs",
+    "setSection": "Write a section of a plan's contract"
   },
   "facts": {
     "answer": "Answer",
@@ -78,7 +86,17 @@
     "name": "Name",
     "path": "Folder",
     "as": "Outcome",
-    "project": "Project"
+    "project": "Project",
+    "what": "What to build",
+    "verify": "How it is checked",
+    "evidence": "What shows it",
+    "commit": "Commit",
+    "commands": "Commands",
+    "heading": "Section",
+    "place": "Place",
+    "worker": "Builds it",
+    "review": "Reviews it",
+    "fallback": "Takes over"
   },
   "by": {
     "label": "Allowed by",

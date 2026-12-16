@@ -17,12 +17,16 @@ type Args = Readonly<Record<string, unknown>>;
 const plain = (title: string): string => plainText(parseInline(title));
 
 /** How a call's argument that names records by id is read as their titles. */
-const TITLES: Readonly<Record<string, (client: QueryClient, projectId: string) => Promise<readonly (readonly [string, string])[]>>> = {
+const TITLES: Readonly<Record<string, (client: QueryClient, projectId: string, args: Args) => Promise<readonly (readonly [string, string])[]>>> = {
   decisionId: async (client, projectId) => (await client.query(decisionsQuery(projectId))).decisions.map((decision) => [decision.id, decision.title]),
   draftId: async (_client, projectId) => (await getJson<DraftsResponse>(fillPath(DRAFT_PATHS.drafts, { projectId }))).drafts.map((draft) => [draft.id, draft.title]),
-  drafts: async (client, projectId) => (await TITLES.draftId?.(client, projectId)) ?? [],
+  drafts: async (client, projectId) => (await TITLES.draftId?.(client, projectId, {})) ?? [],
   findingId: async (_client, projectId) => (await getJson<FindingsResponse>(fillPath(FINDING_PATHS.findings, { projectId }))).findings.map((finding) => [finding.id, finding.title]),
   planKey: async (_client, projectId) => (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans.map((plan) => [plan.key, plan.name]),
+  item: async (_client, projectId, args) =>
+    (await getJson<PlansResponse>(fillPath(PLAN_PATHS.plans, { projectId }))).plans
+      .filter((plan) => plan.key === args.planKey)
+      .flatMap((plan) => plan.items.flatMap((item) => [...(item.id === null ? [] : [[item.id, item.title] as const]), [String(item.number), item.title] as const])),
   runId: async (_client, projectId) => (await getJson<RunsResponse>(fillPath(RUN_PATHS.runs, { projectId }))).runs.map((run) => [run.id, run.title]),
 };
 
@@ -34,8 +38,8 @@ export const recordNames = async (client: QueryClient, projectId: string, args: 
   const named = NAMES_A_RECORD.filter((name) => args[name] !== undefined && args[name] !== "");
   const all = await Promise.all(
     named.map(async (name) => {
-      const titles = new Map(await TITLES[name]?.(client, projectId));
-      const ids = [args[name]].flat().filter((id) => typeof id === "string");
+      const titles = new Map(await TITLES[name]?.(client, projectId, args));
+      const ids = [args[name]].flat().filter((id) => typeof id === "string" || typeof id === "number").map(String);
       return ids.map((id) => plain(titles.get(id) ?? id));
     }),
   );

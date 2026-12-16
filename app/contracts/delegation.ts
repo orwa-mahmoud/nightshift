@@ -55,8 +55,9 @@ export const DECISION_ACTIONS = ["decision.answer", "decision.answer-shown", "de
 /** The changes a person allows together, as one kind; an action in none of them is a kind of its own. */
 export const CHANGE_KINDS = {
   decisions: ["decision.answer", "decision.label", "decision.rest-later"],
-  drafts: ["draft.save", "draft.move", "draft.to-plan"],
+  drafts: ["draft.save", "draft.move"],
   findings: ["finding.close", "finding.keep"],
+  plans: ["plan.create", "draft.to-plan", "plan.add-item", "plan.change-item", "plan.move-item", "plan.set-gates", "plan.set-section", "plan.assign"],
 } as const;
 export type ChangeKind = keyof typeof CHANGE_KINDS;
 

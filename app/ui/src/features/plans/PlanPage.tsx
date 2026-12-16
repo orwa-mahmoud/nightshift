@@ -12,22 +12,26 @@ import { projectTabPath } from "@shared/project-tabs";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { Section } from "@shared/ui/Section";
-import { IconArrowsMaximize, IconPlayerPlay } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
-import { assignItem, assignItemIds, choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useWorkers } from "./api";
-import { PlanContract, PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
+import { choiceOfSeat, readStartOptions, seatOfChoice, setRoleDefault, startPlan, startSeatOfChoice, usePlan, useWorkers } from "./api";
+import { PlanGates, PlanView, seatLabel } from "@shared/records/PlanView";
 import { OpenFileLink, READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { enumOf, textArgument } from "@shared/catalog/arguments";
 import { BoardSection } from "./board/BoardSection";
 import { CouncilsSection } from "./council/CouncilsSection";
 
 import { Saved } from "./Saved";
-import { NO_REVIEW, PlanItemCard } from "./PlanItemCard";
+import { ContractEditor, sectionOf } from "./ContractEditor";
+import { ItemEditor } from "./ItemEditor";
+import { PlanItemCard } from "./PlanItemCard";
+import { PlanLacks, type PlanPlace } from "./PlanLacks";
+import { GATES_HEADING, TextEditor } from "./TextEditor";
 import { StartDialog } from "./StartDialog";
 
 const RoleDefault = ({ role, seat, choices }: Readonly<{ role: WorkerRole; seat: Seat; choices: { value: string; label: string }[] }>) => {
@@ -80,52 +84,15 @@ export const PlanPage = () => {
   const startChoices = useModelChoices({ connections: true, needs: "worker", role: MODEL_ROLES.coordinator, projectId });
   const choiceValues = [...new Set([...choices, ...reviewChoices, ...coordinatorChoices].map((choice) => choice.value))];
   const startValues = startChoices.map((choice) => choice.value);
-  const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plan(projectId, planKey) });
-
-  useAction(
-    () => ({
-      descriptor: {
-        key: "plan.assign",
-        kind: ACTION_KINDS.write,
-        description: "Set who builds an item of the open plan, who reviews it, and what takes over; an empty value clears it.",
-        arguments: {
-          type: "object",
-          properties: {
-            itemId: { type: "string", description: "The item's id, for an item that has one." },
-            number: { type: "number", description: "The item's place in the list, from 1, for an item not yet given an id; it gets one before the change is saved." },
-            worker: { type: "string", description: "`host` or `host model <id>`, or empty to use the project default." },
-            review: { type: "string", description: "`host`, `host model <id>`, `none`, or empty to use the default." },
-            fallback: { type: "string", description: "Seats in order, separated by `;`, or empty." },
-          },
-          required: [],
-          additionalProperties: false,
-        },
-      },
-      isAvailable: () => items.length > 0,
-      run: async (args) => {
-        const seat = (value: unknown) => (typeof value === "string" && value !== "" ? seatOfChoice(value) : null);
-        const named = typeof args.itemId === "string" && args.itemId !== "" ? items.find((item) => item.id === args.itemId) : items.find((item) => item.number === Number(args.number));
-        if (named === undefined) throw new Error(`the plan has no item ${String(args.itemId ?? args.number)}`);
-        // An item still without an id gets one the way Start gives it; its place in the list finds it again.
-        const itemId = named.id ?? (await assignItemIds(projectId, planKey)).plan.items.find((item) => item.number === named.number)?.id ?? null;
-        if (itemId === null) throw new Error(`item ${String(named.number)} of the plan was given no id`);
-        const update: Record<string, unknown> = {};
-        if ("worker" in args) update.worker = seat(args.worker);
-        if ("review" in args) update.review = args.review === NO_REVIEW ? NO_REVIEW : seat(args.review);
-        if ("fallback" in args) {
-          update.fallback = textArgument(args.fallback)
-            .split(";")
-            .map((part) => part.trim())
-            .filter((part) => part !== "")
-            .map(seatOfChoice);
-        }
-        const result = await assignItem(projectId, planKey, itemId, update);
-        refreshPlan();
-        return result;
-      },
-    }),
-    [projectId, planKey, items.map((item) => `${String(item.number)}:${item.id ?? ""}`).join("|")],
-  );
+  /** What a click on the list of what is missing opens: an item's part, or the gates. */
+  const [picked, setPicked] = useState<{ readonly place: PlanPlace; readonly ask: number } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [editingGates, setEditingGates] = useState(false);
+  const pick = (place: PlanPlace) => {
+    if ("gates" in place) setEditingGates(true);
+    else setPicked((before) => ({ place, ask: (before?.ask ?? 0) + 1 }));
+  };
+  const pickedOf = (item: number) => (picked !== null && "item" in picked.place && picked.place.item === item ? { part: picked.place.part, ask: picked.ask } : null);
 
   useAction(
     () => ({
@@ -207,14 +174,33 @@ export const PlanPage = () => {
               {t("start.label")}
             </Button>
           </Group>
+          <PlanLacks plan={plan.data.plan} onPick={pick} />
           {/* The items are what the plan is: first, before how it is checked, who works it and where it is planned. */}
           <Section title={t("items")}>
             {items.map((item) => (
-              <PlanItemCard key={`${String(item.number)}-${item.id ?? ""}`} projectId={projectId} planPath={plan.data.plan.path} item={item} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
+              <PlanItemCard key={item.id ?? String(item.number)} projectId={projectId} planKey={planKey} planPath={plan.data.plan.path} item={item} count={items.length} picked={pickedOf(item.number)} roles={plan.data.plan.roles} choices={choices} reviewChoices={reviewChoices} />
             ))}
+            {adding ? (
+              <ItemEditor projectId={projectId} planKey={planKey} item={null} onClose={() => { setAdding(false); }} />
+            ) : (
+              <Group>
+                <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setAdding(true); }}>
+                  {t("edit.add")}
+                </Button>
+              </Group>
+            )}
           </Section>
           <Section title={t("gates.label")}>
-            <PlanGates plan={plan.data.plan} />
+            {editingGates ? (
+              <TextEditor projectId={projectId} planKey={planKey} heading={GATES_HEADING} part={sectionOf(plan.data.plan, GATES_HEADING)} commands={plan.data.plan.gates} onClose={() => { setEditingGates(false); }} />
+            ) : (
+              <Group justify="space-between" wrap="nowrap" align="flex-start">
+                <PlanGates plan={plan.data.plan} />
+                <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} onClick={() => { setEditingGates(true); }}>
+                  {t("changeRoles")}
+                </Button>
+              </Group>
+            )}
           </Section>
           <Section title={t("defaults.label")}>
             <QueryState
@@ -267,7 +253,7 @@ export const PlanPage = () => {
             </QueryState>
           </Section>
           <Section title={t("contract")}>
-            <PlanContract plan={plan.data.plan} />
+            <ContractEditor projectId={projectId} plan={plan.data.plan} />
           </Section>
           <CouncilsSection projectId={projectId} planKey={planKey} />
           <BoardSection projectId={projectId} planKey={planKey} />

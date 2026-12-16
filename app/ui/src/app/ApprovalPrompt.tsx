@@ -19,7 +19,7 @@ import { NAMES_A_RECORD, recordNames } from "./approval-names";
 import classes from "./approval.module.css";
 
 /** The arguments with a name of their own in the window; another shows under the name it has. */
-const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
+const FACTS = ["answer", "note", "plan", "priority", "tags", "title", "what", "verify", "evidence", "commit", "commands", "heading", "place", "worker", "review", "fallback", "body", "text", "reason", "instructions", "prompt", "branch", "host", "model", "name", "path", "as"] as const;
 type FactName = (typeof FACTS)[number];
 const isFact = (name: string): name is FactName => (FACTS as readonly string[]).includes(name);
 
@@ -42,7 +42,8 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const { call, descriptor } = waiting;
   const names = useQuery({ queryKey: ["approval-names", call.idempotencyKey], queryFn: () => recordNames(client, projectId ?? "", call.args), enabled: projectId !== null });
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
-  const named = new Set([...NAMES_A_RECORD, "projectId"]);
+  // A revision only guards the change: it tells a person nothing.
+  const named = new Set([...NAMES_A_RECORD, "projectId", "revision"]);
   const facts = Object.entries(call.args).flatMap(([name, value]) => {
     const text = name === "answer" && isAnswer(value) ? tDecisions(`answer.${value}`) : readable(value);
     return named.has(name) || text === "" ? [] : [{ label: isFact(name) ? t(`facts.${name}`) : name, text }];

@@ -15,6 +15,9 @@ import { ApprovalPrompt } from "../ApprovalPrompt";
 import { FrameActions } from "../FrameActions";
 import { useBeside } from "../use-beside";
 import { DecisionActions } from "@features/decisions/DecisionActions";
+import { DraftActions } from "@features/drafts/DraftActions";
+import { FindingActions } from "@features/findings/FindingActions";
+import { PlanActions } from "@features/plans/PlanActions";
 import { RepresentativeActions } from "../RepresentativeActions";
 import { UpdateActions } from "@shared/updates/UpdateActions";
 import { GuidedHighlight } from "./GuidedHighlight";
@@ -81,6 +84,9 @@ export const Frame = () => {
       <FrameActions />
       <RepresentativeActions />
       <DecisionActions beside={beside} />
+      <PlanActions />
+      <DraftActions />
+      <FindingActions />
       <UpdateActions />
       <GuidedHighlight />
       <CatalogBridge onMoved={onMoved} />

@@ -4,7 +4,7 @@ import { Alert, Button, Group, Modal, Stack, Text, Textarea } from "@mantine/cor
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./DraftActions";
 
 /** Drops a draft, with the reason the person gives; its file stays, and it can come back. */
 export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: string; draft: Draft; onClose: () => void }>) => {

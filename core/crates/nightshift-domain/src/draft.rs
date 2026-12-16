@@ -229,34 +229,44 @@ impl Draft {
         (!draft.title.is_empty()).then_some(draft)
     }
 
-    /// The item a plan holds for this draft: its box with `id`, its lines indented under it, then
-    /// `links`, one line each.
+    /// Text as the lines under an item's box: indented, blank lines left out, and a paragraph made
+    /// a line of the item, so a nested box can never open another item.
     #[must_use]
-    pub fn item(&self, id: &str, links: &[String]) -> String {
-        let mut out = format!("\n- [ ] **{}** <!-- id: {id} -->\n", ended(&self.title));
+    pub fn under_an_item(text: &str) -> Vec<String> {
+        let mut out = Vec::new();
         let mut fenced = false;
         let mut listed = false;
-        for line in self.body.lines() {
+        for line in text.lines() {
             if line.trim_start().starts_with("```") {
                 fenced = !fenced;
             }
             if line.trim().is_empty() {
                 if fenced {
-                    out.push('\n');
+                    out.push(String::new());
                 }
                 continue;
             }
-            out.push_str(INDENT);
-            // A paragraph becomes a line of the item, so a nested box can never open another item.
-            if !fenced && !listed && !line.starts_with(['-', ' ', '`', '|', '#', '>']) {
-                out.push_str("- ");
+            let lead = if !fenced && !listed && !line.starts_with(['-', ' ', '`', '|', '#', '>']) {
                 listed = true;
+                "- "
             } else if !fenced && listed && !line.starts_with(['-', ' ', '`']) {
-                out.push_str(INDENT);
+                INDENT
             } else {
                 listed = line.starts_with('-');
-            }
-            out.push_str(line);
+                ""
+            };
+            out.push(format!("{INDENT}{lead}{line}"));
+        }
+        out
+    }
+
+    /// The item a plan holds for this draft: its box with `id`, its lines indented under it, then
+    /// `links`, one line each.
+    #[must_use]
+    pub fn item(&self, id: &str, links: &[String]) -> String {
+        let mut out = format!("\n- [ ] **{}** <!-- id: {id} -->\n", ended(&self.title));
+        for line in Self::under_an_item(&self.body) {
+            out.push_str(&line);
             out.push('\n');
         }
         for link in links {
@@ -267,7 +277,7 @@ impl Draft {
 }
 
 /// A title as an item's label writes it.
-fn ended(title: &str) -> String {
+pub(crate) fn ended(title: &str) -> String {
     if title.ends_with(['.', '?', '!', '…', ':']) {
         title.to_owned()
     } else {

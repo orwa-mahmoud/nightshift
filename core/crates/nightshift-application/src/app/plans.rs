@@ -49,6 +49,8 @@ pub enum PlansError {
     Refused(Option<String>),
     /// The decision already has an answer from someone else; it is carried, as it now stands.
     Answered(Box<Decision>),
+    /// The part of the plan changed since it was read; it is carried, as it now reads.
+    Changed(String),
     /// The records cannot be read; the message names the file.
     Unreadable(String),
 }

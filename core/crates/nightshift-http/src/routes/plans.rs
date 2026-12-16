@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
+use nightshift_application::app::plan_edits;
 use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::projects;
+use nightshift_domain::plan_edit;
 use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
 use nightshift_infra::record_index::{Query, Sort};
 
@@ -30,6 +32,13 @@ pub(super) fn failed(what: &str, e: PlansError) -> Answer {
             return Answer::json(
                 status("conflict"),
                 &json!({ "error": error("decisionAnswered"), "decision": decision_json(&now) }),
+            );
+        }
+        PlansError::Changed(now) => {
+            // Whoever wrote over an older reading is shown what it says now.
+            return Answer::json(
+                status("conflict"),
+                &json!({ "error": error("planChanged"), "now": now }),
             );
         }
         PlansError::Unreadable(why) => return internal(what, &why),
@@ -60,29 +69,6 @@ fn seat_json(s: &HostSeat) -> Value {
     out
 }
 
-/// What an item says under its line, as Markdown: its lines unindented, without the role and
-/// priority lines the screen shows on their own.
-fn item_text(body: &[String]) -> String {
-    let indent = body
-        .iter()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| l.len() - l.trim_start().len())
-        .min()
-        .unwrap_or(0);
-    body.iter()
-        .filter(|l| {
-            let t = l.trim_start().trim_start_matches("- ");
-            !["Worker:", "Review:", "Fallback:", "Priority:"]
-                .iter()
-                .any(|f| t.starts_with(f))
-        })
-        .map(|l| l.get(indent..).unwrap_or(l.trim_start()))
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_owned()
-}
-
 fn roles_json(r: &Roles) -> Value {
     json!({
         "worker": r.worker.as_ref().map(seat_json),
@@ -99,18 +85,35 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
     // The key of the label an item names; its own words when the catalog holds no such label.
     let priority =
         |said: &str| (!said.is_empty()).then(|| priorities.key_of(said).unwrap_or(said).to_owned());
+    let (sections, lacks, text) = plan_edits::extras(project, &p.key).unwrap_or_else(|e| {
+        eprintln!("ns ui: the plan {} could not be read whole: {e:?}", p.key);
+        (json!([]), json!([]), String::new())
+    });
+    let written = |id: &Option<String>| {
+        let part = id
+            .as_ref()
+            .and_then(|id| plan_edit::item_written(&text, id));
+        plan_edits::revision(&part.unwrap_or_default())
+    };
     json!({
         "key": p.key,
         "path": plans::plan_path(project, &p.key).ok(),
+        "sections": sections,
+        "lacks": lacks,
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
         "roles": roles_json(&p.roles),
-        "items": p.items.iter().map(|i| (i, roles_json(&i.roles))).map(|(i, roles)| json!({
+        "items": p.items.iter().map(|i| (i, roles_json(&i.roles), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
             "id": i.id,
             "number": i.number,
             "title": i.title,
-            "body": item_text(&i.body),
+            "body": plan_edit::body_text(&i.body),
+            "what": parts.what,
+            "verify": parts.verify,
+            "evidence": parts.evidence,
+            "commit": parts.commit,
+            "revision": written(&i.id),
             "priority": priority(&i.priority),
             "state": item_state(i.state),
             "worker": roles["worker"],
@@ -315,6 +318,9 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("workers") {
         return Some(with(&h[0], &|p| workers_answer(call, &p)));
     }
+    if let (true, Some(h)) = (post, at("planEdit")) {
+        return Some(with(&h[0], &|p| edit_answer(call, &p, &h[1])));
+    }
     if let (true, Some(h)) = (post, at("assignment")) {
         return Some(with(&h[0], &|p| {
             with_body(call, |b| {
@@ -326,6 +332,16 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
         }));
     }
     None
+}
+
+/// The plan after one edit, with the item it wrote.
+fn edit_answer(call: &Call, p: &Path, key: &str) -> Answer {
+    with_body(call, |b| {
+        plan_edits::edit(p, key, &b).map_or_else(
+            |e| failed("editing a plan", e),
+            |done| ok(&json!({ "plan": plan_json(p, &done.plan), "itemId": done.item })),
+        )
+    })
 }
 
 /// The answer `work` gives the request's body, or the refusal of a body that is not one.

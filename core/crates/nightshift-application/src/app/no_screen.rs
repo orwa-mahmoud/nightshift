@@ -30,6 +30,7 @@ fn refused(id: &str, e: PlansError) -> String {
         PlansError::Refused(why) => {
             why.unwrap_or_else(|| format!("the records did not take the change to {id}"))
         }
+        PlansError::Changed(_) => format!("{id} changed since it was read"),
         PlansError::Unreadable(why) => why,
     }
 }

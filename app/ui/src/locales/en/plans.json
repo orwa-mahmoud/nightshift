@@ -404,5 +404,48 @@
   "pick": {
     "placeholder": "Pick a plan, or name a new one",
     "starts": "Starts a new plan: {{name}}"
+  },
+  "edit": {
+    "item": "Edit the item",
+    "add": "Add an item",
+    "more": "More for {{title}}",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "removeTitle": "Remove this item?",
+    "title": "Title",
+    "what": "What to build",
+    "verify": "How it is checked",
+    "evidence": "What shows it",
+    "commit": "Commit message",
+    "heading": "Heading",
+    "text": "Text",
+    "commands": "Commands",
+    "addSection": "Add a section",
+    "hints": {
+      "what": "One bullet for each thing. \"After item 2.\" says what it waits for.",
+      "verify": "What must hold before it counts as done: a command, or a look at the screen.",
+      "evidence": "What a reader can look at, such as a screenshot. Optional.",
+      "commit": "Optional.",
+      "commands": "One command on each line, as you would type it."
+    },
+    "changed": {
+      "title": "It changed while you were writing",
+      "body": "Someone changed this in an editor or in another session. It now says:",
+      "theirs": "Take what it says now",
+      "mine": "Keep mine"
+    }
+  },
+  "lacks": {
+    "label": "What this plan lacks",
+    "note": "A list to read. The plan starts with or without them.",
+    "item": "Item {{item}}",
+    "verify": "No way to check these is written down.",
+    "evidence": "Nothing is named that will show these are done.",
+    "gates": "No command checks the work as a whole.",
+    "addGates": "Add checks",
+    "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
+    "later": "Item {{item}} waits for item {{other}}, which comes after it.",
+    "worker": "{{agent}} is not signed in or not installed here, and these items name it."
   }
 }

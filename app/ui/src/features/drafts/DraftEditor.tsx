@@ -6,7 +6,7 @@ import { useActionClick } from "@shared/catalog/use-action-click";
 import { labelChoices } from "@shared/labels/use-labels";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DRAFT_ACTIONS } from "./use-draft-actions";
+import { DRAFT_ACTIONS } from "./DraftActions";
 
 interface Props {
   readonly projectId: string;

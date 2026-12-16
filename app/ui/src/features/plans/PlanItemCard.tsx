@@ -1,12 +1,16 @@
 import type { PlanItem, PlanRoles, ReviewSeat, Seat } from "@contracts/plans";
 import { seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, MultiSelect, Paper, Select, Spoiler, Stack, Text } from "@mantine/core";
+import { classNames } from "@core/class-names";
+import { ActionIcon, Badge, Button, Group, Menu, MultiSelect, Paper, Select, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
+import { IconArrowDown, IconArrowUp, IconDots, IconPencil, IconTrash } from "@tabler/icons-react";
+import { useActionClick } from "@shared/catalog/use-action-click";
+import { ConfirmDialog } from "@shared/ui/ConfirmButton";
 import { ModelFlag } from "@shared/agents/ModelFlag";
 import { useClick } from "@shared/catalog/use-click";
 import { StateView } from "@shared/ui/StateView";
 import surfaces from "@shared/ui/surfaces.module.css";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { choiceOfSeat, seatOfChoice } from "./api";
 import { ITEM_STATE_COLOURS, seatLabel } from "@shared/records/PlanView";
@@ -17,7 +21,11 @@ import { recordLinks } from "@shared/records/paths";
 import { parseBlocks } from "@shared/markdown/parse";
 import { InlineText } from "@shared/markdown/InlineText";
 
+import { ItemEditor, type ItemPart } from "./ItemEditor";
+import classes from "./plan-item.module.css";
+import { PLAN_ACTIONS } from "./PlanActions";
 import { Saved } from "./Saved";
+import { useFresh } from "./use-fresh";
 
 /** The value a picker holds for "no review". */
 export const NO_REVIEW = "none";
@@ -59,7 +67,7 @@ const BODY_FOLD = 150;
  * One item: what it says, and who builds it, reviews it and takes over. The roles read as one line;
  * changing them opens the pickers, and Save keeps them together.
  */
-export const PlanItemCard = ({ projectId, planPath, item, roles, choices, reviewChoices }: Readonly<{ projectId: string; planPath: string | null; item: PlanItem; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
+export const PlanItemCard = ({ projectId, planKey, planPath, item, count, picked, roles, choices, reviewChoices }: Readonly<{ projectId: string; planKey: string; planPath: string | null; item: PlanItem; count: number; /** The part a click elsewhere asked to open, with a number that grows with each ask. */ picked: { readonly part: ItemPart | "roles"; readonly ask: number } | null; roles: PlanRoles; choices: { value: string; label: string }[]; reviewChoices: { value: string; label: string }[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
   const labels = useLabels(projectId);
   const inherited = useInherited(roles);
@@ -71,6 +79,18 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
   const blocks = useMemo(() => parseBlocks(item.body), [item.body]);
   const links = useMemo(() => recordLinks(projectId, planPath), [projectId, planPath]);
   const [changing, setChanging] = useState(false);
+  const [editing, setEditing] = useState<ItemPart | "title" | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const moving = useActionClick(PLAN_ACTIONS.move);
+  const taking = useActionClick(PLAN_ACTIONS.remove);
+  const card = useRef<HTMLDivElement>(null);
+  const fresh = useFresh(item.revision);
+  useEffect(() => {
+    if (picked === null) return;
+    card.current?.scrollIntoView({ block: "center" });
+    if (picked.part === "roles") setChanging(true);
+    else setEditing(picked.part);
+  }, [picked?.ask]);
   const saved = {
     worker: choiceOfSeat(item.worker),
     review: item.review === "none" ? NO_REVIEW : choiceOfSeat(item.review),
@@ -80,6 +100,9 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
   const [review, setReview] = useState<string | null>(saved.review);
   const [fallback, setFallback] = useState<string[]>(saved.fallback);
   const changed = worker !== saved.worker || review !== saved.review || fallback.join(";") !== saved.fallback.join(";");
+  const named = { projectId, planKey, item: item.id ?? item.number };
+  const move = (place: number) => { moving.send({ ...named, place }); };
+  const moveProblem = moving.problem ?? taking.problem;
   const cancel = () => {
     setWorker(saved.worker);
     setReview(saved.review);
@@ -87,18 +110,40 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
     setChanging(false);
   };
   return (
-    <Paper p="md" radius="lg" className={surfaces.solid} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
+    <Paper p="md" radius="lg" ref={card} className={classNames(surfaces.solid, fresh ? classes.fresh : "")} data-testid="plan-item" data-item={item.id ?? ""} data-number={item.number}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           <Text fw={600} style={{ overflowWrap: "anywhere" }}>
             <InlineText text={item.title} />
           </Text>
-          <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
-            {tRuns(`item.${item.state}`)}
-          </Badge>
+          <Group gap={4} wrap="nowrap" style={{ flex: "none" }}>
+            <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]}>
+              {tRuns(`item.${item.state}`)}
+            </Badge>
+            <Tooltip label={t("edit.item")}>
+              <ActionIcon variant="subtle" size="sm" aria-label={`${t("edit.item")}: ${item.title}`} onClick={() => { setEditing("title"); }}>
+                <IconPencil size={14} />
+              </ActionIcon>
+            </Tooltip>
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="subtle" size="sm" aria-label={t("edit.more", { title: item.title })}>
+                  <IconDots size={14} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item leftSection={<IconArrowUp size={14} />} disabled={item.number === 1} onClick={() => { move(item.number - 1); }}>{t("edit.up")}</Menu.Item>
+                <Menu.Item leftSection={<IconArrowDown size={14} />} disabled={item.number === count} onClick={() => { move(item.number + 1); }}>{t("edit.down")}</Menu.Item>
+                <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={() => { setRemoving(true); }}>{t("edit.remove")}</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          </Group>
         </Group>
+        <ConfirmDialog opened={removing} title={t("edit.removeTitle")} body={item.title} action={t("edit.remove")} onClose={() => { setRemoving(false); }} onConfirm={() => { taking.send({ ...named, revision: item.revision }); }} />
+        {moveProblem !== null && <StateView state={{ kind: "failed", message: moveProblem }} />}
+        {editing !== null && <ItemEditor projectId={projectId} planKey={planKey} item={item} focus={editing} onClose={() => { setEditing(null); }} />}
         <LabelBadges labels={labels} priority={item.priority} tags={[]} />
-        {blocks.length > 0 && (
+        {editing === null && blocks.length > 0 && (
           <Spoiler maxHeight={BODY_FOLD} showLabel={tCommon("longText.more")} hideLabel={tCommon("longText.less")}>
             <Text component="div" size="sm" data-testid="plan-item-body">
               <Blocks blocks={blocks} context={links} />
@@ -144,10 +189,9 @@ export const PlanItemCard = ({ projectId, planPath, item, roles, choices, review
                 disabled={!changed}
                 onClick={() => {
                   call(
-                    "plan.assign",
+                    PLAN_ACTIONS.assign,
                     {
-                      ...(item.id === null ? {} : { itemId: item.id }),
-                      number: item.number,
+                      ...named,
                       worker: worker ?? "",
                       review: review ?? "",
                       fallback: fallback.join(";"),

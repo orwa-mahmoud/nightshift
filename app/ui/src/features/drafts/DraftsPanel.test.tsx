@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
+import { DraftActions } from "./DraftActions";
 import { DraftsPanel } from "./DraftsPanel";
 
 const LAMP: Draft = { id: "la1p", kind: "draft", state: "open", title: "Fix the lamp", body: "- Verify: it lights.", priority: "high", tags: ["bug"], after: [], from: "", created: "2026-12-16 10:00 (UTC+04:00)", plan: "", closed: "", path: ".nightshift/staging/drafts/fix-the-lamp-la1p.md" };
@@ -18,7 +19,7 @@ let sent: { url: string; body: unknown }[];
 let refusal: string | null;
 
 const show = (path = "/projects/p1?tab=drafts") => {
-  const router = createMemoryRouter([{ path: "/projects/:projectId", element: <DraftsPanel projectId="p1" /> }], { initialEntries: [path] });
+  const router = createMemoryRouter([{ path: "/projects/:projectId", element: <><DraftActions /><DraftsPanel projectId="p1" /></> }], { initialEntries: [path] });
   renderWithProviders(<RouterProvider router={router} />);
   return router;
 };
