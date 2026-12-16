@@ -530,14 +530,27 @@ fn merged(sources: &[Source], held: &[Held], c: &Catalog) -> Tree {
             merge_group(&mut tree.groups, &s.label, key, readme.as_deref());
         }
     }
-    let mut ranked: Vec<(u8, Entry)> = tree
+    let listed = if c.order == "listed" {
+        sources
+            .iter()
+            .rev()
+            .find_map(|s| order_in(&s.dir))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut ranked: Vec<(usize, Entry)> = tree
         .entries
         .into_iter()
         .map(|e| {
             let rank = if c.order == "match" {
-                cat::rank(&fs::read_to_string(&e.file).unwrap_or_default())
+                usize::from(cat::rank(&fs::read_to_string(&e.file).unwrap_or_default()))
             } else {
-                0
+                // An entry the list does not name follows the ones it does.
+                listed
+                    .iter()
+                    .position(|k| *k == e.key)
+                    .unwrap_or(listed.len())
             };
             (rank, e)
         })
@@ -601,16 +614,32 @@ pub fn scope_dir(site: Option<&Site>, name: &str, scope: Scope) -> Option<PathBu
 /// The file in a scope's folder that lists the keys hidden there, one a line.
 pub const HIDDEN_FILE: &str = ".hidden";
 
-/// The keys a folder's hidden list names. A line that is not a key is passed over.
-#[must_use]
-pub fn hidden_in(dir: &Path) -> Vec<String> {
-    fs::read_to_string(dir.join(HIDDEN_FILE)).map_or_default(|text| {
+/// The file in a catalog's folder that gives its entries' order, one key a line.
+pub const ORDER_FILE: &str = ".order";
+
+/// The keys a list in a folder names, one a line; `None` when the folder keeps no such list. A
+/// line that is not a key is passed over.
+fn keys_in(dir: &Path, list: &str) -> Option<Vec<String>> {
+    let text = fs::read_to_string(dir.join(list)).ok()?;
+    Some(
         text.lines()
             .map(str::trim)
             .filter(|l| cat::key_valid(l))
             .map(str::to_owned)
-            .collect()
-    })
+            .collect(),
+    )
+}
+
+/// The keys a folder's hidden list names.
+#[must_use]
+pub fn hidden_in(dir: &Path) -> Vec<String> {
+    keys_in(dir, HIDDEN_FILE).unwrap_or_default()
+}
+
+/// The order a folder gives its catalog's entries; `None` when it gives none.
+#[must_use]
+pub fn order_in(dir: &Path) -> Option<Vec<String>> {
+    keys_in(dir, ORDER_FILE)
 }
 
 /// Whether `list` hides `key`: it names the key, or a folder above it.

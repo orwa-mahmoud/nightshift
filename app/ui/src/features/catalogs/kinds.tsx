@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconBooks, IconCamera, IconClipboardList, IconReceipt, IconShieldCheck, type Icon } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBooks, IconCamera, IconClipboardList, IconFlag, IconReceipt, IconShieldCheck, IconTag, type Icon } from "@tabler/icons-react";
 import { type CatalogName, isCatalogName } from "./words";
 
 /** The picture each catalog kind wears, in its rail, on its cards and on its entries. */
@@ -8,6 +8,8 @@ const KIND_ICONS: Readonly<Record<CatalogName, Icon>> = {
   gates: IconShieldCheck,
   "edge-cases": IconAlertTriangle,
   receipts: IconReceipt,
+  priorities: IconFlag,
+  tags: IconTag,
 };
 
 /** The colour each kind wears, so a search across kinds tells them apart at a glance. */
@@ -17,6 +19,8 @@ const KIND_COLOURS: Readonly<Record<CatalogName, string>> = {
   gates: "grape",
   "edge-cases": "orange",
   receipts: "indigo",
+  priorities: "red",
+  tags: "cyan",
 };
 
 /** A kind's picture; one the plugin adds later wears the catalogs' own. */

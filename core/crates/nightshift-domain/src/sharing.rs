@@ -91,6 +91,8 @@ impl Category {
                 "catalog-gates",
                 "catalog-edge-cases",
                 "catalog-receipts",
+                "catalog-priorities",
+                "catalog-tags",
             ],
             Self::Rules => &["rules", "settings", "shift-defaults"],
         }

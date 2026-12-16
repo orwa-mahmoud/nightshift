@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::catalog::{problems, shift_line, Catalog};
+use nightshift_domain::catalog::{opening, problems, shift_line, Catalog};
 use nightshift_infra::catalog::{self, Reach};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
@@ -188,9 +188,15 @@ fn list(root: &Path, site: Option<&Site>, row: &Catalog) -> u8 {
             let text = fs::read_to_string(&e.file).unwrap_or_default();
             println!("{}", shift_line(&e.key, &text));
         } else {
+            // A label says when to use it under its heading, which is what picks one.
+            let about = if row.rule == "label" && e.description.is_empty() {
+                opening(&fs::read_to_string(&e.file).unwrap_or_default())
+            } else {
+                e.description
+            };
             println!(
-                "{}\t{}\t{}\t{}\t{}",
-                e.key, e.title, e.description, e.source, e.replaced
+                "{}\t{}\t{about}\t{}\t{}",
+                e.key, e.title, e.source, e.replaced
             );
         }
     }

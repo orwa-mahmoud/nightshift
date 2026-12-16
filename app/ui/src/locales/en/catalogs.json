@@ -5,14 +5,18 @@
     "evidence": "Evidence",
     "gates": "Gates",
     "edge-cases": "Edge cases",
-    "receipts": "Receipt templates"
+    "receipts": "Receipt templates",
+    "priorities": "Priorities",
+    "tags": "Tags"
   },
   "about": {
     "shifts": "Ready pieces of work a shift can take on.",
     "evidence": "What to collect so a result can be judged without running it again.",
     "gates": "The checks that must pass, for each kind of project.",
     "edge-cases": "Situations worth a test, grouped by the kind of work.",
-    "receipts": "The shapes an item's receipt can take; one of them is the shape in force."
+    "receipts": "The shapes an item's receipt can take; one of them is the shape in force.",
+    "priorities": "How much something matters, most urgent first. Every decision and draft can carry one.",
+    "tags": "What something is about. A decision or a draft can carry several."
   },
   "sources": {
     "shipped": "Shipped",
@@ -55,7 +59,8 @@
     "match": "Matched as",
     "files": "Files it collects",
     "min": "At least",
-    "type": "Kind of file"
+    "type": "Kind of file",
+    "color": "Colour"
   },
   "factValues": {
     "finite": "Finite: ends when its item is done",

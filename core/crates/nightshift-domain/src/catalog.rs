@@ -15,6 +15,27 @@ pub const GENERAL: &str = "general";
 /// The file name, without `.md`, of the file that names a folder's group.
 pub const GROUP: &str = "README";
 
+/// What the line that gives a label its colour opens with.
+const COLOR: &str = "Color:";
+
+/// Whether `text` is a colour a label can have: a name, or six hexadecimal digits after `#`.
+fn colour_valid(text: &str) -> bool {
+    match text.strip_prefix('#') {
+        Some(hex) => hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => !text.is_empty() && text.bytes().all(|b| b.is_ascii_lowercase()),
+    }
+}
+
+/// The first line of `text` that opens with `name`, without it.
+fn named_line(text: &str, name: &str) -> Option<String> {
+    let mut t = Text::new();
+    text.split_terminator('\n').find_map(|raw| {
+        let line = t.line(raw)?;
+        line.strip_prefix(name)
+            .map(|v| v.trim_matches([' ', '\t']).to_owned())
+    })
+}
+
 /// One registry row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalog {
@@ -377,6 +398,8 @@ impl Scan {
             Inside::Prose => {
                 if rule == "match" {
                     self.matched(line);
+                } else if rule == "label" {
+                    self.coloured(line);
                 }
             }
         }
@@ -411,6 +434,20 @@ impl Scan {
         }
         if self.match_seen {
             self.fail("duplicate match");
+        }
+        self.match_seen = true;
+    }
+
+    /// A label's `Color:` line, which a label may leave out.
+    fn coloured(&mut self, line: &str) {
+        let Some(v) = line.strip_prefix(COLOR) else {
+            return;
+        };
+        if !colour_valid(v.trim()) {
+            self.fail("invalid color: a colour name such as orange, or #rrggbb");
+        }
+        if self.match_seen {
+            self.fail("duplicate color");
         }
         self.match_seen = true;
     }
@@ -515,7 +552,7 @@ fn unfenced(text: &str) -> Vec<String> {
 }
 
 /// What the code reads from an entry beyond its heading, by name: a shift's `ending`, an evidence
-/// entry's `files`, `min` and `type`, a gate stack's `match`.
+/// entry's `files`, `min` and `type`, a gate stack's `match`, a label's `color`.
 #[must_use]
 pub fn facts(text: &str, rule: &str) -> Vec<(&'static str, String)> {
     let mut out = Vec::new();
@@ -527,14 +564,13 @@ pub fn facts(text: &str, rule: &str) -> Vec<(&'static str, String)> {
             }
         }
         "match" => {
-            let mut t = Text::new();
-            let found = text.split_terminator('\n').find_map(|raw| {
-                let line = t.line(raw)?;
-                line.strip_prefix("Match:")
-                    .map(|v| v.trim_matches([' ', '\t']).to_owned())
-            });
-            if let Some(v) = found {
+            if let Some(v) = named_line(text, "Match:") {
                 out.push(("match", v));
+            }
+        }
+        "label" => {
+            if let Some(v) = named_line(text, COLOR) {
+                out.push(("color", v));
             }
         }
         r if r.starts_with("fence:") => {
@@ -581,6 +617,7 @@ pub fn fact_names(rule: &str) -> &'static [&'static str] {
     match rule {
         "shift" => &["ending"],
         "match" => &["match"],
+        "label" => &["color"],
         r if r.starts_with("fence:") => &["files", "min", "type"],
         _ => &[],
     }
@@ -598,7 +635,7 @@ fn read_lines(text: &str) -> Vec<(usize, String)> {
 
 /// `text` with its heading and the facts its rule reads set from a form: the title and the
 /// description go into the first H1 (with a shift's `ending` between them), a gate stack's
-/// `match` into its `Match:` line, and an evidence entry's `files`, `min` and `type` into its
+/// `match` into its `Match:` line, a label's `color` into its `Color:` line, and an evidence entry's `files`, `min` and `type` into its
 /// check block. A part the text lacks is added; a fact left empty is left as the text has it.
 #[must_use]
 pub fn revised(
@@ -634,12 +671,15 @@ pub fn revised(
         Some((n, _)) => lines[*n] = h1,
         None => lines.splice(0..0, [h1, String::new()]).for_each(drop),
     }
-    if rule == "match" {
-        if let Some(v) = fact("match") {
-            match read.iter().find(|(_, l)| l.starts_with("Match:")) {
-                Some((n, _)) => lines[*n] = format!("Match: {v}"),
+    for (of, name, opens) in [("match", "match", "Match:"), ("label", "color", COLOR)] {
+        if rule != of {
+            continue;
+        }
+        if let Some(v) = fact(name) {
+            match read.iter().find(|(_, l)| l.starts_with(opens)) {
+                Some((n, _)) => lines[*n] = format!("{opens} {v}"),
                 None => lines
-                    .splice(1..1, [String::new(), format!("Match: {v}")])
+                    .splice(1..1, [String::new(), format!("{opens} {v}")])
                     .for_each(drop),
             }
         }

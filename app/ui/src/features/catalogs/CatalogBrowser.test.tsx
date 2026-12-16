@@ -30,6 +30,7 @@ const group = (key: string, title: string, heldBy: CatalogGroup["heldBy"] = [CAT
 const GATES: Catalog = {
   name: "gates",
   factNames: ["match"],
+  ordered: false,
   ready: false,
   groups: [group("languages", "Languages"), group("house", "House rules", [CATALOG_SOURCES.team])],
   entries: [
@@ -42,7 +43,7 @@ const GATES: Catalog = {
   problems: [{ key: "house/broken", source: CATALOG_SOURCES.team, location: ".nightshift/catalogs/gates/house/broken.md", line: 5, text: "invalid match" }],
 };
 
-const SHIFTS: Catalog = { name: "shifts", factNames: ["ending"], ready: true, groups: [], entries: [entry("tidy", { title: "Tidy", facts: [{ name: "ending", value: "finite" }] })], problems: [] };
+const SHIFTS: Catalog = { name: "shifts", factNames: ["ending"], ordered: false, ready: true, groups: [], entries: [entry("tidy", { title: "Tidy", facts: [{ name: "ending", value: "finite" }] })], problems: [] };
 const ALL: CatalogsResponse = { catalogs: [SHIFTS, { ...SHIFTS, name: "evidence", ready: false, entries: [] }, GATES, { ...SHIFTS, name: "edge-cases", ready: false, entries: [] }] };
 
 const TEXT = "# House lint — the team's linter\n\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";

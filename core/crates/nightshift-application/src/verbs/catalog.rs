@@ -34,6 +34,7 @@ struct Args {
     title: Option<String>,
     description: Option<String>,
     set: Vec<(String, String)>,
+    keys: Option<Vec<String>>,
     folder: bool,
 }
 
@@ -68,6 +69,15 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--to" => a.to = v,
             "--from" => a.from = v,
             "--plan" => a.plan = v,
+            "--keys" => {
+                a.keys = Some(
+                    v.split(',')
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                );
+            }
             "--title" => a.title = Some(v),
             "--description" => a.description = Some(v),
             "--set" => {
@@ -181,6 +191,35 @@ fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
     Ok(format!("wrote {}", file.display()))
 }
 
+/// Put a catalog's entries in the order the call names.
+fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
+    if g.row.order != "listed" {
+        return Err(Stop::Refused(format!(
+            "the {} catalog keeps its own order",
+            a.catalog
+        )));
+    }
+    let keys = a
+        .keys
+        .as_ref()
+        .ok_or_else(|| Stop::Refused("order needs --keys KEY,KEY".into()))?;
+    let held = catalog::survey(&g.root, g.site.as_ref(), &a.catalog)
+        .tree
+        .entries;
+    if let Some(key) = keys.iter().find(|k| !held.iter().any(|e| e.key == **k)) {
+        return Err(Stop::Missing(format!(
+            "no entry {key} in the {} catalog",
+            a.catalog
+        )));
+    }
+    let file = shape::set_order(&g.dir, keys)?;
+    Ok(format!(
+        "{} {}",
+        if keys.is_empty() { "removed" } else { "wrote" },
+        file.display()
+    ))
+}
+
 /// Add a shift entry's ready item to a plan, under the site lock.
 fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
     if g.row.rule != "shift" {
@@ -286,6 +325,7 @@ fn work(a: &Args) -> Result<String, Stop> {
             need_key()?;
             use_in_plan(a, &g)
         }
+        "order" => order(a, &g),
         "" => Err(Stop::Refused("an action is required".into())),
         other => Err(Stop::Refused(format!("unknown action: {other}"))),
     }

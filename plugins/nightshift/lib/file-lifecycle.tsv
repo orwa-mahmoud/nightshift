@@ -23,8 +23,10 @@ capabilities	derived	model	rebuilt from the work target's manifests	work-target	
 catalog-edge-cases	personal	owner	the owner's own folder	-	kept
 catalog-evidence	personal	owner	the owner's own folder	-	kept
 catalog-gates	personal	owner	the owner's own folder	-	kept
+catalog-priorities	personal	owner	the owner's own folder	-	kept
 catalog-receipts	personal	owner	the owner's own folder	-	kept
 catalog-shifts	personal	owner	the owner's own folder	-	kept
+catalog-tags	personal	owner	the owner's own folder	-	kept
 clock-out-reminder	temporary	core	the shift ends	-	shift-ended
 context-reset	temporary	core	the next session starts	-	shift-ended
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended

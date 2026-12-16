@@ -47,6 +47,7 @@ export const CATALOG_ACTIONS = {
   show: "show",
   remove: "delete",
   use: "use",
+  order: "order",
 } as const;
 export type CatalogAction = (typeof CATALOG_ACTIONS)[keyof typeof CATALOG_ACTIONS];
 
@@ -65,7 +66,7 @@ export const CATALOG_REFUSALS = {
 } as const;
 export type CatalogRefusal = (typeof CATALOG_REFUSALS)[keyof typeof CATALOG_REFUSALS];
 
-/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type. */
+/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color. */
 export interface CatalogFact {
   readonly name: string;
   readonly value: string;
@@ -116,10 +117,12 @@ export interface CatalogProblem {
 }
 
 export interface Catalog {
-  /** `shifts`, `evidence`, `gates` or `edge-cases`. */
+  /** Such as `shifts`, `gates` or `priorities`. */
   readonly name: string;
   /** The names of the facts the code reads from an entry of this catalog. */
   readonly factNames: readonly string[];
+  /** Whether a person sets the order of its entries; the entries come in that order. */
+  readonly ordered: boolean;
   /** Whether an entry carries a ready item a plan can take. */
   readonly ready: boolean;
   readonly entries: readonly CatalogEntry[];
@@ -144,7 +147,10 @@ export interface CatalogEntryDetail {
 export interface CatalogChange {
   readonly action: CatalogAction;
   readonly scope: CatalogScope;
-  readonly key: string;
+  /** The entry or folder the change is about; every action but `order` needs it. */
+  readonly key?: string;
+  /** order: every key, first to last; empty goes back to the order beneath. */
+  readonly keys?: readonly string[];
   /** move, copy: the key it goes to. */
   readonly to?: string;
   /** move, delete: the key names a folder. */

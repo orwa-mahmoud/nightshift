@@ -9,10 +9,11 @@ ns catalog — shape a catalog's own folders: the team's in the project, or your
   ns catalog show   --key KEY
   ns catalog delete --key KEY [--folder]
   ns catalog use    --key KEY --plan NAME
+  ns catalog order  --keys KEY,KEY...
 
   every form: [--catalog NAME] [--for team|me] [--project DIR] [--plugin-root DIR]
 
-NAME is shifts (the default), evidence, gates or edge-cases. --for team (the default) writes the
+NAME is shifts (the default), evidence, gates, edge-cases, receipts, priorities or tags. --for team (the default) writes the
 project's folder, .nightshift/catalogs/<catalog>/, which travels through Git; --for me writes
 your user folder, which every project of yours reads. The shipped catalog and the folders the
 rules file names are never written.
@@ -26,7 +27,7 @@ new     starts the entry KEY from the template in force.
 save    checks the text in FILE against what Nightshift reads from an entry of that catalog,
         then writes it as the entry KEY. --title and --description set its heading; --set
         sets a fact the catalog reads: ending (shifts), match (gates), files, min, type
-        (evidence). A text that fails is not written; each problem is printed as
+        (evidence), color (priorities, tags). A text that fails is not written; each problem is printed as
         `problem<TAB>line<TAB>what`, the line empty for a part the entry lacks.
 hide    takes KEY, or every entry under the folder KEY, out of what catalog-index lists: for
         the team, or with --for me for you alone. The entry stays where it is; show undoes it.
@@ -35,6 +36,9 @@ delete  removes the entry KEY of that folder, after which a shipped entry at the
         cannot be deleted: hide it.
 use     adds the ready item of the shift entry KEY to the plan NAME, at the end of its items,
         with a fresh id. A plan that does not exist is started the way plan-new starts one.
+order   puts the priorities or the tags in the order given, first to last; entries left out
+        follow by name. With no key (--keys "") that folder's order goes, and the one beneath
+        it is in force again: yours, then the shipped one.
 
 Each prints one line naming what it wrote: `wrote <file>`, `moved <from> <to>`,
 `removed <path>`, `hidden <key> <team|me>`, `shown <key> <team|me>`, `added <id> <plan file>`.

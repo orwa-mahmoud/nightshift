@@ -22,6 +22,7 @@ const group = (key: string, title = key): CatalogGroup => ({ key, title, descrip
 const catalog: Catalog = {
   name: "gates",
   factNames: ["match"],
+  ordered: false,
   ready: false,
   groups: [group("languages", "Languages"), group("languages/php", "PHP family"), group("house")],
   entries: [

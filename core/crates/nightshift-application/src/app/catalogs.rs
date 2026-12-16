@@ -100,7 +100,10 @@ fn problem_json(project: Option<&Path>, p: &Problem) -> Value {
 }
 
 fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
-    let rule = catalog::row(name).map_or_default(|c| c.rule);
+    let Some(row) = catalog::row(name) else {
+        return Value::Null;
+    };
+    let rule = &row.rule;
     let held_by = |key: &str| {
         s.folders
             .iter()
@@ -109,11 +112,12 @@ fn catalog_json(project: Option<&Path>, name: &str, s: &Survey) -> Value {
     };
     json!({
         "name": name,
-        "factNames": cat::fact_names(&rule),
+        "factNames": cat::fact_names(rule),
+        "ordered": row.order == "listed",
         "ready": rule == "shift",
         "entries": s.tree.entries.iter().map(|e| {
             let text = std::fs::read_to_string(&e.file).unwrap_or_default();
-            entry_json(project, s, &rule, e, &text)
+            entry_json(project, s, rule, e, &text)
         }).collect::<Vec<_>>(),
         "groups": s.tree.groups.iter().map(|g| json!({
             "key": g.key,
@@ -225,10 +229,11 @@ fn arguments(
     name: &str,
     body: &Value,
 ) -> Result<(Vec<String>, Option<String>), CatalogsError> {
-    const FIELDS: [&str; 10] = [
+    const FIELDS: [&str; 11] = [
         "action",
         "scope",
         "key",
+        "keys",
         "to",
         "folder",
         "title",
@@ -256,18 +261,19 @@ fn arguments(
         }
         Some(_) => {}
     }
-    let mut args: Vec<String> = [
-        "catalog",
-        &action,
-        "--catalog",
-        name,
-        "--for",
-        &scope,
-        "--key",
-        &need("key")?,
-    ]
-    .map(str::to_owned)
-    .into();
+    let mut args: Vec<String> = ["catalog", &action, "--catalog", name, "--for", &scope]
+        .map(str::to_owned)
+        .into();
+    if action == value("CATALOG_ACTIONS", "order") {
+        let keys = f
+            .get("keys")
+            .and_then(Value::as_array)
+            .and_then(|all| all.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+            .ok_or_else(|| CatalogsError::Invalid("an order carries its keys".into()))?;
+        args.extend(["--keys".to_owned(), keys.join(",")]);
+    } else {
+        args.extend(["--key".to_owned(), need("key")?]);
+    }
     if let Some(p) = project {
         args.extend(["--project".to_owned(), p.to_string_lossy().into_owned()]);
     }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::catalog as cat;
 
-use crate::catalog::{blocked, hidden_in, HIDDEN_FILE};
+use crate::catalog::{blocked, hidden_in, order_in, HIDDEN_FILE, ORDER_FILE};
 use crate::state_dir::{is_plain_file, is_plain_folder};
 
 /// Why a change was not made.
@@ -246,14 +246,38 @@ pub fn set_hidden(dir: &Path, key: &str, hide: bool) -> Result<bool, Stop> {
     } else {
         list.retain(|k| k != key);
     }
-    let file = dir.join(HIDDEN_FILE);
-    if list.is_empty() {
+    write_keys(dir, HIDDEN_FILE, &list)?;
+    Ok(true)
+}
+
+/// Keep `keys` as the list `name` in `dir`, one a line; an empty list removes the file.
+fn write_keys(dir: &Path, name: &str, keys: &[String]) -> Result<PathBuf, Stop> {
+    let file = dir.join(name);
+    if keys.is_empty() {
         fs::remove_file(&file).map_err(|e| io("removing", &file, &e))?;
-        return Ok(true);
+        return Ok(file);
     }
     fs::create_dir_all(dir).map_err(|e| io("creating", dir, &e))?;
-    let mut text = list.join("\n");
+    let mut text = keys.join("\n");
     text.push('\n');
     crate::write::replace(&file, &text).map_err(|e| io("writing", &file, &e))?;
-    Ok(true)
+    Ok(file)
+}
+
+/// Keep `keys` as the order `dir` gives its catalog's entries; with none, `dir` gives no order
+/// and the one beneath it is in force again.
+///
+/// # Errors
+/// A key is malformed or named twice, or the list cannot be written.
+pub fn set_order(dir: &Path, keys: &[String]) -> Result<PathBuf, Stop> {
+    for (at, key) in keys.iter().enumerate() {
+        checked(key)?;
+        if keys[..at].contains(key) {
+            return refused(format!("{key} is named twice"));
+        }
+    }
+    if keys.is_empty() && order_in(dir).is_none() {
+        return Ok(dir.join(ORDER_FILE));
+    }
+    write_keys(dir, ORDER_FILE, keys)
 }
