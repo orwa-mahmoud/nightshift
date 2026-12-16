@@ -34,7 +34,7 @@ import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
 import { playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
-import { COORDINATOR, type FloorWorker, floorAt, spanOf } from "./replay";
+import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
 import { stageAt } from "./stage";
 import { SECOND_MS } from "@core/time";
 import { enumOf } from "@shared/catalog/arguments";
@@ -147,10 +147,7 @@ export const FloorPage = () => {
   const [speed, setSpeed] = useState<Speed>("normal");
   const [picked, setPicked] = useState<FloorPick | null>(null);
 
-  const events = useMemo(() => {
-    const known = new Set((timeline.data?.events ?? []).map((event) => event.id));
-    return [...(timeline.data?.events ?? []), ...extra.filter((event) => !known.has(event.id))];
-  }, [timeline.data, extra]);
+  const events = useMemo(() => withLive(timeline.data?.events ?? [], extra), [timeline.data, extra]);
   const span = spanOf(events);
   const items = run.data?.items ?? [];
   const live = run.data?.state === RUN_STATES.armed;

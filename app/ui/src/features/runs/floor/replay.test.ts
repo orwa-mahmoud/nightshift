@@ -2,7 +2,7 @@ import type { RunItem } from "@contracts/runs";
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { glanceOf } from "./glance";
-import { type FloorState, floorAt, spanOf } from "./replay";
+import { type FloorState, floorAt, spanOf, withLive } from "./replay";
 import { DECISION_ID, SIX_EVENTS, SIX_ITEMS, SIX_ORDER, sixAt } from "./six-runs.fixture";
 
 const ITEMS: RunItem[] = [
@@ -43,6 +43,12 @@ const moment = (time: string) => Date.parse(`2026-11-18T${time}:00+04:00`);
 const station = (state: FloorState, itemId: string) => state.stations.find((candidate) => candidate.itemId === itemId);
 
 describe("replaying a shift on the floor", () => {
+  it("puts a moment that is told late at its own time, and one it has already in once", () => {
+    const read = [at("02:10", "start"), at("02:12", "helper-joined", "a1aa")];
+    const crashed = at("02:11", "helper-ended", "b2bb");
+    expect(withLive(read, [crashed, at("02:12", "helper-joined", "a1aa")]).map((event) => event.id)).toEqual([read[0]?.id, crashed.id, read[1]?.id]);
+  });
+
   it("covers the shift from its first moment to its last", () => {
     expect(spanOf(EVENTS)).toEqual({ from: moment("06:00"), to: moment("08:30") });
     expect(spanOf([])).toBeNull();

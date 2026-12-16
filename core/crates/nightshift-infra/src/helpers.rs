@@ -171,8 +171,12 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .and_then(|d| i64::try_from(d.as_secs()).ok());
+            // It was there at least a moment: a launch and an end of one second read as one.
+            let begun = worker_result(site, &gone.helper, "started")
+                .and_then(|t| nightshift_domain::scheduled::parse_stamp(&t))
+                .map_or(i64::MIN, |t| t + 1);
             let at = crate::clock::local_time(
-                wrote.unwrap_or_else(crate::clock::epoch_now),
+                wrote.unwrap_or_else(crate::clock::epoch_now).max(begun),
                 crate::clock::Precision::Second,
             )?;
             let line = Left {

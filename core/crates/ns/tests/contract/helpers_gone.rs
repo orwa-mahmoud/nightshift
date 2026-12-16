@@ -27,8 +27,17 @@ fn a_helper_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
     );
     sleeper.kill().expect("the sleeper is stopped");
     sleeper.wait().expect("the sleeper is reaped");
+    // It wrote nothing after its launch, so it is gone a second later, never in the same one.
+    std::fs::write(
+        run.path("worker-result").expect("its path"),
+        "host=codex\nstarted=2099-01-01 10:00:00 (UTC+00:00)\n",
+    )
+    .expect("written");
     let said = gone_unsaid(&site, "night", &started);
     assert_eq!(said.len(), 1);
+    let at =
+        nightshift_domain::scheduled::parse_stamp(said[0].1.split(" · ").next().expect("a time"));
+    assert_eq!(at, Some(4_070_944_801));
     let (gone, line) = &said[0];
     assert_eq!((&gone.helper, gone.item.as_str()), (&helper, "bb22"));
     assert!(line.contains(&format!("helper {helper} left item bb22")));

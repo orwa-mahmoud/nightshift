@@ -229,6 +229,13 @@ const stationOf = (item: RunItem): MutableStation => ({
   since: null,
 });
 
+/** A timeline with the moments that arrived since it was read, each at its own time: one may be told later than it happened. */
+export const withLive = (events: readonly TimelineEvent[], arrived: readonly TimelineEvent[]): readonly TimelineEvent[] => {
+  const known = new Set(events.map((event) => event.id));
+  const fresh = arrived.filter((event) => !known.has(event.id));
+  return fresh.length === 0 ? events : [...events, ...fresh].toSorted((left, right) => Date.parse(left.at) - Date.parse(right.at));
+};
+
 /** Applies each moment up to `at` in time order, and gives the last one applied. */
 const replayTo = (floor: Floor, events: readonly TimelineEvent[], at: number): TimelineEvent | null => {
   let last: TimelineEvent | null = null;
