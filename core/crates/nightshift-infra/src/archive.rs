@@ -323,17 +323,18 @@ pub fn relocate(record: &Path, filed: &Path, group: &Path, ns: &Path) -> Option<
 /// Text with its links repointed for where its copy `filed` sits inside `group`.
 #[must_use]
 pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Option<String> {
+    let link_name = |path: &Path| {
+        path.to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/")
+    };
     let from = filed.strip_prefix(group).ok()?;
-    let dir = from.parent().map_or_default(|p| p.display().to_string());
-    let rel = filed
+    let dir = from.parent().map_or_default(link_name);
+    let depth = filed
         .strip_prefix(ns)
         .ok()?
         .parent()
-        .map_or_default(|p| p.display().to_string());
-    let back = rel
-        .split('/')
-        .filter(|s| !s.is_empty())
-        .fold(String::new(), |b, _| format!("../{b}"));
+        .map_or(0, |path| path.components().count());
+    let back = "../".repeat(depth);
     let mut moved = std::collections::HashSet::new();
     let mut stack = vec![group.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -347,10 +348,7 @@ pub fn relocate_text(text: &str, filed: &Path, group: &Path, ns: &Path) -> Optio
             if e.file_type().is_ok_and(|t| t.is_dir()) {
                 stack.push(p);
             } else if !name.starts_with('.') && !name.ends_with(".original.md") {
-                moved.insert(
-                    p.strip_prefix(group)
-                        .map_or_default(|r| r.display().to_string()),
-                );
+                moved.insert(p.strip_prefix(group).map_or_default(link_name));
             }
         }
     }

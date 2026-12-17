@@ -170,7 +170,7 @@ fn pages_under(group: &Path, only_md: bool) -> Vec<String> {
                 && (!only_md || Path::new(&name).extension().is_some_and(|x| x == "md"))
             {
                 if let Ok(r) = p.strip_prefix(group) {
-                    out.push(r.display().to_string());
+                    out.push(r.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
                 }
             }
         }

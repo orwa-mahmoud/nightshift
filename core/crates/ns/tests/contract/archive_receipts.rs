@@ -96,6 +96,27 @@ const DONE: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 - [x] **2. Two.** <!-- id: bb22 -->\n";
 
 #[test]
+fn a_nested_archive_keeps_links_to_filed_evidence() {
+    let fixture = Fixture::new("arc-evidence-links");
+    fixture.file(
+        "archive/2026-12-12/runs/night/receipts/one/file.txt",
+        "evidence",
+    );
+    fixture.file("archive/2026-12-12/runs/night/receipts/one.md", "receipt");
+    fixture.file("runs/night/live.md", "live");
+    let ns = fixture.project.join(".nightshift");
+    let group = ns.join("archive").join("2026-12-12");
+    let page = group.join("runs").join("night").join("README.md");
+    let text = "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](live.md)\n";
+    let relocated =
+        nightshift_infra::archive::relocate_text(text, &page, &group, &ns).expect("valid archive");
+    assert_eq!(
+        relocated,
+        "[Evidence](receipts/one/file.txt) [Receipt](receipts/one.md) [Live](../../../../runs/night/live.md)\n"
+    );
+}
+
+#[test]
 fn an_armed_shift_files_copies_only() {
     compare_writes_as(
         "archive-receipts",
