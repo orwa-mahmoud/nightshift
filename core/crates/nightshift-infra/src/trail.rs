@@ -625,7 +625,7 @@ pub fn elsewhere(site: &Site, page: &Path) -> String {
         if file != page {
             out.push(nav::link(
                 label,
-                &relative(&dir, &file.display().to_string()),
+                &crate::paths::relative(&dir, &file.display().to_string()),
             ));
         }
     };
