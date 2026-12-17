@@ -5,7 +5,7 @@ import { byCodeUnit } from "./order.ts";
 
 /**
  * The digest of the app's contract: SHA-256 over each contract file's name, a line break and its
- * text, in name order. The core computes the same digest of the contract compiled into it, so a
+ * text with `\n` line endings, in name order. The core computes the same digest of the contract compiled into it, so a
  * build of the screens says which core it works with.
  */
 export const contractDigest = (folder: string): string => {
@@ -13,7 +13,7 @@ export const contractDigest = (folder: string): string => {
   const names = readdirSync(folder).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort(byCodeUnit);
   for (const name of names) {
     hash.update(`${name}\n`);
-    hash.update(readFileSync(join(folder, name)));
+    hash.update(readFileSync(join(folder, name), "utf8").replaceAll("\r\n", "\n"));
   }
   return hash.digest("hex");
 };

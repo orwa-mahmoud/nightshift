@@ -136,6 +136,12 @@ struct Contract {
     texts: BTreeMap<String, String>,
 }
 
+/// The contract file's text with each line ending read as `\n`, whatever line endings the checkout
+/// it was compiled from wrote.
+fn as_lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
 /// The text without its comments: a block comment that opens a line, and a line comment after
 /// whitespace or a separator, so `http://` inside a string stays.
 fn without_comments(text: &str) -> String {
@@ -232,7 +238,7 @@ static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
         .expect("compiles");
     let mut out = Contract::default();
     let mut references = Vec::new();
-    for text in FILES.map(|(_, text)| without_comments(text)) {
+    for text in FILES.map(|(_, text)| without_comments(&as_lf(text))) {
         for t in table.captures_iter(&text) {
             let open = t.get(0).map_or(0, |m| m.end() - 1);
             let Some(close) = closing_brace(&text, open) else {
@@ -307,7 +313,8 @@ static CONTRACT: LazyLock<Contract> = LazyLock::new(|| {
     out
 });
 
-/// The contract's digest: SHA-256 over each file's name, a line break and its text, in name order.
+/// The contract's digest: SHA-256 over each file's name, a line break and its text with `\n` line
+/// endings, in name order.
 /// The app's screens are built with the digest of the contract they were built against.
 #[must_use]
 pub fn digest() -> String {
@@ -315,7 +322,7 @@ pub fn digest() -> String {
     for (name, text) in FILES {
         all.extend_from_slice(name.as_bytes());
         all.push(b'\n');
-        all.extend_from_slice(text.as_bytes());
+        all.extend_from_slice(as_lf(text).as_bytes());
     }
     nightshift_domain::punch::digest_bytes(&all)
 }

@@ -136,7 +136,7 @@ export const checkModelWindows = (hostsText: string): readonly HostModelWindow[]
       checks.push({ host, model, status: statusOf(rowFor(model)) });
     }
   };
-  for (const line of hostsText.split("\n")) {
+  for (const line of hostsText.split(/\r?\n/)) {
     if (line.startsWith("host ")) {
       flush();
       host = line.slice("host ".length).trim();
