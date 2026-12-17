@@ -10,18 +10,29 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 
 /// Remove a test's file or folder; one already gone is fine, anything else fails the test.
 pub fn clean(path: &Path) {
-    let link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
-    let result = if path.is_dir() && !link {
-        fs::remove_dir_all(path)
+    // Windows keeps a file busy for a moment after the process that had it open has ended.
+    let tries = if cfg!(windows) { 50 } else { 1 };
+    let mut last = None;
+    for _ in 0..tries {
+        let link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+        let result = if path.is_dir() && !link {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        };
+        match result {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => last = Some(e),
+            _ => return,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let Some(e) = last else { return };
+    let message = format!("{} was not removed: {e}", path.display());
+    // A test that has already failed is told by its own panic; a second one would abort them all.
+    if std::thread::panicking() {
+        eprintln!("{message}");
     } else {
-        fs::remove_file(path)
-    };
-    if let Err(e) = result {
-        assert!(
-            e.kind() == std::io::ErrorKind::NotFound,
-            "{} was not removed: {e}",
-            path.display()
-        );
+        panic!("{message}");
     }
 }
 
