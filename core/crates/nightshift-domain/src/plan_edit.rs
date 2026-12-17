@@ -276,19 +276,14 @@ impl Lines {
     fn of(text: &str) -> Self {
         let all: Vec<String> = text.lines().map(str::to_owned).collect();
         let mut items: Vec<(String, Range<usize>)> = Vec::new();
-        let mut inside = false;
         let mut open = false;
-        for (at, line) in all.iter().enumerate() {
-            if heading(line) == Some(ITEMS) {
-                inside = true;
-                continue;
-            }
-            if !inside {
-                continue;
-            }
-            if line.starts_with("## ") {
-                break;
-            }
+        let section = all
+            .iter()
+            .enumerate()
+            .skip_while(|(_, line)| heading(line) != Some(ITEMS))
+            .skip(1)
+            .take_while(|(_, line)| !line.starts_with("## "));
+        for (at, line) in section {
             if punch::box_state(line).is_some() {
                 items.push((punch::item_id(line), at..at + 1));
                 open = true;

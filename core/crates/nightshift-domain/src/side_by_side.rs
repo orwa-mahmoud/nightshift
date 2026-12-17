@@ -112,57 +112,69 @@ pub struct SideBySide {
     pub unclear: Vec<u64>,
 }
 
+/// One open item as it stands beside the others: the open ones it waits for, and the files it
+/// touches, `more` included.
+fn beside(item: &PlanItem, open: &BTreeSet<u64>, more: &BTreeMap<String, Vec<String>>) -> Beside {
+    let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
+    let number = item.number as u64;
+    let mut files = files(item);
+    for path in item.id.iter().filter_map(|id| more.get(id)).flatten() {
+        if let Some(path) = plain(path).filter(|p| !files.contains(p)) {
+            files.push(path);
+        }
+    }
+    Beside {
+        number,
+        waits_for: item_order::in_body(&body)
+            .into_iter()
+            .filter(|n| open.contains(n) && *n != number)
+            .collect(),
+        files,
+        shares: Vec::new(),
+    }
+}
+
+/// The files each of `all` shares with `mine`, by the other's number.
+fn shared(mine: &Beside, all: &[Beside]) -> Vec<(u64, Vec<String>)> {
+    let with = |other: &Beside| -> BTreeSet<String> {
+        mine.files
+            .iter()
+            .flat_map(|a| other.files.iter().filter_map(|b| common(a, b)))
+            .map(str::to_owned)
+            .collect()
+    };
+    all.iter()
+        .filter(|other| other.number != mine.number)
+        .map(|other| (other.number, with(other)))
+        .filter(|(_, files)| !files.is_empty())
+        .map(|(number, files)| (number, files.into_iter().collect()))
+        .collect()
+}
+
+/// `first` and every item it shares files with, directly or through another: `near` gives the ones
+/// beside one item.
+fn group(first: u64, near: impl Fn(u64) -> Vec<u64>) -> BTreeSet<u64> {
+    let mut group = BTreeSet::from([first]);
+    let mut next = near(first);
+    while let Some(other) = next.pop() {
+        if group.insert(other) {
+            next.extend(near(other));
+        }
+    }
+    group
+}
+
 /// How the open items of `items` can be worked. `more` adds files to an item by its id, such as
 /// the ones an agent expects it to touch.
 #[must_use]
 pub fn of(items: &[PlanItem], more: &BTreeMap<String, Vec<String>>) -> SideBySide {
-    let open: Vec<&PlanItem> = items
-        .iter()
-        .filter(|i| i.state == ItemState::Open)
-        .collect();
-    let numbers: BTreeSet<u64> = open.iter().map(|i| i.number as u64).collect();
-    let mut all: Vec<Beside> = open
-        .iter()
-        .map(|item| {
-            let body: Vec<&str> = item.body.iter().map(String::as_str).collect();
-            let mut files = files(item);
-            for path in item.id.iter().filter_map(|id| more.get(id)).flatten() {
-                if let Some(path) = plain(path).filter(|p| !files.contains(p)) {
-                    files.push(path);
-                }
-            }
-            Beside {
-                number: item.number as u64,
-                waits_for: item_order::in_body(&body)
-                    .into_iter()
-                    .filter(|n| numbers.contains(n) && *n != item.number as u64)
-                    .collect(),
-                files,
-                shares: Vec::new(),
-            }
-        })
-        .collect();
-    let shares: Vec<Vec<(u64, Vec<String>)>> = all
-        .iter()
-        .map(|mine| {
-            all.iter()
-                .filter(|other| other.number != mine.number)
-                .filter_map(|other| {
-                    let both: BTreeSet<String> = mine
-                        .files
-                        .iter()
-                        .flat_map(|a| other.files.iter().filter_map(|b| common(a, b)))
-                        .map(str::to_owned)
-                        .collect();
-                    (!both.is_empty()).then(|| (other.number, both.into_iter().collect()))
-                })
-                .collect()
-        })
-        .collect();
+    let open = || items.iter().filter(|i| i.state == ItemState::Open);
+    let numbers: BTreeSet<u64> = open().map(|i| i.number as u64).collect();
+    let mut all: Vec<Beside> = open().map(|item| beside(item, &numbers, more)).collect();
+    let shares: Vec<_> = all.iter().map(|mine| shared(mine, &all)).collect();
     for (item, shares) in all.iter_mut().zip(shares) {
         item.shares = shares;
     }
-    let mut out = SideBySide::default();
     let free: BTreeSet<u64> = all
         .iter()
         .filter(|i| i.waits_for.is_empty() && !i.files.is_empty())
@@ -175,6 +187,7 @@ pub fn of(items: &[PlanItem], more: &BTreeMap<String, Vec<String>>) -> SideBySid
             .filter(|other| free.contains(other))
             .collect()
     };
+    let mut out = SideBySide::default();
     let mut seen: BTreeSet<u64> = BTreeSet::new();
     for item in &all {
         let n = item.number;
@@ -182,15 +195,9 @@ pub fn of(items: &[PlanItem], more: &BTreeMap<String, Vec<String>>) -> SideBySid
             out.waiting.push(n);
         } else if item.files.is_empty() {
             out.unclear.push(n);
-        } else if seen.insert(n) {
-            let mut group = BTreeSet::from([n]);
-            let mut next = near(n);
-            while let Some(other) = next.pop() {
-                if group.insert(other) {
-                    seen.insert(other);
-                    next.extend(near(other));
-                }
-            }
+        } else if !seen.contains(&n) {
+            let group = group(n, near);
+            seen.extend(&group);
             if group.len() == 1 {
                 out.together.push(n);
             } else {

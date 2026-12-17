@@ -145,6 +145,19 @@ struct Span {
     nr: usize,
 }
 
+/// The host and model of the conversation on record, and the source its readings come from; the
+/// source is empty when it has none.
+fn bound_hosts(site: &Site) -> (String, String) {
+    let host = records::session_host(site);
+    let source = bound_source(site, &host);
+    if !source.is_empty() {
+        return (source.clone(), source);
+    }
+    let model = crate::shift_records::launch_model(site);
+    let model = if model.is_empty() { "-" } else { &model };
+    (format!("{host}/{model}"), source)
+}
+
 fn span(site: &Site) -> Option<Span> {
     let last = usage::last_item(site)?;
     let mut cells = last.split('\t');
@@ -161,15 +174,7 @@ fn span(site: &Site) -> Option<Span> {
     let mut hosts = span_hosts(&earlier, &later);
     let mut source = hosts.clone();
     if hosts.is_empty() && records::session_present(site) {
-        let host = records::session_host(site);
-        source = bound_source(site, &host);
-        hosts = if source.is_empty() {
-            let model = crate::shift_records::launch_model(site);
-            let model = if model.is_empty() { "-" } else { &model };
-            format!("{host}/{model}")
-        } else {
-            source.clone()
-        };
+        (hosts, source) = bound_hosts(site);
         if source.is_empty() {
             fields.clear();
         }

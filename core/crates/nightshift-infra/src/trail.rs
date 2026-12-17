@@ -243,35 +243,10 @@ impl Records {
     }
 
     fn index(&mut self, places: &Places) {
-        for page in &self.pages {
+        let pages = std::mem::take(&mut self.pages);
+        for page in &pages {
             if let Kind::List(stage) = page.kind {
-                let called = punch::shift_name(&page.text);
-                let place = if called.is_empty() {
-                    name_of(folder_of(&page.rel)).to_owned()
-                } else {
-                    called
-                };
-                let plan = format!("{}.md", slug(&place));
-                if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
-                    self.lists.insert(plan, (stage, page.rel.clone()));
-                }
-                for id in punch::item_ids(&page.text) {
-                    if self
-                        .items
-                        .get(&id)
-                        .is_some_and(|known| known.stage >= stage)
-                    {
-                        continue;
-                    }
-                    let lines = punch::item_text(&page.text, Some(&id)).unwrap_or_default();
-                    let item = Item {
-                        list: page.rel.clone(),
-                        place: place.clone(),
-                        from: records_in(&lines),
-                        stage,
-                    };
-                    self.items.insert(id, item);
-                }
+                self.index_list(page, stage);
             } else if !page.id.is_empty() {
                 // One still live is the record; a copy filed beside it is not.
                 let name = name_of(&page.rel).to_owned();
@@ -281,6 +256,38 @@ impl Records {
                 }
             }
         }
+        self.pages = pages;
+    }
+
+    /// Where a list is and the items it holds, unless one further along holds them already.
+    fn index_list(&mut self, page: &Page, stage: u8) {
+        let called = punch::shift_name(&page.text);
+        let place = if called.is_empty() {
+            name_of(folder_of(&page.rel)).to_owned()
+        } else {
+            called
+        };
+        let plan = format!("{}.md", slug(&place));
+        if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
+            self.lists.insert(plan, (stage, page.rel.clone()));
+        }
+        for id in punch::item_ids(&page.text) {
+            if self
+                .items
+                .get(&id)
+                .is_some_and(|known| known.stage >= stage)
+            {
+                continue;
+            }
+            let lines = punch::item_text(&page.text, Some(&id)).unwrap_or_default();
+            let item = Item {
+                list: page.rel.clone(),
+                place: place.clone(),
+                from: records_in(&lines),
+                stage,
+            };
+            self.items.insert(id, item);
+        }
     }
 
     /// The target a link of `page` has now: as it is while it opens, else where what it names went.
@@ -288,63 +295,69 @@ impl Records {
         let Some((path, fragment)) = named_path(&page.rel, target) else {
             return target.to_owned();
         };
-        let to = |rel: &str, fragment: &str| {
-            let path = relative(folder_of(&page.rel), rel).replace(' ', "%20");
-            if fragment.is_empty() {
-                path
-            } else {
-                format!("{path}#{fragment}")
-            }
+        let outside = path.starts_with("..");
+        let found = if !outside && self.root.join(&path).exists() {
+            self.item_gone_from(&path, &fragment)
+        } else if outside {
+            None
+        } else {
+            self.went_to(page, &path, &fragment, moves)
         };
-        let item = self.items.get(&fragment);
-        let opens = !path.starts_with("..") && self.root.join(&path).exists();
-        if opens {
-            // A list that is still there, and no longer holds the item the link names.
-            let gone = item.is_some_and(|item| {
-                item.list != path
-                    && self.pages.iter().any(|p| {
-                        p.rel == path
-                            && matches!(p.kind, Kind::List(_))
-                            && !punch::item_ids(&p.text).contains(&fragment)
-                    })
-            });
-            return match item {
-                Some(item) if gone => to(&item.list, &fragment),
-                _ => target.to_owned(),
-            };
-        }
-        if path.starts_with("..") {
+        let Some(rel) = found else {
             return target.to_owned();
+        };
+        let path = relative(folder_of(&page.rel), &rel).replace(' ', "%20");
+        if fragment.is_empty() {
+            path
+        } else {
+            format!("{path}#{fragment}")
         }
-        if let Some(item) = item {
-            return to(&item.list, &fragment);
+    }
+
+    /// The list that holds the item `id` now, when the list at `path` is still there and holds it
+    /// no longer.
+    fn item_gone_from(&self, path: &str, id: &str) -> Option<String> {
+        let item = self.items.get(id).filter(|item| item.list != path)?;
+        let page = self.pages.iter().find(|p| p.rel == path)?;
+        let gone = matches!(page.kind, Kind::List(_))
+            && !punch::item_ids(&page.text).contains(&id.to_owned());
+        gone.then(|| item.list.clone())
+    }
+
+    /// Where what a link of `page` names is now, when nothing is at `path` any more.
+    fn went_to(
+        &self,
+        page: &Page,
+        path: &str,
+        fragment: &str,
+        moves: &[(String, String)],
+    ) -> Option<String> {
+        if let Some(item) = self.items.get(fragment) {
+            return Some(item.list.clone());
         }
-        if let Some(rel) = self.named.get(name_of(&path)) {
-            return to(rel, &fragment);
+        if let Some(rel) = self.named.get(name_of(path)) {
+            return Some(rel.clone());
         }
-        for (from, filed) in moves {
-            let Some(rest) = path.strip_prefix(&format!("{from}/")) else {
-                continue;
-            };
-            let rel = format!("{filed}/{rest}");
-            if self.root.join(&rel).exists() {
-                return to(&rel, &fragment);
-            }
+        let there = |rel: &String| self.root.join(rel).exists();
+        let filed = moves
+            .iter()
+            .filter_map(|(from, filed)| {
+                let rest = path.strip_prefix(&format!("{from}/"))?;
+                Some(format!("{filed}/{rest}"))
+            })
+            .find(there);
+        if filed.is_some() {
+            return filed;
         }
         // A plan that became a run, linked with no item.
-        if name_of(folder_of(&path)) == "plans" {
-            if let Some((_, rel)) = self.lists.get(name_of(&path)) {
-                return to(rel, &fragment);
+        if name_of(folder_of(path)) == "plans" {
+            if let Some((_, rel)) = self.lists.get(name_of(path)) {
+                return Some(rel.clone());
             }
         }
         // A filed page that names its own run where it was live.
-        if let Some((group, _)) = page.rel.split_once("/runs/") {
-            let rel = format!("{group}/{path}");
-            if self.root.join(&rel).exists() {
-                return to(&rel, &fragment);
-            }
-        }
-        target.to_owned()
+        let (group, _) = page.rel.split_once("/runs/")?;
+        Some(format!("{group}/{path}")).filter(there)
     }
 
     fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &Page> {
@@ -363,44 +376,58 @@ impl Records {
         nav::link(label, &target)
     }
 
+    /// The decisions the draft at `page` came from, and the drafts made from the decision there.
+    fn origins(&self, page: &Page) -> Vec<&Page> {
+        let came_from = |p: &Page| records_in(&record::get(&p.text, "from"));
+        if page.kind == Kind::Draft {
+            return came_from(page)
+                .iter()
+                .filter_map(|id| self.of_kind(Kind::Decision).find(|p| p.id == *id))
+                .collect();
+        }
+        self.of_kind(Kind::Draft)
+            .filter(|one| came_from(one).contains(&page.id))
+            .collect()
+    }
+
     /// The other steps of the way a decision or a draft is on: where it came from, the draft, the
     /// item that took it up and that item's receipt.
     fn steps(&self, page: &Page) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut ids = vec![page.id.clone()];
-        if page.kind == Kind::Draft {
-            for id in records_in(&record::get(&page.text, "from")) {
-                if let Some(one) = self.of_kind(Kind::Decision).find(|p| p.id == id) {
-                    out.push(Self::link(page, "Decision", &one.rel, ""));
-                }
-            }
+        let origins = self.origins(page);
+        let word = if page.kind == Kind::Draft {
+            "Decision"
         } else {
-            for one in self.of_kind(Kind::Draft) {
-                if records_in(&record::get(&one.text, "from")).contains(&page.id) {
-                    out.push(Self::link(page, "Draft", &one.rel, ""));
-                    ids.push(one.id.clone());
-                }
-            }
-        }
+            "Draft"
+        };
+        let mut out: Vec<String> = origins
+            .iter()
+            .map(|one| Self::link(page, word, &one.rel, ""))
+            .collect();
+        let mut ids = vec![&page.id];
+        ids.extend(
+            origins
+                .iter()
+                .filter(|p| p.kind == Kind::Draft)
+                .map(|p| &p.id),
+        );
         for (id, item) in &self.items {
-            if !item.from.iter().any(|f| ids.contains(f)) {
+            if !item.from.iter().any(|f| ids.contains(&f)) {
                 continue;
             }
-            out.push(Self::link(
-                page,
-                &format!("In {}", item.place),
-                &item.list,
-                id,
-            ));
-            let receipt = self.named.values().find(|rel| {
-                name_of(folder_of(rel)) == "receipts"
-                    && decision::file_id(name_of(rel)).as_deref() == Some(id)
-            });
-            if let Some(rel) = receipt {
+            let place = format!("In {}", item.place);
+            out.push(Self::link(page, &place, &item.list, id));
+            if let Some(rel) = self.receipt_of(id) {
                 out.push(Self::link(page, "Receipt", rel, ""));
             }
         }
         out
+    }
+
+    fn receipt_of(&self, id: &str) -> Option<&String> {
+        self.named.values().find(|rel| {
+            name_of(folder_of(rel)) == "receipts"
+                && decision::file_id(name_of(rel)).as_deref() == Some(id)
+        })
     }
 }
 
@@ -439,6 +466,38 @@ fn started(root: &Path, rel: &str) -> bool {
     ["shift-policy.json", ".shift-armed"]
         .iter()
         .any(|f| run.join(f).exists())
+}
+
+/// The text of `page` with every link opening what it names, and its navigation: where it stands
+/// among the records it is `listed` with, or, on a page that lists records, the pages beside it.
+fn text_now(
+    site: &Site,
+    records: &Records,
+    page: &Page,
+    listed: Option<&Listed>,
+    moves: &[(String, String)],
+) -> String {
+    let mut changed = false;
+    let mut text = links(&page.text, |target| {
+        let now = records.target_now(page, target, moves);
+        changed |= now != target;
+        now
+    });
+    if !changed {
+        text.clone_from(&page.text);
+    }
+    if let Some(listed) = listed.filter(|_| !page.id.is_empty()) {
+        return nav::set(&text, &listed.line(records, page));
+    }
+    if page.kind != Kind::Index {
+        return text;
+    }
+    let line = elsewhere(site, &records.root.join(&page.rel));
+    if line.is_empty() {
+        nav::without(&text)
+    } else {
+        nav::set(&text, &line)
+    }
 }
 
 /// Bring every record's links up to date: point the ones that no longer open at where the record
@@ -487,32 +546,12 @@ pub fn refresh_held(site: &Site, moves: &[(String, String)]) -> Result<(), Strin
         if page.kind == Kind::List(2) && started(&records.root, &page.rel) {
             continue;
         }
-        let mut changed = false;
-        let mut text = links(&page.text, |target| {
-            let now = records.target_now(page, target, moves);
-            changed |= now != target;
-            now
-        });
-        if !changed {
-            text.clone_from(&page.text);
-        }
         let listed = match page.kind {
             Kind::Decision if !decision::is_notice(&page.text) => Some(&decisions),
             Kind::Draft => Some(&drafts),
             _ => None,
         };
-        if let Some(listed) = listed.filter(|_| !page.id.is_empty()) {
-            text = nav::set(&text, &listed.line(&records, page));
-        }
-        if page.kind == Kind::Index {
-            let file = records.root.join(&page.rel);
-            let line = elsewhere(site, &file);
-            text = if line.is_empty() {
-                nav::without(&text)
-            } else {
-                nav::set(&text, &line)
-            };
-        }
+        let text = text_now(site, &records, page, listed, moves);
         if text != page.text {
             rewrite_keeping_time(&records.root.join(&page.rel), &text)
                 .map_err(|e| format!("writing {}: {e}", page.rel))?;

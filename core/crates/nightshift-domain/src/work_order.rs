@@ -30,6 +30,29 @@ fn title_of(line: &str) -> String {
         .to_owned()
 }
 
+/// The hours an order names, or nothing where it says in words that it has none.
+fn hours_of(said: &str) -> String {
+    Some(said.trim())
+        .filter(|s| s.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+impl WorkOrder {
+    /// Adds a line under its title to its body; `false` for one that is no longer its own.
+    fn takes(&mut self, line: &str) -> bool {
+        let own = line.starts_with(' ') || line.is_empty();
+        if own {
+            let words = line
+                .strip_prefix(INDENT)
+                .unwrap_or_else(|| line.trim_start());
+            self.body.push_str(words);
+            self.body.push('\n');
+        }
+        own
+    }
+}
+
 /// The orders still open in `text`, in the order they were written.
 #[must_use]
 pub fn parked(text: &str) -> Vec<WorkOrder> {
@@ -44,12 +67,7 @@ pub fn parked(text: &str) -> Vec<WorkOrder> {
             hours.clear();
             taking = false;
         } else if let Some(said) = line.strip_prefix(HOURS) {
-            let said = said.trim();
-            hours = if said.starts_with(|c: char| c.is_ascii_digit()) {
-                said.to_owned()
-            } else {
-                String::new()
-            };
+            hours = hours_of(said);
         } else if let Some(state) = punch::box_state(line) {
             taking = state == punch::ItemState::Open;
             if taking {
@@ -61,15 +79,7 @@ pub fn parked(text: &str) -> Vec<WorkOrder> {
                 });
             }
         } else if let Some(order) = out.last_mut().filter(|_| taking) {
-            if line.starts_with(' ') || line.is_empty() {
-                order.body.push_str(
-                    line.strip_prefix(INDENT)
-                        .unwrap_or_else(|| line.trim_start()),
-                );
-                order.body.push('\n');
-            } else {
-                taking = false;
-            }
+            taking = order.takes(line);
         }
     }
     for order in &mut out {

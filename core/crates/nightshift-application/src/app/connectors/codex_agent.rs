@@ -140,15 +140,7 @@ impl Codex {
             self.on_response(id, outcome, l, hooks);
         }
         if let Some(ask) = parsed.ask {
-            if ask.own_catalog_call {
-                self.proc.write(&ask.reply_for(&Answer::Allow(None)));
-            } else {
-                let (proc, h) = (Arc::clone(&self.proc), Arc::clone(hooks));
-                std::thread::spawn(move || {
-                    let answer = (h.ask)(ask.tool.clone(), ask.input.clone());
-                    proc.write(&ask.reply_for(&answer));
-                });
-            }
+            self.on_ask(ask, hooks);
         }
         if let Some(id) = parsed.unsupported {
             self.proc.write(&json!({ "id": id, "error": { "code": METHOD_NOT_FOUND, "message": "nightshift does not handle this Codex request" } }));
@@ -156,6 +148,19 @@ impl Codex {
                 "Codex asked for something this app does not handle yet".into(),
             ));
         }
+    }
+
+    /// Answers what Codex asks leave for: a call to the app's own catalog asks there, the rest here.
+    fn on_ask(&self, ask: codex::Ask, hooks: &Arc<Hooks>) {
+        if ask.own_catalog_call {
+            self.proc.write(&ask.reply_for(&Answer::Allow(None)));
+            return;
+        }
+        let (proc, h) = (Arc::clone(&self.proc), Arc::clone(hooks));
+        std::thread::spawn(move || {
+            let answer = (h.ask)(ask.tool.clone(), ask.input.clone());
+            proc.write(&ask.reply_for(&answer));
+        });
     }
 
     fn on_response(

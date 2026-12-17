@@ -555,36 +555,26 @@ fn unfenced(text: &str) -> Vec<String> {
 /// entry's `files`, `min` and `type`, a gate stack's `match`, a label's `color`.
 #[must_use]
 pub fn facts(text: &str, rule: &str) -> Vec<(&'static str, String)> {
-    let mut out = Vec::new();
-    match rule {
+    let filled = |v: &String| !v.is_empty();
+    let found = match rule {
         "shift" => {
-            let line = shift_line("", text);
-            if let Some(ending) = line.split('\t').nth(1).filter(|e| !e.is_empty()) {
-                out.push(("ending", ending.to_owned()));
-            }
+            let ending = shift_line("", text).split('\t').nth(1).map(str::to_owned);
+            vec![("ending", ending.filter(filled))]
         }
-        "match" => {
-            if let Some(v) = named_line(text, "Match:") {
-                out.push(("match", v));
-            }
-        }
-        "label" => {
-            if let Some(v) = named_line(text, COLOR) {
-                out.push(("color", v));
-            }
-        }
+        "match" => vec![("match", named_line(text, "Match:"))],
+        "label" => vec![("color", named_line(text, COLOR))],
         r if r.starts_with("fence:") => {
-            if let Some((files, min, kind)) = evidence_block(text) {
-                for (name, v) in [("files", files), ("min", min), ("type", kind)] {
-                    if !v.is_empty() {
-                        out.push((name, v));
-                    }
-                }
-            }
+            let (files, min, kind) = evidence_block(text).unwrap_or_default();
+            [("files", files), ("min", min), ("type", kind)]
+                .map(|(name, v)| (name, Some(v).filter(filled)))
+                .into()
         }
-        _ => {}
-    }
-    out
+        _ => Vec::new(),
+    };
+    found
+        .into_iter()
+        .filter_map(|(name, v)| Some((name, v?)))
+        .collect()
 }
 
 /// A shift entry's ready item: the first `text` block that holds a box, as written, given `id`

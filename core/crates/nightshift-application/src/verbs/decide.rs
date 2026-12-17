@@ -194,16 +194,9 @@ pub fn run(args: &[String]) -> u8 {
     }
     drop(held);
     let pages_site = pages_site(site, &ns, &file);
-    // An answer given in the app to a live card reaches the shift as the owner's message does.
     if card.is_some() && !c.submission.is_empty() {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
-        if let Err(e) = nightshift_infra::messages::append(
-            &pages_site,
-            nightshift_infra::messages::Author::Owner,
-            &message,
-        ) {
-            eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
-        }
+        tell_shift(&pages_site, &message);
     }
     let drafted = status != ask::PUT_OFF || drafts::build(&pages_site).is_ok();
     if decision_pages::build(&pages_site).is_err() || !drafted {
@@ -214,6 +207,14 @@ pub fn run(args: &[String]) -> u8 {
     }
     println!("ok answer {status} {} by {by}", c.id);
     0
+}
+
+/// Sends an answer given in the app to a live card to the shift, as the owner's message.
+fn tell_shift(site: &Site, message: &str) {
+    use nightshift_infra::messages::{append, Author};
+    if let Err(e) = append(site, Author::Owner, message) {
+        eprintln!("decide: the answer is saved, but the shift was not sent it: {e}");
+    }
 }
 
 /// The decision's title as people read it, or its id when its record has none.

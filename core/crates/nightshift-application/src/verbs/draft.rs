@@ -255,85 +255,91 @@ fn list(site: &Site, a: &Args) -> String {
 /// One change, made while the site lock is held; the lines it says.
 fn change(site: &Site, a: &Args) -> Result<String, Stop> {
     match a.action.as_str() {
-        "new" => {
-            if !a.id.is_empty() {
-                return usage(format!("unknown argument: {}", a.id));
-            }
-            if a.title.is_none() {
-                return usage("new needs --title");
-            }
-            let mut draft = Draft::default();
-            fill(site, a, &mut draft)?;
-            let kept = drafts::add(site, &draft).map_err(unwritten)?;
-            let path = kept
-                .file
-                .strip_prefix(site.workspace())
-                .unwrap_or(&kept.file);
-            Ok(format!("ok new {} {}\n", kept.draft.id, path.display()))
-        }
+        "new" => new(site, a),
         "set" => {
             let mut kept = found(site, &a.id)?;
             fill(site, a, &mut kept.draft)?;
             drafts::save(&kept).map_err(unwritten)?;
             Ok(format!("ok set {}\n", a.id))
         }
-        "plan" => {
-            if a.plan.is_empty() != a.punch_list {
-                return usage("plan needs --plan NAME, or --punch-list");
-            }
-            let ids = tags_of(&a.id);
-            if ids.is_empty() {
-                return usage("an id is required");
-            }
-            let mut all = ids
-                .iter()
-                .map(|id| found(site, id))
-                .collect::<Result<Vec<Kept>, Stop>>()?;
-            if let Some(taken) = all.iter().find(|k| k.draft.state == State::Planned) {
-                return Err(refuse(
-                    format!(
-                        "draft {} is in {} already",
-                        taken.draft.id, taken.draft.plan
-                    ),
-                    format!(
-                        "open that plan, or put the draft back first with ns draft reopen {}",
-                        taken.draft.id
-                    ),
-                ));
-            }
-            let mut said = String::new();
-            for kept in &mut all {
-                let (item, file) = if a.punch_list {
-                    punch_list(site, kept)?
-                } else {
-                    drafts::plan_it(site, kept, &a.plan)
-                        .map_err(|why| refuse(why, "run ns plan-new --name and read the reason"))?
-                };
-                let _ = writeln!(said, "ok plan {} {item} {}", kept.draft.id, file.display());
-            }
-            Ok(said)
-        }
-        "drop" | "reopen" => {
-            let mut kept = found(site, &a.id)?;
-            if a.action == "drop" {
-                kept.draft.state = State::Dropped;
-                let now = local_now(Precision::Minute);
-                kept.draft.closed = if a.reason.is_empty() {
-                    now
-                } else {
-                    format!("{now} — {}", a.reason)
-                };
-            } else {
-                kept.draft.state = State::Open;
-                kept.draft.closed.clear();
-                kept.draft.plan.clear();
-            }
-            drafts::save(&kept).map_err(unwritten)?;
-            Ok(format!("ok {} {}\n", a.action, a.id))
-        }
+        "plan" => plan(site, a),
+        "drop" | "reopen" => settle(site, a),
         "" => usage("name what to do: list, show, new, set, plan, drop or reopen"),
         other => usage(format!("unknown action: {other}")),
     }
+}
+
+fn new(site: &Site, a: &Args) -> Result<String, Stop> {
+    if !a.id.is_empty() {
+        return usage(format!("unknown argument: {}", a.id));
+    }
+    if a.title.is_none() {
+        return usage("new needs --title");
+    }
+    let mut draft = Draft::default();
+    fill(site, a, &mut draft)?;
+    let kept = drafts::add(site, &draft).map_err(unwritten)?;
+    let path = kept
+        .file
+        .strip_prefix(site.workspace())
+        .unwrap_or(&kept.file);
+    Ok(format!("ok new {} {}\n", kept.draft.id, path.display()))
+}
+
+/// Puts the named drafts into a plan or the punch list in hand, in the order they are named; none
+/// of them when one is in a plan already.
+fn plan(site: &Site, a: &Args) -> Result<String, Stop> {
+    if a.plan.is_empty() != a.punch_list {
+        return usage("plan needs --plan NAME, or --punch-list");
+    }
+    let ids = tags_of(&a.id);
+    if ids.is_empty() {
+        return usage("an id is required");
+    }
+    let mut all = ids
+        .iter()
+        .map(|id| found(site, id))
+        .collect::<Result<Vec<Kept>, Stop>>()?;
+    if let Some(Kept { draft, .. }) = all.iter().find(|k| k.draft.state == State::Planned) {
+        return Err(refuse(
+            format!("draft {} is in {} already", draft.id, draft.plan),
+            format!(
+                "open that plan, or put the draft back first with ns draft reopen {}",
+                draft.id
+            ),
+        ));
+    }
+    let mut said = String::new();
+    for kept in &mut all {
+        let (item, file) = if a.punch_list {
+            punch_list(site, kept)?
+        } else {
+            drafts::plan_it(site, kept, &a.plan)
+                .map_err(|why| refuse(why, "run ns plan-new --name and read the reason"))?
+        };
+        let _ = writeln!(said, "ok plan {} {item} {}", kept.draft.id, file.display());
+    }
+    Ok(said)
+}
+
+/// Drops a draft, with the reason when one is given, or puts it back among the ones that wait.
+fn settle(site: &Site, a: &Args) -> Result<String, Stop> {
+    let mut kept = found(site, &a.id)?;
+    if a.action == "drop" {
+        let now = local_now(Precision::Minute);
+        kept.draft.state = State::Dropped;
+        kept.draft.closed = if a.reason.is_empty() {
+            now
+        } else {
+            format!("{now} — {}", a.reason)
+        };
+    } else {
+        kept.draft.state = State::Open;
+        kept.draft.closed.clear();
+        kept.draft.plan.clear();
+    }
+    drafts::save(&kept).map_err(unwritten)?;
+    Ok(format!("ok {} {}\n", a.action, a.id))
 }
 
 /// Put a draft into the punch list of the run in hand.

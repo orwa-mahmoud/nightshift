@@ -184,49 +184,40 @@ impl Draft {
             draft.kind = Kind::Idea;
             let words = first.strip_prefix("- ").unwrap_or(first).trim();
             // A bullet wraps onto the lines under it until one opens a list of its own.
-            (draft.title, lead) = match bold_lead(words) {
-                Some((title, rest)) => (title, rest),
-                None => (words.to_owned(), String::new()),
-            };
+            (draft.title, lead) =
+                bold_lead(words).unwrap_or_else(|| (words.to_owned(), String::new()));
         }
-        let mut kept = Vec::new();
-        for line in dedented(rest) {
-            if let Some(found) = FIELD.captures(&line) {
-                if found[1].eq_ignore_ascii_case(PRIORITY) {
-                    found[2].clone_into(&mut draft.priority);
-                } else {
-                    draft.tags = tags_of(&found[2]);
-                }
-            } else {
-                kept.push(line);
-            }
-        }
-        if draft.kind == Kind::Idea && lead.is_empty() {
-            // With no bold opening the whole bullet says it: its first words title it.
+        let kept: Vec<String> = dedented(rest)
+            .into_iter()
+            .filter(|line| !draft.takes_label(line))
+            .collect();
+        let lines = kept.iter().map(String::as_str);
+        let body = if draft.kind == Kind::Idea && lead.is_empty() {
             let whole = std::iter::once(draft.title.as_str())
-                .chain(kept.iter().map(String::as_str))
+                .chain(lines)
                 .collect::<Vec<_>>()
                 .join("\n");
-            let (opening, _) = whole.split_once("\n- ").unwrap_or((&whole, ""));
-            let words = opening.split_whitespace().collect::<Vec<_>>().join(" ");
-            let (title, _) = decision::headline(&words, "");
-            draft.body = if title == words.trim_end_matches('.') {
-                whole[opening.len()..].to_owned()
-            } else {
-                whole
-            };
+            let (title, body) = titled_by_its_opening(&whole);
             draft.title = title;
+            body
         } else {
-            let mut body = lead;
-            for line in kept {
-                body.push('\n');
-                body.push_str(&line);
-            }
-            draft.body = body;
-        }
-        let body = draft.body.trim_matches('\n').to_owned();
-        draft.body = body;
+            lines.fold(lead, |body, line| body + "\n" + line)
+        };
+        body.trim_matches('\n').clone_into(&mut draft.body);
         (!draft.title.is_empty()).then_some(draft)
+    }
+
+    /// Takes in a line that gives the priority or the tags and nothing else.
+    fn takes_label(&mut self, line: &str) -> bool {
+        let Some(found) = FIELD.captures(line) else {
+            return false;
+        };
+        if found[1].eq_ignore_ascii_case(PRIORITY) {
+            found[2].clone_into(&mut self.priority);
+        } else {
+            self.tags = tags_of(&found[2]);
+        }
+        true
     }
 
     /// Text as the lines under an item's box: indented, blank lines left out, and a paragraph made
@@ -307,6 +298,20 @@ fn bold_lead(text: &str) -> Option<(String, String)> {
         lead.trim().trim_end_matches('.').to_owned(),
         rest.trim().to_owned(),
     ))
+}
+
+/// The title and the body of an idea with no bold opening: its first words title it, and its body
+/// keeps all of it when the title leaves any of them out.
+fn titled_by_its_opening(whole: &str) -> (String, String) {
+    let (opening, _) = whole.split_once("\n- ").unwrap_or((whole, ""));
+    let words = opening.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (title, _) = decision::headline(&words, "");
+    let body = if title == words.trim_end_matches('.') {
+        &whole[opening.len()..]
+    } else {
+        whole
+    };
+    (title, body.to_owned())
 }
 
 /// The lines under an entry's first, without the indentation they share with the list.

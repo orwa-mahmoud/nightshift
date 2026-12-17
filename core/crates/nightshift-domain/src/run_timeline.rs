@@ -135,6 +135,17 @@ struct Draft {
 }
 
 impl Draft {
+    /// Takes in what `d` says of the same fact.
+    fn join(&mut self, d: Self) {
+        self.epoch = self.epoch.min(d.epoch);
+        self.offset = self.offset.or(d.offset);
+        self.item_id = self.item_id.take().or(d.item_id);
+        self.decision_id = self.decision_id.take().or(d.decision_id);
+        self.title = self.title.take().or(d.title);
+        self.role = self.role.or(d.role);
+        self.failed |= d.failed;
+    }
+
     fn at(kind: Kind, epoch: i64, offset: Option<i64>) -> Self {
         Self {
             kind,
@@ -670,6 +681,24 @@ fn from_ended(text: Option<&str>, into: &mut Vec<Draft>) {
     }
 }
 
+/// The shift log's own line about the same helper that `d`, from another file, is about too.
+fn own_line<'a>(kept: &'a mut [Draft], d: &Draft) -> Option<&'a mut Draft> {
+    let mine = kept
+        .iter_mut()
+        .filter(|k| k.own && k.subject() == d.subject());
+    if d.kind == Kind::HelperEnded {
+        // One that has left is gone until it, or another, takes the item up again, however late
+        // something else says so.
+        return mine
+            .filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + 60))
+            .max_by_key(|k| k.epoch)
+            .filter(|k| k.kind == Kind::HelperEnded);
+    }
+    mine.filter(|k| k.kind == d.kind)
+        .min_by_key(|k| (k.epoch - d.epoch).abs())
+        .filter(|k| (k.epoch - d.epoch).abs() <= 60)
+}
+
 /// One fact recorded in more than one file becomes one draft, at the earliest time.
 fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
     let mut order: Vec<(Kind, String, i64)> = Vec::new();
@@ -683,21 +712,7 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
             continue;
         }
         if d.kind.about_helper() {
-            let mine = kept
-                .iter_mut()
-                .filter(|k| k.own && k.subject() == d.subject());
-            let near = if d.kind == Kind::HelperEnded {
-                // One that has left is gone until it, or another, takes the item up again, however
-                // late something else says so.
-                mine.filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + 60))
-                    .max_by_key(|k| k.epoch)
-                    .filter(|k| k.kind == Kind::HelperEnded)
-            } else {
-                mine.filter(|k| k.kind == d.kind)
-                    .min_by_key(|k| (k.epoch - d.epoch).abs())
-                    .filter(|k| (k.epoch - d.epoch).abs() <= 60)
-            };
-            if let Some(own) = near {
+            if let Some(own) = own_line(&mut kept, &d) {
                 own.epoch = own.epoch.min(d.epoch);
                 own.failed |= d.failed && own.left.is_none();
                 continue;
@@ -710,14 +725,7 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
         };
         let key = (d.kind, d.subject(), bucket);
         if let Some(at) = order.iter().position(|k| *k == key) {
-            let e = &mut kept[at];
-            e.epoch = e.epoch.min(d.epoch);
-            e.offset = e.offset.or(d.offset);
-            e.item_id = e.item_id.take().or(d.item_id);
-            e.decision_id = e.decision_id.take().or(d.decision_id);
-            e.title = e.title.take().or(d.title);
-            e.role = e.role.or(d.role);
-            e.failed |= d.failed;
+            kept[at].join(d);
         } else {
             order.push(key);
             kept.push(d);
@@ -885,6 +893,90 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
     out.into_iter().map(|(_, seat)| seat).collect()
 }
 
+/// The stretches the sessions of one receipt or ledger record.
+fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat> {
+    let Some(item) = session_item(name, idx) else {
+        return Vec::new();
+    };
+    let whole = |at: Option<u64>| at.and_then(|n| i64::try_from(n).ok());
+    session_lines(text, receipt)
+        .into_iter()
+        .filter_map(session_spend::parse)
+        .filter_map(|spend| {
+            let (host, model) = agent_of(&spend)?;
+            Some(Seat {
+                from: whole(spend.started_at)?,
+                to: whole(spend.ended_at),
+                item_id: item.id.clone(),
+                role: session_role(&spend, item),
+                host,
+                model,
+            })
+        })
+        .collect()
+}
+
+impl Seat {
+    fn unnamed(&self) -> bool {
+        self.model == session_spend::UNNAMED
+    }
+
+    /// Whether both are the same part of the same item.
+    fn same_part(&self, other: &Self) -> bool {
+        self.item_id == other.item_id && self.role == other.role
+    }
+
+    /// Whether the two stretches share a moment.
+    fn overlaps(&self, other: &Self) -> bool {
+        other.to.is_none_or(|end| self.from <= end) && self.to.is_none_or(|end| end >= other.from)
+    }
+}
+
+/// Adds a helper's stretch from its launch, unless a session covers it. The launch names the model
+/// where a session of the same helper does not.
+fn add_worker(seats: &mut Vec<Seat>, launched: Seat) {
+    for s in seats.iter_mut() {
+        if s.unnamed() && s.same_part(&launched) && s.host == launched.host {
+            s.model.clone_from(&launched.model);
+        }
+    }
+    if !seats
+        .iter()
+        .any(|s| s.same_part(&launched) && s.overlaps(&launched))
+    {
+        seats.push(launched);
+    }
+}
+
+/// Adds a helper's stretch from the shift log, unless one on the same host covers it already.
+fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
+    let mut covered = false;
+    for s in seats
+        .iter_mut()
+        .filter(|s| s.same_part(&logged) && s.host == logged.host && s.overlaps(&logged))
+    {
+        covered = true;
+        if s.unnamed() || s.model.is_empty() {
+            s.model.clone_from(&logged.model);
+        }
+    }
+    if !covered {
+        seats.push(logged);
+    }
+}
+
+/// One worker on one agent: the nearest stretch that names its model speaks for one that does not.
+fn name_models(seats: &mut [Seat]) {
+    let named: Vec<Seat> = seats.iter().filter(|s| !s.unnamed()).cloned().collect();
+    for s in seats.iter_mut().filter(|s| s.unnamed()) {
+        s.model = named
+            .iter()
+            .filter(|n| n.host == s.host && n.role == s.role)
+            .min_by_key(|n| (n.from - s.from).abs())
+            .map_or_default(|n| n.model.clone());
+    }
+}
+
 /// Who held each item and when, oldest first: every session the receipts and ledgers record, and
 /// each helper whose worker record names a stretch no session covers, such as one still working.
 #[must_use]
@@ -895,86 +987,23 @@ pub fn seats(records: &Records) -> Vec<Seat> {
     let mut seats: Vec<Seat> = Vec::new();
     let receipts = records.receipts.iter().map(|r| (r, true));
     for ((name, text), receipt) in receipts.chain(records.ledgers.iter().map(|l| (l, false))) {
-        let Some(item) = session_item(name, &idx) else {
-            continue;
-        };
-        for spend in session_lines(text, receipt)
-            .into_iter()
-            .filter_map(session_spend::parse)
-        {
-            let whole = |at: Option<u64>| at.and_then(|n| i64::try_from(n).ok());
-            let (Some(from), Some((host, model))) = (whole(spend.started_at), agent_of(&spend))
-            else {
-                continue;
-            };
-            let seat = Seat {
-                from,
-                to: whole(spend.ended_at),
-                item_id: item.id.clone(),
-                role: session_role(&spend, item),
-                host,
-                model,
-            };
+        for seat in session_seats(name, text, receipt, &idx) {
             if !seats.contains(&seat) {
                 seats.push(seat);
             }
         }
     }
-    for (folder, text) in &records.workers {
-        let Some(seat) = worker_seat(folder, text) else {
-            continue;
-        };
-        // The launch names the model where a session of the same helper does not.
-        for s in &mut seats {
-            let same = s.item_id == seat.item_id && s.role == seat.role && s.host == seat.host;
-            if same && s.model == session_spend::UNNAMED {
-                s.model.clone_from(&seat.model);
-            }
-        }
-        let covered = seats.iter().any(|s| {
-            s.item_id == seat.item_id
-                && s.role == seat.role
-                && seat.to.is_none_or(|end| s.from <= end)
-                && s.to.is_none_or(|end| end >= seat.from)
-        });
-        if !covered {
-            seats.push(seat);
-        }
+    for launched in records
+        .workers
+        .iter()
+        .filter_map(|(folder, text)| worker_seat(folder, text))
+    {
+        add_worker(&mut seats, launched);
     }
     for logged in logged_seats(records.shift_log.as_deref(), &idx) {
-        let mut covered = false;
-        for s in seats.iter_mut().filter(|s| {
-            s.item_id == logged.item_id
-                && s.role == logged.role
-                && s.host == logged.host
-                && logged.to.is_none_or(|end| s.from <= end)
-                && s.to.is_none_or(|end| end >= logged.from)
-        }) {
-            covered = true;
-            if s.model == session_spend::UNNAMED || s.model.is_empty() {
-                s.model.clone_from(&logged.model);
-            }
-        }
-        if !covered {
-            seats.push(logged);
-        }
+        add_logged(&mut seats, logged);
     }
-    let named: Vec<Seat> = seats
-        .iter()
-        .filter(|s| s.model != session_spend::UNNAMED)
-        .cloned()
-        .collect();
-    for s in seats
-        .iter_mut()
-        .filter(|s| s.model == session_spend::UNNAMED)
-    {
-        // One worker on one agent: the nearest stretch that names its model speaks for this one.
-        s.model = named
-            .iter()
-            .filter(|n| n.host == s.host && n.role == s.role)
-            .min_by_key(|n| (n.from - s.from).abs())
-            .map_or_default(|n| n.model.clone());
-    }
+    name_models(&mut seats);
     seats.sort_by(|a, b| a.from.cmp(&b.from).then_with(|| a.item_id.cmp(&b.item_id)));
     seats
 }

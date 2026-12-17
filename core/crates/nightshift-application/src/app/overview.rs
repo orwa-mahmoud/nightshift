@@ -160,6 +160,38 @@ impl<'a> Project<'a> {
         }
     }
 
+    /// The questions left to the person: one a shift waits on first, then by priority; those with
+    /// none are told together.
+    fn open_questions(&self) -> Vec<Pressing> {
+        let mut out = Vec::new();
+        let mut unranked = 0;
+        for d in &self.open {
+            let link = find::highlighted(&self.tab(find::DECISIONS_TAB), Kind::Decision, &d.id);
+            if d.card.is_some() {
+                let why = "A shift asked this and waits for the answer".to_owned();
+                out.push(self.pressing(1, &d.title, why, link));
+            } else if d.priority.is_empty() {
+                unranked += 1;
+            } else {
+                let most = self.priorities.rank(&d.priority) == 0;
+                let why = format!(
+                    "A decision of priority {}",
+                    self.priorities.name(&d.priority)
+                );
+                out.push(self.pressing(if most { 2 } else { 4 }, &d.title, why, link));
+            }
+        }
+        if unranked > 0 {
+            out.push(self.pressing(
+                6,
+                &format!("{unranked} decisions with no priority"),
+                "They wait for an answer; their defaults are in force".to_owned(),
+                self.tab(find::DECISIONS_TAB),
+            ));
+        }
+        out
+    }
+
     /// What needs the person here, each with why.
     fn needs(&self, health: &Health) -> Vec<Pressing> {
         let mut out = Vec::new();
@@ -171,35 +203,7 @@ impl<'a> Project<'a> {
             };
             out.push(self.pressing(rank, text, why.to_owned(), self.tab(find::HEALTH_TAB)));
         }
-        let mut unranked = 0;
-        for d in &self.open {
-            let link = find::highlighted(&self.tab(find::DECISIONS_TAB), Kind::Decision, &d.id);
-            if d.card.is_some() {
-                let why = "A shift asked this and waits for the answer".to_owned();
-                out.push(self.pressing(1, &d.title, why, link));
-            } else if d.priority.is_empty() {
-                unranked += 1;
-            } else {
-                let rank = if self.priorities.rank(&d.priority) == 0 {
-                    2
-                } else {
-                    4
-                };
-                let why = format!(
-                    "A decision of priority {}",
-                    self.priorities.name(&d.priority)
-                );
-                out.push(self.pressing(rank, &d.title, why, link));
-            }
-        }
-        if unranked > 0 {
-            out.push(self.pressing(
-                6,
-                &format!("{unranked} decisions with no priority"),
-                "They wait for an answer; their defaults are in force".to_owned(),
-                self.tab(find::DECISIONS_TAB),
-            ));
-        }
+        out.extend(self.open_questions());
         for r in self.shifts.iter().filter(|r| r.archive.is_none()) {
             let left = r.count(ItemState::Open);
             if r.state == RunState::Stopped && left > 0 {

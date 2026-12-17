@@ -232,48 +232,43 @@ impl AcpAgent {
         }
     }
 
-    fn pump(self: &Arc<Self>) {
-        let (session, spoken, images) = {
-            let mut s = lock(&self.state);
-            if s.busy || !s.open || self.proc.has_exited() {
-                return;
-            }
-            let Some(message) = s.queue.pop_front() else {
-                return;
-            };
-            let Some(session) = s.session.clone() else {
-                return;
-            };
-            // An agent that takes no image blocks reads each image from its path, which its words name.
-            let message = if self.takes_images.load(Ordering::SeqCst) {
-                message
-            } else {
-                message.by_path()
-            };
-            let images: Vec<(String, String)> = message
-                .images()
-                .filter_map(|g| Some((g.attachment.media_type.clone(), g.data.clone()?)))
-                .collect();
-            let text = message.words();
-            s.busy = true;
-            s.said = Said::default();
-            let lead = self.host == Host::Cursor && !s.introduced && self.launch.resume.is_none();
-            s.introduced = true;
-            (
-                session,
-                if lead {
-                    acp::with_instructions(&text, &self.launch.instructions)
-                } else {
-                    text
-                },
-                images,
-            )
+    /// The next message to send, as the prompt's parameters, and the agent marked busy with it;
+    /// `None` while it cannot take one.
+    fn next_prompt(&self) -> Option<Value> {
+        let mut s = lock(&self.state);
+        if s.busy || !s.open || self.proc.has_exited() {
+            return None;
+        }
+        let message = s.queue.pop_front()?;
+        let session = s.session.clone()?;
+        // An agent that takes no image blocks reads each image from its path, which its words name.
+        let message = if self.takes_images.load(Ordering::SeqCst) {
+            message
+        } else {
+            message.by_path()
         };
-        let images: Vec<(&str, &str)> = images
-            .iter()
-            .map(|(media, data)| (media.as_str(), data.as_str()))
+        let images: Vec<(&str, &str)> = message
+            .images()
+            .filter_map(|g| Some((g.attachment.media_type.as_str(), g.data.as_deref()?)))
             .collect();
-        let params = acp::prompt_params(&session, &spoken, &images);
+        s.busy = true;
+        s.said = Said::default();
+        let lead = self.host == Host::Cursor && !s.introduced && self.launch.resume.is_none();
+        s.introduced = true;
+        drop(s);
+        let text = message.words();
+        let spoken = if lead {
+            acp::with_instructions(&text, &self.launch.instructions)
+        } else {
+            text
+        };
+        Some(acp::prompt_params(&session, &spoken, &images))
+    }
+
+    fn pump(self: &Arc<Self>) {
+        let Some(params) = self.next_prompt() else {
+            return;
+        };
         if self.host == Host::Antigravity {
             // Antigravity's reply to the prompt names its stop reason; the line reader ends the turn.
             let mut s = lock(&self.state);

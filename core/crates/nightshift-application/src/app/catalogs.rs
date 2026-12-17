@@ -223,6 +223,24 @@ fn line(f: &Map<String, Value>, name: &str) -> Result<Option<String>, CatalogsEr
     }
 }
 
+/// As [`line`], for a field the change cannot do without.
+fn need(f: &Map<String, Value>, name: &str) -> Result<String, CatalogsError> {
+    line(f, name)?.ok_or_else(|| CatalogsError::Invalid(format!("{name} is required")))
+}
+
+/// What a change is made to, as the command's arguments: the keys an order lists, else one key.
+fn target(f: &Map<String, Value>, action: &str) -> Result<[String; 2], CatalogsError> {
+    if action != value("CATALOG_ACTIONS", "order") {
+        return Ok(["--key".to_owned(), need(f, "key")?]);
+    }
+    let keys = f
+        .get("keys")
+        .and_then(Value::as_array)
+        .and_then(|all| all.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
+        .ok_or_else(|| CatalogsError::Invalid("an order carries its keys".into()))?;
+    Ok(["--keys".to_owned(), keys.join(",")])
+}
+
 /// The command's arguments for one change, and the entry text a save carries.
 fn arguments(
     project: Option<&Path>,
@@ -246,14 +264,11 @@ fn arguments(
         .as_object()
         .filter(|f| f.keys().all(|k| FIELDS.contains(&k.as_str())))
         .ok_or_else(|| CatalogsError::Invalid("the change is not one this page makes".into()))?;
-    let need = |name: &str| {
-        line(f, name)?.ok_or_else(|| CatalogsError::Invalid(format!("{name} is required")))
-    };
-    let action = need("action")?;
+    let action = need(f, "action")?;
     if !super::contract::values("CATALOG_ACTIONS").contains(&action.as_str()) {
         return invalid(format!("{action} is not a change to a catalog"));
     }
-    let scope = need("scope")?;
+    let scope = need(f, "scope")?;
     match Scope::named(&scope) {
         None => return invalid(format!("{scope} is not a scope")),
         Some(Scope::Team) if project.is_none() => {
@@ -264,16 +279,7 @@ fn arguments(
     let mut args: Vec<String> = ["catalog", &action, "--catalog", name, "--for", &scope]
         .map(str::to_owned)
         .into();
-    if action == value("CATALOG_ACTIONS", "order") {
-        let keys = f
-            .get("keys")
-            .and_then(Value::as_array)
-            .and_then(|all| all.iter().map(Value::as_str).collect::<Option<Vec<_>>>())
-            .ok_or_else(|| CatalogsError::Invalid("an order carries its keys".into()))?;
-        args.extend(["--keys".to_owned(), keys.join(",")]);
-    } else {
-        args.extend(["--key".to_owned(), need("key")?]);
-    }
+    args.extend(target(f, &action)?);
     if let Some(p) = project {
         args.extend(["--project".to_owned(), p.to_string_lossy().into_owned()]);
     }

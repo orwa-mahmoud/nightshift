@@ -259,6 +259,26 @@ fn run_json(project: &Path, text: &str) -> Value {
     })
 }
 
+/// Refuses an edit made from words that have changed since: `part` is how they read now, and
+/// `read_at` the revision the edit was made from, when it names one.
+fn unchanged(read_at: Option<String>, part: String) -> Result<(), PlansError> {
+    match read_at {
+        Some(read_at) if revision(&part) != read_at => Err(PlansError::Changed(part)),
+        _ => Ok(()),
+    }
+}
+
+/// The id of the one item an edit is about.
+fn item_of(edit: Edit) -> Option<String> {
+    match edit {
+        Edit::Add { id, .. }
+        | Edit::Change { id, .. }
+        | Edit::Move { id, .. }
+        | Edit::Touches { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
 /// Makes the edit `body` names in the plan `key`.
 ///
 /// # Errors
@@ -293,23 +313,12 @@ pub fn edit(project: &Path, key: &str, body: &Value) -> Result<Edited, PlansErro
         let plan = plans::assign_ids(project, key)?;
         let now = read(project, key)?;
         let (edit, part) = asked(project, f, &plan, &now.text)?;
-        if let Some(read_at) = text(f, "revision")? {
-            let part = part.unwrap_or_default();
-            if revision(&part) != read_at {
-                return Err(PlansError::Changed(part));
-            }
-        }
+        unchanged(text(f, "revision")?, part.unwrap_or_default())?;
         let next = plan_edit::apply(&now.text, &edit).map_err(|e| match e {
             Refused::NoItem => PlansError::NotFound,
             Refused::Invalid(why) => PlansError::Refused(Some(why)),
         })?;
-        let item = match edit {
-            Edit::Add { id, .. }
-            | Edit::Change { id, .. }
-            | Edit::Move { id, .. }
-            | Edit::Touches { id, .. } => Some(id),
-            _ => None,
-        };
+        let item = item_of(edit);
         if next != now.text {
             match NsPlans
                 .write(project, key, &now.revision, &next)

@@ -70,27 +70,37 @@ pub(super) fn notice(site: &Site) -> String {
     let ended = !open && at.items_since > 0;
     let says = (at.due || ended)
         && (moved || at.last.is_some_and(|l| l > told) || now - told >= SAY_AGAIN);
-    if let Some(dir) = site.path("usage") {
-        let state = format!("{} {now} {}\n", ticked.len(), if says { now } else { told });
-        if let Err(e) = fs::create_dir_all(&dir).and_then(|()| fs::write(dir.join(STATE), state)) {
-            eprintln!("nightshift: when the checks are due was not kept: {e}");
-        }
-    }
+    keep(site, ticked.len(), now, if says { now } else { told });
     if !says {
         return String::new();
     }
-    let why = if ended {
-        "every item is ticked and they have not run since the last one".to_owned()
+    let (why, then) = if ended {
+        (
+            "every item is ticked and they have not run since the last one".to_owned(),
+            "before you finish",
+        )
     } else {
-        match checks {
-            Checks::Minutes(n) => format!("{n} minutes passed since they last ran"),
-            _ => format!("{} items are done since they last ran", at.items_since),
-        }
-    };
-    let then = if ended {
-        "before you finish"
-    } else {
-        "before the next item"
+        (since(checks, at.items_since), "before the next item")
     };
     format!("checks: due — {why}. Run the `## Gates` commands now, {then}, and fix what is red.")
+}
+
+/// How long it has been since the checks ran, as `checks` count it.
+fn since(checks: Checks, items: u64) -> String {
+    match checks {
+        Checks::Minutes(n) => format!("{n} minutes passed since they last ran"),
+        _ => format!("{items} items are done since they last ran"),
+    }
+}
+
+/// Keeps how many items were done when the log was last read, when that was, and when a notice was
+/// last said.
+fn keep(site: &Site, ticked: usize, looked: i64, told: i64) {
+    let Some(dir) = site.path("usage") else {
+        return;
+    };
+    let state = format!("{ticked} {looked} {told}\n");
+    if let Err(e) = fs::create_dir_all(&dir).and_then(|()| fs::write(dir.join(STATE), state)) {
+        eprintln!("nightshift: when the checks are due was not kept: {e}");
+    }
 }
