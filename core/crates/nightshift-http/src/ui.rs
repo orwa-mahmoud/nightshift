@@ -378,8 +378,8 @@ fn file_under(root: &Path, path: &str) -> Option<PathBuf> {
     if rel.is_empty() || rel.split('/').any(|s| s == ".." || s.contains('\\')) {
         return None;
     }
-    let file = std::fs::canonicalize(root.join(rel)).ok()?;
-    let root = std::fs::canonicalize(root).ok()?;
+    let file = nightshift_infra::paths::resolved(root.join(rel)).ok()?;
+    let root = nightshift_infra::paths::resolved(root).ok()?;
     (file.starts_with(&root) && file.is_file()).then_some(file)
 }
 

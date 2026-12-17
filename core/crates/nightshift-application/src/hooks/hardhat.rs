@@ -137,7 +137,7 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
         return None;
     }
     Some(
-        std::fs::canonicalize(path.parent()?)
+        nightshift_infra::paths::resolved(path.parent()?)
             .ok()?
             .join(path.file_name()?),
     )
@@ -147,7 +147,7 @@ fn regular_file(p: &str) -> Option<std::path::PathBuf> {
 /// second one of its emergency verbs.
 fn launcher_verb<'a>(tokens: &'a [String], plugin: &Path) -> Option<&'a str> {
     let launcher = regular_file(tokens.first()?)?;
-    let plugin = std::fs::canonicalize(plugin).ok()?;
+    let plugin = nightshift_infra::paths::resolved(plugin).ok()?;
     if regular_file(&plugin.join("runtime/ns").display().to_string()).as_ref() != Some(&launcher) {
         return None;
     }
@@ -180,7 +180,7 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
     if !nightshift_domain::path_text::is_absolute(project) {
         return false;
     }
-    let Ok(mut resolved) = std::fs::canonicalize(project) else {
+    let Ok(mut resolved) = nightshift_infra::paths::resolved(project) else {
         return false;
     };
     if std::fs::symlink_metadata(resolved.join(nightshift_domain::layout::LINK_FILE)).is_ok() {
@@ -189,7 +189,7 @@ fn is_workspace(project: &str, workspace: &Path) -> bool {
             Err(_) => return false,
         }
     }
-    std::fs::canonicalize(workspace).is_ok_and(|w| resolved == w)
+    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| resolved == w)
 }
 
 fn plan_room_message(site: &Site) -> String {

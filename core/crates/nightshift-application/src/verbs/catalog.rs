@@ -121,7 +121,7 @@ fn ground(a: &Args) -> Result<Ground, Stop> {
         .clone()
         .or_else(nightshift_infra::plugin::root)
         .unwrap_or_default();
-    let root = fs::canonicalize(&root).unwrap_or(root);
+    let root = nightshift_infra::paths::resolved(&root).unwrap_or(root);
     let site = site_of(a);
     let dir = catalog::scope_dir(site.as_ref(), &a.catalog, scope).ok_or_else(|| {
         Stop::Refused(match scope {

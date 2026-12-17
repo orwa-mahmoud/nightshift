@@ -39,7 +39,7 @@ pub fn run(args: &[String]) -> u8 {
             1,
         );
     }
-    let task_root = std::fs::canonicalize(&host).unwrap_or(host.clone());
+    let task_root = nightshift_infra::paths::resolved(&host).unwrap_or(host.clone());
     let linked = workspace_root(&host).map_or_default(|w| w.display().to_string());
     println!(
         "Nightshift task root: {}\nNightshift workspace: {linked}",

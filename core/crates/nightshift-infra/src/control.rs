@@ -333,7 +333,7 @@ pub fn resolve(project: &Path) -> Result<Resolved, u8> {
     if project.as_os_str().is_empty() {
         return Err(1);
     }
-    let host = fs::canonicalize(project).map_err(|_| 1_u8)?;
+    let host = crate::paths::resolved(project).map_err(|_| 1_u8)?;
     let link = host.join(nightshift_domain::layout::LINK_FILE);
     let workspace = if link.exists() || is_link(&link) {
         crate::workspace::workspace_root(&host).map_err(|_| 2_u8)?

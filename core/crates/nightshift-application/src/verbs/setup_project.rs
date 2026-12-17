@@ -134,7 +134,7 @@ fn isolate(site: &Site) -> Result<(), String> {
 }
 
 fn work(o: &Opts) -> Result<PathBuf, String> {
-    let project = fs::canonicalize(&o.project)
+    let project = nightshift_infra::paths::resolved(&o.project)
         .map_err(|_| format!("{} is not a folder", o.project.display()))?;
     let at = project.display().to_string();
     let mode = if o.mode.is_empty() {

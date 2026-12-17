@@ -42,7 +42,7 @@ impl Project {
     /// # Errors
     /// The folder or its records cannot be read.
     pub fn open(project: &Path) -> Result<Self, String> {
-        let host = fs::canonicalize(project)
+        let host = nightshift_infra::paths::resolved(project)
             .map_err(|e| format!("cannot cd to {}: {e}", project.display()))?;
         let workspace = workspace_root(&host).map_err(|_| {
             "invalid .nightshift-link — Nightshift will not guess a workspace".to_owned()
@@ -309,8 +309,8 @@ enum Resolved {
 }
 
 fn resolve_link(p: &Project, record: &str, target: &str) -> Resolved {
-    let workspace =
-        fs::canonicalize(p.site.workspace()).unwrap_or_else(|_| p.site.workspace().to_path_buf());
+    let workspace = nightshift_infra::paths::resolved(p.site.workspace())
+        .unwrap_or_else(|_| p.site.workspace().to_path_buf());
     let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
     let from = state.join(record);
     let base = from.parent().unwrap_or(&state);

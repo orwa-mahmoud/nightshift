@@ -569,7 +569,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(a) => a,
         Err(code) => return code,
     };
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
     let workspace = workspace_root(&host).unwrap_or(host);

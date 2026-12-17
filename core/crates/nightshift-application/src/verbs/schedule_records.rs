@@ -362,8 +362,8 @@ impl Ctx {
             .project
             .clone()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let host =
-            fs::canonicalize(&given).map_err(|_| format!("cannot cd to {}", given.display()))?;
+        let host = nightshift_infra::paths::resolved(&given)
+            .map_err(|_| format!("cannot cd to {}", given.display()))?;
         let link = host.join(nightshift_domain::layout::LINK_FILE);
         let ws = if link.exists() || link.is_symlink() {
             workspace_root(&host).map_err(|_| {

@@ -70,7 +70,7 @@ fn has_arg(cmd: &str, flag: &str, psflag: &str, value: &str) -> bool {
 /// pid file may be gone.
 #[must_use]
 pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
-    let ws = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    let ws = crate::paths::resolved(workspace).unwrap_or_else(|_| workspace.to_path_buf());
     let ws = ws.display().to_string();
     let out = Command::new("ps")
         .args(["-axww", "-o", "pid=", "-o", "command="])
@@ -99,7 +99,7 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
 /// The folder that owns a `.nightshift/` path: given a path inside the state folder, its parent.
 #[must_use]
 pub fn state_dir_owner(path: &Path) -> PathBuf {
-    let Ok(dir) = std::fs::canonicalize(path) else {
+    let Ok(dir) = crate::paths::resolved(path) else {
         return path.to_path_buf();
     };
     let mut probe = dir.as_path();

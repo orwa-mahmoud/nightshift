@@ -107,7 +107,7 @@ pub fn run_recover(args: &[String]) -> u8 {
             }
         }
     }
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         eprintln!("provision-recover: cannot cd to {}", project.display());
         return 1;
     };
@@ -171,7 +171,7 @@ fn link_inside(target: &Path, link: &Path) -> Option<bool> {
     let inside = |p: &Path| p == target || p.starts_with(target);
     let dest = fs::read_link(link).ok()?;
     if dest.is_absolute() {
-        return Some(match fs::canonicalize(link) {
+        return Some(match nightshift_infra::paths::resolved(link) {
             Ok(resolved) if resolved.is_dir() => inside(&resolved),
             _ => inside(&dest),
         });
@@ -179,7 +179,7 @@ fn link_inside(target: &Path, link: &Path) -> Option<bool> {
     if !link.is_dir() {
         return Some(true);
     }
-    Some(inside(&fs::canonicalize(link).ok()?))
+    Some(inside(&nightshift_infra::paths::resolved(link).ok()?))
 }
 
 fn refuse(reason: &str) -> u8 {
@@ -419,7 +419,7 @@ pub fn run(args: &[String]) -> u8 {
     let Some((project, verb, surfaces)) = parse(args) else {
         return provision_usage();
     };
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {project}"));
     };
     let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());

@@ -103,7 +103,7 @@ fn parse(args: &[String]) -> Result<PathBuf, u8> {
 
 /// The workspace of `project`: the folder itself, or the one its link names.
 fn workspace(project: &Path) -> Result<PathBuf, u8> {
-    let Ok(host) = fs::canonicalize(project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(project) else {
         eprintln!("park-needs: cannot cd to {}", project.display());
         return Err(1);
     };

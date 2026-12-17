@@ -104,8 +104,8 @@ fn record_path(project: &Path, given: &str) -> Option<PathBuf> {
     if !plain {
         return None;
     }
-    let root = std::fs::canonicalize(project.join(STATE_FOLDER)).ok()?;
-    let real = std::fs::canonicalize(root.join(inside)).ok()?;
+    let root = nightshift_infra::paths::resolved(project.join(STATE_FOLDER)).ok()?;
+    let real = nightshift_infra::paths::resolved(root.join(inside)).ok()?;
     real.starts_with(&root).then_some(real)
 }
 

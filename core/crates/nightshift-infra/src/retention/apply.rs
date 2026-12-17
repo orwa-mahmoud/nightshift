@@ -226,7 +226,7 @@ pub(super) fn expire_one(
 /// Whether the item is still a plain file or folder inside the state folder, reached through no
 /// link.
 pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), String> {
-    let ns = fs::canonicalize(site.state().root()).map_err(|e| e.to_string())?;
+    let ns = crate::paths::resolved(site.state().root()).map_err(|e| e.to_string())?;
     let meta = fs::symlink_metadata(&u.path).map_err(|e| e.to_string())?;
     if meta.file_type().is_symlink() {
         return Err("it is a link now".into());
@@ -234,7 +234,7 @@ pub(super) fn removable(site: &Site, u: &Unit) -> Result<(), String> {
     let parent = u
         .path
         .parent()
-        .and_then(|p| fs::canonicalize(p).ok())
+        .and_then(|p| crate::paths::resolved(p).ok())
         .ok_or("its folder does not resolve")?;
     (parent.starts_with(&ns) && parent.join(u.path.file_name().unwrap_or_default()) != ns)
         .then_some(())

@@ -542,7 +542,7 @@ fn hooks_file(root: &Path, rel: &str) -> Option<(PathBuf, String)> {
     }
     let folder = Path::new(rel).parent().unwrap_or(Path::new(""));
     let name = Path::new(rel).file_name().unwrap_or_default();
-    let key = fs::canonicalize(root.join(folder)).map_or_else(
+    let key = crate::paths::resolved(root.join(folder)).map_or_else(
         |_| file.display().to_string(),
         |d| d.join(name).display().to_string(),
     );

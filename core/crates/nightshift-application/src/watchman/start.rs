@@ -81,7 +81,7 @@ fn exit_code(code: ExitCode) -> u8 {
 
 /// The site the watch runs on, refused when its state is not one this copy reads.
 fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8> {
-    let Ok(project) = std::fs::canonicalize(project) else {
+    let Ok(project) = nightshift_infra::paths::resolved(project) else {
         eprintln!("watchman: cannot cd to {}", project.display());
         return Err(1);
     };

@@ -788,8 +788,8 @@ fn repositories(site: &Site, problems: &mut Vec<String>) -> Vec<Repo> {
         ask("the receipts repository", ns, ".", "");
     }
     if let Some(top) = crate::git::toplevel(site.workspace()) {
-        let canon_ns = fs::canonicalize(ns).unwrap_or_else(|_| ns.to_path_buf());
-        let canon_top = fs::canonicalize(&top).unwrap_or(top);
+        let canon_ns = crate::paths::resolved(ns).unwrap_or_else(|_| ns.to_path_buf());
+        let canon_top = crate::paths::resolved(&top).unwrap_or(top);
         if let Ok(rel) = canon_ns.strip_prefix(&canon_top) {
             let spec = rel
                 .components()
@@ -1044,7 +1044,7 @@ pub fn state_rel(site: &Site, path: &str) -> Option<String> {
     let ns = site.state().root();
     let p = Path::new(path);
     let rel = if p.is_absolute() {
-        let canon_ns = fs::canonicalize(ns).ok()?;
+        let canon_ns = crate::paths::resolved(ns).ok()?;
         p.strip_prefix(ns)
             .ok()
             .or_else(|| p.strip_prefix(&canon_ns).ok())?

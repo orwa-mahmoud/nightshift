@@ -99,7 +99,7 @@ fn abspath(p: &str) -> PathBuf {
         p.to_owned()
     } else {
         let cwd = std::env::current_dir()
-            .and_then(fs::canonicalize)
+            .and_then(nightshift_infra::paths::resolved)
             .unwrap_or_default();
         format!("{}/{p}", cwd.display().to_string().trim_end_matches('/'))
     };
@@ -371,8 +371,8 @@ fn raw_path(l: &Ledger, id: &str) -> Option<(String, PathBuf)> {
         return None;
     }
     fs::create_dir_all(&l.raw).ok()?;
-    let ns_real = fs::canonicalize(&l.ns).ok()?;
-    let parent = fs::canonicalize(l.ns.join(&rel).parent()?).ok()?;
+    let ns_real = nightshift_infra::paths::resolved(&l.ns).ok()?;
+    let parent = nightshift_infra::paths::resolved(l.ns.join(&rel).parent()?).ok()?;
     parent
         .starts_with(&ns_real)
         .then(|| (rel, parent.join(format!("{id}.txt"))))

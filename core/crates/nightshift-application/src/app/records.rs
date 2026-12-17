@@ -243,7 +243,7 @@ pub fn record_text(project: &Path, path: &str) -> Result<String, RunError> {
         return Err(RunError::NotFound);
     };
     // A folder on the way that is a link could lead outside the records folder.
-    let real = |p: &Path| std::fs::canonicalize(p).map_err(|e| unreadable(p, &e));
+    let real = |p: &Path| nightshift_infra::paths::resolved(p).map_err(|e| unreadable(p, &e));
     if !real(&file)?.starts_with(real(&root)?) {
         return Err(RunError::NotFound);
     }

@@ -148,7 +148,7 @@ fn invalid_link(at: &Path) -> u8 {
 }
 
 fn canonical(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    nightshift_infra::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// The workspace and whether it was bound by the caller or derived from the task root.

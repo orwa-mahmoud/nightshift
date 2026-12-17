@@ -111,7 +111,7 @@ fn site(args: &Args) -> Result<Site, String> {
     let project = args
         .one("project")
         .map_or_else(super::default_project, std::path::PathBuf::from);
-    let host = std::fs::canonicalize(&project)
+    let host = nightshift_infra::paths::resolved(&project)
         .map_err(|_| format!("cannot cd to {}", project.display()))?;
     let workspace = workspace_root(&host).unwrap_or(host);
     Site::open(&workspace, None).map_err(|e| format!("the layout table cannot be read: {e}"))

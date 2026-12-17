@@ -106,7 +106,7 @@ pub fn run(args: &[String]) -> u8 {
         .project
         .clone()
         .unwrap_or_else(super::default_project);
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return die(&format!("cannot cd to {}", project.display()), 1);
     };
     let mut workspace = host.clone();

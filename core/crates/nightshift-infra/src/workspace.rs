@@ -35,8 +35,8 @@ impl std::error::Error for WorkspaceError {}
 /// # Errors
 /// A project that cannot be opened, or a link that is not exactly one line naming such a folder.
 pub fn workspace_root(project: &Path) -> Result<PathBuf, WorkspaceError> {
-    let canonical =
-        fs::canonicalize(project).map_err(|_| WorkspaceError::Project(project.to_path_buf()))?;
+    let canonical = crate::paths::resolved(project)
+        .map_err(|_| WorkspaceError::Project(project.to_path_buf()))?;
     let link = project.join(LINK_FILE);
     if fs::symlink_metadata(&link).is_err() {
         return Ok(canonical);
@@ -54,7 +54,7 @@ pub fn workspace_root(project: &Path) -> Result<PathBuf, WorkspaceError> {
     if target.as_os_str().is_empty() || !target.is_absolute() {
         return Err(bad());
     }
-    let resolved = fs::canonicalize(target).map_err(|_| bad())?;
+    let resolved = crate::paths::resolved(target).map_err(|_| bad())?;
     if !resolved
         .join(nightshift_domain::layout::STATE_FOLDER)
         .is_dir()

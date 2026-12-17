@@ -298,7 +298,7 @@ pub fn note_hook_copy(site: &Site, host: &str, session: &str, root: &Path) -> st
     if std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Ok(());
     }
-    let Ok(root) = std::fs::canonicalize(root) else {
+    let Ok(root) = crate::paths::resolved(root) else {
         return Ok(());
     };
     let root_text = root.display().to_string();

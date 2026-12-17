@@ -30,7 +30,7 @@ impl Repo {
     #[must_use]
     pub fn of(workspace: &Path) -> Self {
         let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
-        let canonical = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        let canonical = |p: &Path| crate::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf());
         let found = git::toplevel(workspace).map(|t| canonical(&t));
         let online = found.is_some();
         let top = found.unwrap_or_else(|| canonical(workspace));

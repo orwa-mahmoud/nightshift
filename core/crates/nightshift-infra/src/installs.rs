@@ -18,7 +18,7 @@ pub fn usable(root: &Path, host: &str) -> bool {
 /// A folder as its physical path, else as given.
 fn canonical(dir: &Path) -> PathBuf {
     if dir.is_dir() {
-        if let Ok(p) = fs::canonicalize(dir) {
+        if let Ok(p) = crate::paths::resolved(dir) {
             return p;
         }
     }

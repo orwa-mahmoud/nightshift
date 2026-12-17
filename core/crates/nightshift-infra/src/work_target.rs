@@ -100,7 +100,7 @@ pub fn owner_work_target(site: &Site) -> Result<PathBuf, TargetError> {
         return recorded_target(project, &record, mode);
     }
     if mode == WorkMode::Artifact {
-        let top = fs::canonicalize(project).map_err(|_| TargetError::Unresolved)?;
+        let top = crate::paths::resolved(project).map_err(|_| TargetError::Unresolved)?;
         return if is_scratch(&top) {
             Err(TargetError::Scratch)
         } else {
@@ -126,7 +126,7 @@ fn recorded_target(project: &Path, record: &Path, mode: WorkMode) -> Result<Path
     } else {
         project.join(target)
     };
-    let top = fs::canonicalize(&target).map_err(|_| TargetError::Unresolved)?;
+    let top = crate::paths::resolved(&target).map_err(|_| TargetError::Unresolved)?;
     if is_scratch(&top) {
         return Err(TargetError::Scratch);
     }

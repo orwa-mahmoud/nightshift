@@ -22,7 +22,7 @@ pub fn run(args: &[String]) -> u8 {
         Ok(parsed) => parsed,
         Err(code) => return code,
     };
-    let Ok(host) = std::fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };
     let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());

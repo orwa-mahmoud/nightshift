@@ -63,9 +63,10 @@ fn record(at: &Path, named: &str) -> Result<PathBuf, String> {
     } else {
         at.join(named)
     };
-    let real = fs::canonicalize(&path)
+    let real = nightshift_infra::paths::resolved(&path)
         .map_err(|e| format!("{} is not in the room: {e}", path.display()))?;
-    let room = fs::canonicalize(at).map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
+    let room = nightshift_infra::paths::resolved(at)
+        .map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
     if !real.starts_with(&room) || !real.is_file() {
         return Err(format!(
             "{named} is not a file in the room {}",
@@ -81,7 +82,7 @@ fn destination(p: &Project, room_dir: &Path, from: &Path) -> Result<PathBuf, Str
     let moved = room::overrides(p.site.workspace(), p.site.table())?;
     let state = p.site.state().root();
     for o in moved.iter().filter(|o| o.refused.is_none()) {
-        let base = fs::canonicalize(&o.path).unwrap_or_else(|_| o.path.clone());
+        let base = nightshift_infra::paths::resolved(&o.path).unwrap_or_else(|_| o.path.clone());
         if let Ok(rest) = from.strip_prefix(&base) {
             let shared = p
                 .site
@@ -104,8 +105,8 @@ fn destination(p: &Project, room_dir: &Path, from: &Path) -> Result<PathBuf, Str
 /// The record is not a file in the room, or the destination already holds other content.
 fn promote(p: &Project, named: &str, apply: bool) -> Result<Value, String> {
     let at = folder(p)?;
-    let room_dir =
-        fs::canonicalize(&at).map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
+    let room_dir = nightshift_infra::paths::resolved(&at)
+        .map_err(|e| format!("{} cannot be read: {e}", at.display()))?;
     let from = record(&at, named)?;
     let to = destination(p, &room_dir, &from)?;
     let bytes = fs::read(&from).map_err(|e| format!("{} cannot be read: {e}", from.display()))?;
@@ -123,7 +124,7 @@ fn promote(p: &Project, named: &str, apply: bool) -> Result<Value, String> {
         let base = from.parent().unwrap_or(&room_dir);
         for target in sharing::links(&text) {
             let linked = base.join(&target);
-            let Ok(real) = fs::canonicalize(&linked) else {
+            let Ok(real) = nightshift_infra::paths::resolved(&linked) else {
                 continue;
             };
             if real.starts_with(&room_dir) && real != from {

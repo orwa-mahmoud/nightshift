@@ -129,7 +129,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
 /// Where Doctor looks from `project`: the folder itself, the workspace its link names, and
 /// whether that link is absent, valid or invalid.
 fn origin(project: &Path) -> Result<Origin, u8> {
-    let Ok(host) = fs::canonicalize(project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display())));
     };
     let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();

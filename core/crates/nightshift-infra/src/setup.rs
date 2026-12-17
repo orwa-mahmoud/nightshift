@@ -74,14 +74,14 @@ pub fn record_work_mode(site: &Site, mode: WorkMode) -> io::Result<()> {
 /// # Errors
 /// A relative target, a target without `.nightshift/`, a scratch path, or a write failing.
 pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
-    let host = fs::canonicalize(host)?;
+    let host = crate::paths::resolved(host)?;
     if !target.is_absolute() {
         return Err(invalid(format!(
             "{} is not an absolute path",
             target.display()
         )));
     }
-    let canonical = fs::canonicalize(target)?;
+    let canonical = crate::paths::resolved(target)?;
     if !canonical
         .join(nightshift_domain::layout::STATE_FOLDER)
         .is_dir()
@@ -142,7 +142,7 @@ fn git_common_dir(dir: &Path) -> Option<PathBuf> {
 /// # Errors
 /// A work target that is not a folder, or the link failing.
 pub fn ensure_work_target_link(site: &Site) -> io::Result<()> {
-    let ws = fs::canonicalize(site.workspace())?;
+    let ws = crate::paths::resolved(site.workspace())?;
     let Ok(target) = work_target(site) else {
         return Ok(());
     };
@@ -181,7 +181,7 @@ pub fn record_work_target(
     }
     let top = match mode {
         WorkMode::Artifact => {
-            let top = fs::canonicalize(target).map_err(|_| RecordError::Unusable(None))?;
+            let top = crate::paths::resolved(target).map_err(|_| RecordError::Unusable(None))?;
             if !top.is_dir() {
                 return Err(RecordError::Unusable(None));
             }

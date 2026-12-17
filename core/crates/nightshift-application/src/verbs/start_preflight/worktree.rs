@@ -588,7 +588,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
 
 fn absolute_git_dir(checkout: &Path, flag: &str) -> Option<PathBuf> {
     let dir = git(checkout, &["rev-parse", flag])?;
-    fs::canonicalize(checkout.join(dir)).ok()
+    nightshift_infra::paths::resolved(checkout.join(dir)).ok()
 }
 
 /// The owner's checkout a new worktree is made from; `Err` carries the exit status when the

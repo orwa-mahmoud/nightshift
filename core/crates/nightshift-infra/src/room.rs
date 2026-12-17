@@ -25,7 +25,7 @@ pub const ACCEPTED_FILE: &str = "accepted.tsv";
 /// The room of the workspace at `workspace`; `None` when the person has no Nightshift folder.
 #[must_use]
 pub fn folder(workspace: &Path) -> Option<PathBuf> {
-    let canonical = fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    let canonical = crate::paths::resolved(workspace).unwrap_or_else(|_| workspace.to_path_buf());
     let id = nightshift_domain::project::id(&canonical.display().to_string());
     crate::paths::user_folder().map(|u| u.join(ROOMS_FOLDER).join(id))
 }

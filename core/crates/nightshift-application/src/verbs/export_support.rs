@@ -27,7 +27,7 @@ fn fail(message: &str, code: u8) -> u8 {
 }
 
 fn canonical(p: &Path) -> String {
-    fs::canonicalize(p).map_or_else(|_| String::new(), |c| c.display().to_string())
+    nightshift_infra::paths::resolved(p).map_or_else(|_| String::new(), |c| c.display().to_string())
 }
 
 /// `armed: yes`, `no`, or `unusable` for a link, as each marker reads.
@@ -81,7 +81,7 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("unknown argument: {other}"), 1),
         }
     }
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()), 1);
     };
     let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();

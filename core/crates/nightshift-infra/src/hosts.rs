@@ -696,8 +696,8 @@ pub fn env_names(host: &str) -> bool {
 /// The host whose plugin directory holds the copy at `root`, or `any`.
 #[must_use]
 pub fn installing_host(root: &std::path::Path) -> String {
-    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let home = crate::paths::home().map(|h| std::fs::canonicalize(&h).unwrap_or(h));
+    let root = crate::paths::resolved(root).unwrap_or_else(|_| root.to_path_buf());
+    let home = crate::paths::home().map(|h| crate::paths::resolved(&h).unwrap_or(h));
     if let Some(home) = home {
         for name in names() {
             let Some(base) = field(name, "PLUGIN_DIR").filter(|b| !b.is_empty()) else {
@@ -716,7 +716,7 @@ pub fn installing_host(root: &std::path::Path) -> String {
 #[must_use]
 pub fn ownership_refusal(root: &std::path::Path, host: &str) -> String {
     let owner = installing_host(root);
-    let shown = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let shown = crate::paths::resolved(root).unwrap_or_else(|_| root.to_path_buf());
     let repair = if host == "unknown" {
         "repair Run this from a checkout, or from the copy installed for the host this session is. Set NIGHTSHIFT_HOST to match the installed copy if the host is not detected.".to_owned()
     } else {

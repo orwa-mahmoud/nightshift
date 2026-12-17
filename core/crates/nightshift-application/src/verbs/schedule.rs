@@ -155,7 +155,7 @@ fn os_for(target: &str) -> Result<Os, u8> {
 }
 
 fn entry(a: &Args) -> Result<Entry, u8> {
-    let host = fs::canonicalize(&a.project)
+    let host = nightshift_infra::paths::resolved(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
     let project = workspace_of(&host)?;
     let site = Site::open(&project, super::named_run())

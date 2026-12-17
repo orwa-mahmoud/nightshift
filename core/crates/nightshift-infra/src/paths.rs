@@ -40,6 +40,33 @@ pub fn is_scratch(path: &Path) -> bool {
     text == SCRATCH_ROOT || text.starts_with(&format!("{SCRATCH_ROOT}/"))
 }
 
+/// `path` resolved as `std::fs::canonicalize` resolves it, in the form a person and every other
+/// program read: on Windows without the `\\?\` in front that canonicalizing adds, wherever the
+/// plain form names the same place.
+///
+/// # Errors
+/// The path cannot be resolved.
+pub fn resolved<P: AsRef<Path>>(path: P) -> std::io::Result<std::path::PathBuf> {
+    std::fs::canonicalize(path).map(|p| {
+        if cfg!(windows) {
+            std::path::PathBuf::from(plain_form(&p.to_string_lossy()))
+        } else {
+            p
+        }
+    })
+}
+
+/// A Windows path without its `\\?\` prefix: `\\?\C:\x` is `C:\x` and `\\?\UNC\s\x` is `\\s\x`.
+fn plain_form(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    match path.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => rest.to_owned(),
+        _ => path.to_owned(),
+    }
+}
+
 /// The path from the folder `from` to `to`, both absolute: `../` for each step up to the folder
 /// they share, then the rest of `to`, with `/` between folders as a link writes it.
 #[must_use]
@@ -79,6 +106,16 @@ fn relative_in(from: &str, to: &str, windows: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::relative_in;
+
+    #[test]
+    fn a_resolved_windows_path_reads_in_its_plain_form() {
+        assert_eq!(super::plain_form(r"\\?\C:\Temp\harbor"), r"C:\Temp\harbor");
+        assert_eq!(
+            super::plain_form(r"\\?\UNC\server\share\x"),
+            r"\\server\share\x"
+        );
+        assert_eq!(super::plain_form(r"\\?\Volume{1}\x"), r"\\?\Volume{1}\x");
+    }
 
     #[test]
     fn a_link_climbs_to_the_folder_two_paths_share_whichever_form_windows_resolved_each_in() {

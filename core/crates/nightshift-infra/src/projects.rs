@@ -35,7 +35,9 @@ pub fn strip(path: &str) -> String {
 }
 
 fn canonical_dir(path: &Path) -> Option<PathBuf> {
-    path.is_dir().then(|| fs::canonicalize(path).ok()).flatten()
+    path.is_dir()
+        .then(|| crate::paths::resolved(path).ok())
+        .flatten()
 }
 
 fn has_prefix(path: &str, root: &str) -> bool {

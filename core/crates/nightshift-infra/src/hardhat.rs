@@ -253,7 +253,7 @@ impl<'a> Guard<'a> {
             .dirs
             .borrow_mut()
             .entry(dir.clone())
-            .or_insert_with(|| fs::canonicalize(&dir).ok())
+            .or_insert_with(|| crate::paths::resolved(&dir).ok())
             .clone()?;
         Some(resolved.join(leaf))
     }

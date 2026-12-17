@@ -223,7 +223,7 @@ struct Watched {
 }
 
 fn real(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    nightshift_infra::paths::resolved(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// The project list as it stands, and whether it changed.

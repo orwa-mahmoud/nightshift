@@ -74,7 +74,7 @@ pub fn run(args: &[String]) -> u8 {
         .or_else(nightshift_infra::plugin::root)
         .unwrap_or_default();
     let root = if root.is_dir() {
-        fs::canonicalize(&root).unwrap_or(root)
+        nightshift_infra::paths::resolved(&root).unwrap_or(root)
     } else {
         root
     };

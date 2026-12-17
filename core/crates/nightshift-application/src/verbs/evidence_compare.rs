@@ -49,7 +49,8 @@ pub fn run(args: &[String]) -> u8 {
     if project.is_empty() || baseline.is_empty() {
         return usage();
     }
-    let Ok(dir) = std::fs::canonicalize(Path::new(&project)).map(|d| d.is_dir().then_some(d))
+    let Ok(dir) =
+        nightshift_infra::paths::resolved(Path::new(&project)).map(|d| d.is_dir().then_some(d))
     else {
         return die(&format!("cannot read {project}"), 2);
     };

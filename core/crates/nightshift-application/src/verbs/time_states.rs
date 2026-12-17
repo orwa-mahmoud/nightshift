@@ -78,7 +78,7 @@ pub fn run(args: &[String]) -> u8 {
             other => return fail(&format!("unknown argument: {other}")),
         }
     }
-    let Ok(host) = std::fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         return fail(&format!("cannot cd to {}", project.display()));
     };
     let workspace = workspace_root(&host).unwrap_or(host);

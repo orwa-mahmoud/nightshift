@@ -109,7 +109,7 @@ fn exists_or_link(p: &Path) -> bool {
 /// The workspace this start acts on, refusing a project it cannot resolve, a link that names no
 /// workspace, a host that opened another workspace, and a folder with no site.
 fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
-    let Some(host_root) = std::fs::canonicalize(&o.project)
+    let Some(host_root) = nightshift_infra::paths::resolved(&o.project)
         .ok()
         .filter(|p| p.is_dir())
     else {
@@ -135,8 +135,8 @@ fn resolve(o: &Opts, v: &mut Verdicts) -> Result<(PathBuf, PathBuf), u8> {
 }
 
 fn binding(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<(), u8> {
-    let Some(opened) =
-        nightshift_infra::hosts::bound_project().and_then(|p| std::fs::canonicalize(p).ok())
+    let Some(opened) = nightshift_infra::hosts::bound_project()
+        .and_then(|p| nightshift_infra::paths::resolved(p).ok())
     else {
         return Ok(());
     };

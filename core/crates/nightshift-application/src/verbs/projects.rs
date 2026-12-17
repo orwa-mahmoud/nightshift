@@ -114,7 +114,7 @@ fn folder_for(
             .or_else(|| {
                 std::env::current_dir()
                     .ok()
-                    .and_then(|d| std::fs::canonicalize(d).ok())
+                    .and_then(|d| nightshift_infra::paths::resolved(d).ok())
                     .map(|d| d.to_string_lossy().into_owned())
             })
             .map(Some)

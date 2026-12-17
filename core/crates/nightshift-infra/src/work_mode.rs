@@ -43,7 +43,7 @@ pub fn propose(project: &Path) -> Result<WorkMode, ProposeError> {
     if is_scratch(project) {
         return Err(ProposeError::Scratch);
     }
-    let project = fs::canonicalize(project).map_err(|_| ProposeError::Unreadable)?;
+    let project = crate::paths::resolved(project).map_err(|_| ProposeError::Unreadable)?;
     if !project.is_dir() {
         return Err(ProposeError::Unreadable);
     }

@@ -46,7 +46,7 @@ fn listed_core(root: &Path) -> Option<PathBuf> {
             })
         })
         .find(|p| p.is_file())
-        .map(|p| std::fs::canonicalize(&p).unwrap_or(p))
+        .map(|p| crate::paths::resolved(&p).unwrap_or(p))
 }
 
 /// How long the launcher may take to fetch a release.
@@ -177,7 +177,7 @@ mod tests {
         std::fs::write(&bundled, "").unwrap();
         assert_eq!(
             find_core(&root, Some(&store)),
-            Some(std::fs::canonicalize(&bundled).unwrap())
+            Some(crate::paths::resolved(&bundled).unwrap())
         );
         std::fs::remove_dir_all(&dir).unwrap();
     }

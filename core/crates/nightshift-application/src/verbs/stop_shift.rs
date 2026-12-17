@@ -341,9 +341,9 @@ fn canon(path: &str) -> Option<PathBuf> {
     }
     let p = Path::new(raw);
     if p.is_dir() && !fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
-        return fs::canonicalize(p).ok();
+        return nightshift_infra::paths::resolved(p).ok();
     }
-    let parent = fs::canonicalize(p.parent().unwrap_or(Path::new("/"))).ok()?;
+    let parent = nightshift_infra::paths::resolved(p.parent().unwrap_or(Path::new("/"))).ok()?;
     Some(parent.join(p.file_name()?))
 }
 
@@ -353,7 +353,8 @@ fn broad(ws: &Path) -> bool {
     if w.is_empty() {
         return true;
     }
-    let home = nightshift_infra::paths::home().and_then(|h| fs::canonicalize(h).ok());
+    let home =
+        nightshift_infra::paths::home().and_then(|h| nightshift_infra::paths::resolved(h).ok());
     [
         "/Users", "/home", "/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/private", "/System",
         "/tmp",
@@ -384,7 +385,7 @@ fn windows_broad(ws: &Path) -> bool {
     .filter_map(std::env::var_os)
     .map(PathBuf::from)
     .chain(nightshift_infra::paths::home().and_then(|h| h.parent().map(Path::to_path_buf)));
-    let same = |p: &Path| fs::canonicalize(p).is_ok_and(|c| c == ws) || p == ws;
+    let same = |p: &Path| nightshift_infra::paths::resolved(p).is_ok_and(|c| c == ws) || p == ws;
     own.into_iter().any(|p| same(&p))
 }
 
@@ -398,7 +399,9 @@ fn read_link(host: &Path) -> Option<PathBuf> {
     {
         return None;
     }
-    fs::canonicalize(lines[0]).ok().or_else(|| canon(lines[0]))
+    nightshift_infra::paths::resolved(lines[0])
+        .ok()
+        .or_else(|| canon(lines[0]))
 }
 
 pub fn run_purge(argv: &[String]) -> u8 {
@@ -447,7 +450,7 @@ impl Purge {
     /// The records `project` names, when `confirm` is exactly their path and they are safe to
     /// delete: not a broad folder, and not reached through a link.
     fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
-        let Ok(host) = fs::canonicalize(project) else {
+        let Ok(host) = nightshift_infra::paths::resolved(project) else {
             return Err(1);
         };
         let link = host.join(nightshift_domain::layout::LINK_FILE);
@@ -470,7 +473,8 @@ impl Purge {
         }
         let allowed = !broad(&workspace)
             && !is_link(&ns_canon)
-            && (!ns_canon.is_dir() || fs::canonicalize(&ns_canon).is_ok_and(|r| r == ns_canon));
+            && (!ns_canon.is_dir()
+                || nightshift_infra::paths::resolved(&ns_canon).is_ok_and(|r| r == ns_canon));
         if !allowed {
             return Err(fail(
                 "purge-workspace",

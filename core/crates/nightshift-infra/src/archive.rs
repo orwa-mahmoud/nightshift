@@ -36,8 +36,8 @@ pub fn state_path(ns: &Path, rel: &str) -> Option<PathBuf> {
             deepest.clone_from(&path);
         }
     }
-    let canon_ns = fs::canonicalize(ns).ok()?;
-    let canon_deep = fs::canonicalize(&deepest).ok()?;
+    let canon_ns = crate::paths::resolved(ns).ok()?;
+    let canon_deep = crate::paths::resolved(&deepest).ok()?;
     canon_deep.starts_with(&canon_ns).then_some(path)
 }
 

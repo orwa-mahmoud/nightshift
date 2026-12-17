@@ -550,7 +550,7 @@ fn plan_binds(site: &Site, category: &str, scrubbed: &str) -> bool {
         .is_none_or(|d| now < d);
     let Some(target) = crate::work_target::work_target(site)
         .ok()
-        .and_then(|t| fs::canonicalize(t).ok())
+        .and_then(|t| crate::paths::resolved(t).ok())
     else {
         return false;
     };

@@ -95,7 +95,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
 }
 
 fn open_site(project: &Path) -> Result<Site, u8> {
-    let Ok(host) = fs::canonicalize(project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(project) else {
         return Err(fail(&format!("cannot cd to {}", project.display()), 1));
     };
     let linked = fs::symlink_metadata(host.join(nightshift_domain::layout::LINK_FILE)).is_ok();

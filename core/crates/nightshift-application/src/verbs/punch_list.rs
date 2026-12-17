@@ -54,7 +54,7 @@ pub fn run(args: &[String]) -> u8 {
         eprintln!("punch-list: usage: ns punch-list [--project DIR] next|item <number|id|label>");
         return 1;
     };
-    let Ok(host) = fs::canonicalize(&project) else {
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
         eprintln!("punch-list: cannot cd to {}", project.display());
         return 1;
     };

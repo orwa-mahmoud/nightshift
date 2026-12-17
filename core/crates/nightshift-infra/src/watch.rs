@@ -18,7 +18,7 @@ const HOOKS_SILENT_AFTER: i64 = 600;
 
 /// A folder's canonical path, or the path itself when it cannot be resolved.
 fn canon_dir(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    crate::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// Claim the watchman's pid file for this process: its pid, start time, the program that runs

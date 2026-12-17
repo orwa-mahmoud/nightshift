@@ -176,7 +176,7 @@ pub fn read(text: &str, workspace_target: &Path) -> Result<Transaction, Malforme
                 .ok_or("workTarget")?,
         ),
     };
-    let target = fs::canonicalize(&target)
+    let target = crate::paths::resolved(&target)
         .ok()
         .filter(|t| t.is_dir())
         .ok_or("workTarget")?;

@@ -247,7 +247,7 @@ pub fn run(args: &[String]) -> u8 {
     for p in &samples {
         let made = fs::create_dir_all(&to)
             .map_err(|e| e.to_string())
-            .and_then(|()| to.canonicalize().map_err(|e| e.to_string()))
+            .and_then(|()| nightshift_infra::paths::resolved(&to).map_err(|e| e.to_string()))
             .and_then(|root| make(&root, p));
         let dir = match made {
             Ok(dir) => dir,

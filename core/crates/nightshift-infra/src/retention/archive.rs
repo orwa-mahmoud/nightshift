@@ -158,9 +158,9 @@ pub fn export(
 ) -> Result<Exported, String> {
     let ns = site.state().root();
     fs::create_dir_all(dir).map_err(|e| format!("{} was not created: {e}", dir.display()))?;
-    let dir =
-        fs::canonicalize(dir).map_err(|e| format!("{} does not resolve: {e}", dir.display()))?;
-    if fs::canonicalize(ns).is_ok_and(|n| dir.starts_with(n)) {
+    let dir = crate::paths::resolved(dir)
+        .map_err(|e| format!("{} does not resolve: {e}", dir.display()))?;
+    if crate::paths::resolved(ns).is_ok_and(|n| dir.starts_with(n)) {
         return Err("an export inside .nightshift/ could be removed with what it keeps".into());
     }
     let archive_rel = crate::archive::root(site)
