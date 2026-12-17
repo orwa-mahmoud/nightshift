@@ -25,7 +25,7 @@ pub fn shift(name: &str, items: &str) -> Fixture {
             '{',
             &format!(
                 "{{\n  \"workers\": {{\"custom\": {{\"quick\": {{\"command\": \"echo {{prompt}} {{workdir}}\"}}, \"slow\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}}}}},",
-                slow.display()
+                crate::support::json_path(&slow)
             ),
             1,
         )

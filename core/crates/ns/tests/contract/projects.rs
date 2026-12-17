@@ -58,7 +58,10 @@ fn projects_matches_the_shell_runtime() {
     std::fs::create_dir_all(&sessions).expect("the sessions folder is created");
     std::fs::write(
         sessions.join("one.jsonl"),
-        format!("{{\"cwd\":\"{}\"}}\n", beta.join("src").display()),
+        format!(
+            "{{\"cwd\":\"{}\"}}\n",
+            crate::support::json_path(&beta.join("src"))
+        ),
     )
     .expect("the session is written");
     std::fs::create_dir_all(beta.join("src")).expect("the folder is created");

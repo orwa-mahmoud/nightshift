@@ -25,7 +25,7 @@ impl Scratch {
         let at = std::env::temp_dir().join(format!("ns-share-{}-{name}", std::process::id()));
         clean(&at);
         fs::create_dir_all(&at).expect("the scratch folder is made");
-        Self(fs::canonicalize(&at).expect("the scratch folder resolves"))
+        Self(nightshift_infra::paths::resolved(&at).expect("the scratch folder resolves"))
     }
 }
 
@@ -425,10 +425,12 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert_eq!(promote["applied"], false);
     assert_eq!(
         strings(&promote["dependencies"]),
-        [fs::canonicalize(room_dir.join("notes/sketch.md"))
-            .unwrap()
-            .display()
-            .to_string()]
+        [
+            nightshift_infra::paths::resolved(room_dir.join("notes/sketch.md"))
+                .unwrap()
+                .display()
+                .to_string()
+        ]
     );
     assert!(
         !a.join(".nightshift/notes/idea.md").exists(),

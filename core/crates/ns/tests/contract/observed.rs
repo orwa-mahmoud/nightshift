@@ -49,7 +49,7 @@ fn pulse(f: &Fixture, payload: &str) {
 fn failed(session: &str, call: &str, command: &str, cwd: &Path, output: &str) -> String {
     format!(
         r#"{{"session_id":"{session}","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{{"command":"{command}"}},"cwd":"{}","tool_use_id":"{call}","error":"Exit code 101\n{output}","is_interrupt":false}}"#,
-        cwd.display()
+        crate::support::json_path(cwd)
     )
 }
 
@@ -63,7 +63,7 @@ fn passed(
 ) -> String {
     format!(
         r#"{{"session_id":"{session}","hook_event_name":"PostToolUse","tool_name":"{tool}","tool_input":{{"command":"{command}"}},"cwd":"{}","tool_use_id":"{call}","tool_response":{{"stdout":"{output}","stderr":"","interrupted":false}}}}"#,
-        cwd.display()
+        crate::support::json_path(cwd)
     )
 }
 

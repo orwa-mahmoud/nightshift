@@ -104,7 +104,7 @@ impl World {
         let root = std::env::temp_dir().join(format!("ns-attestation-{}", std::process::id()));
         clean(&root);
         fs::create_dir_all(&root).expect("the world is made");
-        let root = fs::canonicalize(&root).expect("the world resolves");
+        let root = nightshift_infra::paths::resolved(&root).expect("the world resolves");
         let seed = root.join("seed");
         fs::create_dir_all(seed.join(".nightshift/staging/plans")).expect("the seed is made");
         fs::write(seed.join(".nightshift/state-version"), "3\n").expect("the version is written");

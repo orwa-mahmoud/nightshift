@@ -36,15 +36,36 @@ pub fn clean(path: &Path) {
     }
 }
 
-/// Text as the fixtures spell paths: on Windows, separators as `/` and no `\\?\` verbatim
-/// prefix, so a path the core prints there reads as the recorded one; unchanged elsewhere.
+/// A path as text inside a JSON string: the backslashes of a Windows path escaped.
+#[must_use]
+pub fn json_path(path: &Path) -> String {
+    let quoted = serde_json::to_string(&path.display().to_string()).expect("a string serializes");
+    quoted[1..quoted.len() - 1].to_owned()
+}
+
+/// Text as the fixtures spell paths: on Windows, each drive path with `/` between its folders and
+/// without the `\\?\` in front, written plainly or escaped inside JSON, so a path the core prints
+/// there reads as the recorded one. Any other backslash, such as a shell's `\(`, stays. Unchanged
+/// elsewhere.
 #[must_use]
 pub fn spelled(text: &str) -> String {
-    if cfg!(windows) {
-        text.replace('\\', "/").replace("//?/", "")
-    } else {
-        text.to_owned()
+    static DRIVE_PATH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"(?:\\\\\\\\\?\\\\|\\\\\?\\)?[A-Za-z]:(?:\\\\|\\|/)[^\s'"<>|*?;,)]*"#)
+            .expect("compiles")
+    });
+    if !cfg!(windows) {
+        return text.to_owned();
     }
+    DRIVE_PATH
+        .replace_all(text, |c: &regex::Captures<'_>| {
+            let path = &c[0];
+            let path = path
+                .strip_prefix(r"\\\\?\\")
+                .or_else(|| path.strip_prefix(r"\\?\"))
+                .unwrap_or(path);
+            path.replace(r"\\", "/").replace('\\', "/")
+        })
+        .into_owned()
 }
 
 /// Files only the core writes and the recorded shell never did: each run's event logs, the
@@ -251,7 +272,8 @@ fn fake_cmd(answers: &[Answer]) -> String {
     for (i, a) in answers.iter().enumerate() {
         write!(body, ":a{i}\r\n").expect("a String takes any text");
         for line in a.err {
-            write!(body, "echo({line}1>&2\r\n").expect("a String takes any text");
+            // The redirection goes first: `echo(old1>&2` would print `old1`.
+            write!(body, ">&2 echo({line}\r\n").expect("a String takes any text");
         }
         for line in a.out {
             write!(body, "echo({line}\r\n").expect("a String takes any text");
@@ -343,7 +365,8 @@ impl Fixture {
             std::env::temp_dir().join(format!("ns-contract-{}-{n}-{name}", std::process::id()));
         clean(&project);
         fs::create_dir_all(project.join(".nightshift")).expect("the fixture folder is created");
-        let project = fs::canonicalize(&project).expect("the fixture folder resolves");
+        let project =
+            nightshift_infra::paths::resolved(&project).expect("the fixture folder resolves");
         Self { project }
     }
 
@@ -589,8 +612,8 @@ pub fn compare_writes_env(
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
         (
-            normal(&out.replace(&*p, "<project>")),
-            normal(&err.replace(&*p, "<project>")),
+            normal(&spelled(&out).replace(&spelled(&p), "<project>")),
+            normal(&spelled(&err).replace(&spelled(&p), "<project>")),
             code,
         )
     };
@@ -649,7 +672,7 @@ fn hook_command(
     isolate(&mut command, fixture);
     let payload = call
         .payload
-        .replace("<project>", &fixture.project.to_string_lossy());
+        .replace("<project>", &json_path(&fixture.project));
     execute(command, Some(payload.as_bytes()))
 }
 
@@ -684,15 +707,15 @@ pub fn compare_hook(
     native
         .args(["hook", call.host, call.hook])
         .env("NIGHTSHIFT_PLUGIN_ROOT", &plugin);
-    let plugin_text = fs::canonicalize(&plugin)
+    let plugin_text = nightshift_infra::paths::resolved(&plugin)
         .expect("the plugin resolves")
         .display()
         .to_string();
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
         (
-            normal(&out.replace(&*p, "<project>")),
-            normal(&err.replace(&*p, "<project>")),
+            normal(&spelled(&out).replace(&spelled(&p), "<project>")),
+            normal(&spelled(&err).replace(&spelled(&p), "<project>")),
             code,
         )
     };
@@ -809,8 +832,8 @@ pub fn compare_watchman(
     let scrub = |(out, err, code): (String, String, i32), project: &Path| {
         let p = project.to_string_lossy();
         (
-            normal(&out.replace(&*p, "<project>")),
-            normal(&err.replace(&*p, "<project>")),
+            normal(&spelled(&out).replace(&spelled(&p), "<project>")),
+            normal(&spelled(&err).replace(&spelled(&p), "<project>")),
             code,
         )
     };
@@ -882,8 +905,10 @@ pub fn project_args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<Stri
 
 /// The plugin folder of the repository, resolved.
 pub fn plugin_root() -> PathBuf {
-    std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-        .expect("the plugin resolves")
+    nightshift_infra::paths::resolved(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
+    )
+    .expect("the plugin resolves")
 }
 
 /// `call` run by bash with the plugin's shell library sourced, after `args`, answered from its

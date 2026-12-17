@@ -87,11 +87,13 @@ fn named(f: &Fixture, list: &Value) -> Vec<String> {
     paths(list)
         .into_iter()
         .map(|p| {
-            Path::new(&p)
-                .strip_prefix(&ns)
-                .unwrap()
-                .display()
-                .to_string()
+            let (path, ns) = (
+                crate::support::spelled(&p),
+                crate::support::spelled(&ns.display().to_string()),
+            );
+            path.strip_prefix(&format!("{}/", ns.trim_end_matches('/')))
+                .unwrap_or_else(|| panic!("{path} is not under {ns}"))
+                .to_owned()
         })
         .collect()
 }
@@ -101,7 +103,11 @@ fn find<'a>(f: &Fixture, list: &'a Value, rel: &str) -> &'a Value {
     list.as_array()
         .unwrap()
         .iter()
-        .find(|c| c["path"] == want.as_str())
+        .find(|c| {
+            c["path"]
+                .as_str()
+                .is_some_and(|path| crate::support::spelled(path) == crate::support::spelled(&want))
+        })
         .unwrap_or_else(|| panic!("{rel} is not listed: {list}"))
 }
 

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::catalog_tree::{Trees, GATE};
+use crate::support::spelled;
 
 fn shape(t: &Trees, rest: &[&str]) -> (String, String, i32) {
     let mut args = vec!["catalog", rest[0], "--catalog", "gates"];
@@ -42,7 +43,10 @@ fn a_shipped_entry_is_copied_into_the_teams_folder_and_moved_there() {
     let (out, err, code) = shape(&t, &["copy", "--key", "languages/go"]);
     assert_eq!(code, 0, "{out}{err}");
     let copied = t.project_gates().join("languages/go.md");
-    assert_eq!(out.trim(), format!("wrote {}", copied.display()));
+    assert_eq!(
+        spelled(out.trim()),
+        spelled(&format!("wrote {}", copied.display()))
+    );
     assert_eq!(
         fs::read_to_string(&copied).expect("the copy"),
         format!("# Go — shipped{GATE}")
@@ -202,7 +206,10 @@ fn an_edit_is_checked_before_it_is_saved() {
         ],
     );
     assert_eq!(code, 0, "{out}{err}");
-    assert_eq!(out.trim(), format!("wrote {}", file.display()));
+    assert_eq!(
+        spelled(out.trim()),
+        spelled(&format!("wrote {}", file.display()))
+    );
     assert_eq!(
         fs::read_to_string(&file).expect("the entry"),
         "# Golang — edited\n## Detect\n\nMatch: plugin\n\nMore.\n"
@@ -260,9 +267,10 @@ fn a_key_cannot_leave_the_folder() {
 #[test]
 fn a_shift_entrys_ready_item_goes_into_a_plan_and_a_new_entry_starts_from_the_template() {
     let t = Trees::new("shape-use");
-    let real =
-        fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"))
-            .expect("the plugin");
+    let real = nightshift_infra::paths::resolved(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
+    )
+    .expect("the plugin");
     t.fixture.file(
         "catalogs/shifts/house/tidy.md",
         "# Tidy — finite — clear the bench\n\n## When to use\n\nAfter a release.\n\n## Item\n\n```text\n- [ ] **Tidy the bench.**\n  - Verify: `make test`\n```\n",

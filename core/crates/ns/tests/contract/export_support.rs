@@ -26,7 +26,7 @@ fn plugin(_: &Path) -> Vec<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
     vec![(
         "NIGHTSHIFT_PLUGIN_ROOT".to_owned(),
-        std::fs::canonicalize(root)
+        nightshift_infra::paths::resolved(root)
             .expect("the plugin")
             .display()
             .to_string(),

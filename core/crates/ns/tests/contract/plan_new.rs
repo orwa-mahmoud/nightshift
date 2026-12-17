@@ -12,7 +12,7 @@ fn plugin() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
     std::env::set_var(
         "NIGHTSHIFT_PLUGIN_ROOT",
-        std::fs::canonicalize(root).expect("the plugin resolves"),
+        nightshift_infra::paths::resolved(root).expect("the plugin resolves"),
     );
 }
 

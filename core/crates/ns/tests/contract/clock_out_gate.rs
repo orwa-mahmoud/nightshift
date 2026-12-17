@@ -303,7 +303,7 @@ fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
     let stop = |idle: bool| {
         let payload = format!(
             r#"{{"continuationActive":false,"conversationId":"a1","cwd":"{}","error":"","executionNum":0,"fullyIdle":{idle},"hookEventName":"Stop","terminationReason":"NO_TOOL_CALL"}}"#,
-            f.project.display()
+            crate::support::json_path(&f.project)
         );
         native_hook(&f, &gate("antigravity", &payload, &env));
         f.project

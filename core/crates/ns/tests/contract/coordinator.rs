@@ -284,7 +284,8 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "runs/night/run/.shift-session",
         "s1\n/Users/someone/.claude/projects/x/s1.jsonl\n\n\nclaude\n",
     );
-    let short = nightshift_infra::handoff::brief(&s);
+    // The paths in it as the fixtures spell them: Windows writes them with backslashes.
+    let short = crate::support::spelled(&nightshift_infra::handoff::brief(&s));
     assert!(short.starts_with(nightshift_infra::handoff::OPENS));
     assert!(short.contains("- Run: night of the project at"), "{short}");
     assert!(

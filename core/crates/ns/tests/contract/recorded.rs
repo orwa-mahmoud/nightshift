@@ -112,20 +112,23 @@ fn mentions(text: &str, temp: &str) -> Vec<(usize, PathBuf)> {
 /// The throwaway folders a call names: each first path component under the temporary folder
 /// that any argument, variable or the working folder mentions, in order of first mention.
 fn roots(cmd: &Command) -> Vec<PathBuf> {
-    let mut texts: Vec<String> = vec![cmd.get_program().to_string_lossy().into_owned()];
-    texts.extend(cmd.get_args().map(|a| a.to_string_lossy().into_owned()));
+    // Both sides as the fixtures spell paths: Windows names one folder with either separator,
+    // and with or without the `\\?\` in front that canonicalizing adds.
+    let spelled = crate::support::spelled;
+    let mut texts: Vec<String> = vec![spelled(&cmd.get_program().to_string_lossy())];
+    texts.extend(cmd.get_args().map(|a| spelled(&a.to_string_lossy())));
     texts.extend(
         cmd.get_envs()
-            .filter_map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned())),
+            .filter_map(|(_, v)| v.map(|v| spelled(&v.to_string_lossy()))),
     );
     if let Some(dir) = cmd.get_current_dir() {
-        texts.push(dir.display().to_string());
+        texts.push(spelled(&dir.display().to_string()));
     }
     let mut temps: Vec<String> = Vec::new();
     for base in throwaway_bases() {
-        temps.push(base.display().to_string());
+        temps.push(spelled(&base.display().to_string()));
         if let Ok(c) = fs::canonicalize(&base) {
-            temps.push(c.display().to_string());
+            temps.push(spelled(&c.display().to_string()));
         }
     }
     let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();

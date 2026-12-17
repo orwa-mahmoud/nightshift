@@ -52,7 +52,7 @@ fn failed(f: &Fixture, session: &str, n: usize, command: &str, output: &str) -> 
         "pulse",
         &format!(
             r#"{{"session_id":"{session}","hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{{"command":"{command}"}},"cwd":"{}","tool_use_id":"{session}-{n}","error":"Exit code 101\n{output}","is_interrupt":false}}"#,
-            f.project.display()
+            crate::support::json_path(&f.project)
         ),
     )
 }
@@ -64,7 +64,7 @@ fn done(f: &Fixture, session: &str, n: usize, tool: &str, input: &str) -> String
         "pulse",
         &format!(
             r#"{{"session_id":"{session}","hook_event_name":"PostToolUse","tool_name":"{tool}","tool_input":{input},"cwd":"{}","tool_use_id":"{session}-{n}","tool_response":{{"stdout":"ok","stderr":"","interrupted":false}}}}"#,
-            f.project.display()
+            crate::support::json_path(&f.project)
         ),
     )
 }
@@ -76,7 +76,7 @@ fn asked(f: &Fixture, command: &str) -> String {
         "hardhat",
         &format!(
             r#"{{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{{"command":"{command}"}},"cwd":"{}"}}"#,
-            f.project.display()
+            crate::support::json_path(&f.project)
         ),
     )
 }
@@ -206,7 +206,7 @@ fn ordinary_work_is_never_counted() {
     for _ in 0..20 {
         let payload = format!(
             r#"{{"session_id":"s1","tool_name":"Bash","tool_input":{{"command":"make"}},"cwd":"{}"}}"#,
-            f.project.display()
+            crate::support::json_path(&f.project)
         );
         replies.push(hook(&f, "pulse", &payload));
     }

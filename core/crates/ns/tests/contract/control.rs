@@ -181,7 +181,8 @@ fn purge_matches_the_shell() {
         "purge-right",
         armed,
         |r| {
-            let ns = std::fs::canonicalize(r.join(".nightshift")).expect("the state resolves");
+            let ns = nightshift_infra::paths::resolved(r.join(".nightshift"))
+                .expect("the state resolves");
             vec!["--project".into(), p(r), "--confirm-path".into(), p(&ns)]
         },
         &normal,

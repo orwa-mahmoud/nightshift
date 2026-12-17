@@ -16,7 +16,10 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         "runs/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("rules.json", "{\"watchAgent\": \"echo worker said\"}\n");
+    f.file(
+        "rules.json",
+        &format!("{{\"watchAgent\": \"{}\"}}\n", says("worker said")),
+    );
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     let out = f
         .project
@@ -54,7 +57,7 @@ fn a_background_worker_runs_detached_and_records_its_end() {
         text.contains("\nexit=0\n") && text.contains("\nended="),
         "{text}"
     );
-    let log = std::fs::read_to_string(&out).expect("the worker's output");
+    let log = echoed(&std::fs::read_to_string(&out).expect("the worker's output"));
     assert!(
         log.contains("worker said --model opus --effort high resume the list"),
         "{log}"
@@ -75,7 +78,10 @@ fn launched_with(name: &str, model: &str, effort: &str) -> String {
         "runs/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("rules.json", "{\"watchAgent\": \"echo worker said\"}\n");
+    f.file(
+        "rules.json",
+        &format!("{{\"watchAgent\": \"{}\"}}\n", says("worker said")),
+    );
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     let out = f
         .project
@@ -103,7 +109,7 @@ fn launched_with(name: &str, model: &str, effort: &str) -> String {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    log
+    echoed(&log)
 }
 
 #[test]
@@ -122,6 +128,32 @@ fn a_part_the_destination_leaves_out_is_left_out_of_the_launch() {
     assert!(!model_only.contains("--effort"), "{model_only}");
     let neither = launched_with("worker-defaults", "", "");
     assert!(neither.contains("worker said resume the list"), "{neither}");
+}
+
+/// A stand-in agent that says `words`, as a command line: Windows has no `echo` program, only its
+/// command shell's.
+fn says(words: &str) -> String {
+    if cfg!(windows) {
+        format!("cmd /c echo {words}")
+    } else {
+        format!("echo {words}")
+    }
+}
+
+/// The words a stand-in agent echoed: Windows' `echo` also prints the quotes around an argument
+/// with spaces in it.
+fn echoed(log: &str) -> String {
+    log.replace('"', "")
+}
+
+/// A stand-in agent that ends with `code` at once, as a command line: Windows has no `true` or
+/// `false` program, only its command shell's `exit`.
+fn ends(code: u8) -> String {
+    match (cfg!(windows), code) {
+        (true, code) => format!("cmd /c exit {code}"),
+        (false, 0) => "true".to_owned(),
+        (false, _) => "false".to_owned(),
+    }
 }
 
 /// Start a background worker for helper run `night-h1` of parent `night`, with `agent` as the
@@ -174,7 +206,7 @@ fn helper_worker(name: &str, agent: &str) -> Fixture {
 
 #[test]
 fn a_helper_whose_worker_finishes_is_clocked_out_to_its_parent() {
-    let f = helper_worker("worker-helper-done", "true");
+    let f = helper_worker("worker-helper-done", &ends(0));
     let run = f.project.join(".nightshift/runs/night-h1/run");
     assert!(run.join(".ended").is_file(), "the helper run ended");
     assert!(
@@ -192,7 +224,7 @@ fn a_helper_whose_worker_finishes_is_clocked_out_to_its_parent() {
 
 #[test]
 fn a_helper_whose_worker_fails_stays_open() {
-    let f = helper_worker("worker-helper-failed", "false");
+    let f = helper_worker("worker-helper-failed", &ends(1));
     let run = f.project.join(".nightshift/runs/night-h1/run");
     let result = std::fs::read_to_string(run.join("worker-result")).unwrap_or_default();
     assert!(result.contains("\nexit=1\n"), "{result}");
@@ -214,7 +246,10 @@ fn over_after_its_worker(name: &str, items: &str) -> bool {
         "runs/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n{items}"),
     );
-    f.file("rules.json", "{\"watchAgent\": \"true\"}\n");
+    f.file(
+        "rules.json",
+        &format!("{{\"watchAgent\": \"{}\"}}\n", ends(0)),
+    );
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
     let at = |key: &str| site.path(key).expect("the layout keeps it");
     let out = at("worker-output");
