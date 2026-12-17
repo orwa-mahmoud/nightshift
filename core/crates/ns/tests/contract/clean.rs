@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::support::{tree, Fixture};
+use crate::support::{symlink, tree, Fixture};
 
 fn clean(f: &Fixture, rest: &[&str]) -> (String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
@@ -53,7 +53,7 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
     site(&f);
     let link_target = f.project.join("elsewhere.txt");
     std::fs::write(&link_target, "not Nightshift's").unwrap();
-    std::os::unix::fs::symlink(&link_target, at(&f, "runs/night/run/.stall")).unwrap();
+    symlink(&link_target, &at(&f, "runs/night/run/.stall"));
     let before = tree(&f.project.join(".nightshift"), &f.project);
 
     let (out, code) = clean(&f, &["--preview"]);

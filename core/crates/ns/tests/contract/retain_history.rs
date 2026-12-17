@@ -10,7 +10,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
-use crate::support::{execute, tree, Fixture};
+use crate::support::{execute, symlink, tree, Fixture};
 
 const DAY: u64 = 86_400;
 const DONE: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n";
@@ -280,7 +280,7 @@ fn malformed_folders_and_settings_are_named_and_never_removed() {
     f.file("archive/notes/readme.md", "x\n");
     f.file("archive/2024-01-01-shift-x/punch-list.md", "## Items\n");
     f.file("archive/stray.txt", "x\n");
-    std::os::unix::fs::symlink(at(&f, "archive/notes"), at(&f, "archive/2024-05-05")).unwrap();
+    symlink(&at(&f, "archive/notes"), &at(&f, "archive/2024-05-05"));
     rules(&f, r#"{ "archiveDays": 30, "pin": [] }"#);
     let p = preview(&f);
     let skipped = named(&f, &p["skipped"]);
