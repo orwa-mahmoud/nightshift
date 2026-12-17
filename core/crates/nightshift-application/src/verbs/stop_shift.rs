@@ -181,7 +181,8 @@ fn wait_worker(pid: &str) -> bool {
         return true;
     }
     let settle = || {
-        (0..20).any(|_| {
+        // Long enough for an agent to finish renewing its sign-in.
+        (0..50).any(|_| {
             exited(pid) || {
                 std::thread::sleep(Duration::from_millis(100));
                 false

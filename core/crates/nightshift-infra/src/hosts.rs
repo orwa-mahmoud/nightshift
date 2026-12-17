@@ -438,22 +438,17 @@ fn await_probe(
                 std::thread::sleep(Duration::from_millis(100));
             }
             _ => {
-                end_probe(child, bin);
+                end_probe(child, bin, Duration::ZERO);
                 return None;
             }
         }
     }
 }
 
-/// A probe killed and reaped; a failure other than its having exited already is told.
-fn end_probe(child: &mut std::process::Child, name: &str) {
-    if let Err(e) = child.kill() {
-        if e.kind() != std::io::ErrorKind::InvalidInput {
-            eprintln!("ns: the probe {name} was not stopped: {e}");
-        }
-    }
-    if let Err(e) = child.wait() {
-        eprintln!("ns: the probe {name} was not reaped: {e}");
+/// A probe ended, with `closes` to exit by itself first; a failure to end it is told.
+fn end_probe(child: &mut std::process::Child, name: &str, closes: Duration) {
+    if let Err(e) = crate::process::end_gently(child, closes) {
+        eprintln!("ns: the probe {name} was not stopped: {e}");
     }
 }
 
@@ -471,9 +466,12 @@ fn probe_output(file: &Path, bin: &str) -> Vec<u8> {
     text
 }
 
+/// How long a CLI whose input has closed has to exit by itself.
+const CLOSES_WITHIN: Duration = Duration::from_secs(10);
+
 /// Start the CLI at `cli` with `args` and `env`, write `input` to it, and read what it prints a
-/// line at a time until `done` takes a line or the probe's time is up; then end it. For a CLI
-/// that answers a request on its input rather than an argument.
+/// line at a time until `done` takes a line or the probe's time is up; then close its input and
+/// let it finish. For a CLI that answers a request on its input rather than an argument.
 #[must_use]
 pub fn exchange(
     cli: &Path,
@@ -513,7 +511,7 @@ pub fn exchange(
         }
     }
     drop(stdin);
-    end_probe(&mut child, &cli.display().to_string());
+    end_probe(&mut child, &cli.display().to_string(), CLOSES_WITHIN);
     lines
 }
 
@@ -763,6 +761,47 @@ pub fn env_host() -> String {
 #[cfg(test)]
 mod tests {
     use super::listed_models;
+
+    /// A CLI that renews its sign-in after it has answered must not be cut off before it is saved.
+    #[cfg(unix)]
+    #[test]
+    fn a_cli_finishes_what_it_is_doing_once_it_has_answered() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = std::env::temp_dir().join(format!("ns-finishes-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let saved = folder.join("saved");
+        let cli = |name: &str, script: &str| {
+            let file = folder.join(name);
+            std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).expect("a script");
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))
+                .expect("runnable");
+            file
+        };
+        let closes = cli(
+            "closes",
+            &format!(
+                "echo answer; cat >/dev/null; sleep 1; echo new >'{}'",
+                saved.display()
+            ),
+        );
+        let lines = super::exchange(&closes, &[], &[], "ask\n", |line| line == "answer");
+        assert_eq!(lines, ["answer"]);
+        assert!(saved.is_file(), "it was ended before it had finished");
+
+        std::fs::remove_file(&saved).expect("removed");
+        let asked = cli(
+            "asked",
+            &format!(
+                "trap \"echo new >'{}'; exit 0\" TERM; echo ready; while :; do sleep 0.1; done",
+                saved.display()
+            ),
+        );
+        let limit = std::time::Duration::from_secs(20);
+        let said = super::first_line(std::process::Command::new(&asked), "asked", limit);
+        assert_eq!(said.as_deref(), Some("ready"));
+        assert!(saved.is_file(), "it was killed without being asked to end");
+        std::fs::remove_dir_all(&folder).expect("removed");
+    }
 
     #[cfg(unix)]
     #[test]

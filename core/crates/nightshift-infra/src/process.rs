@@ -313,6 +313,51 @@ fn read_capped(
     }
 }
 
+/// How long a program asked to end has to finish what it is in the middle of.
+const END_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// End `child` without cutting it off: it has `closes` to exit by itself, as a program does once
+/// its input closes, then it is asked to, and it is killed only when it does neither. An agent's
+/// CLI may be renewing its saved sign-in, which a kill in the middle would lose.
+///
+/// # Errors
+/// The child cannot be waited for or ended.
+pub fn end_gently(
+    child: &mut std::process::Child,
+    closes: std::time::Duration,
+) -> std::io::Result<std::process::ExitStatus> {
+    if let Some(status) = exited_within(child, closes)? {
+        return Ok(status);
+    }
+    if signal(child.id(), Signal::Term) {
+        if let Some(status) = exited_within(child, END_GRACE)? {
+            return Ok(status);
+        }
+    }
+    // It may end on its own between the check and the kill.
+    if let Err(e) = child.kill() {
+        if e.kind() != std::io::ErrorKind::InvalidInput {
+            return Err(e);
+        }
+    }
+    child.wait()
+}
+
+/// The status of `child` once it exits, `None` when it has not by `limit`.
+fn exited_within(
+    child: &mut std::process::Child,
+    limit: std::time::Duration,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let started = std::time::Instant::now();
+    loop {
+        let status = child.try_wait()?;
+        if status.is_some() || started.elapsed() >= limit {
+            return Ok(status);
+        }
+        std::thread::sleep(WAIT_STEP);
+    }
+}
+
 /// Run `cmd` with no input, keeping at most `limit` bytes of its output, and stop it once it runs
 /// past `timeout` or its output passes the limit.
 ///
@@ -347,13 +392,7 @@ pub fn run_bounded(
         let over = cut.load(Ordering::SeqCst);
         if over || started.elapsed() > timeout {
             timed_out = !over;
-            // The command may end on its own between the check and the stop.
-            if let Err(e) = child.kill() {
-                if e.kind() != std::io::ErrorKind::InvalidInput {
-                    return Err(e);
-                }
-            }
-            break child.wait()?;
+            break end_gently(&mut child, std::time::Duration::ZERO)?;
         }
         std::thread::sleep(WAIT_STEP);
     };
