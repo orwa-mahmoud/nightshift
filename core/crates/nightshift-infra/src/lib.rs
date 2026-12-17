@@ -95,6 +95,7 @@ pub mod rules_loader;
 pub mod run_page;
 pub mod runs;
 pub mod scaffold;
+pub mod scratch;
 pub mod screens_store;
 pub mod setup;
 pub mod sharing;

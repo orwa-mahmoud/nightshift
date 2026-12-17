@@ -16,6 +16,7 @@ use nightshift_domain::roster::{HandTrust, KeyKind, Line};
 use serde_json::{json, Value};
 
 use crate::events::{append_in, Note};
+use crate::scratch::Scratch;
 use crate::site::Site;
 
 /// The program every signature goes through.
@@ -169,29 +170,6 @@ fn save_index(vault: &Vault, keys: &[HeldKey]) -> Result<(), String> {
         .map_err(|e| format!("{} cannot be written: {e}", file.display()))
 }
 
-/// A scratch folder that is removed when it goes out of use.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(base: &Path) -> Result<Self, String> {
-        let dir = base.join(format!(".work-{}", crate::ids::random_id()));
-        fs::create_dir_all(&dir)
-            .map_err(|e| format!("the scratch folder {} cannot be made: {e}", dir.display()))?;
-        Ok(Self(dir))
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        if let Err(e) = fs::remove_dir_all(&self.0) {
-            eprintln!(
-                "nightshift: the scratch folder {} was not removed: {e}",
-                self.0.display()
-            );
-        }
-    }
-}
-
 /// Run `ssh-keygen` with `args`, `input` on its standard input when given.
 fn keygen(args: &[&str], input: Option<&Path>) -> Result<std::process::Output, String> {
     let mut cmd = Command::new(KEYGEN);
@@ -238,7 +216,7 @@ pub fn generate(
     fs::create_dir_all(vault.keys_dir())
         .map_err(|e| format!("{} cannot be made: {e}", vault.keys_dir().display()))?;
     let scratch = Scratch::new(&vault.keys_dir())?;
-    let file = scratch.0.join("key");
+    let file = scratch.path().join("key");
     let path = file.display().to_string();
     let comment = format!("{person} {label}");
     let out = keygen(
@@ -287,13 +265,13 @@ pub fn sign(vault: &Vault, key: &HeldKey, namespace: &str, data: &[u8]) -> Resul
             let account = format!("{KEYCHAIN_PREFIX}{}", key.key_id);
             let private = crate::keychain::read(&account)?
                 .ok_or_else(|| format!("the keychain holds no private key for {}", key.key_id))?;
-            let copy = scratch.0.join("key");
+            let copy = scratch.path().join("key");
             crate::write::replace_private(&copy, &private)
                 .map_err(|e| format!("the key {} cannot be readied: {e}", key.key_id))?;
             copy
         }
     };
-    let message = scratch.0.join("message");
+    let message = scratch.path().join("message");
     fs::write(&message, data).map_err(|e| format!("the message cannot be written: {e}"))?;
     let out = keygen(
         &[
@@ -327,9 +305,9 @@ pub fn verify(
 ) -> Result<bool, String> {
     let scratch = Scratch::new(&std::env::temp_dir())?;
     let (allowed, sig, message) = (
-        scratch.0.join("allowed"),
-        scratch.0.join("sig"),
-        scratch.0.join("message"),
+        scratch.path().join("allowed"),
+        scratch.path().join("sig"),
+        scratch.path().join("message"),
     );
     let written = fs::write(
         &allowed,

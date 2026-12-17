@@ -33,11 +33,18 @@ pub fn matches(pattern: &str, lines: &[String]) -> Option<Vec<bool>> {
     matches_case(pattern, lines, false)
 }
 
-/// `matches`, ignoring case as `grep -iE` does when `insensitive`.
+/// `matches`, ignoring case as `grep -iE` does when `insensitive`. The pattern is handed over in a
+/// file: the `grep` of Git for Windows reads its command line as a shell would, quotes and
+/// brackets included, and would match something else.
 #[must_use]
 pub fn matches_case(pattern: &str, lines: &[String], insensitive: bool) -> Option<Vec<bool>> {
+    let scratch = crate::scratch::Scratch::new(&std::env::temp_dir()).ok()?;
+    let file = scratch.path().join("pattern");
+    std::fs::write(&file, format!("{pattern}\n")).ok()?;
     let mut child = Command::new("grep")
-        .args([if insensitive { "-niE" } else { "-nE" }, "-e", pattern])
+        .arg(if insensitive { "-niE" } else { "-nE" })
+        .arg("-f")
+        .arg(&file)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

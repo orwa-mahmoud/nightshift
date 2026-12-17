@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use nightshift_domain::layout::{run_dir, LAYOUT_VERSION};
@@ -114,13 +113,7 @@ fn valid_ere(pattern: &str) -> bool {
 }
 
 fn grep_accepts(pattern: &str) -> bool {
-    Command::new("grep")
-        .args(["-qE", pattern])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|s| s.code().is_some_and(|c| c <= 1))
+    crate::elevation::matches(pattern, &[]).is_some()
 }
 
 fn pattern_problem(rows: &[Row]) -> Option<String> {
