@@ -102,8 +102,37 @@ struct Control {
     dirs: Vec<PathBuf>,
 }
 
+/// Whether `p`, written with `/`, starts at a Windows drive's root: `C:/` or just `C:`.
+fn drive_rooted(p: &str) -> bool {
+    let b = p.as_bytes();
+    b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b.len() == 2 || b[2] == b'/')
+}
+
+/// A path as the guard reads it: on Windows with `/` between folders and without the `//?/` in
+/// front that a resolved path carries; elsewhere as it is, since a backslash is part of a name.
+fn slashed(p: &str) -> String {
+    if !cfg!(windows) {
+        return p.to_owned();
+    }
+    let p = p.replace('\\', "/");
+    p.strip_prefix("//?/")
+        .map_or_else(|| p.clone(), str::to_owned)
+}
+
+/// Whether `p`, written with `/`, is absolute: from `/`, or on Windows from a drive's root.
+fn absolute(p: &str) -> bool {
+    p.starts_with('/') || (cfg!(windows) && drive_rooted(p))
+}
+
+/// An absolute path, from `/` or from a drive's root, with its `.` and `..` steps taken.
 fn lex_abs(p: &str) -> Option<String> {
-    let rest = p.strip_prefix('/')?;
+    let (root, rest) = if let Some(rest) = p.strip_prefix('/') {
+        ("", rest)
+    } else if drive_rooted(p) {
+        (&p[..2], p[2..].trim_start_matches('/'))
+    } else {
+        return None;
+    };
     let mut parts: Vec<&str> = Vec::new();
     for part in rest.split('/') {
         match part {
@@ -114,7 +143,7 @@ fn lex_abs(p: &str) -> Option<String> {
             other => parts.push(other),
         }
     }
-    Some(format!("/{}", parts.join("/")))
+    Some(format!("{root}/{}", parts.join("/")))
 }
 
 fn all_strings(v: &Value, out: &mut Vec<String>) {
@@ -187,7 +216,7 @@ impl<'a> Guard<'a> {
     pub fn new(site: &'a Site, cwd: &str, host: &'a str) -> Self {
         Self {
             site,
-            cwd: cwd.to_owned(),
+            cwd: slashed(cwd),
             host,
             dirs: RefCell::new(HashMap::new()),
             control: RefCell::new(None),
@@ -199,7 +228,7 @@ impl<'a> Guard<'a> {
     }
 
     fn ns_text(&self) -> String {
-        self.ns().display().to_string()
+        slashed(&self.ns().display().to_string())
     }
 
     fn run_rel(&self) -> Option<String> {
@@ -218,20 +247,20 @@ impl<'a> Guard<'a> {
     /// workspace. Symlinks are not followed.
     #[must_use]
     pub fn lex_target(&self, raw: &str) -> Option<String> {
-        let p = raw.replace('\\', "/").replace(['"', '\''], "");
+        let p = slashed(&raw.replace('\\', "/")).replace(['"', '\''], "");
         if p.is_empty() {
             return None;
         }
-        if p.starts_with('/') {
+        if absolute(&p) {
             return lex_abs(&p);
         }
-        let ws = self.site.workspace().display().to_string();
+        let ws = slashed(&self.site.workspace().display().to_string());
         let base = if self.cwd.is_empty() {
             ws.clone()
         } else {
             self.cwd.clone()
         };
-        let base = if base.starts_with('/') {
+        let base = if absolute(&base) {
             base
         } else {
             format!("{}/{base}", ws.trim_end_matches('/'))
@@ -248,7 +277,12 @@ impl<'a> Guard<'a> {
             return Some(PathBuf::from("/"));
         }
         let (dir, leaf) = lexical.rsplit_once('/')?;
-        let dir = PathBuf::from(if dir.is_empty() { "/" } else { dir });
+        // A drive's own root is `C:/`; `C:` alone is the drive's current folder.
+        let dir = PathBuf::from(match dir {
+            "" => "/".to_owned(),
+            d if d.ends_with(':') => format!("{d}/"),
+            d => d.to_owned(),
+        });
         let resolved = self
             .dirs
             .borrow_mut()
@@ -833,6 +867,16 @@ pub fn control_key(name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_from_a_drives_root_reads_as_absolute_with_its_steps_taken() {
+        assert_eq!(
+            super::lex_abs("C:/Users/x/./a/../.nightshift/STOP").as_deref(),
+            Some("C:/Users/x/.nightshift/STOP")
+        );
+        assert_eq!(super::lex_abs("/w/a/../b").as_deref(), Some("/w/b"));
+        assert_eq!(super::lex_abs("a/b"), None);
+    }
 
     #[test]
     fn a_file_tool_payload_names_its_paths_and_commands() {
