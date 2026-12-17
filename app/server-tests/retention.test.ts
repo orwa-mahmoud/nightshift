@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -8,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { RetentionApplied, RetentionExported, RetentionPreview, RetentionRestored } from "../contracts/health.js";
 import { HEALTH_PATHS } from "../contracts/health.js";
-import { coreBinary, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { coreBinary, nsChildEnv, personEnv, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
@@ -33,7 +32,7 @@ describe("history retention from the app", () => {
   const read = async <T,>(template: string, body?: unknown): Promise<T> => (await send(template, body)).body as T;
 
   beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "nightshift-retention-")));
+    root = await realpath(await temporaryFolder("nightshift-retention-"));
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     // A shift filed long ago, beside the fixture's recent one, and a year's retention.
@@ -49,7 +48,7 @@ describe("history retention from the app", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("previews what the command line previews, and refuses to remove while a run is armed", async () => {
@@ -59,7 +58,7 @@ describe("history retention from the app", () => {
     expect(preview.body.candidates.map((c) => [c.path, c.category, c.rule])).toEqual([[state("archive/2024-01-01"), "filedShifts", "archiveDays=365"]]);
     expect(preview.body.armed).toBe("tidy-logs");
     expect(preview.body.storage.map((s) => s.category)).toEqual(["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"]);
-    const cli = await run(coreBinary(), ["retain-history", "--project", project, "--json"], { env: { ...process.env, HOME: root, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot } });
+    const cli = await run(coreBinary(), ["retain-history", "--project", project, "--json"], { env: personEnv({ ...nsChildEnv(), HOME: root, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot }) });
     expect(JSON.parse(cli.stdout)).toEqual(preview.body);
 
     const refused = await send(HEALTH_PATHS.retention, { approved: preview.body.candidates });

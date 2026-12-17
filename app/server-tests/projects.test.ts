@@ -1,10 +1,9 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../contracts/projects.js";
 import { PROJECT_PATHS } from "../contracts/projects.js";
-import { call as callServer, pluginRoot, type RunningServer, startServer } from "./support/server.js";
+import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 describe("adding projects from the app", () => {
   let root: string;
@@ -13,7 +12,7 @@ describe("adding projects from the app", () => {
   const call = (path: string, body?: unknown) => callServer(app, path, body);
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-projects-"));
+    root = await temporaryFolder("nightshift-projects-");
     await mkdir(join(root, "work", "harbor", ".nightshift"), { recursive: true });
     await mkdir(join(root, "work", "fresh"), { recursive: true });
     await mkdir(join(root, "work", ".hidden"), { recursive: true });
@@ -23,7 +22,7 @@ describe("adding projects from the app", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("reads a typed folder from the home folder, and refuses a relative one", async () => {

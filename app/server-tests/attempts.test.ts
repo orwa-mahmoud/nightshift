@@ -1,15 +1,10 @@
-import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanResponse } from "../contracts/plans.js";
 import { ATTEMPT_PACES, LANE_STATES, VERDICT_STANDINGS } from "../contracts/runs.js";
 import type { AttemptChoiceResponse, RunDetail, RunsResponse } from "../contracts/runs.js";
-import { call, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
-
-const run = promisify(execFile);
+import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
   - Attempts: 3, in groups of 2
@@ -58,7 +53,7 @@ describe("several attempts at one item, over HTTP", () => {
   };
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-attempts-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-attempts-");
     project = join(root, "work");
     const state = join(project, ".nightshift");
     receipts = join(state, "runs/night/receipts");
@@ -80,7 +75,7 @@ describe("several attempts at one item, over HTTP", () => {
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("shows an item's lanes and verdicts on its run, and none for an item worked once", async () => {

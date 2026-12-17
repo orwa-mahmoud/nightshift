@@ -1,5 +1,3 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -10,7 +8,7 @@ import { CATALOG_TOOLS, LOOK_UP_TOOLS } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AppEvent } from "../contracts/events.js";
-import { claudeMcpOf, fakeAgentPath, type RunningServer, startServer } from "./support/server.js";
+import { claudeMcpOf, fakeAgentPath, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 /** Reads the live stream as the screen would, keeping every event. */
 const openStream = async (app: RunningServer) => {
@@ -66,7 +64,7 @@ describe("a session's MCP endpoint", () => {
     });
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-chat-"));
+    root = await temporaryFolder("nightshift-chat-");
     argsFile = join(root, "agent-args.json");
     const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), ...(await fakeAgentPath(join(root, "bin"), "claude", argsFile)) };
     app = await startServer(env);
@@ -74,7 +72,7 @@ describe("a session's MCP endpoint", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("asks the person through the permission tool and runs the screen's actions for the agent", async () => {

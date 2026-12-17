@@ -1,15 +1,11 @@
-import { execFile } from "node:child_process";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ERROR_CODES } from "../contracts/api.js";
 import { CATALOG_ACTIONS, CATALOG_REFUSALS, CATALOG_SCOPES, CATALOG_SOURCES } from "../contracts/catalogs.js";
 import type { Catalog, CatalogChange, CatalogChangeResult, CatalogEntryDetail, CatalogRefusedBody, CatalogsResponse } from "../contracts/catalogs.js";
-import { call, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { call, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
-const run = promisify(execFile);
 const GATE = "\n## Detect\n\nA lint config at the top level.\n\nMatch: stack\n";
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
 
@@ -34,7 +30,7 @@ describe("the catalogs page", () => {
     send(`/api/projects/${projectId}/catalogs/${catalog}/entry?key=${encodeURIComponent(key)}`);
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-catalogs-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-catalogs-");
     project = join(root, "work");
     const state = join(project, ".nightshift");
     teamGates = join(state, "catalogs/gates");
@@ -55,7 +51,7 @@ describe("the catalogs page", () => {
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("shows each catalog as a tree from its three sources, with a broken entry's problem and line", async () => {

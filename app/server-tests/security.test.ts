@@ -1,14 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
-import { networkInterfaces, tmpdir } from "node:os";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH, ERROR_CODES } from "../contracts/api.js";
 import { CATALOG_MCP_PATH } from "../contracts/catalog.js";
 import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
-import { call, claudeMcpOf, fakeAgentPath, type RunningServer, startServer } from "./support/server.js";
+import { call, claudeMcpOf, fakeAgentPath, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 interface Reply {
   readonly status: number;
@@ -46,7 +46,7 @@ describe("who may talk to ns ui", () => {
   let argsFile: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-guard-"));
+    root = await temporaryFolder("nightshift-guard-");
     const ui = join(root, "ui");
     await mkdir(ui);
     await writeFile(join(ui, "index.html"), "<!doctype html><title>Nightshift</title>");
@@ -62,7 +62,7 @@ describe("who may talk to ns ui", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("serves the page afresh each time, and never in place of a file an update took away", async () => {

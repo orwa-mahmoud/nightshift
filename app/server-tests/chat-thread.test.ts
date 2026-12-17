@@ -1,5 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +7,7 @@ import type { ChatEvent, ChatSessionSummary, MessageAccepted, MessageQueue, Queu
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AppEvent } from "../contracts/events.js";
 import { SETTINGS_PATHS, type SettingsResponse } from "../contracts/settings.js";
-import { fakeAgentPath, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -65,7 +64,7 @@ describe("a conversation's events", () => {
   });
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-thread-"));
+    root = await temporaryFolder("nightshift-thread-");
     gate = join(root, "go");
     const script = join(root, "script.json");
     await writeFile(script, JSON.stringify(turns(gate)));
@@ -100,7 +99,7 @@ describe("a conversation's events", () => {
   afterEach(async () => {
     stop();
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("keeps every event in order, replays what a page missed once, and marks a turn cut short and a switch", async () => {

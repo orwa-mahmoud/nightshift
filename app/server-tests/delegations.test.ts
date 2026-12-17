@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES, HTTP_STATUS } from "../contracts/api.js";
@@ -7,7 +6,7 @@ import { ACTION_KINDS, NO_ARGUMENTS } from "../contracts/catalog.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { AuthorityAnswer, AuthorityRequest, Delegation, FindResponse } from "../contracts/delegation.js";
 import { AUTHORITY, DELEGATION_LEVELS, DELEGATION_PATHS, PERSON_CLICK_HEADER } from "../contracts/delegation.js";
-import { type RunningServer, startServer } from "./support/server.js";
+import { removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 /** What a browser adds to a request from the app's own page. */
 const FROM_THE_APP = { "sec-fetch-site": "same-origin" } as const;
@@ -23,7 +22,7 @@ describe("delegations over HTTP", () => {
   const authority = async (request: AuthorityRequest) => (await (await send(DELEGATION_PATHS.authority, "POST", request)).json()) as AuthorityAnswer;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-delegations-"));
+    root = await temporaryFolder("nightshift-delegations-");
     const config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), "");
@@ -34,7 +33,7 @@ describe("delegations over HTTP", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("grants only on the person's own click, and a revocation turns a queued call back to the person at once", async () => {

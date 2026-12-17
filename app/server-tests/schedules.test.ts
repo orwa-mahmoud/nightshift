@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -8,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { ScheduleRunSummary, ScheduleSummary, SchedulesResponse } from "../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../contracts/schedules.js";
-import { projectIdOf, type RunningServer, startServer, nsChildEnv } from "./support/server.js";
+import { nsChildEnv, nsCommand, personEnv, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -54,7 +53,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
   };
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-schedules-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-schedules-");
     project = await seedProject(root);
     config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
@@ -65,7 +64,7 @@ describe("schedules over HTTP, written through ns schedule", () => {
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("adds, changes, pauses, resumes and removes a person's schedule", async () => {
@@ -98,9 +97,9 @@ describe("schedules over HTTP, written through ns schedule", () => {
 
     const none = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
     expect(none.runs).toEqual([]);
-    await run(join(plugin, "runtime", "ns"), ["schedule", "add", "--schedule", schedule.id, "--outcome", "done", "--started", "2026-12-01T07:30:00Z", "--ended", "2026-12-01T07:42:00Z", "--tokens", "1200"], {
+    await run(...nsCommand(["schedule", "add", "--schedule", schedule.id, "--outcome", "done", "--started", "2026-12-01T07:30:00Z", "--ended", "2026-12-01T07:42:00Z", "--tokens", "1200"]), {
       cwd: project,
-      env: { ...nsChildEnv(), ...env },
+      env: personEnv({ ...nsChildEnv(), ...env }),
     });
     const recorded = (await (await call("POST", SCHEDULE_PATHS.runs, { target, id: schedule.id })).json()) as { runs: ScheduleRunSummary[] };
     expect(recorded.runs).toEqual([expect.objectContaining({ started: "2026-12-01T07:30:00Z", ended: "2026-12-01T07:42:00Z", outcome: "done", tokens: 1200 })]);

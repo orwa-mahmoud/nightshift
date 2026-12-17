@@ -1,5 +1,4 @@
-import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, readlink, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { appendFile, cp, mkdir, readdir, readFile, readlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,7 +7,7 @@ import { EVENT_TYPES } from "../contracts/events.js";
 import { DIFF_PROBLEMS, ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
-import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const WATCH_START_MS = 300;
@@ -63,11 +62,11 @@ describe("runs over HTTP", () => {
 
   afterEach(async () => {
     await app?.close();
-    if (root !== undefined) await rm(root, { recursive: true, force: true });
+    if (root !== undefined) await removeFolder(root);
   });
 
   it("reviews a finished item over HTTP: a comment, an acceptance, and sending it back for the next shift", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-review-"));
+    root = await temporaryFolder("nightshift-review-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     const server = await startListed(root, project, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
@@ -100,7 +99,7 @@ describe("runs over HTTP", () => {
   });
 
   it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-commands-"));
+    root = await temporaryFolder("nightshift-commands-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     const command = (id: string, at: number, outcome: string, call: string) =>
@@ -133,7 +132,7 @@ describe("runs over HTTP", () => {
   });
 
   it("leaves out the empty list setup creates, until it holds an item", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     const empty = join(project, ".nightshift", "runs", "2026-12-14");
@@ -149,7 +148,7 @@ describe("runs over HTTP", () => {
   });
 
   it("returns the fixture run, its receipt and a finding", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    root = await temporaryFolder("nightshift-runs-");
     app = await startListed(root, harbor);
     const projectId = projectIdOf(harbor);
     const list = await fetch(`${app.url}/api/projects/${projectId}/runs`, { headers: headers(app) });
@@ -205,7 +204,7 @@ describe("runs over HTTP", () => {
   });
 
   it("explains a diff Git cannot read in plain words, and logs Git's own report", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
@@ -219,7 +218,7 @@ describe("runs over HTTP", () => {
   });
 
   it("shows progress and receipts for an armed run with unnumbered items", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-runs-"));
+    root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     const punchList = join(project, ".nightshift", "runs", "tidy-logs", "punch-list.md");
@@ -255,7 +254,7 @@ describe("runs over HTTP", () => {
   });
 
   it("tells a live subscriber when a run changes, and the next read has the change", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-runs-live-"));
+    root = await temporaryFolder("nightshift-runs-live-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
@@ -277,7 +276,7 @@ describe("runs over HTTP", () => {
   });
 
   it("returns the fixture shift's timeline in the order the records give", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-timeline-"));
+    root = await temporaryFolder("nightshift-timeline-");
     app = await startListed(root, harbor);
     const projectId = projectIdOf(harbor);
     const filed = encodeURIComponent("2026-11-18~export-notes");
@@ -303,7 +302,7 @@ describe("runs over HTTP", () => {
   });
 
   it("sends a record written mid-run to a live subscriber as the next timeline event", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-timeline-live-"));
+    root = await temporaryFolder("nightshift-timeline-live-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
@@ -331,11 +330,11 @@ describe("run actions", () => {
   const roots: string[] = [];
 
   afterEach(async () => {
-    await Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+    await Promise.all(roots.splice(0).map((path) => removeFolder(path)));
   });
 
   const copies = async (): Promise<{ root: string; left: string; right: string }> => {
-    const root = await mkdtemp(join(tmpdir(), "nightshift-runs-act-"));
+    const root = await temporaryFolder("nightshift-runs-act-");
     roots.push(root);
     const left = join(root, "left");
     const right = join(root, "right");

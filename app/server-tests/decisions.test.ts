@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -8,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import { type Decision, DECISION_QUERY, DECISION_STATES } from "../contracts/plans.js";
 import type { TimelineResponse } from "../contracts/timeline.js";
-import { projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -81,7 +80,7 @@ describe("decisions in every state over HTTP", () => {
   const ids = (found: readonly Decision[]): string[] => found.map((decision) => decision.id);
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-decisions-"));
+    root = await temporaryFolder("nightshift-decisions-");
     project = await workspace(root);
     id = projectIdOf(project);
     const config = await registerProjects(root, [project]);
@@ -90,7 +89,7 @@ describe("decisions in every state over HTTP", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("counts a run's real decisions once, by their state, and keeps its notices apart", async () => {

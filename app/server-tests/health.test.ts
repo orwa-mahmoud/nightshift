@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,7 +7,7 @@ import { HEALTH_AREAS, HEALTH_LEVELS, HEALTH_PATHS, HEALTH_STATES } from "../con
 import type { HealthFinding, HealthResponse, ProjectHealth, RepairResponse } from "../contracts/health.js";
 import { PROJECT_PATHS, PROJECT_STATES } from "../contracts/projects.js";
 import type { SetupResponse } from "../contracts/projects.js";
-import { call, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
@@ -26,7 +25,7 @@ describe("the projects' health over HTTP", () => {
   const findingsOf = (health: ProjectHealth): HealthFinding[] => health.reports.flatMap((report) => report.findings);
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-health-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-health-");
     // A run that has ended, whose archive was started and cut short before any record moved.
     ended = join(root, "ended");
     const state = join(ended, ".nightshift");
@@ -44,12 +43,12 @@ describe("the projects' health over HTTP", () => {
     await mkdir(bare, { recursive: true });
     const config = await registerProjects(root, [ended, bare]);
     // No agent's CLI is on the path, so the report is the project's own.
-    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, PATH: "/usr/bin:/bin" });
+    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, PATH: systemPath });
   });
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("reads every project's findings, each on its own, and says which are not set up", async () => {
@@ -62,7 +61,8 @@ describe("the projects' health over HTTP", () => {
     expect(findings.some((finding) => finding.level === HEALTH_LEVELS.works)).toBe(true);
     const cut = findings.find((finding) => finding.text.includes("was started and did not finish"));
     expect(cut).toMatchObject({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, fix: ["repair", "archive", "--run", "night"] });
-    expect(cut?.action).toContain("ns repair archive --run night");
+    // The action spells the command as the person's system runs it: through PowerShell on Windows.
+    expect(cut?.action).toContain("repair archive --run night");
     // Reading changes nothing.
     expect(await exists(join(ended, ".nightshift/run/filing-night.journal"))).toBe(true);
     expect(await exists(join(ended, ".nightshift/runs/night/receipts/01-one-aa11.md"))).toBe(true);

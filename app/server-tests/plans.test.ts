@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -9,7 +8,7 @@ import { AUTH, ERROR_CODES } from "../contracts/api.js";
 import { ASK_OWNER_RUN } from "../contracts/plans.js";
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults } from "../contracts/plans.js";
 import type { RunsResponse } from "../contracts/runs.js";
-import { projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -77,7 +76,7 @@ const cleanEnv = (): NodeJS.ProcessEnv => {
 };
 
 const ns = (verb: string, project: string, args: readonly string[]) =>
-  run(join(plugin, "runtime", "ns"), [verb, "--project", project, ...args], { cwd: project, env: cleanEnv() });
+  run(...nsCommand([verb, "--project", project, ...args]), { cwd: project, env: cleanEnv() });
 
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
@@ -118,7 +117,7 @@ describe("plans and decisions", () => {
   };
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-plans-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-plans-");
     project = await seedProject(root);
     direct = join(root, "direct");
     await cp(project, direct, { recursive: true });
@@ -131,7 +130,7 @@ describe("plans and decisions", () => {
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {

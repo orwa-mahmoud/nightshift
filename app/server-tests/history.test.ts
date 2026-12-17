@@ -1,11 +1,10 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS, ERROR_CODES } from "../contracts/api.js";
 import type { ProjectHistory, UsageOverview } from "../contracts/history.js";
-import { call, projectIdOf, type RunningServer, startServer } from "./support/server.js";
+import { call, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -15,7 +14,7 @@ describe("history and usage over HTTP", () => {
   let app: RunningServer;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-history-"));
+    root = await temporaryFolder("nightshift-history-");
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     await mkdir(join(root, "config", "nightshift"), { recursive: true });
@@ -25,7 +24,7 @@ describe("history and usage over HTTP", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("reads the filed shifts, the condensed subjects and every run's sessions", async () => {

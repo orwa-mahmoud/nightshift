@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +6,7 @@ import { API_PATHS, AUTH } from "../contracts/api.js";
 import { CATALOG_MCP_PATH } from "../contracts/catalog.js";
 import { PLUGIN_INSTALL_URL } from "../contracts/plugin.js";
 import { contractDigest } from "../tools/contract-digest.js";
-import { call, type RunningServer, startServer } from "./support/server.js";
+import { call, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 describe("ns ui", () => {
   let home: string;
@@ -15,13 +14,13 @@ describe("ns ui", () => {
   let app: RunningServer | undefined;
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "nightshift-cli-"));
+    home = await temporaryFolder("nightshift-cli-");
     env = { HOME: home, XDG_CONFIG_HOME: join(home, "config") };
   });
 
   afterEach(async () => {
     await app?.close();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
 
   it("prints the link that signs a browser in, where agents reach the catalog, and how to get the plugin", async () => {
@@ -43,7 +42,8 @@ describe("ns ui", () => {
     // A copy Codex can run holds its launcher and the core the launcher finds.
     await writeFile(join(root, "runtime", "core-locations"), "bin/ns\n");
     await mkdir(join(root, "bin"));
-    await writeFile(join(root, "bin", "ns"), "#!/usr/bin/env bash\n", { mode: 0o755 });
+    // The core is the one the system runs: ns.exe on Windows.
+    await writeFile(join(root, "bin", process.platform === "win32" ? "ns.exe" : "ns"), "#!/usr/bin/env bash\n", { mode: 0o755 });
     await mkdir(join(root, ".codex-plugin"));
     await writeFile(join(root, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "nightshift", version: "0.54.1" }));
     // A folder without the runtime is not a copy Codex can run.
@@ -63,12 +63,12 @@ describe("the screens' manifest", () => {
   let app: RunningServer | undefined;
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "nightshift-manifest-"));
+    home = await temporaryFolder("nightshift-manifest-");
   });
 
   afterEach(async () => {
     await app?.close();
-    await rm(home, { recursive: true, force: true });
+    await removeFolder(home);
   });
 
   const serve = async (contract: string): Promise<string> => {

@@ -1,12 +1,11 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { CouncilDetail } from "../contracts/council.js";
 import { COUNCIL_PATHS } from "../contracts/council.js";
-import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { fakeAgentPath, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 const END = { type: "result", subtype: "success", is_error: false, result: "" };
@@ -30,7 +29,7 @@ describe("a planning council over HTTP", () => {
   };
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-council-"));
+    root = await temporaryFolder("nightshift-council-");
     const script = join(root, "script.json");
     // Two participants on the same agent: two first answers, then two answers to the exchange.
     await writeFile(script, JSON.stringify([reply("Use SQLite."), reply("Use Postgres."), reply("Still SQLite.\nPosition: kept"), reply("SQLite after all.\nPosition: changed")]));
@@ -42,7 +41,7 @@ describe("a planning council over HTTP", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("starts on a waiting plan, asks both participants, keeps every answer and records the owner's decision on the plan's record", async () => {

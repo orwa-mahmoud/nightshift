@@ -1,12 +1,11 @@
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
 import type { CleanHistoryEntry, CleanPass } from "../contracts/health.js";
 import { HEALTH_PATHS } from "../contracts/health.js";
-import { pluginRoot, projectIdOf, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
 
@@ -19,7 +18,7 @@ describe("Cleaner from the app", () => {
   const exists = (file: string) => stat(file).then(() => true, () => false);
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-maintenance-"));
+    root = await temporaryFolder("nightshift-maintenance-");
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     // A finished run that left its pulse and list marker behind.
@@ -34,7 +33,7 @@ describe("Cleaner from the app", () => {
 
   afterEach(async () => {
     await app.close();
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("previews without changing anything, applies to the run named, and lists the pass in the history", async () => {

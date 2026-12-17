@@ -27,7 +27,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "server", include: ["server-tests/**/*.test.ts", "contracts/**/*.test.ts"], environment: "node" },
+        test: { name: "server", include: ["server-tests/**/*.test.ts", "contracts/**/*.test.ts"], environment: "node", setupFiles: ["server-tests/support/setup.ts"] },
       },
       {
         extends: true,

@@ -1,10 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
 import { Agent, get } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { API_PATHS, AUTH } from "../contracts/api.js";
-import { pluginRoot, registerProjects, type RunningServer, startServer } from "./support/server.js";
+import { pluginRoot, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const ROUNDS = 40;
 const TOGETHER = 6;
@@ -29,11 +26,11 @@ describe("many requests at once", () => {
   afterEach(async () => {
     for (const agent of agents) agent.destroy();
     await app?.close();
-    if (root !== undefined) await rm(root, { recursive: true, force: true });
+    if (root !== undefined) await removeFolder(root);
   });
 
   it("answers every one, however many connections a browser opens together and keeps", async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-connections-"));
+    root = await temporaryFolder("nightshift-connections-");
     const server = await startServer({ HOME: root, XDG_CONFIG_HOME: await registerProjects(root, []), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     app = server;
     for (let round = 0; round < ROUNDS; round += 1) {

@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile} from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -11,45 +10,13 @@ import type { ChatSessionSummary } from "../contracts/chat.js";
 import { CHAT_PATHS } from "../contracts/chat.js";
 import type { SchedulesResponse } from "../contracts/schedules.js";
 import { SCHEDULE_PATHS } from "../contracts/schedules.js";
-import { coreBinary, pluginRoot, type RunningServer, startServer } from "./support/server.js";
+import { coreBinary, fakeCommand, personEnv, pluginRoot, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
 
-const FAKE_AGENT = fileURLToPath(new URL("./support/fake-agent.mjs", import.meta.url));
-
-/** What Claude Code answers an initialize request with: the models the account may pick, aliases first. */
-const INITIALIZE_ANSWER = JSON.stringify({
-  type: "control_response",
-  response: {
-    subtype: "success",
-    response: {
-      models: [
-        { value: "default", resolvedModel: "claude-opus-9" },
-        { value: "opus", resolvedModel: "claude-opus-9", displayName: "Opus 9", supportedEffortLevels: ["low", "high"] },
-        { value: "fable[1m]", resolvedModel: "claude-fable-9" },
-      ],
-      account: { apiProvider: "firstParty" },
-    },
-  },
-});
-
-/**
- * A Claude Code that answers the probes with known text and, asked to hold a conversation, records
- * what it was started with. Its model list is asked without keeping a session; a conversation is not.
- */
-const fakeClaude = `#!/bin/sh
-case "$1" in
-  --version) echo '2.1.3 (Claude Code)' ;;
-  auth) echo '{"loggedIn": true}' ;;
-  -p)
-    case " $* " in
-      *" --no-session-persistence "*) read request; echo '${INITIALIZE_ANSWER}'; cat >/dev/null ;;
-      *) exec "${process.execPath}" "${FAKE_AGENT}" "$@" ;;
-    esac ;;
-esac
-`;
+const FAKE_CLAUDE = fileURLToPath(new URL("./support/fake-claude.mjs", import.meta.url));
 
 const run = (file: string, args: readonly string[], env: Readonly<Record<string, string>>) =>
   new Promise<{ code: number; stdout: string }>((resolve) => {
-    execFile(file, [...args], { env, timeout: 60_000 }, (error, stdout) => {
+    execFile(file, [...args], { env: personEnv(env), timeout: 60_000 }, (error, stdout) => {
       resolve({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, stdout });
     });
   });
@@ -94,18 +61,16 @@ describe("agents, their connections and their models", () => {
   const valueAfter = (args: readonly string[], flag: string): string | undefined => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "nightshift-agents-"));
+    root = await temporaryFolder("nightshift-agents-");
     const bin = join(root, "bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(join(bin, "claude"), fakeClaude);
-    await chmod(join(bin, "claude"), 0o755);
+    await fakeCommand(bin, "claude", FAKE_CLAUDE);
     argsFile = join(root, "agent-args.json");
     envFile = join(root, "agent-env.json");
     env = {
       HOME: root,
       XDG_CONFIG_HOME: join(root, "config"),
       // Only this folder's CLIs and the system's own tools: no agent of the computer the tests run on.
-      PATH: [bin, "/usr/bin", "/bin"].join(delimiter),
+      PATH: [bin, systemPath].join(delimiter),
       NIGHTSHIFT_KEYCHAIN: "memory",
       NIGHTSHIFT_FAKE_AGENT_ARGS: argsFile,
       NIGHTSHIFT_FAKE_AGENT_ENV: envFile,
@@ -116,7 +81,7 @@ describe("agents, their connections and their models", () => {
   afterEach(async () => {
     await app?.close();
     app = undefined;
-    await rm(root, { recursive: true, force: true });
+    await removeFolder(root);
   });
 
   it("lists Claude Code's models from ns hosts, as text and as JSON", async () => {

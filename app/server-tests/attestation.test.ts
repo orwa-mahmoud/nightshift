@@ -1,16 +1,11 @@
-import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES, HTTP_STATUS } from "../contracts/api.js";
 import type { AlertsResponse, KeysResponse, VerifiedAction, VerifyResponse } from "../contracts/attestation.js";
 import { ATTESTATION_PATHS, VERIFICATIONS } from "../contracts/attestation.js";
 import { PERSON_CLICK_HEADER } from "../contracts/delegation.js";
-import { nsChildEnv, nsExit, pluginRoot, projectIdOf, type RunningServer, startServer } from "./support/server.js";
-
-const run = promisify(execFile);
+import { nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, systemPath, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const PLAN = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa01 -->\n- [ ] **2. Two.** <!-- id: aa02 -->\n";
 
@@ -48,7 +43,7 @@ describe("attributed actions over HTTP", () => {
   const byId = (all: readonly VerifiedAction[]) => Object.fromEntries(all.map((a) => [a.payload.actionId, a.verification]));
 
   beforeEach(async () => {
-    root = await run("mktemp", ["-d", join(tmpdir(), "nightshift-attestation-XXXXXX")]).then((result) => result.stdout.trim());
+    root = await temporaryFolder("nightshift-attestation-");
     project = join(root, "proj");
     const state = join(project, ".nightshift");
     await mkdir(join(state, "staging/plans"), { recursive: true });
@@ -59,12 +54,12 @@ describe("attributed actions over HTTP", () => {
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
     id = projectIdOf(project);
-    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_KEYCHAIN: "memory", PATH: "/usr/bin:/bin" });
+    app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot, NIGHTSHIFT_KEYCHAIN: "memory", PATH: systemPath });
   });
 
   afterEach(async () => {
     await app.close();
-    await run("rm", ["-rf", root]);
+    await removeFolder(root);
   });
 
   it("changes keys only on the person's own click, and the screens, the command line and the alerts agree", async () => {
