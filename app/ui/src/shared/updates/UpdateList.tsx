@@ -56,7 +56,7 @@ export const UpdateList = ({ report, onUpdated = reload }: Readonly<{ report: Up
         <Row
           key={copy.host}
           name={t("updates.plugin.name", { agent: copy.title })}
-          line={`${t("updates.plugin.line", { newest, version: copy.version })}${copy.updatable ? "" : ` ${t("updates.plugin.manual", { agent: copy.title })}`}`}
+          line={[t("updates.plugin.line", { newest, version: copy.version }), ...(copy.updatable ? [] : [t("updates.plugin.manual", { agent: copy.title })])].join(" ")}
         >
           {copy.updatable && (
             <Button size="xs" style={{ flex: "none" }} loading={busy !== null && at === copy.host} disabled={busy !== null} onClick={() => { updateCopy(copy); }}>

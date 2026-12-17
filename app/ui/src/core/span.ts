@@ -9,7 +9,7 @@ const DAY = String.raw`\d{4}-\d{2}-\d{2}`;
 const CLOCK = String.raw`\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?`;
 const MOMENT = `${DAY}(?:[ T]${CLOCK})?`;
 /** Two moments joined by an arrow, the second perhaps only a time of the first one's day, or any moment alone. */
-const TIMES = new RegExp(`(?<![\\w-])(${MOMENT})(?: → (${MOMENT}|${CLOCK}))?(?![\\w:-])`, "g");
+const TIMES = new RegExp(String.raw`(?<![\w-])(${MOMENT})(?: → (${MOMENT}|${CLOCK}))?(?![\w:-])`, "g");
 /** The zone a record names once, for every time in it that names none. */
 const ZONE = / ?\(UTC([+-]\d{2}:\d{2})\)/g;
 const HAS_ZONE = /(?:Z|[+-]\d{2}:\d{2})$/;

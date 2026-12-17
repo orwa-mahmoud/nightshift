@@ -1,7 +1,7 @@
 import { ACTION_KINDS } from "@contracts/catalog";
 import { SESSION_PURPOSES } from "@contracts/chat";
 import { DESTINATION_KINDS } from "@contracts/delegation";
-import type { Draft, DraftsResponse, DraftState } from "@contracts/drafts";
+import type { Draft, DraftsResponse, DraftState, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
 import type { ColumnInput } from "@adapttable/mantine";
@@ -19,6 +19,7 @@ import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell, wordsCell } from "@shared/table/cells";
 import { FilterPopover, ShapeTools } from "@shared/table/TableTools";
 import { InPageBar, PagePrimary } from "@shared/ui/PageActions";
 import { QueryState } from "@shared/ui/QueryState";
@@ -44,6 +45,9 @@ const STATE_PARAM = "state";
 const LABEL_PARAMS = { priorities: "priority", tags: "tags" } as const;
 
 const NOTHING: DraftsResponse = { drafts: [], orders: [], ordersPath: "" };
+
+const titleCell = wordsCell((draft: Draft) => draft.title, 220);
+const badgesCell = (labels: LabelsResponse, rankOf: (draft: Draft) => ((priority: string) => void) | undefined) => (draft: Draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} />;
 
 /** What is open over the list: a draft being written or changed, drafts on their way to a plan, or one being dropped. */
 type Over = { readonly kind: "edit"; readonly draft: Draft | null } | { readonly kind: "plan"; readonly drafts: readonly Draft[] } | { readonly kind: "drop"; readonly draft: Draft };
@@ -213,10 +217,10 @@ export const DraftsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
   const columns = useMemo<ColumnInput<Draft>[]>(
     () => [
       { key: "pick", header: t("columns.pick"), accessor: pick },
-      { key: "title", header: t("columns.title"), sortable: true, accessor: (draft) => <Text size="sm" lineClamp={2} miw={220}><InlineText text={draft.title} /></Text> },
-      { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: (draft) => <DraftBadges draft={draft} labels={labels} onPriority={rankOf(draft)} /> },
-      { key: "after", header: t("columns.after"), accessor: (draft) => <Text size="sm" lineClamp={2}>{waitsFor(draft, every).map((other) => other.title).join(", ")}</Text> },
-      { key: "created", header: t("columns.created"), sortable: true, accessor: (draft) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(draft.created)}</Text> },
+      { key: "title", header: t("columns.title"), sortable: true, accessor: titleCell },
+      { key: "priority", header: t("columns.labels"), sortable: true, sortValue: (draft) => priorityRank(labels.priorities, draft.priority), accessor: badgesCell(labels, rankOf) },
+      { key: "after", header: t("columns.after"), accessor: wordsCell((draft) => waitsFor(draft, every).map((other) => other.title).join(", ")) },
+      { key: "created", header: t("columns.created"), sortable: true, accessor: lineCell((draft) => format.dateTime(draft.created)) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actionsOf },
     ],
     [actionsOf, every, format, labels, pick, rankOf, t, tCommon],

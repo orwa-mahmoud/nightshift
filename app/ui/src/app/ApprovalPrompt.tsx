@@ -38,13 +38,40 @@ const readable = (value: unknown): string => {
 
 const isAnswer = (value: unknown): value is (typeof ANSWERS)[number] => (ANSWERS as readonly unknown[]).includes(value);
 
+/** Says an argument's value: a choice the app has words for, in those words; any other as it is. */
+const useArgumentWords = (projectId: string | null) => {
+  const { t } = useTranslation(NAMESPACES.approval);
+  const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
+  const lines = useRunLines();
+  const nameOf = useSeatName(projectId ?? undefined);
+  /** An agent and its model by the names the pickers give them. */
+  const seatWords = (value: unknown): string => {
+    const seat = typeof value === "string" ? seatOf(value) : null;
+    return seat === null ? readable(value) : nameOf(seat);
+  };
+  const helperWords = (value: Readonly<Record<string, unknown>>): string => {
+    const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
+    return lines.helpers(Number(value.atOnce), seats.map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
+  };
+  const words = new Map<string, (value: unknown) => string | null>([
+    ["answer", (value) => (isAnswer(value) ? tDecisions(`answer.${value}`) : null)],
+    ["checks", (value) => (isRecord(value) ? lines.checks({ count: null, ...value } as RunChecks) : null)],
+    ["questions", (value) => (isRecord(value) ? lines.questions({ minutes: null, onTimeout: "default", ...value } as RunQuestions) : null)],
+    ["helpers", (value) => (isRecord(value) ? helperWords(value) : null)],
+    ["main", seatWords],
+    ["worker", seatWords],
+    ["seat", seatWords],
+    ["fallback", (value) => (typeof value === "string" ? value.split(";").map((each) => seatWords(each.trim())).join(", ") : null)],
+    ["trustFolder", (value) => (value === true ? t("trusts") : "")],
+    ["hours", (value) => (typeof value === "number" ? lines.hours(value) : null)],
+  ]);
+  return (name: string, value: unknown): string => words.get(name)?.(value) ?? readable(value);
+};
+
 /** What a call would change, in the person's words: the record by its title, its project, and each thing said. */
 const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApproval; projectId: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.approval);
-  const { t: tDecisions } = useTranslation(NAMESPACES.decisions);
   const says = useChangeWords();
-  const lines = useRunLines();
-  const nameOf = useSeatName(projectId ?? undefined);
   const client = useQueryClient();
   const projects = useProjects();
   const { call, descriptor } = waiting;
@@ -52,23 +79,7 @@ const ChangeDetails = ({ waiting, projectId }: Readonly<{ waiting: PendingApprov
   const project = projectId === null ? undefined : projectById(projects.data, projectId)?.name;
   // A revision only guards the change: it tells a person nothing.
   const named = new Set([...NAMES_A_RECORD, "projectId", "revision"]);
-  /** An agent and its model by the names the pickers give them. */
-  const seatWords = (value: unknown): string => {
-    const seat = typeof value === "string" ? seatOf(value) : null;
-    return seat === null ? readable(value) : nameOf(seat);
-  };
-  /** A choice the app has words for, in those words; any other value as it is. */
-  const inWords = (name: string, value: unknown): string => {
-    if (name === "answer" && isAnswer(value)) return tDecisions(`answer.${value}`);
-    if (name === "checks" && isRecord(value)) return lines.checks({ count: null, ...value } as RunChecks);
-    if (name === "questions" && isRecord(value)) return lines.questions({ minutes: null, then: "default", ...value } as RunQuestions);
-    if (name === "helpers" && isRecord(value)) return lines.helpers(Number(value.atOnce), (Array.isArray(value.seats) ? value.seats.filter(isRecord) : []).map((each) => `${String(each.count)} × ${seatWords(each.seat)}.`));
-    if (name === "main" || name === "worker" || name === "seat") return seatWords(value);
-    if (name === "fallback" && typeof value === "string") return value.split(";").map((each) => seatWords(each.trim())).join(", ");
-    if (name === "trustFolder") return value === true ? t("trusts") : "";
-    if (name === "hours" && typeof value === "number") return lines.hours(value);
-    return readable(value);
-  };
+  const inWords = useArgumentWords(projectId);
   const facts = Object.entries(call.args).flatMap(([name, value]) => {
     const text = inWords(name, value);
     return named.has(name) || text === "" ? [] : [{ label: isFact(name) ? t(`facts.${name}`) : name, text }];

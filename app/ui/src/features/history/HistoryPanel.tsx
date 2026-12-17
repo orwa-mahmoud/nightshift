@@ -25,6 +25,14 @@ import { InlineText } from "@shared/markdown/InlineText";
 const VIEWS = { shifts: "shifts", runs: "runs", models: "models" } as const;
 type View = (typeof VIEWS)[keyof typeof VIEWS];
 
+const titleCell = (shift: FiledShift) => <InlineText text={shift.title} />;
+const outcomeCell = ({ outcome }: FiledShift) =>
+  outcome === null ? "—" : (
+    <Text size="sm" lineClamp={3}>
+      <InlineText text={outcome} />
+    </Text>
+  );
+
 /** One filed shift's card: its title, how it ended and how long it took. */
 const ShiftCard = ({ shift }: Readonly<{ shift: FiledShift }>) => {
   const format = useFormat();
@@ -59,16 +67,11 @@ export const HistoryPanel = ({ projectId }: Readonly<{ projectId: string }>) => 
   const openEntry = useCallback((entry: FiledShift) => { setOpenFolder(entry.folder); }, []);
   const shiftColumns = useMemo<ColumnInput<FiledShift>[]>(
     () => [
-      { key: "title", header: t("columns.title"), sortable: true, sortValue: (entry) => entry.title, accessor: (entry) => <InlineText text={entry.title} /> },
+      { key: "title", header: t("columns.title"), sortable: true, sortValue: (entry) => entry.title, accessor: titleCell },
       {
         key: "outcome",
         header: t("columns.outcome"),
-        accessor: (entry) =>
-          entry.outcome === null ? "—" : (
-            <Text size="sm" lineClamp={3}>
-              <InlineText text={entry.outcome} />
-            </Text>
-          ),
+        accessor: outcomeCell,
       },
       { key: "duration", header: t("columns.duration"), sortable: true, sortValue: (entry) => entry.duration ?? "", accessor: (entry) => format.span(entry.duration) },
     ],

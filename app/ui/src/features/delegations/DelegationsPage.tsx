@@ -4,6 +4,8 @@ import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { TFunction } from "i18next";
 import type { Delegation, DelegationChange } from "@contracts/delegation";
 import type { Receipt } from "@contracts/catalog";
+import type { ChatSessionSummary } from "@contracts/chat";
+import type { ProjectSummary } from "@contracts/projects";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
@@ -79,6 +81,9 @@ const usePersonCall = () => {
 const namesOf = (ids: readonly string[], lookup: (id: string) => string | undefined, every: string): string =>
   ids.length === 0 ? every : ids.map((id) => lookup(id) ?? id).join(", ");
 
+const nameIn = (projects: readonly ProjectSummary[] | undefined, id: string): string | undefined => projects?.find((project) => project.id === id)?.name;
+const titleIn = (sessions: readonly ChatSessionSummary[] | undefined, id: string): string | undefined => sessions?.find((session) => session.id === id)?.title;
+
 /** What a delegation covers, each as a person reads it. */
 const useDelegationWords = () => {
   const { t } = useTranslation(NAMESPACES.delegation);
@@ -89,11 +94,11 @@ const useDelegationWords = () => {
   const sessions = useSessions().data?.sessions;
   return useMemo(() => ({
     who: (delegation: Delegation) => nameOf(delegation.representative),
-    projects: (delegation: Delegation) => namesOf(delegation.projects, (id) => projects?.find((project) => project.id === id)?.name, t("form.everyProject")),
+    projects: (delegation: Delegation) => namesOf(delegation.projects, (id) => nameIn(projects, id), t("form.everyProject")),
     actions: (delegation: Delegation) => namesOf(delegation.actions, (key) => says(key, key), t("form.everyAction")),
-    sessions: (delegation: Delegation) => namesOf(delegation.sessions, (id) => sessions?.find((session) => session.id === id)?.title, t("form.everySession")),
+    sessions: (delegation: Delegation) => namesOf(delegation.sessions, (id) => titleIn(sessions, id), t("form.everySession")),
     until: (delegation: Delegation) => {
-      if (delegation.conversation !== null) return t("list.withConversation", { title: sessions?.find((session) => session.id === delegation.conversation)?.title ?? "" });
+      if (delegation.conversation !== null) return t("list.withConversation", { title: titleIn(sessions, delegation.conversation) ?? "" });
       return delegation.until === null ? t("list.untilRevoked") : t("list.until", { at: format.dateTime(delegation.until) });
     },
     revoked: (delegation: Delegation) => t("list.revokedAt", { at: format.dateTime(delegation.revokedAt) }),

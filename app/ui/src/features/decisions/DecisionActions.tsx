@@ -208,7 +208,10 @@ export const DecisionActions = ({ beside }: Readonly<{ beside: (onBehalf: OnBeha
       run: async (args) => {
         const { projectId, at } = walkOpen();
         const shown = (await readDecisions(client, projectId)).find((decision) => decisionKey(decision) === at);
-        if (shown === undefined || shown.id !== args.decisionId) throw new Error(`the page shows ${shown === undefined ? "no decision" : `the decision ${shown.id}`} now; read it with decision.step here`);
+        if (shown === undefined || shown.id !== args.decisionId) {
+          const now = shown === undefined ? "no decision" : `the decision ${shown.id}`;
+          throw new Error(`the page shows ${now} now; read it with decision.step here`);
+        }
         const priority = args.priority === undefined ? undefined : labelKeyOf((await labelsOf(client, shown.projectId)).priorities, textArgument(args.priority), "priority");
         const walk = walkOpen();
         const key = decisionKey(shown);

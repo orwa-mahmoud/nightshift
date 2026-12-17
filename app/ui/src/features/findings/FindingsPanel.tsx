@@ -15,6 +15,7 @@ import type { RecordEntry } from "@shared/records/RecordReader";
 import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
 import { CardTitle } from "@shared/table/CardTitle";
 import { CatalogTable } from "@shared/table/CatalogTable";
+import { lineCell, wordsCell } from "@shared/table/cells";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { IconBug, IconCheck, IconClockPause } from "@tabler/icons-react";
@@ -41,6 +42,10 @@ const Place = ({ projectId, finding }: Readonly<{ projectId: string; finding: Op
     </Text>
   );
 };
+
+const titleCell = wordsCell((finding: OpenFinding) => finding.title, 240);
+const evidenceCell = wordsCell((finding: OpenFinding) => finding.evidence);
+const placeCell = (projectId: string) => (finding: OpenFinding) => <Place projectId={projectId} finding={finding} />;
 
 /** Every finding the project's snag logs leave open, in one place: each with its run and item, to close or to keep for later. */
 export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
@@ -113,10 +118,10 @@ export const FindingsPanel = ({ projectId }: Readonly<{ projectId: string }>) =>
 
   const columns = useMemo<ColumnInput<OpenFinding>[]>(
     () => [
-      { key: "title", header: t("columns.finding"), sortable: true, accessor: (finding) => <Text size="sm" lineClamp={2} miw={240}><InlineText text={finding.title} /></Text> },
-      { key: "evidence", header: t("columns.evidence"), accessor: (finding) => <Text size="sm" lineClamp={2}><InlineText text={finding.evidence} /></Text> },
-      { key: "run", header: t("columns.run"), sortable: true, accessor: (finding) => <Place projectId={projectId} finding={finding} /> },
-      { key: "day", header: t("columns.day"), sortable: true, accessor: (finding) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{day(finding)}</Text> },
+      { key: "title", header: t("columns.finding"), sortable: true, accessor: titleCell },
+      { key: "evidence", header: t("columns.evidence"), accessor: evidenceCell },
+      { key: "run", header: t("columns.run"), sortable: true, accessor: placeCell(projectId) },
+      { key: "day", header: t("columns.day"), sortable: true, accessor: lineCell(day) },
       { key: "actions", header: tCommon("columns.actions"), accessor: actions },
     ],
     [actions, day, projectId, t, tCommon],

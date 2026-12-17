@@ -14,7 +14,7 @@ export const useRunLines = () => {
         if (checks.kind === CHECK_TIMES.items || checks.kind === CHECK_TIMES.minutes) return t(`run.checks.says.${checks.kind}`, { number: checks.count ?? 0 });
         return t(`run.checks.says.${checks.kind}`);
       },
-      questions: (questions: RunQuestions): string => (questions.ask ? t(`run.questions.says.${questions.then}`, { number: questions.minutes ?? 0 }) : t("run.questions.says.go-on")),
+      questions: (questions: RunQuestions): string => (questions.ask ? t(`run.questions.says.${questions.onTimeout}`, { number: questions.minutes ?? 0 }) : t("run.questions.says.go-on")),
       helpers: (atOnce: number, seats: readonly string[]): string => [atOnce === 0 ? t("team.helpers.says.none") : t("team.helpers.says.some", { number: atOnce }), ...seats].join(" "),
       hours: (hours: number): string => (hours === 0 ? t("run.hours.says.none") : t("run.hours.says.some", { number: hours })),
     }),

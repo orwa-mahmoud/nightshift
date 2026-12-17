@@ -14,7 +14,7 @@ export type PlanPlace = { readonly item: number; readonly part: ItemPart | "role
 /** The part of an item a click on each kind opens. */
 const PART_OF = { [PLAN_LACKS.verify]: "verify", [PLAN_LACKS.evidence]: "evidence", [PLAN_LACKS.missing]: "what", [PLAN_LACKS.later]: "what" } as const;
 /** What makes the work go wrong, rather than harder to judge. */
-const GRAVE: readonly PlanLack["kind"][] = [PLAN_LACKS.missing, PLAN_LACKS.later];
+const GRAVE: ReadonlySet<PlanLack["kind"]> = new Set([PLAN_LACKS.missing, PLAN_LACKS.later]);
 
 const Row = ({ grave, text, items, onPick, action }: Readonly<{ grave: boolean; text: string; items: readonly number[]; onPick: (item: number | null) => void; action?: string }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -59,7 +59,7 @@ export const PlanLacks = ({ projectId, plan, onPick }: Readonly<{ projectId: str
         {plan.lacks.map((lack) => (
           <Row
             key={`${lack.kind}-${lack.items.join("-")}-${String(lack.waitsFor ?? "")}`}
-            grave={GRAVE.includes(lack.kind)}
+            grave={GRAVE.has(lack.kind)}
             text={said(lack)}
             items={lack.items}
             {...(lack.kind === PLAN_LACKS.gates ? { action: t("lacks.addGates") } : {})}

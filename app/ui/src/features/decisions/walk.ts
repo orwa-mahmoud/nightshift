@@ -1,6 +1,6 @@
 import { DECISION_STATES } from "@contracts/plans";
-import type { AnswerFields } from "@shared/decisions/answer";
-import { decisionKey, NEW_ANSWER, type ProjectDecision } from "@shared/decisions/answer";
+import type { AnswerFields, ProjectDecision } from "@shared/decisions/answer";
+import { decisionKey, NEW_ANSWER } from "@shared/decisions/answer";
 import { useSyncExternalStore } from "react";
 
 /**

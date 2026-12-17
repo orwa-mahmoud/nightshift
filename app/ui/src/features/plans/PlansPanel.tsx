@@ -49,6 +49,20 @@ const ReadPlan = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) 
   );
 };
 
+const readCell = (onRead: (plan: Plan) => void) => (plan: Plan) => <ReadPlan plan={plan} onRead={onRead} />;
+
+/** How many of a plan's items are open, in words and as a bar. */
+const OpenItems = ({ plan }: Readonly<{ plan: Plan }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return (
+    <Stack gap={4} miw={120}>
+      <Text size="xs">{t("openOfTotal", { open: openItemsOf(plan), total: plan.items.length })}</Text>
+      <PlanProgress plan={plan} />
+    </Stack>
+  );
+};
+const openCell = (plan: Plan) => <OpenItems plan={plan} />;
+
 /** One plan's card: its name, and how many of its items are still open. */
 const PlanCard = ({ plan, onRead }: Readonly<{ plan: Plan; onRead: (plan: Plan) => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
@@ -96,14 +110,9 @@ export const PlansPanel = ({ projectId }: Readonly<{ projectId: string }>) => {
         header: t("columns.open"),
         sortable: true,
         sortValue: openItemsOf,
-        accessor: (plan) => (
-          <Stack gap={4} miw={120}>
-            <Text size="xs">{t("openOfTotal", { open: openItemsOf(plan), total: plan.items.length })}</Text>
-            <PlanProgress plan={plan} />
-          </Stack>
-        ),
+        accessor: openCell,
       },
-      { key: "actions", header: tCommon("columns.actions"), accessor: (plan) => <ReadPlan plan={plan} onRead={readPlan} /> },
+      { key: "actions", header: tCommon("columns.actions"), accessor: readCell(readPlan) },
     ],
     [t, tCommon, readPlan],
   );

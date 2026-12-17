@@ -219,12 +219,16 @@ const COMMAND_NAMES = /^(bash|shell|powershell|command|run_command|terminal)/i;
 const SEARCH_NAMES = /^(grep|glob|search|websearch|web search|codebase_search|file_search|grep_search|list_dir|ls)/i;
 const READ_NAMES = /^(read|read_file|notebookread|webfetch|fetch)/i;
 
-const MCP_NAME = /^mcp__(.+?)__(.+)$/;
+/** What a tool server's tool is called by an agent: this, the server, the separator again and the tool. */
+const MCP_PREFIX = "mcp__";
+const MCP_SEPARATOR = "__";
 
 /** A tool's name as a person reads it: one that a tool server offers names the server, then the tool. */
 export const toolName = (name: string): string => {
-  const [, server, tool] = MCP_NAME.exec(name) ?? [];
-  return server === undefined || tool === undefined ? name : `${server}: ${tool}`;
+  if (!name.startsWith(MCP_PREFIX)) return name;
+  const [server = "", ...tool] = name.slice(MCP_PREFIX.length).split(MCP_SEPARATOR);
+  const named = tool.join(MCP_SEPARATOR);
+  return server === "" || named === "" ? name : `${server}: ${named}`;
 };
 
 /** A tool call's kind, from its name and, where the name says little, the shape of its input. */

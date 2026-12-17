@@ -90,6 +90,14 @@ const seatGiven = (value: unknown): Seat | null => {
   return isRecord(value) && typeof value.host === "string" ? (value as unknown as Seat) : null;
 };
 
+/** What can be asked for instead of a seat nobody offers. */
+const whatIsOffered = (offered: Offered, asked: Seat): string =>
+  offered[asked.host] === undefined ? `the agents that can work are ${Object.keys(offered).join(", ")}` : `${asked.host} offers ${JSON.stringify(nearestOffered(offered, asked))}`;
+
+/** The seat an item has already that `asked` means: one named with no effort keeps the effort it had, also when its agent lists it no more. */
+const seatKept = (asked: Seat, has: readonly (Seat | null | undefined)[]): Seat | null =>
+  asked.effort === undefined ? (has.find((each) => choiceOfSeat(each) === choiceOfSeat(asked)) ?? null) : null;
+
 const helpersGiven = (value: unknown, placed: (seat: Seat | null) => Seat | null): PlanHelpers | null => {
   if (!isRecord(value)) return null;
   const seats = Array.isArray(value.seats) ? value.seats.filter(isRecord) : [];
@@ -240,7 +248,7 @@ export const PlanActions = () => {
     questions: {
       type: "object",
       description: "ask false: the default ships and work goes on. ask true: the shift asks, waits minutes, then applies the default, defers it and goes on, or keeps waiting.",
-      properties: { ask: { type: "boolean" }, minutes: { type: ["integer", "null"], minimum: 1 }, then: { type: "string", enum: [...ASK_TIMEOUTS] } },
+      properties: { ask: { type: "boolean" }, minutes: { type: ["integer", "null"], minimum: 1 }, onTimeout: { type: "string", enum: [...ASK_TIMEOUTS] } },
       required: ["ask"],
       additionalProperties: false,
     },
@@ -326,7 +334,7 @@ export const PlanActions = () => {
         const items = (Array.isArray(args.items) ? args.items.filter(isRecord) : []).map((each) => {
           const asked = seatGiven(each.seat);
           const seat = asked === null ? null : seatOffered(offered, asked);
-          if (asked !== null && seat === null) throw new Error(`${textArgument(each.seat)} is not offered: ${offered[asked.host] === undefined ? `the agents that can work are ${Object.keys(offered).join(", ")}` : `${asked.host} offers ${JSON.stringify(nearestOffered(offered, asked))}`}`);
+          if (asked !== null && seat === null) throw new Error(`${textArgument(each.seat)} is not offered: ${whatIsOffered(offered, asked)}`);
           return { item: refOf(each.item), seat, why: textArgument(each.why), files: each.files === undefined ? [] : textListArgument(each.files, "files") };
         });
         return changeWork(args, { op: "suggest", items });
@@ -398,16 +406,15 @@ export const PlanActions = () => {
         const itemId = find(plan)?.id ?? find((await assignItemIds(projectId, planKey)).plan)?.id ?? null;
         if (itemId === null) throw new Error(`the plan has no item ${String(named)}`);
         const item = find(plan);
-        // A model the item has already keeps its effort when none is named, and stays even when its agent lists it no more.
         const seat = (value: unknown, has: readonly (Seat | null | undefined)[]): Seat | null => {
           const asked = seatGiven(value);
-          if (asked === null) return null;
-          return (asked.effort === undefined ? has.find((each) => choiceOfSeat(each) === choiceOfSeat(asked)) : undefined) ?? placed(asked);
+          return asked === null ? null : (seatKept(asked, has) ?? placed(asked));
         };
+        const takesOver = (value: unknown): readonly Seat[] => textArgument(value).split(";").map((part) => seat(part.trim(), item?.fallback ?? [])).filter((each) => each !== null);
         const { plan: assigned } = await assignItem(projectId, planKey, itemId, {
           ...(args.worker === undefined ? {} : { worker: seat(args.worker, [item?.worker]) }),
           ...(args.review === undefined ? {} : { review: args.review === NO_REVIEW ? NO_REVIEW : seat(args.review, [item?.review === NO_REVIEW ? null : item?.review]) }),
-          ...(args.fallback === undefined ? {} : { fallback: textArgument(args.fallback).split(";").map((part) => part.trim()).flatMap((part) => seat(part, item?.fallback ?? []) ?? []) }),
+          ...(args.fallback === undefined ? {} : { fallback: takesOver(args.fallback) }),
         });
         await changed(projectId, planKey);
         return changedIn(projectId, assigned, itemId);

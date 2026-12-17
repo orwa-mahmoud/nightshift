@@ -18,6 +18,12 @@ const HELP = { none: "none", some: "some" } as const;
 /** What a plan starts at when it first asks for helpers. */
 const FIRST_HELPERS = 2;
 
+/** Whether a plan asks for helpers, as the picker says it; null while it leaves that to its contract. */
+const helpChosen = (helpers: PlanHelpers | null): string | null => {
+  if (helpers === null) return null;
+  return helpers.atOnce === 0 ? HELP.none : HELP.some;
+};
+
 const inAll = (seats: readonly HelperSeats[]): number => seats.reduce((sum, { count }) => sum + count, 0);
 
 /**
@@ -66,7 +72,7 @@ export const TeamSettings = ({ projectId, planKey, team, mainChoices, helperChoi
           size="xs"
           w={280}
           data={[{ value: HELP.none, label: t("team.helpers.none") }, { value: HELP.some, label: t("team.helpers.some") }]}
-          value={helpers === null ? null : HELP[helpers.atOnce === 0 ? "none" : "some"]}
+          value={helpChosen(helpers)}
           placeholder={t("team.helpers.contract")}
           onChange={(value) => { setHelpers(value === null ? null : { atOnce: value === HELP.none ? 0 : Math.max(helpers?.atOnce ?? 0, FIRST_HELPERS), seats: value === HELP.none ? [] : seats }); }}
           clearable

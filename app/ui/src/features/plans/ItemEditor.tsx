@@ -59,7 +59,7 @@ export const ItemEditor = ({ projectId, planKey, item, focus = "title", onClose 
       <Stack gap="sm" data-testid="plan-item-editor">
         {changedSince && (
           <ChangedSince
-            now={[now.title, ...ITEM_PARTS.filter((part) => now[part] !== "").map((part) => `${t(`edit.${part}`)}: ${now[part]}`)].join("\n\n")}
+            now={[now.title, ...ITEM_PARTS.filter((part) => now[part] !== "").map((part) => [t(`edit.${part}`), now[part]].join(": "))].join("\n\n")}
             onTheirs={() => {
               setFrom({ revision: item.revision, fields: now });
               setFields(now);

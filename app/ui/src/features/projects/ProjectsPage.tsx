@@ -1,6 +1,5 @@
-import type { ProjectOverview } from "@contracts/projects";
 import { PLUGIN_INSTALL_URL } from "@contracts/plugin";
-import type { AddProjectResponse, ProjectState, ProjectSummary, SetupRequest, SetupResponse } from "@contracts/projects";
+import type { AddProjectResponse, ProjectOverview, ProjectState, ProjectSummary, SetupRequest, SetupResponse } from "@contracts/projects";
 import { PROJECT_STATES, SETUP_CHOICES } from "@contracts/projects";
 import { ACTION_KINDS, RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";

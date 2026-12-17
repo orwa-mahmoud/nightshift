@@ -7,7 +7,7 @@ import { RecordReader } from "@shared/records/RecordReader";
 import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
 import { InPageBar, PrimaryButton } from "@shared/ui/PageActions";
 import { StateView } from "@shared/ui/StateView";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCatalogChange } from "./api";
 import classes from "./catalogs.module.css";
@@ -49,7 +49,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
   const [text, setText] = useState("");
   const [sources, setSources] = useState<CatalogSource[]>([]);
   const [showHidden, setShowHidden] = useState(false);
-  const [chosenSort, setSort] = useState<Sort | null>(null);
+  const [chosenSort, setChosenSort] = useState<Sort | null>(null);
   // A catalog a person puts in order opens in that order; any other by name.
   const sorts = SORTS.filter((each) => each !== "order" || catalog?.ordered === true);
   const sort: Sort = chosenSort !== null && sorts.includes(chosenSort) ? chosenSort : (sorts[0] ?? "name");
@@ -83,6 +83,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     // The open entry is nearly always in the catalog on screen, whose tree is already built.
     return entriesUnder(openCatalog === catalog && root !== null ? root : buildTree(openCatalog, filter));
   }, [openCatalog, open, catalog, root, filter]);
+  const askHere = useCallback((made: Ask) => { if (openCatalog !== undefined) setAsk({ catalog: openCatalog.name, ask: made }); }, [openCatalog]);
   const inList = open !== null && listed.some((entry) => entry.key === open.key);
   // An entry outside the list (a broken one, or one the filter no longer shows) still opens, alone.
   const reading = useMemo<readonly RecordEntry[]>(() => {
@@ -91,10 +92,10 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
       key,
       title,
       filePath: null,
-      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} onAsk={(made) => { setAsk({ catalog: openCatalog.name, ask: made }); }} />,
+      render: () => <EntryView place={place} catalog={openCatalog} entryKey={key} onAsk={askHere} />,
     });
     return inList ? listed.map((entry) => record(entry.key, entry.title)) : [record(open.key, open.key)];
-  }, [openCatalog, open, inList, listed, place]);
+  }, [openCatalog, open, inList, listed, place, askHere]);
   const openInCatalog = (key: string | null) => { setOpen(key === null || openCatalog === undefined ? null : { catalog: openCatalog.name, key }); };
 
   const toggle = (key: string) => {
@@ -130,7 +131,7 @@ export const CatalogBrowser = ({ place, catalogs, name, onName }: Readonly<{ pla
     <Stack gap="md">
       <InPageBar slot="tools">
         <ShapeTools>
-          <SortMenu options={sorts.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setSort(SORTS.find((each) => each === value) ?? "name"); }} />
+          <SortMenu options={sorts.map((value) => ({ value, label: t(`sort.${value}`) }))} value={sort} onChange={(value) => { setChosenSort(SORTS.find((each) => each === value) ?? "name"); }} />
           <FilterPopover active={sources.length > 0 || showHidden}>
             {/* A source is offered only when the catalogs hold entries from it, and only when there is a choice. */}
             {present.length > 1 && (

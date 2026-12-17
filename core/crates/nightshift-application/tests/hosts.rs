@@ -4875,7 +4875,7 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
     );
     assert_eq!(
         run()["questions"]["value"],
-        json!({ "ask": true, "minutes": 7, "then": "wait" })
+        json!({ "ask": true, "minutes": 7, "onTimeout": "wait" })
     );
     made(json!({ "op": "run", "checks": { "kind": "items", "count": 2 }, "hours": 3 }));
     assert_eq!(

@@ -7,6 +7,7 @@ import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Group, Menu, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
+import { lineCell, wordsCell } from "@shared/table/cells";
 import { IconArrowsMaximize, IconCheck, IconClockPause, IconDots, IconEyeOff, IconGavel, IconListCheck, IconX } from "@tabler/icons-react";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
@@ -145,6 +146,19 @@ const DecisionState = ({ decision }: Readonly<{ decision: ProjectDecision }>) =>
     </Badge>
   );
 };
+
+const titleCell = wordsCell((decision: ProjectDecision) => decision.title, 220);
+const answerCell = wordsCell((decision: ProjectDecision) => decision.answer);
+const runCell = (decision: ProjectDecision) => <Words text={decision.run} />;
+const itemCell = (decision: ProjectDecision) => <Words text={decision.item} />;
+const stateCell = (decision: ProjectDecision) => <DecisionState decision={decision} />;
+const labelsCell = (labelsOf: (projectId: string) => LabelsResponse) => (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labelsOf(decision.projectId)} />;
+const actionsCell = (onOpen: Opens, onFull: (decision: ProjectDecision) => void) => (decision: ProjectDecision) => (
+  <Group gap={4} wrap="nowrap">
+    <DecisionActions decision={decision} onOpen={onOpen} />
+    <FullView decision={decision} onFull={onFull} />
+  </Group>
+);
 
 /** One decision's card: its state, where it came from, when it was parked and answered, and for an open one the answers a click gives. */
 const DecisionCard = ({
@@ -345,37 +359,26 @@ export const DecisionsList = ({ tableId, projectId, showProject }: Readonly<{ ta
                 {
                   key: "title",
                   header: t("columns.title"),
-                  accessor: (decision: ProjectDecision) => (
-                    <Text size="sm" lineClamp={2} miw={220}>
-                      <bdi>
-                        <Inlines inline={parseInline(decision.title)} />
-                      </bdi>
-                    </Text>
-                  ),
+                  accessor: titleCell,
                 },
-                { key: "state", header: t("columns.status"), accessor: (decision: ProjectDecision) => <DecisionState decision={decision} /> },
-                { key: "labels", header: t("columns.labels"), accessor: (decision: ProjectDecision) => <DecisionLabels decision={decision} labels={labels.of(decision.projectId)} /> },
+                { key: "state", header: t("columns.status"), accessor: stateCell },
+                { key: "labels", header: t("columns.labels"), accessor: labelsCell(labels.of) },
                 ...(showProject ? [{ key: "projectName", header: t("columns.project") }] : []),
-                { key: "run", header: t("columns.run"), accessor: (decision: ProjectDecision) => <Words text={decision.run} /> },
-                { key: "item", header: t("columns.item"), accessor: (decision: ProjectDecision) => <Words text={decision.item} /> },
-                { key: "created", header: t("columns.created"), accessor: (decision: ProjectDecision) => <Text size="sm" style={{ whiteSpace: "nowrap" }}>{format.dateTime(decision.created)}</Text> },
+                { key: "run", header: t("columns.run"), accessor: runCell },
+                { key: "item", header: t("columns.item"), accessor: itemCell },
+                { key: "created", header: t("columns.created"), accessor: lineCell((decision: ProjectDecision) => format.dateTime(decision.created)) },
                 // Open decisions have no answer, so its columns come only with a list that holds answered ones.
                 ...(filters.state === DECISION_STATES.open
                   ? []
                   : [
-                      { key: "answer", header: t("card.answer"), accessor: (decision: ProjectDecision) => <Text size="sm" lineClamp={2}>{decision.answer}</Text> },
+                      { key: "answer", header: t("card.answer"), accessor: answerCell },
                       { key: "by", header: t("card.by") },
                       { key: "answeredAt", header: t("card.answered"), accessor: (decision: ProjectDecision) => (decision.answeredAt === "" ? "" : format.dateTime(decision.answeredAt)) },
                     ]),
                 {
                   key: "actions",
                   header: tCommon("columns.actions"),
-                  accessor: (decision: ProjectDecision) => (
-                    <Group gap={4} wrap="nowrap">
-                      <DecisionActions decision={decision} onOpen={openCard} />
-                      <FullView decision={decision} onFull={openFull} />
-                    </Group>
-                  ),
+                  accessor: actionsCell(openCard, openFull),
                 },
               ]}
               card={decisionCard}

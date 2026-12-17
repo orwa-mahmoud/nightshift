@@ -168,11 +168,11 @@ export interface RunChecks {
   readonly count: number | null;
 }
 
-/** What happens to a question only the owner can answer: its default ships, or the shift asks, waits, and then does as `then` says. */
+/** What happens to a question only the owner can answer: its default ships, or the shift asks, waits, and then does as `onTimeout` says. */
 export interface RunQuestions {
   readonly ask: boolean;
   readonly minutes: number | null;
-  readonly then: AskTimeout;
+  readonly onTimeout: AskTimeout;
 }
 
 /** Where a choice comes from: the plan's own lines, the project's rules, or the default every run starts with. */

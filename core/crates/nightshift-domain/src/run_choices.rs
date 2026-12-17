@@ -177,9 +177,9 @@ impl Questions {
     #[must_use]
     pub fn to_json(self) -> Value {
         match self {
-            Self::Default => json!({ "ask": false, "minutes": null, "then": "default" }),
+            Self::Default => json!({ "ask": false, "minutes": null, "onTimeout": "default" }),
             Self::Ask { minutes, then } => {
-                json!({ "ask": true, "minutes": minutes, "then": then.word() })
+                json!({ "ask": true, "minutes": minutes, "onTimeout": then.word() })
             }
         }
     }
@@ -194,7 +194,7 @@ impl Questions {
                     .as_u64()
                     .filter(|n| *n > 0)
                     .ok_or("asking needs how many minutes to wait, from 1")?,
-                then: v["then"]
+                then: v["onTimeout"]
                     .as_str()
                     .and_then(OnTimeout::parse)
                     .ok_or("after the wait it is default, defer or wait")?,

@@ -94,7 +94,7 @@ describe("asking before an agent's change", () => {
 
   it("says a run's settings as the plan's page does", async () => {
     const { ask } = open();
-    await ask("decision.answer", { projectId: "p1", checks: { kind: "items", count: 2 }, questions: { ask: true, minutes: 5, then: "default" }, hours: 3 });
+    await ask("decision.answer", { projectId: "p1", checks: { kind: "items", count: 2 }, questions: { ask: true, minutes: 5, onTimeout: "default" }, hours: 3 });
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Checks run after every 2 items, and once more at the end.");
     expect(dialog).toHaveTextContent("It asks you, waits 5 minutes, then uses the default.");

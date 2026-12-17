@@ -107,7 +107,7 @@ describe("writing a plan on its page", () => {
   });
 
   it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
-    plan = { ...plan, run: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, then: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    plan = { ...plan, run: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
     start();
     const settings = await screen.findByTestId("run-settings");
     expect(settings).toHaveTextContent("No check runs. The built-in value.");

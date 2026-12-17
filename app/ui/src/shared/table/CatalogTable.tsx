@@ -2,7 +2,7 @@ import type { AgentSession } from "@adapttable/ai";
 import { tableAgent } from "@adapttable/ai-react";
 import { loadLabels } from "@adapttable/i18n";
 import { type ColumnInput, DataTable, PaginationFooter, type TableLabels } from "@adapttable/mantine";
-import { filters, usePagination, useTableLink, useViews, views } from "@adapttable/react/features";
+import { filters, type TableLink, usePagination, useTableLink, useViews, views } from "@adapttable/react/features";
 import { IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import classes from "./catalog-table.module.css";
 import { ViewSwitch } from "../ui/ViewSwitch";
@@ -100,6 +100,29 @@ const filterKeysOf = <TRow,>(columns: readonly ColumnInput<TRow>[]): string[] =>
     return column.filter === undefined ? [] : [column.key];
   });
 
+/** A list's sort, filter and layout tools; a page that chooses the layout itself has no switch for it. */
+const ListTools = <TRow,>({ link, keys, layouts, chosen }: Readonly<{ link: TableLink<TRow>; keys: readonly string[]; layouts: ReturnType<typeof useViews<TRow>>; chosen: boolean }>) => {
+  const { t } = useTranslation();
+  return (
+    <Group gap="xs" wrap="nowrap">
+      <ShapeTools>
+        <SortTool link={link} />
+        <FilterTool link={link} keys={keys} />
+      </ShapeTools>
+      {!chosen && layouts.ready && (
+        <ViewSwitch
+          inBar
+          iconsOnly
+          label={t("tableTools.layout")}
+          value={layouts.mode}
+          onChange={layouts.setMode}
+          options={[...layouts.modes].sort(cardsFirst).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
+        />
+      )}
+    </Group>
+  );
+};
+
 interface Props<TRow> {
   /** Names the table in the catalog: its actions are `table.<tableId>.<capability>`. */
   readonly tableId: string;
@@ -132,7 +155,7 @@ interface Props<TRow> {
  * filter is marked `external` gets a place in the filter menu.
  */
 export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick, label, card, toolsIn = "bar", layout, paged = false }: Readonly<Props<TRow>>) => {
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
   const { dir } = useDirection();
   const [session, setSession] = useState<AgentSession | null>(null);
   const labels = useTableLabels(i18n.language);
@@ -154,25 +177,6 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
   useEffect(() => {
     if (layout !== undefined && layoutsReady && layoutMode !== layout) setLayoutMode(layout);
   }, [layout, layoutsReady, layoutMode, setLayoutMode]);
-  const layoutSwitch = layout === undefined && layouts.ready && (
-    <ViewSwitch
-      inBar
-      iconsOnly
-      label={t("tableTools.layout")}
-      value={layouts.mode}
-      onChange={layouts.setMode}
-      options={[...layouts.modes].sort(cardsFirst).map((mode) => ({ value: mode.key, label: mode.label, icon: LAYOUT_ICONS[mode.key] }))}
-    />
-  );
-  const tools = (
-    <Group gap="xs" wrap="nowrap">
-      <ShapeTools>
-        <SortTool link={link} />
-        <FilterTool link={link} keys={filterKeys} />
-      </ShapeTools>
-      {layoutSwitch}
-    </Group>
-  );
   useTableInCatalog(tableId, session);
   // A card opens through its own title button, so every card is a Tab stop; the table's rows keep its row press.
   const cardsShown = card !== undefined && layouts.mode === CARDS;
@@ -182,7 +186,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
     <Stack gap="sm">
       {toolsIn === "bar" && (
         <>
-          <InPageBar slot="tools">{tools}</InPageBar>
+          <InPageBar slot="tools"><ListTools link={link} keys={filterKeys} layouts={layouts} chosen={layout !== undefined} /></InPageBar>
           <InPageBar slot="search">
             <SearchTool link={link} standing={paged} />
           </InPageBar>
@@ -190,7 +194,7 @@ export const CatalogTable = <TRow,>({ tableId, rows, columns, rowKey, onRowClick
       )}
       {toolsIn === "list" && (
         <Group justify="flex-end" gap="xs">
-          {tools}
+          <ListTools link={link} keys={filterKeys} layouts={layouts} chosen={layout !== undefined} />
           <SearchTool link={link} standing={paged} />
         </Group>
       )}

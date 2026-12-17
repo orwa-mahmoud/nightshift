@@ -36,8 +36,8 @@ export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: s
     set({ checks: { kind, count: kind === CHECK_TIMES.items || kind === CHECK_TIMES.minutes ? COUNTS[kind] : null } });
   };
   const pickQuestions = (value: string | null) => {
-    const then = ASK_TIMEOUTS.find((rule) => rule === value);
-    set({ questions: then === undefined ? { ask: false, minutes: null, then: "default" } : { ask: true, minutes: questions.minutes ?? WAIT_MINUTES, then } });
+    const onTimeout = ASK_TIMEOUTS.find((rule) => rule === value);
+    set({ questions: onTimeout === undefined ? { ask: false, minutes: null, onTimeout: "default" } : { ask: true, minutes: questions.minutes ?? WAIT_MINUTES, onTimeout } });
   };
   return (
     <Stack gap="md" data-testid="run-settings">
@@ -46,7 +46,7 @@ export const RunSettings = ({ projectId, planKey, run }: Readonly<{ projectId: s
         {checks?.count != null && <Count label={t("run.checks.count")} value={checks.count} unit={t(checks.kind === CHECK_TIMES.items ? "run.units.items" : "run.units.minutes")} onSave={(count) => { set({ checks: { kind: checks.kind, count } }); }} />}
       </SettingRow>
       <SettingRow label={t("run.questions.label")} choice={run.questions} says={lines.questions(questions)}>
-        <Select aria-label={t("run.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("run.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`run.questions.${rule}`) }))]} value={questions.ask ? questions.then : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
+        <Select aria-label={t("run.questions.label")} size="xs" w={240} data={[{ value: GO_ON, label: t("run.questions.go-on") }, ...ASK_TIMEOUTS.map((rule) => ({ value: rule, label: t(`run.questions.${rule}`) }))]} value={questions.ask ? questions.onTimeout : GO_ON} onChange={pickQuestions} allowDeselect={false} disabled={saving.pending} comboboxProps={{ withinPortal: false }} />
         {questions.ask && <Count label={t("run.questions.waitMinutes")} value={questions.minutes ?? WAIT_MINUTES} unit={t("run.units.minutes")} onSave={(minutes) => { set({ questions: { ...questions, minutes } }); }} />}
       </SettingRow>
       <SettingRow label={t("run.hours.label")} choice={run.hours} says={lines.hours(hours)}>
