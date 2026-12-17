@@ -68,14 +68,19 @@ pub fn spelled(text: &str) -> String {
         .into_owned()
 }
 
+fn fixture_path(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
 /// Files only the core writes and the recorded shell never did: each run's event logs, the
 /// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
-pub fn native_only(rel: &str) -> bool {
-    let rel = spelled(rel);
-    rel.contains("/run/events/")
-        || rel.ends_with(".config/nightshift/machine-id")
-        || rel.contains(".local/share/nightshift/sessions/")
+pub fn native_only(path: &Path) -> bool {
+    let path = fixture_path(path);
+    path.contains("/run/events/")
+        || path.ends_with(".config/nightshift/machine-id")
+        || path.contains(".local/share/nightshift/sessions/")
 }
 
 /// Copy the tree `from` into `to`, keeping each file's modification time, and leaving out every
@@ -425,6 +430,61 @@ fn isolate(command: &mut Command, fixture: &Fixture) {
     }
 }
 
+fn windows_fixture_folders(command: &mut Command) {
+    let value = |key: &str| {
+        command
+            .get_envs()
+            .find(|(name, _)| *name == std::ffi::OsStr::new(key))
+            .and_then(|(_, value)| value)
+            .map(PathBuf::from)
+    };
+    let home = value("HOME");
+    let config = value("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|p| p.join(".config")));
+    let data = value("XDG_DATA_HOME").or_else(|| home.as_ref().map(|p| p.join(".local/share")));
+    for (key, folder) in [
+        ("USERPROFILE", home),
+        ("APPDATA", config),
+        ("LOCALAPPDATA", data),
+    ] {
+        if let Some(folder) = folder {
+            let named = command
+                .get_envs()
+                .any(|(name, _)| name.eq_ignore_ascii_case(std::ffi::OsStr::new(key)));
+            if !named {
+                command.env(key, folder);
+            }
+        }
+    }
+}
+
+#[test]
+fn windows_fixture_folders_follow_the_named_home_and_config() {
+    let mut command = Command::new("ns");
+    command
+        .env("HOME", "fixture-home")
+        .env("XDG_CONFIG_HOME", "fixture-config")
+        .env("LOCALAPPDATA", "explicit-data");
+    windows_fixture_folders(&mut command);
+    let value = |key: &str| {
+        command
+            .get_envs()
+            .find(|(name, _)| *name == std::ffi::OsStr::new(key))
+            .and_then(|(_, value)| value)
+    };
+    assert_eq!(
+        value("USERPROFILE"),
+        Some(std::ffi::OsStr::new("fixture-home"))
+    );
+    assert_eq!(
+        value("APPDATA"),
+        Some(std::ffi::OsStr::new("fixture-config"))
+    );
+    assert_eq!(
+        value("LOCALAPPDATA"),
+        Some(std::ffi::OsStr::new("explicit-data"))
+    );
+}
+
 /// A shift policy as composing a shift writes it, with the owner's defaults.
 pub const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
 
@@ -456,6 +516,9 @@ pub fn without_worker_marks(command: &mut Command) {
 pub fn execute(mut command: Command, stdin: Option<&[u8]>) -> (String, String, i32) {
     git_identity();
     without_worker_marks(&mut command);
+    if cfg!(windows) {
+        windows_fixture_folders(&mut command);
+    }
     let ran = if command.get_program() == std::ffi::OsStr::new(env!("CARGO_BIN_EXE_ns")) {
         use std::io::Write as _;
         // The fixtures were recorded at UTC+04:00; the core prints local times in that zone too,
@@ -523,21 +586,18 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
         };
         for entry in entries.filter_map(Result::ok) {
             let path = entry.path();
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .into_owned();
+            let relative = path.strip_prefix(root).unwrap_or(&path);
+            let rel = fixture_path(relative);
             if rel == ".git" || rel.starts_with(".git/objects") || rel.starts_with(".git/hooks") {
                 continue;
             }
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 walk(&path, root, project, out);
-            } else if !native_only(&rel) {
+            } else if !native_only(relative) {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
                 let text =
                     spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");
-                out.push((dated(&spelled(&rel)), dated(&text)));
+                out.push((dated(&rel), dated(&text)));
             }
         }
     }
@@ -545,6 +605,19 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
     walk(root, root, project, &mut out);
     out.sort();
     out
+}
+
+#[test]
+fn fixture_tree_compares_relative_paths_with_forward_slashes() {
+    let fixture = Fixture::new("fixture-tree");
+    fixture.file("runs/night/run/events/step.jsonl", "{}");
+    fixture.file("runs/night/receipt.md", "receipt");
+    let root = fixture.project.join(".nightshift");
+
+    assert_eq!(
+        tree(&root, &fixture.project),
+        vec![("runs/night/receipt.md".to_owned(), "receipt".to_owned())]
+    );
 }
 
 /// Build two identical fixtures with `build`, run `verb` through the shell in one and through
