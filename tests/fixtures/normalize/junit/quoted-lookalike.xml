@@ -1,0 +1,6 @@
+<testsuite name="filter failures = '0'" tests="2" failures="1" errors="0" skipped="0">
+  <testcase name='classname = "wrong.place"' classname="examples.filter">
+    <failure type="AssertionError" message='type="Decoy"'/>
+  </testcase>
+  <testcase classname="examples.filter" name="keeps"/>
+</testsuite>

@@ -19,6 +19,8 @@ new_project() {
   git -C "$p" init -q || return
   git -C "$p" config user.email dev@example.com || return
   git -C "$p" config user.name tester || return
+  # A developer's global signing config must not reach fixture commits made on a narrowed PATH.
+  git -C "$p" config commit.gpgsign false || return
   git -C "$p" commit -q --allow-empty -m init || return
   printf '%s' "$p"
 }

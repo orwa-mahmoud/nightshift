@@ -193,10 +193,20 @@ impl Tokens {
         }
         replace.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
         restore.push(("<pid>".into(), std::process::id().to_string()));
+        restore.push(("<plugin-version>".into(), plugin_version()));
         // A longer token goes back first, so `<root1.c>` is never read as `<root1>`.
         restore.sort_by_key(|(token, _)| std::cmp::Reverse(token.len()));
         Self { replace, restore }
     }
+}
+
+/// The version the plugin has now: a release moves it, and no recording depends on it.
+fn plugin_version() -> String {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/.claude-plugin/plugin.json");
+    let text = fs::read_to_string(manifest).expect("the plugin's manifest");
+    let manifest: Value = serde_json::from_str(&text).expect("the manifest parses");
+    manifest["version"].as_str().expect("a version").to_owned()
 }
 
 /// A path without `.` or `..` steps, as given.

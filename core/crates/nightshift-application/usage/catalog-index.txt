@@ -30,4 +30,4 @@ Reads the catalog and nothing else, writes nothing, and decides nothing — whic
 item is the model's judgement, not a score this helper computes.
 
 Exit: 0 listed · 1 usage, or a draft that fails its check · 2 no catalog to read, no such key,
-or a template path that is not a file
+a draft that cannot be read, or a template path that is not a file

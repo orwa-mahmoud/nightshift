@@ -3,6 +3,53 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.58.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.58.0...v0.58.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* leave out a catalog entry that cannot be read ([f5529e5](https://github.com/orwa-mahmoud/nightshift/commit/f5529e54121de4f021912c561885bb8528497102))
+* leave out a catalog entry that cannot be read ([#386](https://github.com/orwa-mahmoud/nightshift/issues/386)) ([0dec5be](https://github.com/orwa-mahmoud/nightshift/commit/0dec5be498d7d91319a439fdb5a6bffdee5a6654))
+
+## [0.58.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.57.0...v0.58.0) (2026-12-16)
+
+
+### Features
+
+* add a data-pipelines evidence kind ([773d35d](https://github.com/orwa-mahmoud/nightshift/commit/773d35d28b7fc6619943d0b7c80c24c26138c468))
+* add a data-pipelines evidence kind ([#383](https://github.com/orwa-mahmoud/nightshift/issues/383)) ([afecf87](https://github.com/orwa-mahmoud/nightshift/commit/afecf879e5b77d76fd576e8f75334d03f0462247))
+
+
+### Bug Fixes
+
+* fail the draft check when the draft cannot be read ([b50ea25](https://github.com/orwa-mahmoud/nightshift/commit/b50ea2503faebcb95c0caa0130b59574dcd1e816))
+* fail the draft check when the draft cannot be read ([#385](https://github.com/orwa-mahmoud/nightshift/issues/385)) ([22601bc](https://github.com/orwa-mahmoud/nightshift/commit/22601bc2ca18df1fe72f45fdefaa859d7488dda2))
+
+## [0.57.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.56.0...v0.57.0) (2026-12-15)
+
+
+### Features
+
+* add a data-pipelines edge-case pack ([124a5fc](https://github.com/orwa-mahmoud/nightshift/commit/124a5fcc1b4546b6415b8636cfb4f53252616672))
+* add a data-pipelines edge-case pack ([#381](https://github.com/orwa-mahmoud/nightshift/issues/381)) ([a965fa5](https://github.com/orwa-mahmoud/nightshift/commit/a965fa5fcb145e25f747b3c335ebb8f76337e2c5))
+
+## [0.56.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.1...v0.56.0) (2026-12-14)
+
+
+### Features
+
+* add a numbers edge-case pack for rounding, money and limits ([0798157](https://github.com/orwa-mahmoud/nightshift/commit/07981578a386bb5236ef20e6ad23f5d8fd963d30))
+* add a numbers edge-case pack for rounding, money and limits ([#379](https://github.com/orwa-mahmoud/nightshift/issues/379)) ([6e8b7d8](https://github.com/orwa-mahmoud/nightshift/commit/6e8b7d82ca64bc86b01082ba44e789f10d9c6a1b))
+
+## [0.55.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.55.0...v0.55.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* Preserve JUnit counts for spaced XML attributes ([d312b9f](https://github.com/orwa-mahmoud/nightshift/commit/d312b9ffbd137a74138cdf426d7845088899c72a))
+* Preserve JUnit counts for spaced XML attributes ([#376](https://github.com/orwa-mahmoud/nightshift/issues/376)) ([42c655a](https://github.com/orwa-mahmoud/nightshift/commit/42c655ab35ffe8294cfba5d6f2ce398b7ba6bb19))
+* Read JUnit attributes in order and keep multi-line tags whole ([cc10340](https://github.com/orwa-mahmoud/nightshift/commit/cc1034078b1040c8fc8a0bd9ee28562a0ff01f4d))
+
 ## [0.55.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.54.2...v0.55.0) (2026-12-11)
 
 

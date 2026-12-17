@@ -2,32 +2,48 @@
 
 use super::{awk_number, nt, plural, row, Row, Stream};
 
-/// An attribute of one element's text, entities read; empty when it has none.
+/// White space as XML has it.
+const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+/// An attribute of one element's text, entities read; empty when it has none. Attributes are read in
+/// order, name, equals sign, quoted value, so a quoted value that looks like another attribute is
+/// never taken for one.
 pub(super) fn attribute(tag: &str, key: &str) -> String {
-    let b = tag.as_bytes();
-    let pat = format!("{key}=");
-    let mut from = 0;
-    while let Some(at) = tag[from..].find(&pat) {
-        let at = from + at;
-        from = at + 1;
-        let before_ok = at > 0 && matches!(b[at - 1], b' ' | b'\t' | b'\r' | b'\n');
-        let q = b.get(at + pat.len()).copied();
-        if !before_ok || !matches!(q, Some(b'"' | b'\'')) {
-            continue;
+    let mut rest = tag.find(SPACE).map_or("", |at| &tag[at..]);
+    loop {
+        rest = rest.trim_start_matches([' ', '\t', '\r', '\n', '/']);
+        if rest.is_empty() {
+            return String::new();
         }
-        let q = char::from(q.unwrap_or(b'"'));
-        let v = &tag[at + pat.len() + 1..];
-        let Some(end) = v.find(q) else {
+        let end = rest
+            .find([' ', '\t', '\r', '\n', '=', '/'])
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        rest = rest[end..].trim_start_matches(SPACE);
+        let Some(value) = rest.strip_prefix('=') else {
+            continue;
+        };
+        rest = value.trim_start_matches(SPACE);
+        let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+            continue;
+        };
+        let Some((value, after)) = rest[1..].split_once(quote) else {
             return String::new();
         };
-        return v[..end]
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
-            .replace("&amp;", "&");
+        if name == key {
+            return unescaped(value);
+        }
+        rest = after;
     }
-    String::new()
+}
+
+fn unescaped(value: &str) -> String {
+    value
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// The text with CDATA sections and comments cut out, scanning left to right; the reason when

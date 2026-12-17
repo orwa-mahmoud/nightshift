@@ -151,12 +151,10 @@ fn groups(root: &Path, site: Option<&Site>, row: &Catalog) -> u8 {
 
 /// Check one draft: notes on stdout, problems on stderr.
 fn check(file: &str, rule: &str) -> u8 {
-    let path = Path::new(file);
-    let text = if path.is_file() {
-        fs::read_to_string(path).unwrap_or_default()
-    } else {
-        String::new()
+    let Ok(read) = fs::read(file) else {
+        return fail(&format!("cannot read the draft at {file}"), 2);
     };
+    let text = String::from_utf8_lossy(&read);
     let found = problems(&text, rule, true);
     let mut failed = false;
     for line in &found {

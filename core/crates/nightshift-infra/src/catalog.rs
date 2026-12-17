@@ -309,6 +309,9 @@ fn scan(
     }
 }
 
+/// What is told of an owner's entry nobody can read.
+const UNREADABLE: &str = "cannot be read";
+
 /// Read one Markdown file of a source folder `above` into `held`: a group's `README.md`, or an
 /// entry.
 fn scan_file(
@@ -335,7 +338,17 @@ fn scan_file(
     let Some(key) = entry_key(s, &path, &stem, above, say) else {
         return;
     };
-    let text = fs::read_to_string(&path).unwrap_or_default();
+    let read = fs::read(&path);
+    if s.check && read.is_err() {
+        say(Problem {
+            file: Some(path),
+            entry: Some((key, s.label.clone())),
+            line: None,
+            text: UNREADABLE.to_owned(),
+        });
+        return;
+    }
+    let text = read.map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
     if s.check && reported(s, rule, (&text, &path), &key, say) {
         return;
     }
@@ -771,6 +784,27 @@ pub fn lookup(
         cat::Located::Among(shared) => Err(shared),
         cat::Located::Missing => Err(Vec::new()),
     }
+}
+
+/// An owner's own file for the entry `key` that cannot be read, so another source's entry of that
+/// name is not taken for it unsaid.
+#[must_use]
+pub fn unreadable(plugin: &Path, site: Option<&Site>, name: &str, key: &str) -> Option<PathBuf> {
+    let c = row(name)?;
+    let mut found = None;
+    held(
+        &sources("evidence-check", plugin, site, name),
+        &c.rule,
+        &mut |p| {
+            let named = p
+                .entry
+                .is_some_and(|(k, _)| k == key || k.ends_with(&format!("/{key}")));
+            if named && p.text == UNREADABLE {
+                found = p.file;
+            }
+        },
+    );
+    found
 }
 
 /// The file in force for one key: the entry's file in the highest-precedence folder that holds a

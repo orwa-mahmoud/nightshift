@@ -157,7 +157,7 @@ fn kind_problem(site: &Site, dir: &Path, kind: &str) -> Option<String> {
 /// the receipt marks the evidence unavailable.
 ///
 /// # Errors
-/// The receipt could not be read.
+/// The receipt, or an owner's evidence kind the item names, could not be read.
 pub fn problems(site: &Site, punch_text: &str, label: &str) -> Result<Vec<String>, String> {
     let line = punch::item_evidence(punch_text, label);
     if effective(site, &line, "check") == "off" {
@@ -187,11 +187,14 @@ pub fn problems(site: &Site, punch_text: &str, label: &str) -> Result<Vec<String
     }) {
         out.extend(file_problem(&dir, crate::receipts_index::DATABASE_FACTS));
     }
-    out.extend(
-        ev::kinds(&line)
-            .iter()
-            .filter_map(|k| kind_problem(site, &dir, k)),
-    );
+    for kind in ev::kinds(&line) {
+        let locked = crate::plugin::root()
+            .and_then(|root| crate::catalog::unreadable(&root, Some(site), "evidence", &kind));
+        if let Some(file) = locked {
+            return Err(format!("{}: cannot be read", file.display()));
+        }
+        out.extend(kind_problem(site, &dir, &kind));
+    }
     Ok(out)
 }
 

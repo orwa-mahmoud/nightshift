@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use crate::support::{compare, Fixture};
 
+/// `JUnit` reports the recordings do not hold; each is compared with its expected files.
+const LATER: [&str; 2] = ["quoted-lookalike", "spaced-attributes"];
+
 fn corpus() -> Vec<(String, PathBuf)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/normalize");
     let mut out = Vec::new();
@@ -19,7 +22,7 @@ fn corpus() -> Vec<(String, PathBuf)> {
             .filter_map(Result::ok)
         {
             let name = f.file_name().to_string_lossy().into_owned();
-            if !name.contains(".expected.") {
+            if !name.contains(".expected.") && !LATER.iter().any(|n| name == format!("{n}.xml")) {
                 out.push((format.clone(), f.path()));
             }
         }
@@ -63,5 +66,30 @@ fn normalize_output_summarizes_the_corpus_as_the_shell_does() {
         vec!["--top"],
     ] {
         compare("normalize-output", &f, None, &args);
+    }
+}
+
+#[test]
+fn junit_attributes_are_read_in_order_whatever_their_spacing() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    for name in LATER {
+        let base = format!("tests/fixtures/normalize/junit/{name}");
+        for (flag, extension) in [(None, "md"), (Some("--json"), "json")] {
+            let out = std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+                .args(["normalize-output", "--format", "junit", "--input"])
+                .arg(format!("{base}.xml"))
+                .args(flag)
+                .current_dir(&root)
+                .output()
+                .expect("it runs");
+            let expected =
+                std::fs::read_to_string(root.join(format!("{base}.expected.{extension}")))
+                    .expect("the expected summary");
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout).trim_end(),
+                expected.trim_end(),
+                "{name}.{extension}"
+            );
+        }
     }
 }

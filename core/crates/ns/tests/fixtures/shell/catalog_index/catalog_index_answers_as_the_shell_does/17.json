@@ -15,8 +15,8 @@
     "text": ""
   },
   "stderr": {
-    "text": "catalog-index: <root0.c>/.nightshift/none.md: H1 must name the ending: finite or open-ended\ncatalog-index: <root0.c>/.nightshift/none.md: no pasteable item: a text block with a box\n"
+    "text": "catalog-index: cannot read the draft at <root0.c>/.nightshift/none.md\n"
   },
-  "code": 1,
+  "code": 2,
   "changes": []
 }

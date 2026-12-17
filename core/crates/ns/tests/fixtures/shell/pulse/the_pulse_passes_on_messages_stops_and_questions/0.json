@@ -21,7 +21,7 @@
       "root": 0,
       "path": ".nightshift/run/hook-copies",
       "bytes": {
-        "text": "1797086508\tclaude\ts1\t<repo.c>/plugins/nightshift\t0.55.0\n"
+        "text": "1797086508\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
       "keptTime": false
     },
