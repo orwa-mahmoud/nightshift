@@ -222,6 +222,21 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
     );
 }
 
+/// Why a worker that exited with `rc` left its item, and the line it said why on, from its last
+/// words: a process that was killed crashed, whatever it was writing about.
+#[must_use]
+pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
+    use nightshift_domain::trial::{self, Answer};
+    let why = Why::of_exit(rc, words);
+    let said = match why {
+        Why::OutOfUsage => trial::said(words, Answer::OutOfUsage),
+        Why::SignedOut => trial::said(words, Answer::SignedOut),
+        _ if rc > 128 => None,
+        _ => trial::said(words, Answer::Failed),
+    };
+    (why, said)
+}
+
 /// The end of what a worker's CLI printed: the error its last JSON result tells, else its last
 /// lines in plain words.
 #[must_use]
@@ -229,14 +244,7 @@ pub fn last_words(log: &std::path::Path) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
     let text = crate::limits::tail(log, TAIL).unwrap_or_default();
-    let result = text
-        .lines()
-        .rev()
-        .filter(|l| l.trim_start().starts_with('{'))
-        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .filter(|v| v["is_error"] == true)
-        .and_then(|v| v["result"].as_str().map(str::to_owned));
-    result.unwrap_or_else(|| {
+    crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()
             .map(str::trim)

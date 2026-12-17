@@ -530,13 +530,29 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     Ok(pid)
 }
 
-/// The CLI's own output on one line, or "it printed nothing".
+/// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is
+/// no error, or it printed none.
+#[must_use]
+pub fn error_result(text: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .filter(|l| l.trim_start().starts_with('{'))
+        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|v| v["is_error"] == true)
+        .and_then(|v| v["result"].as_str().map(str::to_owned))
+}
+
+/// The CLI's own output on one line: the error its JSON result tells, else its plain words, or "it
+/// printed nothing".
 #[must_use]
 pub fn cli_text(log: &Path) -> String {
     let text = crate::state_dir::is_plain_file(log)
         .then(|| fs::read_to_string(log).ok())
         .flatten()
         .unwrap_or_default();
+    if let Some(error) = error_result(&text) {
+        return error.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
     let json = text.lines().any(|l| l.trim_start().starts_with('{'));
     let words: Vec<&str> = text
         .lines()
@@ -818,6 +834,22 @@ pub fn child_last_line(site: &Site) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cli_that_ended_on_a_json_error_is_told_in_that_error() {
+        let dir = std::env::temp_dir().join(format!("ns-cli-text-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("worker-output");
+        let result = serde_json::json!({ "type": "result", "is_error": true, "result": "You've hit your weekly limit · resets 9am (Asia/Dubai)" });
+        fs::write(&log, format!("{{\"type\":\"system\"}}\n{result}\n")).unwrap();
+        assert_eq!(
+            cli_text(&log),
+            "You've hit your weekly limit · resets 9am (Asia/Dubai)"
+        );
+        fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
+        assert_eq!(cli_text(&log), "it printed nothing");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn a_host_without_a_copy_loads_the_launching_copy_or_is_refused() {

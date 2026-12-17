@@ -126,3 +126,107 @@ fn an_agent_that_exits_at_once_is_told_as_gone_with_who_takes_its_item_over() {
         "{log}"
     );
 }
+
+/// What a headless `claude` prints when the account's weekly usage is spent, word for word.
+#[cfg(unix)]
+const WEEKLY_LIMIT: &str = "You've hit your weekly limit · resets 9am (Asia/Dubai)";
+
+/// A shift whose item `aa11` goes to a stand-in `claude` that waits `delay` seconds, prints the
+/// weekly limit as its result, and exits 1; the helper's timeline once that worker has ended.
+#[cfg(unix)]
+fn spent_helper(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timeline::Moment> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = crate::attempts::shift(
+        name,
+        "- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n",
+    );
+    let bin = fixture.project.join(".home/bin");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let cli = bin.join("claude");
+    let result = serde_json::json!({ "type": "result", "subtype": "success", "is_error": true, "result": WEEKLY_LIMIT });
+    let said = bin.join("result.json");
+    std::fs::write(&said, format!("{result}\n")).expect("its result");
+    std::fs::write(
+        &cli,
+        // It leaves a file behind, so the helper has work and a second start resumes it.
+        format!(
+            "#!/bin/sh\nsleep \"$(cat '{}')\"\necho left > probe.out\ncat '{}'\nexit 1\n",
+            bin.join("delay").display(),
+            said.display()
+        ),
+    )
+    .expect("a CLI");
+    std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    let plugins = fixture.project.join(".home/.claude/plugins");
+    std::fs::create_dir_all(&plugins).expect("a folder");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/nightshift");
+    std::fs::write(
+        plugins.join("installed_plugins.json"),
+        format!("{{\"plugins\": {{\"nightshift@here\": [{{\"installPath\": \"{root}\"}}]}}}}"),
+    )
+    .expect("the installs");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
+    let log = site.path("shift-log").expect("its path");
+    for (time, delay) in delays.iter().enumerate() {
+        std::fs::write(bin.join("delay"), delay.to_string()).expect("its delay");
+        let (out, err, _) = crate::attempts::ns_with(
+            &fixture,
+            &["start-helper", "--item", "aa11", "--host", "claude"],
+            &[
+                ("PATH", format!("{}:{path}", bin.display())),
+                ("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "2".to_owned()),
+            ],
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .matches("left item aa11")
+            .count()
+            <= time
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the helper never left: {out}{err}\n{}",
+                std::fs::read_to_string(&log).unwrap_or_default()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        // The worker's own record of its end lands just after the line.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    nightshift_application::app::timeline::of(&fixture.project, "night")
+        .expect("the timeline reads")
+        .1
+}
+
+/// A helper whose `claude` says the weekly limit is spent leaves its item out of usage, in its own
+/// words, whether it exits before `ns start-helper` has stopped watching it or after.
+#[cfg(unix)]
+#[test]
+fn a_helper_that_hits_the_weekly_limit_leaves_out_of_usage_however_soon_it_exits() {
+    use nightshift_domain::leaving::Why;
+    use nightshift_domain::run_timeline::Kind;
+
+    for (name, delays) in [
+        ("spent-at-once", &[0][..]),
+        ("spent-after-watch", &[4]),
+        ("spent-on-resume", &[4, 0]),
+    ] {
+        let moments = spent_helper(name, delays);
+        let ends: Vec<_> = moments
+            .iter()
+            .filter(|m| m.kind == Kind::HelperEnded)
+            .collect();
+        assert_eq!(ends.len(), delays.len(), "{name}: {moments:#?}");
+        for end in ends {
+            assert_eq!(end.left, Some(Why::OutOfUsage), "{name}: {moments:#?}");
+            assert_eq!(end.said.as_deref(), Some(WEEKLY_LIMIT), "{name}");
+        }
+        assert!(
+            moments.iter().any(|m| m.kind == Kind::HelperJoined),
+            "{name}: its desk turn"
+        );
+    }
+}

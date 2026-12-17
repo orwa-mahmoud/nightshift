@@ -797,11 +797,9 @@ fn settle(h: &Helper, pid: u32) -> Result<(), u8> {
     }
     let out = h.site.path("worker-output").unwrap_or_default();
     let msg = worker::cli_text(&out);
-    // One that said nothing has only its exit to tell.
-    let said = fs::metadata(&out)
-        .is_ok_and(|m| m.len() > 0)
-        .then(|| msg.clone());
-    nightshift_infra::helpers::left(&h.site, Why::of_exit(1, &msg), said);
+    let (why, said) =
+        nightshift_infra::helpers::leaving(1, &nightshift_infra::helpers::last_words(&out));
+    nightshift_infra::helpers::left(&h.site, why, said);
     h.log(&format!("helper {} exited at once: {msg}", h.name));
     let verdict = format!("worker the {} CLI exited at once: {msg}", h.o.host);
     if h.resume {
