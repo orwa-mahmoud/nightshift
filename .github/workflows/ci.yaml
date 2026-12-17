@@ -242,6 +242,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-core
+      # The contract fixtures were recorded at UTC+04:00. The core reads Windows' own zone, never TZ.
+      - name: Keep the zone the fixtures were recorded in
+        run: tzutil /s "Arabian Standard Time"
       - name: Test the core under ${{ matrix.shell }}
         working-directory: core
         run: cargo test --workspace --locked
