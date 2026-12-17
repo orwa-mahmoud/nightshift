@@ -165,10 +165,11 @@ function Get-NSCatalogHeading {
     return @('', '')
 }
 
-# Get-NSCatalogEntryProblems - one reason per entry, the same words as catalog-sources.sh. Only what
-# code reads is checked; the prose and its headings are the author's. Rule is the registry's rule:
-# shift, fence:<lang>, match, or empty. HTML comments are not part of the check. With -Notes, a
-# line starting "note: " also says what the entry leaves to the owner; a note is never a problem.
+# Get-NSCatalogEntryProblems - one reason per entry, the same words as catalog-sources.sh. A file
+# that cannot be read is a reason of its own. Only what code reads is checked; the prose and its
+# headings are the author's. Rule is the registry's rule: shift, fence:<lang>, match, or empty. HTML
+# comments are not part of the check. With -Notes, a line starting "note: " also says what the entry
+# leaves to the owner; a note is never a problem.
 function Get-NSCatalogEntryProblems {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -191,7 +192,10 @@ function Get-NSCatalogEntryProblems {
     $seenKeys = @{}
     $dash = ' ' + [string][char]0x2014 + ' '
     $lines = @()
-    if (Test-Path -LiteralPath $Path -PathType Leaf) { $lines = @(Get-NSCatalogText -Path $Path) }
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        try { $lines = @(Get-NSCatalogText -Path $Path) }
+        catch [UnauthorizedAccessException], [IO.IOException] { return @('cannot be read') }
+    }
     foreach ($line in $lines) {
         if ($Rule -ceq 'shift' -and -not $seenH1 -and $line.StartsWith('# ') -and -not $line.StartsWith('## ')) {
             $seenH1 = $true
@@ -436,13 +440,16 @@ function Get-NSCatalogEntries {
 }
 
 # Get-NSCatalogFile - the file in force for one key, or an empty string when no source holds it.
+# With -ThrowIfUnreadable, an owner's file that cannot be read throws its read error; without it, the
+# next source's file is in force.
 function Get-NSCatalogFile {
     param(
         [Parameter(Mandatory = $true)][string]$Prefix,
         [Parameter(Mandatory = $true)][string]$PluginRoot,
         [Parameter(Mandatory = $true)]$Row,
         [AllowEmptyString()][string]$Workspace = '',
-        [Parameter(Mandatory = $true)][string]$Key
+        [Parameter(Mandatory = $true)][string]$Key,
+        [switch]$ThrowIfUnreadable
     )
     # The same file the index lists, found by checking <key>.md in each folder from the highest
     # precedence down rather than building the whole index. Mirrors ns_catalog_file.
@@ -456,6 +463,7 @@ function Get-NSCatalogFile {
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
         if ((Get-Item -LiteralPath $file -Force).LinkType) { continue }
         if ($source.Check) {
+            if ($ThrowIfUnreadable) { $null = Get-NSCatalogText -Path $file }
             if (@(Get-NSCatalogEntryProblems -Path $file -Rule $Row.Rule).Count -gt 0) { continue }
         }
         return $file

@@ -85,11 +85,12 @@ function Get-NSEvidenceEffective {
     return 'note'
 }
 
-# Get-NSEvidenceKindFile - the kind file in force, by the catalogs' one precedence.
+# Get-NSEvidenceKindFile - the kind file in force, by the catalogs' one precedence. An owner's kind
+# that cannot be read throws, so its item is parked rather than checked against another kind.
 function Get-NSEvidenceKindFile {
     param([Parameter(Mandatory = $true)][string]$Workspace, [Parameter(Mandatory = $true)][string]$Key)
     return (Get-NSCatalogFile -Prefix 'evidence-check' -PluginRoot (Join-Path $PSScriptRoot '..') `
-            -Row (Get-NSCatalogRow -Name 'evidence') -Workspace $Workspace -Key $Key)
+            -Row (Get-NSCatalogRow -Name 'evidence') -Workspace $Workspace -Key $Key -ThrowIfUnreadable)
 }
 
 function Get-NSEvidenceBlock {

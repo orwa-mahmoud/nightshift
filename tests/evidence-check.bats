@@ -146,6 +146,28 @@ EOF
     || { printf '%s\n' "$output"; return 1; }
 }
 
+@test "PowerShell parks a ticked item whose owner kind cannot be read, and checks it against no other" {
+  if ! command -v pwsh >/dev/null 2>&1; then
+    skip 'pwsh is not installed'
+  fi
+  # screens is a kind only the owner has; ui is also a shipped one.
+  for key in screens ui; do
+    p="$(new_project "evidence-locked-$key")"
+    printf '2\n' >"$p/.nightshift/state-version"
+    kind="$p/.nightshift/catalogs/evidence/$key.md"
+    mkdir -p "${kind%/*}"
+    cp "$ROOT/plugins/nightshift/skills/nightshift/references/templates/evidence-kind.md" "$kind"
+    chmod 000 "$kind"
+    if [ -r "$kind" ]; then skip 'requires a user that cannot read the kind'; fi
+    write_item "$p" "kind: $key check: block"
+    run pwsh -NoProfile -Command "Import-Module '$MOD' -Force -DisableNameChecking; . '$PS1'; Invoke-NSEvidenceParkUnreadable '$p/.nightshift' '$p' '$p/.nightshift/punch-list.md'; Get-NSEvidenceHold '$p' '$p/.nightshift/punch-list.md'"
+    [ "$status" -eq 0 ]
+    [ "$output" = 'evidence could not be checked for Shot.; parked for the owner, the tick stands' ] \
+      || { printf '%s: %s\n' "$key" "$output"; return 1; }
+    grep -F 'Evidence for Shot. could not be checked' "$(ns_layout_path "$p/.nightshift" parking-lot)" | grep -qF "$key.md"
+  done
+}
+
 @test "a commented kind example is inert and an active rule still checks files on both runtimes" {
   p="$(new_project commented-kind)"
   printf '2\n' >"$p/.nightshift/state-version"
