@@ -118,6 +118,7 @@
     },
     "atOnce_other": "同時に手にある項目は {{count}} 件",
     "betweenItems": "項目の間",
+    "waitingOnHelpers": "ヘルパーを待っています",
     "noItem": "項目なし",
     "waitsOn": "{{items}} を待っている",
     "returns_other": "{{count}} 回差し戻した",
@@ -141,6 +142,7 @@
       "taken-off": "{{who}} は項目 {{number}} の担当を外れました。"
     },
     "tookOver": "{{who}} が引き継ぎました。",
+    "subagent": "{{name}}（サブエージェント）",
     "nobodyYet": "まだ誰も引き継いでいません。"
   },
   "hero": {

@@ -61,6 +61,8 @@ export interface TimelineSeat {
   readonly host: string;
   /** Empty when the record names only the agent. */
   readonly model: string;
+  /** A subagent of the coordinator's own session held it, not a worker of its own. */
+  readonly subagent: boolean;
 }
 
 export interface TimelineResponse {

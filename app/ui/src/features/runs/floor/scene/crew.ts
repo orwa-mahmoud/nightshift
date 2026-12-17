@@ -42,7 +42,7 @@ export class Crew {
   /** Once called they wait `late` seconds, come along `way`, and leave the way they came. */
   constructor(private readonly patient: Robot, private readonly way: readonly Vector3[], private late: number) {
     this.#bearers = [-1, 1].map((end) => {
-      const bearer = new Figurine({ id: `crew${String(end)}`, host: "", name: null, colour: MATERIALS.shell, twin: null }, "");
+      const bearer = new Figurine({ id: `crew${String(end)}`, host: "", name: null, colour: MATERIALS.shell, subagent: false, twin: null }, "");
       bearer.hideName();
       bearer.group.add(at(cross(0.16), 0, 0.56, 0.255));
       at(bearer.group, 0, 0, end * REACH);

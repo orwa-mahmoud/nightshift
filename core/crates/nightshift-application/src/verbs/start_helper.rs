@@ -35,6 +35,8 @@ struct Opts {
     model: String,
     effort: String,
     worker: String,
+    /// The agent id of a subagent of the coordinator's own session that works the item.
+    subagent: String,
     extra: Vec<String>,
 }
 
@@ -86,6 +88,7 @@ impl Opts {
             "--run" => self.parent = v,
             "--model" => self.model = v,
             "--effort" => self.effort = v,
+            "--subagent" => self.subagent = v,
             _ => self.worker = v,
         }
     }
@@ -145,6 +148,27 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         ));
     }
     check_worker(&o)?;
+    if !o.subagent.is_empty() {
+        if o.host != "claude" {
+            return Err(usage_error(
+                "--subagent names a Claude Code subagent; pass --host claude",
+            ));
+        }
+        if !o.extra.is_empty() {
+            return Err(usage_error(
+                "a subagent is already running; arguments after -- are not used",
+            ));
+        }
+        if !o
+            .subagent
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err(usage_error(
+                "--subagent needs the agent id the Agent tool returned",
+            ));
+        }
+    }
     Ok(o)
 }
 
@@ -174,7 +198,8 @@ fn parse_flags(args: &[String]) -> Result<Opts, u8> {
                 }
                 i += 2;
             }
-            "--project" | "--item" | "--host" | "--run" | "--model" | "--effort" | "--worker" => {
+            "--project" | "--item" | "--host" | "--run" | "--model" | "--effort" | "--worker"
+            | "--subagent" => {
                 let Some(v) = args.get(i + 1).cloned() else {
                     return Err(usage_error(&format!("{a} needs a value")));
                 };
@@ -860,6 +885,57 @@ fn host_program(h: &Helper, custom: Option<&worker::Custom>) -> Result<(String, 
     })
 }
 
+/// A subagent of the coordinator's own session works the item: it is the helper's worker, recorded
+/// as one, with nothing launched. It began when its transcript did, else now.
+fn declare(h: &Helper, work: &Path) -> Result<(), u8> {
+    let o = h.o;
+    let began = helpers::transcript_of_subagent(&h.parent, &o.subagent)
+        .and_then(|t| helpers::transcript_began(&t))
+        .and_then(|at| {
+            nightshift_infra::clock::local_time(at, nightshift_infra::clock::Precision::Second)
+        })
+        .unwrap_or_else(|| {
+            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
+        });
+    let line = |key: &str, value: &str| {
+        if value.is_empty() {
+            String::new()
+        } else {
+            format!("{key}={value}\n")
+        }
+    };
+    let record = format!(
+        "host={}\nsubagent={}\n{}{}started={began}\n",
+        o.host,
+        o.subagent,
+        line("model", &h.model),
+        line("effort", &h.effort)
+    );
+    let result = h.site.path("worker-result").unwrap_or_default();
+    if fs::write(&result, record).is_err() {
+        return Err(super::refuse(
+            &format!("worker-result could not write {}", result.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
+    }
+    let verb = if h.resume { "resumed" } else { "started" };
+    h.log(&format!(
+        "helper {} {verb} on item {} (subagent {}, worktree {}) · {}",
+        h.name,
+        o.item,
+        o.subagent,
+        work.display(),
+        h.seat_words()
+    ));
+    ok(&format!(
+        "subagent {} works {} in {}",
+        o.subagent,
+        h.name,
+        work.display()
+    ));
+    Ok(())
+}
+
 /// A stop order that arrived while the worker started reaches it now; a host CLI that exited at
 /// once is refused; a started worker is logged.
 fn finish(h: &Helper, custom: bool, pid: u32, work: &Path) -> Result<(), u8> {
@@ -1040,7 +1116,11 @@ fn start(o: &Opts) -> Result<(), u8> {
     room_for(&h, &list)?;
     let legacy = ns.join("runs").join(&h.name);
     claim(&mut h, &legacy)?;
-    let (scope, program) = host_program(&h, custom.as_ref())?;
+    let launched = if o.subagent.is_empty() {
+        Some(host_program(&h, custom.as_ref())?)
+    } else {
+        None
+    };
     ok(&format!("helper {}", h.name));
     let work = worktree(&h)?;
     let armed = h.site.path("armed").unwrap_or_default();
@@ -1056,6 +1136,9 @@ fn start(o: &Opts) -> Result<(), u8> {
     {
         h.log(&format!("helper {}: its usage could not be armed, so item {}'s receipt will not show its time and tokens", h.name, o.item));
     }
+    let Some((scope, program)) = launched else {
+        return declare(&h, &work);
+    };
     let pid = launch(&h, custom.as_ref(), &work, &scope, &program)?;
     finish(&h, custom.is_some(), pid, &work)
 }

@@ -36,6 +36,14 @@ continues from them. Trust the shift's own folder freely: pass the option that a
 Remove a host's permission prompts only when the contract or the settings allow it. If the retry
 still will not start, try the next fallback entry, then work the item yourself.
 
+Working an item yourself includes handing it to a subagent of your own session (Claude Code's Agent
+tool, in the background). Declare every subagent you start for an item, right after you start it,
+with the agent id the Agent tool returned: `ns start-helper --item <id> --host claude --subagent
+<agent-id>`, with `--model` when you chose one. It is then that item's helper wherever the shift
+shows helpers, and Nightshift records when it stops. It prints the worktree the item is worked in,
+the one the last helper left when there is one: send the subagent that path if its prompt named
+another.
+
 An item may name who builds it, who reviews it, and what takes over. The lines are `Worker:`,
 `Review:` and `Fallback:`. Each names a host and, when the owner wrote them, `model <name>` and
 `effort <level>`. `Review: none` means no reviewer. Fallback entries are separated by `;` or the

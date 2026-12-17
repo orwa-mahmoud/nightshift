@@ -53,6 +53,12 @@ export const FloorGlance = ({
   const format = useFormat();
   const workerName = useWorkerName();
   const glance = glanceOf(state);
+  const helpersWork = glance.workers.some((worker) => worker.role !== COORDINATOR && worker.itemId !== null);
+  /** Where a worker is: its item, or, for the coordinator with none, between items or waiting on its helpers. */
+  const placeOf = (worker: FloorWorker) => {
+    if (worker.itemId !== null || worker.role !== COORDINATOR) return itemName(worker.itemId);
+    return helpersWork ? t("floor.waitingOnHelpers") : t("floor.betweenItems");
+  };
   const byId = new Map(state.stations.map((station) => [station.itemId, station]));
   const numberOf = (itemId: string) => byId.get(itemId)?.number ?? itemId;
   const itemName = (itemId: string | null) => (itemId === null ? t("floor.noItem") : t("floor.item", { number: numberOf(itemId) }));
@@ -87,7 +93,7 @@ export const FloorGlance = ({
           {glance.workers.map((worker) => (
             <Row
               key={worker.id}
-              label={`${workerName(worker)} · ${worker.itemId === null && worker.role === COORDINATOR ? t("floor.betweenItems") : itemName(worker.itemId)}`}
+              label={`${workerName(worker)} · ${placeOf(worker)}`}
               detail={[agentOf(worker), worker.itemId === null ? null : lastRecord(worker.itemId)].filter((part) => part !== null).join(" · ")}
               onClick={() => { onPick({ kind: "worker", workerId: worker.id }); }}
             />

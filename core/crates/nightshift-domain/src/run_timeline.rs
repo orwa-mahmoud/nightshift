@@ -816,6 +816,8 @@ pub struct Seat {
     pub host: String,
     /// Empty when the record names only the agent.
     pub model: String,
+    /// A subagent of the coordinator's own session held it, not a worker of its own.
+    pub subagent: bool,
 }
 
 /// The agent and model a session names. One that changed model part way names each; the last is
@@ -844,6 +846,7 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
         role: Some(role),
         host: field("host").filter(|h| !h.is_empty())?.to_owned(),
         model: field("model").unwrap_or_default().to_owned(),
+        subagent: field("subagent").is_some_and(|id| !id.is_empty()),
     })
 }
 
@@ -886,6 +889,7 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
                     role: Some(helper_role(name)),
                     host,
                     model,
+                    subagent: message.contains(") · ") && message.contains(" (subagent "),
                 },
             ));
         }
@@ -911,6 +915,7 @@ fn session_seats(name: &str, text: &str, receipt: bool, idx: &Index) -> Vec<Seat
                 role: session_role(&spend, item),
                 host,
                 model,
+                subagent: false,
             })
         })
         .collect()
@@ -939,6 +944,9 @@ fn add_worker(seats: &mut Vec<Seat>, launched: Seat) {
         if s.unnamed() && s.same_part(&launched) && s.host == launched.host {
             s.model.clone_from(&launched.model);
         }
+        if launched.subagent && s.same_part(&launched) && s.overlaps(&launched) {
+            s.subagent = true;
+        }
     }
     if !seats
         .iter()
@@ -959,6 +967,7 @@ fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
         if s.unnamed() || s.model.is_empty() {
             s.model.clone_from(&logged.model);
         }
+        s.subagent |= logged.subagent;
     }
     if !covered {
         seats.push(logged);

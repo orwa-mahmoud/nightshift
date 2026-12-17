@@ -42,12 +42,12 @@ const paper = (itemId: string, number: number): Paper => ({ itemId, number, titl
 const FIRST = paper("a1", 1);
 const SECOND = paper("b2", 2);
 
-const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300", twin: null };
-const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa", twin: null };
-const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", twin: null };
+const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300", subagent: false, twin: null };
+const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa", subagent: false, twin: null };
+const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", subagent: false, twin: null };
 const CAST: Cast = { figures: [OPUS, GROK], turns: [], slots: 2 };
-const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0 });
-const grok = (itemId: string | null): Actor => ({ reads: false, figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null });
+const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0, waits: false });
+const grok = (itemId: string | null): Actor => ({ reads: false, figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null, waits: false });
 /** Opus has the second item in hand and Grok sleeps on the bench. */
 const ALONE: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus(["b2"]), grok(null)], paused: false };
 /** Grok has taken the second item over. */

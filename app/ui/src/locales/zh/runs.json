@@ -118,6 +118,7 @@
     },
     "atOnce_other": "同时手上有 {{count}} 项",
     "betweenItems": "在条目之间",
+    "waitingOnHelpers": "等待其助手",
     "noItem": "没有条目",
     "waitsOn": "等待 {{items}}",
     "returns_other": "交还了 {{count}} 次",
@@ -141,6 +142,7 @@
       "taken-off": "{{who}} 已从第 {{number}} 项撤下。"
     },
     "tookOver": "由 {{who}} 接手。",
+    "subagent": "{{name}}（子代理）",
     "nobodyYet": "尚无人接手。"
   },
   "hero": {

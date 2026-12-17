@@ -119,6 +119,7 @@
     "atOnce_one": "{{count}} मद हाथ में",
     "atOnce_other": "{{count}} मद एक साथ हाथ में",
     "betweenItems": "मदों के बीच",
+    "waitingOnHelpers": "अपने सहायकों की प्रतीक्षा में",
     "noItem": "कोई मद नहीं",
     "waitsOn": "{{items}} का इंतज़ार",
     "returns_one": "एक बार लौटाया गया",
@@ -144,6 +145,7 @@
       "taken-off": "{{who}} को आइटम {{number}} से हटाया गया।"
     },
     "tookOver": "{{who}} ने इसे सँभाला।",
+    "subagent": "{{name}} (सब-एजेंट)",
     "nobodyYet": "अभी किसी ने इसे नहीं सँभाला।"
   },
   "hero": {

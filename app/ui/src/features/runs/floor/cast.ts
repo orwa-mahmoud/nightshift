@@ -12,6 +12,8 @@ export interface Figure {
   /** The model as a person names it; null when the records never named one. */
   readonly name: string | null;
   readonly colour: string;
+  /** A subagent of the coordinator's own session, not a worker of its own. */
+  readonly subagent: boolean;
   /** Its number among the figures of its model, when there are several; null for the only one. */
   readonly twin: number | null;
 }
@@ -34,7 +36,7 @@ export interface Cast {
   readonly slots: number;
 }
 
-type Agent = Pick<TimelineSeat, "host" | "model">;
+type Agent = Pick<TimelineSeat, "host" | "model"> & { readonly subagent?: boolean };
 interface Stretch {
   readonly workerId: string;
   readonly agent: Agent;
@@ -47,7 +49,8 @@ interface Stretch {
 }
 
 const UNKNOWN: Agent = { host: "", model: "" };
-const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model) ?? ""}`;
+/** A subagent is a figure of its own, apart from a worker of the same model. */
+const keyOf = (agent: Agent): string => `${agent.host}/${modelNameOf(agent.model) ?? ""}${agent.subagent === true ? "/subagent" : ""}`;
 
 /** The shift's own worker through the run: a new stretch each time another model takes over. */
 const coordinatorStretches = (seats: readonly TimelineSeat[], known: Agent): readonly Stretch[] => {
@@ -117,7 +120,7 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly Timelin
     let figure = figures.find((candidate) => candidate.id.startsWith(prefix) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
     if (figure === undefined) {
       const alike = figures.filter((candidate) => candidate.id.startsWith(prefix)).length;
-      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), twin: null };
+      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), subagent: stretch.agent.subagent === true, twin: null };
       figures.push(figure);
     }
     busyUntil.set(figure.id, stretch.to);
@@ -136,7 +139,7 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly Timelin
     return { figureId: figure.id, workerId: stretch.workerId, slot, from: stretch.from, to: stretch.to };
   });
   const twins = figures.map((figure) => {
-    const alike = figures.filter((other) => other.host === figure.host && other.name === figure.name);
+    const alike = figures.filter((other) => other.host === figure.host && other.name === figure.name && other.subagent === figure.subagent);
     return alike.length < 2 ? figure : { ...figure, twin: alike.indexOf(figure) + 1 };
   });
   return { figures: twins, turns, slots: slotUntil.length };

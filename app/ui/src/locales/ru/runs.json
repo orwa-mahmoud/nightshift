@@ -121,6 +121,7 @@
     "atOnce_many": "{{count}} пунктов в руках сразу",
     "atOnce_other": "{{count}} пункта в руках сразу",
     "betweenItems": "между пунктами",
+    "waitingOnHelpers": "ждёт своих помощников",
     "noItem": "нет пункта",
     "waitsOn": "ждёт {{items}}",
     "returns_one": "вернули один раз",
@@ -150,6 +151,7 @@
       "taken-off": "{{who}}: снят с пункта {{number}}."
     },
     "tookOver": "Дальше работает {{who}}.",
+    "subagent": "{{name}} (субагент)",
     "nobodyYet": "Его пока никто не взял."
   },
   "hero": {

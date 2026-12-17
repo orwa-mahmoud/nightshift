@@ -123,6 +123,7 @@
     "atOnce_many": "{{count}} بندًا في اليد دفعة واحدة",
     "atOnce_other": "{{count}} بند في اليد دفعة واحدة",
     "betweenItems": "بين البنود",
+    "waitingOnHelpers": "ينتظر مساعديه",
     "noItem": "بلا بند",
     "waitsOn": "ينتظر {{items}}",
     "returns_zero": "أُعيد {{count}} مرة",
@@ -156,6 +157,7 @@
       "taken-off": "أُبعد {{who}} عن البند {{number}}."
     },
     "tookOver": "تولّاه {{who}}.",
+    "subagent": "{{name}} (وكيل فرعي)",
     "nobodyYet": "لم يتولّه أحد بعد."
   },
   "hero": {

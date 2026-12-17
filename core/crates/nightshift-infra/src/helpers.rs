@@ -35,6 +35,51 @@ pub fn worker_result(site: &Site, helper: &str, field: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The agent id of the coordinator's subagent that works `helper`, as its record names it; `None`
+/// for a helper with a worker of its own.
+#[must_use]
+pub fn subagent(site: &Site, helper: &str) -> Option<String> {
+    worker_result(site, helper, "subagent")
+}
+
+/// The transcript of the subagent `agent_id`: `agent-<id>.jsonl` among the subagent transcripts
+/// beside the coordinator's session transcript that `site` records; `None` until it is there.
+#[must_use]
+pub fn transcript_of_subagent(site: &Site, agent_id: &str) -> Option<std::path::PathBuf> {
+    let name = format!("agent-{agent_id}.jsonl");
+    let session = crate::shift_records::session_line(site, 2);
+    crate::usage::subagents(std::path::Path::new(&session))
+        .into_iter()
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == name))
+}
+
+/// The transcript of the subagent that works `helper`.
+#[must_use]
+pub fn subagent_transcript(site: &Site, helper: &str) -> Option<std::path::PathBuf> {
+    transcript_of_subagent(site, &subagent(site, helper)?)
+}
+
+/// When a transcript's first entry was written, in epoch seconds: when its agent began.
+#[must_use]
+pub fn transcript_began(transcript: &std::path::Path) -> Option<i64> {
+    use std::io::BufRead as _;
+    let file = std::fs::File::open(transcript).ok()?;
+    std::io::BufReader::new(file)
+        .lines()
+        .take(20)
+        .map_while(Result::ok)
+        .find_map(|l| nightshift_domain::usage_scan::line_epoch(&l))
+}
+
+/// The helper of `parent` whose record names the subagent `agent_id`, while it has not ended.
+#[must_use]
+pub fn by_subagent(site: &Site, parent: &str, agent_id: &str) -> Option<String> {
+    of(site, parent).into_iter().find(|h| {
+        subagent(site, h).as_deref() == Some(agent_id)
+            && !site.for_run(h).path("ended").is_some_and(|e| e.is_file())
+    })
+}
+
 /// Whether a helper is working: its run has not ended and the worker its lease names is alive,
 /// or, for a custom worker with no lease, its recorded process is.
 #[must_use]
@@ -42,6 +87,12 @@ pub fn running(site: &Site, helper: &str) -> bool {
     let run = site.for_run(helper);
     if run.path("ended").is_some_and(|e| e.is_file()) {
         return false;
+    }
+    // A subagent works until its transcript ends in its final reply; one not written yet is
+    // starting.
+    if subagent(site, helper).is_some() {
+        return subagent_transcript(site, helper)
+            .is_none_or(|t| !crate::limits::claude_subagent_finished(&t));
     }
     if let Some(lease) = lease::load(&run) {
         if !lease.pid.is_empty() && recorded(&lease.pid, &lease.start) == Alive::Yes {

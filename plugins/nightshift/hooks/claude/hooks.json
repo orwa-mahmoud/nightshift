@@ -73,6 +73,16 @@
         ]
       }
     ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch/claude-subagent-stop.ps1\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

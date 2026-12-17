@@ -9,6 +9,7 @@ mod prompt_submit;
 mod pulse;
 mod session_end;
 mod session_start;
+mod subagent_stop;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -73,6 +74,7 @@ const HOOKS: &[(&str, Body, bool)] = &[
     ("pulse", pulse::run, false),
     ("session-end", session_end::run, false),
     ("session-start", session_start::run, false),
+    ("subagent-stop", subagent_stop::run, false),
 ];
 
 fn word_ok(word: &str, extra: &[u8]) -> bool {

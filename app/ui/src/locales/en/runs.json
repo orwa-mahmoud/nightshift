@@ -119,6 +119,7 @@
     "atOnce_one": "{{count}} item in hand",
     "atOnce_other": "{{count}} items in hand at once",
     "betweenItems": "between items",
+    "waitingOnHelpers": "waiting on its helpers",
     "noItem": "no item",
     "waitsOn": "waits on {{items}}",
     "returns_one": "handed back once",
@@ -144,6 +145,7 @@
       "taken-off": "{{who}} was taken off item {{number}}."
     },
     "tookOver": "{{who}} took it over.",
+    "subagent": "{{name}} (subagent)",
     "nobodyYet": "Nobody has taken it over yet."
   },
   "hero": {

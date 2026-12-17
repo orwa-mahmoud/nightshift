@@ -16,6 +16,8 @@ export interface Actor {
   readonly asleep: boolean;
   /** It reads its paper rather than types: it looks at work already done, or gets work ready to give out. */
   readonly reads: boolean;
+  /** The coordinator with nothing in hand while its helpers work: it waits on them. */
+  readonly waits: boolean;
 }
 
 /** One item as a paper: on the plan board, or in somebody's hands. */
@@ -87,7 +89,7 @@ const notersOf = (parked: readonly ParkedDecision[], actors: readonly Actor[], p
  * Places everyone for the floor as it stood at `at`. A helper has the paper of its item; the
  * coordinator has every other paper in hand; the rest hang on the board. Whoever has no part in the
  * shift just then sleeps on the bench. A coordinator with nothing in hand reads while nobody else has
- * anything either, as it gets the work ready to give out, and dozes while its helpers work.
+ * anything either, as it gets the work ready to give out, and waits on its helpers while they work.
  */
 export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   const turnOf = (workerId: string) => cast.turns.findLast((turn) => turn.workerId === workerId && turn.from <= at);
@@ -127,20 +129,23 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     return [{ ...exit, ...desk, takenBy: next ?? papers.find((paper) => paper.itemId === exit.itemId)?.holders[0] ?? null }];
   });
   const preparing = !state.paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
+  const helpersHold = papers.some((paper) => paper.holders.some((holder) => holder !== coordinating?.figureId));
   const actors = cast.figures.map((figure): Actor => {
     const coordinates = coordinating?.figureId === figure.id;
     const helping = helpers.find(({ turn }) => turn.figureId === figure.id);
     const current = coordinates ? (coordinator?.itemId ?? null) : (helping?.worker.itemId ?? null);
     const held = currentLast(papers.filter((paper) => paper.holders.includes(figure.id)).map((paper) => paper.itemId), current);
     const slot = coordinates ? coordinating.slot : (helping?.turn.slot ?? null);
+    const waits = coordinates && slot !== null && held.length === 0 && helpersHold && !state.paused;
     return {
       figureId: figure.id,
       workerId: coordinates ? COORDINATOR : (helping?.worker.id ?? null),
       coordinates,
       slot,
       papers: held,
-      asleep: slot === null || (held.length === 0 && !(coordinates && preparing)) || (coordinates && state.paused),
+      asleep: slot === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
+      waits,
     };
   });
   return { actors, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), departures, paused: state.paused };

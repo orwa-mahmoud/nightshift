@@ -592,6 +592,7 @@ export class FloorScene {
   /** Where a figure is at a moment, and what it does there: a reviewer reads its paper, everyone else at work types. */
   #spotOf(actor: Actor, player: Player): Spot {
     let pose: Pose = actor.reads ? POSES.read : POSES.type;
+    if (actor.waits) pose = POSES.wait;
     if (actor.asleep) pose = POSES.sleep;
     return { at: actor.slot === null ? this.#benchAt(player.seat) : this.#seatAt(actor.slot), facing: actor.slot === null ? FACING_PERSON : SEAT_FACING, pose, holds: pose === POSES.read };
   }
@@ -701,7 +702,7 @@ export class FloorScene {
   /** It has nothing to fetch or bring: its desk shows what it holds, and it takes the pose of the moment. */
   #stay(player: Player, was: Actor, now: Actor, waited: boolean): void {
     if (!waited) this.#lay(now.figureId);
-    if (was.asleep !== now.asleep || was.reads !== now.reads || player.errands.busy) player.errands.settle(this.#spotOf(now, player));
+    if (was.asleep !== now.asleep || was.reads !== now.reads || was.waits !== now.waits || player.errands.busy) player.errands.settle(this.#spotOf(now, player));
   }
 
   #sitDown(player: Player, now: Actor): void {

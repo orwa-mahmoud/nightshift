@@ -38,6 +38,7 @@ fn seat_json(s: &Seat) -> Value {
         "lane": s.role.and_then(nightshift_domain::run_records::HelperRole::lane),
         "host": s.host,
         "model": s.model,
+        "subagent": s.subagent,
     })
 }
 

@@ -106,6 +106,26 @@ fn user_mark(line: &str, mark: u8) -> u8 {
     }
 }
 
+/// The words of the last API error a Claude transcript records: the text its message carries;
+/// `None` when it records none.
+#[must_use]
+pub fn claude_last_api_error(transcript: &Path) -> Option<String> {
+    let lines = tail_lines(transcript, CLAUDE_TAIL_LINES)?;
+    let line = lines.iter().rfind(|l| API_ERROR.is_match(l))?;
+    let entry: serde_json::Value = serde_json::from_str(line).ok()?;
+    let content = &entry["message"]["content"];
+    let text = content.as_str().map(str::to_owned).or_else(|| {
+        content.as_array().map(|parts| {
+            parts
+                .iter()
+                .filter_map(|p| p["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+    })?;
+    (!text.trim().is_empty()).then_some(text)
+}
+
 /// Whether the last API error a Claude transcript records names a usage limit.
 #[must_use]
 pub fn claude_api_usage_limited(transcript: &Path) -> bool {
@@ -184,7 +204,8 @@ pub fn claude_live_subagents(transcript: &Path, since: std::time::SystemTime) ->
 
 /// A subagent's transcript ends in its final reply: its last assistant turn stopped at the end of
 /// the turn, and nothing was handed to it after.
-fn claude_subagent_finished(agent: &Path) -> bool {
+#[must_use]
+pub fn claude_subagent_finished(agent: &Path) -> bool {
     let Some(lines) = tail_lines(agent, CLAUDE_TAIL_LINES) else {
         return false;
     };

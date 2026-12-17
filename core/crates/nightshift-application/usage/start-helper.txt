@@ -5,6 +5,8 @@ ns start-helper — hand one item of a running shift to a helper worker.
                    [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-helper --project DIR --item ID --worker NAME [--run PARENT]
                    [--review | --attempt N | --judge N]
+  ns start-helper --project DIR --item ID --host claude --subagent AGENT-ID [--run PARENT]
+                   [--review | --attempt N | --judge N] [--model NAME] [--effort LEVEL]
 
 The run NIGHTSHIFT_RUN (or --run) names is the parent: the shift whose coordinator hands the item
 out. The helper is a run of its own, named <parent>-helper-<id>, living in
@@ -44,6 +46,14 @@ that template, with {prompt} and {workdir} filled in. It is a helper or a review
 coordinator: no Nightshift hooks, lease, gate or revival. --model, --effort and arguments after
 -- are not added. A command written on an item line is never read. A custom worker that finishes
 at once keeps its worktree; its worker-result records the exit.
+
+--subagent AGENT-ID records a subagent of the coordinator's own Claude Code session as the
+helper's worker: the agent id the Agent tool returned when the coordinator started it. Nothing is
+launched. The helper is recorded, its worktree made or kept and its start logged as for a worker
+of its own, and the worktree printed for the subagent to work in. It began when its transcript
+beside the session's did. It is at work until its transcript ends in its final reply, and Claude
+Code's SubagentStop hook ends it at the moment it stops: out of usage when its last API error says
+the limit is spent. --model and --effort name the model it runs.
 
 --model and --effort are the common spelling. Each host puts them on its own command line.
 Anything after -- is passed to the host CLI as written, just before its prompt, and wins over

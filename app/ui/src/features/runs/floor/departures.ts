@@ -12,7 +12,8 @@ export const useFigureName = (): ((figure: Figure) => string) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   return useCallback((figure) => {
-    const name = figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
+    const agent = figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
+    const name = figure.subagent ? t("floor.subagent", { name: agent }) : agent;
     return figure.twin === null ? name : `${name} · ${String(figure.twin)}`;
   }, [t, tAgents]);
 };

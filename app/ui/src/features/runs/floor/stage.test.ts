@@ -14,6 +14,7 @@ const seat = (from: string, to: string | null, itemId: string, host: string, mod
   lane: null,
   host,
   model,
+  subagent: false,
 });
 
 const moment = (kind: TimelineKind, time: string, itemId: string | null, role: TimelineSeat["role"] = null) => ({
@@ -50,13 +51,14 @@ describe("the workshop at a moment", () => {
     return {
       atDesks: actors.filter((actor) => actor.slot !== null).map((actor) => [name(actor.figureId), actor.papers, actor.asleep]),
       hanging: papers.filter((paper) => paper.holders.length === 0).map((paper) => paper.itemId),
+      waiting: actors.filter((actor) => actor.waits).map((actor) => name(actor.figureId)),
     };
   };
 
-  it("gives a paper to the helper that works it, back to the coordinator, and then to the board", () => {
-    expect(stage("06:05")).toEqual({ atDesks: [["Opus 5.5", ["a1aa"], false]], hanging: ["b2bb"] });
-    expect(stage("06:20")).toEqual({ atDesks: [["Opus 5.5", [], true], ["Grok 4.7", ["a1aa"], false]], hanging: ["b2bb"] });
-    expect(stage("06:35")).toEqual({ atDesks: [["Opus 5.5", ["a1aa"], false]], hanging: ["b2bb"] });
+  it("gives a paper to the helper that works it, back to the coordinator, and then to the board, the coordinator waiting on the helper meanwhile", () => {
+    expect(stage("06:05")).toEqual({ atDesks: [["Opus 5.5", ["a1aa"], false]], hanging: ["b2bb"], waiting: [] });
+    expect(stage("06:20")).toEqual({ atDesks: [["Opus 5.5", [], false], ["Grok 4.7", ["a1aa"], false]], hanging: ["b2bb"], waiting: ["Opus 5.5"] });
+    expect(stage("06:35")).toEqual({ atDesks: [["Opus 5.5", ["a1aa"], false]], hanging: ["b2bb"], waiting: [] });
     expect(stage("06:45").hanging).toEqual(["a1aa", "b2bb"]);
   });
 

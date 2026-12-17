@@ -30,9 +30,11 @@ const ACTIVE: ReadonlySet<string> = new Set([STATION_STATES.working, STATION_STA
 export const glanceOf = (state: FloorState): FloorGlance => {
   const where = (match: (station: FloorStation) => boolean) => state.stations.filter(match);
   const helped = new Set(state.workers.filter((worker) => worker.role !== COORDINATOR).map((worker) => worker.itemId));
+  const inHand = new Set(state.stations.filter((station) => ACTIVE.has(station.state)).map((station) => station.itemId));
+  /** The coordinator looks in on an item a helper holds, or one already closed: neither is its own work. */
+  const ownItem = (itemId: string | null) => (itemId !== null && inHand.has(itemId) && !helped.has(itemId) ? itemId : null);
   return {
-    // The coordinator looks in on an item a helper holds; the item is the helper's.
-    workers: state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR && helped.has(worker.itemId) ? { ...worker, itemId: null } : worker)),
+    workers: state.workers.filter((worker) => worker.state !== WORKER_STATES.away).map((worker) => (worker.role === COORDINATOR ? { ...worker, itemId: ownItem(worker.itemId) } : worker)),
     active: where((station) => ACTIVE.has(station.state)),
     blocked: where((station) => station.state === STATION_STATES.blocked),
     review: where((station) => station.state === STATION_STATES.review),
