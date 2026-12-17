@@ -939,6 +939,8 @@ mod tests {
         );
         assert_eq!(store.transcript("none").expect("read"), "");
         assert!(dir.join(BACKUP).is_file(), "the day's copy is kept");
+        // Windows removes no file a connection still has open.
+        drop(store);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 
@@ -981,6 +983,8 @@ mod tests {
             "## You\n\nearlier\n## Agent\n\nlater\n",
             "nothing is brought in twice"
         );
+        // Windows removes no file a connection still has open.
+        drop(store);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 }

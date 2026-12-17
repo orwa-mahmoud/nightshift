@@ -518,6 +518,8 @@ mod tests {
             ),
             ["ccc", "bb", "a"]
         );
+        // Windows removes no file a connection still has open.
+        drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 
@@ -578,6 +580,8 @@ mod tests {
                 .expect("it is in step"),
             0
         );
+        // Windows removes no file a connection still has open.
+        drop(index);
         std::fs::remove_dir_all(&dir).expect("the folder is removed");
     }
 }
