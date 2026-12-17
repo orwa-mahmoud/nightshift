@@ -653,12 +653,11 @@ export class FloorScene {
     if (player === undefined) return;
     const { trip, waited, brought, notes, departure } = cue;
     if (departure !== undefined) {
-      if (was.slot === null) this.#comeFirst(player, departure.slot);
-      this.#dropOut(player, departure);
-    }
-    if (departure !== undefined && now.slot === null) {
-      player.errands.settle(this.#spotOf(now, player));
-      return;
+      this.#dropOut(player, departure, was.slot !== null);
+      if (now.slot === null) {
+        player.errands.settle(this.#spotOf(now, player));
+        return;
+      }
     }
     const arrives = now.slot !== null && (was.slot === null || departure !== undefined);
     const leaves = now.slot === null && was.slot !== null;
@@ -787,18 +786,17 @@ export class FloorScene {
     }, FACING_WALL);
   }
 
-  /** It joined and left within one change: it still comes to its desk and gets its paper before it leaves. */
-  #comeFirst(player: Player, slot: number): void {
-    this.#rollIn(player, slot, false);
-    player.errands.act(POSES.type, 0.6, () => { this.#lay(player.figure.id); }, SEAT_FACING);
-  }
-
   /**
    * Somebody leaves its item before it is done. Taken off by the person, it gets up and walks to the
    * bench. Otherwise it is unwell: it shows why, goes limp, and is carried off on a stretcher, and comes
-   * back to the bench once it has rested. Its paper stays on its desk either way.
+   * back to the bench once it has rested. Its paper stays on its desk either way. One that joined and
+   * left within one change was not `seated` yet: it comes to its desk and gets its paper first.
    */
-  #dropOut(player: Player, { reason, slot }: Departure): void {
+  #dropOut(player: Player, { reason, slot }: Departure, seated: boolean): void {
+    if (!seated) {
+      this.#rollIn(player, slot, false);
+      player.errands.act(POSES.type, 0.6, () => { this.#lay(player.figure.id); }, SEAT_FACING);
+    }
     const { robot, desk, errands } = player;
     const word = this.palette.labels?.left[reason] ?? null;
     const bench = this.#benchAt(player.seat);
