@@ -21,13 +21,28 @@ impl Claude {
         l: &Launch,
         hooks: &Arc<Hooks>,
     ) -> Result<Arc<dyn Agent>, String> {
+        if let Some(folder) = l.instructions_file.parent() {
+            std::fs::create_dir_all(folder).map_err(|e| {
+                format!(
+                    "the folder for the session's instructions, {}, could not be made: {e}",
+                    folder.display()
+                )
+            })?;
+        }
+        std::fs::write(&l.instructions_file, &l.instructions).map_err(|e| {
+            format!(
+                "the session's instructions could not be written to {}: {e}",
+                l.instructions_file.display()
+            )
+        })?;
+        let instructions_file = l.instructions_file.display().to_string();
         let args = claude::arguments(&claude::Launch {
             server: &l.server,
             mcp_url: &l.mcp_url,
             token: &l.token,
             permission_tool: &l.permission_tool,
             wait_ms: l.wait_ms,
-            instructions: &l.instructions,
+            instructions_file: &instructions_file,
             model: l.model.as_deref(),
             effort: l.effort.as_deref(),
             resume: l.resume.as_deref(),

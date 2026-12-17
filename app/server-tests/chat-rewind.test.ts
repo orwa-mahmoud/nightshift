@@ -79,10 +79,11 @@ describe("rewinding a conversation over HTTP", () => {
     expect(new Set(numbers).size).toBe(numbers.length);
 
     // Its agent started fresh, was told only what was said before the message, and was handed the new words once.
-    const started = (JSON.parse(await readFile(argsFile, "utf8")) as string[]).join("\n");
-    expect(started).not.toContain("--resume");
-    expect(started).toContain("First answer.");
-    for (const later of ["Second question.", "Second answer.", "Third", "Fourth"]) expect(started, later).not.toContain(later);
+    const args = JSON.parse(await readFile(argsFile, "utf8")) as string[];
+    expect(args).not.toContain("--resume");
+    const told = await readFile(args[args.indexOf("--append-system-prompt-file") + 1] ?? "", "utf8");
+    expect(told).toContain("First answer.");
+    for (const later of ["Second question.", "Second answer.", "Third", "Fourth"]) expect(told, later).not.toContain(later);
     const handed = (await readFile(`${script}.received`, "utf8")).trim().split("\n");
     expect(handed).toHaveLength(5);
     expect(handed[4]).toContain("Second question, asked better.");

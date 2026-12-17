@@ -82,6 +82,7 @@ impl Chat {
                 .collect(),
             wait_ms: number("PERSON_WAIT_MS"),
             instructions,
+            instructions_file: self.instructions_file(id),
             env,
             read_dirs: vec![attachments],
         };

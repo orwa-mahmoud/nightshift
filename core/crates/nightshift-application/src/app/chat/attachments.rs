@@ -19,6 +19,8 @@ use super::{Chat, ChatError};
 
 /// The folder of the app's folder that holds each conversation's attachments, one folder each.
 const FOLDER: &str = "attachments";
+/// The folder each conversation's instructions are written in, one file each.
+const INSTRUCTIONS_FOLDER: &str = "instructions";
 /// The name an upload is written under until all of it has arrived.
 const ARRIVING: &str = ".arriving";
 /// How much of an upload is read at a time.
@@ -148,6 +150,13 @@ impl Chat {
     /// which its agent is given to read.
     pub(super) fn attachments_folder(&self, id: &str) -> PathBuf {
         self.folder.join(FOLDER).join(id)
+    }
+
+    /// The file a conversation's agent is handed its instructions in, beside its attachments.
+    pub(super) fn instructions_file(&self, id: &str) -> PathBuf {
+        self.folder
+            .join(INSTRUCTIONS_FOLDER)
+            .join(format!("{id}.md"))
     }
 
     /// What the conversation's agent takes in a message.

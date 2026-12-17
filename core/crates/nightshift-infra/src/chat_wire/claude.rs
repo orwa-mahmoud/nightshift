@@ -16,7 +16,9 @@ pub struct Launch<'a> {
     pub token: &'a str,
     pub permission_tool: &'a str,
     pub wait_ms: u64,
-    pub instructions: &'a str,
+    /// The file the session's instructions are written in. Windows starts an npm-installed
+    /// `claude.cmd` through its command shell, which takes no line break in an argument.
+    pub instructions_file: &'a str,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
     pub resume: Option<&'a str>,
@@ -50,8 +52,8 @@ pub fn arguments(l: &Launch) -> Vec<String> {
         format!("mcp__{}__{}", l.server, l.permission_tool),
         "--allowedTools".to_owned(),
         format!("mcp__{}__*", l.server),
-        "--append-system-prompt".to_owned(),
-        l.instructions.to_owned(),
+        "--append-system-prompt-file".to_owned(),
+        l.instructions_file.to_owned(),
     ]);
     if let Some(m) = l.model {
         args.extend(["--model".to_owned(), m.to_owned()]);
@@ -455,7 +457,7 @@ mod tests {
             token: "secret",
             permission_tool: "permission",
             wait_ms: 86_400_000,
-            instructions: "Be helpful.",
+            instructions_file: "/app/chat/s/instructions.md",
             model: Some("sonnet"),
             effort: Some("high"),
             resume: Some("host-123"),
@@ -467,6 +469,14 @@ mod tests {
             "mcp__nightshift__permission"
         );
         assert_eq!(after("--allowedTools"), "mcp__nightshift__*");
+        assert_eq!(
+            after("--append-system-prompt-file"),
+            "/app/chat/s/instructions.md"
+        );
+        assert!(
+            args.iter().all(|a| !a.contains(['\n', '\r'])),
+            "no argument breaks a line: {args:?}"
+        );
         assert_eq!(after("--effort"), "high");
         assert_eq!(
             (after("--resume"), after("--model")),

@@ -58,6 +58,8 @@ pub struct Launch {
     /// How long a person may take to answer, in milliseconds.
     pub wait_ms: u64,
     pub instructions: String,
+    /// Where a connector that hands its agent the instructions as a file writes them.
+    pub instructions_file: PathBuf,
     /// The environment of the session's connection: its settings and its key, and nothing of
     /// another connection.
     pub env: Vec<(String, String)>,
@@ -440,6 +442,7 @@ mod tests {
             catalog_tools: vec!["catalog".into(), "describe".into(), "execute".into()],
             wait_ms: 86_400_000,
             instructions: "Be helpful.".into(),
+            instructions_file: std::env::temp_dir().join("ns-connector-instructions.md"),
             env: vec![("CODEX_API_KEY".into(), "saved-key".into())],
             command: "agent-cli".into(),
             effort: None,

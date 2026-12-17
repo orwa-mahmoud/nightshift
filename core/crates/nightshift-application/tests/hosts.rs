@@ -424,6 +424,7 @@ fn launch_options(host: &str) -> Launch {
         catalog_tools: Vec::new(),
         wait_ms: 1_000,
         instructions: String::new(),
+        instructions_file: std::env::temp_dir().join(format!("ns-hosts-{host}-instructions.md")),
         env: Vec::new(),
         read_dirs: Vec::new(),
     }
@@ -3754,10 +3755,12 @@ fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     chat.send(&acting.id, "hello").expect("it is sent");
     let launched = |id: &str| {
         let mut l = launches_of(id).pop().expect("a launch");
-        // What differs between any two sessions: their own address, key and attachments folder.
+        // What differs between any two sessions: their own address, key, attachments folder and
+        // instructions file.
         l.mcp_url.clear();
         l.token.clear();
         l.read_dirs.clear();
+        l.instructions_file.clear();
         format!("{l:?}")
     };
     assert_eq!(launched(&plain.id), launched(&acting.id));
