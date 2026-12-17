@@ -43,6 +43,11 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  # npm accepts a GitHub job in place of a token from 11.5.1, and lets it move a dist-tag from
+  # 11.21.0. The npm bundled with Node 22 is older.
+  NPM_VERSION: 11.21.3
+
 jobs:
   release-please:
     if: github.event_name == 'push'
@@ -128,6 +133,8 @@ jobs:
           RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
       - name: Publish the core, verify it, and propose the plugin's pin
         working-directory: app
         env:
@@ -174,6 +181,8 @@ jobs:
           RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
       - name: Publish the screens, verify them, and name them in the plugin
         working-directory: app
         env:
@@ -211,6 +220,8 @@ jobs:
           RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
       - name: Publish the plugin with its pinned cores and the screens that fit them
         working-directory: app
         env:
