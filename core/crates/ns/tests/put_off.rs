@@ -98,7 +98,7 @@ fn a_decision_put_off_waits_as_one_draft_and_keeps_its_default() {
 
     let draft = place.read(&format!("staging/drafts/{}", drafts[0]));
     assert!(
-        draft.contains("priority: high\ntags: docs, privacy\nfrom: [ab12](../../runs/night/inbox/decisions/keep-the-old-names-ab12.md)\n"),
+        draft.contains("priority: high\ntags: docs, privacy\nfrom: [Keep the old names?](../../runs/night/inbox/decisions/keep-the-old-names-ab12.md)\n"),
         "{draft}"
     );
     assert!(

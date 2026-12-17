@@ -314,7 +314,7 @@ fn taken_up(c: &Call, site: &Site, file: &Path, text: &str) -> Result<String, u8
                 "run ns plan-new --name and read the reason",
             )
         }),
-        "later" => hold_for_later(site, file, text, &c.id).map_err(|why| {
+        "later" => hold_for_later(site, file, text).map_err(|why| {
             refuse(
                 &format!("no draft was written: {why}"),
                 "check that .nightshift/ is writable, then run this again",
@@ -338,13 +338,13 @@ fn put_off(site: &Site, text: &str, id: &str) -> Option<drafts::Kept> {
 
 /// Writes the decision's question, options and default into a draft, with its priority and tags.
 /// The answer's words say the default stays and link the draft.
-fn hold_for_later(site: &Site, file: &Path, text: &str, id: &str) -> Result<String, String> {
+fn hold_for_later(site: &Site, file: &Path, text: &str) -> Result<String, String> {
     let folder = drafts::folder(site).ok_or("this workspace keeps no drafts")?;
     let dir = |p: &Path| p.display().to_string();
     let here = file.parent().unwrap_or_else(|| Path::new(""));
     let mut held = draft::of_decision(text);
     held.body = trail::moved(site, &held.body, here, &folder);
-    held.from = format!("[{id}]({})", relative(&dir(&folder), &dir(file)));
+    held.from = format!("[{}]({})", held.title, relative(&dir(&folder), &dir(file)));
     let kept = drafts::add(site, &held)?;
     let default = draft::default_of(text);
     let stays = if default.is_empty() {
