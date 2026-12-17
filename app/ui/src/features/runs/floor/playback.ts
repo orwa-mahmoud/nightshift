@@ -18,7 +18,7 @@ const LONG_GAP_MS = 60 * 60 * SECOND_MS;
 export const playOn = (times: readonly number[], from: number, passed: number, speed: Speed): number => {
   const next = times.find((time) => time > from);
   if (next === undefined) return from;
-  const before = times.filter((time) => time <= from).at(-1) ?? from;
+  const before = times.findLast((time) => time <= from) ?? from;
   const gap = next - before;
   const lasts = SHORTEST_MS + (LONGEST_MS - SHORTEST_MS) * Math.sqrt(Math.min(1, gap / LONG_GAP_MS));
   return Math.min(next, from + (gap * passed * SPEEDS[speed]) / lasts);

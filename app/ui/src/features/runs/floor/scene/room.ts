@@ -45,11 +45,13 @@ const bookshelf = (): Group => {
     group.add(at(block(1.7, 0.06, 0.45, MATERIALS.wood, 0.02), 0, y, 0));
     if (shelf === 3) continue;
     let x = -0.7;
-    for (let book = 0; x < 0.66; book += 1) {
+    let book = 0;
+    while (x < 0.66) {
       const width = 0.08 + ((book * 7 + shelf * 3) % 4) * 0.02;
       const height = 0.36 + ((book * 5 + shelf) % 3) * 0.06;
       group.add(at(block(width, height, 0.28, BOOKS[(book + shelf * 2) % BOOKS.length] ?? MATERIALS.paper, 0.015), x, y + 0.03 + height / 2, 0.02));
       x += width + 0.025 + (book % 5 === 4 ? 0.14 : 0);
+      book += 1;
     }
   }
   group.scale.y = 0.67;

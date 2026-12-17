@@ -111,6 +111,15 @@ const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boole
   );
 };
 
+const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={onClick}>
+      {playing ? t("floor.pause") : t("floor.play")}
+    </Button>
+  );
+};
+
 /** Moments that give work to somebody. */
 const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
 
@@ -392,9 +401,7 @@ export const FloorPage = () => {
           {span !== null && (
             <Paper withBorder radius="lg" p="sm">
               <Group gap="sm" wrap="nowrap">
-                <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={togglePlay}>
-                  {playing ? t("floor.pause") : t("floor.play")}
-                </Button>
+                <PlayButton playing={playing} onClick={togglePlay} />
                 {!reducedMotion && !noWebgl && (
                   <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
                     {t("floor.camera")}

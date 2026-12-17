@@ -374,6 +374,29 @@ export const PlanActions = () => {
     [client],
   );
 
+  const assign = async (args: Readonly<Record<string, unknown>>) => {
+    const projectId = requiredTextArgument(args, "projectId");
+    const planKey = requiredTextArgument(args, "planKey");
+    const named = refOf(args.item);
+    const find = (plan: Plan) => plan.items.find((item) => item.id === named || item.number === Number(named));
+    const { plan } = await readPlan(projectId, planKey);
+    // An item still without an id gets one the way Start gives it; its place in the list finds it again.
+    const itemId = find(plan)?.id ?? find((await assignItemIds(projectId, planKey)).plan)?.id ?? null;
+    if (itemId === null) throw new Error(`the plan has no item ${String(named)}`);
+    const item = find(plan);
+    const seat = (value: unknown, has: readonly (Seat | null | undefined)[]): Seat | null => {
+      const asked = seatGiven(value);
+      return asked === null ? null : (seatKept(asked, has) ?? placed(asked));
+    };
+    const takesOver = (value: unknown): readonly Seat[] => textArgument(value).split(";").map((part) => seat(part.trim(), item?.fallback ?? [])).filter((each) => each !== null);
+    const { plan: assigned } = await assignItem(projectId, planKey, itemId, {
+      ...(args.worker === undefined ? {} : { worker: seat(args.worker, [item?.worker]) }),
+      ...(args.review === undefined ? {} : { review: args.review === NO_REVIEW ? NO_REVIEW : seat(args.review, [item?.review === NO_REVIEW ? null : item?.review]) }),
+      ...(args.fallback === undefined ? {} : { fallback: takesOver(args.fallback) }),
+    });
+    await changed(projectId, planKey);
+    return changedIn(projectId, assigned, itemId);
+  };
   useAction(
     () => ({
       descriptor: {
@@ -396,29 +419,7 @@ export const PlanActions = () => {
           additionalProperties: false,
         },
       },
-      run: async (args) => {
-        const projectId = requiredTextArgument(args, "projectId");
-        const planKey = requiredTextArgument(args, "planKey");
-        const named = refOf(args.item);
-        const find = (plan: Plan) => plan.items.find((item) => item.id === named || item.number === Number(named));
-        const { plan } = await readPlan(projectId, planKey);
-        // An item still without an id gets one the way Start gives it; its place in the list finds it again.
-        const itemId = find(plan)?.id ?? find((await assignItemIds(projectId, planKey)).plan)?.id ?? null;
-        if (itemId === null) throw new Error(`the plan has no item ${String(named)}`);
-        const item = find(plan);
-        const seat = (value: unknown, has: readonly (Seat | null | undefined)[]): Seat | null => {
-          const asked = seatGiven(value);
-          return asked === null ? null : (seatKept(asked, has) ?? placed(asked));
-        };
-        const takesOver = (value: unknown): readonly Seat[] => textArgument(value).split(";").map((part) => seat(part.trim(), item?.fallback ?? [])).filter((each) => each !== null);
-        const { plan: assigned } = await assignItem(projectId, planKey, itemId, {
-          ...(args.worker === undefined ? {} : { worker: seat(args.worker, [item?.worker]) }),
-          ...(args.review === undefined ? {} : { review: args.review === NO_REVIEW ? NO_REVIEW : seat(args.review, [item?.review === NO_REVIEW ? null : item?.review]) }),
-          ...(args.fallback === undefined ? {} : { fallback: takesOver(args.fallback) }),
-        });
-        await changed(projectId, planKey);
-        return changedIn(projectId, assigned, itemId);
-      },
+      run: assign,
     }),
     [client, listedKey],
   );

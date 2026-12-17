@@ -648,41 +648,52 @@ export class FloorScene {
    * line, brings its desk or takes it away, fetches papers, reads what it is brought, and pins up the
    * decisions it parked.
    */
-  #act(was: Actor, now: Actor, { trip, waited, handIns, brought, notes, departure }: Cue): void {
+  #act(was: Actor, now: Actor, cue: Cue): void {
     const player = this.#players.get(now.figureId);
     if (player === undefined) return;
-    const back = departure !== undefined;
-    if (back) this.#dropOut(player, departure);
-    if (back && now.slot === null) {
+    const { trip, waited, brought, notes, departure } = cue;
+    if (departure !== undefined) this.#dropOut(player, departure);
+    if (departure !== undefined && now.slot === null) {
       player.errands.settle(this.#spotOf(now, player));
       return;
     }
-    const arrives = now.slot !== null && (was.slot === null || back);
+    const arrives = now.slot !== null && (was.slot === null || departure !== undefined);
     const leaves = now.slot === null && was.slot !== null;
-    if (trip === undefined && !arrives && !leaves && brought.length === 0 && notes === undefined) {
+    const moves = trip !== undefined || arrives || leaves;
+    if (!moves && brought.length === 0 && notes === undefined) {
       this.#stay(player, was, now, waited);
       return;
     }
-    const { hang, stamp, give, pickUp, receive, take } = trip ?? NO_TRIP;
-    for (const itemId of hang) this.#hangUp(player, was, itemId, stamp.includes(itemId));
-    for (const delivery of give) {
-      const to = handIns.get(delivery.to);
-      if (to !== undefined) this.#deliver(player, delivery, to);
-    }
+    if (trip !== undefined) this.#handBack(player, was, trip, cue.handIns);
     if (leaves) this.#rollOut(player, trip === undefined ? null : was.slot);
-    const takesOver = arrives && pickUp[0]?.slot === now.slot;
-    for (const desertion of pickUp) this.#takeUp(player, desertion, takesOver);
-    if (takesOver) this.#inherit(player, now.slot);
-    else if (arrives) this.#rollIn(player, now.slot, now.coordinates && receive.some((id) => id !== now.figureId && this.#players.has(id)));
-    for (const figureId of receive) this.#collect(player, figureId);
-    for (const itemId of take) this.#takeDown(player, itemId);
-    const line = handIns.get(now.figureId);
+    this.#takeOn(player, now, arrives, trip ?? NO_TRIP);
+    const line = cue.handIns.get(now.figureId);
     if (line !== undefined && brought.length > 0) {
       this.#sitDown(player, now);
       this.#readIn(player, now, line, brought);
     }
     if (notes !== undefined) this.#pinUp(player, notes);
     this.#sitDown(player, now);
+  }
+
+  /** Hangs up the papers it is done with, and brings the others it had back to whoever gave them. */
+  #handBack(player: Player, was: Actor, { hang, stamp, give }: Trip, handIns: ReadonlyMap<string, HandIn>): void {
+    for (const itemId of hang) this.#hangUp(player, was, itemId, stamp.includes(itemId));
+    for (const delivery of give) {
+      const to = handIns.get(delivery.to);
+      if (to !== undefined) this.#deliver(player, delivery, to);
+    }
+  }
+
+  /** Takes up what others left, comes to its place when it `arrives`, and fetches the papers it works on. */
+  #takeOn(player: Player, now: Actor, arrives: boolean, { pickUp, receive, take }: Trip): void {
+    const place = arrives ? now.slot : null;
+    const takesOver = place !== null && pickUp[0]?.slot === place;
+    for (const desertion of pickUp) this.#takeUp(player, desertion, takesOver);
+    if (takesOver) this.#inherit(player, place);
+    else if (place !== null) this.#rollIn(player, place, now.coordinates && receive.some((id) => id !== now.figureId && this.#players.has(id)));
+    for (const figureId of receive) this.#collect(player, figureId);
+    for (const itemId of take) this.#takeDown(player, itemId);
   }
 
   /** It has nothing to fetch or bring: its desk shows what it holds, and it takes the pose of the moment. */

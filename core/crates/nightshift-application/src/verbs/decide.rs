@@ -198,8 +198,7 @@ pub fn run(args: &[String]) -> u8 {
         let message = ask::answer_message(&title, &c.id, status, &c.note, late);
         tell_shift(&pages_site, &message);
     }
-    let drafted = status != ask::PUT_OFF || drafts::build(&pages_site).is_ok();
-    if decision_pages::build(&pages_site).is_err() || !drafted {
+    if !listed(&pages_site, status == ask::PUT_OFF) {
         return refuse(
             "the answer is saved, but the pages that list it were not rewritten",
             "run ns pages",
@@ -207,6 +206,12 @@ pub fn run(args: &[String]) -> u8 {
     }
     println!("ok answer {status} {} by {by}", c.id);
     0
+}
+
+/// Writes the pages that list the decision again, and the drafts' page when one was `drafted`.
+fn listed(site: &Site, drafted: bool) -> bool {
+    let drafts = !drafted || drafts::build(site).is_ok();
+    decision_pages::build(site).is_ok() && drafts
 }
 
 /// Sends an answer given in the app to a live card to the shift, as the owner's message.

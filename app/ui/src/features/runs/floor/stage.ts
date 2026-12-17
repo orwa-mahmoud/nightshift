@@ -90,7 +90,7 @@ const notersOf = (parked: readonly ParkedDecision[], actors: readonly Actor[], p
  * anything either, as it gets the work ready to give out, and dozes while its helpers work.
  */
 export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
-  const turnOf = (workerId: string) => cast.turns.filter((turn) => turn.workerId === workerId && turn.from <= at).at(-1);
+  const turnOf = (workerId: string) => cast.turns.findLast((turn) => turn.workerId === workerId && turn.from <= at);
   const coordinator = state.workers.find((worker) => worker.id === COORDINATOR && worker.state !== WORKER_STATES.away);
   const coordinating = coordinator === undefined ? undefined : turnOf(COORDINATOR);
   const helpers = state.workers.filter((worker) => worker.id !== COORDINATOR).flatMap((worker) => {
