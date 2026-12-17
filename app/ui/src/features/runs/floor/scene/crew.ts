@@ -37,7 +37,9 @@ export class Crew {
   /** Where the one they carry was lifted from. */
   readonly #from = new Vector3();
 
-  /** They come along `way`, wait `late` seconds before that, and leave the way they came. */
+  #called = false;
+
+  /** Once called they wait `late` seconds, come along `way`, and leave the way they came. */
   constructor(private readonly patient: Robot, private readonly way: readonly Vector3[], private late: number) {
     this.#bearers = [-1, 1].map((end) => {
       const bearer = new Figurine({ id: `crew${String(end)}`, host: "", name: null, colour: MATERIALS.shell, twin: null }, "");
@@ -54,6 +56,11 @@ export class Crew {
     if (start !== undefined) this.group.position.copy(start);
     this.#way = [...way];
     this.group.visible = false;
+  }
+
+  /** Somebody has slumped in its seat: they set off. */
+  call(): void {
+    this.#called = true;
   }
 
   /** They stand beside the seat, so whoever is in it can be lifted. */
@@ -95,6 +102,7 @@ export class Crew {
   }
 
   live(time: number, elapsed: number, pace: number): void {
+    if (!this.#called) return;
     const passed = elapsed * pace;
     if (this.late > 0) {
       this.late -= passed;

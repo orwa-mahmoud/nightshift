@@ -652,7 +652,10 @@ export class FloorScene {
     const player = this.#players.get(now.figureId);
     if (player === undefined) return;
     const { trip, waited, brought, notes, departure } = cue;
-    if (departure !== undefined) this.#dropOut(player, departure);
+    if (departure !== undefined) {
+      if (was.slot === null) this.#comeFirst(player, departure.slot);
+      this.#dropOut(player, departure);
+    }
     if (departure !== undefined && now.slot === null) {
       player.errands.settle(this.#spotOf(now, player));
       return;
@@ -784,6 +787,12 @@ export class FloorScene {
     }, FACING_WALL);
   }
 
+  /** It joined and left within one change: it still comes to its desk and gets its paper before it leaves. */
+  #comeFirst(player: Player, slot: number): void {
+    this.#rollIn(player, slot, false);
+    player.errands.act(POSES.type, 0.6, () => { this.#lay(player.figure.id); }, SEAT_FACING);
+  }
+
   /**
    * Somebody leaves its item before it is done. Taken off by the person, it gets up and walks to the
    * bench. Otherwise it is unwell: it shows why, goes limp, and is carried off on a stretcher, and comes
@@ -806,7 +815,10 @@ export class FloorScene {
     const crew = new Crew(robot, [this.#door, ...this.#way(this.#door, beside)], this.#crews.filter((each) => !each.crew.gone).length * NEXT_CREW);
     this.#crews.push({ crew, slot });
     this.#scene.add(crew.group);
-    errands.act(POSES.slump, 0.1, () => { desk.dim(true); }, SEAT_FACING);
+    errands.act(POSES.slump, 0.1, () => {
+      desk.dim(true);
+      crew.call();
+    }, SEAT_FACING);
     errands.wait({ pose: POSES.slump, facing: SEAT_FACING, until: () => crew.here, longest: CARE_PATIENCE.comes });
     errands.wait({ pose: POSES.lie, until: () => crew.gone, longest: CARE_PATIENCE.leaves });
     errands.act(POSES.lie, REST, () => {
