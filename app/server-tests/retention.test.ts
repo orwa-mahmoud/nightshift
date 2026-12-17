@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { cp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -55,7 +55,7 @@ describe("history retention from the app", () => {
     const answered = await send(HEALTH_PATHS.retention);
     expect(answered.status, app.log()).toBe(200);
     const preview = { body: answered.body as RetentionPreview };
-    expect(preview.body.candidates.map((c) => [c.path, c.category, c.rule])).toEqual([[state("archive/2024-01-01"), "filedShifts", "archiveDays=365"]]);
+    expect(preview.body.candidates.map((c) => [normalize(c.path), c.category, c.rule])).toEqual([[state("archive/2024-01-01"), "filedShifts", "archiveDays=365"]]);
     expect(preview.body.armed).toBe("tidy-logs");
     expect(preview.body.storage.map((s) => s.category)).toEqual(["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"]);
     const cli = await run(coreBinary(), ["retain-history", "--project", project, "--json"], { env: personEnv({ ...nsChildEnv(), HOME: root, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot }) });
