@@ -1,8 +1,8 @@
 import type { AppEvent } from "@contracts/events";
 import { EVENT_TYPES } from "@contracts/events";
 import { RUN_STATES, type RunDetail } from "@contracts/runs";
-import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
-import { LEAVE_REASONS, type LeaveReason, TIMELINE_KINDS } from "@contracts/timeline";
+import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
@@ -114,6 +114,9 @@ const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boole
 /** Moments that give work to somebody. */
 const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
 
+/** A time kept inside the shift, when its span is known. */
+const within = (span: ReturnType<typeof spanOf>, time: number): number => (span === null ? time : Math.min(span.to, Math.max(span.from, time)));
+
 /** How many moments have happened by `at`. */
 const momentsBy = (events: readonly TimelineEvent[], at: number): number => events.filter((event) => Date.parse(event.at) <= at).length;
 
@@ -143,7 +146,7 @@ export const FloorPage = () => {
   const [cinematic, setCinematic] = useState(false);
   const [playing, setPlaying] = useState(false);
   /** Whether the newest moment is followed, as the person last chose; a live run is until they seek. */
-  const [followed, setFollowing] = useState<boolean | null>(null);
+  const [followed, setFollowed] = useState<boolean | null>(null);
   const [speed, setSpeed] = useState<Speed>("normal");
   const [picked, setPicked] = useState<FloorPick | null>(null);
 
@@ -240,18 +243,18 @@ export const FloorPage = () => {
       setPlaying(false);
       return;
     }
-    setFollowing(false);
+    setFollowed(false);
     setCursor(at);
     if (span !== null && at >= span.to) setCursor(span.from);
     setPlaying(true);
   };
   const toggleFollowing = () => {
     if (following) setCursor(at);
-    setFollowing(!following);
+    setFollowed(!following);
   };
   const seek = (time: number) => {
-    setFollowing(false);
-    setCursor(span === null ? time : Math.min(span.to, Math.max(span.from, time)));
+    setFollowed(false);
+    setCursor(within(span, time));
   };
   const stationIds = items.map((item) => item.id);
   const decisionIds = glanceOf(state).decisions.map((decision) => decision.decisionId);
@@ -343,7 +346,7 @@ export const FloorPage = () => {
   );
   /** The agent and model at a worker's desk at the moment shown. */
   const agentOf = (worker: FloorWorker): string | null => {
-    const turn = cast.turns.filter((each) => each.workerId === worker.id && each.from <= at).at(-1);
+    const turn = cast.turns.findLast((each) => each.workerId === worker.id && each.from <= at);
     const figure = cast.figures.find((each) => each.id === turn?.figureId);
     if (figure === undefined || figure.host === "") return null;
     const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });

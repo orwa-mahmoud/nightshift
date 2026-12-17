@@ -161,6 +161,8 @@ interface Trip {
   readonly pickUp: { readonly itemId: string; readonly from: string; readonly slot: number }[];
 }
 
+const NO_TRIP: Trip = { hang: [], take: [], stamp: [], give: [], receive: [], pickUp: [] };
+
 /** Decisions one figure brings to the decisions board, and where it stands to pin them. */
 interface Notes {
   readonly decisionIds: readonly string[];
@@ -181,45 +183,72 @@ interface Cue {
   readonly departure: Departure | undefined;
 }
 
+/** Writes down what each figure has to do, under the figure. */
+class Trips {
+  readonly all = new Map<string, Trip>();
+  readonly #coordinator: string | undefined;
+
+  constructor(private readonly before: Stage, private readonly now: Stage) {
+    this.#coordinator = now.actors.find((actor) => actor.coordinates)?.figureId;
+  }
+
+  #of(figureId: string): Trip {
+    const trip = this.all.get(figureId) ?? { hang: [], take: [], stamp: [], give: [], receive: [], pickUp: [] };
+    this.all.set(figureId, trip);
+    return trip;
+  }
+
+  /** The place somebody left the paper at before it was done, in this change or an earlier one. */
+  #desertion(was: Paper): Paper["left"] {
+    const left = this.now.departures.findLast((each) => each.itemId === was.itemId && !this.before.departures.some((known) => known.id === each.id));
+    return was.left ?? left ?? null;
+  }
+
+  /** What becomes of one item's paper between the two moments. */
+  follow(was: Paper, paper: Paper): void {
+    // A paper left on a desk lies there until somebody takes the item over.
+    if (paper.left !== null) return;
+    const deserted = this.#desertion(was);
+    if (paper.holders.length === 0) this.#handBack(was, paper);
+    else if (deserted !== null) this.#takeOver(was, paper, deserted);
+    else this.#changeHands(was, paper);
+  }
+
+  /** Nobody has it any more: the last who did hangs it up, and the coordinator stamps the ones it closes itself. */
+  #handBack(was: Paper, paper: Paper): void {
+    const closes = isClosed(paper) && !isClosed(was);
+    const by = was.holders.at(-1) ?? (closes ? this.#coordinator : undefined);
+    if (by === undefined) return;
+    this.#of(by).hang.push(paper.itemId);
+    if (closes && by === this.#coordinator) this.#of(by).stamp.push(paper.itemId);
+  }
+
+  #takeOver(was: Paper, paper: Paper, deserted: NonNullable<Paper["left"]>): void {
+    const successors = paper.holders.filter((id) => !was.holders.includes(id) || id === deserted.figureId);
+    for (const figureId of successors) this.#of(figureId).pickUp.push({ itemId: paper.itemId, from: deserted.figureId, slot: deserted.slot });
+  }
+
+  #changeHands(was: Paper, paper: Paper): void {
+    const from = was.holders.find((id) => !paper.holders.includes(id)) ?? was.holders[0];
+    const helped = this.before.actors.some((actor) => actor.figureId === from && !actor.coordinates);
+    for (const figureId of paper.holders.filter((id) => !was.holders.includes(id))) {
+      if (from === undefined) this.#of(figureId).take.push(paper.itemId);
+      // A helper brings the paper back to the coordinator; everyone else goes to get theirs.
+      else if (helped && figureId === this.#coordinator) this.#of(from).give.push({ from, to: figureId, itemId: paper.itemId });
+      else this.#of(figureId).receive.push(from);
+    }
+  }
+}
+
 /** Every change of hands between two moments, as what each figure has to do about it. */
 const tripsBetween = (before: Stage, now: Stage): ReadonlyMap<string, Trip> => {
-  const trips = new Map<string, Trip>();
-  const tripOf = (figureId: string): Trip => {
-    const trip = trips.get(figureId) ?? { hang: [], stamp: [], take: [], give: [], receive: [], pickUp: [] };
-    trips.set(figureId, trip);
-    return trip;
-  };
-  const coordinator = now.actors.find((actor) => actor.coordinates)?.figureId;
+  const trips = new Trips(before, now);
   const previous = new Map(before.papers.map((paper) => [paper.itemId, paper]));
   for (const paper of now.papers) {
     const was = previous.get(paper.itemId);
-    if (was === undefined) continue;
-    // A paper left on a desk lies there until somebody takes the item over.
-    if (paper.left !== null) continue;
-    const closes = isClosed(paper) && !isClosed(was);
-    const deserted = was.left ?? now.departures.filter((each) => each.itemId === paper.itemId && !before.departures.some((known) => known.id === each.id)).at(-1) ?? null;
-    if (deserted !== null && paper.holders.length > 0) {
-      for (const figureId of paper.holders.filter((id) => !was.holders.includes(id) || id === deserted.figureId)) tripOf(figureId).pickUp.push({ itemId: paper.itemId, from: deserted.figureId, slot: deserted.slot });
-      continue;
-    }
-    if (paper.holders.length === 0) {
-      const by = was.holders.at(-1) ?? (closes ? coordinator : undefined);
-      if (by === undefined) continue;
-      tripOf(by).hang.push(paper.itemId);
-      if (closes && by === coordinator) tripOf(by).stamp.push(paper.itemId);
-      continue;
-    }
-    const newcomers = paper.holders.filter((id) => !was.holders.includes(id));
-    for (const figureId of newcomers) {
-      const from = was.holders.find((id) => !paper.holders.includes(id)) ?? was.holders[0];
-      const helped = from !== undefined && before.actors.some((actor) => actor.figureId === from && !actor.coordinates);
-      if (from === undefined) tripOf(figureId).take.push(paper.itemId);
-      // A helper brings the paper back to the coordinator; everyone else goes to get theirs.
-      else if (helped && figureId === coordinator) tripOf(from).give.push({ from, to: figureId, itemId: paper.itemId });
-      else tripOf(figureId).receive.push(from);
-    }
+    if (was !== undefined) trips.follow(was, paper);
   }
-  return trips;
+  return trips.all;
 };
 
 /**
@@ -622,100 +651,126 @@ export class FloorScene {
   #act(was: Actor, now: Actor, { trip, waited, handIns, brought, notes, departure }: Cue): void {
     const player = this.#players.get(now.figureId);
     if (player === undefined) return;
-    const { robot, desk, errands } = player;
-    if (departure !== undefined) this.#dropOut(player, departure);
     const back = departure !== undefined;
-    const arrives = now.slot !== null && (was.slot === null || back);
-    const leaves = now.slot === null && was.slot !== null && !back;
+    if (back) this.#dropOut(player, departure);
     if (back && now.slot === null) {
-      errands.settle(this.#spotOf(now, player));
+      player.errands.settle(this.#spotOf(now, player));
       return;
     }
-    const spot = this.#spotOf(now, player);
-    const line = handIns.get(now.figureId);
+    const arrives = now.slot !== null && (was.slot === null || back);
+    const leaves = now.slot === null && was.slot !== null;
     if (trip === undefined && !arrives && !leaves && brought.length === 0 && notes === undefined) {
-      if (!waited) this.#lay(now.figureId);
-      if (was.asleep !== now.asleep || was.reads !== now.reads || errands.busy) errands.settle(spot);
+      this.#stay(player, was, now, waited);
       return;
     }
-    const go = (to: Vector3, withDesk = false): void => { this.#go(player, to, withDesk); };
-    const stand = (seconds: number, done: () => void): void => { errands.act(POSES.stand, seconds, done); };
-    const sitDown = (): void => {
-      const walks = player.where.distanceTo(spot.at) >= THERE;
-      go(spot.at);
-      errands.act(walks ? POSES.stand : spot.pose, walks ? 0.05 : 0, () => {
-        robot.carry(false);
-        this.#lay(now.figureId);
-      });
-      errands.settle(spot);
-    };
-
-    for (const itemId of trip?.hang ?? []) {
-      const seated = was.slot !== null && player.where.distanceTo(this.#seatAt(was.slot)) < THERE;
-      if (seated && trip?.stamp.includes(itemId) === true) errands.act(POSES.stamp, BEATS.stamp, () => undefined, SEAT_FACING);
-      stand(0.1, () => { robot.carry(true); });
-      go(this.#atBoard(itemId));
-      errands.act(POSES.reach, 0.55, () => { this.#close(itemId, robot); }, FACING_WALL);
-    }
-    for (const delivery of trip?.give ?? []) {
+    const { hang, stamp, give, pickUp, receive, take } = trip ?? NO_TRIP;
+    for (const itemId of hang) this.#hangUp(player, was, itemId, stamp.includes(itemId));
+    for (const delivery of give) {
       const to = handIns.get(delivery.to);
       if (to !== undefined) this.#deliver(player, delivery, to);
     }
-    if (leaves) {
-      if (trip !== undefined) go(this.#seatAt(was.slot));
-      stand(0.1, () => { desk.show([], this.palette); });
-      go(this.#door, true);
-      stand(0.1, () => { desk.bring(false); });
-    }
-    const [first] = trip?.pickUp ?? [];
-    const takesOver = arrives && first?.slot === now.slot;
-    for (const desertion of trip?.pickUp ?? []) this.#takeUp(player, desertion, takesOver);
-    if (takesOver) {
-      const place = this.#deskAt(now.slot);
-      // It sits down where the one before it sat: the desk is its own from here on.
-      stand(0.05, () => {
-        desk.show([], this.palette);
-        desk.dim(false);
-        desk.place(place.x, place.z, true);
-        desk.bring(true);
-      });
-    } else if (arrives) {
-      go(this.#door);
-      // Whoever had this place rolls its own desk away first.
-      if (now.coordinates && [...this.#players.keys()].some((id) => id !== now.figureId && trip?.receive.includes(id))) stand(1.2, () => undefined);
-      stand(0.1, () => {
-        desk.push(this.#door.x - 1, this.#door.z, -Math.PI / 2);
-        desk.show([], this.palette);
-        desk.bring(true);
-      });
-      const place = this.#deskAt(now.slot);
-      go(this.#seatAt(now.slot), true);
-      stand(0.15, () => { desk.place(place.x, place.z); });
-    }
-    for (const figureId of trip?.receive ?? []) {
-      const slot = this.#slotOf(figureId);
-      const visitor = this.#besideDesk(slot);
-      const facing = facingTo(visitor, this.#seatAt(slot));
-      go(visitor);
-      errands.act(POSES.stand, BEATS.hand, () => {
-        robot.carry(true);
-        this.#lay(figureId);
-      }, facing);
-      errands.act(POSES.queue, BEATS.hand, () => undefined, facing);
-    }
-    for (const itemId of trip?.take ?? []) {
-      go(this.#atBoard(itemId));
-      errands.act(POSES.reach, 0.5, () => {
-        robot.carry(true);
-        this.#hang(itemId);
-      }, FACING_WALL);
-    }
+    if (leaves) this.#rollOut(player, trip === undefined ? null : was.slot);
+    const takesOver = arrives && pickUp[0]?.slot === now.slot;
+    for (const desertion of pickUp) this.#takeUp(player, desertion, takesOver);
+    if (takesOver) this.#inherit(player, now.slot);
+    else if (arrives) this.#rollIn(player, now.slot, now.coordinates && receive.some((id) => id !== now.figureId && this.#players.has(id)));
+    for (const figureId of receive) this.#collect(player, figureId);
+    for (const itemId of take) this.#takeDown(player, itemId);
+    const line = handIns.get(now.figureId);
     if (line !== undefined && brought.length > 0) {
-      sitDown();
+      this.#sitDown(player, now);
       this.#readIn(player, now, line, brought);
     }
     if (notes !== undefined) this.#pinUp(player, notes);
-    sitDown();
+    this.#sitDown(player, now);
+  }
+
+  /** It has nothing to fetch or bring: its desk shows what it holds, and it takes the pose of the moment. */
+  #stay(player: Player, was: Actor, now: Actor, waited: boolean): void {
+    if (!waited) this.#lay(now.figureId);
+    if (was.asleep !== now.asleep || was.reads !== now.reads || player.errands.busy) player.errands.settle(this.#spotOf(now, player));
+  }
+
+  #sitDown(player: Player, now: Actor): void {
+    const { robot, errands } = player;
+    const spot = this.#spotOf(now, player);
+    const walks = player.where.distanceTo(spot.at) >= THERE;
+    this.#go(player, spot.at);
+    errands.act(walks ? POSES.stand : spot.pose, walks ? 0.05 : 0, () => {
+      robot.carry(false);
+      this.#lay(now.figureId);
+    });
+    errands.settle(spot);
+  }
+
+  /** Hangs a paper back on the board, stamped first at the desk when it closes the item itself. */
+  #hangUp(player: Player, was: Actor, itemId: string, stamps: boolean): void {
+    const { robot, errands } = player;
+    const seated = was.slot !== null && player.where.distanceTo(this.#seatAt(was.slot)) < THERE;
+    if (seated && stamps) errands.act(POSES.stamp, BEATS.stamp, () => undefined, SEAT_FACING);
+    errands.act(POSES.stand, 0.1, () => { robot.carry(true); });
+    this.#go(player, this.#atBoard(itemId));
+    errands.act(POSES.reach, 0.55, () => { this.#close(itemId, robot); }, FACING_WALL);
+  }
+
+  /** Rolls its desk away through the door, from the place it fetched it at. */
+  #rollOut(player: Player, from: number | null): void {
+    const { desk, errands } = player;
+    if (from !== null) this.#go(player, this.#seatAt(from));
+    errands.act(POSES.stand, 0.1, () => { desk.show([], this.palette); });
+    this.#go(player, this.#door, true);
+    errands.act(POSES.stand, 0.1, () => { desk.bring(false); });
+  }
+
+  /** Sits down where the one before it sat: the desk is its own from here on. */
+  #inherit(player: Player, slot: number): void {
+    const { desk, errands } = player;
+    const place = this.#deskAt(slot);
+    errands.act(POSES.stand, 0.05, () => {
+      desk.show([], this.palette);
+      desk.dim(false);
+      desk.place(place.x, place.z, true);
+      desk.bring(true);
+    });
+  }
+
+  /** Rolls its desk in to its place, once whoever had it has rolled its own away where `waits`. */
+  #rollIn(player: Player, slot: number, waits: boolean): void {
+    const { desk, errands } = player;
+    this.#go(player, this.#door);
+    if (waits) errands.act(POSES.stand, 1.2, () => undefined);
+    errands.act(POSES.stand, 0.1, () => {
+      desk.push(this.#door.x - 1, this.#door.z, -Math.PI / 2);
+      desk.show([], this.palette);
+      desk.bring(true);
+    });
+    const place = this.#deskAt(slot);
+    this.#go(player, this.#seatAt(slot), true);
+    errands.act(POSES.stand, 0.15, () => { desk.place(place.x, place.z); });
+  }
+
+  /** Gets a paper from another figure, beside its desk. */
+  #collect(player: Player, figureId: string): void {
+    const { robot, errands } = player;
+    const slot = this.#slotOf(figureId);
+    const visitor = this.#besideDesk(slot);
+    const facing = facingTo(visitor, this.#seatAt(slot));
+    this.#go(player, visitor);
+    errands.act(POSES.stand, BEATS.hand, () => {
+      robot.carry(true);
+      this.#lay(figureId);
+    }, facing);
+    errands.act(POSES.queue, BEATS.hand, () => undefined, facing);
+  }
+
+  /** Takes a paper from the board. */
+  #takeDown(player: Player, itemId: string): void {
+    const { robot, errands } = player;
+    this.#go(player, this.#atBoard(itemId));
+    errands.act(POSES.reach, 0.5, () => {
+      robot.carry(true);
+      this.#hang(itemId);
+    }, FACING_WALL);
   }
 
   /**

@@ -99,7 +99,7 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
   });
   /** The desk a worker had when it left. */
   const deskOf = (exit: Exit): Desertion | null => {
-    const turn = cast.turns.filter((each) => each.workerId === exit.workerId && each.from <= exit.at).at(-1);
+    const turn = cast.turns.findLast((each) => each.workerId === exit.workerId && each.from <= exit.at);
     return turn === undefined ? null : { figureId: turn.figureId, slot: turn.slot };
   };
   const holdersOf = (station: FloorStation): readonly string[] => {

@@ -113,10 +113,11 @@ export const castOf = (events: readonly TimelineEvent[], seats: readonly Timelin
   /** When the last helper on an item got up from its desk. */
   const freedAt = new Map<string, number>();
   const turns = stretches.map((stretch): Turn => {
-    const key = keyOf(stretch.agent);
-    let figure = figures.find((candidate) => candidate.id.startsWith(`${key}#`) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
+    const prefix = `${keyOf(stretch.agent)}#`;
+    let figure = figures.find((candidate) => candidate.id.startsWith(prefix) && (busyUntil.get(candidate.id) ?? -Infinity) <= stretch.from);
     if (figure === undefined) {
-      figure = { id: `${key}#${String(figures.filter((candidate) => candidate.id.startsWith(`${key}#`)).length + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), twin: null };
+      const alike = figures.filter((candidate) => candidate.id.startsWith(prefix)).length;
+      figure = { id: `${prefix}${String(alike + 1)}`, host: stretch.agent.host, name: modelNameOf(stretch.agent.model), colour: modelColourOf(stretch.agent.model), twin: null };
       figures.push(figure);
     }
     busyUntil.set(figure.id, stretch.to);

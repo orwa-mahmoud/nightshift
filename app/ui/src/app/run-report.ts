@@ -9,7 +9,7 @@ const STANDS = { [RUN_STATES.armed]: "running", [RUN_STATES.stopped]: "stopped",
 /** What a helper does now, or why it no longer works. */
 const helperNow = (run: RunDetail, helper: RunSummary, events: readonly TimelineEvent[]): string => {
   if (helper.state === RUN_STATES.armed) return "at work";
-  const ended = events.filter((event) => event.kind === TIMELINE_KINDS.helperEnded && event.itemId === helper.itemId && event.role === helper.role).at(-1);
+  const ended = events.findLast((event) => event.kind === TIMELINE_KINDS.helperEnded && event.itemId === helper.itemId && event.role === helper.role);
   if (ended !== undefined && ended.left !== null) return `left before it was done: ${[ended.left, ended.said].filter((part) => part !== null).join(", ")}`;
   const item = run.items.find((each) => each.id === helper.itemId);
   return item?.state === ITEM_STATES.open ? "finished its work; the main agent checks it and brings it in" : "finished, and its work is in";

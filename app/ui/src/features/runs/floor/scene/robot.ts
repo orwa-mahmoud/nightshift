@@ -14,6 +14,74 @@ const SEATED: ReadonlySet<Pose> = new Set([POSES.read, POSES.stamp, POSES.type, 
 /** Somebody who is unwell: its eyes are dim and it does nothing. */
 const UNWELL: ReadonlySet<Pose> = new Set([POSES.slump, POSES.lie]);
 
+/** What a pose moves by: the clock, how long the pose has been held, the figure's own rhythm, and its step and breath. */
+interface Beat {
+  readonly time: number;
+  readonly held: number;
+  readonly phase: number;
+  readonly stride: number;
+  readonly breath: number;
+  /** A page being turned: up and down again as reading starts. */
+  readonly flick: number;
+}
+type Moves = Partial<Readonly<Record<Pose, (beat: Beat) => number>>>;
+
+/** The typing, which a weary one slows down to a stop. */
+const tapping = ({ time }: Beat, speed: number, reach: number): readonly [number, number] => [-1.1 + Math.sin(time * speed) * reach, -1.1 + Math.sin(time * speed + 1.7) * reach];
+
+/** How far each arm is raised, the left one first. */
+const ARMS: Readonly<Record<Pose, (beat: Beat) => readonly [number, number]>> = {
+  read: ({ flick }) => [-1.81 + flick * 0.21, -1.91 - flick * 0.2],
+  queue: () => [-1.38, -1.47],
+  write: ({ time }) => [-0.31, -2.66 + 0.041 * Math.cos(time * 19)],
+  stamp: ({ held }) => [-1.4, -2.38 + 1.14 * Math.sin(Math.min(1, held * 2.8) * Math.PI)],
+  stand: () => [0, 0],
+  walk: ({ stride }) => [stride, -stride],
+  push: () => [-1.35, -1.35],
+  reach: ({ time }) => [-0.2, -2.7 + Math.sin(time * 9) * 0.2],
+  type: (beat) => tapping(beat, 14, 0.16),
+  wait: () => [-0.5, -0.5],
+  sleep: () => [-0.35, -0.35],
+  weary: (beat) => tapping(beat, 5, 0.1 * Math.max(0, 1 - beat.held)),
+  // Both hands up: it does not know what happened.
+  lost: () => [-2.1, -2.1],
+  slump: () => [0.1, 0.1],
+  lie: () => [0, 0],
+};
+
+const overAPaper = ({ time }: Beat): number => 0.34 + 0.08 * Math.sin(time * 5);
+/** How far its head is bowed; level in any other pose. */
+const NOD: Moves = { write: () => -0.55, read: overAPaper, stamp: overAPaper, slump: () => 0.95, weary: () => 0.5, sleep: ({ breath }) => 0.42 + breath * 0.03, type: () => 0.1 };
+/** Where its head turns; ahead in any other pose. */
+const GAZE: Moves = {
+  lost: ({ time }) => Math.sin(time * 6) * 0.5,
+  read: ({ time }) => Math.sin(time * 5) * 0.19,
+  queue: ({ time, phase }) => Math.sin(time * 2 + phase) * 0.47,
+  type: ({ time, phase }) => Math.sin(time * 0.7 + phase) * 0.18,
+};
+/** How far its body leans over. */
+const LEAN: Moves = { slump: () => 0.42, weary: () => 0.14 };
+/** How far the hand that writes swings out. */
+const PEN: Moves = { write: ({ time }) => Math.sin(time * 8) * 0.091, stamp: () => 0.45 };
+
+/** How a paper is held: its height, its distance, and how it tilts and turns. */
+interface Hold {
+  readonly height: number;
+  readonly away: number;
+  readonly tilt: number;
+  readonly turn: number;
+}
+const HELD: Hold = { height: 0.6, away: 0.37, tilt: -0.23, turn: 0 };
+const PAPER: Partial<Readonly<Record<Pose, (beat: Beat) => Hold>>> = {
+  queue: () => HELD,
+  read: ({ time, flick }) => ({ height: 0.707 + 0.026 * flick, away: 0.43, tilt: -0.74 + 0.3 * flick, turn: 0.105 * Math.sin(time * 4) }),
+  stamp: () => ({ ...HELD, height: 0.52, tilt: -1.52 }),
+};
+
+const NAME_HEIGHT = 1.66;
+/** Where its name floats when the pose has no room for it at the usual height. */
+const NAME_AT: Partial<Readonly<Record<Pose, number>>> = { lie: 0.75, queue: 1.95 };
+
 /** Each agent's head has its own shape and crown, so two are told apart before their names are read. */
 const LOOKS: Readonly<Record<string, (head: Group, color: string) => void>> = {
   claude: (head, color) => {
@@ -80,7 +148,7 @@ export class Robot {
 
   constructor(readonly figure: Figure, name: string) {
     const { colour: color } = figure;
-    this.#phase = Array.from(figure.id).reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 0) / 63;
+    this.#phase = Array.from(figure.id).reduce((sum, c) => (sum * 31 + (c.codePointAt(0) ?? 0)) % 997, 0) / 63;
     const shade = picture(96, (ctx, size) => {
       const r = size / 2;
       const gradient = ctx.createRadialGradient(r, r, 0, r, r, r);
@@ -177,7 +245,7 @@ export class Robot {
   }
 
   #write(): void {
-    for (const note of [...this.#notes.children]) {
+    for (const note of this.#notes.children.slice()) {
       note.removeFromParent();
       if (note instanceof Sprite) {
         note.material.map?.dispose();
@@ -226,79 +294,86 @@ export class Robot {
 
   /** Moves its limbs for the pose it has: it strides, types, reaches up, or breathes in its sleep. */
   live(time: number, passed: number): void {
-    const ease = Math.min(1, EASE * passed);
-    const toward = (node: Object3D | undefined, angle: number) => { if (node !== undefined) node.rotation.x += (angle - node.rotation.x) * ease; };
-    const beat = time * 12 + this.#phase;
-    const striding = this.#pose === POSES.walk || this.#pose === POSES.push;
-    const stride = striding ? Math.sin(beat) * 0.75 : 0;
     this.#elapsed += passed;
-    const reading = this.#pose === POSES.read;
-    const waiting = this.#pose === POSES.queue;
-    const press = this.#pose === POSES.stamp;
-    if (this.#marker.visible) {
-      const reach = Math.min(1, this.#elapsed * 4);
-      this.#extension.scale.y = 0.89 * reach;
-      this.#extension.position.y = -0.34 - this.#extension.scale.y / 2;
-      this.#marker.position.y = -0.36 - this.#extension.scale.y;
-    }
+    const ease = Math.min(1, EASE * passed);
+    const step = time * 12 + this.#phase;
+    const striding = this.#pose === POSES.walk || this.#pose === POSES.push;
+    const beat: Beat = {
+      time,
+      held: this.#elapsed,
+      phase: this.#phase,
+      stride: striding ? Math.sin(step) * 0.75 : 0,
+      breath: Math.sin(time * 1.6 + this.#phase),
+      flick: Math.sin(Math.min(1, this.#elapsed * 1.9) * Math.PI),
+    };
+    this.#stretchMarker();
+    this.#floatName(ease);
+    this.#holdPaper(beat);
+    this.#moveLimbs(beat, ease);
+    this.#moveHead(beat, ease);
+    this.#head.position.y = 0.95 + (striding ? Math.abs(Math.sin(step)) * 0.04 : beat.breath * 0.008);
+    this.#breathe(time);
+  }
+
+  /** The marker reaches out to the board as the writing starts. */
+  #stretchMarker(): void {
+    if (!this.#marker.visible) return;
+    const length = 0.89 * Math.min(1, this.#elapsed * 4);
+    this.#extension.scale.y = length;
+    this.#extension.position.y = -0.34 - length / 2;
+    this.#marker.position.y = -0.36 - length;
+  }
+
+  #floatName(ease: number): void {
     // Somebody lying down keeps its name over it: up is along its front then.
     const lying = this.#pose === POSES.lie;
-    const tagHeight = lying ? 0.75 : waiting ? 1.95 : 1.66;
-    this.#tag.position.y += (tagHeight - this.#tag.position.y) * ease;
+    this.#tag.position.y += ((NAME_AT[this.#pose] ?? NAME_HEIGHT) - this.#tag.position.y) * ease;
     this.#tag.position.z += ((lying ? 0.85 : 0) - this.#tag.position.z) * ease;
     this.#notes.position.copy(this.#tag.position);
     this.#notes.rotation.x = lying ? Math.PI / 2 : 0;
     this.#notes.visible = this.#tag.visible;
-    const flick = Math.sin(Math.min(1, this.#elapsed * 1.9) * Math.PI);
-    this.#paper.visible = reading || waiting || press || this.#carrying;
-    this.#paper.position.y = reading ? 0.707 + 0.026 * flick : press ? 0.52 : 0.6;
-    this.#paper.position.z = reading ? 0.43 : 0.37;
-    this.#paper.rotation.x = reading ? -0.74 + 0.3 * flick : press ? -1.52 : -0.23;
-    this.#paper.rotation.z = reading ? 0.105 * Math.sin(time * 4) : 0;
-    const armsFor: Readonly<Record<Pose, readonly [number, number]>> = {
-      read: [-1.81 + flick * 0.21, -1.91 - flick * 0.2],
-      queue: [-1.38, -1.47],
-      write: [-0.31, -2.66 + 0.041 * Math.cos(time * 19)],
-      stamp: [-1.4, -2.38 + 1.14 * Math.sin(Math.min(1, this.#elapsed * 2.8) * Math.PI)],
-      stand: [0, 0],
-      walk: [stride, -stride],
-      push: [-1.35, -1.35],
-      reach: [-0.2, -2.7 + Math.sin(time * 9) * 0.2],
-      type: [-1.1 + Math.sin(time * 14) * 0.16, -1.1 + Math.sin(time * 14 + 1.7) * 0.16],
-      wait: [-0.5, -0.5],
-      sleep: [-0.35, -0.35],
-      // The typing slows down to a stop.
-      weary: [-1.1 + Math.sin(time * 5) * 0.1 * Math.max(0, 1 - this.#elapsed), -1.1 + Math.sin(time * 5 + 1.7) * 0.1 * Math.max(0, 1 - this.#elapsed)],
-      // Both hands up: it does not know what happened.
-      lost: [-2.1, -2.1],
-      slump: [0.1, 0.1],
-      lie: [0, 0],
-    };
-    const [left, right] = armsFor[this.#pose];
-    const held = this.#carrying && (striding || this.#pose === POSES.stand) ? -1.49 : null;
+  }
+
+  #holdPaper(beat: Beat): void {
+    const hold = PAPER[this.#pose];
+    this.#paper.visible = hold !== undefined || this.#carrying;
+    const { height, away, tilt, turn } = hold?.(beat) ?? HELD;
+    this.#paper.position.y = height;
+    this.#paper.position.z = away;
+    this.#paper.rotation.x = tilt;
+    this.#paper.rotation.z = turn;
+  }
+
+  #moveLimbs(beat: Beat, ease: number): void {
+    const [left, right] = ARMS[this.#pose](beat);
+    const held = this.#carrying && (this.#pose === POSES.stand || this.#pose === POSES.walk || this.#pose === POSES.push) ? -1.49 : null;
+    const toward = (limb: Object3D | undefined, angle: number): void => { if (limb !== undefined) limb.rotation.x += (angle - limb.rotation.x) * ease; };
     toward(this.#arms[0], held ?? left);
     toward(this.#arms[1], held ?? right);
-    toward(this.#legs[0], this.seated ? -1.45 : -stride);
-    toward(this.#legs[1], this.seated ? -1.45 : stride);
-
+    toward(this.#legs[0], this.seated ? -1.45 : -beat.stride);
+    toward(this.#legs[1], this.seated ? -1.45 : beat.stride);
     const penArm = this.#arms[1];
-    if (penArm !== undefined) penArm.rotation.z = this.#pose === POSES.write ? Math.sin(time * 8) * 0.091 : press ? 0.45 : 0;
+    if (penArm !== undefined) penArm.rotation.z = PEN[this.#pose]?.(beat) ?? 0;
+    this.body.rotation.x += ((LEAN[this.#pose]?.(beat) ?? 0) - this.body.rotation.x) * ease;
+  }
+
+  #moveHead(beat: Beat, ease: number): void {
     const asleep = this.#pose === POSES.sleep || UNWELL.has(this.#pose);
-    const blink = (time + this.#phase) % 3.8;
-    for (const eye of this.#eyes) eye.scale.y = asleep ? 0.14 : blink < 0.11 ? 0.18 : 1.4;
-    const breath = Math.sin(time * 1.6 + this.#phase);
-    toward(this.#head, this.#marker.visible ? -0.55 : reading || press ? 0.34 + 0.08 * Math.sin(time * 5) : this.#pose === POSES.slump ? 0.95 : this.#pose === POSES.weary ? 0.5 : this.#pose === POSES.lie ? 0 : asleep ? 0.42 + breath * 0.03 : this.#pose === POSES.type ? 0.1 : 0);
-    this.#head.rotation.z += ((asleep ? 0.16 : 0) - this.#head.rotation.z) * ease;
-    const lean = this.#pose === POSES.slump ? 0.42 : this.#pose === POSES.weary ? 0.14 : 0;
-    this.body.rotation.x += (lean - this.body.rotation.x) * ease;
-    this.#head.position.z += ((this.#pose === POSES.slump ? 0.2 : 0) - this.#head.position.z) * ease;
-    const gaze = this.#pose === POSES.lost ? Math.sin(time * 6) * 0.5 : reading ? Math.sin(time * 5) * 0.19 : waiting ? Math.sin(time * 2 + this.#phase) * 0.47 : this.#pose === POSES.type ? Math.sin(time * 0.7 + this.#phase) * 0.18 : 0;
-    this.#head.rotation.y += (gaze - this.#head.rotation.y) * ease;
-    this.#head.position.y = 0.95 + (striding ? Math.abs(Math.sin(beat)) * 0.04 : breath * 0.008);
-    this.#sleeps.forEach((sleep, index) => {
+    const awake = (beat.time + this.#phase) % 3.8 < 0.11 ? 0.18 : 1.4;
+    for (const eye of this.#eyes) eye.scale.y = asleep ? 0.14 : awake;
+    const { rotation, position } = this.#head;
+    rotation.x += ((NOD[this.#pose]?.(beat) ?? 0) - rotation.x) * ease;
+    rotation.y += ((GAZE[this.#pose]?.(beat) ?? 0) - rotation.y) * ease;
+    rotation.z += ((asleep ? 0.16 : 0) - rotation.z) * ease;
+    position.z += ((this.#pose === POSES.slump ? 0.2 : 0) - position.z) * ease;
+  }
+
+  /** The breath of a sleeper, rising from it. */
+  #breathe(time: number): void {
+    for (const [index, sleep] of this.#sleeps.entries()) {
       const rise = (time * 0.35 + this.#phase + index * 0.5) % 1;
       sleep.position.set(0.26 + rise * 0.16, 1.12 + rise * 0.42, 0.1);
       sleep.material.opacity = Math.sin(rise * Math.PI);
-    });
+    }
   }
 }

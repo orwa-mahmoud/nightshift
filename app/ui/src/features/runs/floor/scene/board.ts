@@ -31,61 +31,75 @@ const tick = (context: CanvasRenderingContext2D, x: number, y: number, size: num
   context.stroke();
 };
 
+/** The paper itself: the item's colour along its foot, or an outline in the colour of whoever has it. */
+const drawSheet = (context: CanvasRenderingContext2D, color: string, holder: string | null): void => {
+  if (holder === null) {
+    context.fillStyle = MATERIALS.paper;
+    context.fillRect(0, 0, WIDE, TALL);
+    context.fillStyle = color;
+    context.fillRect(0, TALL - 16, WIDE, 16);
+    return;
+  }
+  context.fillStyle = "#fff5dc";
+  context.globalAlpha = 0.8;
+  context.fillRect(0, 0, WIDE, TALL);
+  context.strokeStyle = holder;
+  context.globalAlpha = 0.9;
+  context.setLineDash([22, 16]);
+  context.lineWidth = 9;
+  context.strokeRect(12, 12, WIDE - 24, TALL - 24);
+  context.setLineDash([]);
+  context.globalAlpha = 0.84;
+  context.fillStyle = holder;
+  context.fillRect(0, 0, 15, TALL);
+};
+
+/** The item's box: filled once it is closed, with a tick when it is done and a dash when it was stopped. */
+const drawBox = (context: CanvasRenderingContext2D, paper: Paper, color: string, closed: boolean): void => {
+  const box = 84;
+  context.lineWidth = 8;
+  context.strokeStyle = closed || paper.failed ? color : MATERIALS.ink;
+  context.fillStyle = color;
+  context.beginPath();
+  context.roundRect(30, 40, box, box, 18);
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  if (!closed) {
+    context.stroke();
+    return;
+  }
+  context.fill();
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 13;
+  if (paper.state === STATION_STATES.done) {
+    tick(context, 30, 40, box);
+    return;
+  }
+  context.beginPath();
+  context.moveTo(52, 82);
+  context.lineTo(92, 82);
+  context.stroke();
+};
+
+/** A head and shoulders in the colour of whoever has the item. */
+const drawHolder = (context: CanvasRenderingContext2D, holder: string): void => {
+  context.fillStyle = holder;
+  context.beginPath();
+  context.arc(WIDE - 76, 69, 22, 0, Math.PI * 2);
+  context.fill();
+  context.beginPath();
+  context.roundRect(WIDE - 114, 94, 76, 30, [22, 22, 4, 4]);
+  context.fill();
+};
+
 /** An item as a line of a checklist: its box, its number and its words; an outline while somebody has it. */
 const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =>
   drawing(WIDE, TALL, (context) => {
-    const taken = holder !== null;
     const color = paper.failed ? palette.failed : palette.station[paper.state];
     const closed = paper.state === STATION_STATES.done || paper.state === STATION_STATES.stopped;
-    if (taken) {
-      context.fillStyle = "#fff5dc";
-      context.globalAlpha = 0.8;
-      context.fillRect(0, 0, WIDE, TALL);
-      context.strokeStyle = holder;
-      context.globalAlpha = 0.9;
-      context.setLineDash([22, 16]);
-      context.lineWidth = 9;
-      context.strokeRect(12, 12, WIDE - 24, TALL - 24);
-      context.setLineDash([]);
-      context.globalAlpha = 0.84;
-    } else {
-      context.fillStyle = MATERIALS.paper;
-      context.fillRect(0, 0, WIDE, TALL);
-      context.fillStyle = color;
-      context.fillRect(0, TALL - 16, WIDE, 16);
-    }
-    if (taken) {
-      context.fillStyle = holder;
-      context.fillRect(0, 0, 15, TALL);
-    }
-    const box = 84;
-    context.lineWidth = 8;
-    context.strokeStyle = closed || paper.failed ? color : MATERIALS.ink;
-    context.fillStyle = color;
-    context.beginPath();
-    context.roundRect(30, 40, box, box, 18);
-    if (closed) context.fill();
-    else context.stroke();
-    context.lineCap = "round";
-    context.lineJoin = "round";
-    if (closed) context.strokeStyle = "#ffffff";
-    context.lineWidth = 13;
-    if (paper.state === STATION_STATES.done) tick(context, 30, 40, box);
-    else if (paper.state === STATION_STATES.stopped) {
-      context.beginPath();
-      context.moveTo(52, 82);
-      context.lineTo(92, 82);
-      context.stroke();
-    }
-    if (taken && !paper.failed) {
-      context.fillStyle = holder;
-      context.beginPath();
-      context.arc(WIDE - 76, 69, 22, 0, Math.PI * 2);
-      context.fill();
-      context.beginPath();
-      context.roundRect(WIDE - 114, 94, 76, 30, [22, 22, 4, 4]);
-      context.fill();
-    }
+    drawSheet(context, color, holder);
+    drawBox(context, paper, color, closed);
+    if (holder !== null && !paper.failed) drawHolder(context, holder);
     context.fillStyle = MATERIALS.ink;
     context.textBaseline = "middle";
     context.font = `700 72px ${FONT}`;
@@ -98,7 +112,7 @@ const drawPaper = (paper: Paper, palette: FloorPalette, holder: string | null) =
       context.fillStyle = palette.failed;
       context.font = `700 84px ${FONT}`;
       context.fillText("!", WIDE - 64, 86);
-    } else if (paper.after.length > 0 && !taken && !closed) {
+    } else if (paper.after.length > 0 && holder === null && !closed) {
       // It waits for these.
       context.globalAlpha = 0.6;
       context.font = `600 40px ${FONT}`;
