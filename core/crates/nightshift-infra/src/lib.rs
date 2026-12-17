@@ -61,6 +61,7 @@ pub mod migrate;
 pub mod morning;
 pub mod named_files;
 pub mod observed;
+pub mod old_versions;
 pub mod ownership;
 pub mod paths;
 pub mod plan_record;

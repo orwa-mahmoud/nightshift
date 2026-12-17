@@ -112,6 +112,9 @@ those screens as it starts.
   Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
   agent whose copy is older than the newest one, and the app updates it through the agent's own
   command where it has one, with the core the new version names.
+- **Old versions** go by themselves. When the app starts it clears the cores and the screens nothing uses
+  any more. The two newest stay, and so does each one a plugin copy names, a running program uses or you
+  pinned.
 - **The app's screens** are also released on their own. The app offers newer ones that fit its core
   with an **Update** button at the top of the window; they show once the page reloads, with no
   restart. An app installed with npm is updated with npm.

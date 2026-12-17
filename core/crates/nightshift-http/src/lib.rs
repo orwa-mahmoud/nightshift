@@ -345,6 +345,11 @@ fn conversations(
     let sink: Arc<dyn catalog::Sink> = hub.clone();
     let bridge = Arc::new(catalog::Bridge::new(Arc::clone(&sink)));
     nightshift_infra::agent_process::keep_in(&app_folder);
+    std::thread::spawn(|| {
+        for folder in nightshift_infra::old_versions::clear() {
+            eprintln!("ns ui: cleared {}, which nothing uses", folder.display());
+        }
+    });
     let chat = Chat::new(
         Arc::clone(&sink),
         bridge,
