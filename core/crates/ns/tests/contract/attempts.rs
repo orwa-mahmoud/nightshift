@@ -379,12 +379,14 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
         "attempts-turn",
         "- [ ] **1. Speed up the export.** <!-- id: aa11 -->\n  - Attempts: one after the other\n    - slow\n    - quick\n    - quick\n  - Verify: `true`\n",
     );
+    let started = Instant::now();
     let (out, err, code) = attempts(&f, &["start"]);
+    let took = started.elapsed();
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("ok attempt 1 started on slow"), "{out}");
     assert!(
         out.contains("ok attempts 1 of 3 started now, 1 running, 0 ended, 2 waiting their turn (one after the other)"),
-        "{out}{err}{}",
+        "{out}{err}\nthe start took {took:?}{}",
         worker_records(&f)
     );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
