@@ -1,5 +1,6 @@
 ---
 name: install-nightshift
+license: MIT
 description: Install the full Nightshift plugin, with its hooks and runtime, into Claude Code, Codex, Cursor or Antigravity.
 ---
 
