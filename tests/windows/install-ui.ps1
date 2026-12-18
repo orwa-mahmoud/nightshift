@@ -20,6 +20,9 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ('ns-install-ui-' + [System.
 $pluginRoot = Join-Path $work 'nightshift'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 Copy-Item -Recurse -LiteralPath (Join-Path (Join-Path $repo 'plugins') 'nightshift') -Destination $pluginRoot
+# A copy that names no screens; the check that wants named screens adds its own.
+$named = Join-Path (Join-Path $pluginRoot 'runtime') 'ui-release.tsv'
+[System.IO.File]::WriteAllText($named, ((@(Get-Content -LiteralPath $named | Where-Object { $_ -notmatch '^(version|contract|sha256)\t' })) -join "`n") + "`n")
 $windowsRuntime = Join-Path (Join-Path $pluginRoot 'runtime') 'windows'
 . (Join-Path $windowsRuntime 'core-release.ps1')
 $target = Join-Path (Join-Path $repo 'core') 'target'
