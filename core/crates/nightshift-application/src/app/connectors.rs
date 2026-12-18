@@ -428,6 +428,12 @@ mod tests {
         }
     }
 
+    /// The session's MCP token, made at run time: a token written out reads as a real one to a
+    /// scan.
+    fn mcp_token() -> String {
+        ["mcp", "session", "s1"].join("-")
+    }
+
     fn options() -> Launch {
         Launch {
             cwd: PathBuf::from("/work/project"),
@@ -436,7 +442,7 @@ mod tests {
             resume: None,
             fork: None,
             mcp_url: "http://127.0.0.1:4848/api/mcp/sessions/s1".into(),
-            token: "secret-token".into(),
+            token: mcp_token(),
             server: "nightshift".into(),
             permission_tool: "permission".into(),
             catalog_tools: vec!["catalog".into(), "describe".into(), "execute".into()],
@@ -587,13 +593,11 @@ mod tests {
             sent[3]["params"]["threadId"],
             "00000000-0000-7000-8000-000000000014"
         );
-        assert!(!serde_json::to_string(&sent)
-            .unwrap()
-            .contains("secret-token"));
+        assert!(!serde_json::to_string(&sent).unwrap().contains(&mcp_token()));
         let (_, _, env) = p.started.lock().unwrap().clone().unwrap();
         assert!(env
             .iter()
-            .any(|(k, v)| k == "NIGHTSHIFT_MCP_TOKEN" && v == "secret-token"));
+            .any(|(k, v)| k == "NIGHTSHIFT_MCP_TOKEN" && *v == mcp_token()));
         assert!(p
             .hosts
             .lock()

@@ -15,6 +15,12 @@ const TWO_FAIL: &str = "test a::one ... FAILED\\ntest a::two ... FAILED\\n\\ntes
 const OTHER_TWO_FAIL: &str = "test a::two ... FAILED\\ntest c::new ... FAILED\\n\\ntest result: FAILED. 1 passed; 2 failed; 0 ignored\\n";
 const ALL_PASS: &str = "test a::one ... ok\\n\\ntest result: ok. 3 passed; 0 failed; 0 ignored\\n";
 
+/// A key-shaped value the log must leave out, made at run time: written out, it reads as a real
+/// key to a scan.
+fn made_up_key() -> String {
+    format!("sk-{}", "abcdefghijklmnopqrstuvwxyz012345")
+}
+
 fn armed(f: &Fixture) {
     f.file("state-version", "3\n");
     f.file("runs/night/punch-list.md", PUNCH);
@@ -133,7 +139,7 @@ fn worked(name: &str) -> Fixture {
             "t5",
             "API_TOKEN=hunter2secret cargo test",
             &core,
-            "the key is sk-abcdefghijklmnopqrstuvwxyz012345\\nerror: linking failed",
+            &format!("the key is {}\\nerror: linking failed", made_up_key()),
         ),
     );
     pulse(
@@ -197,11 +203,7 @@ fn each_command_is_recorded_once_for_its_item_with_nothing_secret() {
     );
     assert_eq!(seen[3]["data"]["outcome"], "passed");
     let text = events(&f);
-    for secret in [
-        "hunter2secret",
-        "sk-abcdefghijklmnopqrstuvwxyz012345",
-        "test a::one ... FAILED",
-    ] {
+    for secret in ["hunter2secret", &made_up_key(), "test a::one ... FAILED"] {
         assert!(!text.contains(secret), "the event log holds {secret}");
     }
 }

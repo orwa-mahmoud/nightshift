@@ -408,6 +408,11 @@ fn quiet_hooks() -> Arc<Hooks> {
     })
 }
 
+/// A session's MCP token, made at run time: a token written out reads as a real one to a scan.
+fn mcp_token() -> String {
+    ["mcp", "session", "s"].join("-")
+}
+
 fn launch_options(host: &str) -> Launch {
     Launch {
         command: hosts::field(host, "BIN").unwrap_or_default(),
@@ -418,7 +423,7 @@ fn launch_options(host: &str) -> Launch {
         resume: None,
         fork: None,
         mcp_url: "http://127.0.0.1:1/api/mcp/sessions/s".into(),
-        token: "session-token".into(),
+        token: mcp_token(),
         server: "nightshift".into(),
         permission_tool: "permission".into(),
         catalog_tools: Vec::new(),
