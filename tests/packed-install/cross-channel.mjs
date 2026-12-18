@@ -2,7 +2,7 @@
 // One workspace worked through both channels of a release: the plugin's own launcher (a native
 // install) and the app (the npm package, or the same native install's `ns ui`).
 //
-//   node cross-channel.mjs --plugin-ns <native install>/runtime/ns --app "<command that starts the app>"
+//   node cross-channel.mjs --plugin-ns <native install>/runtime/ns --app <program that starts the app>
 //
 // A run the plugin creates is read, messaged and stopped from the app; a run the app creates is
 // read, messaged and stopped by the plugin; a workspace whose state a newer release wrote stays
@@ -18,7 +18,7 @@ const { values } = parseArgs({ options: { "plugin-ns": { type: "string" }, app: 
 const pluginNs = values["plugin-ns"];
 const appCommand = values.app;
 if (pluginNs === undefined || appCommand === undefined) {
-  process.stderr.write('usage: cross-channel.mjs --plugin-ns <path> --app "<command>"\n');
+  process.stderr.write("usage: cross-channel.mjs --plugin-ns <path> --app <program>\n");
   process.exit(2);
 }
 const home = process.env.HOME;
@@ -70,7 +70,7 @@ const plan = (path, name) => {
 /** The app, started on a free port; resolves once it prints its link. */
 const startApp = () =>
   new Promise((resolve, reject) => {
-    const child = spawn(`${appCommand} --no-open --port 0`, { shell: true, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(appCommand, ["--no-open", "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], detached: true });
     let printed = "";
     let logged = "";
     let settled;
