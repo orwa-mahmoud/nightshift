@@ -391,10 +391,12 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
     );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
     // While the first still works, nothing else starts.
-    let (held, _, _) = attempts(&f, &["start"]);
+    let (held, held_err, _) = attempts(&f, &["start"]);
     assert!(
         held.contains("ok attempts 0 of 3 started now, 1 running"),
-        "{held}"
+        "{held}{held_err}\nafter {:?}{}",
+        started.elapsed(),
+        worker_records(&f)
     );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
     // Once it is stopped, the next one takes its turn, and then the last.
