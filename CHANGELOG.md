@@ -3,6 +3,17 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.59.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.58.1...v0.59.0) (2026-12-18)
+
+
+### Features
+
+* download the app's screens in the core, never in the plugin ([f268da2](https://github.com/orwa-mahmoud/nightshift/commit/f268da284f8875bf11923d2eb0485d15c7480edb))
+* install the core from the README's step, never by downloading ([e823bdc](https://github.com/orwa-mahmoud/nightshift/commit/e823bdca1da40f24cad62878f6ced296b97fc8ba))
+* run a scheduled Codex shift inside the project unless full access is chosen ([eab1f86](https://github.com/orwa-mahmoud/nightshift/commit/eab1f8636283d9ebee6fc90fddd31600fa03837c))
+* run core 0.1.0 ([68ed56a](https://github.com/orwa-mahmoud/nightshift/commit/68ed56a6a0c2bb28e9bebcf6f237e3660b60fbc1))
+* show subagents that take an item over as the item's helpers ([5fe868a](https://github.com/orwa-mahmoud/nightshift/commit/5fe868a4ffe964e3b78ceb3a0736f351fd359a39))
+
 ## [0.58.1](https://github.com/orwa-mahmoud/nightshift/compare/v0.58.0...v0.58.1) (2026-12-17)
 
 
