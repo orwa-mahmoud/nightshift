@@ -220,6 +220,48 @@ fn every_scheduler_starts_the_agent_in_the_project_and_bad_input_is_refused() {
 }
 
 #[test]
+fn a_schedule_record_keeps_the_access_it_is_given_and_refuses_another() {
+    let f = Fixture::new("schedule-record-access");
+    site(&f);
+    let add = |access: &str| {
+        schedule(
+            &f,
+            "codex",
+            &[
+                "add",
+                "--id",
+                "acc1",
+                "--name",
+                "Nightly",
+                "--cadence",
+                "daily",
+                "--time",
+                "03:00",
+                "--prompt",
+                "tidy",
+                "--access",
+                access,
+            ],
+        )
+    };
+    let (out, err, code) = add("full");
+    assert_eq!(code, 0, "{out}{err}");
+    let record = std::fs::read_dir(f.project.join(".nightshift/schedules"))
+        .expect("the schedules folder")
+        .filter_map(Result::ok)
+        .map(|e| std::fs::read_to_string(e.path()).unwrap_or_default())
+        .find(|text| text.contains("id: acc1"))
+        .expect("the record is written");
+    assert!(record.contains("\naccess: full\n"), "{record}");
+    let (_, err, code) = add("sideways");
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("--access must be project or full, got sideways"),
+        "{err}"
+    );
+}
+
+#[test]
 fn schedule_records_change_as_the_shell_changes_them() {
     let cases: [(&str, &[&str]); 10] = [
         (

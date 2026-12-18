@@ -1,6 +1,6 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
 import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
-import { CADENCES, RUN_OUTCOMES, WEEKDAYS } from "@contracts/schedules";
+import { CADENCES, RUN_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Drawer, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
@@ -309,6 +309,7 @@ export const SchedulesPage = () => {
             host: { type: "string", description: "The agent that runs it." },
             model: { type: "string", description: "The agent's model." },
             effort: { type: "string", description: "The model's effort." },
+            access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
             overlap: { type: "string", enum: ["", ...OVERLAPS], description: "If it is still running when the next time comes." },
             missed: { type: "string", enum: ["", ...MISSED], description: "If a time passes while the app is closed." },
             limit: { type: "number", minimum: 1, description: "The longest one run may take, in minutes." },

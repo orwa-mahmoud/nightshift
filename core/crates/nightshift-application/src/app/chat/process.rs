@@ -6,9 +6,12 @@ use super::{
     QUESTION_TOOL,
 };
 
+/// What an agent with no one to ask is told when it asks: the action is refused, and the run goes on.
+const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled run works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+
 impl Chat {
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
-        let (summary, cwd, resume, token, handoff, fork) = {
+        let (summary, cwd, resume, token, handoff, fork, unattended) = {
             let mut s = self.lock();
             let l = s
                 .get_mut(id)
@@ -21,6 +24,7 @@ impl Chat {
                 l.handoff.clone(),
                 // A fork is made once: the launches after it resume the fork itself.
                 l.fork.take(),
+                l.unattended,
             )
         };
         let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
@@ -85,6 +89,7 @@ impl Chat {
             instructions_file: self.instructions_file(id),
             env,
             read_dirs: vec![attachments],
+            unattended,
         };
         // This launch becomes the current one before its agent can say anything.
         let launched = {
@@ -248,6 +253,24 @@ impl Chat {
             let Some(l) = s.get_mut(id) else {
                 return Answer::Deny("The session is gone.".into());
             };
+            if l.unattended.is_some() {
+                drop(s);
+                self.record(
+                    id,
+                    &Event::PermissionRequest {
+                        request_id: request.clone(),
+                        tool: tool.to_owned(),
+                        input,
+                    },
+                );
+                self.record(
+                    id,
+                    &Event::AskClosed {
+                        request_id: request,
+                    },
+                );
+                return Answer::Deny(UNATTENDED_REFUSAL.into());
+            }
             l.pending.insert(
                 request.clone(),
                 Pending {

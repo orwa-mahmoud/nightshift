@@ -179,6 +179,9 @@ struct Live {
     idle_since: Option<Instant>,
     /// The agent is ending because it sat idle; the conversation stays ready.
     stopping_idle: bool,
+    /// Set for a conversation no one is there to answer, a scheduled prompt's: the access its
+    /// agent works with, and a question it asks is refused at once instead of waiting.
+    unattended: Option<nightshift_domain::scheduled::Access>,
     /// Where the conversation's events stand.
     thread: Thread,
 }
@@ -461,6 +464,7 @@ impl Chat {
                     idle_since: None,
                     stopping_idle: false,
                     thread: Thread::default(),
+                    unattended: None,
                 },
             );
         }
@@ -720,9 +724,28 @@ impl Chat {
                 idle_since: None,
                 stopping_idle: false,
                 thread: Thread::default(),
+                unattended: None,
             },
         );
         Ok(summary)
+    }
+
+    /// Mark the conversation as one no one is there to answer, its agent working with `access`:
+    /// its next launch takes that access, and a question it asks is refused at once.
+    ///
+    /// # Errors
+    /// No such session.
+    pub fn work_unattended(
+        &self,
+        id: &str,
+        access: nightshift_domain::scheduled::Access,
+    ) -> Result<(), ChatError> {
+        let mut s = self.lock();
+        let l = s
+            .get_mut(id)
+            .ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+        l.unattended = Some(access);
+        Ok(())
     }
 
     /// Send the person's message, starting or resuming the session's agent when it is not running.

@@ -138,6 +138,7 @@ pub fn field_flags(fields: Option<&Value>) -> Result<Vec<String>, ScheduleError>
         ("host", "--host"),
         ("model", "--model"),
         ("effort", "--effort"),
+        ("access", "--access"),
         ("overlap", "--overlap"),
         ("missed", "--missed"),
         ("limit", "--limit"),

@@ -48,6 +48,14 @@ impl schedules::Launcher for ChatPrompts {
             ChatError::Invalid(why) => why,
             other => format!("{other:?}"),
         })?;
+        // No one is there to answer a scheduled prompt: its agent works at the schedule's access,
+        // and what it asks is refused at once.
+        self.0
+            .work_unattended(
+                &session.id,
+                nightshift_domain::scheduled::Access::of(s.access.as_deref()),
+            )
+            .map_err(|e| format!("{e:?}"))?;
         let finished = self.0.watch(&session.id);
         self.0
             .send(&session.id, &scheduled_message(s))

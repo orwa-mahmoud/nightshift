@@ -31,7 +31,7 @@ are unchanged.
               [--scope project|person] [--every N] [--time HH:MM]
               [--weekdays LIST] [--monthday D] [--date YYYY-MM-DD]
               [--timezone ZONE] [--skill NAME] [--context TEXT]
-              [--host H] [--model M] [--effort E]
+              [--host H] [--model M] [--effort E] [--access project|full]
               [--overlap skip|queue] [--missed run|skip]
               [--limit MINUTES] [--until YYYY-MM-DD] [--projects LIST] [--id ID]
   ns schedule add --schedule ID [--scope project|person]

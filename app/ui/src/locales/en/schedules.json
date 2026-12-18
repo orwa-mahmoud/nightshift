@@ -115,7 +115,12 @@
     "missedSkip": "Skip it",
     "limit": "Time limit (minutes)",
     "timezone": "Time zone",
-    "save": "Add the schedule"
+    "save": "Add the schedule",
+    "access": "Codex's access while no one is there",
+    "accessHint": {
+      "project": "The agent works in the project and its git history: it edits, tests and commits, and never stops to ask. Anything outside the project, network access included (installs, pushes), is refused and recorded instead.",
+      "full": "The agent's sandbox is lifted: it can reach anything your account can, network included, and never stops to ask."
+    }
   },
   "weekdays": {
     "sun": "Sun",
@@ -125,5 +130,9 @@
     "thu": "Thu",
     "fri": "Fri",
     "sat": "Sat"
+  },
+  "access": {
+    "project": "Inside the project",
+    "full": "Full access"
   }
 }

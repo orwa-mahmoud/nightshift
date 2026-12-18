@@ -26,7 +26,7 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::workspace::workspace_root;
 
 const COMMANDS: [&str; 7] = ["add", "list", "show", "change", "pause", "resume", "remove"];
-const VALUED: [&str; 36] = [
+const VALUED: [&str; 37] = [
     "--project",
     "--at",
     "--agent",
@@ -48,6 +48,7 @@ const VALUED: [&str; 36] = [
     "--host",
     "--model",
     "--effort",
+    "--access",
     "--overlap",
     "--missed",
     "--limit",
