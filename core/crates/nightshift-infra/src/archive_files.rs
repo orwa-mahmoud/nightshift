@@ -2,7 +2,7 @@
 //! files with a pointer left live, and carrying what is still open forward to the project.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use nightshift_domain::archive as arc;
 use nightshift_domain::inbox;
@@ -10,7 +10,7 @@ use nightshift_domain::plan::{split_items, Split};
 use nightshift_domain::punch;
 use nightshift_domain::record;
 
-use crate::paths::relative;
+use crate::paths::{relative, resolved};
 use crate::run_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -373,17 +373,17 @@ fn with_line(mut text: String, line: &str) -> String {
 /// # Errors
 /// The snag log could not be written.
 pub fn check_pointers(site: &Site) -> Result<(), Failure> {
-    let ns = site.state().root().display().to_string();
     let Some(snag) = site.path("snag-log") else {
         return Ok(());
     };
+    let ns = resolved(site.state().root());
     for key in ["snag-log", "parking-lot", "plan-record"] {
         let Some(live) = site.path(key).filter(|l| is_plain_file(l)) else {
             continue;
         };
         let text = fs::read_to_string(&live).unwrap_or_default();
         for rel in text.split_terminator('\n').filter_map(filed_pointer) {
-            if !pointer_resolves(&live, rel, &ns) {
+            if !ns.as_ref().is_ok_and(|ns| pointer_resolves(&live, rel, ns)) {
                 log_broken_pointer(&snag, rel)?;
             }
         }
@@ -400,16 +400,18 @@ fn filed_pointer(line: &str) -> Option<&str> {
 }
 
 /// Whether the relative pointer `rel` in `live` names a plain file inside the state folder `ns`.
-fn pointer_resolves(live: &Path, rel: &str, ns: &str) -> bool {
-    let dest = (!nightshift_domain::path_text::is_absolute(rel))
-        .then(|| {
-            arc::normalize_path(&format!(
-                "{}/{rel}",
-                live.parent().map_or_default(|p| p.display().to_string())
-            ))
-        })
-        .filter(|d| d.starts_with(&format!("{ns}/")));
-    dest.as_deref().is_some_and(|d| is_plain_file(Path::new(d)))
+fn pointer_resolves(live: &Path, rel: &str, ns: &Path) -> bool {
+    let path = Path::new(rel);
+    if nightshift_domain::path_text::is_absolute(rel)
+        || matches!(path.components().next(), Some(Component::Prefix(_)))
+    {
+        return false;
+    }
+    let Some(parent) = live.parent() else {
+        return false;
+    };
+    let dest = parent.join(path);
+    is_plain_file(&dest) && resolved(&dest).is_ok_and(|dest| dest.starts_with(ns))
 }
 
 /// A `broken archive pointer` snag for `rel`, once, in the snag log at `snag`.

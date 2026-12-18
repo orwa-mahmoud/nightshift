@@ -158,3 +158,23 @@ fn filing_matches_the_shell() {
     twin("file-done", &LIST.replace("- [ ] **2.", "- [x] **2."));
     twin("file-none", &LIST.replace("- [x]", "- [ ]"));
 }
+
+#[test]
+fn only_missing_filed_review_links_are_flagged() {
+    let f = Fixture::new("filed-review-links");
+    let log = "runs/night/inbox/snag-log.md";
+    f.file("state-version", "3\n");
+    f.file("archive/g/snags.md", "# Filed snags\n");
+    f.file(
+        log,
+        "# Snag Log\n\n\
+         Filed: [saved](../../../archive/g/snags.md)\n\
+         Filed: [missing](../../../archive/g/missing.md)\n",
+    );
+    let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
+    files::check_pointers(&site).expect("review pointers are checked");
+    let log = std::fs::read_to_string(f.project.join(".nightshift").join(log))
+        .expect("the snag log reads");
+    assert!(log.contains("broken archive pointer · ../../../archive/g/missing.md"));
+    assert!(!log.contains("broken archive pointer · ../../../archive/g/snags.md"));
+}
