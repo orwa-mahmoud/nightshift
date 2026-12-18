@@ -35,6 +35,7 @@
     "core": {
       "release-type": "simple",
       "component": "core",
+      "release-as": "0.1.0",
       "package-name": "core",
       "include-component-in-tag": true,
       "changelog-path": "CHANGELOG.md"
