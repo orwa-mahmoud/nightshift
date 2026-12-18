@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-use crate::support::Fixture;
+use crate::support::{spelled, Fixture};
 use nightshift_infra::archive::root;
 use nightshift_infra::site::Site;
 
@@ -92,8 +92,8 @@ fn the_archive_root_matches_the_shell() {
         let native = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
         let actual = root(&native).map(|p| p.to_string_lossy().into_owned());
         assert_eq!(
-            actual.clone().unwrap_or_default(),
-            expected,
+            spelled(actual.as_deref().unwrap_or_default()),
+            spelled(&expected),
             "the root for {name}"
         );
         assert_eq!(actual.is_some(), code == 0, "the status for {name}");
