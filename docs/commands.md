@@ -172,11 +172,11 @@ changes them, and recovery never adds bypass flags: `recovery.launchScope` decid
 session uses your host's defaults or a recorded Codex sandbox. Nightshift's guards stay active
 within whatever the host allows.
 
-On Codex, unattended execution is `-a never` and the sandbox is a separate choice. A contract
-that does not commit runs under `-s workspace-write`, because ticks alone finish a night. Under
-Codex's `workspace-write` sandbox `.git` is protected, so a contract that commits cannot run under
-it and needs `codex -a never -s danger-full-access`. The owner-defined Nightshift guards remain
-active in either sandbox mode.
+On Codex, unattended execution is `-a never` and the sandbox is a separate choice. Codex's
+`workspace-write` sandbox protects `.git`; with `--add-dir .git` a contract that commits runs
+under it, and anything outside the project, the network included, is refused. `-s
+danger-full-access` lifts the sandbox. The owner-defined Nightshift guards remain active in
+either sandbox mode.
 
 ## Start at a fixed time
 
@@ -204,7 +204,8 @@ shell that spends no tokens and needs no session:
 | --- | --- |
 | `ns schedule --preflight` | Checks both hosts. Writes nothing. |
 | `ns schedule --at 04:05` | Prints the config and the command that installs it. |
-| `ns schedule --at 04:05 --agent 'codex exec -s danger-full-access'` | The same entry, run by Codex instead of Claude. |
+| `ns schedule --at 04:05` with Codex as the schedule default | The same entry, run by Codex inside the project: it edits, tests and commits there and never asks for an approval. |
+| `ns schedule --at 04:05 --access full` | A Codex entry without the sandbox. `schedule.codexAccess` in `rules.json` sets the default. |
 | `ns schedule --at 04:05 --target systemd` | Prints a user `.service` and `.timer`. Never runs `systemctl`. |
 | `ns schedule --list` | Shows what is already registered for this project. |
 | `ns schedule --remove` | Prints the command that unregisters it. |
@@ -221,8 +222,7 @@ Native Windows uses the token-free PowerShell generator:
 ```powershell
 ns.ps1 schedule --project . --preflight
 ns.ps1 schedule --project . --at 04:05
-ns.ps1 schedule --project . --at 04:05 `
-  -Agent 'codex exec -s danger-full-access'
+ns.ps1 schedule --project . --at 04:05 --access full
 ns.ps1 schedule --project . --list
 ns.ps1 schedule --project . --remove
 ```

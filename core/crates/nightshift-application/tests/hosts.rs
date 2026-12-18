@@ -432,6 +432,7 @@ fn launch_options(host: &str) -> Launch {
         instructions_file: std::env::temp_dir().join(format!("ns-hosts-{host}-instructions.md")),
         env: Vec::new(),
         read_dirs: Vec::new(),
+        unattended: None,
     }
 }
 
@@ -838,6 +839,41 @@ fn a_session_recorded_before_connections_were_named_still_opens_and_starts() {
     assert_eq!(flag_value(args, "--resume").as_deref(), Some("host-123"));
     assert_eq!(flag_value(args, "--model").as_deref(), Some("opus"));
     assert!(!env.iter().any(|(name, _)| name == "ANTHROPIC_API_KEY"));
+}
+
+#[test]
+fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
+    use nightshift_application::app::mcp::Door as _;
+    let computer = Computer::new("schedule-unattended");
+    computer.install_all();
+    let (spawner, _started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let run = ChatPrompts(Arc::clone(&chat))
+        .start_prompt(&schedule("prompt", "host: claude\n"))
+        .expect("the prompt starts");
+    // No one is there to answer: the ask comes back refused at once, with what to do instead.
+    let answered = std::thread::spawn({
+        let door = chat.door(&run.session_id);
+        move || door.ask("Bash", &json!({ "command": "ls" }))
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while !answered.is_finished() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(answered.is_finished(), "the ask waited for a person");
+    let answer = answered
+        .join()
+        .expect("the ask answers")
+        .expect("an answer");
+    assert_eq!(answer["behavior"], "deny");
+    assert!(
+        answer["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("unattended"),
+        "{answer}"
+    );
+    (run.stop)();
 }
 
 #[test]

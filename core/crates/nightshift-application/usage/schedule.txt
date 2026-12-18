@@ -5,12 +5,16 @@ closed lid, a logout, or a reboot, which is exactly the problem launchd and cron
 This generates their config, filled in for one project, and prints the single command that
 installs it. It registers nothing itself.
 
-  ns schedule [--project DIR] [--at HH:MM] [--agent CMD] [--target KIND]
-              [--list] [--remove] [--preflight]
+  ns schedule [--project DIR] [--at HH:MM] [--agent CMD] [--access LEVEL]
+              [--target KIND] [--list] [--remove] [--preflight]
 
   --at HH:MM   24-hour local time. Required unless --list, --remove, or --preflight.
-  --agent CMD  the headless runner the entry invokes (default: claude -p).
-               Codex projects pass: --agent 'codex exec -s danger-full-access'
+  --agent CMD  the headless runner the entry invokes (default: the scheduled host's own,
+               claude -p for Claude Code).
+  --access     project | full, for a host with both, Codex: project edits, tests and commits
+               in the project and never asks, and what reaches past it, the network included,
+               is refused; full lifts the sandbox. Default: schedule.codexAccess in rules.json,
+               else project.
   --target     launchd | cron | systemd | task-scheduler. Default is launchd on macOS,
                task-scheduler on Windows, cron elsewhere. systemd and task-scheduler are
                generate-only: Nightshift never runs systemctl or registers a task.
@@ -27,7 +31,7 @@ are unchanged.
               [--scope project|person] [--every N] [--time HH:MM]
               [--weekdays LIST] [--monthday D] [--date YYYY-MM-DD]
               [--timezone ZONE] [--skill NAME] [--context TEXT]
-              [--host H] [--model M] [--effort E]
+              [--host H] [--model M] [--effort E] [--access project|full]
               [--overlap skip|queue] [--missed run|skip]
               [--limit MINUTES] [--until YYYY-MM-DD] [--projects LIST] [--id ID]
   ns schedule add --schedule ID [--scope project|person]

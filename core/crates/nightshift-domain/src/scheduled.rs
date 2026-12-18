@@ -109,6 +109,9 @@ pub struct Schedule {
     pub host: Option<String>,
     pub model: Option<String>,
     pub effort: Option<String>,
+    /// The access the agent works with: `full` lifts its sandbox; anything else keeps it to the
+    /// project.
+    pub access: Option<String>,
     /// Queue a run that comes due while one is running, instead of skipping it.
     pub queue: bool,
     /// Run once for the times a closed app missed, instead of recording them missed.
@@ -128,6 +131,28 @@ pub struct Schedule {
 pub const KIND_PLAN: &str = "plan";
 /// The kind of a schedule that runs Cleaner on its project, with no agent.
 pub const KIND_CLEAN: &str = "clean";
+
+/// What an agent may reach while it works with no one to ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// The project and its git history: it edits, tests and commits there, and what reaches
+    /// past it, the network included, is refused.
+    Project,
+    /// Anything the person's account can: the agent's sandbox is lifted.
+    Full,
+}
+
+impl Access {
+    /// The access a schedule's `access` names: `full`, else the project.
+    #[must_use]
+    pub fn of(word: Option<&str>) -> Self {
+        if word == Some("full") {
+            Self::Full
+        } else {
+            Self::Project
+        }
+    }
+}
 
 impl Schedule {
     /// Whether the schedule starts a plan's shift rather than a prompt's conversation.
@@ -286,6 +311,7 @@ pub fn parse(text: &str, file: &str, project_path: Option<&str>) -> Result<Sched
         host: get("host"),
         model: get("model"),
         effort: get("effort"),
+        access: get("access"),
         queue: get("overlap").as_deref() == Some("queue"),
         run_missed: get("missed").as_deref() != Some("skip"),
         limit_minutes: number("limit")?,

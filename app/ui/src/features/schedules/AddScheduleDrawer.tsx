@@ -1,5 +1,5 @@
 import type { Cadence, ScheduleFields, ScheduleSummary, ScheduleTarget } from "@contracts/schedules";
-import { CADENCES, SCHEDULE_SCOPES, WEEKDAYS } from "@contracts/schedules";
+import { CADENCES, SCHEDULE_SCOPES, WEEKDAYS, SCHEDULE_ACCESS, type ScheduleAccess } from "@contracts/schedules";
 import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
@@ -44,7 +44,7 @@ const fieldsOf = (args: Readonly<Record<string, unknown>>): Record<string, unkno
   }
   const weekdays = filledText(args.weekdays);
   if (weekdays !== undefined) fields.weekdays = weekdays.split(",").map((day) => day.trim());
-  for (const name of ["overlap", "missed", "clean"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
+  for (const name of ["overlap", "missed", "clean", "access"] as const) if (typeof args[name] === "string" && args[name] !== "") fields[name] = args[name];
   return fields;
 };
 
@@ -165,6 +165,7 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
   const [prompt, setPrompt] = useState("");
   const [plan, setPlan] = useState<string | null>(preset?.plan ?? null);
   const [extra, setExtra] = useState({ skill: "", context: "", host: "", model: "", effort: "", timezone: "" });
+  const [access, setAccess] = useState<ScheduleAccess>(SCHEDULE_ACCESS.project);
   const [overlap, setOverlap] = useState<string>("");
   const [missed, setMissed] = useState<string>("");
   const [limit, setLimit] = useState<number | string>("");
@@ -179,7 +180,7 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
   const whatOf = (): Record<string, unknown> => {
     if (cleaning) return { clean: cleanMode };
     const agent = { skill: extra.skill, context: extra.context, host: extra.host, model: extra.model, effort: extra.effort };
-    return { ...(kind === "plan" && onProject ? { plan: plan ?? "" } : { prompt }), ...agent };
+    return kind === "plan" && onProject ? { plan: plan ?? "", ...agent } : { prompt, access, ...agent };
   };
 
   const save = () => {
@@ -265,6 +266,18 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
           </Field>
         ) : (
           <PromptOrPlan kind={kind} once={cadence === "once"} prompt={prompt} onPrompt={setPrompt} plans={onProject ? (plans.data?.plans ?? []).map((candidate) => candidate.name) : null} plan={plan} onPlan={setPlan} />
+        )}
+        {!cleaning && !(kind === "plan" && onProject) && (
+          <Field label={t("form.access")}>
+            <SegmentedControl
+              value={access}
+              onChange={(value) => { setAccess(value === SCHEDULE_ACCESS.full ? SCHEDULE_ACCESS.full : SCHEDULE_ACCESS.project); }}
+              data={Object.values(SCHEDULE_ACCESS).map((value) => ({ value, label: t(`access.${value}`) }))}
+            />
+            <Text size="xs" c="dimmed">
+              {t(`form.accessHint.${access}`)}
+            </Text>
+          </Field>
         )}
         <Anchor component="button" type="button" size="sm" onClick={() => { setMore((value) => !value); }}>
           {more ? t("form.less") : t("form.more")}

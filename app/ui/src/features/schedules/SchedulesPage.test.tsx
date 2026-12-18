@@ -20,6 +20,7 @@ const summary = (overrides: Partial<ScheduleSummary> & Pick<ScheduleSummary, "id
   host: null,
   model: null,
   effort: null,
+  access: null,
   nextDue: "2026-12-07T03:00:00.000Z",
   running: false,
   file: `${overrides.id}.md`,
@@ -104,7 +105,7 @@ describe("the schedules screen", () => {
     await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
     await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
     await waitFor(() => { expect(posts).toEqual([
-        { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions." } } },
+        { url: "/api/schedules", body: { target: { scope: "person" }, fields: { cadence: "daily", name: "Evening check", time: "09:00", prompt: "Check the open decisions.", access: "project" } } },
       ]); },
     );
   });

@@ -16,6 +16,9 @@ const CLIENT_VERSION: &str = "0.1.0";
 /// Every command asks, and the person, not a reviewer model, answers.
 const APPROVAL_POLICY: &str = "untrusted";
 const SANDBOX: &str = "workspace-write";
+/// A thread no one answers never asks: what its sandbox refuses fails, and the agent goes on.
+const UNATTENDED_APPROVAL: &str = "never";
+const FULL_SANDBOX: &str = "danger-full-access";
 const REVIEWER: &str = "user";
 const TEXT_LIMIT: usize = 2_000;
 const MCP_TOOL_CALL: &str = "mcp_tool_call";
@@ -50,6 +53,9 @@ pub struct Thread<'a> {
     pub mcp_url: &'a str,
     pub server: &'a str,
     pub instructions: &'a str,
+    /// The access a thread no one answers works with: it never asks, and its sandbox is the
+    /// project with its git history, or lifted. `None` asks the person about every command.
+    pub unattended: Option<nightshift_domain::scheduled::Access>,
 }
 
 /// How long, in seconds, Codex waits for one of the app's tools: a change waits for the person's yes.
@@ -69,6 +75,19 @@ pub fn thread(id: u64, t: &Thread) -> Value {
     });
     if let Some(m) = t.model {
         params["model"] = json!(m);
+    }
+    match t.unattended {
+        Some(nightshift_domain::scheduled::Access::Project) => {
+            params["approvalPolicy"] = json!(UNATTENDED_APPROVAL);
+            params["config"]["sandbox_workspace_write"] = json!({
+                "writable_roots": [std::path::Path::new(t.cwd).join(".git").display().to_string()],
+            });
+        }
+        Some(nightshift_domain::scheduled::Access::Full) => {
+            params["approvalPolicy"] = json!(UNATTENDED_APPROVAL);
+            params["sandbox"] = json!(FULL_SANDBOX);
+        }
+        None => {}
     }
     match (t.resume, t.fork_through) {
         (None, _) => json!({ "id": id, "method": "thread/start", "params": params }),
@@ -824,6 +843,44 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_no_one_answers_never_asks_and_works_at_its_access() {
+        use nightshift_domain::scheduled::Access;
+        let at = |unattended| {
+            thread(
+                1,
+                &Thread {
+                    cwd: "/work",
+                    model: None,
+                    resume: None,
+                    fork_through: None,
+                    mcp_url: "http://127.0.0.1:1/mcp",
+                    server: "nightshift",
+                    instructions: "",
+                    unattended,
+                },
+            )["params"]
+                .clone()
+        };
+        let project = at(Some(Access::Project));
+        assert_eq!(project["approvalPolicy"], "never");
+        assert_eq!(project["sandbox"], "workspace-write");
+        let git = std::path::Path::new("/work")
+            .join(".git")
+            .display()
+            .to_string();
+        assert_eq!(
+            project["config"]["sandbox_workspace_write"]["writable_roots"],
+            json!([git])
+        );
+        let full = at(Some(Access::Full));
+        assert_eq!(full["approvalPolicy"], "never");
+        assert_eq!(full["sandbox"], "danger-full-access");
+        let asked = at(None);
+        assert_eq!(asked["approvalPolicy"], "untrusted");
+        assert!(asked["config"]["sandbox_workspace_write"].is_null());
+    }
+
+    #[test]
     fn a_fork_names_the_thread_and_the_last_turn_it_keeps() {
         let forked = thread(
             3,
@@ -835,6 +892,7 @@ mod tests {
                 mcp_url: "http://127.0.0.1:1/mcp",
                 server: "nightshift",
                 instructions: "",
+                unattended: None,
             },
         );
         assert_eq!(forked["method"], "thread/fork");
@@ -853,6 +911,7 @@ mod tests {
             mcp_url: "http://x",
             server: "nightshift",
             instructions: "Be helpful.",
+            unattended: None,
         };
         let started = thread(2, &base);
         assert_eq!(started["method"], "thread/start");

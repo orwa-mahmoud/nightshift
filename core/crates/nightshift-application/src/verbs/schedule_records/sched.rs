@@ -16,10 +16,10 @@ pub(super) struct Sched {
     pub(super) context: String,
 }
 
-pub(super) const SCHED_KEYS: [&str; 24] = [
+pub(super) const SCHED_KEYS: [&str; 25] = [
     "id", "scope", "name", "status", "cadence", "every", "time", "weekdays", "monthday", "date",
-    "timezone", "kind", "skill", "plan", "host", "model", "effort", "overlap", "missed", "limit",
-    "until", "projects", "created", "clean",
+    "timezone", "kind", "skill", "plan", "host", "model", "effort", "access", "overlap", "missed",
+    "limit", "until", "projects", "created", "clean",
 ];
 
 impl Sched {
@@ -373,6 +373,13 @@ impl Sched {
                 }
                 self.set(k, v);
             }
+        }
+        if f.seen("access") {
+            let v = f.trimmed("access");
+            if !matches!(v.as_str(), "" | "project" | "full") {
+                return Err(format!("--access must be project or full, got {v}"));
+            }
+            self.set("access", v);
         }
         Ok(())
     }

@@ -66,6 +66,8 @@ pub struct Launch {
     /// Folders beside the working one the agent reads without asking: the one the conversation's
     /// attachments are kept in.
     pub read_dirs: Vec<PathBuf>,
+    /// The access an agent no one answers works with; `None` when the person is there to ask.
+    pub unattended: Option<nightshift_domain::scheduled::Access>,
 }
 
 /// What a connector tells the session.
@@ -453,6 +455,7 @@ mod tests {
             command: "agent-cli".into(),
             effort: None,
             read_dirs: Vec::new(),
+            unattended: None,
         }
     }
 
@@ -750,6 +753,7 @@ mod tests {
             "claude",
             Launch {
                 read_dirs: vec![PathBuf::from("/app/attachments/s1")],
+                unattended: None,
                 ..options()
             },
             Answer::Allow(None),

@@ -74,6 +74,8 @@ The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD
 | `NS_HOST_LAUNCH_SCOPES` | The recorded scopes a revival may name on the host's command line. |
 | `NS_HOST_UNRECORDED_SCOPE` | What Start says when the host records no launch scope at all, so inheriting one cannot work. |
 | `NS_HOST_SCHEDULE_AGENT` | The headless command a scheduled entry runs. Empty means the host has no scheduled entry. |
+| `NS_HOST_SCHEDULE_AGENT_FULL` | The scheduled entry's command with full access, for `schedule.codexAccess` `full`. Empty means the host has one access only. |
+| `NS_HOST_SCHEDULE_ACCESS_NOTE` | What `ns schedule` tells the owner of an entry that runs with the narrower access. `schedule.accessNote` in `rules.json` replaces it. |
 | `NS_HOST_CLI_WORKER` | `1` when a dead IDE session is handed to a CLI worker with a conversation id of its own (`.shift-worker`). |
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
 | `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |

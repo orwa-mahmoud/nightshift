@@ -208,6 +208,7 @@ impl Codex {
                         mcp_url: &l.mcp_url,
                         server: &l.server,
                         instructions: &l.instructions,
+                        unattended: l.unattended,
                     },
                 ));
             }

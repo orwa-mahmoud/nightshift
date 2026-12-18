@@ -39,6 +39,7 @@ fn summary_json(s: &Summary) -> Value {
         "host": k.host,
         "model": k.model,
         "effort": k.effort,
+        "access": k.access,
         "nextDue": s.next_due,
         "running": s.running,
         "file": k.file,
