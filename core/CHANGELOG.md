@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.56.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.55.0...core-v0.56.0) (2026-12-18)
+## 0.1.0 (2026-12-18)
 
 
 ### Features
@@ -10,6 +10,7 @@
 * answer a shift's decisions live from the app, with a countdown ([0c79e73](https://github.com/orwa-mahmoud/nightshift/commit/0c79e73b50e174eaca85d718fe26dd63b918e0f3))
 * answer an item's done criteria one by one in its receipt ([fefbb70](https://github.com/orwa-mahmoud/nightshift/commit/fefbb707e05129402156879844a9d0a5299f8b9a))
 * answer for drafts, findings and health in the assistant's overview ([20ec1b2](https://github.com/orwa-mahmoud/nightshift/commit/20ec1b2e46eab8ccd70a29c27690e4b8e21fef60))
+* **app:** run a scheduled prompt unattended at the access the schedule names ([332585c](https://github.com/orwa-mahmoud/nightshift/commit/332585cb2c4bea41892104cc9957922c2b16ecc0))
 * ask the assistant about every project, with links and the way there ([496bbfa](https://github.com/orwa-mahmoud/nightshift/commit/496bbfac41ea4250a29b71cb64e1f8839a542c8e))
 * attach files, images and the project's records to a message ([6e62114](https://github.com/orwa-mahmoud/nightshift/commit/6e6211464ee12194ac0aed99b0dcd1163d32ec0a))
 * attempt an item several times and keep the best result ([dd0102f](https://github.com/orwa-mahmoud/nightshift/commit/dd0102f74a1cab4cac718fdcf4d89786e221fb33))
@@ -24,6 +25,7 @@
 * diagnose damaged records and resume interrupted archive work ([4c252a2](https://github.com/orwa-mahmoud/nightshift/commit/4c252a2f3e126c71d2660e7bb83c53be01f29882))
 * dictate messages and read answers aloud ([8368e28](https://github.com/orwa-mahmoud/nightshift/commit/8368e287f9bae1902abc53aa4aeedb7c67d73b33))
 * discover agent capabilities and models by host and provider connection ([a8c9c63](https://github.com/orwa-mahmoud/nightshift/commit/a8c9c63557a2505a67dfb8b936c21186a0d8ac54))
+* download the app's screens in the core, never in the plugin ([f268da2](https://github.com/orwa-mahmoud/nightshift/commit/f268da284f8875bf11923d2eb0485d15c7480edb))
 * fill a folder with sample projects ([aec390a](https://github.com/orwa-mahmoud/nightshift/commit/aec390ac936256ff9a3d21087dd23f2e3da09c29))
 * filter and sort decisions and drafts by priority and tag ([c6cb122](https://github.com/orwa-mahmoud/nightshift/commit/c6cb1223289e3d55b79c77f01d20fcf4764aaf18))
 * follow a live run and its Floor from a conversation ([36b0d64](https://github.com/orwa-mahmoud/nightshift/commit/36b0d647cd374e81e79a4c232a08442c507228b3))
@@ -52,6 +54,7 @@
 * record each item's start in the shift log ([e7966e6](https://github.com/orwa-mahmoud/nightshift/commit/e7966e635fd0f5dbbf1bf387cc920ac9f3b9568f))
 * resume shifts from run records across hosts and provider connections ([478dd8b](https://github.com/orwa-mahmoud/nightshift/commit/478dd8b7deedc5adedc81a98fb2bf05e1aebe9e9))
 * review proposals and sequence work on a shared planning board ([cf4bc29](https://github.com/orwa-mahmoud/nightshift/commit/cf4bc29cb49f556ff7347792156829423597041e))
+* run a scheduled Codex shift inside the project unless full access is chosen ([eab1f86](https://github.com/orwa-mahmoud/nightshift/commit/eab1f8636283d9ebee6fc90fddd31600fa03837c))
 * run Nightshift supervision through one minimal native core ([99b53b6](https://github.com/orwa-mahmoud/nightshift/commit/99b53b67757c10f11bdb5e181602e06dec1ce9a1))
 * say before a start what would stop an agent, and show a run as it is ([054551f](https://github.com/orwa-mahmoud/nightshift/commit/054551fa3de5558060deab030f85b99f323cd01f))
 * say what runs and what waits on each project's card ([6bcdfad](https://github.com/orwa-mahmoud/nightshift/commit/6bcdfad4a48cd9439ce4813acc68bb2593b3e445))
@@ -77,6 +80,7 @@
 
 ### Bug Fixes
 
+* end a Cursor shift whose worker finishes before its pid is recorded ([2fc769f](https://github.com/orwa-mahmoud/nightshift/commit/2fc769fd5ecc32c82cdf68da46f55371bae84412))
 * end a finished shift on Cursor when its worker ends ([f5f4c4b](https://github.com/orwa-mahmoud/nightshift/commit/f5f4c4b4c81a77a7c441ceecad0075f053fde6f5))
 * honour a hand-written deadline in the watchman and the fence ([3e8a670](https://github.com/orwa-mahmoud/nightshift/commit/3e8a6709f7594bd6b6e030b95143e8864250692b))
 * keep a plan's later edits when its run is started again ([4bc9b14](https://github.com/orwa-mahmoud/nightshift/commit/4bc9b14c534718af430a211fa3272930d482f1de))
@@ -84,6 +88,6 @@
 * let a session wait on its own subagents without re-prompts or revival ([1553735](https://github.com/orwa-mahmoud/nightshift/commit/1553735ec68687f2bb595a58c487839364ed04ea))
 * never write a session marker through a link left in its place ([b76a39f](https://github.com/orwa-mahmoud/nightshift/commit/b76a39f5425bf89828a8998bf47bd6f45ee8d66f))
 * read how a command ended on a host that wraps its output ([c09a522](https://github.com/orwa-mahmoud/nightshift/commit/c09a52263fef3974f601b177797a35e854fd5f04))
-* rebuild the parking entries when the lot changes within the cache's second ([810ced6](https://github.com/orwa-mahmoud/nightshift/commit/810ced61c6706f4cd1238f75b6d28a83e5d2b757))
 * start a Cursor worker as soon as its chat is open ([59c22e6](https://github.com/orwa-mahmoud/nightshift/commit/59c22e6175a1053c7fdff8b6d4c3b062996a30f3))
+* start Windows PowerShell with its own module path ([2a14c3d](https://github.com/orwa-mahmoud/nightshift/commit/2a14c3d29150c598a7526a7a1e99dec7d016f2cb))
 * title a decision by its question, not its item number ([c8e892d](https://github.com/orwa-mahmoud/nightshift/commit/c8e892d291ea8a9b10af510cb39451e6ec1ac401))

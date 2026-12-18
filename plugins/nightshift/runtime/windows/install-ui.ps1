@@ -387,7 +387,7 @@ try {
         if ($links.Count -gt 0) { Fail 'the screens hold links or special files, which no release of them does; nothing was installed' }
     }
 
-    $rebuild = 'build them with npm run build in app/, or download the release again'
+    $rebuild = 'download the release again, or pass a folder of screens built from it'
     if (-not (Test-Path -LiteralPath (Join-Path $incomingUi $page) -PathType Leaf)) {
         Fail "the screens hold no $page; nothing was installed" 'the file is not a release of the screens'
     }
