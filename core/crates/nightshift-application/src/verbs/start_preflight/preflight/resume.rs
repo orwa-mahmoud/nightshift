@@ -153,7 +153,7 @@ impl Main<'_> {
                 Restored::From(src) => {
                     let shown = src
                         .strip_prefix(site.workspace())
-                        .map_or_else(|_| src.display().to_string(), |r| r.display().to_string());
+                        .map_or_else(|_| src.display().to_string(), nightshift_infra::paths::shown);
                     v.ok(&format!(
                         "policy the continued shift resumes with the policy it ran with, from {shown}"
                     ));

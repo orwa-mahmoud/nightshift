@@ -74,6 +74,13 @@ pub fn relative(from: &str, to: &str) -> String {
     relative_in(from, to, cfg!(windows))
 }
 
+/// `path` as a person reads it in a message: on Windows with `/` between its folders, as a link
+/// names it; unchanged elsewhere.
+#[must_use]
+pub fn shown(path: &Path) -> String {
+    link_form(&path.display().to_string(), cfg!(windows))
+}
+
 /// A path as a link names it. On Windows that is `/` between folders, and without the `\\?\`
 /// that Windows puts in front of a path it resolved; elsewhere a backslash is part of a name.
 fn link_form(path: &str, windows: bool) -> String {
