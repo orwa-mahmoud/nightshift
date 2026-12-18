@@ -37,6 +37,17 @@ fn plain(v: &Value) -> Option<&str> {
     (!json[1..json.len() - 1].contains(['\\', '"'])).then_some(s)
 }
 
+/// A path that is [`plain`], or on Windows one whose only escapes are the backslashes between
+/// its parts.
+fn plain_path(v: &Value) -> Option<&str> {
+    plain(v).or_else(|| {
+        let s = v.as_str()?;
+        let json = nightshift_domain::json::compact(v);
+        let unescaped = json[1..json.len() - 1].replace("\\\\", "");
+        (cfg!(windows) && !unescaped.contains(['\\', '"'])).then_some(s)
+    })
+}
+
 fn hex64(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -171,7 +182,7 @@ pub fn read(text: &str, workspace_target: &Path) -> Result<Transaction, Malforme
     let target = match field("workTarget") {
         Value::Null => workspace_target.to_path_buf(),
         t => PathBuf::from(
-            plain(t)
+            plain_path(t)
                 .filter(|t| nightshift_domain::path_text::is_absolute(t))
                 .ok_or("workTarget")?,
         ),
@@ -413,7 +424,7 @@ impl Transaction {
 
     /// The recipe's allowed files, when it still names this capability.
     fn recipe_allowed(&self) -> Option<(PathBuf, Value, Vec<String>)> {
-        let path = PathBuf::from(plain(&self.recipe)?);
+        let path = PathBuf::from(plain_path(&self.recipe)?);
         if !path.is_absolute() || !path.is_file() {
             return None;
         }
