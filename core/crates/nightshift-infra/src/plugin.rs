@@ -57,7 +57,7 @@ const LAUNCHER_OUTPUT: usize = 1024 * 1024;
 #[must_use]
 pub fn launcher(root: &Path) -> std::process::Command {
     if cfg!(windows) {
-        let mut shell = std::process::Command::new(crate::process::windows_powershell());
+        let mut shell = crate::process::windows_powershell_command();
         shell
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(root.join("runtime/windows/ns.ps1"));

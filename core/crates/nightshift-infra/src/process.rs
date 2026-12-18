@@ -102,6 +102,16 @@ pub fn windows_powershell() -> String {
     )
 }
 
+/// Windows PowerShell, started without the module path of the PowerShell that started this
+/// process: PowerShell 7 puts its own modules on `PSModulePath`, and Windows PowerShell then fails
+/// to load the ones it ships, `Get-FileHash` among them. Without it, Windows PowerShell uses its own.
+#[must_use]
+pub fn windows_powershell_command() -> Command {
+    let mut cmd = Command::new(windows_powershell());
+    cmd.env_remove("PSModulePath");
+    cmd
+}
+
 /// Keep this process's standard input, output and error from passing to the processes it starts,
 /// past the copies each one is given. On Windows every inheritable handle goes to each process
 /// started, so a worker started two levels down would hold the first one's output open and keep
@@ -784,7 +794,7 @@ mod sys {
     const ROW: &str = "ForEach-Object { \"{0}`t{1}`t{2}`t{3}`t{4}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
     fn powershell(script: &str) -> Command {
-        let mut cmd = Command::new(super::windows_powershell());
+        let mut cmd = super::windows_powershell_command();
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
         cmd
     }
