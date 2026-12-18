@@ -517,16 +517,21 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     let pid = process::detach(spec.work, Some(spec.output), &wrapped, &[])
         .map_err(|e| Refused::NotStarted(e.to_string()))?
         .id();
-    let start = process::start_time(&pid.to_string());
-    lease::attach_process(
-        site,
-        spec.host,
-        &nonce,
-        generation,
-        &pid.to_string(),
-        &start,
-    )
-    .map_err(|_| Refused::NotStarted("the lease no longer names this worker".to_owned()))?;
+    let pid_text = pid.to_string();
+    let attach =
+        |start: &str| lease::attach_process(site, spec.host, &nonce, generation, &pid_text, start);
+    // The pid goes on the lease at once: reading the process's start time can take longer than a
+    // quick worker runs, and its end is judged by the pid the lease names.
+    let attached = attach("").and_then(|()| attach(&process::start_time(&pid_text)));
+    // A worker that already recorded its end ran: its run let the lease go as it closed.
+    let finished = || {
+        fs::read_to_string(&result).is_ok_and(|text| text.lines().any(|l| l.starts_with("ended=")))
+    };
+    if attached.is_err() && !finished() {
+        return Err(Refused::NotStarted(
+            "the lease no longer names this worker".to_owned(),
+        ));
+    }
     Ok(pid)
 }
 
