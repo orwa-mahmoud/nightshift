@@ -277,7 +277,8 @@ mod published {
             self.root.join("mirror")
         }
 
-        /// The runtime files of the plugin in the checkout, whose installer the app runs.
+        /// The runtime files of the plugin in the checkout, whose installer the app runs, in a copy
+        /// that names no screens; a case that wants named screens adds its own.
         fn with_installer(self) -> Self {
             let source =
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/runtime");
@@ -291,6 +292,17 @@ mod published {
                     .unwrap();
                 }
             }
+            let names = self.root.join("plugin/runtime/ui-release.tsv");
+            let text = std::fs::read_to_string(&names).unwrap();
+            let unnamed: Vec<&str> = text
+                .lines()
+                .filter(|line| {
+                    !["version\t", "contract\t", "sha256\t"]
+                        .iter()
+                        .any(|row| line.starts_with(row))
+                })
+                .collect();
+            std::fs::write(&names, unnamed.join("\n") + "\n").unwrap();
             self
         }
 
