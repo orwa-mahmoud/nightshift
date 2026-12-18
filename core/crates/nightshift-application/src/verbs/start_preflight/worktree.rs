@@ -453,8 +453,8 @@ impl Phase<'_> {
             return Ok(());
         }
         // As a shell's command substitution reads it: trailing newlines gone, the last three
-        // lines on one line.
-        let lines: Vec<&str> = text.trim_end_matches('\n').split('\n').collect();
+        // lines on one line, a Windows line ending read as one.
+        let lines: Vec<&str> = text.trim_end_matches(['\n', '\r']).lines().collect();
         let tail = lines[lines.len().saturating_sub(3)..].join(" ");
         Err(Self::refuse(
             v,
