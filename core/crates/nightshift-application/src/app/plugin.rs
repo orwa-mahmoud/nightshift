@@ -94,9 +94,9 @@ fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
     }
     let Some(core) = own_core.or_else(|| nightshift_infra::plugin::core_exe(&root)) else {
         let why = format!(
-            "the runtime at {} has no core for this computer: run {}",
+            "the runtime at {} has no core for this computer: install it with {}",
             root.display(),
-            root.join("runtime/install-core").display()
+            nightshift_infra::core_release::INSTALL_COMMAND
         );
         return Runtime::Unusable { source, root, why };
     };

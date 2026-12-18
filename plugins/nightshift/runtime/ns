@@ -35,9 +35,16 @@ if [ "${1:-}" = install-core ]; then
   exec "$ns_root/runtime/install-core" "$@"
 fi
 
+# The installer works on files and the store; downloading a release is the core's.
 if [ "${1:-}" = install-ui ]; then
-  shift
-  exec "$ns_root/runtime/install-ui" "$@"
+  for arg; do
+    case "$arg" in
+      --from | --list | --pin | --unpin | --remove)
+        shift
+        exec "$ns_root/runtime/install-ui" "$@"
+        ;;
+    esac
+  done
 fi
 
 # shellcheck source=core-release.sh
@@ -58,6 +65,6 @@ fi
 NIGHTSHIFT_PLUGIN_ROOT="$ns_root"
 export NIGHTSHIFT_PLUGIN_ROOT
 case "${1:-}" in
-  hook | watchman | worker-done | custom-done | ui | version) exec "$ns_bin" "$@" ;;
+  hook | watchman | worker-done | custom-done | ui | install-ui | version) exec "$ns_bin" "$@" ;;
 esac
 exec "$ns_bin" dispatch "$@"

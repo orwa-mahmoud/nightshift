@@ -78,7 +78,7 @@ pub fn newer(version: &str, than: &str) -> bool {
 }
 
 /// The value of `name` in `file` of the plugin at `root`, a table of tab-separated rows.
-fn row(root: &Path, file: &str, name: &str) -> Result<String, String> {
+pub(crate) fn row(root: &Path, file: &str, name: &str) -> Result<String, String> {
     let path = root.join(file);
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
@@ -124,10 +124,7 @@ fn tags(index: &str, package: &str) -> Result<Tags, String> {
 /// # Errors
 /// No address is named, or one cannot be read.
 pub fn ask(root: &Path) -> Result<Published, String> {
-    let index = match std::env::var(INDEX_ENV) {
-        Ok(index) if !index.is_empty() => index,
-        _ => row(root, ADDRESSES_FILE, "index")?,
-    };
+    let index = index(root)?;
     let plugin = row(root, ADDRESSES_FILE, "plugin")?;
     let screens = row(root, ADDRESSES_FILE, "screens")?;
     Ok(Published {
@@ -135,6 +132,27 @@ pub fn ask(root: &Path) -> Result<Published, String> {
         screens: tags(&index, &screens)?,
         at: crate::clock::epoch_now(),
     })
+}
+
+/// The newest screens published for `contract`, asking for the screens' tags alone; `None` when
+/// none are.
+///
+/// # Errors
+/// No address is named, or it cannot be read.
+pub fn published_screens(root: &Path, contract: &str) -> Result<Option<String>, String> {
+    let published = Published {
+        plugin: None,
+        screens: tags(&index(root)?, &row(root, ADDRESSES_FILE, "screens")?)?,
+        at: crate::clock::epoch_now(),
+    };
+    Ok(published.screens_for(contract).map(str::to_owned))
+}
+
+fn index(root: &Path) -> Result<String, String> {
+    match std::env::var(INDEX_ENV) {
+        Ok(index) if !index.is_empty() => Ok(index),
+        _ => row(root, ADDRESSES_FILE, "index"),
+    }
 }
 
 fn kept_file() -> Option<PathBuf> {

@@ -28,7 +28,9 @@ if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-core') {
     & (Join-Path $PSScriptRoot 'install-core.ps1') @installArgs
     exit $LASTEXITCODE
 }
-if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-ui') {
+# The installer works on files and the store; downloading a release is the core's.
+$storeOptions = @('--from', '--list', '--pin', '--unpin', '--remove')
+if ($Rest.Count -gt 0 -and $Rest[0] -ceq 'install-ui' -and @($Rest | Where-Object { $storeOptions -ccontains $_ }).Count -gt 0) {
     $installArgs = @()
     if ($Rest.Count -gt 1) { $installArgs = $Rest[1..($Rest.Count - 1)] }
     & (Join-Path $PSScriptRoot 'install-ui.ps1') @installArgs
@@ -52,7 +54,7 @@ if ($null -eq $core) {
 }
 
 $env:NIGHTSHIFT_PLUGIN_ROOT = $pluginRoot
-if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui', 'version') -ccontains $first) {
+if (@('hook', 'watchman', 'worker-done', 'custom-done', 'ui', 'install-ui', 'version') -ccontains $first) {
     & $core @Rest
 } else {
     & $core dispatch @Rest

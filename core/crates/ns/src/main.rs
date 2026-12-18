@@ -34,6 +34,9 @@ fn main() -> ExitCode {
     if verb == nightshift_application::UI_VERB {
         return ExitCode::from(nightshift_http::run(&rest));
     }
+    if verb == nightshift_application::INSTALL_UI_VERB {
+        return ExitCode::from(nightshift_application::app::updates::install_ui_verb(&rest));
+    }
     if let Some(code) = nightshift_application::run(&verb, &rest) {
         return ExitCode::from(code);
     }

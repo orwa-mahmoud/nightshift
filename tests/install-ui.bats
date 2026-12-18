@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
-# The app's screens released on their own: runtime/install-ui puts each verified release in the
-# per-user store, one folder per version, and the core serves the newest one built for its
-# contract. Every case works on a copy of the plugin folder outside the checkout, with its own
-# home folder, and downloads come from a local mirror.
+# The app's screens released on their own: the core downloads a release, runtime/install-ui puts
+# each verified release in the per-user store, one folder per version, and the core serves the
+# newest one built for its contract. Every case works on a copy of the plugin folder outside the
+# checkout, with its own home folder, and downloads come from a local mirror.
 
 load helpers
 
@@ -13,10 +13,12 @@ setup() {
   cp -R "$BATS_TEST_DIRNAME/../plugins/nightshift" "$PKG"
   rm -rf "$PKG/bin" "$PKG/ui"
   CORE="$(core_bin)"
+  mkdir -p "$PKG/bin" "$T/mirror/tags"
+  cp "$CORE" "$PKG/bin/ns"
   export HOME="$T/home"
   unset XDG_DATA_HOME
   export NIGHTSHIFT_UI_MIRROR="file://$T/mirror/app-v{version}"
-  export NIGHTSHIFT_UI_INDEX="file://$T/mirror/index"
+  export NIGHTSHIFT_UPDATES_INDEX="file://$T/mirror/tags/{package}"
   STORE="$HOME/.local/share/nightshift/ui"
   OURS="$("$CORE" ui --list-screens | sed -n '1s/^Core .*, contract //p')"
   [ -n "$OURS" ]
@@ -43,10 +45,11 @@ pack() {
   printf '%s  %s\n' "$(sha "$2")" "$(basename "$2")" >"$2.sha256"
 }
 
-# publish <version> [<contract>] — that release in the mirror, and its tag in the mirror's list.
+# publish <version> [<contract>] — that release in the mirror; when it is built for this core, the
+# registry's tag for this core's contract names it.
 publish() {
   pack "$(screens "$@")" "$T/mirror/app-v$1/nightshift-ui-$1.tar.gz"
-  printf 'app-v%s\n' "$1" >>"$T/mirror/index"
+  [ -n "${2:-}" ] || printf '{"latest":"%s","contract-%s":"%s"}\n' "$1" "${OURS:0:16}" "$1" >"$T/mirror/tags/nightshift-ui"
 }
 
 # The store's whole content, to compare before and after a refused install.
@@ -64,63 +67,44 @@ store_listing() { (cd "$STORE" 2>/dev/null && find . | sort); }
 
 @test "an installed version is kept as it is" {
   publish 1.0.0
-  "$PKG/runtime/install-ui" --version 1.0.0 >/dev/null
+  "$PKG/runtime/ns" install-ui --version 1.0.0 >/dev/null
   before="$(ls -li "$STORE/1.0.0/index.html")"
   rm -rf "$T/mirror"
-  run "$PKG/runtime/install-ui" --version 1.0.0
+  run "$PKG/runtime/ns" install-ui --version 1.0.0
   [ "$status" -eq 0 ]
   [[ "$output" == "screens 1.0.0 are installed at $STORE/1.0.0" ]] || false
   [ "$(ls -li "$STORE/1.0.0/index.html")" = "$before" ]
 }
 
-@test "with no version, the newest published release is installed, by number and not by text" {
+@test "with no version, the newest release published for this core's contract is installed" {
   publish 0.9.0
   publish 0.10.0
-  printf 'v0.55.0\ncore-v3.0.0\napp-v0.11.0-rc.1\n' >>"$T/mirror/index"
-  run "$PKG/runtime/install-ui"
+  publish 0.11.0 another-contract
+  run "$PKG/runtime/ns" install-ui
   [ "$status" -eq 0 ]
   [[ "$output" == "installed screens 0.10.0 at $STORE/0.10.0"* ]] || false
-  [ ! -e "$STORE/0.9.0" ]
-  run "$PKG/runtime/install-ui"
+  [ ! -e "$STORE/0.9.0" ] && [ ! -e "$STORE/0.11.0" ]
+  run "$PKG/runtime/ns" install-ui
   [ "$status" -eq 0 ]
-  [[ "$output" == "screens 0.10.0, the newest published, are installed at"* ]] || false
+  [[ "$output" == "screens 0.10.0 are installed at $STORE/0.10.0" ]] || false
 }
 
-@test "the newest release is read from a list shaped like the releases API's answer" {
-  publish 1.2.0
-  publish 1.10.0
-  cat >"$T/mirror/index" <<'JSON'
-[
-  {
-    "tag_name": "v0.56.0",
-    "name": "v0.56.0",
-    "body": "see \"tag_name\": \"app-v9.9.9\" in the notes"
-  },
-  {
-    "tag_name": "app-v1.10.0",
-    "draft": false
-  },
-  {"url":"https://example.invalid/3","tag_name":"app-v1.2.0","draft":false}
-]
-JSON
-  run "$PKG/runtime/install-ui"
-  [ "$status" -eq 0 ]
-  [[ "$output" == "installed screens 1.10.0 at"* ]] || false
-}
-
-@test "a mirror with no list of releases needs the version named" {
+@test "the plugin's installer downloads nothing, and with no core a download says where to install it" {
   publish 1.0.0
-  unset NIGHTSHIFT_UI_INDEX
-  run "$PKG/runtime/install-ui"
+  run "$PKG/runtime/install-ui" --version 1.0.0
   [ "$status" -eq 1 ]
-  [[ "$output" == *"NIGHTSHIFT_UI_INDEX"*"--version"* ]] || false
+  [[ "$output" == *"downloads nothing"*"install-ui [--version <version>]"* ]] || false
+  rm -rf "$PKG/bin"
+  run "$PKG/runtime/ns" install-ui --version 1.0.0
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not installed"*"$PKG/README.md"* ]] || false
   [ ! -e "$STORE/1.0.0" ]
 }
 
 @test "--from installs with no network: the archive, the folder that holds it, or built screens" {
   pack "$(screens 1.0.0)" "$T/bundle/nightshift-ui-1.0.0.tar.gz"
   pack "$(screens 1.1.0)" "$T/bundle/nightshift-ui-1.1.0.tar.gz"
-  export NIGHTSHIFT_UI_MIRROR="file://$T/nowhere" NIGHTSHIFT_UI_INDEX="file://$T/nowhere"
+  export NIGHTSHIFT_UI_MIRROR="file://$T/nowhere" NIGHTSHIFT_UPDATES_INDEX="file://$T/nowhere"
   run "$PKG/runtime/install-ui" --from "$T/bundle/nightshift-ui-1.0.0.tar.gz"
   [ "$status" -eq 0 ]
   [[ "$output" == "installed screens 1.0.0 at $STORE/1.0.0"* ]] || false
@@ -149,11 +133,11 @@ JSON
 
 @test "a download that misses its published digest is refused, and the store stays as it was" {
   publish 1.0.0
-  "$PKG/runtime/install-ui" --version 1.0.0 >/dev/null
+  "$PKG/runtime/ns" install-ui --version 1.0.0 >/dev/null
   publish 1.1.0
   printf 'tampered' >>"$T/mirror/app-v1.1.0/nightshift-ui-1.1.0.tar.gz"
   before="$(store_listing)"
-  run "$PKG/runtime/install-ui" --version 1.1.0
+  run "$PKG/runtime/ns" install-ui --version 1.1.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not match its published SHA-256"*"nothing was installed"* ]] || false
   [ "$(store_listing)" = "$before" ]
@@ -167,13 +151,13 @@ name_screens() {
 @test "--named installs the screens the plugin copy names, checked against its own digest" {
   publish 1.0.0
   publish 2.0.0
-  run "$PKG/runtime/install-ui" --named
+  run "$PKG/runtime/ns" install-ui --named
   [ "$status" -eq 1 ]
-  [[ "$output" == *"this plugin copy names no screens"* ]] || false
+  [[ "$output" == *"names no version"* ]] || false
   name_screens 1.0.0 "$(sha "$T/mirror/app-v1.0.0/nightshift-ui-1.0.0.tar.gz")"
   # The plugin's digest is the one that counts, so the file beside the archive is not asked for.
   rm "$T/mirror/app-v1.0.0/nightshift-ui-1.0.0.tar.gz.sha256"
-  run "$PKG/runtime/install-ui" --named
+  run "$PKG/runtime/ns" install-ui --named
   [ "$status" -eq 0 ]
   [ -f "$STORE/1.0.0/index.html" ]
   [ ! -e "$STORE/2.0.0" ]
@@ -182,7 +166,7 @@ name_screens() {
 @test "--named refuses an archive other than the one the plugin copy names" {
   publish 1.0.0
   name_screens 1.0.0 "$(printf 'another' | sha /dev/stdin)"
-  run "$PKG/runtime/install-ui" --named
+  run "$PKG/runtime/ns" install-ui --named
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not match"* ]] || false
   [ ! -e "$STORE/1.0.0" ]
@@ -190,15 +174,15 @@ name_screens() {
 
 @test "a download that fails leaves the store as it was and names the offline way" {
   publish 1.0.0
-  "$PKG/runtime/install-ui" --version 1.0.0 >/dev/null
+  "$PKG/runtime/ns" install-ui --version 1.0.0 >/dev/null
   before="$(store_listing)"
-  run "$PKG/runtime/install-ui" --version 7.7.7
+  run "$PKG/runtime/ns" install-ui --version 7.7.7
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not download"*"--from"* ]] || false
   [ "$(store_listing)" = "$before" ]
   publish 1.1.0
   rm "$T/mirror/app-v1.1.0/nightshift-ui-1.1.0.tar.gz.sha256"
-  run "$PKG/runtime/install-ui" --version 1.1.0
+  run "$PKG/runtime/ns" install-ui --version 1.1.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"could not download"*".sha256"* ]] || false
   [ "$(store_listing)" = "$before" ]
@@ -206,7 +190,7 @@ name_screens() {
 
 @test "screens whose manifest names another version are refused" {
   pack "$(screens 1.0.0)" "$T/mirror/app-v2.0.0/nightshift-ui-2.0.0.tar.gz"
-  run "$PKG/runtime/install-ui" --version 2.0.0
+  run "$PKG/runtime/ns" install-ui --version 2.0.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"names version 1.0.0, not 2.0.0"* ]] || false
   [ ! -e "$STORE/2.0.0" ] && [ ! -e "$STORE/1.0.0" ]
@@ -217,7 +201,7 @@ name_screens() {
   dir="$(screens 1.0.0)"
   rm "$dir/manifest.json"
   pack "$dir" "$T/mirror/app-v1.0.0/nightshift-ui-1.0.0.tar.gz"
-  run "$PKG/runtime/install-ui" --version 1.0.0
+  run "$PKG/runtime/ns" install-ui --version 1.0.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"hold no manifest.json"* ]] || false
   printf '{ "version": "1.0.0" ' >"$dir/manifest.json"
@@ -257,13 +241,13 @@ PY
     a="$T/mirror/app-v$v/nightshift-ui-$v.tar.gz"
     printf '%s\n' "$(sha "$a")" >"$a.sha256"
   done
-  run "$PKG/runtime/install-ui" --version 1.0.0
+  run "$PKG/runtime/ns" install-ui --version 1.0.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"outside its nightshift-ui/ folder"* ]] || false
-  run "$PKG/runtime/install-ui" --version 1.0.1
+  run "$PKG/runtime/ns" install-ui --version 1.0.1
   [ "$status" -eq 1 ]
   [[ "$output" == *"links or special files"* ]] || false
-  run "$PKG/runtime/install-ui" --version 1.0.2
+  run "$PKG/runtime/ns" install-ui --version 1.0.2
   [ "$status" -eq 1 ]
   [[ "$output" == *"links or special files"* ]] || false
   [ -z "$(find "$T" -name escaped)" ]
@@ -274,25 +258,23 @@ PY
 @test "a newer version installs beside the earlier one" {
   publish 1.0.0
   publish 1.1.0
-  "$PKG/runtime/install-ui" --version 1.0.0 >/dev/null
-  run "$PKG/runtime/install-ui"
+  "$PKG/runtime/ns" install-ui --version 1.0.0 >/dev/null
+  run "$PKG/runtime/ns" install-ui
   [ "$status" -eq 0 ]
   [ "$(cat "$STORE/1.0.0/index.html")" = "$(cat "$T/built/1.0.0/nightshift-ui/index.html")" ]
   [ "$(cat "$STORE/1.1.0/index.html")" = "$(cat "$T/built/1.1.0/nightshift-ui/index.html")" ]
 }
 
 @test "--list with no core lists the store; with one, the core says which screens it serves" {
-  run "$PKG/runtime/install-ui" --list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"No screens are installed in $STORE"* ]] || false
   publish 0.9.0
   publish 0.10.0
   publish 0.11.0 another-contract
-  for v in 0.9.0 0.10.0 0.11.0; do "$PKG/runtime/install-ui" --version "$v" >/dev/null; done
+  for v in 0.9.0 0.10.0 0.11.0; do "$PKG/runtime/ns" install-ui --version "$v" >/dev/null; done
+  rm -rf "$PKG/bin"
   run "$PKG/runtime/install-ui" --list
   [ "$status" -eq 0 ]
   for v in 0.9.0 0.10.0 0.11.0; do [[ "$output" == *"$v"*"$STORE/$v"* ]] || false; done
-  [[ "$output" == *"0.11.0"*"contract another-contract"*"core this copy runs is not installed"* ]] || false
+  [[ "$output" == *"0.11.0"*"contract another-contract"*"core this copy runs is not installed"*"$PKG/README.md"* ]] || false
 
   mkdir -p "$PKG/bin"
   cp "$CORE" "$PKG/bin/ns"
@@ -305,9 +287,7 @@ PY
 @test "--pin serves an earlier version until --unpin, and only an installed one" {
   publish 0.9.0
   publish 0.10.0
-  for v in 0.9.0 0.10.0; do "$PKG/runtime/install-ui" --version "$v" >/dev/null; done
-  mkdir -p "$PKG/bin"
-  cp "$CORE" "$PKG/bin/ns"
+  for v in 0.9.0 0.10.0; do "$PKG/runtime/ns" install-ui --version "$v" >/dev/null; done
   run "$PKG/runtime/install-ui" --pin 0.8.0
   [ "$status" -eq 1 ]
   [[ "$output" == *"0.8.0 are not installed"* ]] || false
@@ -324,9 +304,7 @@ PY
 @test "--remove deletes one version, so the core falls back to the one before" {
   publish 0.9.0
   publish 0.10.0
-  for v in 0.9.0 0.10.0; do "$PKG/runtime/install-ui" --version "$v" >/dev/null; done
-  mkdir -p "$PKG/bin"
-  cp "$CORE" "$PKG/bin/ns"
+  for v in 0.9.0 0.10.0; do "$PKG/runtime/ns" install-ui --version "$v" >/dev/null; done
   "$PKG/runtime/install-ui" --pin 0.10.0 >/dev/null
   run "$PKG/runtime/install-ui" --remove 0.10.0
   [ "$status" -eq 1 ]
@@ -346,7 +324,10 @@ PY
 }
 
 @test "a version that is not one, and options that do not go together, are refused" {
-  run "$PKG/runtime/install-ui" --version ../../elsewhere
+  run "$PKG/runtime/ns" install-ui --version ../../elsewhere
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"is not a version"* ]] || false
+  run "$PKG/runtime/install-ui" --from "$T" --version ../../elsewhere
   [ "$status" -eq 1 ]
   [[ "$output" == *"is not a version"* ]] || false
   run "$PKG/runtime/install-ui" --remove 1.0.0 --pin 1.0.0
@@ -359,7 +340,7 @@ PY
 @test "XDG_DATA_HOME moves the store" {
   publish 1.0.0
   export XDG_DATA_HOME="$T/data"
-  run "$PKG/runtime/install-ui" --version 1.0.0
+  run "$PKG/runtime/ns" install-ui --version 1.0.0
   [ "$status" -eq 0 ]
   [ -f "$T/data/nightshift/ui/1.0.0/index.html" ]
   [ ! -e "$STORE" ]

@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use nightshift_infra::scratch::Scratch;
 use nightshift_infra::updates::{self, Published};
-use nightshift_infra::{clock, plugin};
+use nightshift_infra::{clock, plugin, screens_fetch, screens_store};
 
 use crate::host_registry;
 
@@ -140,15 +141,123 @@ pub fn install_screens(serving: &Serving) -> Result<bool, String> {
     let Some(version) = last().and_then(|p| ready(&p, serving)) else {
         return Ok(false);
     };
-    fetch(&["--version", &version])?;
+    Release::Version(version).install(Said::Kept)?;
     Ok(true)
 }
 
-fn fetch(which: &[&str]) -> Result<(), String> {
-    let root = plugin::root().ok_or("no plugin folder holds the installer")?;
-    let mut args = vec![crate::INSTALL_UI_VERB];
-    args.extend_from_slice(which);
-    plugin::run_launcher(&root, &args)
+/// A release of the screens to download and install.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Release {
+    /// That version, checked against the SHA-256 it publishes.
+    Version(String),
+    /// The ones the plugin copy names, checked against the SHA-256 it pins.
+    Named,
+    /// The newest published for this core's contract.
+    Newest,
+}
+
+/// Where the installer's own words go: to the person who ran the command, or into the error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    Shown,
+    Kept,
+}
+
+impl Release {
+    /// Download it and hand it to the plugin's installer, which verifies and unpacks it.
+    ///
+    /// # Errors
+    /// No plugin copy or store is there, nothing is published for this core, a download fails,
+    /// or the installer refuses the archive; the text says which.
+    pub fn install(&self, said: Said) -> Result<(), String> {
+        let root = plugin::root().ok_or("no plugin folder holds the installer")?;
+        let (version, pinned) = match self {
+            Self::Version(version) => (version.clone(), None),
+            Self::Named => {
+                let (version, sha) = screens_fetch::named(&root)?;
+                (version, Some(sha))
+            }
+            Self::Newest => {
+                let version = updates::published_screens(&root, &contract::digest())?
+                    .ok_or("no release of the screens is published for this core")?;
+                (version, None)
+            }
+        };
+        screens_fetch::check_version(&version)?;
+        let store = screens_store::store()
+            .ok_or("neither XDG_DATA_HOME nor HOME is set, so there is no store for the screens")?;
+        let installed = screens_store::store_path(&store, &version);
+        if installed.join(screens_store::INDEX).is_file() {
+            if said == Said::Shown {
+                println!("screens {version} are installed at {}", installed.display());
+            }
+            return Ok(());
+        }
+        let incoming = store.join(screens_store::INCOMING);
+        std::fs::create_dir_all(&incoming)
+            .map_err(|e| format!("cannot create {}: {e}", incoming.display()))?;
+        let scratch = Scratch::new(&incoming)?;
+        let archive = screens_fetch::download(&root, &version, pinned.as_deref(), scratch.path())?;
+        let archive = archive.display().to_string();
+        let args = [
+            crate::INSTALL_UI_VERB,
+            "--from",
+            &archive,
+            "--version",
+            &version,
+        ];
+        match said {
+            Said::Kept => plugin::run_launcher(&root, &args),
+            Said::Shown => {
+                let done = plugin::launcher(&root).args(args).status().map_err(|e| {
+                    format!("{} could not start: {e}", plugin::ns_command(Some(&root)))
+                })?;
+                if done.success() {
+                    Ok(())
+                } else {
+                    Err(String::new())
+                }
+            }
+        }
+    }
+}
+
+/// `ns install-ui`: download a release of the screens and install it; the installer's own
+/// options (`--from`, `--list`, `--pin`, `--unpin`, `--remove`) go to it unchanged.
+#[must_use]
+pub fn install_ui_verb(args: &[String]) -> u8 {
+    let release = match args {
+        [] => Release::Newest,
+        [flag] if flag == "--named" => Release::Named,
+        [flag, version] if flag == "--version" => Release::Version(version.clone()),
+        _ => {
+            let Some(root) = plugin::root() else {
+                eprintln!("install-ui: no plugin folder holds the installer");
+                return 1;
+            };
+            let mut all = vec![crate::INSTALL_UI_VERB.to_owned()];
+            all.extend_from_slice(args);
+            return match plugin::launcher(&root).args(&all).status() {
+                Ok(done) => done.code().and_then(|c| u8::try_from(c).ok()).unwrap_or(1),
+                Err(e) => {
+                    eprintln!(
+                        "install-ui: {} could not start: {e}",
+                        plugin::ns_command(Some(&root))
+                    );
+                    1
+                }
+            };
+        }
+    };
+    match release.install(Said::Shown) {
+        Ok(()) => 0,
+        Err(e) => {
+            if !e.is_empty() {
+                eprintln!("install-ui: {e}");
+            }
+            1
+        }
+    }
 }
 
 /// The screens to fetch before the app starts.
@@ -174,8 +283,8 @@ impl Wanted {
     /// They cannot be fetched or checked; the text is what the installer said.
     pub fn fetch(&self) -> Result<(), String> {
         match self {
-            Self::Named(_) => fetch(&["--named"]),
-            Self::Newest(version) => fetch(&["--version", version]),
+            Self::Named(_) => Release::Named.install(Said::Kept),
+            Self::Newest(version) => Release::Version(version.clone()).install(Said::Kept),
         }
     }
 }

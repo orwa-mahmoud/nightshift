@@ -74,39 +74,43 @@ Antigravity.
 ## Requirements
 
 - **A supported host:** Claude Code, Codex, Cursor, or Antigravity.
-- **macOS or Linux:** a POSIX `sh` for the launcher, `curl` or `wget` to download the core, and
-  `sha256sum`, `shasum` or `openssl` to verify it. No `jq`, Python or Node.js.
-- **Native Windows:** PowerShell 5.1 or later for the launcher. No Git Bash, WSL, Node.js, Python,
-  or `jq`.
+- **macOS or Linux:** a POSIX `sh` for the launcher, and `sha256sum`, `shasum` or `openssl` to
+  verify the core. No `jq` or Python.
+- **Native Windows:** PowerShell 5.1 or later for the launcher. No Git Bash, WSL, Python, or `jq`.
+- **Node.js 22.22 or later**, for the one command that installs the core.
 - **Git:** for a shift that works a repository. A plain folder needs none.
-- **Network access once per release**, to download the core. Shifts and hooks need none.
+- **Network access once per release**, to install the core. Shifts and hooks need none.
 
 ## The core
 
-The plugin runs one native program, the Nightshift core, and installs no package. The first
-Nightshift command after an install or an update downloads the core that plugin version runs from
-the core's GitHub release, checks it against the SHA-256 the plugin pins, and keeps it in a per-user folder:
-`~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when set), or
-`%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows. Earlier versions stay, so a shift
-that is running through an update keeps its core. Hooks never download: until the core is
-installed, they say so and name the command that installs it.
+The plugin runs one native program, the Nightshift core, and downloads nothing itself. Install the
+core once, and again when an update names a newer one:
 
-To install it yourself, or with no network on the computer that runs the agent, download the asset
-for your platform from the core's release (for example `ns-linux-x64`) and run the plugin's installer:
+```bash
+npx nightshift-agents@latest
+```
+
+It installs the core for your platform, checks it against the SHA-256 the plugin pins, keeps it in
+a per-user folder, `~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when
+set) or `%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows, and opens the app.
+Earlier versions stay, so a shift that is running through an update keeps its core. Until the core
+is installed, Nightshift's commands say so and point here, and its hooks end quietly.
+
+With no Node.js, or no network on the computer that runs the agent, download the asset for your
+platform from the core's release (for example `ns-linux-x64`) and run the plugin's installer:
 
 ```bash
 "<plugin folder>/runtime/ns" install-core --from <the downloaded file, or the folder that holds it>
 ```
 
 Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from <file or folder>`.
-`ns install-core --check` says whether the core is installed. `NIGHTSHIFT_CORE_MIRROR` points the
-download at a mirror of the release assets.
+`ns install-core --check` says whether the core is installed.
 
 ## Updating
 
-Update the plugin, and the rest follows. Each plugin version names the core it runs and the screens
-that fit it: the first Nightshift command after an update downloads that core, and `ns ui` fetches
-those screens as it starts.
+Update the plugin, then the core. Each plugin version names the core it runs and the screens that
+fit it: when an update names a newer core, Nightshift's commands say so until
+`npx nightshift-agents@latest` installs it, and `ns ui` fetches the named screens as it starts.
 
 - **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the
   Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
@@ -126,27 +130,29 @@ once, and has the switch that stops it. It sends nothing about you or your proje
 
 The app's screens are released on their own, under tags named `app-v<version>`, each version built
 for one contract with the core. A native install carries the screens of its release beside the
-core. `ns install-ui` adds a later release of the screens alone, with no core, Node.js or package
+core. `ns install-ui` adds a later release of the screens alone, with no Node.js or package
 manager:
 
 ```bash
 "<plugin folder>/runtime/ns" install-ui                      # the newest published screens
 "<plugin folder>/runtime/ns" install-ui --version <version>  # one release
-"<plugin folder>/runtime/ns" install-ui --from <path>        # no network: see below
+"<plugin folder>/runtime/ns" install-ui --from <path>        # no network, and no core: see below
 "<plugin folder>/runtime/ns" install-ui --list               # what is installed, and what is served
 ```
 
 Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-ui`, with the same options.
 macOS and Linux need `tar`; Windows needs nothing beyond PowerShell.
 
-The installer downloads `nightshift-ui-<version>.tar.gz` and its `.sha256` from the release, checks
-the SHA-256 before unpacking, refuses an archive with an entry outside its `nightshift-ui/` folder,
+The core downloads `nightshift-ui-<version>.tar.gz` and its `.sha256` from the release, and the
+plugin's installer checks the SHA-256 before unpacking, refuses an archive with an entry outside its `nightshift-ui/` folder,
 a link, or a manifest that is missing, unreadable or names another version, and only then
 moves the screens into the per-user store: `~/.local/share/nightshift/ui/<version>/`
 (`$XDG_DATA_HOME` when set), or `%LOCALAPPDATA%\nightshift\ui\<version>\` on Windows. A download
-or a check that fails leaves the store as it was. `ns ui` runs the same installer as it starts when no
+or a check that fails leaves the store as it was. `ns ui` does the same as it starts when no
 installed screens fit its core, or when the plugin names newer ones, checked against the SHA-256 the
-plugin pins (`--named` does that by hand). Hooks never download.
+plugin pins (`--named` does that by hand). With no version named, `ns install-ui` installs the
+newest release published for the core's contract. The plugin's own scripts and hooks never
+download.
 
 `--from` takes the release's archive (its `.sha256` beside it is checked when present, and the
 installer says so when it is absent), a folder that holds archives, or a folder of built screens
@@ -167,10 +173,8 @@ that was serving the removed version.
 
 `NIGHTSHIFT_UPDATES_INDEX` replaces the address the app asks for published versions, with
 `{package}` in place of the package name. `NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
-place of the version (for example `https://mirror.example/app-v{version}`). With a mirror, name the
-version, or set `NIGHTSHIFT_UI_INDEX` to the address of the mirror's list of releases: plain text
-with one tag a line (`app-v1.4.0`), or a copy of the JSON GitHub's releases API answers with. Both
-accept `file://` addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
+place of the version (for example `https://mirror.example/app-v{version}`). Both accept `file://`
+addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
 installed version; the npm package sets it to its own screens.
 
 ## Versions

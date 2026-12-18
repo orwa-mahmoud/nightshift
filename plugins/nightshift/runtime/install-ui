@@ -1,28 +1,24 @@
 #!/bin/sh
 # shellcheck source-path=SCRIPTDIR
-# install-ui — install a release of the app's screens. It needs no core and no Node.
+# install-ui — install a release of the app's screens from a file. It needs no core and no Node,
+# and downloads nothing: `ns install-ui [--version <version> | --named]` has the core download a
+# release and hand its archive here.
 #
-#   install-ui                        download the newest published screens
-#   install-ui --version <version>    download that release of the screens
-#   install-ui --named                download the release this plugin copy names
-#   install-ui --from <path>          install with no network, from the release's archive, a folder
-#                                     that holds archives, or a folder of built screens
+#   install-ui --from <path> [--version <version>]
+#                                     install from the release's archive, a folder that holds
+#                                     archives, or a folder of built screens
 #   install-ui --list                 the installed screens, and the ones the core serves
 #   install-ui --pin <version>        serve that installed version until --unpin
 #   install-ui --unpin                serve the newest version that fits the core again
 #   install-ui --remove <version>     delete one installed version
 #
 # The screens are released on their own, each version built for one contract with the core.
-# runtime/ui-release.tsv names where a release publishes its archive, where the list of releases
-# is, and the release this plugin copy ships with, by version and SHA-256. The archive is checked
-# against that SHA-256, or for any other release the one published beside it, before it is
-# unpacked, refused when an entry leaves its folder or its manifest.json is missing, malformed or
+# runtime/ui-release.tsv names a release's archive and the release this plugin copy ships with, by
+# version and SHA-256. The archive is checked against the SHA-256 beside it before it is unpacked, refused when an entry leaves its folder or its manifest.json is missing, malformed or
 # names another version, unpacked inside the store and only then renamed into place at
 # $XDG_DATA_HOME/nightshift/ui/<version> (~/.local/share when XDG_DATA_HOME is unset). Every
 # version stays in the store until --remove names it; the core serves the newest one built for its
 # contract, or the pinned one.
-# NIGHTSHIFT_UI_MIRROR replaces the release address, {version} included, and NIGHTSHIFT_UI_INDEX
-# the address of the list of releases, for a mirror.
 #
 # Exit: 0 done, or already so; 1 not done, with the reason and the repair on stderr; 2 a usage
 # error.
@@ -48,7 +44,7 @@ manifest=manifest.json
 tab="$(printf '\t')"
 
 usage() {
-  printf 'usage: install-ui [--version <version> | --named] [--from <archive or folder>]\n' >&2
+  printf 'usage: install-ui --from <archive or folder> [--version <version>]\n' >&2
   printf '       install-ui --list | --pin <version> | --unpin | --remove <version>\n' >&2
   exit 2
 }
@@ -118,24 +114,6 @@ outside() {
   done
 }
 
-# fetch <address> <file> — download the address into the file; the reason on stdout when it fails.
-fetch() {
-  case "$1" in
-    file://*)
-      cp "${1#file://}" "$2" 2>&1
-      return
-      ;;
-  esac
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 2 --connect-timeout 20 -o "$2" "$1" 2>&1
-  elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "$2" "$1" 2>&1
-  else
-    printf 'neither curl nor wget is installed'
-    return 1
-  fi
-}
-
 # The core this copy runs, when it has one already; nothing is installed to find out.
 core() {
   ns_listed_core && return 0
@@ -148,9 +126,9 @@ core_report() {
   NIGHTSHIFT_PLUGIN_ROOT="$ns_root" "$core_bin" ui --list-screens
 }
 
-mode=install version="" from="" named=""
+mode=install version="" from=""
 set_mode() {
-  [ "$mode" = install ] && [ -z "$version" ] && [ -z "$from" ] && [ -z "$named" ] || usage
+  [ "$mode" = install ] && [ -z "$version" ] && [ -z "$from" ] || usage
   mode="$1"
 }
 while [ $# -gt 0 ]; do
@@ -159,11 +137,11 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ -n "$2" ] || usage
       case "$1" in
         --version)
-          [ "$mode" = install ] && [ -z "$version" ] && [ -z "$named" ] || usage
+          [ "$mode" = install ] && [ -z "$version" ] || usage
           version="$2"
           ;;
         --from)
-          [ "$mode" = install ] && [ -z "$from" ] && [ -z "$named" ] || usage
+          [ "$mode" = install ] && [ -z "$from" ] || usage
           from="$2"
           ;;
         *)
@@ -172,11 +150,6 @@ while [ $# -gt 0 ]; do
           ;;
       esac
       shift 2
-      ;;
-    --named)
-      set_mode install
-      named=1
-      shift
       ;;
     --list | --unpin)
       set_mode "${1#--}"
@@ -220,7 +193,7 @@ case "$mode" in
         "$(manifest_field "$dir$manifest" contract)" "${dir%/}"
     done
     [ -n "$found" ] || printf 'No screens are installed in %s.\n' "$store"
-    printf 'The core this copy runs is not installed, so which of these it serves is not known. Install it with: %s install-core\n' "$ns_cmd"
+    printf 'The core this copy runs is not installed, so which of these it serves is not known. Install it as the Install section of %s says.\n' "$ns_root/README.md"
     exit 0
     ;;
   pin)
@@ -255,12 +228,8 @@ case "$mode" in
     ;;
 esac
 
-if [ -n "$named" ]; then
-  if ! version="$(ui_release version)" || ! named="$(ui_release sha256)"; then
-    fail "this plugin copy names no screens" "install the newest published with: $ns_cmd install-ui"
-  fi
-  is_version "$version" || fail "$release_file names $version, which is not a version"
-fi
+[ -n "$from" ] || fail "install-ui installs from a file and downloads nothing" \
+  "download a release with: $ns_cmd install-ui [--version <version>], or pass its archive with --from"
 archive_name="$(ui_release archive)" || fail "$release_file names no archive"
 if [ -n "$version" ] && [ -f "$store/$version/$page" ]; then
   printf 'screens %s are installed at %s\n' "$version" "$store/$version"
@@ -304,46 +273,6 @@ if [ -n "$from" ]; then
       printf 'install-ui: no %s is beside the archive, so its SHA-256 is not checked\n' "${archive##*/}.sha256" >&2
     fi
   fi
-else
-  base="${NIGHTSHIFT_UI_MIRROR:-$(ui_release source)}" || fail "$release_file names no source"
-  if [ -z "$version" ]; then
-    if [ -n "${NIGHTSHIFT_UI_INDEX:-}" ]; then
-      index="$NIGHTSHIFT_UI_INDEX"
-    elif [ -n "${NIGHTSHIFT_UI_MIRROR:-}" ]; then
-      fail "NIGHTSHIFT_UI_MIRROR is set without NIGHTSHIFT_UI_INDEX, so the newest release is not known" \
-        "name the version with --version, or set NIGHTSHIFT_UI_INDEX to the mirror's list of releases"
-    else
-      index="$(ui_release index)" || fail "$release_file names no index"
-    fi
-    tag="$(ui_release tag)" || fail "$release_file names no tag"
-    tag="${tag%%\{version\}*}"
-    why="$(fetch "$index" "$tmp/index")" ||
-      fail "could not read the list of releases at $index: ${why:-no reason given}" \
-        "check the network and try again, or name the version with --version"
-    version="$(tr ',' '\n' <"$tmp/index" | tr -d '\r' |
-      sed -n -e 's/^[[:space:][{]*"tag_name"[[:space:]]*:[[:space:]]*"'"$tag"'\([^"]*\)".*/\1/p' \
-        -e 's/^[[:space:]]*'"$tag"'\([^[:space:]"]*\)[[:space:]]*$/\1/p' | newest)"
-    [ -n "$version" ] || fail "the list of releases at $index names no release of the screens (${tag}<version>)" \
-      "name the version with --version"
-    if [ -f "$store/$version/$page" ]; then
-      printf 'screens %s, the newest published, are installed at %s\n' "$version" "$store/$version"
-      exit 0
-    fi
-  fi
-  name="$(with_version "$archive_name" "$version")"
-  url="$(with_version "$base" "$version")/$name"
-  offline="or download $url and $url.sha256 with a browser and run: $ns_cmd install-ui --from <the downloaded archive>"
-  archive="$tmp/$name"
-  why="$(fetch "$url" "$archive")" ||
-    fail "could not download $url: ${why:-no reason given}" "check the network and the version and try again, $offline"
-  if [ -n "$named" ]; then
-    expected="$(printf '%s' "$named" | tr -d '\r')"
-  else
-    why="$(fetch "$url.sha256" "$tmp/sha256")" ||
-      fail "could not download $url.sha256: ${why:-no reason given}" "check the network and try again, $offline"
-    expected="$(tr -d '\r' <"$tmp/sha256")"
-  fi
-  check=1
 fi
 
 if [ -n "$archive" ]; then
