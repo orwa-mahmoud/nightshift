@@ -23,8 +23,9 @@ fn end(result: &str, rc: i32) -> u8 {
 
 /// After a background worker exits: its usage recorded where its host can read the stream, and
 /// a helper run whose worker exited cleanly, and that has not ended, clocked out to its parent. A
-/// shift left with nothing open by a worker that meets no clock-out gate is ended too.
-fn after_worker(workspace: &str, run: &str, rc: i32) {
+/// shift left with nothing open by a worker that meets no clock-out gate is ended too. `nonce` is
+/// the lease the worker was started under; empty from a launch that did not pass it.
+fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     let named = (!run.is_empty()).then(|| run.to_owned());
     let site = match Site::open(Path::new(workspace), named) {
         Ok(site) => site,
@@ -44,7 +45,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32) {
     }
     nightshift_infra::host_adapter::worker_usage_record(&site);
     if rc == 0 && !ended {
-        crate::watchman::worker_ended(&site);
+        crate::watchman::worker_ended(&site, nonce);
     }
     // A worker told to stop was told why; one that failed says it in its own last words.
     if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
@@ -56,15 +57,22 @@ fn after_worker(workspace: &str, run: &str, rc: i32) {
     }
 }
 
-/// `ns worker-done <result> <status> [<workspace> <run>]`.
+/// `ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]`.
 pub fn run(args: &[String]) -> u8 {
     let Some(result) = args.first() else {
-        eprintln!("worker-done: usage: ns worker-done <result> <status> [<workspace> <run>]");
+        eprintln!(
+            "worker-done: usage: ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]"
+        );
         return 2;
     };
     let rc = status(args.get(1));
     if let Some(workspace) = args.get(2) {
-        after_worker(workspace, args.get(3).map_or("", String::as_str), rc);
+        after_worker(
+            workspace,
+            args.get(3).map_or("", String::as_str),
+            rc,
+            args.get(4).map_or("", String::as_str),
+        );
     }
     end(result, rc)
 }

@@ -512,6 +512,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         process::EXIT_STATUS.to_owned(),
         site.workspace().display().to_string(),
         run.clone(),
+        nonce.clone(),
     ];
     let wrapped = process::supervised(&argv, &env, &[], &then);
     let pid = process::detach(spec.work, Some(spec.output), &wrapped, &[])
