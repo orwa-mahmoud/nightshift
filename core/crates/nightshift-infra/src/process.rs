@@ -87,6 +87,40 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     }
 }
 
+/// Windows PowerShell, from the system folder every Windows install keeps it in, so a `PATH`
+/// without it still finds it; the bare name, found on `PATH`, when `SystemRoot` is not set.
+#[must_use]
+pub fn windows_powershell() -> String {
+    std::env::var_os("SystemRoot").map_or_else(
+        || "powershell.exe".to_owned(),
+        |root| {
+            std::path::Path::new(&root)
+                .join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+                .display()
+                .to_string()
+        },
+    )
+}
+
+/// The POSIX shell `name`, such as `bash`: on Windows the one Git for Windows keeps beside `git`,
+/// since Windows finds `System32\bash.exe`, the WSL launcher, before `PATH`; elsewhere, or when
+/// no Git for Windows is found, the name as `PATH` finds it.
+#[must_use]
+pub fn posix_shell(name: &str) -> std::path::PathBuf {
+    let beside_git = || {
+        let git = crate::hosts::on_path("git")?;
+        git.ancestors()
+            .skip(1)
+            .map(|dir| dir.join("bin").join(format!("{name}.exe")))
+            .find(|shell| shell.is_file())
+    };
+    cfg!(windows)
+        .then(beside_git)
+        .flatten()
+        .or_else(|| crate::hosts::on_path(name))
+        .unwrap_or_else(|| std::path::PathBuf::from(name))
+}
+
 /// The program a process runs, without its folder; `None` when the system cannot say.
 #[must_use]
 pub fn name(pid: &str) -> Option<String> {
@@ -728,7 +762,7 @@ mod sys {
     const ROW: &str = "ForEach-Object { $c = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }; \"{0}`t{1}`t{2}`t{3}`t{4}`t{5}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), $c, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
     fn powershell(script: &str) -> Command {
-        let mut cmd = Command::new("powershell.exe");
+        let mut cmd = Command::new(super::windows_powershell());
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
         cmd
     }
@@ -923,7 +957,7 @@ mod sys {
             call.join(" ")
         );
         (
-            "powershell.exe".to_owned(),
+            super::windows_powershell(),
             vec![
                 "-NoProfile".to_owned(),
                 "-NonInteractive".to_owned(),
@@ -975,7 +1009,7 @@ mod sys {
         }
         script.push_str("exit $rc");
         vec![
-            "powershell.exe".to_owned(),
+            super::windows_powershell(),
             "-NoProfile".to_owned(),
             "-NonInteractive".to_owned(),
             "-Command".to_owned(),

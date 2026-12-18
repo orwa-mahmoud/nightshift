@@ -488,7 +488,7 @@ fn on_path(program: &str) -> Option<PathBuf> {
 }
 
 fn shell_parses(line: &str) -> bool {
-    Command::new("bash")
+    Command::new(nightshift_infra::process::posix_shell("bash"))
         .args(["-n", "-c", line])
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -59,7 +59,7 @@ const LAUNCHER_OUTPUT: usize = 1024 * 1024;
 /// The launcher cannot start, or the verb fails; the text is what it said.
 pub fn run_launcher(root: &Path, args: &[&str]) -> Result<(), String> {
     let mut command = if cfg!(windows) {
-        let mut shell = std::process::Command::new("powershell");
+        let mut shell = std::process::Command::new(crate::process::windows_powershell());
         shell
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(root.join("runtime/windows/ns.ps1"));

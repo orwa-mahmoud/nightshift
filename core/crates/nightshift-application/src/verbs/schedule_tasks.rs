@@ -154,7 +154,7 @@ pub fn state(name: &str) -> Option<String> {
         "$t = Get-ScheduledTask -TaskPath '{TASK_PATH}' -TaskName {} -ErrorAction SilentlyContinue; if ($t) {{ [string]$t.State }}",
         literal(name)
     );
-    let out = Command::new("powershell.exe")
+    let out = Command::new(nightshift_infra::process::windows_powershell())
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
