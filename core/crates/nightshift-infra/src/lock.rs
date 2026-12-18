@@ -169,10 +169,12 @@ impl Drop for PidLock {
         }
         HELD.with_borrow_mut(|held| held.retain(|h| *h != self.dir));
         // A lock left behind names a holder that may live on, and nobody could take it again: one
-        // that cannot be moved away is removed where it is.
-        let released = move_away(&self.dir)
-            .and_then(|aside| crate::write::drop_path(&aside))
-            .or_else(|moving| crate::write::drop_path(&self.dir).map_err(|_| moving));
+        // that cannot be moved away is removed where it is. Once it is moved, its old path may
+        // already be a new holder's, so only the moved copy is removed.
+        let released = match move_away(&self.dir) {
+            Ok(aside) => crate::write::drop_path(&aside),
+            Err(moving) => crate::write::drop_path(&self.dir).map_err(|_| moving),
+        };
         if let Err(e) = released {
             eprintln!("ns: the lock {} was not released: {e}", self.dir.display());
         }
