@@ -102,6 +102,15 @@ pub fn windows_powershell() -> String {
     )
 }
 
+/// Keep this process's standard input, output and error from passing to the processes it starts,
+/// past the copies each one is given. On Windows every inheritable handle goes to each process
+/// started, so a worker started two levels down would hold the first one's output open and keep
+/// whoever reads it waiting; elsewhere nothing changes.
+pub fn keep_own_handles() {
+    #[cfg(windows)]
+    sys::keep_own_handles();
+}
+
 /// The POSIX shell `name`, such as `bash`: on Windows the one Git for Windows keeps beside `git`,
 /// since Windows finds `System32\bash.exe`, the WSL launcher, before `PATH`; elsewhere, or when
 /// no Git for Windows is found, the name as `PATH` finds it.
@@ -1124,8 +1133,12 @@ mod sys {
             .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
         // A detached process outlives this one: it must not hold this one's output open, or
         // whoever reads that output waits for it to end.
-        native::keep_own_handles();
+        keep_own_handles();
         cmd
+    }
+
+    pub fn keep_own_handles() {
+        native::keep_own_handles();
     }
 
     /// One PowerShell literal: single quotes, an inner quote doubled.
