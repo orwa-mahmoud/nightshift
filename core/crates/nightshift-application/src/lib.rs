@@ -8,6 +8,8 @@ extern crate nightshift_domain;
 pub mod app;
 pub mod attestation;
 
+pub use nightshift_infra::process::keep_own_handles;
+
 /// The verb that serves the app; the core's HTTP server answers it, not the dispatcher.
 pub const UI_VERB: &str = "ui";
 
