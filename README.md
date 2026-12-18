@@ -82,6 +82,19 @@ git clone https://github.com/orwa-mahmoud/nightshift.git
 cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
 ```
 
+### The core
+
+Install Nightshift's core, once, and again when Nightshift says an update needs a newer one.
+It needs Node 22.22 or later:
+
+```sh
+npx nightshift-agents@latest
+```
+
+It installs the core for your computer, checked against the SHA-256 the plugin pins, and opens
+Nightshift's app; close the app if you only use the plugin. Until the core is installed, the
+plugin's commands say so and its hooks stay out of the way.
+
 [Installation and host support](docs/install.md#install)
 
 ## Your first shift

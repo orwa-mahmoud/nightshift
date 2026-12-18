@@ -462,7 +462,7 @@ pub fn start_lines(screens: &[String]) -> Vec<String> {
 }
 
 /// What a person reads, at start and in the browser, when no screens are installed.
-const MISSING_SCREENS: &str = "The app's screens are not on this computer and could not be fetched, so the browser shows only this notice. Check the connection and start the app again, or install the screens with ns install-ui. In a checkout, build them with: npm run build --prefix app";
+const MISSING_SCREENS: &str = "The app's screens are not on this computer and could not be fetched, so the browser shows only this notice. Check the connection and start the app again, or install the screens with ns install-ui, or with npx nightshift-agents@latest. In a checkout, build them with: npm run build --prefix app";
 
 /// Open `url` in the person's browser; a browser that cannot be opened is only reported.
 pub fn open_in_browser(url: &str) {

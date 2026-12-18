@@ -6,6 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
+/// The one command that installs the core, as the README's Install section gives it.
+pub const INSTALL_COMMAND: &str = "npx nightshift-agents@latest";
+
 /// The release manifest, relative to the plugin folder.
 pub const RELEASE_FILE: &str = "runtime/core-release.tsv";
 

@@ -53,20 +53,26 @@ fn listed_core(root: &Path) -> Option<PathBuf> {
 const LAUNCHER_TIMEOUT: std::time::Duration = std::time::Duration::from_mins(5);
 const LAUNCHER_OUTPUT: usize = 1024 * 1024;
 
-/// Run one of the launcher's own verbs, which need no core, in the copy at `root`.
-///
-/// # Errors
-/// The launcher cannot start, or the verb fails; the text is what it said.
-pub fn run_launcher(root: &Path, args: &[&str]) -> Result<(), String> {
-    let mut command = if cfg!(windows) {
-        let mut shell = std::process::Command::new(crate::process::windows_powershell());
+/// The launcher of the copy at `root`, for this platform.
+#[must_use]
+pub fn launcher(root: &Path) -> std::process::Command {
+    if cfg!(windows) {
+        let mut shell = crate::process::windows_powershell_command();
         shell
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(root.join("runtime/windows/ns.ps1"));
         shell
     } else {
         std::process::Command::new(root.join("runtime/ns"))
-    };
+    }
+}
+
+/// Run one of the launcher's own verbs, which need no core, in the copy at `root`.
+///
+/// # Errors
+/// The launcher cannot start, or the verb fails; the text is what it said.
+pub fn run_launcher(root: &Path, args: &[&str]) -> Result<(), String> {
+    let mut command = launcher(root);
     command.args(args);
     let done = crate::process::run_bounded(command, LAUNCHER_TIMEOUT, LAUNCHER_OUTPUT)
         .map_err(|e| format!("{} could not start: {e}", ns_command(Some(root))))?;

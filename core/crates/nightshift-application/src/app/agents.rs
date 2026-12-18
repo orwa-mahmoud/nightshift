@@ -449,8 +449,9 @@ pub fn updates_plugin(host: &str) -> bool {
     !plugin_commands(host, true).is_empty()
 }
 
-/// Fetch the core the copy just installed into `host` names, so its hooks run from the next
-/// session on and not from the first command after it.
+/// Install, into the copy just installed into `host`, the core this app runs, so its hooks run from
+/// the next session on: from this core's own file, checked against the digest that copy pins, with
+/// nothing downloaded. A copy that pins another core says so.
 fn fetch_core(host: &str) -> Result<(), AgentError> {
     let copy = nightshift_infra::installs::integration(host);
     let Some(root) = copy.root() else {
@@ -461,9 +462,16 @@ fn fetch_core(host: &str) -> Result<(), AgentError> {
     {
         return Ok(());
     }
-    nightshift_infra::plugin::run_launcher(root, &["install-core"]).map_err(|e| {
+    let own = std::env::current_exe().map_err(|e| {
         AgentError::Failed(format!(
-            "the plugin is in {}, and its core could not be fetched: {e}",
+            "the plugin is in {}, and the app cannot name its own core to install there: {e}",
+            host_registry::title(host)
+        ))
+    })?;
+    let own = own.display().to_string();
+    nightshift_infra::plugin::run_launcher(root, &["install-core", "--from", &own]).map_err(|e| {
+        AgentError::Failed(format!(
+            "the plugin is in {}, and its core could not be installed: {e}",
             host_registry::title(host)
         ))
     })

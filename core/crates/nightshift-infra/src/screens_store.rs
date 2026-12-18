@@ -18,6 +18,9 @@ const LOCATIONS: &str = "runtime/ui-locations";
 
 /// The file in the store that names the pinned version.
 const PIN_FILE: &str = "pinned";
+/// The store's folder for work that is renamed into place when done; runtime/install-ui uses it
+/// too.
+pub const INCOMING: &str = ".incoming";
 
 /// What a set of screens' manifest says.
 #[derive(Debug, Clone, PartialEq, Eq)]

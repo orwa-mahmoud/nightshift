@@ -280,12 +280,16 @@ impl Cursor {
 /// Ends the shift whose own background worker has just ended with every item ticked. Called by the
 /// worker's launcher, so nobody waits for the watchman to find the session quiet. A run that
 /// another process took over meanwhile is left to it.
-pub fn worker_ended(site: &Site) {
+pub fn worker_ended(site: &Site, nonce: &str) {
     let Some(lease) = lease::load(site).filter(|l| l.host == "cursor") else {
         return;
     };
+    // The nonce names the worker's own lease even before its pid is on it, which a worker that
+    // ends at once can beat.
+    let ours = !nonce.is_empty() && lease.nonce == nonce;
     let launcher = process::parent(&std::process::id().to_string()).unwrap_or_default();
-    let mine = lease.pid == launcher || process::recorded(&lease.pid, &lease.start) == Alive::No;
+    let mine =
+        ours || lease.pid == launcher || process::recorded(&lease.pid, &lease.start) == Alive::No;
     let count = |mark| {
         site.path("punch-list")
             .and_then(|p| punch_file::count(&p, mark))

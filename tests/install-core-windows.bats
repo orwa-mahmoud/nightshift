@@ -17,7 +17,6 @@ setup() {
   PLATFORM="$(ns_root="$PKG" && . "$PKG/runtime/core-release.sh" && ns_platform)"
   export HOME="$T/home"
   unset XDG_DATA_HOME
-  export NIGHTSHIFT_CORE_MIRROR="file://$T/mirror/v{version}"
   STORE="$HOME/.local/share/nightshift/core"
 }
 
@@ -25,8 +24,8 @@ sha() {
   if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-# publish <version> <file> — put <file> in the mirror as this platform's asset for <version> and
-# pin its digest in the packaged copy's release manifest.
+# publish <version> <file> — put <file> in the release folder as this platform's asset for
+# <version> and pin its digest in the packaged copy's release manifest.
 publish() {
   mkdir -p "$T/mirror/v$1"
   cp "$2" "$T/mirror/v$1/ns-$PLATFORM"
@@ -46,9 +45,9 @@ stand_in() {
 
 ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}"; }
 
-@test "install-core.ps1 fetches the pinned core, and ns.ps1 runs it" {
+@test "install-core.ps1 --from puts the pinned core in the store, and ns.ps1 runs it" {
   publish "$VERSION" "$CORE"
-  run ps install-core.ps1
+  run ps install-core.ps1 --from "$T/mirror/v$VERSION"
   [ "$status" -eq 0 ]
   [[ "$output" == "installed core $VERSION for $PLATFORM at $STORE/$VERSION/$PLATFORM/ns" ]] || false
   run ps ns.ps1 version
@@ -57,25 +56,29 @@ ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}";
   [ -z "$(ls -A "$STORE/.incoming")" ]
 }
 
-@test "ns.ps1 runs a hook with no core by naming the repair, and downloads nothing" {
+@test "ns.ps1 ends a hook with no core quietly, and downloads nothing" {
   publish "$VERSION" "$CORE"
   run ps ns.ps1 hook claude hardhat </dev/null
-  [ "$status" -eq 1 ]
-  [[ "$output" == *"not installed"*"ns.ps1\" install-core"* ]] || false
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
   [ ! -e "$STORE" ]
 }
 
-@test "ns.ps1 installs the missing core for any other verb, then runs it" {
+@test "ns.ps1 and install-core.ps1 with no core say where to install it, and download nothing" {
   publish "$VERSION" "$CORE"
   run ps ns.ps1 version
-  [ "$status" -eq 0 ]
-  [ "${lines[${#lines[@]}-1]}" = "$VERSION" ]
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not installed"*"README.md"* ]] || false
+  run ps install-core.ps1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not installed"*"README.md"* ]] || false
+  [ ! -e "$STORE/$VERSION" ]
 }
 
 @test "install-core.ps1 never runs or installs a core that misses its pinned digest" {
   publish "$VERSION" "$CORE"
   printf 'tampered' >>"$T/mirror/v$VERSION/ns-$PLATFORM"
-  run ps install-core.ps1
+  run ps install-core.ps1 --from "$T/mirror/v$VERSION"
   [ "$status" -eq 1 ]
   [[ "$output" == *"does not match the SHA-256 pinned"* ]] || false
   [ ! -e "$STORE/$VERSION" ]
@@ -84,9 +87,9 @@ ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}";
 
 @test "install-core.ps1 refuses a core that reports another version, and keeps the working one" {
   publish "$VERSION" "$CORE"
-  ps install-core.ps1 >/dev/null
+  ps install-core.ps1 --from "$T/mirror/v$VERSION" >/dev/null
   publish 9.9.9 "$(stand_in 1.0.0-other)"
-  run ps install-core.ps1
+  run ps install-core.ps1 --from "$T/mirror/v9.9.9"
   [ "$status" -eq 1 ]
   [[ "$output" == *"did not report version 9.9.9"* ]] || false
   [ ! -e "$STORE/9.9.9" ]
@@ -96,13 +99,13 @@ ps() { pwsh -NoProfile -NonInteractive -File "$PKG/runtime/windows/$1" "${@:2}";
 @test "install-core.ps1 refuses a core the system cannot run" {
   printf 'not a program for this platform\n' >"$T/foreign"
   publish "$VERSION" "$T/foreign"
-  run ps install-core.ps1
+  run ps install-core.ps1 --from "$T/mirror/v$VERSION"
   [ "$status" -eq 1 ]
   [[ "$output" == *"refused to run the core"* ]] || false
   [ ! -e "$STORE/$VERSION" ]
 }
 
-@test "ns.ps1 install-core installs from a folder with no network" {
+@test "ns.ps1 install-core installs from a folder" {
   publish "$VERSION" "$CORE"
   mv "$T/mirror/v$VERSION" "$T/bundle"
   run ps ns.ps1 install-core --from "$T/bundle"

@@ -55,9 +55,10 @@ on npm, and `nightshift-ui-<version>.tar.gz` with its `.sha256` on the GitHub re
   `NIGHTSHIFT_APP_UI_ROOT`.
 - **The app itself** offers newer screens that fit its core, and `ns ui` fetches the ones the plugin
   names (`plugins/nightshift/runtime/ui-release.tsv`) when none that fit are installed.
-- **By hand**, `ns install-ui` verifies the archive and keeps each
-  version in the per-user store (`$XDG_DATA_HOME/nightshift/ui/<version>/`) beside the earlier
-  ones. It needs no core and no Node.js.
+- **By hand**, `ns install-ui` has the core download a release, and the plugin's installer
+  verifies the archive and keeps each version in the per-user store
+  (`$XDG_DATA_HOME/nightshift/ui/<version>/`) beside the earlier ones. `ns install-ui --from`
+  installs an archive already on disk, with no core and no Node.js.
 
 `ns ui` serves the newest version, in the store or beside the core, whose contract is the core's
 own; it skips screens built for another core, names them at start with what to do, and falls back

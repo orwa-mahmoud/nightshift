@@ -3,7 +3,7 @@
 //! survive; it runs once a day as the user who registers it, starts a missed run once that user
 //! is logged in again, and never starts a second run beside one still going.
 
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// The folder Task Scheduler keeps the task in: its root, which needs no folder of its own.
 pub const TASK_PATH: &str = "\\";
@@ -154,7 +154,7 @@ pub fn state(name: &str) -> Option<String> {
         "$t = Get-ScheduledTask -TaskPath '{TASK_PATH}' -TaskName {} -ErrorAction SilentlyContinue; if ($t) {{ [string]$t.State }}",
         literal(name)
     );
-    let out = Command::new(nightshift_infra::process::windows_powershell())
+    let out = nightshift_infra::process::windows_powershell_command()
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .stdin(Stdio::null())
         .stderr(Stdio::null())

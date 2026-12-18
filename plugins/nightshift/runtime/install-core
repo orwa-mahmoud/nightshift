@@ -1,17 +1,16 @@
 #!/bin/sh
 # shellcheck source-path=SCRIPTDIR
-# install-core — install the Nightshift core this plugin copy runs. It needs no core to run.
+# install-core — install the Nightshift core this plugin copy runs, from a file. It needs no core to
+# run, and it downloads nothing: the README's install step brings the core.
 #
-#   install-core                 download this platform's core from the release
-#   install-core --from <path>   install from the asset file, or a folder holding it, with no network
+#   install-core --from <path>   install from the asset file, or a folder holding it
 #   install-core --check         say whether the core is installed; install nothing
 #
-# runtime/core-release.tsv names the version, the release address and each platform's asset with
-# its SHA-256. The asset is checked against that digest before it ever runs, started once to confirm
-# it reports the version, and only then renamed into the per-user store at
+# runtime/core-release.tsv names the version and each platform's asset with its SHA-256. The asset
+# is checked against that digest before it ever runs, started once to confirm it reports the
+# version, and only then renamed into the per-user store at
 # $XDG_DATA_HOME/nightshift/core/<version>/<platform>/ns (~/.local/share when XDG_DATA_HOME is
 # unset). Every version stays in the store, so a run still using an earlier one keeps working.
-# NIGHTSHIFT_CORE_MIRROR replaces the release address, {version} included, for a mirror.
 #
 # Exit: 0 installed or already installed; 1 not installed, with the reason and the repair on stderr;
 # 2 a usage error.
@@ -29,7 +28,7 @@ ns_root="$(cd -P "$ns_dir/.." 2>/dev/null && pwd)" || {
 . "$ns_root/runtime/core-release.sh"
 
 usage() {
-  printf 'usage: install-core [--from <asset file or folder>] [--check]\n' >&2
+  printf 'usage: install-core --from <asset file or folder> | --check\n' >&2
   exit 2
 }
 
@@ -78,52 +77,36 @@ if verified "$target"; then
   printf 'core %s for %s is installed at %s\n' "$version" "$platform" "$target"
   exit 0
 fi
-[ -z "$check" ] || fail "core $version for $platform is not installed at $target" "install it with: \"$ns_root/runtime/ns\" install-core"
+missing="core $version for $platform is not installed at $target"
+readme="install it as the Install section of $ns_root/README.md says"
+[ -z "$check" ] || fail "$missing" "$readme"
+[ -n "$from" ] || fail "$missing" "$readme"
 command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || command -v openssl >/dev/null 2>&1 ||
   fail "none of sha256sum, shasum or openssl is installed, so the core cannot be verified; nothing was installed"
 
 incoming="$store/.incoming"
 mkdir -p "$incoming" || fail "cannot create $incoming"
-# A download that a killed install left behind is a day old before it is cleared.
+# A copy that a killed install left behind is a day old before it is cleared.
 find "$incoming" -type f -name 'ns.*' -mtime +0 -exec rm -f {} + 2>/dev/null
 tmp="$(mktemp "$incoming/ns.XXXXXX")" || fail "cannot create a file in $incoming"
 trap 'rm -f "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 
-if [ -n "$from" ]; then
-  source_file="$from"
-  [ ! -d "$from" ] || source_file="$from/$asset"
-  [ -f "$source_file" ] || fail "no core asset at $source_file" "pass the file $asset, or the folder that holds it"
-  cp "$source_file" "$tmp" || fail "cannot copy $source_file into $incoming"
-else
-  base="${NIGHTSHIFT_CORE_MIRROR:-$(ns_release source)}" || fail "$ns_root/runtime/core-release.tsv names no source"
-  while :; do
-    case "$base" in
-      *'{version}'*) base="${base%%\{version\}*}$version${base#*\{version\}}" ;;
-      *) break ;;
-    esac
-  done
-  url="$base/$asset"
-  offline="or download $url with a browser and run: \"$ns_root/runtime/ns\" install-core --from <the downloaded file>"
-  if command -v curl >/dev/null 2>&1; then
-    why="$(curl -fsSL --retry 2 --connect-timeout 20 -o "$tmp" "$url" 2>&1)"
-  elif command -v wget >/dev/null 2>&1; then
-    why="$(wget -q -O "$tmp" "$url" 2>&1)"
-  else
-    fail "neither curl nor wget is installed to download the core" "install one, $offline"
-  fi || fail "could not download $url: ${why:-no reason given}" "check the network and try again, $offline"
-fi
+source_file="$from"
+[ ! -d "$from" ] || source_file="$from/$asset"
+[ -f "$source_file" ] || fail "no core asset at $source_file" "pass the file $asset, or the folder that holds it"
+cp "$source_file" "$tmp" || fail "cannot copy $source_file into $incoming"
 
 actual="$(ns_sha256 "$tmp")" || fail "could not compute the SHA-256 of the core"
 [ "$actual" = "$pinned" ] ||
   fail "the core does not match the SHA-256 pinned for $platform (pinned $pinned, got $actual); nothing was installed" \
-    "download it again; if it still differs, the file is not the one release $version published"
+    "use the file release $version published for $platform"
 chmod 755 "$tmp" || fail "cannot make $tmp executable"
 said="$("$tmp" version 2>&1)"
 status=$?
 if [ "$status" -eq 126 ] || [ "$status" -eq 127 ]; then
   fail "the system refused to run the core from $incoming (exit $status: $said); nothing was installed" \
-    "the folder may not allow programs to run; set XDG_DATA_HOME to one that does and run ns install-core again"
+    "the folder may not allow programs to run; set XDG_DATA_HOME to one that does and install again"
 fi
 [ "$status" -eq 0 ] && [ "$said" = "$version" ] ||
   fail "the core for $platform did not report version $version (exit $status: $said); nothing was installed"

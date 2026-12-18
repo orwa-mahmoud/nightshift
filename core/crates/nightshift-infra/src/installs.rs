@@ -213,11 +213,10 @@ fn broken(root: &Path) -> Option<Integration> {
             .is_dir()
             .then_some(Integration::SkillsOnly { root });
     }
-    let installer = root.join("runtime/install-core");
-    let why = if installer.is_file() {
+    let why = if root.join("runtime/install-core").is_file() {
         format!(
-            "its launcher is there and its core is not: run {}",
-            installer.display()
+            "its launcher is there and its core is not: install it with {}",
+            crate::core_release::INSTALL_COMMAND
         )
     } else {
         "it is an older release without the native core".to_owned()

@@ -4,8 +4,9 @@
   PowerShell that runs this script: CI runs it on native Windows under Windows PowerShell and pwsh.
 .DESCRIPTION
   A copy of the plugin outside the checkout, holding the core the checkout built, installs releases
-  of the screens from a local mirror through ns.ps1: by version, the newest published, and from an
-  archive with no network. A tampered archive, a manifest naming another version, an entry outside
+  of the screens from a local mirror through ns.ps1, which has the core download them: by version,
+  the newest published for the core's contract, and from an archive with no network; the plugin's
+  installer alone downloads nothing. A tampered archive, a manifest naming another version, an entry outside
   the archive's folder and a link are each refused with the store left as it was. The core serves
   the newest version built for its contract, the pinned one, and the one before a removed one.
   Run from the repository root after: cargo build --release --locked --manifest-path core/Cargo.toml
@@ -38,7 +39,7 @@ function New-TarHeader {
     $header = New-Object byte[] 512
     $put = { param([string]$Text, [int]$At) $b = [System.Text.Encoding]::ASCII.GetBytes($Text); [System.Array]::Copy($b, 0, $header, $At, $b.Length) }
     & $put $Name 0
-    & $put '0000644' 100
+    & $put $(if ($Kind -eq '5') { '0000755' } else { '0000644' }) 100
     & $put '0000000' 108
     & $put '0000000' 116
     & $put ([System.Convert]::ToString($Size, 8).PadLeft(11, '0')) 124
@@ -96,11 +97,14 @@ function Get-Screens {
 }
 
 $mirror = Join-Path $work 'mirror'
-# Publish <version> <entries>: that release in the mirror, and its tag in the mirror's list.
+# Publish <version> <entries>: that release in the mirror, and the registry's tag for this core's
+# contract naming it.
 function Publish {
     param([string]$Version, [object[]]$Entries)
     Write-Archive (Join-Path (Join-Path $mirror "app-v$Version") "nightshift-ui-$Version.tar.gz") $Entries
-    Add-Content -LiteralPath (Join-Path $mirror 'index') -Value "app-v$Version"
+    $tags = Join-Path $mirror 'tags'
+    New-Item -ItemType Directory -Force -Path $tags | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $tags 'nightshift-ui'), "{`"latest`":`"$Version`",`"contract-$($ours.Substring(0, 16))`":`"$Version`"}")
 }
 
 # Everything in the store, to compare before and after a refused install.
@@ -119,13 +123,18 @@ try {
     $env:NIGHTSHIFT_PLUGIN_ROOT = $pluginRoot
     New-Item -ItemType Directory -Force -Path $mirror | Out-Null
     $env:NIGHTSHIFT_UI_MIRROR = [System.Uri]::new($mirror).AbsoluteUri + '/app-v{version}'
-    $env:NIGHTSHIFT_UI_INDEX = [System.Uri]::new((Join-Path $mirror 'index')).AbsoluteUri
+    $env:NIGHTSHIFT_UPDATES_INDEX = [System.Uri]::new($mirror).AbsoluteUri + '/tags/{package}'
     $ns = Join-Path $windowsRuntime 'ns.ps1'
     $store = Get-NSUIStore
     $ours = (@(& $core ui --list-screens)[0] -replace '^Core .*, contract ', '')
     Assert-That ($ours -match '^[0-9a-f]{64}$') 'the core states its contract'
+    $bin = Join-Path $pluginRoot 'bin'
+    New-Item -ItemType Directory -Force -Path $bin | Out-Null
+    Copy-Item -LiteralPath $core -Destination (Join-Path $bin ('ns' + $script:NSExeSuffix))
 
     Publish '0.9.0' (Get-Screens '0.9.0' $ours)
+    & (Join-Path $windowsRuntime 'install-ui.ps1') --version 0.9.0 2>$null
+    Assert-That ($LASTEXITCODE -eq 1) 'the plugin''s installer downloads nothing'
     $said = @(& $ns install-ui --version 0.9.0)
     Assert-That ($LASTEXITCODE -eq 0 -and $said[0] -eq "installed screens 0.9.0 at $(Join-Path $store '0.9.0')") 'install-ui --version installs that release'
     $installed = Join-Path (Join-Path (Join-Path $store '0.9.0') 'assets') 'app.js'
@@ -133,9 +142,8 @@ try {
     Assert-That (@(Get-ChildItem -LiteralPath (Join-Path $store '.incoming') -Force).Count -eq 0) 'nothing is left behind'
 
     Publish '0.10.0' (Get-Screens '0.10.0' $ours)
-    Add-Content -LiteralPath (Join-Path $mirror 'index') -Value "v0.55.0`napp-v0.11.0-rc.1"
     $said = @(& $ns install-ui)
-    Assert-That ($LASTEXITCODE -eq 0 -and $said[0] -eq "installed screens 0.10.0 at $(Join-Path $store '0.10.0')") 'with no version the newest release is installed, by number'
+    Assert-That ($LASTEXITCODE -eq 0 -and $said[0] -eq "installed screens 0.10.0 at $(Join-Path $store '0.10.0')") 'with no version the newest release for the core''s contract is installed'
     Assert-That (Test-Path -LiteralPath (Join-Path (Join-Path $store '0.9.0') 'index.html')) 'the earlier version stays beside it'
 
     $before = Get-StoreListing
@@ -171,9 +179,6 @@ try {
     & $ns install-ui --from $bundle | Out-Null
     Assert-That ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path (Join-Path $store '0.11.0') 'manifest.json'))) '--from installs from a folder of archives with no network'
 
-    $bin = Join-Path $pluginRoot 'bin'
-    New-Item -ItemType Directory -Force -Path $bin | Out-Null
-    Copy-Item -LiteralPath $core -Destination (Join-Path $bin ('ns' + $script:NSExeSuffix))
     $listed = (@(& $ns install-ui --list) -join "`n")
     Assert-That ($listed.Contains("Serving the app's screens 0.10.0 from")) 'the core serves the newest version built for its contract'
     Assert-That ($listed -match 'Screens 0\.11\.0 at .* are skipped') 'and names the newer one built for another'

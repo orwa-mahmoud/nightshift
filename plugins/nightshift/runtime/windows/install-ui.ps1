@@ -1,27 +1,24 @@
 <#
 .SYNOPSIS
-  Install a release of the app's screens. It needs no core, no Node and no tar program.
+  Install a release of the app's screens from a file. It needs no core, no Node and no tar
+  program, and downloads nothing: `ns.ps1 install-ui [--version <version> | --named]` has the core
+  download a release and hand its archive here.
 .DESCRIPTION
   Same options and results as runtime/install-ui:
-    & install-ui.ps1                        download the newest published screens
-    & install-ui.ps1 --version <version>    download that release of the screens
-    & install-ui.ps1 --named                download the release this plugin copy names
-    & install-ui.ps1 --from <path>          install with no network, from the release's archive, a
-                                            folder that holds archives, or a folder of built screens
+    & install-ui.ps1 --from <path> [--version <version>]
+                                            install from the release's archive, a folder that
+                                            holds archives, or a folder of built screens
     & install-ui.ps1 --list                 the installed screens, and the ones the core serves
     & install-ui.ps1 --pin <version>        serve that installed version until --unpin
     & install-ui.ps1 --unpin                serve the newest version that fits the core again
     & install-ui.ps1 --remove <version>     delete one installed version
   The screens are released on their own, each version built for one contract with the core.
-  runtime/ui-release.tsv names where a release publishes its archive, where the list of releases
-  is, and the release this plugin copy ships with, by version and SHA-256. The archive is checked
-  against that SHA-256, or for any other release the one published beside it, before it is unpacked, refused
+  runtime/ui-release.tsv names a release's archive and the release this plugin copy ships with, by
+  version and SHA-256. The archive is checked against the SHA-256 beside it before it is unpacked, refused
   when an entry leaves its folder or its manifest.json is missing, malformed or names another
   version, unpacked inside the store and only then renamed into place at
   %LOCALAPPDATA%\nightshift\ui\<version>. Every version stays in the store until --remove names it;
   the core serves the newest one built for its contract, or the pinned one.
-  NIGHTSHIFT_UI_MIRROR replaces the release address, {version} included, and NIGHTSHIFT_UI_INDEX the
-  address of the list of releases, for a mirror; a file:// address names a file.
   Exit: 0 done, or already so; 1 not done, with the reason and the repair on stderr; 2 a usage
   error.
 #>
@@ -43,7 +40,7 @@ $versionPattern = '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'
 $tarBlock = 512
 
 function Stop-Usage {
-    [Console]::Error.WriteLine('usage: install-ui.ps1 [--version <version> | --named] [--from <archive or folder>]')
+    [Console]::Error.WriteLine('usage: install-ui.ps1 --from <archive or folder> [--version <version>]')
     [Console]::Error.WriteLine('       install-ui.ps1 --list | --pin <version> | --unpin | --remove <version>')
     exit 2
 }
@@ -73,16 +70,6 @@ function Get-Newest {
     $final = @($Versions | Where-Object { $_ -cmatch '^[0-9]+(\.[0-9]+)*$' })
     if ($final.Count -eq 0) { return $null }
     return @($final | Sort-Object -Property { (($_.Split('.') | ForEach-Object { ([decimal]$_).ToString('000000000000000000000') }) -join '.') })[-1]
-}
-
-# Download the address into the file; a file:// address names a file.
-function Save-Address {
-    param([string]$Address, [string]$File)
-    if ($Address.StartsWith('file://')) {
-        Copy-Item -LiteralPath ([System.Uri]$Address).LocalPath -Destination $File
-    } else {
-        Invoke-WebRequest -UseBasicParsing -Uri $Address -OutFile $File
-    }
 }
 
 # The core this copy runs, when it has one already; nothing is installed to find out.
@@ -187,7 +174,6 @@ function Expand-Screens {
 $mode = 'install'
 $version = ''
 $from = ''
-$named = ''
 for ($i = 0; $i -lt $Rest.Count; $i++) {
     $option = $Rest[$i]
     switch -CaseSensitive ($option) {
@@ -196,25 +182,20 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
             $value = $Rest[$i + 1]
             $i++
             if ($option -ceq '--version') {
-                if ($mode -cne 'install' -or $version.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $version.Length -gt 0) { Stop-Usage }
                 $version = $value
             } elseif ($option -ceq '--from') {
-                if ($mode -cne 'install' -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $from.Length -gt 0) { Stop-Usage }
                 $from = $value
             } else {
-                if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
+                if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0) { Stop-Usage }
                 $mode = $option.Substring(2)
                 $version = $value
             }
             break
         }
-        '--named' {
-            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
-            $named = $option
-            break
-        }
         { @('--list', '--unpin') -ccontains $_ } {
-            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0 -or $named.Length -gt 0) { Stop-Usage }
+            if ($mode -cne 'install' -or $version.Length -gt 0 -or $from.Length -gt 0) { Stop-Usage }
             $mode = $option.Substring(2)
             break
         }
@@ -280,7 +261,7 @@ if ($mode -ceq 'list') {
         Write-Output "$name`tthe per-user store$mark`tcontract $(Get-Field (Read-Manifest $root) 'contract')`t$root"
     }
     if ($stored.Count -eq 0) { Write-Output "No screens are installed in $store." }
-    Write-Output "The core this copy runs is not installed, so which of these it serves is not known. Install it with: $ns install-core"
+    Write-Output "The core this copy runs is not installed, so which of these it serves is not known. Install it as the Install section of $(Join-Path $pluginRoot 'README.md') says."
     exit 0
 }
 if ($mode -ceq 'pin') {
@@ -328,13 +309,8 @@ if ($mode -ceq 'remove') {
     exit 0
 }
 
-if ($named.Length -gt 0) {
-    $version = [string](Get-UIRelease 'version')
-    $named = [string](Get-UIRelease 'sha256')
-    if ($version.Length -eq 0 -or $named.Length -eq 0) {
-        Fail 'this plugin copy names no screens' "install the newest published with: $ns install-ui"
-    }
-    if ($version -cnotmatch $versionPattern) { Fail "$releaseFile names $version, which is not a version" }
+if ($from.Length -eq 0) {
+    Fail 'install-ui installs from a file and downloads nothing' "download a release with: $ns install-ui [--version <version>], or pass its archive with --from"
 }
 $archiveName = Get-UIRelease 'archive'
 if ($null -eq $archiveName) { Fail "$releaseFile names no archive" }
@@ -380,66 +356,6 @@ try {
                 [Console]::Error.WriteLine("install-ui: no $(Split-Path -Leaf $archive).sha256 is beside the archive, so its SHA-256 is not checked")
             }
         }
-    } else {
-        $base = $env:NIGHTSHIFT_UI_MIRROR
-        if ([string]::IsNullOrEmpty($base)) { $base = Get-UIRelease 'source' }
-        if ($null -eq $base) { Fail "$releaseFile names no source" }
-        if ($version.Length -eq 0) {
-            $index = $env:NIGHTSHIFT_UI_INDEX
-            if ([string]::IsNullOrEmpty($index)) {
-                if (-not [string]::IsNullOrEmpty($env:NIGHTSHIFT_UI_MIRROR)) {
-                    Fail 'NIGHTSHIFT_UI_MIRROR is set without NIGHTSHIFT_UI_INDEX, so the newest release is not known' `
-                        'name the version with --version, or set NIGHTSHIFT_UI_INDEX to the mirror''s list of releases'
-                }
-                $index = Get-UIRelease 'index'
-                if ($null -eq $index) { Fail "$releaseFile names no index" }
-            }
-            $tag = Get-UIRelease 'tag'
-            if ($null -eq $tag) { Fail "$releaseFile names no tag" }
-            $tag = [regex]::Escape($tag.Substring(0, $tag.IndexOf('{version}')))
-            $indexFile = Join-Path $scratch 'index'
-            try {
-                Save-Address $index $indexFile
-            } catch {
-                Fail "could not read the list of releases at ${index}: $($_.Exception.Message)" 'check the network and try again, or name the version with --version'
-            }
-            $published = @()
-            foreach ($piece in ([System.IO.File]::ReadAllText($indexFile)).Split([char[]]",`n")) {
-                $piece = $piece.TrimEnd("`r")
-                if ($piece -cmatch ('^[\s\[{]*"tag_name"\s*:\s*"' + $tag + '([^"]*)"') -or $piece -cmatch ('^\s*' + $tag + '([^\s"]*)\s*$')) {
-                    $published += $Matches[1]
-                }
-            }
-            $version = Get-Newest $published
-            if ($null -eq $version) {
-                Fail "the list of releases at $index names no release of the screens ($([regex]::Unescape($tag))<version>)" 'name the version with --version'
-            }
-            if (Test-Path -LiteralPath (Join-Path (Join-Path $store $version) $page) -PathType Leaf) {
-                Write-Output "screens $version, the newest published, are installed at $(Join-Path $store $version)"
-                exit 0
-            }
-        }
-        $name = $archiveName.Replace('{version}', $version)
-        $url = $base.Replace('{version}', $version) + '/' + $name
-        $offline = "or download $url and $url.sha256 with a browser and run: $ns install-ui --from <the downloaded archive>"
-        $archive = Join-Path $scratch $name
-        $shaFile = Join-Path $scratch 'sha256'
-        try {
-            Save-Address $url $archive
-        } catch {
-            Fail "could not download ${url}: $($_.Exception.Message)" "check the network and the version and try again, $offline"
-        }
-        if ($named.Length -gt 0) {
-            $expected = $named
-        } else {
-            try {
-                Save-Address "$url.sha256" $shaFile
-            } catch {
-                Fail "could not download $url.sha256: $($_.Exception.Message)" "check the network and try again, $offline"
-            }
-            $expected = [System.IO.File]::ReadAllText($shaFile)
-        }
-        $check = $true
     }
 
     if ($archive.Length -gt 0) {
