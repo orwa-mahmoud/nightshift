@@ -245,9 +245,16 @@ jobs:
       # The contract fixtures were recorded at UTC+04:00. The core reads Windows' own zone, never TZ.
       - name: Keep the zone the fixtures were recorded in
         run: tzutil /s "Arabian Standard Time"
-      - name: Test the core under ${{ matrix.shell }}
+      # The core runs Windows PowerShell itself whichever shell starts cargo, so its tests run in
+      # one leg; the launcher scripts below run under both shells.
+      - name: Test the core
+        if: matrix.shell == 'pwsh'
         working-directory: core
         run: cargo test --workspace --locked
+      - name: Build the core
+        if: matrix.shell != 'pwsh'
+        working-directory: core
+        run: cargo build --locked
       - name: Install the core into a plugin copy under ${{ matrix.shell }}
         run: '& ./tests/windows/install-core.ps1'
       - name: Install the app's screens into the per-user store under ${{ matrix.shell }}
