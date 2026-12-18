@@ -293,17 +293,16 @@ mod published {
                 }
             }
             let names = self.root.join("plugin/runtime/ui-release.tsv");
-            let unnamed: String = std::fs::read_to_string(&names)
-                .unwrap()
+            let text = std::fs::read_to_string(&names).unwrap();
+            let unnamed: Vec<&str> = text
                 .lines()
                 .filter(|line| {
                     !["version\t", "contract\t", "sha256\t"]
                         .iter()
                         .any(|row| line.starts_with(row))
                 })
-                .map(|line| format!("{line}\n"))
                 .collect();
-            std::fs::write(&names, unnamed).unwrap();
+            std::fs::write(&names, unnamed.join("\n") + "\n").unwrap();
             self
         }
 
