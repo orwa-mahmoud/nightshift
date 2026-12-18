@@ -21,6 +21,12 @@ export const coreBinary = (): string => {
 /** The plugin copy in this checkout, which the server reports and runs. */
 export const pluginRoot = fileURLToPath(new URL("../../../plugins/nightshift", import.meta.url));
 
+/**
+ * The registry's answer an app started by a test reads: nothing published past 0.0.0, so it fetches
+ * no screens and offers no update. A test that needs published versions passes its own.
+ */
+const unpublished = `${new URL("./registry/", import.meta.url).href}{package}`;
+
 const WINDOWS = process.platform === "win32";
 const windowsFolder = process.env.SystemRoot ?? "C:\\Windows";
 
@@ -120,7 +126,7 @@ export const startedServers = new Set<RunningServer>();
 export const startServer = (env: Readonly<Record<string, string>>, args: readonly string[] = []): Promise<RunningServer> =>
   new Promise((resolve, reject) => {
     const child = spawn(coreBinary(), ["ui", "--port", "0", "--no-open", ...args], {
-      env: { PATH: process.env.PATH ?? "", ...personEnv(env) },
+      env: { PATH: process.env.PATH ?? "", NIGHTSHIFT_UPDATES_INDEX: unpublished, ...personEnv(env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";

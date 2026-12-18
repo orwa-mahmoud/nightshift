@@ -11,6 +11,8 @@ setup() {
   PKG="$T/pkg/nightshift"
   mkdir -p "$T/pkg" "$T/home" "$T/mirror"
   cp -R "$BATS_TEST_DIRNAME/../plugins/nightshift" "$PKG"
+  # A copy that names no screens; a case that wants named screens adds its own.
+  sed -i.bak -E '/^(version|contract|sha256)	/d' "$PKG/runtime/ui-release.tsv"
   rm -rf "$PKG/bin" "$PKG/ui"
   CORE="$(core_bin)"
   mkdir -p "$PKG/bin" "$T/mirror/tags"
