@@ -219,11 +219,12 @@ the author, or a reviewer who approved the latest commit, holds the role the cha
 
 | Change | Role |
 | --- | --- |
-| Ordinary changes | a maintainer, listed in [`.github/MAINTAINERS`](.github/MAINTAINERS) |
-| The release pull request and release files | a releaser, listed in [`.github/RELEASERS`](.github/RELEASERS) |
+| Every change but the two below | a maintainer, listed in [`.github/MAINTAINERS`](.github/MAINTAINERS) |
+| The Release Please pull request | a releaser, listed in [`.github/RELEASERS`](.github/RELEASERS) |
 | Workflows, the merge gate, `CODEOWNERS` and both lists | the repository owner |
 
-Each role holds the rights of the roles above it. A push after an approval returns the check to
+Each role holds the rights of the roles above it. The pull requests the release app opens after a
+release, naming the published core or screens in the plugin, merge as a maintainer's do. A push after an approval returns the check to
 pending until the new commit is approved.
 
 What decides the version is the subject line of your commits, so write them to the

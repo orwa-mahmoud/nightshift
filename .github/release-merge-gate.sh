@@ -3,17 +3,16 @@
 # Merge authorization for main. A pull request merges once its author, or a reviewer who approved
 # its latest commit, holds the role the change needs:
 #
-#   maintainer        ordinary changes                       .github/MAINTAINERS
-#   releaser          the release pull request, release files .github/RELEASERS
-#   repository owner  workflows, this gate, the two rosters   the repository owner's login
+#   maintainer        every change but the two below           .github/MAINTAINERS
+#   releaser          the Release Please pull request          .github/RELEASERS
+#   repository owner  workflows, this gate, the two rosters    the repository owner's login
 #
 # Each role includes the ones above it. The Release Please branch never counts its author: the
 # release app opens it, and a releaser's approval is what releases.
 
-# The plugin's pins of the core it runs and the screens it ships with, which a core release and an
-# app release propose to move.
-CORE_PIN=plugins/nightshift/runtime/core-release.tsv
-SCREENS_PIN=plugins/nightshift/runtime/ui-release.tsv
+# The release app's own login: the pull requests it opens after a release, naming the published
+# core or screens in the plugin, merge as a maintainer's do.
+RELEASE_APP_LOGIN='nightshift-release-gate[bot]'
 
 # Role ranks, lowest first, shared by the jq program and the status text.
 MERGE_ROLES='["contributor", "maintainer", "releaser", "owner"]'
@@ -37,35 +36,21 @@ roster() {
 # travels as a jq argument: one argument is capped at 128 KiB, which a large pull request's file
 # list passes.
 merge_authorization() {
-  jq -r --slurpfile files "$2" --slurpfile reviews "$3" --slurpfile config release-please-config.json \
+  jq -r --slurpfile files "$2" --slurpfile reviews "$3" \
     --arg owner "$4" --argjson maintainers "$5" --argjson releasers "$6" --argjson roles "$MERGE_ROLES" \
-    --arg core_pin "$CORE_PIN" --arg screens_pin "$SCREENS_PIN" '
-    . as $pull | $files[0] as $files | $reviews[0] as $reviews | $config[0] as $config |
+    --arg app "$RELEASE_APP_LOGIN" '
+    . as $pull | $files[0] as $files | $reviews[0] as $reviews |
     ($owner | ascii_downcase) as $owner |
     def access_file:
       . == ".github/MAINTAINERS" or . == ".github/RELEASERS" or . == ".github/CODEOWNERS" or
       . == ".github/release-merge-gate.sh" or
       startswith(".github/workflows/") or startswith(".github/actions/");
-    # What a release writes: the manifest and its configuration, the pins a release moves
-    # once a core or the screens are published, and the changelog, version file and extra files of each component,
-    # which sit in the folder of that component.
-    def release_file:
-      . == ".release-please-manifest.json" or
-      . == "release-please-config.json" or
-      . == $core_pin or . == $screens_pin or
-      (. as $path | any($config.packages | to_entries[];
-        (if .key == "." then "" else .key + "/" end) as $folder | .value as $package |
-        $path == $folder + ($package["changelog-path"] // $config["changelog-path"] // "CHANGELOG.md") or
-        (($package["release-type"] // $config["release-type"]) as $type |
-          ($type == "simple" and $path == $folder + ($package["version-file"] // "version.txt")) or
-          ($type == "node" and ($path == $folder + "package.json" or $path == $folder + "package-lock.json"))) or
-        any($package["extra-files"][]?; $folder + (if type == "string" then . else .path end) == $path)));
     def touches(f): any($files[]; any(.filename, .previous_filename; strings | f));
     def rank:
       ascii_downcase as $login |
       if $login == $owner then 3
       elif any($releasers[]; . == $login) then 2
-      elif any($maintainers[]; . == $login) then 1
+      elif any($maintainers[]; . == $login) or $login == ($app | ascii_downcase) then 1
       else 0 end;
 
     if ($files | length) != $pull.changed_files then
@@ -75,7 +60,7 @@ merge_authorization() {
     ("release-please--branches--" + $pull.base.ref) as $release_ref |
     ($pull.head.ref == $release_ref or ($pull.head.ref | startswith($release_ref + "--components--"))) as $release_branch |
     (if touches(access_file) then 3
-     elif $release_branch or touches(release_file) then 2
+     elif $release_branch then 2
      else 1 end) as $needed |
     # Each reviewer counts once, by their latest decision; a comment decides nothing.
     (reduce ($reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED"
@@ -90,7 +75,7 @@ merge_authorization() {
     else
       "pending\tNeeds approval from " + ({
         "1": "a maintainer",
-        "2": "a releaser: release changes",
+        "2": "a releaser: the release pull request",
         "3": "the repository owner: workflow or access changes"
       }[$needed | tostring])
     end' <<<"$1"
