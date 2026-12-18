@@ -391,11 +391,12 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
     );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
     // While the first still works, nothing else starts.
+    let again = Instant::now();
     let (held, held_err, _) = attempts(&f, &["start"]);
     assert!(
         held.contains("ok attempts 0 of 3 started now, 1 running"),
-        "{held}{held_err}\nafter {:?}{}",
-        started.elapsed(),
+        "{held}{held_err}\nthe first start took {took:?}, this one {:?}{}",
+        again.elapsed(),
         worker_records(&f)
     );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
