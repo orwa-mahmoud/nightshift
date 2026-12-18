@@ -859,18 +859,64 @@ mod sys {
             .unwrap_or_default()
     }
 
-    /// The checks Windows answers itself, through a handle to the process opened, read and
-    /// closed: no program is started, so a check takes microseconds. Each `unsafe` block is one
+    /// The checks Windows answers itself, through a handle to the process or to a snapshot of
+    /// the process list, opened, read and closed: no program is started, so a check takes
+    /// microseconds. Each `unsafe` block is one
     /// call into the Windows API, with arguments this module owns for the length of the call.
     #[allow(unsafe_code)]
     mod native {
         use super::super::{filetime_text, Alive};
         use windows_sys::Win32::Foundation::{
-            CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, STILL_ACTIVE,
+            CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, FILETIME, HANDLE,
+            INVALID_HANDLE_VALUE, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
         };
         use windows_sys::Win32::System::Threading::{
             GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
         };
+
+        /// One process in a snapshot of the process list.
+        pub struct Listed {
+            pub pid: u32,
+            pub parent: u32,
+            /// Its program's file name, `ns.exe` say.
+            pub exe: String,
+        }
+
+        /// Every running process, its parent and its program, from one snapshot; `None` when
+        /// Windows would not take one.
+        pub fn snapshot() -> Option<Vec<Listed>> {
+            // SAFETY: `CreateToolhelp32Snapshot` takes plain values and answers a handle.
+            let handle = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+            if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            let held = Opened(handle);
+            // SAFETY: an all-zero PROCESSENTRY32W is a valid value of this plain C struct.
+            let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+            entry.dwSize = u32::try_from(std::mem::size_of::<PROCESSENTRY32W>()).ok()?;
+            let mut all = Vec::new();
+            // SAFETY: the snapshot is open, and `entry` with its size set outlives the call.
+            let mut more = unsafe { Process32FirstW(held.0, &raw mut entry) } != 0;
+            while more {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                all.push(Listed {
+                    pid: entry.th32ProcessID,
+                    parent: entry.th32ParentProcessID,
+                    exe: String::from_utf16_lossy(&entry.szExeFile[..len]),
+                });
+                // SAFETY: as for the first entry.
+                more = unsafe { Process32NextW(held.0, &raw mut entry) } != 0;
+            }
+            Some(all)
+        }
 
         /// An open process handle, closed when dropped.
         struct Opened(HANDLE);
@@ -952,12 +998,18 @@ mod sys {
         }
     }
 
+    /// The listed process `pid`, from one snapshot of the process list.
+    fn listed(pid: &str) -> Option<native::Listed> {
+        let pid: u32 = pid.parse().ok()?;
+        native::snapshot()?.into_iter().find(|p| p.pid == pid)
+    }
+
     pub fn name(pid: &str) -> Option<String> {
-        one(pid).map(|r| r.name)
+        listed(pid).map(|p| program(&p.exe))
     }
 
     pub fn parent(pid: &str) -> Option<String> {
-        one(pid).map(|r| r.parent.to_string())
+        listed(pid).map(|p| p.parent.to_string())
     }
 
     pub fn command_line(pid: &str) -> Option<String> {
@@ -975,8 +1027,13 @@ mod sys {
         {
             return Some(Vec::new());
         }
-        cim(&format!("Name='{name}.exe'"))
-            .map(|rows| rows.into_iter().map(|r| r.pid.to_string()).collect())
+        let exe = format!("{name}.exe");
+        native::snapshot().map(|all| {
+            all.into_iter()
+                .filter(|p| p.exe.eq_ignore_ascii_case(&exe))
+                .map(|p| p.pid.to_string())
+                .collect()
+        })
     }
 
     pub fn table() -> Option<Vec<Row>> {
