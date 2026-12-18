@@ -3,24 +3,12 @@ name: HOL Plugin Scanner
 # Listing gate for the Codex plugin directory: this filename, Action, score, and
 # severity threshold are what the directory checks for. It is a separate workflow
 # because SARIF upload needs security-events, which the rest of CI does not.
+# It runs on every change, with no path filter: GitHub matches a pull request's paths against its
+# first 300 changed files only, so a filter skips the scan on a large one.
 on:
   push:
     branches: [main]
-    paths:
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - '.cursor-plugin/**'
-      - '.github/workflows/hol-plugin-scanner.yml'
-      - '.github/scanner-findings.sh'
   pull_request:
-    paths:
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - '.cursor-plugin/**'
-      - '.github/workflows/hol-plugin-scanner.yml'
-      - '.github/scanner-findings.sh'
 
 permissions:
   contents: read
