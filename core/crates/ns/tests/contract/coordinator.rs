@@ -309,7 +309,10 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "runs/night/run/shift-log.md",
         &"a line of the log\n".repeat(50_000),
     );
-    assert_eq!(nightshift_infra::handoff::brief(&s), short);
+    assert_eq!(
+        crate::support::spelled(&nightshift_infra::handoff::brief(&s)),
+        short
+    );
     assert!(short.len() < 2_500, "{}", short.len());
     // The next item is named once the one in hand is ticked.
     f.file(

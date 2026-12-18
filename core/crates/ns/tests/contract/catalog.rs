@@ -94,7 +94,11 @@ fn catalogs_read_as_the_shell_reads_them() {
                 .join("\t")
             })
             .fold(String::new(), |s, l| s + &l + "\n");
-        assert_eq!(ours, out, "the {name} index");
+        assert_eq!(
+            crate::support::spelled(&ours),
+            crate::support::spelled(&out),
+            "the {name} index"
+        );
         for key in [
             "screenshots",
             "logs",
@@ -115,7 +119,11 @@ fn catalogs_read_as_the_shell_reads_them() {
             );
             let ours = catalog::file("test", &plugin_root(), Some(&native), name, key)
                 .map_or_default(|p| p.display().to_string());
-            assert_eq!(ours, expected, "{name} {key}");
+            assert_eq!(
+                crate::support::spelled(&ours),
+                crate::support::spelled(&expected),
+                "{name} {key}"
+            );
         }
     }
 }

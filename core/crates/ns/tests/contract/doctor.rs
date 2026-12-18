@@ -14,9 +14,11 @@ const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
 
 fn normal(t: &str) -> String {
+    let launcher = nightshift_infra::plugin::ns_command(Some(&crate::support::plugin_root()));
+    let t = t.replace(&crate::support::spelled(&launcher), "ns");
     let t = Regex::new(r"\S*/runtime/(?:ns |([a-z-]+)\.sh)")
         .expect("compiles")
-        .replace_all(t, |c: &regex::Captures<'_>| {
+        .replace_all(&t, |c: &regex::Captures<'_>| {
             c.get(1)
                 .map_or_else(|| "ns ".to_owned(), |v| format!("ns {}", v.as_str()))
         });

@@ -615,7 +615,8 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
         .collect();
     assert_eq!(left.len(), 1, "no partial or staging file stays: {left:?}");
     assert!(!at(&f, "archive/2024-01-01").exists());
-    assert!(log(&f).contains(&format!("exported to {archive}")));
+    let archive_path = crate::support::spelled(&archive);
+    assert!(crate::support::spelled(&log(&f)).contains(&format!("exported to {archive_path}")));
 
     let clone = Fixture::new("rh-export-clone");
     clone.file("state-version", "3\n");

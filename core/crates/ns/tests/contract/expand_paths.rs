@@ -50,7 +50,11 @@ fn injected_paths_expand_as_the_shell_expands_them() {
                 run.unwrap_or(""),
                 text,
             );
-            assert_eq!(ours, theirs, "{text:?} for run {run:?}");
+            assert_eq!(
+                crate::support::spelled(&ours),
+                crate::support::spelled(&theirs),
+                "{text:?} for run {run:?}"
+            );
         }
     }
 }

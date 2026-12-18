@@ -68,7 +68,7 @@ fn compiled_in() -> BTreeSet<String> {
             let rel = target
                 .strip_prefix(repo)
                 .unwrap_or_else(|_| panic!("{} is outside the repository", target.display()));
-            found.insert(crate::support::spelled(&rel.to_string_lossy()));
+            found.insert(crate::support::fixture_path(rel));
         }
     }
     found

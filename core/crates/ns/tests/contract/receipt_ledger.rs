@@ -39,11 +39,7 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
             if path.is_dir() {
                 stack.push(path);
             } else {
-                let rel = path
-                    .strip_prefix(&root)
-                    .expect("inside")
-                    .display()
-                    .to_string();
+                let rel = crate::support::fixture_path(path.strip_prefix(&root).expect("inside"));
                 out.push((rel, std::fs::read_to_string(&path).unwrap_or_default()));
             }
         }

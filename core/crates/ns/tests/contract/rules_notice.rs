@@ -39,11 +39,7 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
                 stack.push(path);
                 continue;
             }
-            let rel = path
-                .strip_prefix(&ns)
-                .expect("under the site")
-                .to_string_lossy()
-                .into_owned();
+            let rel = crate::support::fixture_path(path.strip_prefix(&ns).expect("under the site"));
             if path.extension().is_some_and(|e| e == "lock") || rel.contains("/.lock") {
                 continue;
             }

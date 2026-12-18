@@ -121,7 +121,10 @@ fn send_message_reads_stdin_as_the_shell_does() {
         let (out, _, code) = crate::support::execute(c, Some(b"line one\n  line two\n\n\n"));
         (
             Some(code),
-            out.replace(&*f.project.to_string_lossy(), "<p>"),
+            out.replace(
+                &crate::support::spelled(&f.project.to_string_lossy()),
+                "<p>",
+            ),
         )
     };
     let (a, b) = (

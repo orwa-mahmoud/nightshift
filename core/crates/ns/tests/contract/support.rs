@@ -80,7 +80,8 @@ pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
     // PowerShell can write its startup timings to the isolated fixture profile.
     (cfg!(windows)
-        && path == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
+        && path
+            == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
         || path.contains("/run/events/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")

@@ -64,8 +64,9 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
         "a preview changes nothing"
     );
     let line = |prefix: &str, rel: &str| {
+        let path = crate::support::spelled(&at(&f, rel).to_string_lossy());
         out.lines()
-            .any(|l| l.starts_with(prefix) && l.contains(&at(&f, rel).display().to_string()))
+            .any(|l| l.starts_with(prefix) && l.contains(&path))
     };
     assert!(line("candidate", "runs/night/run/.shift-pulse"), "{out}");
     assert!(line("candidate", "runs/night/run/.list-seen"), "{out}");

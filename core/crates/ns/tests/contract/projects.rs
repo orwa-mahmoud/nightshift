@@ -32,12 +32,15 @@ impl Side {
             .env("TMPDIR", "/nonexistent-tmp")
             .current_dir(cwd);
         let (out, err, code) = crate::support::execute(command, None);
-        let text = |t: &str| t.replace(&*self.config.to_string_lossy(), "<config>");
+        let config = crate::support::spelled(&self.config.to_string_lossy());
+        let text = |t: &str| t.replace(&config, "<config>");
         (text(&out), text(&err), code)
     }
 
     fn list_file(&self) -> String {
-        std::fs::read_to_string(self.config.join("nightshift/projects.md")).unwrap_or_default()
+        let list =
+            std::fs::read_to_string(self.config.join("nightshift/projects.md")).unwrap_or_default();
+        crate::support::spelled(&list)
     }
 }
 

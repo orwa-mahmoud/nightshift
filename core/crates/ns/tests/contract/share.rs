@@ -425,12 +425,11 @@ fn promote_from_the_room(c: &Clones, room_dir: &Path) {
     assert_eq!(promote["applied"], false);
     assert_eq!(
         strings(&promote["dependencies"]),
-        [
-            nightshift_infra::paths::resolved(room_dir.join("notes/sketch.md"))
+        [crate::support::spelled(
+            &nightshift_infra::paths::resolved(room_dir.join("notes/sketch.md"))
                 .unwrap()
-                .display()
-                .to_string()
-        ]
+                .to_string_lossy()
+        )]
     );
     assert!(
         !a.join(".nightshift/notes/idea.md").exists(),

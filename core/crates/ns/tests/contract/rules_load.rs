@@ -37,7 +37,16 @@ fn native_check(project: &Path, run: Option<&str>) -> String {
     let site = Site::open(project, run.map(str::to_owned)).expect("the site opens");
     match load(&site, Strictness::Strict, &NoNotice) {
         Ok(_) => String::new(),
-        Err(reason) => format!("{reason}\n"),
+        Err(reason) => {
+            if let Some((path, detail)) = reason.split_once(": ") {
+                format!(
+                    "{}: {detail}\n",
+                    crate::support::fixture_path(Path::new(path))
+                )
+            } else {
+                format!("{reason}\n")
+            }
+        }
     }
 }
 

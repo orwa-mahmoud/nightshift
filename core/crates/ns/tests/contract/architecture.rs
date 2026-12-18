@@ -63,7 +63,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
                 stack.push(p);
             } else {
                 out.push((
-                    p.strip_prefix(&root).expect("inside").display().to_string(),
+                    crate::support::fixture_path(p.strip_prefix(&root).expect("inside")),
                     std::fs::read_to_string(&p).unwrap_or_default(),
                 ));
             }
