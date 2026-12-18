@@ -242,7 +242,10 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
     place.done(&["archive-receipts", "--run", "morning-work"]);
     assert!(!receipt.exists(), "{}", receipt.display());
     let filed = Place::follow(&asked, "Receipt");
-    assert!(filed.to_string_lossy().contains("/archive/"), "{filed:?}");
+    assert!(
+        filed.components().any(|c| c.as_os_str() == "archive"),
+        "{filed:?}"
+    );
     assert_eq!(Place::follow(&filed, "Decision"), asked);
     assert_eq!(Place::follow(&filed, "Draft"), draft);
     let filed_list = Place::follow(&draft, "In Morning work");
