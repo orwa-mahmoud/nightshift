@@ -438,4 +438,35 @@ fn an_item_not_set_for_several_attempts_is_worked_once() {
     let (helper, err, code) = ns(&f, &["start-helper", "--item", "bb22", "--worker", "quick"]);
     assert_eq!(code, 0, "{helper}{err}");
     assert_eq!(helpers(&f), ["helper-bb22"]);
+    ended(&f, "helper-bb22");
+}
+
+/// Wait until `helper`'s worker has recorded its exit, so nothing it runs still holds the shift's
+/// files when the test removes them.
+fn ended(f: &Fixture, helper: &str) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let root = f
+        .project
+        .join(".nightshift/runs/night/helpers")
+        .join(helper);
+    loop {
+        let mut found = false;
+        let mut seen = vec![root.clone()];
+        while let Some(dir) = seen.pop() {
+            for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    seen.push(path);
+                } else if entry.file_name() == "worker-result" {
+                    found |= fs::read_to_string(&path)
+                        .is_ok_and(|text| text.lines().any(|l| l.starts_with("exit=")));
+                }
+            }
+        }
+        if found {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{helper} recorded no exit");
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
