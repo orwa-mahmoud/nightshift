@@ -104,14 +104,17 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
 }
 
 fn same(ours: &Fixture, theirs: &Fixture, step: &str) {
-    let p = |f: &Fixture| f.project.display().to_string();
+    // Paths read in the fixtures' spelling: on Windows a path the test joined is written with
+    // either separator.
+    let spelled = crate::support::spelled;
+    let p = |f: &Fixture| spelled(&f.project.display().to_string());
     let a: Vec<(String, String)> = tree(ours)
         .into_iter()
-        .map(|(k, v)| (k, v.replace(&p(ours), "<p>")))
+        .map(|(k, v)| (k, spelled(&v).replace(&p(ours), "<p>")))
         .collect();
     let b: Vec<(String, String)> = tree(theirs)
         .into_iter()
-        .map(|(k, v)| (k, v.replace(&p(theirs), "<p>")))
+        .map(|(k, v)| (k, spelled(&v).replace(&p(theirs), "<p>")))
         .collect();
     for (x, y) in a.iter().zip(&b) {
         assert_eq!(x, y, "after {step}");

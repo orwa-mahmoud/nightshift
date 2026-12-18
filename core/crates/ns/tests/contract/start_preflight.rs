@@ -13,7 +13,9 @@ fn normal(text: &str) -> String {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(:[0-9]{2})? \(UTC[+-][0-9:]+\)")
         .expect("compiles")
         .replace_all(text, "<time>")
-        .into_owned()
+        // The recorded rules name the prepare command in the shell's own words.
+        .replace(PREPARE, POSIX_PREPARE)
+        .replace(PREPARE_FAILS, POSIX_PREPARE_FAILS)
 }
 
 /// Compare one worktree case, the shift log's clock read as a placeholder.
@@ -77,8 +79,17 @@ const WT: &[&str] = &["--phase", "worktree"];
 const PREPARE: &str = if cfg!(windows) {
     "Set-Content -NoNewline -Path prepared.txt -Value prepared"
 } else {
-    "printf prepared > prepared.txt"
+    POSIX_PREPARE
 };
+const POSIX_PREPARE: &str = "printf prepared > prepared.txt";
+/// A prepare command that prints three lines and fails with 4; in the shell the second goes to
+/// the error stream.
+const PREPARE_FAILS: &str = if cfg!(windows) {
+    "echo one; Write-Output two; echo three; exit 4"
+} else {
+    POSIX_PREPARE_FAILS
+};
+const POSIX_PREPARE_FAILS: &str = "echo one; echo two >&2; echo three; exit 4";
 
 #[test]
 fn the_worktree_phase_matches_the_shell() {
@@ -126,7 +137,7 @@ fn the_worktree_phase_matches_the_shell() {
             repo(f);
             rules(
                 f,
-                r#"{"isolation": "worktree", "prepare": "echo one; echo two >&2; echo three; exit 4"}"#,
+                &format!(r#"{{"isolation": "worktree", "prepare": "{PREPARE_FAILS}"}}"#),
             );
         },
         args(WT),

@@ -784,7 +784,11 @@ mod tests {
                 saved.display()
             ),
         );
-        let lines = super::exchange(&closes, &[], &[], "ask\n", |line| line == "answer");
+        // `sh` reads each script: a file just written can still be busy for `exec` on Linux while
+        // another test thread forks.
+        let closes = closes.display().to_string();
+        let sh = std::path::Path::new("/bin/sh");
+        let lines = super::exchange(sh, &[&closes], &[], "ask\n", |line| line == "answer");
         assert_eq!(lines, ["answer"]);
         assert!(saved.is_file(), "it was ended before it had finished");
 
@@ -797,7 +801,9 @@ mod tests {
             ),
         );
         let limit = std::time::Duration::from_secs(20);
-        let said = super::first_line(std::process::Command::new(&asked), "asked", limit);
+        let mut ask = std::process::Command::new(sh);
+        ask.arg(&asked);
+        let said = super::first_line(ask, "asked", limit);
         assert_eq!(said.as_deref(), Some("ready"));
         assert!(saved.is_file(), "it was killed without being asked to end");
         std::fs::remove_dir_all(&folder).expect("removed");

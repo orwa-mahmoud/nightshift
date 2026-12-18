@@ -189,8 +189,10 @@ impl Tokens {
         for (name, given) in bases {
             let canon = nightshift_infra::paths::resolved(&given).unwrap_or_else(|_| given.clone());
             let (g, c) = (normal_path(&given), canon.display().to_string());
-            restore.push((format!("<{name}.c>"), c.clone()));
-            restore.push((format!("<{name}>"), g.clone()));
+            // Put back with `/` between folders on Windows too: a path written into JSON or shell
+            // text there must not carry backslashes the text would read as escapes.
+            restore.push((format!("<{name}.c>"), crate::support::spelled(&c)));
+            restore.push((format!("<{name}>"), crate::support::spelled(&g)));
             replace.push((c.clone(), format!("<{name}.c>")));
             if g != c {
                 replace.push((g, format!("<{name}>")));
