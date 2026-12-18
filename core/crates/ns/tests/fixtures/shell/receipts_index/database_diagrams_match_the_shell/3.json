@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "net=0",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipts-database.awk",
+    "<root0>/rows.tsv"
+  ],
+  "stdout": {
+    "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 270\" width=\"360\" height=\"270\" role=\"img\" aria-label=\"Database changes\">\n<style>.h{font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#1f2328}.c{font:12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1f2328}.t{font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#57606a}.d{font:600 13px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#57606a}</style>\n<rect width=\"360\" height=\"270\" fill=\"#ffffff\"/>\n<text x=\"20\" y=\"38\" class=\"d\">app</text>\n<text x=\"20\" y=\"188\" class=\"d\">database</text>\n<rect x=\"20\" y=\"48\" width=\"320\" height=\"52\" rx=\"8\" fill=\"#ffffff\"/>\n<path d=\"M20 56 a8 8 0 0 1 8 -8 h304 a8 8 0 0 1 8 8 v22 h-320 z\" fill=\"#fff8e1\"/>\n<rect x=\"20\" y=\"48\" width=\"320\" height=\"52\" rx=\"8\" fill=\"none\" stroke=\"#9a6700\" stroke-width=\"1.5\"/>\n<line x1=\"20\" y1=\"78\" x2=\"340\" y2=\"78\" stroke=\"#9a6700\"/>\n<text x=\"30\" y=\"68\" class=\"h\">～ users</text>\n<rect x=\"21\" y=\"78\" width=\"318\" height=\"22\" fill=\"#fff8c5\"/>\n<text x=\"30\" y=\"93\" class=\"c\">～ email</text>\n<text x=\"330\" y=\"93\" class=\"t\" text-anchor=\"end\">case-insensitive</text>\n<rect x=\"20\" y=\"120\" width=\"320\" height=\"30\" rx=\"8\" fill=\"#ffffff\"/>\n<path d=\"M20 128 a8 8 0 0 1 8 -8 h304 a8 8 0 0 1 8 8 v22 h-320 z\" fill=\"#fde8e8\"/>\n<rect x=\"20\" y=\"120\" width=\"320\" height=\"30\" rx=\"8\" fill=\"none\" stroke=\"#cf222e\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/>\n<line x1=\"20\" y1=\"150\" x2=\"340\" y2=\"150\" stroke=\"#cf222e\"/>\n<text x=\"30\" y=\"140\" class=\"h\" text-decoration=\"line-through\">－ orders</text>\n<rect x=\"20\" y=\"198\" width=\"320\" height=\"52\" rx=\"8\" fill=\"#ffffff\"/>\n<path d=\"M20 206 a8 8 0 0 1 8 -8 h304 a8 8 0 0 1 8 8 v22 h-320 z\" fill=\"#e6f4ea\"/>\n<rect x=\"20\" y=\"198\" width=\"320\" height=\"52\" rx=\"8\" fill=\"none\" stroke=\"#1a7f37\" stroke-width=\"1.5\"/>\n<line x1=\"20\" y1=\"228\" x2=\"340\" y2=\"228\" stroke=\"#1a7f37\"/>\n<text x=\"30\" y=\"218\" class=\"h\">＋ notes</text>\n<text x=\"30\" y=\"243\" class=\"c\">body</text>\n<text x=\"330\" y=\"243\" class=\"t\" text-anchor=\"end\">text</text>\n</svg>\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_usage_window \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "1796033100",
+    "1796038200"
+  ],
+  "stdout": {
+    "text": "input=4030,cache_write=0,cache_read=0,output=404,reasoning=0\tclaude/opus:input=30,cache_write=0,cache_read=0,output=4,reasoning=0;codex/-:input=4000,cache_read=0,output=400,reasoning=0\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

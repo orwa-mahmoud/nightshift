@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--project",
+    "<root0.c>",
+    "defaults-set",
+    "--hours",
+    "6h"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-policy: hours must be a whole number of hours or null\n"
+  },
+  "code": 2,
+  "changes": []
+}

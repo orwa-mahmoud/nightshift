@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_turn_note \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "t3",
+    "output=1",
+    ""
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/turns.tsv",
+      "bytes": {
+        "text": "t1\t4\tinput=9\t1.%20One%3B%20with%20%40%20and%20%2F@2;2.%20Two@open\nt2\t4\tinput=7\t\nt3\t4\toutput=1\t\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

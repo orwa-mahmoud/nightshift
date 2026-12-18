@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "eslint-json",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/eslint-json/sample.json",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "eslint: 4 errors, 2 warnings in 3 files\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | src/app.js | 12 | no-unused-vars | 'config' is assigned a value but never used. |\n\nshowing 1 of 6 items\nresult: sha256:69f8a068f9c2bb08904425ab3dae65b7970669686adef1d3ddd4d0b2118d0a12\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/eslint-json/sample.json sha256:df83753470845c781d3125a998f442cb2ded0fd878f5b87d287f8f73f4d17d76\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

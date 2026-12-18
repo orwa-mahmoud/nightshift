@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/scaffold.sh",
+    "--project",
+    "<root0.c>",
+    "--list"
+  ],
+  "stdout": {
+    "text": "punch-list.md\nparking-lot.md\nsnag-log.md\ndrafting-table.md\nwork-orders.md\nopportunity-map.md\nproduct-research.md\nplan-record.md\ngitignore.txt\ngitattributes.txt\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

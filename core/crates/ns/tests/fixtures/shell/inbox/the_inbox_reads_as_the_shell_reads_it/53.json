@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=strays",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/inbox/parking-lot.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

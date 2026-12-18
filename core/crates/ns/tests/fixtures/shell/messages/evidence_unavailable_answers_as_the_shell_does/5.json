@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-unavailable.sh",
+    "--project",
+    "<root0.c>",
+    "--help"
+  ],
+  "stdout": {
+    "text": "ns evidence-unavailable — apply the item's unavailable setting.\n\n  ns evidence-unavailable --project DIR --item LABEL --reason TEXT\n\nhold closes the item as stopped, with the reason on its receipt and the snag log.\npark writes one parking-lot entry and leaves the item. note ticks it and records the reason.\nThe item's setting wins; when it sets none, hold is used while check is block, and note otherwise.\n\n--project is required. Does not use the current working directory.\n\nExit: 0 applied · 1 usage or no such item\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

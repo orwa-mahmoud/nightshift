@@ -47,8 +47,7 @@ cp -R nightshift/plugins/nightshift ~/.gemini/config/plugins/nightshift
 `agy plugin validate ~/.gemini/config/plugins/nightshift` checks the copy. The plugin's hooks run the
 hardhat, the pulse, the clock-out gate and the plan-room exit, and the watchman resumes a shift with
 `agy --conversation <id> -p`. A headless revival answers no permission prompt, so allow the commands
-a shift needs in Antigravity's own settings. Its hooks run through the bundled Bash runtime; native
-Windows has no Antigravity support.
+a shift needs in Antigravity's own settings. Native Windows has no Antigravity support.
 
 ## The skills-only edition for ChatGPT
 
@@ -69,31 +68,122 @@ before it writes anything.
 npx skills add https://github.com/orwa-mahmoud/nightshift --skill install-nightshift
 ```
 
-This adds one small skill that installs the full plugin into Claude Code, Codex, or Cursor.
+This adds one small skill that installs the full plugin into Claude Code, Codex, Cursor, or
+Antigravity.
 
 ## Requirements
 
 - **A supported host:** Claude Code, Codex, Cursor, or Antigravity.
-- **macOS or Linux:** Bash 3.2 or later and the standard POSIX tools. `jq` or `python3` reads JSON
-  when present. With neither, the owner's rules are still enforced and the agent writes the
-  morning receipt instead of the runtime rendering it.
-- **Native Windows:** PowerShell 5.1 or later. No Git Bash, WSL, Node.js, Python, or `jq`.
+- **macOS or Linux:** a POSIX `sh` for the launcher, `curl` or `wget` to download the core, and
+  `sha256sum`, `shasum` or `openssl` to verify it. No `jq`, Python or Node.js.
+- **Native Windows:** PowerShell 5.1 or later for the launcher. No Git Bash, WSL, Node.js, Python,
+  or `jq`.
 - **Git:** for a shift that works a repository. A plain folder needs none.
-- **No network access** for Nightshift itself. The coding agent uses the network as it always does.
+- **Network access once per release**, to download the core. Shifts and hooks need none.
 
-The plugin ships no binary and installs no package.
+## The core
+
+The plugin runs one native program, the Nightshift core, and installs no package. The first
+Nightshift command after an install or an update downloads the core that plugin version runs from
+the core's GitHub release, checks it against the SHA-256 the plugin pins, and keeps it in a per-user folder:
+`~/.local/share/nightshift/core/<version>/<platform>/` (`$XDG_DATA_HOME` when set), or
+`%LOCALAPPDATA%\nightshift\core\<version>\<platform>\` on Windows. Earlier versions stay, so a shift
+that is running through an update keeps its core. Hooks never download: until the core is
+installed, they say so and name the command that installs it.
+
+To install it yourself, or with no network on the computer that runs the agent, download the asset
+for your platform from the core's release (for example `ns-linux-x64`) and run the plugin's installer:
+
+```bash
+"<plugin folder>/runtime/ns" install-core --from <the downloaded file, or the folder that holds it>
+```
+
+Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from <file or folder>`.
+`ns install-core --check` says whether the core is installed. `NIGHTSHIFT_CORE_MIRROR` points the
+download at a mirror of the release assets.
+
+## Updating
+
+Update the plugin, and the rest follows. Each plugin version names the core it runs and the screens
+that fit it: the first Nightshift command after an update downloads that core, and `ns ui` fetches
+those screens as it starts.
+
+- **The plugin** is updated in each agent. In Claude Code, `/plugin` → **Marketplaces** → the
+  Nightshift marketplace turns auto-update on; it is off until you do. The app and Doctor name every
+  agent whose copy is older than the newest one, and the app updates it through the agent's own
+  command where it has one, with the core the new version names.
+- **Old versions** go by themselves. When the app starts it clears the cores and the screens nothing uses
+  any more. The two newest stay, and so does each one a plugin copy names, a running program uses or you
+  pinned.
+- **The app's screens** are also released on their own. The app offers newer ones that fit its core
+  with an **Update** button at the top of the window; they show once the page reloads, with no
+  restart. An app installed with npm is updated with npm.
+
+Twice a day the running app asks npm which versions are published. **Settings → Updates** looks at
+once, and has the switch that stops it. It sends nothing about you or your projects.
+
+## The app's screens
+
+The app's screens are released on their own, under tags named `app-v<version>`, each version built
+for one contract with the core. A native install carries the screens of its release beside the
+core. `ns install-ui` adds a later release of the screens alone, with no core, Node.js or package
+manager:
+
+```bash
+"<plugin folder>/runtime/ns" install-ui                      # the newest published screens
+"<plugin folder>/runtime/ns" install-ui --version <version>  # one release
+"<plugin folder>/runtime/ns" install-ui --from <path>        # no network: see below
+"<plugin folder>/runtime/ns" install-ui --list               # what is installed, and what is served
+```
+
+Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-ui`, with the same options.
+macOS and Linux need `tar`; Windows needs nothing beyond PowerShell.
+
+The installer downloads `nightshift-ui-<version>.tar.gz` and its `.sha256` from the release, checks
+the SHA-256 before unpacking, refuses an archive with an entry outside its `nightshift-ui/` folder,
+a link, or a manifest that is missing, unreadable or names another version, and only then
+moves the screens into the per-user store: `~/.local/share/nightshift/ui/<version>/`
+(`$XDG_DATA_HOME` when set), or `%LOCALAPPDATA%\nightshift\ui\<version>\` on Windows. A download
+or a check that fails leaves the store as it was. `ns ui` runs the same installer as it starts when no
+installed screens fit its core, or when the plugin names newer ones, checked against the SHA-256 the
+plugin pins (`--named` does that by hand). Hooks never download.
+
+`--from` takes the release's archive (its `.sha256` beside it is checked when present, and the
+installer says so when it is absent), a folder that holds archives, or a folder of built screens
+such as `app/dist/ui`.
+
+**Which screens the app serves.** At start, `ns ui` serves the newest version, in the store or
+beside the core, whose contract is the core's own, and prints which one and where from. Screens
+built for another core are skipped, so a release newer than the core falls back to the newest one
+that fits, and to the screens beside the core after that; the start names each skipped version and
+what to do about it. Every installed version stays until you remove it.
+
+**Going back.** `ns install-ui --pin <version>` serves that installed version from the app's next
+start until `ns install-ui --unpin`; `ns ui --screens <version>` does so for one start. A pinned or
+named version is served even when it was built for another core, with a warning.
+`ns install-ui --remove <version>` deletes one version; a pinned version is unpinned first. Nothing
+is removed automatically. The installer cannot tell whether an app is running, so restart an app
+that was serving the removed version.
+
+`NIGHTSHIFT_UPDATES_INDEX` replaces the address the app asks for published versions, with
+`{package}` in place of the package name. `NIGHTSHIFT_UI_MIRROR` points the download at a mirror of the release assets, with `{version}` in
+place of the version (for example `https://mirror.example/app-v{version}`). With a mirror, name the
+version, or set `NIGHTSHIFT_UI_INDEX` to the address of the mirror's list of releases: plain text
+with one tag a line (`app-v1.4.0`), or a copy of the JSON GitHub's releases API answers with. Both
+accept `file://` addresses. `NIGHTSHIFT_APP_UI_ROOT` names a folder of screens to serve over every
+installed version; the npm package sets it to its own screens.
 
 ## Versions
 
-Each release carries one version number, shared by the Claude Code, Codex, Cursor, and Antigravity
-manifests.
-Release Please cuts releases from conventional commit subjects and writes the
-[changelog](../CHANGELOG.md). Only the latest release is supported.
+Each plugin release carries one version number, shared by the Claude Code, Codex, Cursor, and
+Antigravity manifests. The core has its own version: the plugin names the core it runs, and
+`ns version` prints it. Release Please cuts releases from conventional commit subjects and writes
+the plugin's [changelog](../CHANGELOG.md) and the core's. Only the latest release is supported.
 
 ## Platforms
 
-macOS and Linux use the bundled Bash runtime. Native Windows uses bundled PowerShell, with no Git
-Bash or WSL needed. Under WSL, keep the host, the plugin, the repository, and the watchman in one
+Every platform runs the same core: a POSIX `sh` launcher starts it on macOS and Linux, and a
+PowerShell launcher on native Windows, with no Git Bash or WSL needed. Under WSL, keep the host, the plugin, the repository, and the watchman in one
 Linux distribution. [Native Windows](windows.md#native-windows) and
 [Remote environments](remote-environments.md#remote-ssh-and-devcontainers) cover the details.
 

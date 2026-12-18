@@ -1,0 +1,19 @@
+ns sample-projects — fill an empty folder with invented projects for trying Nightshift.
+
+  ns sample-projects [--add] DIR
+
+Makes six small Git repositories under DIR, each set up for Nightshift, with nothing real in them:
+
+  harborlight    ten decisions waiting for an answer, and no plan
+  tidepool       a plan of three items, ready to start
+  lanternworks   drafts and an idea, by priority
+  breakwater     open findings
+  beacon         one small plan and one decision
+  driftwood      a damaged settings file, to see how a project that needs a repair looks
+
+DIR must be missing or empty: nothing is written over, and no project that was there before is
+touched. --add also puts the six on your list of projects, where the app shows them. Delete DIR to
+be rid of them, and take them off the list with ns projects remove.
+
+Prints `ok sample PATH` for each project.
+Exit: 0 made · 1 refused, with its repair · 2 usage

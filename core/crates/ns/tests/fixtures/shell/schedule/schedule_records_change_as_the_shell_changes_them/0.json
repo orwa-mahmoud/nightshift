@@ -1,0 +1,38 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "add",
+    "--id",
+    "wxyz",
+    "--name",
+    "Weekly review",
+    "--cadence",
+    "weekly",
+    "--time",
+    "08:00",
+    "--weekdays",
+    "friday, Mon",
+    "--plan",
+    "Later",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "added schedule wxyz\nschedule wxyz\nfile: <root0.c>/.nightshift/schedules/weekly-review-wxyz.md\nscope: project\nname: Weekly review\nstatus: active\ncadence: weekly\ntime: 08:00\nweekdays: mon,fri\nkind: plan\nplan: Later\noverlap: skip\nmissed: run\ncreated: 2026-12-12 18:42 (UTC+04:00)\nwhen: weekly on mon,fri at 08:00\nruns: none\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/schedules/weekly-review-wxyz.md",
+      "bytes": {
+        "text": "---\nid: wxyz\nscope: project\nname: Weekly review\nstatus: active\ncadence: weekly\ntime: 08:00\nweekdays: mon,fri\nkind: plan\nplan: Later\noverlap: skip\nmissed: run\ncreated: 2026-12-12 18:42 (UTC+04:00)\n---\n# Weekly review\n\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

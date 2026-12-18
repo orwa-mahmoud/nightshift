@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "add",
+    "<root0.c>/home/work/alpha"
+  ],
+  "stdout": {
+    "text": "already\t<root0.c>/home/work/alpha\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

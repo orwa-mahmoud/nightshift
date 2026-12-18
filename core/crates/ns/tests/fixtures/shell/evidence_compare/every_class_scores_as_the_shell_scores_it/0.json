@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>",
+    "--baseline",
+    "b1",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"baseline\":\"b1\",\"mode\":\"clear-all\",\"pass\":false,\"rows\":[{\"class\":\"cleared\",\"digest\":\"dc1\",\"id\":\"c1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]},{\"class\":\"rejected-duplicate\",\"digest\":\"dd1\",\"id\":\"d1\",\"locator\":null,\"sources\":[\"eslint\",\"tsc\"]},{\"class\":\"cleared\",\"digest\":\"dg1\",\"id\":\"g1\",\"locator\":\"\",\"sources\":[\"eslint .\"]},{\"class\":\"human-only\",\"digest\":\"dh1\",\"id\":\"h1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]},{\"class\":\"new\",\"digest\":\"dn1\",\"id\":\"n1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]},{\"class\":\"parked\",\"digest\":\"dp1\",\"id\":\"p1\",\"locator\":null,\"sources\":[\"eslint\"]},{\"class\":\"regressed\",\"digest\":\"dr2\",\"id\":\"r1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]},{\"class\":\"rejected-duplicate\",\"digest\":\"dt1\",\"id\":\"t1\",\"locator\":null,\"sources\":[\"eslint\",\"stylelint\"]},{\"class\":\"unchanged\",\"digest\":\"du1\",\"id\":\"u1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\",\"stylelint\"]},{\"class\":\"unavailable\",\"digest\":\"dx1\",\"id\":\"x1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]}],\"schemaVersion\":1,\"sourceStatus\":\"available\",\"summary\":{\"cleared\":2,\"human-only\":1,\"new\":1,\"parked\":1,\"regressed\":1,\"rejected-duplicate\":2,\"selectedDebtOutstanding\":[],\"total\":10,\"unavailable\":1,\"unchanged\":1}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

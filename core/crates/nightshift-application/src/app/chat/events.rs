@@ -1,0 +1,237 @@
+//! A conversation's events: what reaches the screen, what is kept in its record and transcript,
+//! and how its state moves as the agent works.
+
+use super::{domain, json, mpsc, now, value, Chat, Event, Instant, State, Summary, Value};
+
+impl Chat {
+    pub(super) fn event_json(event: &Event) -> Value {
+        event.to_json(|s| value("SESSION_STATES", s.key()).to_owned())
+    }
+
+    /// Publish an event to the screens. `place` is its number in the conversation and its turn;
+    /// a state has none, since it is where the session stands and not part of what was said.
+    pub(super) fn publish(
+        &self,
+        summary: &Summary,
+        event: &Event,
+        place: Option<(i64, i64)>,
+        at: &str,
+    ) {
+        self.sink.publish(&json!({
+            "type": value("EVENT_TYPES", "chat"),
+            "sessionId": summary.id,
+            "session": summary.to_json(),
+            "event": Self::event_json(event),
+            "seq": place.map(|(seq, _)| seq),
+            "turn": place.map(|(_, turn)| turn),
+            "at": at,
+        }));
+    }
+
+    /// Tell whoever waits on the session how its turn ended, by outcome key.
+    pub(super) fn settle(&self, id: &str, outcome: &'static str) {
+        let watcher = self
+            .watchers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+        if let Some(w) = watcher {
+            if w.send(outcome).is_err() {
+                eprintln!(
+                    "ns ui: the scheduled run of {id} stopped listening before its turn ended"
+                );
+            }
+        }
+    }
+
+    /// Hear once how the session's next turn ends: `done`, `failed` or `stopped`.
+    #[must_use]
+    pub fn watch(&self, id: &str) -> mpsc::Receiver<&'static str> {
+        let (tx, rx) = mpsc::channel();
+        self.watchers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_owned(), tx);
+        rx
+    }
+
+    pub(super) fn record(&self, id: &str, event: &Event) {
+        self.record_from(id, None, event);
+    }
+
+    /// Take one event into the conversation: number it, publish it, and keep it unless it only
+    /// passes by. `launched` names the agent launch it came from; one from a launch that is no
+    /// longer the current one is dropped.
+    pub(super) fn record_from(&self, id: &str, launched: Option<u64>, event: &Event) {
+        if let Some(from) = launched {
+            let current = self.lock().get(id).map(|l| l.thread.launch);
+            if current != Some(from) {
+                eprintln!("ns ui: an event from an agent of {id} that already ended was dropped");
+                return;
+            }
+        }
+        // Thinking that arrived in pieces is whole once anything else follows it.
+        if !matches!(event, Event::ThinkingDelta(_) | Event::State(_)) {
+            let whole = self
+                .lock()
+                .get_mut(id)
+                .map_or_default(|l| std::mem::take(&mut l.thread.thinking));
+            if !whole.is_empty() && !matches!(event, Event::Thinking(_)) {
+                self.take(id, &Event::Thinking(whole));
+            }
+        }
+        // A reply the host cut off, such as by a sign-in that ran out, is kept as far as it got.
+        if matches!(
+            event,
+            Event::SignInNeeded
+                | Event::TrustNeeded { .. }
+                | Event::Error(_)
+                | Event::TurnEnd { is_error: true, .. }
+        ) {
+            let text = self
+                .lock()
+                .get_mut(id)
+                .map_or_default(|l| std::mem::take(&mut l.thread.partial));
+            if !text.trim().is_empty() {
+                self.take(
+                    id,
+                    &Event::Message {
+                        assistant: true,
+                        text,
+                    },
+                );
+            }
+        }
+        self.take(id, event);
+    }
+
+    pub(super) fn take(&self, id: &str, event: &Event) {
+        if matches!(event, Event::TurnEnd { .. }) {
+            self.keep_unsettled_context(id);
+        }
+        match event {
+            Event::State(State::Ended) => self.settle(id, "stopped"),
+            Event::TurnEnd { is_error, .. } => {
+                self.settle(id, if *is_error { "failed" } else { "done" });
+            }
+            _ => {}
+        }
+        if let Event::State(s) = event {
+            self.take_state(id, *s);
+            return;
+        }
+        let at = now();
+        let (summary, seq, turn) = {
+            let mut s = self.lock();
+            let Some(l) = s.get_mut(id) else { return };
+            l.thread.advance(event);
+            (l.stored.summary.clone(), l.thread.seq, l.thread.turn)
+        };
+        self.publish(&summary, event, Some((seq, turn)), &at);
+        if event.passes_by() {
+            return;
+        }
+        self.keep_event(id, event, &summary, seq, turn, &at);
+        // The turn is over: what waits in the line goes next, unless the person has to act
+        // first; those messages would be refused as this one was, so they keep waiting.
+        if matches!(event, Event::TurnEnd { .. }) && !self.let_held_back_go(id) {
+            self.send_waiting(id);
+        }
+    }
+
+    /// Let go of an agent whose turn was refused until the person acts; whether it was. It may hold
+    /// its old sign-in or trust for as long as it runs, so the next message starts one that reads
+    /// them as they are then and resumes the same conversation.
+    fn let_held_back_go(&self, id: &str) -> bool {
+        let agent = {
+            let mut s = self.lock();
+            let Some(l) = s.get_mut(id) else { return false };
+            if !std::mem::take(&mut l.thread.held_back) {
+                return false;
+            }
+            l.thread.launch += 1;
+            l.agent.take()
+        };
+        self.set_state(id, State::Idle);
+        if let Some(agent) = agent {
+            // Its output is read on this thread, so waiting for its exit happens on another.
+            std::thread::spawn(move || agent.stop());
+        }
+        true
+    }
+
+    /// A turn that ends keeps the last report of the room it took, when one arrived while it ran
+    /// and was not kept yet.
+    pub(super) fn keep_unsettled_context(&self, id: &str) {
+        let pending = self.lock().get_mut(id).and_then(|l| {
+            std::mem::take(&mut l.thread.context_unsettled).then(|| l.thread.context.clone())
+        });
+        if let Some(report) = pending {
+            self.take(
+                id,
+                &Event::Context {
+                    report,
+                    settled: true,
+                },
+            );
+        }
+    }
+
+    /// Takes the state an agent reports. An agent says it is idle after its turn ends; by then
+    /// the next message of the line may already have begun the next turn, which that late word
+    /// must not end.
+    pub(super) fn take_state(&self, id: &str, state: State) {
+        let began_again =
+            state == State::Idle && self.lock().get(id).is_some_and(|l| l.thread.in_turn);
+        if !began_again {
+            self.set_state(id, state);
+        }
+    }
+
+    /// Keeps an event that does not pass by: in the store, numbered, and as transcript lines.
+    pub(super) fn keep_event(
+        &self,
+        id: &str,
+        event: &Event,
+        summary: &Summary,
+        seq: i64,
+        turn: i64,
+        at: &str,
+    ) {
+        let kept = nightshift_infra::app_store::KeptEvent {
+            seq,
+            turn,
+            at: at.to_owned(),
+            json: Self::event_json(event).to_string(),
+        };
+        if let Err(e) = self.with_store(|store| store.append_event(id, &kept)) {
+            eprintln!("ns ui: keeping a chat event of {id} failed: {e:?}");
+        }
+        let lines = domain::transcript_lines(event, at, &summary.host);
+        if !lines.is_empty() {
+            if let Err(e) = self.append(id, &lines) {
+                eprintln!("ns ui: recording a chat event of {id} failed: {e:?}");
+            }
+        }
+    }
+
+    pub(super) fn set_state(&self, id: &str, state: State) {
+        if state == State::Ended {
+            self.settle(id, "stopped");
+        }
+        let changed = {
+            let mut s = self.lock();
+            let Some(l) = s.get_mut(id) else { return };
+            l.idle_since = (state == State::Idle && l.agent.is_some()).then(Instant::now);
+            if l.stored.summary.state == state {
+                return;
+            }
+            l.stored.summary.state = state;
+            l.stored.clone()
+        };
+        self.publish(&changed.summary, &Event::State(state), None, &now());
+        if let Err(e) = self.save(&changed) {
+            eprintln!("ns ui: saving the chat session {id} failed: {e:?}");
+        }
+    }
+}

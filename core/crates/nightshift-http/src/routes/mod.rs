@@ -1,0 +1,331 @@
+//! Each request to an operation: the method and path pick the operation, the body and query give
+//! its input, and its result becomes the answer.
+
+use serde_json::{json, Value};
+
+use crate::{Answer, Shared};
+
+mod agents;
+mod attestation;
+mod board;
+mod catalogs;
+mod characters;
+mod chat;
+pub(crate) use chat::{is_upload, upload};
+mod council;
+mod delegations;
+mod drafts;
+mod findings;
+mod health;
+mod history;
+mod plans;
+mod retention;
+mod runs;
+mod schedules;
+mod sharing;
+pub mod timeline;
+mod updates;
+use nightshift_application::app::contract::{error, status, value};
+use nightshift_application::app::{folders, overview, plugin, projects, settings};
+use nightshift_domain::punch::ItemState;
+
+/// One request as the routes read it.
+pub struct Call<'a> {
+    pub method: &'a str,
+    pub url: &'a str,
+    /// The media type, lowercase, without its parameters.
+    pub content_type: &'a str,
+    /// The `Authorization` header, which a session's MCP endpoint reads.
+    pub authorization: Option<&'a str>,
+    /// Whether the person made this request with their own click on the app's screen.
+    pub by_person: bool,
+    pub body: &'a [u8],
+}
+
+/// An item's state as the contract names it.
+fn item_state(s: ItemState) -> &'static str {
+    match s {
+        ItemState::Open => value("ITEM_STATES", "open"),
+        ItemState::Ticked => value("ITEM_STATES", "ticked"),
+        ItemState::Stopped => value("ITEM_STATES", "stopped"),
+    }
+}
+
+/// A field of a JSON body as text, or the contract's refusal naming what was missing.
+fn text_field(body: &[u8], name: &str) -> Result<String, Answer> {
+    serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|v| v.get(name).and_then(Value::as_str).map(str::to_owned))
+        .ok_or_else(|| {
+            Answer::error(
+                status("badRequest"),
+                error("invalidRequest"),
+                Some(&format!("the request needs a text field {name}")),
+            )
+        })
+}
+
+fn refused(detail: &str) -> Answer {
+    Answer::error(status("badRequest"), error("invalidRequest"), Some(detail))
+}
+
+pub(super) fn internal(what: &str, e: &str) -> Answer {
+    eprintln!("ns ui: {what} failed: {e}");
+    Answer::error(status("internalError"), error("internal"), None)
+}
+
+fn summary_json(p: &projects::Summary) -> Value {
+    json!({ "id": p.id, "name": p.name, "path": p.path, "state": p.state.word() })
+}
+
+fn plugin_status() -> Value {
+    match plugin::runtime() {
+        plugin::Runtime::Usable(p) => json!({
+            "installed": true,
+            "source": p.source.word(),
+            "root": p.root.display().to_string(),
+            "version": p.version,
+        }),
+        plugin::Runtime::Unusable { why, .. } => json!({ "installed": false, "detail": why }),
+        plugin::Runtime::Missing => json!({ "installed": false, "detail": null }),
+    }
+}
+
+fn projects_list() -> Answer {
+    match projects::list() {
+        Ok((list_path, all)) => Answer::json(
+            status("ok"),
+            &json!({ "listPath": list_path, "projects": all.iter().map(summary_json).collect::<Vec<_>>() }),
+        ),
+        Err(e) => internal("reading the project list", &e),
+    }
+}
+
+fn projects_overview() -> Answer {
+    match overview::every_project() {
+        Ok(overview) => Answer::json(status("ok"), &overview),
+        Err(e) => internal("reading what goes on in the projects", &e),
+    }
+}
+
+fn needs_plugin() -> Option<Answer> {
+    plugin::locate()
+        .is_none()
+        .then(|| Answer::error(status("conflict"), error("pluginMissing"), None))
+}
+
+fn add_project(body: &[u8]) -> Answer {
+    let path = match text_field(body, "path") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let home = nightshift_infra::paths::home().unwrap_or_default();
+    let folder = match folders::resolve(&path, &home) {
+        Ok(f) => f,
+        Err(e) => return refused(&e),
+    };
+    if !folder.is_dir() {
+        return refused(&format!("there is no folder at {}", folder.display()));
+    }
+    match projects::add(&folder.display().to_string()) {
+        Ok(p) => Answer::json(status("ok"), &json!({ "project": summary_json(&p) })),
+        Err(e) => refused(&e),
+    }
+}
+
+fn remove_project(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    match projects::remove(&id) {
+        Ok(()) => Answer::no_content(),
+        Err(e) => refused(&e),
+    }
+}
+
+fn setup_project(body: &[u8]) -> Answer {
+    let id = match text_field(body, "projectId") {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    if let Some(a) = needs_plugin() {
+        return a;
+    }
+    let choices = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+    match projects::setup(&id, &choices) {
+        Ok((done, said, p)) => Answer::json(
+            status("ok"),
+            &json!({ "done": done, "said": said, "project": summary_json(&p) }),
+        ),
+        Err(e) => refused(&e),
+    }
+}
+
+fn found_projects() -> Answer {
+    match projects::found() {
+        Ok(all) => Answer::json(
+            status("ok"),
+            &json!({ "projects": all.iter().map(|(name, path)| json!({ "name": name, "path": path })).collect::<Vec<_>>() }),
+        ),
+        Err(e) => refused(&e),
+    }
+}
+
+fn folder_listing(url: &str) -> Answer {
+    let home = nightshift_infra::paths::home().unwrap_or_default();
+    match folders::list(
+        nightshift_domain::url_text::query_value(url, "path").as_deref(),
+        &home,
+    ) {
+        Ok(l) => Answer::json(
+            status("ok"),
+            &json!({
+                "path": l.path,
+                "parent": l.parent,
+                "home": l.home,
+                "entries": l.entries.iter().map(|e| json!({ "name": e.name, "path": e.path, "hasNightshift": e.has_nightshift })).collect::<Vec<_>>(),
+            }),
+        ),
+        Err(e) => refused(&e),
+    }
+}
+
+fn settings_json(c: &settings::Current) -> Value {
+    json!({ "settings": c.settings, "hasOwnBackground": c.has_own_background })
+}
+
+fn settings_answer(what: &str, result: Result<settings::Current, String>) -> Answer {
+    match result {
+        Ok(c) => Answer::json(status("ok"), &settings_json(&c)),
+        Err(e) => internal(what, &e),
+    }
+}
+
+fn update_settings(body: &[u8]) -> Answer {
+    let Ok(parsed) = serde_json::from_slice::<Value>(body) else {
+        return Answer::error(status("badRequest"), error("invalidSettings"), None);
+    };
+    match settings::parse_patch(&parsed) {
+        Ok(patch) => settings_answer("saving settings", settings::update(&patch)),
+        Err(e) => {
+            eprintln!(
+                "ns ui: refused an invalid settings change: field {}",
+                e.field
+            );
+            Answer::error(status("badRequest"), error("invalidSettings"), None)
+        }
+    }
+}
+
+fn own_background() -> Answer {
+    match settings::background() {
+        Ok(Some(image)) => Answer::bytes(status("ok"), &image.content_type, image.bytes)
+            .with_header("cache-control", "no-store"),
+        Ok(None) => Answer::not_found(),
+        Err(e) => internal("reading the background", &e),
+    }
+}
+
+fn set_background(call: &Call) -> Answer {
+    if !settings::is_image_type(call.content_type) || call.body.is_empty() {
+        return Answer::error(
+            status("unsupportedMediaType"),
+            error("unsupportedImage"),
+            None,
+        );
+    }
+    let image = settings::Image {
+        bytes: call.body.to_vec(),
+        content_type: call.content_type.to_owned(),
+    };
+    settings_answer("saving the background", settings::set_background(&image))
+}
+
+/// The longest message or stack a screen's error report keeps, and the longest path.
+const REPORT_FIELD_MAX: usize = 20_000;
+const REPORT_PATH_MAX: usize = 2_000;
+
+fn clipped(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+/// A screen that breaks reports here, so the full error lands in the server's log.
+fn client_error(body: &[u8]) -> Answer {
+    let report = serde_json::from_slice::<Value>(body).ok();
+    let field = |name: &str| report.as_ref().and_then(|r| r.get(name));
+    let (Some(message), Some(path)) = (
+        field("message").and_then(Value::as_str),
+        field("path").and_then(Value::as_str),
+    ) else {
+        return Answer::error(status("badRequest"), error("invalidSettings"), None);
+    };
+    let stack = match field("stack") {
+        Some(Value::String(s)) => clipped(s, REPORT_FIELD_MAX),
+        Some(Value::Null) => String::new(),
+        _ => return Answer::error(status("badRequest"), error("invalidSettings"), None),
+    };
+    eprintln!(
+        "ns ui: a screen failed in the browser at {}: {}\n{stack}",
+        clipped(path, REPORT_PATH_MAX),
+        clipped(message, REPORT_FIELD_MAX)
+    );
+    Answer::no_content()
+}
+
+/// The answer to one call.
+#[must_use]
+pub fn route(shared: &Shared, call: &Call) -> Answer {
+    if let Some(answer) = runs::route(call)
+        .or_else(|| plans::route(call))
+        .or_else(|| drafts::route(call))
+        .or_else(|| findings::route(call))
+        .or_else(|| history::route(call))
+        .or_else(|| catalogs::route(call))
+        .or_else(|| health::route(call))
+        .or_else(|| retention::route(call))
+        .or_else(|| attestation::route(call))
+        .or_else(|| sharing::route(call))
+        .or_else(|| schedules::route(shared, call))
+        .or_else(|| chat::route(shared, call))
+        .or_else(|| council::route(shared, call))
+        .or_else(|| board::route(shared, call))
+        .or_else(|| characters::route(shared, call))
+        .or_else(|| delegations::route(shared, call))
+        .or_else(|| agents::route(call))
+        .or_else(|| updates::route(shared, call))
+    {
+        return answer;
+    }
+    let (method, url, body) = (call.method, call.url, call.body);
+    let path = crate::path_of(url);
+    match (method, path) {
+        ("GET", p) if p == value("API_PATHS", "plugin") => {
+            Answer::json(status("ok"), &plugin_status())
+        }
+        ("GET", p) if p == value("API_PATHS", "projects") => projects_list(),
+        ("GET", p) if p == value("PROJECT_PATHS", "found") => found_projects(),
+        ("GET", p) if p == value("PROJECT_PATHS", "overview") => projects_overview(),
+        ("GET", p) if p == value("PROJECT_PATHS", "folders") => folder_listing(url),
+        ("POST", p) if p == value("PROJECT_PATHS", "add") => add_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "remove") => remove_project(body),
+        ("POST", p) if p == value("PROJECT_PATHS", "setup") => setup_project(body),
+        ("GET", p) if p == value("SETTINGS_PATHS", "settings") => {
+            settings_answer("reading settings", settings::read())
+        }
+        ("PUT", p) if p == value("SETTINGS_PATHS", "settings") => update_settings(body),
+        ("GET", p) if p == value("SETTINGS_PATHS", "background") => own_background(),
+        ("PUT", p) if p == value("SETTINGS_PATHS", "background") => set_background(call),
+        ("DELETE", p) if p == value("SETTINGS_PATHS", "background") => {
+            settings_answer("removing the background", settings::remove_background())
+        }
+        ("POST", p) if p == value("SETTINGS_PATHS", "clientErrors") => client_error(body),
+        _ => Answer::not_found(),
+    }
+}

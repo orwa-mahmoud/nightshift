@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift Status\nNightshift: missing at <root0.c>\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

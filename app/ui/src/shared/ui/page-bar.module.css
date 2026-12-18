@@ -1,0 +1,27 @@
+/* The bar's own controls: round buttons and pills in one quiet well colour, as the bar is glass already. */
+.round {
+  background: var(--bar-well);
+  border: none;
+}
+
+.round:hover {
+  background: var(--bar-well-hover);
+}
+
+/* Tools that belong together, such as sort and filter, in one pill. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bar-well);
+}
+
+.pill :global(.mantine-ActionIcon-root) {
+  border-radius: 999px;
+}
+
+.pill:empty {
+  display: none;
+}

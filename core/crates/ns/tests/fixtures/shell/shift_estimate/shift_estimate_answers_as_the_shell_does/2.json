@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-estimate.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "estimate from 5 ticked items: 4 live, 1 archived\ntime per item: median 30m 10s · range 45s to 2h 0m · from 5 items\ntokens per item: median 710.0k · range 6.0k to 2.1M · from 4 items, 1 without a reading\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

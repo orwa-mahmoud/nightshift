@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/archive-receipts.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "nope"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "archive-receipts: no run named nope; runs: night\n"
+  },
+  "code": 2,
+  "changes": []
+}

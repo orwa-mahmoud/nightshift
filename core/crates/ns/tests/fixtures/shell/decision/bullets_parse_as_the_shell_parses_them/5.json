@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- [notice] revived the shift · ignored"
+  ],
+  "stdout": {
+    "text": "T\t[notice] revived the shift\nS\tignored\nB\t\nR\tignored\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,121 @@
+name: ci-cache
+
+# Writes the caches the pull request checks read: the core's compiled dependencies per runner, and
+# npm's downloads for the app's lockfile. Only this workflow saves them, and it runs on main alone,
+# so what a pull request restores was built from merged code. Each build starts from source with
+# nothing restored, which keeps a cache the size of one build.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "rust-toolchain.toml"
+      - "app/contracts/**"
+      - "app/package-lock.json"
+      - "app/.nvmrc"
+      - "plugins/nightshift/runtime/core-release.tsv"
+      - ".github/core-targets.json"
+      - ".github/actions/**"
+      - ".github/workflows/build-core.yaml"
+      - ".github/workflows/ci-cache.yaml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  facts:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core_version: ${{ steps.version.outputs.core_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the core's version
+        id: version
+        run: |
+          set -eu
+          core_version="$(cat core/version.txt)"
+          printf 'core_version=%s\n' "$core_version" >>"$GITHUB_OUTPUT"
+
+  # The static Linux core the pull request checks share.
+  shared-linux-core:
+    needs: facts
+    uses: ./.github/workflows/build-core.yaml
+    with:
+      targets: '["linux-x64"]'
+      profile: dev
+      version: ${{ needs.facts.outputs.core_version }}
+      cache: save
+      retention-days: 1
+
+  # The host build each test job compiles: the core, its tests and, on Linux, its lint.
+  host:
+    needs: facts
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: core
+        uses: ./.github/actions/setup-core
+        with:
+          restore: "false"
+      - name: Compile the core and its tests
+        working-directory: core
+        run: |
+          set -eu
+          cargo build --locked
+          cargo test --workspace --locked --no-run
+      - name: Compile the core's lint
+        if: runner.os == 'Linux'
+        working-directory: core
+        run: cargo clippy --workspace --all-targets --locked
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.core.outputs.cache-path }}
+          key: ${{ steps.core.outputs.cache-key }}
+
+  npm:
+    needs: facts
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app
+        uses: ./.github/actions/setup-app
+        with:
+          restore: "false"
+      - name: Look for this lockfile's cache
+        id: have
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.app.outputs.cache-path }}
+          key: ${{ steps.app.outputs.cache-key }}
+          lookup-only: true
+      - if: steps.have.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.app.outputs.cache-path }}
+          key: ${{ steps.app.outputs.cache-key }}

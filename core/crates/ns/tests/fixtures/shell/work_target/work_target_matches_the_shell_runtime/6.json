@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-target.sh",
+    "--project",
+    "<root0.c>",
+    "--path",
+    "x",
+    "--mode",
+    "odd"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "work-target: --mode is repository or artifact, not odd\n"
+  },
+  "code": 1,
+  "changes": []
+}

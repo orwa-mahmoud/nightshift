@@ -1,0 +1,7 @@
+ns pages — rebuild the pages built from the records.
+
+  ns pages [--project DIR]
+
+A second run writes the same bytes.
+
+Exit: 0 written or nothing to write, 1 usage, 2 refused

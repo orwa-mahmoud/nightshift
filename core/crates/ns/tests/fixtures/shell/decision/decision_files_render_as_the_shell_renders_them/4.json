@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_parking_bullet \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/inbox/decisions/keep-a-copy-of-the-old-index-j8wl.md"
+  ],
+  "stdout": {
+    "text": "- Keep a copy of the old index · Keep the unsorted index beside the sorted one until someone asks to drop it. · answered by Mina Chen: 2026-12-02 10:20 (UTC+04:00)\n**Default:** keep the copy.\n**Rollback:** delete the unsorted copy.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

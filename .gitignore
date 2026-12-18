@@ -2,7 +2,13 @@
 .claude/
 /CLAUDE.md
 .nightshift/
+# The app's fixture projects commit their Nightshift records so tests can read them.
+!app/fixtures/**/.nightshift/
+!app/fixtures/**/.nightshift/**
 coverage/
 tests/shard-timings/observed/
 .scannerwork/
 .env
+
+# Rust build output
+/core/target/

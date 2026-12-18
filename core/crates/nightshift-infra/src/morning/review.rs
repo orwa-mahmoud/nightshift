@@ -1,0 +1,254 @@
+//! The morning page's review sections: the items, what to review first and why, the interruptions,
+//! the parked decisions and the snags.
+
+use super::{
+    collapse_repeats, evidence, git, item_id_for, log_lines, order_review, parked, plural, read,
+    review, snags, some, ItemState, LogLines, Owner, Page, Parked, Section, Signaled, Signals,
+    DASH, REVIEW_ARTIFACT, REVIEW_DISPOSITIONS,
+};
+
+impl Page<'_> {
+    pub(super) fn items_section(&self) -> Section {
+        self.punch.as_ref()?;
+        let mut sec = Vec::new();
+        for item in self.items() {
+            sec.push(format!(
+                "- {} {DASH} {}{}",
+                self.link(&item.label, &item.id),
+                item.state.as_str(),
+                self.trouble(&item.label)
+            ));
+            match evidence::problems(self.site, self.punch_text(), &item.label) {
+                Ok(p) if !p.is_empty() => sec.push(format!("  - evidence: {}", p.join(", "))),
+                Ok(_) => {}
+                Err(e) => sec.push(format!(
+                    "  - evidence: could not be checked - {}",
+                    e.lines().next().unwrap_or("")
+                )),
+            }
+        }
+        some(sec)
+    }
+
+    pub(super) fn review_signals(s: &Signals) -> String {
+        let mut parts = Vec::new();
+        if s.evidence > 0 {
+            parts.push(format!(
+                "{} evidence {}",
+                s.evidence,
+                if s.evidence == 1 {
+                    "problem"
+                } else {
+                    "problems"
+                }
+            ));
+        }
+        if s.parked > 0 {
+            parts.push(format!(
+                "{} parked {}",
+                s.parked,
+                if s.parked == 1 {
+                    "decision"
+                } else {
+                    "decisions"
+                }
+            ));
+        }
+        if s.snags > 0 {
+            parts.push(plural(s.snags, "snag"));
+        }
+        if s.sessions > 1 {
+            parts.push(format!("{} sessions", s.sessions));
+        }
+        parts.join(", ")
+    }
+
+    /// Each change group with its item's signals, then each item with no commits that has
+    /// evidence problems, parked decisions or snags.
+    pub(super) fn review_rows(
+        &self,
+        history: &nightshift_domain::morning_read::History,
+    ) -> Vec<Signaled> {
+        let mut rows: Vec<Signaled> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for g in &history.groups {
+            let s = match &g.owner {
+                Owner::Item(label) => {
+                    seen.push(label.clone());
+                    self.signals(label)
+                }
+                Owner::Commit { .. } => Signals::default(),
+            };
+            rows.push(Signaled {
+                evidence: s.evidence,
+                parked: s.parked,
+                snags: s.snags,
+                sessions: s.sessions,
+                group: g.clone(),
+            });
+        }
+        for item in self.items() {
+            if seen.contains(&item.label) {
+                continue;
+            }
+            let s = self.signals(&item.label);
+            if s.evidence == 0 && s.parked == 0 && s.snags == 0 {
+                continue;
+            }
+            rows.push(Signaled {
+                evidence: s.evidence,
+                parked: s.parked,
+                snags: s.snags,
+                sessions: s.sessions,
+                group: nightshift_domain::morning_read::Group {
+                    lines: 0,
+                    files: 0,
+                    added: 0,
+                    removed: 0,
+                    commits: 0,
+                    owner: Owner::Item(item.label.clone()),
+                },
+            });
+        }
+        rows
+    }
+
+    pub(super) fn review(&self) -> Section {
+        if self.artifact() {
+            return Some(vec![format!("- {REVIEW_ARTIFACT}")]);
+        }
+        if self.since.is_empty() {
+            return None;
+        }
+        let target = self.target()?;
+        let log = git(
+            &target,
+            &[
+                "log",
+                "--no-merges",
+                "--reverse",
+                "--since",
+                &self.since,
+                "--format=@@%x09%h%x09%ct%x09%s",
+                "--numstat",
+                "HEAD",
+            ],
+        )
+        .unwrap_or_default();
+        let history = if log.is_empty() {
+            nightshift_domain::morning_read::History::default()
+        } else {
+            review(&self.marks, &log)
+        };
+        let mut rows = self.review_rows(&history);
+        if rows.is_empty() {
+            return None;
+        }
+        order_review(&mut rows);
+        let mut sec: Vec<String> = rows
+            .iter()
+            .take(3)
+            .map(|row| self.review_line(row))
+            .collect();
+        if !history.first.is_empty() {
+            let parent = format!("{}^", history.first);
+            let range = if git(&target, &["rev-parse", "--verify", "--quiet", &parent]).is_some() {
+                format!("{parent}..{}", history.last)
+            } else {
+                history.last.clone()
+            };
+            sec.push(format!("- Whole range: `git log --stat {range}`"));
+        }
+        some(sec)
+    }
+
+    /// One review row: who owns the change, its signals, and its files, lines and commits.
+    pub(super) fn review_line(&self, row: &Signaled) -> String {
+        let g = &row.group;
+        let (display, signals) = match &g.owner {
+            Owner::Item(label) => {
+                let id = item_id_for(self.punch_text(), label);
+                (
+                    self.link(label, &id),
+                    Self::review_signals(&self.signals(label)),
+                )
+            }
+            Owner::Commit { hash, subject } => (format!("`{hash}` {subject}"), String::new()),
+        };
+        let ending = if matches!(g.owner, Owner::Item(_)) && g.commits == 0 {
+            "no commits".to_owned()
+        } else {
+            format!(
+                "{}, {} (+{}/-{}), {}",
+                plural(g.files, "file"),
+                plural(g.lines, "line"),
+                g.added,
+                g.removed,
+                plural(g.commits, "commit")
+            )
+        };
+        if signals.is_empty() {
+            format!("- {display} {DASH} {ending}")
+        } else {
+            format!("- {display} {DASH} {signals}, {ending}")
+        }
+    }
+
+    pub(super) fn interruptions(&self) -> Section {
+        some(
+            collapse_repeats(&log_lines(&self.log(), LogLines::Interruptions))
+                .into_iter()
+                .filter(|l| !l.is_empty())
+                .map(|l| format!("- {l}"))
+                .collect(),
+        )
+    }
+
+    pub(super) fn parked_section(&self) -> Section {
+        let mut sec = Vec::new();
+        for item in self
+            .items()
+            .iter()
+            .filter(|i| i.state == ItemState::Stopped)
+        {
+            sec.push(format!(
+                "- {} stopped at its hard budget without being done",
+                item.label
+            ));
+            sec.push(
+                "  - Default: it stays open work; reopen it with a new budget, narrow it, or drop it"
+                    .to_owned(),
+            );
+        }
+        let lot =
+            crate::run_page::parking_entries(self.site).or_else(|| self.site.path("parking-lot"));
+        for Parked {
+            title,
+            default,
+            rollback,
+        } in parked(&read(lot).unwrap_or_default(), REVIEW_DISPOSITIONS)
+        {
+            sec.push(format!("- {title}"));
+            if !default.is_empty() {
+                sec.push(format!("  - Default: {default}"));
+            }
+            if !rollback.is_empty() {
+                sec.push(format!("  - Rollback: {rollback}"));
+            }
+        }
+        some(sec)
+    }
+
+    pub(super) fn snags_section(&self) -> Section {
+        some(
+            snags(
+                &read(self.site.path("snag-log")).unwrap_or_default(),
+                &self.day,
+            )
+            .into_iter()
+            .filter(|(f, _)| !f.is_empty())
+            .map(|(f, d)| format!("- {f} {DASH} {d}"))
+            .collect(),
+        )
+    }
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_paused_between \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "900",
+    "1400"
+  ],
+  "stdout": {
+    "text": "200\trevival"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

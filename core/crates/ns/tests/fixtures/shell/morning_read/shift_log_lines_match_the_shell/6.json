@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=listchanges",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "- 02:20 · punch list changed: added 3\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

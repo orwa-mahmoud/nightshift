@@ -1,0 +1,44 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; . '<repo.c>/plugins/nightshift/hooks/shared/gate-core.sh'; ns_gate_usage_start \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "<root0.c>/.nightshift/runs/night/punch-list.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/active",
+      "bytes": {
+        "text": "1. One.\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/item-start",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "bytes": {
+        "text": "1797086479\tarm\t\t\t\t93bf6d9f9ca7dff0\n1797086481\t\t\tresume\t\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

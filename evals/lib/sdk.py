@@ -54,10 +54,15 @@ def read_text(path):
 def list_catalog(root, shifts_dir):
     d = os.path.join(root, shifts_dir)
     out = []
-    for name in sorted(os.listdir(d)):
-        if name.endswith(".md"):
+    for dirpath, dirnames, filenames in os.walk(d):
+        dirnames[:] = sorted(name for name in dirnames if not name.startswith("."))
+        for name in sorted(filenames):
+            if name == "README.md" or not name.endswith(".md"):
+                continue
             cid = name[:-3]
-            out.append({"id": cid, "kind": "catalog", "source": os.path.join(shifts_dir, name)})
+            source = os.path.relpath(os.path.join(dirpath, name), root)
+            out.append({"id": cid, "kind": "catalog", "source": source})
+    out.sort(key=lambda item: item["id"])
     return out
 
 

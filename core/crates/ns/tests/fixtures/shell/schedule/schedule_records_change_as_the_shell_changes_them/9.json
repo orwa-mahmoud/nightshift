@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "add",
+    "--name",
+    "W",
+    "--cadence",
+    "daily",
+    "--time",
+    "08:00",
+    "--prompt",
+    "x",
+    "--plan",
+    "y",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "schedule: pass --prompt or --plan, not both\n"
+  },
+  "code": 1,
+  "changes": []
+}

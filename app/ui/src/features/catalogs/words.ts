@@ -1,0 +1,27 @@
+import { NAMESPACES } from "@core/constants";
+import { useTranslation } from "react-i18next";
+
+/** The catalogs, fact names and fact values the page has words for. One the plugin adds later shows by its own name. */
+export const CATALOG_NAMES = ["shifts", "evidence", "gates", "edge-cases", "receipts", "priorities", "tags"] as const;
+export type CatalogName = (typeof CATALOG_NAMES)[number];
+export const isCatalogName = (value: string): value is CatalogName => (CATALOG_NAMES as readonly string[]).includes(value);
+
+export const FACT_NAMES = ["ending", "match", "files", "min", "type", "color"] as const;
+export type FactName = (typeof FACT_NAMES)[number];
+export const isFactName = (value: string): value is FactName => (FACT_NAMES as readonly string[]).includes(value);
+
+/** The values a fact can take, for the facts that take one of a few. */
+export const FACT_CHOICES = {
+  ending: ["finite", "open-ended"],
+  match: ["stack", "plugin", "fallback"],
+  type: ["image", "text", "json", "any"],
+} as const;
+export type FactChoice = (typeof FACT_CHOICES)[keyof typeof FACT_CHOICES][number];
+export const isFactChoice = (value: string): value is FactChoice => Object.values(FACT_CHOICES).some((choices) => (choices as readonly string[]).includes(value));
+export const choicesOf = (name: string): readonly FactChoice[] | null => (name in FACT_CHOICES ? FACT_CHOICES[name as keyof typeof FACT_CHOICES] : null);
+
+/** A catalog's name in the person's language; one the plugin adds later shows by its own name. */
+export const useCatalogTitle = () => {
+  const { t } = useTranslation(NAMESPACES.catalogs);
+  return (name: string): string => (isCatalogName(name) ? t(`names.${name}`) : name);
+};

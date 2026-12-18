@@ -1,0 +1,22 @@
+{
+  "args": [
+    "awk",
+    "-F",
+    "\t",
+    "-v",
+    "host=cursor",
+    "-v",
+    "source_kind=payload",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/usage-bound-source.awk",
+    "<root0.c>/segments.tsv"
+  ],
+  "stdout": {
+    "text": "cursor/grok"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

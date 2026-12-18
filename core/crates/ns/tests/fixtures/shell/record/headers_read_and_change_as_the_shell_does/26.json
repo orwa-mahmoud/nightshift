@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_body '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/inbox/decisions/keep-the-column-name-k7qm.md'"
+  ],
+  "stdout": {
+    "text": "# Keep the column name\n\nThe notes already use \"Title\" as the column heading. Renaming it would break the one reader.\n\n**Default:** keep the heading.\n**Rollback:** rename the column and update the reader.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

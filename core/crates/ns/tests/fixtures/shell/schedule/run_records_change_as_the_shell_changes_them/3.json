@@ -1,0 +1,32 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "change",
+    "--run",
+    "r123",
+    "--minutes",
+    "042",
+    "--tokens",
+    "1200",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "updated run r123\nrun r123\nfile: <root0.c>/.nightshift/schedules/runs/abcd/r123.md\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\nminutes: 42\ntokens: 1200\nnote: all green\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/schedules/runs/abcd/r123.md",
+      "bytes": {
+        "text": "---\nid: r123\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\nminutes: 42\ntokens: 1200\n---\nall green\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

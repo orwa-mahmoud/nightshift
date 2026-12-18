@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/decide.sh",
+    "--project",
+    "<root0.c>",
+    "qq11",
+    "follow-up",
+    "--by",
+    "Ana"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "decide: follow-up needs --plan\n"
+  },
+  "code": 2,
+  "changes": []
+}

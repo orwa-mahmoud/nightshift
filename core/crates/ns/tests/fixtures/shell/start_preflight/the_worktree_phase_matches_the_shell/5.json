@@ -1,0 +1,141 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "worktree"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nrefuse worktree prepare exited 4 in <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63: one two three\nrepair read the output above, fix the failure in <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63, then run the worktree phase again; nothing was armed\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".git/logs/refs/heads/shift"
+    },
+    {
+      "root": 0,
+      "dir": ".git/refs/heads/shift"
+    },
+    {
+      "root": 0,
+      "dir": ".git/worktrees"
+    },
+    {
+      "root": 0,
+      "dir": ".git/worktrees/9f2c40ab77e51d63"
+    },
+    {
+      "root": 0,
+      "dir": ".git/worktrees/9f2c40ab77e51d63/logs"
+    },
+    {
+      "root": 0,
+      "dir": ".git/worktrees/9f2c40ab77e51d63/refs"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/worktrees"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/worktrees/9f2c40ab77e51d63"
+    },
+    {
+      "root": 0,
+      "path": ".git/logs/refs/heads/shift/2026-12-12-night-work-n-code-more",
+      "bytes": {
+        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086538 +0400\tbranch: Created from 98e69d11b9374020a440234e17d25ad88c1cd017\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/refs/heads/shift/2026-12-12-night-work-n-code-more",
+      "bytes": {
+        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/HEAD",
+      "bytes": {
+        "text": "ref: refs/heads/shift/2026-12-12-night-work-n-code-more\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/ORIG_HEAD",
+      "bytes": {
+        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/commondir",
+      "bytes": {
+        "text": "../..\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/gitdir",
+      "bytes": {
+        "text": "<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63/.git\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/index",
+      "bytes": {
+        "hex": "4449524300000002000000016b1d5d4a2aa6427c6b1d5d4a2aa6427c010000100e81f8c4000081a4000001f5000000140000000dc730541adef63786b57d5a74012f5e3fde4c27e1000a2e67697469676e6f726500000000000000005452454500000019003120300ae2556eda8b166d408e983d59b820dcd52ac75401690916d8d3138284a9c937281e8d99288cf61494"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".git/worktrees/9f2c40ab77e51d63/logs/HEAD",
+      "bytes": {
+        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086538 +0400\n98e69d11b9374020a440234e17d25ad88c1cd017 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086538 +0400\treset: moving to HEAD\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"shift\": {\"isolation\": \"worktree\", \"prepare\": \"echo one; echo two >&2; echo three; exit 4\"}}\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/worktrees/9f2c40ab77e51d63/.git",
+      "bytes": {
+        "text": "gitdir: <root0.c>/.git/worktrees/9f2c40ab77e51d63\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/worktrees/9f2c40ab77e51d63/.gitignore",
+      "bytes": {
+        "text": ".nightshift/\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

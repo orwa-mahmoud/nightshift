@@ -1,0 +1,600 @@
+//! Moving the shift's coordinator along `workers.coordinator.fallback` when its host is held by a
+//! usage limit: hold while the reset falls inside the owner's wait, move once it does not (or once
+//! no reset is reported and the wait has passed, or the host refused revival twice). It also
+//! moves when the host reports an error that trying again cannot fix, or when its launches keep
+//! failing at once. The entry in use is remembered by its place in the list, so two entries on
+//! one host are two destinations, and a destination that kept failing is left alone for a while.
+
+use std::fs;
+use std::path::Path;
+
+use crate::shift_records::session_host;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{hosts, limits, shift_end::rule, shift_log, watch};
+
+/// Minutes the coordinator waits on a limit before moving, when nothing sets it.
+const WAIT_DEFAULT: i64 = 20;
+/// Hours a limit's reset may be away before revival is held for the owner, when nothing sets it.
+const MAX_WAIT_HOURS_DEFAULT: i64 = 5;
+
+/// One fallback destination.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dest {
+    pub host: String,
+    /// The provider connection on that host; empty is the host's default one.
+    pub connection: String,
+    pub model: String,
+    pub effort: String,
+    /// Its place in the fallback list, counted from zero.
+    pub entry: usize,
+}
+
+/// What the watchman does about the coordinator this wake.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Decision {
+    Stay,
+    /// Stand by with this log line.
+    Hold(String),
+    /// Move to `dest`, `why` one of `later`, `unreported`, `refused`, `terminal`, `sterile`,
+    /// with the reset when known.
+    Switch {
+        dest: Dest,
+        why: &'static str,
+        reset: Option<i64>,
+    },
+}
+
+fn rules(site: &Site) -> Option<crate::rules_loader::Rules> {
+    site.path("rules").filter(|r| r.is_file())?;
+    crate::rules_loader::load(
+        site,
+        crate::rules_loader::Strictness::Lenient,
+        &crate::decisions::ParkNotice,
+    )
+    .ok()
+}
+
+fn fallback(site: &Site) -> Vec<Dest> {
+    let Some(raw) = rules(site).and_then(|r| r.get_in("workers", "coordinator.fallback")) else {
+        return Vec::new();
+    };
+    let Ok(serde_json::Value::Array(rows)) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return Vec::new();
+    };
+    let text = |v: &serde_json::Value, k: &str| {
+        v.get(k)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    rows.iter()
+        .enumerate()
+        .map(|(entry, r)| Dest {
+            host: text(r, "host"),
+            connection: text(r, "connection"),
+            model: text(r, "model"),
+            effort: text(r, "effort"),
+            entry,
+        })
+        .filter(|d| !d.host.is_empty() && hosts::known(&d.host))
+        .collect()
+}
+
+/// What the coordinator runs on, remembered across restarts of the watchman: the fallback entry
+/// in use, and the destinations left alone until a time because they kept failing.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Seat {
+    /// The place in the fallback list of the entry in use; `None` while the owner's own
+    /// selection runs.
+    entry: Option<usize>,
+    /// A destination's key and the second it may be tried again.
+    cooled: Vec<(String, i64)>,
+}
+
+/// The seat's record sits beside the stall's, which is forgotten whenever the session answers.
+fn seat_file(site: &Site) -> Option<std::path::PathBuf> {
+    site.path("coordinator-stall")
+        .map(|stall| stall.with_file_name(".coordinator-seat"))
+}
+
+fn seat_read(site: &Site) -> Seat {
+    let mut seat = Seat::default();
+    let Some(text) = seat_file(site)
+        .filter(|f| is_plain_file(f))
+        .and_then(|f| fs::read_to_string(f).ok())
+    else {
+        return seat;
+    };
+    for line in text.lines().map(|l| l.trim_end_matches('\r')) {
+        if let Some(v) = line.strip_prefix("entry=").and_then(|v| v.parse().ok()) {
+            seat.entry = Some(v);
+        } else if let Some((key, until)) = line
+            .strip_prefix("cooled=")
+            .and_then(|rest| rest.rsplit_once('\t'))
+        {
+            if let Ok(until) = until.parse() {
+                seat.cooled.push((key.to_owned(), until));
+            }
+        }
+    }
+    seat
+}
+
+fn seat_write(site: &Site, seat: &Seat) {
+    let Some(file) = seat_file(site) else {
+        return;
+    };
+    let mut lines: Vec<String> = seat.entry.iter().map(|e| format!("entry={e}")).collect();
+    lines.extend(
+        seat.cooled
+            .iter()
+            .map(|(key, until)| format!("cooled={key}\t{until}")),
+    );
+    let mut text = lines.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    let written = file
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| crate::write::replace(&file, &text));
+    if let Err(e) = written {
+        eprintln!("nightshift: {} was not written: {e}", file.display());
+    }
+}
+
+/// The name a destination is cooled under: its place in the list, or the owner's own selection.
+fn seat_key(entry: Option<usize>, host: &str) -> String {
+    entry.map_or_else(|| format!("owner:{host}"), |e| format!("entry:{e}"))
+}
+
+/// The next destination after the entry in use: the first while the owner's own selection runs,
+/// none after the last. An entry that only repeats the owner's host, naming no connection and no
+/// model, is the selection itself and is passed over; one left alone after failing is passed
+/// over until its time comes.
+#[must_use]
+pub fn next(site: &Site) -> Option<Dest> {
+    let list = fallback(site);
+    let seat = seat_read(site);
+    let now = crate::clock::epoch_now();
+    let current = session_host(site);
+    let cooled = |d: &Dest| {
+        seat.cooled
+            .iter()
+            .any(|(key, until)| *key == seat_key(Some(d.entry), &d.host) && *until > now)
+    };
+    let from = seat.entry.map_or(0, |e| e + 1);
+    list.into_iter()
+        .filter(|d| d.entry >= from)
+        .filter(|d| {
+            seat.entry.is_some()
+                || d.host != current
+                || !d.connection.is_empty()
+                || !d.model.is_empty()
+        })
+        .find(|d| !cooled(d))
+}
+
+/// The entry the coordinator runs on, for a report; `None` while the owner's selection runs.
+#[must_use]
+pub fn entry_in_use(site: &Site) -> Option<usize> {
+    seat_read(site).entry
+}
+
+/// The destinations left alone for now, with the second each may be tried again.
+#[must_use]
+pub fn cooled(site: &Site) -> Vec<(String, i64)> {
+    let now = crate::clock::epoch_now();
+    seat_read(site)
+        .cooled
+        .into_iter()
+        .filter(|(_, until)| *until > now)
+        .collect()
+}
+
+/// A whole number from the `workers` rules; `default` when none is set.
+fn workers_number(site: &Site, key: &str, default: i64) -> i64 {
+    rules(site)
+        .and_then(|r| r.get_in("workers", key))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+/// How many launches in a row may fail at once before the coordinator moves; 1 moves on the
+/// first, 0 turns moving for failed launches off.
+#[must_use]
+pub fn fallback_after(site: &Site) -> i64 {
+    workers_number(
+        site,
+        "fallbackAfter",
+        nightshift_domain::launch::DEFAULT_FALLBACK_AFTER,
+    )
+}
+
+/// Minutes a destination that kept failing is left alone.
+#[must_use]
+pub fn cooldown_minutes(site: &Site) -> i64 {
+    workers_number(
+        site,
+        "cooldownMinutes",
+        nightshift_domain::launch::DEFAULT_COOLDOWN_MINUTES,
+    )
+}
+
+/// What a host's CLI reported about its last launch, read from the end of what it printed. The
+/// host's descriptor says where each figure is and which words mean an error that will not clear.
+#[must_use]
+pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Report {
+    use nightshift_domain::launch::Report;
+    let Some(text) = limits::tail(output, 262_144) else {
+        return Report::default();
+    };
+    let field = |name: &str| hosts::field(host, name).unwrap_or_default();
+    let terminal = field("TERMINAL_ERRORS")
+        .split('|')
+        .map(str::trim)
+        .filter(|phrase| !phrase.is_empty())
+        .find_map(|phrase| {
+            let found = text.to_lowercase().rfind(&phrase.to_lowercase())?;
+            // The line the host said it on, as the owner will read it.
+            let start = text[..found].rfind('\n').map_or(0, |n| n + 1);
+            let end = text[found..].find('\n').map_or(text.len(), |n| found + n);
+            Some(
+                text[start..end]
+                    .trim()
+                    .chars()
+                    .take(200)
+                    .collect::<String>(),
+            )
+        });
+    let result = text
+        .lines()
+        .rev()
+        .filter(|l| l.trim_start().starts_with('{'))
+        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+    let number = |paths: &str| -> Option<f64> {
+        let doc = result.as_ref()?;
+        let found: Vec<f64> = paths
+            .split_whitespace()
+            .filter_map(|path| crate::hook_io::field(doc, path).parse::<f64>().ok())
+            .collect();
+        // Every part named must be there: a missing part is unknown, not nothing.
+        (!found.is_empty() && found.len() == paths.split_whitespace().count())
+            .then(|| found.iter().sum())
+    };
+    let error = result.as_ref().and_then(|doc| {
+        let path = field("RESULT_ERROR");
+        (!path.is_empty()).then(|| {
+            doc.pointer(&path.replace('.', "/"))
+                .and_then(serde_json::Value::as_bool)
+        })?
+    });
+    // A count the CLI gives as a number with nothing after the point.
+    let whole = |v: f64| format!("{v:.0}").parse::<u64>().ok();
+    Report {
+        error,
+        turns: number(&field("RESULT_TURNS")).and_then(whole),
+        tokens: number(&field("RESULT_TOKENS")).and_then(whole),
+        seconds: number(&field("RESULT_MS")).map(|ms| ms / 1000.0),
+        terminal,
+    }
+}
+
+/// Take one failed launch of the coordinator into account. A terminal error moves it at once,
+/// and launches that fail at once move it after the owner's count; anything else forgets the
+/// count. With the count set to zero nothing here moves anything. The destination it leaves is
+/// left alone for the cooldown.
+#[must_use]
+pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
+    use nightshift_domain::launch::{classify, Failure};
+    let after = fallback_after(site);
+    if after <= 0 {
+        return None;
+    }
+    let host = session_host(site);
+    let mut stall = stall_read(site);
+    let why = match classify(&launch_report(&host, output)) {
+        Failure::Terminal(_) => "terminal",
+        Failure::Sterile => {
+            stall.sterile += 1;
+            stall_write(site, &stall);
+            if stall.sterile < after {
+                return None;
+            }
+            "sterile"
+        }
+        Failure::None => {
+            if stall.sterile != 0 {
+                stall.sterile = 0;
+                stall_write(site, &stall);
+            }
+            return None;
+        }
+    };
+    // Only a destination the owner configured is ever moved to; with none, the selection stays.
+    let dest = next(site)?;
+    let mut seat = seat_read(site);
+    let until = crate::clock::epoch_now() + cooldown_minutes(site) * 60;
+    let left = seat_key(seat.entry, &host);
+    seat.cooled.retain(|(key, _)| *key != left);
+    seat.cooled.push((left, until));
+    seat_write(site, &seat);
+    Some(Decision::Switch {
+        dest,
+        why,
+        reset: Some(until),
+    })
+}
+
+/// Minutes the coordinator waits on a limit before moving.
+#[must_use]
+pub fn wait_minutes(site: &Site) -> i64 {
+    rules(site)
+        .and_then(|r| r.get_in("workers", "coordinator.waitMinutes"))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(WAIT_DEFAULT)
+}
+
+/// Hours a reset may be away before revival is held for the owner; 0 turns the hold off.
+#[must_use]
+pub fn max_wait_hours(site: &Site) -> i64 {
+    rule(
+        site,
+        "watchLimitMaxWaitHours",
+        "NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS",
+    )
+    .parse()
+    .unwrap_or(MAX_WAIT_HOURS_DEFAULT)
+}
+
+/// Whether a limit's reset is further away than the owner waits.
+#[must_use]
+pub fn reset_too_far(site: &Site, reset: i64) -> bool {
+    let hours = max_wait_hours(site);
+    reset > 0 && hours > 0 && reset - crate::clock::epoch_now() > hours * 3600
+}
+
+#[derive(Default)]
+struct Stall {
+    unreported: i64,
+    refused: i64,
+    /// Launches in a row that failed at once.
+    sterile: i64,
+}
+
+fn stall_read(site: &Site) -> Stall {
+    let mut s = Stall::default();
+    let Some(text) = site
+        .path("coordinator-stall")
+        .filter(|f| is_plain_file(f))
+        .and_then(|f| fs::read_to_string(f).ok())
+    else {
+        return s;
+    };
+    for line in text.lines().map(|l| l.trim_end_matches('\r')) {
+        if let Some(v) = line
+            .strip_prefix("unreported=")
+            .and_then(|v| v.parse().ok())
+        {
+            s.unreported = v;
+        } else if let Some(v) = line.strip_prefix("refused=").and_then(|v| v.parse().ok()) {
+            s.refused = v;
+        } else if let Some(v) = line.strip_prefix("sterile=").and_then(|v| v.parse().ok()) {
+            s.sterile = v;
+        }
+    }
+    s
+}
+
+fn stall_write(site: &Site, s: &Stall) {
+    let Some(file) = site.path("coordinator-stall") else {
+        return;
+    };
+    if let Some(dir) = file.parent() {
+        if let Err(e) = fs::create_dir_all(dir) {
+            eprintln!("nightshift: {} was not created: {e}", dir.display());
+            return;
+        }
+    }
+    if let Err(e) = crate::write::replace(
+        &file,
+        &format!(
+            "unreported={}\nrefused={}\nsterile={}\n",
+            s.unreported, s.refused, s.sterile
+        ),
+    ) {
+        eprintln!("nightshift: {} was not written: {e}", file.display());
+    }
+}
+
+/// Forget the coordinator's stall: the session answered.
+pub fn clear(site: &Site) {
+    if let Some(file) = site.path("coordinator-stall").filter(|f| f.exists()) {
+        if let Err(e) = fs::remove_file(&file) {
+            eprintln!("nightshift: {} was not removed: {e}", file.display());
+        }
+    }
+}
+
+/// The latest reset a record names: `resetsAt`/`resets_at` seconds, else a Codex-style "try
+/// again at" line read against when the record last changed.
+pub(crate) fn reported_reset(record: &Path) -> i64 {
+    let Some(text) = limits::tail(record, 1_048_576) else {
+        return 0;
+    };
+    let re =
+        regex::Regex::new(r#""resets_?[aA]t"[[:space:]]*:[[:space:]]*([0-9]+)"#).expect("compiles");
+    let best = re
+        .captures_iter(&text)
+        .filter_map(|c| {
+            let n = &c[1];
+            let n = if n.len() > 11 { &n[..n.len() - 3] } else { n };
+            n.parse::<i64>().ok()
+        })
+        .max()
+        .unwrap_or(0);
+    if best > 0 {
+        return best;
+    }
+    let Some(line) = text
+        .lines()
+        .rfind(|l| l.to_lowercase().contains("try again at"))
+    else {
+        return 0;
+    };
+    let failed = fs::metadata(record)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_secs()).ok())
+        .unwrap_or(0);
+    limits::codex_message_reset(line, failed).unwrap_or(0)
+}
+
+/// When the limit on `host` resets, from its record; 0 when unknown.
+#[must_use]
+pub fn limit_reset(host: &str, record: &Path) -> i64 {
+    crate::hosts::adapter(host).map_or(0, |adapter| adapter.limit_reset(record))
+}
+
+/// What to do about the coordinator for this wake's verdict.
+#[must_use]
+pub fn decide(site: &Site, verdict: &str, record: &Path) -> Decision {
+    let host = session_host(site);
+    let adapter = crate::host_adapter::for_host(&host);
+    match verdict {
+        "auto-continue" | "usage-limit" | "limited" | "idle" => {}
+        "wait" | "wedge" => {
+            let ended = adapter.is_some_and(|a| a.limit_turn_ended(record, false));
+            if !ended && limit_reset(&host, record) == 0 {
+                return Decision::Stay;
+            }
+        }
+        _ => return Decision::Stay,
+    }
+    let Some(dest) = next(site) else {
+        return Decision::Stay;
+    };
+    let reset = limit_reset(&host, record);
+    let now = crate::clock::epoch_now();
+    let wait = wait_minutes(site);
+    let mut stall = stall_read(site);
+    if reset > now {
+        stall.unreported = 0;
+        stall_write(site, &stall);
+        if reset - now <= wait * 60 {
+            return match verdict {
+                "wait" | "auto-continue" | "usage-limit" => Decision::Stay,
+                _ => Decision::Hold(format!(
+                    "a usage limit on {host} resets inside the {wait} minute wait — standing by"
+                )),
+            };
+        }
+        return Decision::Switch {
+            dest,
+            why: "later",
+            reset: Some(reset),
+        };
+    }
+    if reset > 0 {
+        stall.unreported = 0;
+        stall_write(site, &stall);
+        return Decision::Stay;
+    }
+    if stall.unreported == 0 {
+        stall.unreported = now;
+        stall_write(site, &stall);
+    }
+    if now >= stall.unreported + wait * 60 {
+        return Decision::Switch {
+            dest,
+            why: "unreported",
+            reset: None,
+        };
+    }
+    Decision::Hold(format!(
+        "no reset reported for {host} — waiting {wait} minutes before moving the coordinator"
+    ))
+}
+
+/// Count a refused revival; after the second, move the coordinator.
+#[must_use]
+pub fn refuse(site: &Site, record: &Path) -> Option<Decision> {
+    let dest = next(site)?;
+    let mut stall = stall_read(site);
+    stall.refused += 1;
+    stall_write(site, &stall);
+    if stall.refused < 2 {
+        return None;
+    }
+    let reset = limit_reset(&session_host(site), record);
+    Some(Decision::Switch {
+        dest,
+        why: "refused",
+        reset: (reset != 0).then_some(reset),
+    })
+}
+
+/// The destination as the shift log names it.
+#[must_use]
+pub fn dest_words(d: &Dest) -> String {
+    // Each part is named only where the entry sets it; one left out is the host's own default.
+    let parts: Vec<String> = [
+        (!d.connection.is_empty()).then(|| format!("connection {}", d.connection)),
+        (!d.model.is_empty()).then(|| d.model.clone()),
+        (!d.effort.is_empty()).then(|| d.effort.clone()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if parts.is_empty() {
+        d.host.clone()
+    } else {
+        format!("{} ({})", d.host, parts.join(", "))
+    }
+}
+
+/// Why the coordinator moved, in the owner's words.
+#[must_use]
+pub fn because(why: &str, wait: i64) -> String {
+    match why {
+        "later" => format!("the reset is later than the {wait} minute wait"),
+        "unreported" => {
+            format!("no reset in the record and the limit had not cleared after {wait} minutes")
+        }
+        "refused" => "the host refused the revival twice".into(),
+        "terminal" => "the host reported an error that trying again cannot fix".into(),
+        "sterile" => "its launches kept failing at once, having done nothing".into(),
+        other => other.to_owned(),
+    }
+}
+
+/// Record a move that started: the log line, the owner's notice, and the stall forgotten.
+pub fn announce(site: &Site, left: &str, d: &Dest, why: &str, reset: Option<i64>) {
+    let when = reset.map_or_else(|| "none".to_owned(), |r| r.to_string());
+    let message = if matches!(why, "terminal" | "sterile") {
+        // What `reset` holds for a failed launch is when the destination left may be tried again.
+        format!(
+            "moved the coordinator from {left} to {} — {} — {left} is left alone for {} minutes, until {when}",
+            dest_words(d),
+            because(why, wait_minutes(site)),
+            cooldown_minutes(site)
+        )
+    } else {
+        format!(
+            "moved the coordinator from {left} to {} — {} — reset {when}",
+            dest_words(d),
+            because(why, wait_minutes(site)),
+        )
+    };
+    // The entry in use is remembered by its place, so the next move starts after it.
+    let mut seat = seat_read(site);
+    seat.entry = Some(d.entry);
+    seat_write(site, &seat);
+    if let Err(e) = shift_log::append(site, &format!("watchman: {message}")) {
+        eprintln!("nightshift: the shift log was not written: {e}");
+    }
+    watch::park_minute(site, &message);
+    clear(site);
+}

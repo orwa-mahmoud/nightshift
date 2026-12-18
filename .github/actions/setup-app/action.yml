@@ -1,0 +1,47 @@
+name: Set up the app
+description: >-
+  Installs the Node version app/.nvmrc names and the app's locked dependencies. The npm download
+  cache is read-only on a pull request: .github/workflows/ci-cache.yaml writes it, from main.
+
+inputs:
+  restore:
+    description: Restore the npm download cache main wrote for this lockfile.
+    required: false
+    default: "true"
+
+outputs:
+  cache-key:
+    description: The key a run on main saves the npm download cache under.
+    value: ${{ steps.key.outputs.key }}
+  cache-path:
+    description: The folder npm keeps its downloads in.
+    value: ${{ steps.key.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: app/.nvmrc
+        package-manager-cache: false
+    - name: Name the cache
+      id: key
+      shell: bash
+      env:
+        KEY: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/.nvmrc') }}-${{ hashFiles('app/package-lock.json') }}
+      run: |
+        set -eu
+        {
+          printf 'key=%s\n' "$KEY"
+          printf 'path=%s\n' "$(npm config get cache)"
+        } >>"$GITHUB_OUTPUT"
+    - name: Restore the npm download cache
+      if: inputs.restore == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+    - name: Install the app's locked dependencies
+      shell: bash
+      working-directory: app
+      run: npm ci --no-audit --no-fund

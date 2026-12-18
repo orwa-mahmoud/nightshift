@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; if ns_worker_launch_choice \"$@\"; then printf 'ok|%s|%s|' \"$NS_WORKER_CHOICE_MODEL\" \"$NS_WORKER_CHOICE_EFFORT\"; for f in \"${NS_WORKER_FLAGS[@]}\"; do printf '%s ' \"$f\"; done; else printf 'err|%s' \"$NS_WORKER_ERR\"; fi",
+    "bash",
+    "claude",
+    "opus",
+    "high"
+  ],
+  "stdout": {
+    "text": "ok|opus|high|--model opus --effort high "
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

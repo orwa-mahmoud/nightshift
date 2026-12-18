@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "preflight: 4 open items, 4 with gaps\nitem 2 [punch-list] 2. Containers. <!-- id: aa11 -->\n  needs containers (allowed)\n  needs global-packages (allowed)\n  needs daemons (denied)\nitem 4 [punch-list] 4. Plain word item.\n  needs daemons (denied)\nitem 1 [work-orders] Start the db with systemctl start postgresql\n  needs daemons (denied)\nitem 2 [work-orders] gh auth login then ship\n  needs daemons (denied)\n  needs external-services (allowed)\npattern error: elevation.daemons.pattern is not a valid grep -E pattern; the category counts as needed\ngaps: daemons (item 2), daemons (item 4), daemons (item 1), daemons (item 2)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

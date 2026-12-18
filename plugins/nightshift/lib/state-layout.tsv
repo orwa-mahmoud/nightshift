@@ -49,6 +49,9 @@ previous-report	3	runs/*/receipts/previous-report.md	file	parent
 archive	0	archive	dir
 runs	3	runs	dir
 support	0	support	dir
+# One Markdown file per schedule. Run records live under schedules/runs/<id>/, which this
+# directory owns, so a later layout does not treat them as unknown files.
+schedules	0	schedules	dir
 inbox	2	inbox	group
 inbox	3	runs/*/inbox	group
 parking-lot	0	parking-lot.md	file
@@ -72,6 +75,8 @@ messages	3	runs/*/inbox/messages.md	file
 staging	2	staging	group
 drafting-table	0	drafting-table.md	file
 drafting-table	2	staging/drafting-table.md	file
+# One Markdown file per draft or idea. The drafting table is the page built from them.
+drafts	2	staging/drafts	dir
 work-orders	0	work-orders.md	file
 work-orders	2	staging/work-orders.md	file
 product	2	product	group
@@ -120,12 +125,16 @@ evidence	0	evidence	dir
 evidence	2	run/evidence	dir
 evidence	3	runs/*/run/evidence	dir	parent
 evidence-kinds	2	evidence/kinds	dir
+events	3	runs/*/run/events	dir
 gates-stacks	2	gates/stacks	dir
 edge-case-packs	2	edge-cases/packs	dir
 catalog-shifts	2	catalogs/shifts	dir
 catalog-evidence	2	catalogs/evidence	dir
 catalog-gates	2	catalogs/gates	dir
 catalog-edge-cases	2	catalogs/edge-cases	dir
+catalog-receipts	2	catalogs/receipts	dir
+catalog-priorities	2	catalogs/priorities	dir
+catalog-tags	2	catalogs/tags	dir
 provision-transaction	0	provision-transaction.json	file
 provision-transaction	2	run/provision-transaction.json	file
 provision-transaction	3	runs/*/run/provision-transaction.json	file
@@ -250,3 +259,8 @@ policy-receipts	0	shift-policy#report	field
 policy-receipts	1	shift-policy#receipts	field
 legacy-item-receipts	0	rules#receipts.legacyItemReceipts	retired
 policy-legacy-item-receipts	0	shift-policy#receipts.legacyItemReceipts	retired
+# The key roster: one append-only stream per writer and machine, every key a person registered,
+# endorsed or revoked, each entry signed. Shared by every run and every clone.
+roster	3	roster	dir
+# Actions taken on the workspace as a whole, outside any run: one stream per writer and machine.
+workspace-events	3	events	dir

@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "bb22",
+    "--from",
+    "later",
+    "--to",
+    "Later"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-item: the item is already in later\nplan-item: pass a different plan\n"
+  },
+  "code": 2,
+  "changes": []
+}

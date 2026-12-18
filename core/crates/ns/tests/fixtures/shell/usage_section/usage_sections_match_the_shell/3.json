@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_usage_section \"$1\"",
+    "bash",
+    "- - - off off off ticked cw=off cr=off rea=off paused=off"
+  ],
+  "stdout": {
+    "text": "<!-- usage -->\n**Tokens:** off\n\n**Time:** off\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | — | — | — | — | off | off | off | off | off | off | off | ticked |\n| **Total** | 1 session | — |  |  | **off** | **off** | **off** | **off** | **off** | **off** | **off** |  |\n\n<!-- session-data\n- - - off off off ticked cw=off cr=off rea=off paused=off\n-->\n<!-- /usage -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

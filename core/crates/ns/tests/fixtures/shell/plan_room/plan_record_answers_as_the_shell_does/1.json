@@ -1,0 +1,35 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-record.sh",
+    "--project",
+    "<root0.c>",
+    "--plan",
+    "fast-start",
+    "--action",
+    "approved",
+    "--by",
+    "Cy",
+    "--run",
+    "night",
+    "--note",
+    "looks\nright"
+  ],
+  "stdout": {
+    "text": "ok record approved by Cy at revision 3515a8cbf83b.e3b0c44298fc.55d640789442\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/staging/records/fast-start.md",
+      "bytes": {
+        "text": "# Record — Fast start\n\n- proposed · Ana · 2026-12-01 10:00 · revision abc.def.123\n- approved · revision abc.def.124\n- started · Bo · 2026-12-02 · run night · revision r1\n- noted · x · y · z\n- approved · Cy · 2026-12-12 18:41 (UTC+04:00) · revision 3515a8cbf83b.e3b0c44298fc.55d640789442 · run night · note looksright\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

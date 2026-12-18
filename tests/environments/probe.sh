@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Exercise the runtime from inside a real Remote SSH or devcontainer boundary.
+# Exercise the core through the plugin's launcher from inside a real Remote SSH or devcontainer
+# boundary.
 set -euo pipefail
 
 MODE="${1:-}"
@@ -35,17 +36,19 @@ for command_name in bash git jq ps; do
 done
 
 ROOT="$(cd "$ROOT" && pwd)"
-LIB="$ROOT/plugins/nightshift/lib/lib.sh"
-LINK="$ROOT/plugins/nightshift/runtime/link-workspace.sh"
+NS="$ROOT/plugins/nightshift/runtime/ns"
 HOOK_RUN="$ROOT/plugins/nightshift/hooks/run.sh"
-WATCHMAN="$ROOT/plugins/nightshift/runtime/claude/watchman.sh"
 RULES="$ROOT/plugins/nightshift/config/nightshift-rules-template.json"
-for shipped_file in "$LIB" "$LINK" "$HOOK_RUN" "$WATCHMAN" "$RULES"; do
+for shipped_file in "$NS" "$HOOK_RUN" "$RULES"; do
   [ -f "$shipped_file" ] || {
     printf 'environment probe: shipped file is missing: %s\n' "${shipped_file#"$ROOT"/}" >&2
     exit 1
   }
 done
+"$NS" help >/dev/null || {
+  printf 'environment probe: the plugin launcher found no core\n' >&2
+  exit 1
+}
 
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/nightshift-environment.XXXXXX")"
 watchman_pid=""
@@ -77,12 +80,10 @@ printf '# Shift Log\n' >"$workspace/.nightshift/shift-log.md"
 printf '## Items\n- [ ] **1. environment fixture.**\n' >"$workspace/.nightshift/punch-list.md"
 : >"$workspace/.nightshift/.shift-armed"
 
-bash "$LINK" --host-root "$host_root" --workspace "$workspace" >/dev/null
+"$NS" link-workspace --host-root "$host_root" --workspace "$workspace" >/dev/null
 
-# shellcheck source=plugins/nightshift/lib/lib.sh
-. "$LIB"
-resolved_workspace="$(ns_workspace_root "$host_root")"
-resolved_target="$(ns_work_target "$resolved_workspace")"
+resolved_workspace="$(CLAUDE_PROJECT_DIR="$host_root" "$NS" bind | awk -F '\t' '$1 == "NIGHTSHIFT_WORKSPACE" { print $2 }')"
+resolved_target="$(CLAUDE_PROJECT_DIR="$host_root" "$NS" doctor | sed -n 's/^Work target: *//p')"
 [ "$resolved_workspace" = "$(cd "$workspace" && pwd)" ]
 [ "$resolved_target" = "$(cd "$work_target" && pwd)" ]
 
@@ -116,14 +117,6 @@ codex_output="$(
 printf '%s' "$codex_output" |
   jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
 
-process_start="$(ns_process_start "$$")"
-[ -n "$process_start" ]
-ns_recorded_process "$$" "$process_start"
-if ns_recorded_process "$$" "not-the-recorded-start"; then
-  printf 'environment probe: mismatched process start time was accepted\n' >&2
-  exit 1
-fi
-
 state_file="$workspace/.nightshift/.environment-atomic"
 printf 'old\n' >"$state_file"
 chmod 600 "$state_file"
@@ -136,7 +129,7 @@ rm -f "$state_file"
 
 rm -f "$workspace/.nightshift/.shift-session" "$workspace/.nightshift/.shift-lease"
 env NIGHTSHIFT_WATCH_SLEEP=1 \
-  bash "$WATCHMAN" --project "$workspace" --interval 1 --agent true --max-wakes 1 \
+  "$NS" watchman --host claude --project "$workspace" --interval 1 --agent true --max-wakes 1 \
   >"$fixture/watchman.log" 2>&1 &
 watchman_pid=$!
 attempt=0
@@ -149,7 +142,13 @@ while [ ! -s "$workspace/.nightshift/.watchman" ]; do
   sleep 0.02
 done
 [ "$(sed -n '1p' "$workspace/.nightshift/.watchman")" = "$watchman_pid" ]
-[ "$(ns_proc_cwd "$watchman_pid")" = "$(cd "$workspace" && pwd)" ]
+[ "$(readlink "/proc/$watchman_pid/cwd")" = "$(cd -P "$workspace" && pwd)" ]
+# The core knows its own watchman by its recorded pid and start time.
+already="$(CLAUDE_PROJECT_DIR="$host_root" "$NS" start-watchman --host claude --project "$workspace")"
+[ "$already" = "watchman already watching (pid $watchman_pid)" ] || {
+  printf 'environment probe: the core did not recognise its own watchman: %s\n' "$already" >&2
+  exit 1
+}
 : >"$workspace/.nightshift/STOP"
 attempt=0
 while [ -e "$workspace/.nightshift/.watchman" ]; do

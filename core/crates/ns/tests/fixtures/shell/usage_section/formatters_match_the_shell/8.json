@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_scale \"$1\"",
+    "bash",
+    "123456789"
+  ],
+  "stdout": {
+    "text": "123.5M"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

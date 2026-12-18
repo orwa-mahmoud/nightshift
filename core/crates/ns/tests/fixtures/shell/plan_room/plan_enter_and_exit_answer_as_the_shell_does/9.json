@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-enter.sh",
+    "--project",
+    "<root0.c>",
+    "--help"
+  ],
+  "stdout": {
+    "text": "ns plan-enter — open the plan room. Nothing is implemented in the conversation that enters it\nuntil the owner leaves it.\n\n  ns plan-enter --project DIR [--host claude|codex|cursor]\n\nThe room opens unbound; the caller's very next tool call is the probe that binds it to that\nconversation: `: nightshift-plan-probe` in a POSIX shell. An open room is left as it is.\n\nExit: 0 open · 1 usage/resolve\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

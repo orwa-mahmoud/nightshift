@@ -1,0 +1,89 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/decide.sh",
+    "--project",
+    "<root0.c>",
+    "qq11",
+    "approve",
+    "--by",
+    "Ana"
+  ],
+  "stdout": {
+    "text": "ok answer approved qq11 by Ana\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/decisions.md",
+      "bytes": {
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Another later?](runs/night/inbox/decisions/again-uu55.md) | night | open |  |  | 2026-12-10 |\n| [Do it later?](runs/night/inbox/decisions/later-tt44.md) | night | open |  |  | 2026-12-10 |\n| [Rename the flag?](runs/night/inbox/decisions/rename-ss33.md) | night | open |  |  | 2026-12-10 |\n| [Ship it?](runs/night/inbox/decisions/ship-it-rr22.md) | night | open |  |  | 2026-12-10 |\n| [A carried choice](inbox/decisions/carried-ww77.md) | live | open |  |  | 2026-12-02 |\n| [Which database?](runs/night/inbox/decisions/which-db-qq11.md) | night | approved |  | Ana | 2026-12-12 |\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/which-db-qq11.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: approved\ncreated: 2026-12-10 09:00 (UTC+04:00)\nby: Ana\nanswered: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nSome context.\n\n## Answer\n\napproved by Ana\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Another later?](decisions/again-uu55.md) | open |  |  | 2026-12-10 |\n| [Do it later?](decisions/later-tt44.md) | open |  |  | 2026-12-10 |\n| [Rename the flag?](decisions/rename-ss33.md) | open |  |  | 2026-12-10 |\n| [Ship it?](decisions/ship-it-rr22.md) | open |  |  | 2026-12-10 |\n| [Which database?](decisions/which-db-qq11.md) | approved |  | Ana | 2026-12-12 |\n\n## Information\n\n| Notice | During | Date |\n| --- | --- | --- |\n| [[notice] revived the shift](decisions/notice-vv66.md) |  | 2026-12-10 |\n\n---\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/inbox/decisions/carried-ww77.md",
+      "bytes": {
+        "text": "---\nkind: decision\nstatus: open\ncreated: <time>\n---\n# A carried choice\n\n<!-- nightshift:nav -->\n[Index](../../decisions.md) · [← previous decision](../../runs/night/inbox/decisions/ship-it-rr22.md)\n<!-- /nightshift:nav -->\n\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/again-uu55.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: open\ncreated: <time>\n---\n# Another later?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [next decision →](later-tt44.md)\n<!-- /nightshift:nav -->\n\nSome context.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/later-tt44.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: open\ncreated: <time>\n---\n# Do it later?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](again-uu55.md) · [next decision →](rename-ss33.md)\n<!-- /nightshift:nav -->\n\nSome context.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/rename-ss33.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: open\ncreated: <time>\n---\n# Rename the flag?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](later-tt44.md) · [next decision →](ship-it-rr22.md)\n<!-- /nightshift:nav -->\n\nSome context.\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/ship-it-rr22.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nstatus: open\ncreated: <time>\n---\n# Ship it?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](rename-ss33.md) · [next decision →](../../../../inbox/decisions/carried-ww77.md)\n<!-- /nightshift:nav -->\n\nSome context.\n"
+      },
+      "keptTime": true
+    }
+  ]
+}

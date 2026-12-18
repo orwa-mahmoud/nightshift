@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "git"
+  ],
+  "stdout": {
+    "text": "40 files changed, +1710 -570\n\n```text\n./\n  M top0.txt  +0 -0\n  M top12.txt  +36 -12\n  M top16.txt  +48 -16\n  M top20.txt  +60 -20\n  M top24.txt  +72 -24\n  M top28.txt  +84 -28\n  M top32.txt  +96 -32\n  M top36.txt  +108 -36\n  M top4.txt  +12 -4\n  M top8.txt  +24 -8\na/b/c/\n  A deep1.rs  +3 -1\n  A deep13.rs  +39 -13\n  A deep17.rs  +51 -17\n  A deep21.rs  +63 -21\n  A deep25.rs  +75 -25\n  A deep29.rs  +87 -29\n  A deep33.rs  +99 -33\n  A deep37.rs  +111 -37\n  A deep5.rs  +15 -5\n  A deep9.rs  +27 -9\na/b0/\n  D f14.md  +42 -14\na/b1/\n  D f22.md  +66 -22\na/b2/\n  D f2.md  +6 -2\n  D f30.md  +90 -30\na/b3/\n  D f10.md  +30 -10\n  D f38.md  +114 -38\na/b4/\n  D f18.md  +54 -18\na/b5/\n  D f26.md  +78 -26\na/b6/\n  D f34.md  +102 -34\n  D f6.md  +18 -6\nz/0/\n  R g15.bin  binary  (from old/15)\n  R g27.bin  binary  (from old/27)\n  R g3.bin  binary  (from old/3)\n  R g39.bin  binary  (from old/39)\nz/1/\n  R g19.bin  binary  (from old/19)\n  R g31.bin  binary  (from old/31)\n  R g7.bin  binary  (from old/7)\nz/2/\n  R g11.bin  binary  (from old/11)\n  R g23.bin  binary  (from old/23)\n  R g35.bin  binary  (from old/35)\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

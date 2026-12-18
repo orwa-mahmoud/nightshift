@@ -1,0 +1,523 @@
+//! `ns stop-shift`, `ns reset-shift` and `ns purge-workspace`: the owner's stop-work order, the
+//! reset that drops a shift's runtime, and the purge that deletes a project's Nightshift state.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::is_link;
+use nightshift_domain::leaving::Why;
+use nightshift_domain::punch;
+use nightshift_infra::control::{self, Resolved};
+use nightshift_infra::process::{self, pid_alive, recorded, Alive};
+use nightshift_infra::site::Site;
+use nightshift_infra::{gate_usage, lock, shift_log, shift_records, usage};
+
+fn fail(verb: &str, message: &str, code: u8) -> u8 {
+    eprintln!("{verb}: {message}");
+    code
+}
+
+/// `--flag value` arguments; the help text and unknown arguments end the call.
+fn args(
+    verb: &str,
+    args: &[String],
+    flags: &[&str],
+    usage_text: &str,
+) -> Result<Vec<(String, String)>, u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if flags.contains(&a) {
+            let Some(v) = args.get(i + 1) else {
+                return Err(fail(verb, &format!("{a} needs a value"), 1));
+            };
+            out.push((a.to_owned(), v.clone()));
+            i += 2;
+        } else if a == "-h" || a == "--help" {
+            print!("{usage_text}");
+            return Err(1);
+        } else {
+            return Err(fail(verb, &format!("unknown argument: {a}"), 1));
+        }
+    }
+    Ok(out)
+}
+
+fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
+    pairs
+        .iter()
+        .rev()
+        .find(|(f, _)| f == flag)
+        .map(|(_, v)| v.clone())
+}
+
+/// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or helper could
+/// not be verified (the order is still written).
+fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
+    let Ok(r) = control::resolve(project) else {
+        return (1, None);
+    };
+    let ns = r.workspace.join(nightshift_domain::layout::STATE_FOLDER);
+    if !ns.is_dir() {
+        return (
+            fail(
+                "stop-shift",
+                &format!("no .nightshift/ at {}", r.workspace.display()),
+                1,
+            ),
+            None,
+        );
+    }
+    if fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
+        return (
+            fail(
+                "stop-shift",
+                ".nightshift path is not a usable directory",
+                1,
+            ),
+            None,
+        );
+    }
+    let site = match Site::choose(&r.workspace, run) {
+        Ok(s) => s,
+        Err(why) => return (fail("stop-shift", &why, 1), None),
+    };
+    let mut rc = 0;
+    let at = nightshift_infra::clock::epoch_now();
+    if control::write_stop(&site, reason).is_err() {
+        return (1, None);
+    }
+    if let Err(e) = usage::pause(&site, "owner stop-work", Some(at)) {
+        eprintln!("ns: the pause was not recorded: {e}");
+    }
+    settle_accounting(&site, at);
+    if let Some(session) = site.path("session") {
+        if let Err(e) = nightshift_infra::write::drop_path(&session) {
+            eprintln!("ns: could not remove {}: {e}", session.display());
+        }
+    }
+    let watch = match control::stop_watchman(&site) {
+        Ok(w) if w.is_empty() => "absent".to_owned(),
+        Ok(w) => w,
+        Err(w) => {
+            rc = 2;
+            w
+        }
+    };
+    if let Err(e) = shift_records::record_reason(&site, "owner-stop", "") {
+        eprintln!("ns: the stand-down reason was not recorded: {e}");
+    }
+    shift_log::note(&site, reason);
+    let helpers = site.selected_run().map_or(Ok(String::new()), |run| {
+        control::stop_run_helpers(&site, &run, "stopped with its shift")
+    });
+    let helpers = helpers.unwrap_or_else(|lines| {
+        rc = 2;
+        lines
+    });
+    let open = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map_or(0, |t| punch::count_boxes(&t, ' '));
+    println!("stopped {}", ns.display());
+    if site.keeps_runs() {
+        println!("run {}", site.selected_run().unwrap_or_default());
+    }
+    println!("workspace {}", r.workspace.display());
+    if r.host != r.workspace {
+        println!("host {}", r.host.display());
+    }
+    println!("watchman {watch}\nopen-items {open}");
+    print!("{helpers}");
+    println!("deadline preserved");
+    (rc, Some((r, site)))
+}
+
+/// Close the item being worked: read back what no hook recorded, then the open span.
+fn settle_accounting(site: &Site, at: i64) {
+    let Some(dir) = usage::dir(site) else { return };
+    if fs::metadata(dir.join(nightshift_domain::layout::MARKS_FILE)).map_or(true, |m| m.len() == 0)
+    {
+        return;
+    }
+    let Some(held) = site
+        .path("lock")
+        .and_then(|l| lock::PidLock::acquire(&l, 10))
+    else {
+        shift_log::note(site, "stopped by owner with the item accounting lock busy");
+        return;
+    };
+    if gate_usage::rebuild_unhooked(site).is_err() {
+        shift_log::note(
+            site,
+            "usage: items worked without hooks could not be read back from the session transcript",
+        );
+    }
+    if usage::active(site).is_some()
+        && (gate_usage::sync(site, &[]).is_err() || gate_usage::flush(site, Some(at)).is_err())
+    {
+        shift_log::note(site, "stopped by owner with item accounting still pending");
+    }
+    drop(held);
+}
+
+fn exited(pid: &str) -> bool {
+    match pid_alive(pid) {
+        Alive::No | Alive::Invalid => true,
+        Alive::Yes => process::finished(pid),
+        Alive::Unknown => false,
+    }
+}
+
+/// Wait until a recorded worker has exited, killing one that ignores the stop after a short grace.
+fn wait_worker(pid: &str) -> bool {
+    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) || pid == "0" || pid == "1" {
+        return true;
+    }
+    if exited(pid) {
+        println!("already done: worker {pid} was already gone");
+        return true;
+    }
+    let settle = || {
+        // Long enough for an agent to finish renewing its sign-in.
+        (0..50).any(|_| {
+            exited(pid) || {
+                std::thread::sleep(Duration::from_millis(100));
+                false
+            }
+        })
+    };
+    if settle() {
+        return true;
+    }
+    let ended = pid
+        .parse()
+        .is_ok_and(|n| process::end_group(n, process::Signal::Kill));
+    if !ended {
+        eprintln!("ns: worker {pid} could not be signalled");
+    }
+    settle()
+}
+
+/// When the stopped run is a helper, end its recorded worker and wait until it is gone.
+fn stop_named_helper(site: &Site, reason: &str) -> bool {
+    let Some(run) = site.selected_run() else {
+        return true;
+    };
+    if !site.keeps_runs() || site.layout().helper_field(&run, "parent").is_none() {
+        return true;
+    }
+    let pid = nightshift_infra::lease::load(site)
+        .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
+        .map_or_default(|l| l.pid);
+    let Ok(state) = control::helper_stop(site, &run, reason) else {
+        return false;
+    };
+    if (state == "stopped" || state == "absent") && control::helper_close(site, &run).is_err() {
+        return false;
+    }
+    if state != "stopped" {
+        println!("already done: helper {run} was already stopped");
+        return true;
+    }
+    wait_worker(&pid)
+}
+
+/// Says why a helper still at work is taken off its item, before it is stopped: the coordinator gives
+/// up on one that is stuck, and the person takes any other off. A coordinator that ends a helper
+/// whose work is done gives no reason, and none is told.
+fn taken_off(site: &Site, reason: &str) {
+    let Some(run) = site.selected_run() else {
+        return;
+    };
+    let Some(parent) = site.layout().helper_field(&run, "parent") else {
+        return;
+    };
+    if !nightshift_infra::helpers::running(site, &run) {
+        return;
+    }
+    let (word, rest) = reason.split_once(':').unwrap_or((reason, ""));
+    let said = Some(rest.trim().to_owned()).filter(|r| !r.is_empty());
+    if word.trim().eq_ignore_ascii_case(Why::Stuck.words()) {
+        nightshift_infra::helpers::left(site, Why::Stuck, said);
+    } else if std::env::var("NIGHTSHIFT_RUN").is_ok_and(|mine| mine == parent) {
+        // The coordinator's own command.
+    } else {
+        nightshift_infra::helpers::left(site, Why::TakenOff, None);
+    }
+}
+
+const STOP_USAGE: &str = include_str!("../../usage/stop-shift.txt");
+const RESET_USAGE: &str = include_str!("../../usage/reset-shift.txt");
+const PURGE_USAGE: &str = include_str!("../../usage/purge-workspace.txt");
+
+pub fn run_stop(argv: &[String]) -> u8 {
+    let pairs = match args(
+        "stop-shift",
+        argv,
+        &["--project", "--run", "--reason"],
+        STOP_USAGE,
+    ) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(project) = value(&pairs, "--project").filter(|p| !p.is_empty()) else {
+        return fail("stop-shift", "--project is required", 1);
+    };
+    let reason = value(&pairs, "--reason").unwrap_or_else(|| "stopped by owner".to_owned());
+    if let Ok(r) = control::resolve(Path::new(&project)) {
+        if let Ok(site) = Site::choose(&r.workspace, value(&pairs, "--run")) {
+            taken_off(&site, &reason);
+        }
+    }
+    let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--run"));
+    if let Some((_, site)) = done {
+        if (rc == 0 || rc == 2) && !stop_named_helper(&site, &reason) {
+            rc = 2;
+        }
+    }
+    rc
+}
+
+/// Stop, then drop the runtime markers, the deadline, a leftover stop order and tonight's policy.
+fn reset(project: &Path) -> (u8, Option<Site>) {
+    let r = match control::resolve(project) {
+        Ok(r) => r,
+        Err(code) => return (code, None),
+    };
+    if let Ok(site) = Site::open(&r.workspace, None) {
+        if site
+            .path("provision-transaction")
+            .is_some_and(|t| t.exists())
+        {
+            return (fail("reset-shift", "refuse while provision-transaction.json is open; run provision recover or rollback first", 1), None);
+        }
+    }
+    let (rc, done) = stop(project, "reset by owner", None);
+    let Some((_, site)) = done.filter(|_| rc == 0 || rc == 2) else {
+        return (rc, None);
+    };
+    control::drop_runtime_markers(&site);
+    let helper = site.parent_run().is_some();
+    for key in ["stop", "deadline", "watch-reason", "shift-policy"] {
+        if helper && site.table().reads_from_parent(key) {
+            continue;
+        }
+        if let Some(p) = site.path(key) {
+            if let Err(e) = nightshift_infra::write::drop_path(&p) {
+                eprintln!("ns: could not remove {}: {e}", p.display());
+            }
+        }
+    }
+    shift_log::note(
+        &site,
+        "reset by owner — runtime markers, deadline, and shift policy cleared",
+    );
+    println!("reset {}\ndeadline removed", site.state().root().display());
+    (rc, Some(site))
+}
+
+pub fn run_reset(argv: &[String]) -> u8 {
+    let pairs = match args("reset-shift", argv, &["--project"], RESET_USAGE) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(project) = value(&pairs, "--project").filter(|p| !p.is_empty()) else {
+        return fail("reset-shift", "--project is required", 1);
+    };
+    reset(Path::new(&project)).0
+}
+
+/// A canonical absolute path; the folder need not exist.
+fn canon(path: &str) -> Option<PathBuf> {
+    let raw = path.strip_suffix('/').unwrap_or(path);
+    if !nightshift_domain::path_text::is_absolute(raw) {
+        return None;
+    }
+    if raw.is_empty() {
+        return Some(PathBuf::from("/"));
+    }
+    let p = Path::new(raw);
+    if p.is_dir() && !fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink()) {
+        return nightshift_infra::paths::resolved(p).ok();
+    }
+    let parent = nightshift_infra::paths::resolved(p.parent().unwrap_or(Path::new("/"))).ok()?;
+    Some(parent.join(p.file_name()?))
+}
+
+fn broad(ws: &Path) -> bool {
+    let w = ws.display().to_string();
+    let w = w.trim_end_matches('/');
+    if w.is_empty() {
+        return true;
+    }
+    let home =
+        nightshift_infra::paths::home().and_then(|h| nightshift_infra::paths::resolved(h).ok());
+    [
+        "/Users", "/home", "/etc", "/usr", "/bin", "/sbin", "/var", "/opt", "/private", "/System",
+        "/tmp",
+    ]
+    .contains(&w)
+        || home.is_some_and(|h| h == Path::new(w))
+        || windows_broad(ws)
+}
+
+/// A drive's root, or a folder Windows itself owns: its system, program, shared-data, temporary
+/// and users folders.
+fn windows_broad(ws: &Path) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    if ws.parent().is_none() {
+        return true;
+    }
+    let own = [
+        "SystemRoot",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramData",
+        "TEMP",
+        "PUBLIC",
+    ]
+    .into_iter()
+    .filter_map(std::env::var_os)
+    .map(PathBuf::from)
+    .chain(nightshift_infra::paths::home().and_then(|h| h.parent().map(Path::to_path_buf)));
+    let same = |p: &Path| nightshift_infra::paths::resolved(p).is_ok_and(|c| c == ws) || p == ws;
+    own.into_iter().any(|p| same(&p))
+}
+
+fn read_link(host: &Path) -> Option<PathBuf> {
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
+    let text = fs::read_to_string(&link).ok()?;
+    let lines: Vec<&str> = text.split_terminator('\n').collect();
+    if lines.len() != 1
+        || !nightshift_domain::path_text::is_absolute(lines[0])
+        || fs::symlink_metadata(&link).is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return None;
+    }
+    nightshift_infra::paths::resolved(lines[0])
+        .ok()
+        .or_else(|| canon(lines[0]))
+}
+
+pub fn run_purge(argv: &[String]) -> u8 {
+    let pairs = match args(
+        "purge-workspace",
+        argv,
+        &["--project", "--confirm-path"],
+        PURGE_USAGE,
+    ) {
+        Ok(p) => p,
+        Err(code) => return code,
+    };
+    let Some(project) = value(&pairs, "--project").filter(|p| !p.is_empty()) else {
+        return fail("purge-workspace", "--project is required", 1);
+    };
+    let Some(confirm) = value(&pairs, "--confirm-path").filter(|c| !c.is_empty()) else {
+        return match control::resolve(Path::new(&project)) {
+            Ok(r) => fail(
+                "purge-workspace",
+                &format!(
+                    "refusing without --confirm-path {}/.nightshift",
+                    r.workspace.display()
+                ),
+                1,
+            ),
+            Err(_) => fail("purge-workspace", "--confirm-path is required", 1),
+        };
+    };
+    match Purge::confirmed(&project, &confirm) {
+        Ok(purge) => purge.run(),
+        Err(code) => code,
+    }
+}
+
+/// A workspace's records the owner confirmed for deletion.
+struct Purge {
+    /// The project folder, and the link in it that names the workspace.
+    host: PathBuf,
+    link: PathBuf,
+    /// The workspace's records folder, as named and resolved.
+    ns: PathBuf,
+    ns_canon: PathBuf,
+}
+
+impl Purge {
+    /// The records `project` names, when `confirm` is exactly their path and they are safe to
+    /// delete: not a broad folder, and not reached through a link.
+    fn confirmed(project: &str, confirm: &str) -> Result<Self, u8> {
+        let Ok(host) = nightshift_infra::paths::resolved(project) else {
+            return Err(1);
+        };
+        let link = host.join(nightshift_domain::layout::LINK_FILE);
+        let workspace = if link.exists() || fs::symlink_metadata(&link).is_ok() {
+            read_link(&host).ok_or(1_u8)?
+        } else {
+            host.clone()
+        };
+        let ns = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+        let (Some(ns_canon), Some(confirm)) = (canon(&ns.display().to_string()), canon(confirm))
+        else {
+            return Err(1);
+        };
+        if confirm != ns_canon {
+            return Err(fail(
+                "purge-workspace",
+                &format!("--confirm-path must be exactly {}", ns_canon.display()),
+                1,
+            ));
+        }
+        let allowed = !broad(&workspace)
+            && !is_link(&ns_canon)
+            && (!ns_canon.is_dir()
+                || nightshift_infra::paths::resolved(&ns_canon).is_ok_and(|r| r == ns_canon));
+        if !allowed {
+            return Err(fail(
+                "purge-workspace",
+                &format!("refusing to delete {}", ns_canon.display()),
+                1,
+            ));
+        }
+        Ok(Self {
+            host,
+            link,
+            ns,
+            ns_canon,
+        })
+    }
+
+    /// Resets the shift, deletes the records and the link, and says what was purged.
+    fn run(&self) -> u8 {
+        let mut rc = 0;
+        if self.ns.is_dir() && !is_link(&self.ns) {
+            let (code, _) = reset(&self.host);
+            if code != 0 && code != 2 {
+                return code;
+            }
+            rc = code;
+        }
+        if is_link(&self.ns_canon) {
+            return fail("purge-workspace", ".nightshift path is a symlink", 1);
+        }
+        if self.ns_canon.exists() && fs::remove_dir_all(&self.ns_canon).is_err() {
+            return 1;
+        }
+        if self.link.is_file() || is_link(&self.link) {
+            if let Err(e) = fs::remove_file(&self.link) {
+                eprintln!(
+                    "purge-workspace: could not remove {}: {e}",
+                    self.link.display()
+                );
+            }
+        }
+        println!(
+            "purged {}\nplugin install was not touched",
+            self.ns_canon.display()
+        );
+        rc
+    }
+}

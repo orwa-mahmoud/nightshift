@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/decide.sh",
+    "--by"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "decide: --by needs a value\n"
+  },
+  "code": 2,
+  "changes": []
+}

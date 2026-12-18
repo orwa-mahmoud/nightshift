@@ -1,0 +1,179 @@
+import type { CommandAttempt, CommandGroup, CommandOutcome, ReceiptCommands } from "@contracts/runs";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useCommandOutput } from "./api";
+import { isoOfEpoch } from "@core/time";
+
+
+const OUTCOME_COLOURS: Readonly<Record<CommandOutcome, string>> = {
+  passed: "teal",
+  failed: "red",
+  stopped: "orange",
+  unknown: "gray",
+};
+
+/** How the failing tests moved from one whole report to the next; null unless both attempts carry one. */
+const changeOf = (before: CommandAttempt | undefined, after: CommandAttempt) => {
+  if (before?.failedTests == null || after.failedTests === null) return null;
+  const was = new Set(before.failedTests);
+  const now = new Set(after.failedTests);
+  return {
+    appeared: after.failedTests.filter((name) => !was.has(name)),
+    cleared: before.failedTests.filter((name) => !now.has(name)),
+    persisted: after.failedTests.filter((name) => was.has(name)),
+  };
+};
+
+const Names = ({ label, names }: Readonly<{ label: string; names: readonly string[] }>) =>
+  names.length === 0 ? null : (
+    <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+      {label}{" "}
+      {names.map((name) => (
+        <Code key={name} me={4}>
+          {name}
+        </Code>
+      ))}
+    </Text>
+  );
+
+/** One command's output, fetched a portion at a time once someone asks for it. */
+const Output = ({ projectId, runId, call }: Readonly<{ projectId: string; runId: string; call: string }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const output = useCommandOutput(projectId, runId, call);
+  if (output.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
+  const pages = output.data?.pages ?? [];
+  const first = pages[0];
+  if (!first?.available) {
+    return (
+      <Text size="xs" c="dimmed" data-testid="command-output-unavailable">
+        {t("receipt.ran.unavailable")}
+      </Text>
+    );
+  }
+  const text = pages.map((page) => page.text).join("");
+  return (
+    <Stack gap={4}>
+      {first.cutByHost && <Text size="xs" c="dimmed">{t("receipt.ran.cutByHost")}</Text>}
+      <Code block data-testid="command-output" style={{ maxHeight: "24rem", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+        {text}
+      </Code>
+      {output.hasNextPage && (
+        <Group gap="xs">
+          <Button size="compact-xs" variant="subtle" loading={output.isFetchingNextPage} onClick={() => void output.fetchNextPage()}>
+            {t("receipt.ran.more")}
+          </Button>
+          <Text size="xs" c="dimmed">
+            {t("receipt.ran.shown", { shown: text.length, total: first.total })}
+          </Text>
+        </Group>
+      )}
+    </Stack>
+  );
+};
+
+const Attempt = ({ attempt, before, projectId, runId }: Readonly<{ attempt: CommandAttempt; before: CommandAttempt | undefined; projectId: string; runId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const [open, setOpen] = useState(false);
+  const change = changeOf(before, attempt);
+  return (
+    <Stack gap={2} data-testid="command-attempt" data-outcome={attempt.outcome}>
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <Badge size="xs" variant="light" color={OUTCOME_COLOURS[attempt.outcome]} style={{ flex: "none" }}>
+          {t(`receipt.ran.outcomes.${attempt.outcome}`)}
+          {attempt.exit !== null && attempt.exit !== 0 ? ` · ${t("receipt.ran.exit", { code: attempt.exit })}` : ""}
+        </Badge>
+        <Text size="xs" c="dimmed" style={{ flex: "none" }}>
+          {format.dateTime(isoOfEpoch(attempt.at))}
+        </Text>
+        <Text size="xs" style={{ overflowWrap: "anywhere", flex: 1 }}>
+          {attempt.result}
+        </Text>
+        {attempt.call !== "" && (
+          <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={open} onClick={() => { setOpen((was) => !was); }}>
+            {open ? t("receipt.ran.hideOutput") : t("receipt.ran.showOutput")}
+          </Button>
+        )}
+      </Group>
+      {change === null ? (
+        <Names label={t("receipt.ran.failing")} names={attempt.failedTests ?? []} />
+      ) : (
+        <>
+          <Names label={t("receipt.ran.appeared")} names={change.appeared} />
+          <Names label={t("receipt.ran.cleared")} names={change.cleared} />
+          <Names label={t("receipt.ran.persisted")} names={change.persisted} />
+        </>
+      )}
+      {open && <Output projectId={projectId} runId={runId} call={attempt.call} />}
+    </Stack>
+  );
+};
+
+const CommandCard = ({ group, projectId, runId }: Readonly<{ group: CommandGroup; projectId: string; runId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const [open, setOpen] = useState(false);
+  const last = group.attempts.at(-1);
+  if (last === undefined) return null;
+  const earlierFailures = group.attempts.slice(0, -1).filter((attempt) => attempt.outcome === "failed").length;
+  const shownAttempts = open ? group.attempts : [last];
+  return (
+    <Stack gap={4} data-testid="command-group" data-outcome={last.outcome}>
+      <Group gap="xs" wrap="nowrap" align="flex-start">
+        <Badge variant="light" color={OUTCOME_COLOURS[last.outcome]} style={{ flex: "none" }}>
+          {t(`receipt.ran.outcomes.${last.outcome}`)}
+        </Badge>
+        <Code style={{ overflowWrap: "anywhere", flex: 1 }}>{group.shown}</Code>
+        {group.scope !== "" && (
+          <Text size="xs" c="dimmed" style={{ flex: "none" }}>
+            {t("receipt.ran.in", { scope: group.scope })}
+          </Text>
+        )}
+        {group.attempts.length > 1 && (
+          <Button size="compact-xs" variant="subtle" style={{ flex: "none" }} aria-expanded={open} onClick={() => { setOpen((was) => !was); }}>
+            {t("receipt.ran.attempts", { count: group.attempts.length })}
+          </Button>
+        )}
+      </Group>
+      {earlierFailures > 0 && last.outcome === "passed" && (
+        <Text size="xs" c="dimmed">
+          {t("receipt.ran.afterFailures", { count: earlierFailures })}
+        </Text>
+      )}
+      <Stack gap={6} ps="md">
+        {shownAttempts.map((attempt, index) => (
+          <Attempt key={`${String(attempt.at)}-${attempt.call}`} attempt={attempt} before={open ? group.attempts[index - 1] : group.attempts.at(-2)} projectId={projectId} runId={runId} />
+        ))}
+      </Stack>
+    </Stack>
+  );
+};
+
+/**
+ * The commands the agent's host reported for an item: each command once, how it stands, its
+ * attempts on request, and a command's output only when someone asks for it.
+ */
+export const WhatRan = ({ projectId, runId, commands }: Readonly<{ projectId: string; runId: string; commands: ReceiptCommands }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Stack gap="sm" data-testid="what-ran">
+      <Text size="xs" c="dimmed">
+        {t("receipt.ran.note")}
+      </Text>
+      {commands.discrepancies.map((found) => (
+        <Alert key={`${found.shown}-${found.claim}`} color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} data-testid="command-discrepancy">
+          <Text size="sm">{t("receipt.ran.discrepancy", { command: found.shown, outcome: t(`receipt.ran.outcomes.${found.observed}`) })}</Text>
+          <Text size="xs" c="dimmed">
+            {found.claim}
+          </Text>
+        </Alert>
+      ))}
+      {commands.groups.map((group) => (
+        <CommandCard key={`${group.scope}\n${group.shown}`} group={group} projectId={projectId} runId={runId} />
+      ))}
+    </Stack>
+  );
+};

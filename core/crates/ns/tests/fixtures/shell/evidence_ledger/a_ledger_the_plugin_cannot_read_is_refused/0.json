@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "validate"
+  ],
+  "stdout": {
+    "text": "evidence: no ledger (valid empty workspace)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

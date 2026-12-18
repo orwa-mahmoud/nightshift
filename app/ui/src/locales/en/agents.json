@@ -1,0 +1,192 @@
+{
+  "table": "Agents",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "Agent",
+    "installed": "Installed",
+    "connection": "Connected by",
+    "models": "Models",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "Not installed",
+    "version": "Version {{version}}",
+    "noVersion": "Installed"
+  },
+  "connection": {
+    "subscription": "Subscription",
+    "api-key": "API key",
+    "none": "Not connected",
+    "unknown": "Sign-in not visible",
+    "custom": "Own connection"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "Installed",
+    "old": "Update to {{min}} or later",
+    "missing": "Not installed",
+    "installedLine": "Nightshift {{version}} is installed.",
+    "oldLine": "Nightshift {{version}} is older than this app needs ({{min}} or later).",
+    "missingLine": "Nightshift is not installed in {{agent}}.",
+    "install": "Install Nightshift",
+    "update": "Update Nightshift",
+    "manual": "The app cannot install Nightshift into {{agent}}. Follow its own steps.",
+    "confirmTitle": "Install Nightshift into {{agent}}?",
+    "confirmBody": "The app runs {{agent}}'s own plugin command to install the latest Nightshift from its marketplace.",
+    "confirm": "Install",
+    "skillsOnly": "Skills only",
+    "unusable": "Needs an update",
+    "unknown": "Can't tell",
+    "skillsOnlyLine": "Only Nightshift's skills are installed in {{agent}}. The skills answer, and nothing supervises a shift until the full plugin is installed.",
+    "unusableLine": "Nightshift in {{agent}} is too old to run a shift. Update it in {{agent}}.",
+    "unknownLine": "The app cannot see whether Nightshift is installed in {{agent}}.",
+    "behind": "Update ready"
+  },
+  "steps": {
+    "title": "Steps",
+    "install": "{{agent}} is not installed on this computer.",
+    "signIn": "{{agent}} is not signed in. Sign in with its own command, or give it an API key below.",
+    "guide": "Open {{agent}}'s steps"
+  },
+  "key": {
+    "saved": "An API key is saved for {{agent}}. It is used instead of the sign-in.",
+    "label": "API key for {{agent}}",
+    "hint": "One line, 8 to 512 characters, no spaces. It is kept in this computer's keychain and given only to {{agent}}.",
+    "save": "Save the key",
+    "remove": "Remove the key",
+    "noKeychain": "This computer has no keychain the app can use, so it cannot keep an API key."
+  },
+  "models": {
+    "title": "Models",
+    "count_one": "{{count}} model",
+    "count_other": "{{count}} models",
+    "none": "No models listed",
+    "ownDefault": "Uses its own default model",
+    "of": "Models of {{connection}}",
+    "cannotList": "{{agent}} has no way to list its models. Add the ones you use.",
+    "add": "Add a model",
+    "addHint": "A model {{agent}} does not list stays usable wherever {{agent}} accepts it.",
+    "id": "Model id",
+    "alias": "Your name for it",
+    "window": "Context window, in tokens",
+    "capabilities": "Capabilities",
+    "efforts": "Effort levels",
+    "listHint": "Separate with commas.",
+    "save": "Save the model",
+    "edit": "Edit",
+    "showIds": "Show each id",
+    "hideIds": "Hide the ids",
+    "forget": "Forget your settings",
+    "configured": "Added by hand",
+    "windowOf": "{{tokens}} tokens",
+    "isDefault": "Default"
+  },
+  "status": {
+    "title": "On this computer",
+    "cli": "Command line",
+    "signIn": "Sign-in",
+    "signedIn": {
+      "yes": "Signed in",
+      "no": "Not signed in",
+      "unknown": "Can't tell"
+    },
+    "runtime": "Nightshift in it",
+    "hooks": "Hooks",
+    "hooksState": {
+      "on": "Running",
+      "off": "Not running",
+      "unknown": "Can't tell"
+    }
+  },
+  "offers": {
+    "title": "What it can do",
+    "chat": "Conversations in the app",
+    "worker": "Unattended shifts",
+    "schedule": "Started by a system schedule",
+    "yes": "Yes",
+    "no": "Not offered",
+    "needsNightshift": "Needs Nightshift",
+    "why": {
+      "needsNightshift": "{{agent}} works a shift with its own Nightshift copy, which cannot run yet: install or update it above.",
+      "chat": "{{agent}} holds no conversation with the app.",
+      "worker": "Nothing supervises or revives a shift on {{agent}}, so a plan that runs unattended is not started on it.",
+      "schedule": "{{agent}} has no command a system schedule can start. The app's own schedules still run on it where it holds a conversation."
+    }
+  },
+  "connections": {
+    "title": "Connections",
+    "default": "Default connection",
+    "defaultHint": "A conversation, a plan or a schedule that names no connection runs on this one.",
+    "isDefault": "Default",
+    "kind": {
+      "sign-in": "Its own sign-in",
+      "api-key": "API key",
+      "custom": "Own connection"
+    },
+    "provider": "Provider: {{provider}}",
+    "providerUnknown": "Provider not stated",
+    "keyVariable": "Its key travels in {{variable}}",
+    "settings": "Settings: {{names}}",
+    "add": "Add a connection",
+    "addTitle": "A connection of your own",
+    "id": "Id",
+    "idHint": "Lower-case letters, digits and hyphens.",
+    "label": "Name",
+    "providerLabel": "Provider",
+    "keyVariableLabel": "Variable its key travels in",
+    "keyVariableHint": "Leave empty when the connection needs no key.",
+    "settingsLabel": "Settings",
+    "settingsHint": "One NAME=value a line. A key or a token never goes here: save it as the connection's key, which is kept in the keychain.",
+    "save": "Save the connection",
+    "remove": "Remove the connection",
+    "keySaved": "A key is saved for this connection.",
+    "keyLabel": "Key for {{connection}}"
+  },
+  "runtime": {
+    "missing": "The app found no Nightshift runtime, so it can read no record and steer no run. Each agent's command line, sign-in and models are still shown.",
+    "unusable": "The Nightshift runtime the app found cannot run.",
+    "incompatible": "The Nightshift runtime the app found is older than this app needs."
+  },
+  "scheduleDefault": {
+    "title": "Schedule default",
+    "hint": "What a schedule that names no agent runs on, as an agent, then a model and an effort when chosen. Left empty, it is the first installed agent that can do what the schedule asks.",
+    "save": "Save",
+    "first": "The first installed agent that can do it"
+  },
+  "configProblem": "Your agents configuration cannot be used, so the app shows the agents without it.",
+  "done": "Done",
+  "refused": {
+    "unknown-agent": "The app does not know that agent.",
+    "config": "Your agents file cannot be read. Open it, fix what it names, and try again.",
+    "plugin-install-unsupported": "The app cannot install the plugin into this agent. Follow the agent's own guide.",
+    "unknown-connection": "This agent has no connection by that name.",
+    "connection-takes-no-key": "This connection takes no key yet. Name the variable its key travels in first.",
+    "no-keychain": "This computer has no keychain the app can use, so it cannot keep an API key.",
+    "key-shape": "An API key is one line of 8 to 512 characters with no spaces.",
+    "connection-id": "A connection's name uses lower-case letters, digits, hyphens, underscores and dots.",
+    "model-id": "A model's id is one word, with no spaces.",
+    "fields": "One of the fields holds something it cannot take. Check each one and try again.",
+    "seat-text": "Write an agent, an agent and connection as agent/connection, or either followed by model and effort."
+  },
+  "asksFirst": "{{agent}} asks before it runs a command. A run works in the background, where nobody can answer, so its commands would be refused. Allow them in its settings file first:",
+  "try": {
+    "answered": "{{agent}} answered. It is ready.",
+    "action": "Try it",
+    "again": "Try again",
+    "all": "Try every agent this plan uses",
+    "standing": {
+      "ready": "{{agent}} is signed in.",
+      "unknown": "Nightshift cannot read whether {{agent}} is signed in. One tiny request finds out, and spends a little usage.",
+      "missing": "{{agent}} is not installed here.",
+      "silent": "{{agent}} did not answer in time.",
+      "failed": "{{agent}} could not answer.",
+      "signed-out": "{{agent}} is signed out.",
+      "out-of-usage": "{{agent}} is out of usage."
+    }
+  }
+}

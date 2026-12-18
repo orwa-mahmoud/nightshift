@@ -1,0 +1,57 @@
+import type { DecisionsResponse } from "@contracts/plans";
+import { DECISION_QUERY, DECISION_STATES, PLAN_PATHS } from "@contracts/plans";
+import type { ProjectSummary } from "@contracts/projects";
+import { QUERY_KEYS } from "@core/constants";
+import { getJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
+import type { ProjectDecision } from "@shared/decisions/answer";
+import { projectsQuery, readyProjects, useProjects } from "@shared/projects/use-projects";
+import { type QueryClient, queryOptions, useQueries } from "@tanstack/react-query";
+import { type DecisionFilters, decisionQuery } from "./filters";
+
+export const NOTICES_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "notice" }).toString();
+export const EVERY_DECISION_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision" }).toString();
+const OPEN_QUERY = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.state]: DECISION_STATES.open }).toString();
+
+const projectDecisionsQuery = (projectId: string, query: string) =>
+  queryOptions({ queryKey: [...QUERY_KEYS.decisions(projectId), query], queryFn: ({ signal }) => getJson<DecisionsResponse>(`${fillPath(PLAN_PATHS.decisions, { projectId })}?${query}`, signal) });
+
+const ofProject = (project: ProjectSummary, response: DecisionsResponse): ProjectDecision[] => response.decisions.map((decision) => ({ ...decision, projectId: project.id, projectName: project.name }));
+
+/** One request per project for `query`, each answer's decisions given the project they belong to. */
+export const useDecisionsOf = (projectId: string | undefined, query: string) => {
+  const list = useProjects();
+  const projects = projectId === undefined ? readyProjects(list.data) : (list.data?.projects ?? []).filter((project) => project.id === projectId);
+  const results = useQueries({ queries: projects.map((project) => projectDecisionsQuery(project.id, query)) });
+  const decisions: ProjectDecision[] = results.flatMap((result, index) => {
+    const project = projects[index];
+    return project === undefined || result.data === undefined ? [] : ofProject(project, result.data);
+  });
+  return {
+    decisions,
+    projects,
+    isPending: list.isPending || results.some((result) => result.isPending),
+    error: list.error ?? results.find((result) => result.error !== null)?.error ?? null,
+    hasData: list.data !== undefined && (results.length === 0 || results.some((result) => result.data !== undefined)),
+    refetch: () => {
+      if (list.error !== null) void list.refetch();
+      for (const result of results) {
+        if (result.error !== null) void result.refetch();
+      }
+    },
+  };
+};
+
+/** How many decisions wait for an answer across every ready project. */
+export const useWaitingDecisions = (): number => useDecisionsOf(undefined, OPEN_QUERY).decisions.length;
+
+/** The requested project's decisions that the filters ask for, or every ready project's. */
+export const useProjectDecisions = (projectId: string | undefined, filters: DecisionFilters) => useDecisionsOf(projectId, decisionQuery(filters));
+
+/** Every decision as its record stands now, in one project or, with none named, in all of them: what an action works from on any page. */
+export const readDecisions = async (client: QueryClient, projectId: string): Promise<ProjectDecision[]> => {
+  const projects = readyProjects(await client.query(projectsQuery)).filter((project) => projectId === "" || project.id === projectId);
+  if (projectId !== "" && projects.length === 0) throw new Error(`no project has the id ${projectId}`);
+  const lists = await Promise.all(projects.map(async (project) => ofProject(project, await client.query({ ...projectDecisionsQuery(project.id, EVERY_DECISION_QUERY), staleTime: 0 }))));
+  return lists.flat();
+};

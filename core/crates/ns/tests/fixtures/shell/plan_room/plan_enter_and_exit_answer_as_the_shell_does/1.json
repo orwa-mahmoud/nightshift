@@ -1,0 +1,51 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-enter.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "codex"
+  ],
+  "stdout": {
+    "text": "plan room open: run : nightshift-plan-probe as the next tool call to bind it to this conversation\nplan goes in .nightshift/staging/\nplan record .nightshift/staging/plan-record.md\nopen plan: none\ndecision threads go in .nightshift/staging/decisions, one file each\nopen thread: flags.md · - Keep the old one?\nplan file: b-plan · b-plan · 1 open\nplan file: fast-start · Fast start · 2 open\nreview morning .nightshift/runs/night/receipts/morning-2026-12-12.md\nreview receipts .nightshift/runs/night/receipts/README.md\nreview parked **Pick a name**\nreview snag one snag\nreview open **1. Open one.**\nreview stopped **2. Stopped.**\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/plan-room",
+      "bytes": {
+        "text": "\ncodex\n1797086496\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:41:36 (UTC+04:00) · plan room opened (codex)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/plan-record.md",
+      "bytes": {
+        "text": "# Plan Record\n\n> The plan room's notebook. The planning conversation keeps it current as the discussion moves, so\n> compaction, a closed tab or a new day loses nothing: entering the plan room reads it first and\n> resumes from it. It records how a plan was reached; the plan itself is its own file under\n> `staging/plans/`, each item written there on the owner's yes.\n\n**Each entry** is one `- ` bullet below the rule, one per plan, with its notes indented under it:\n\n```text\n  - **<topic>** · open since <local time>\n    - Where we are: <the exact point the conversation reached, and the next question>\n    - Decided: <decision> — <why>\n    - Rejected: <option> — <the reason; not proposed again without new evidence>\n    - Open: <a question still waiting for an answer>\n```\n\nAn entry stays open while its plan is being worked out. It closes by appending ` · captured: <the\nplan's file>` once the owner says the plan is complete, or ` · dropped: <why>` when the owner sets\nit aside. Archive files closed entries with their shift and leaves open ones here.\n\nA `Filed:` line points at plans already filed — follow it and search that file by topic.\n\n---\n\n(empty)\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+ns experience — how you want to use Nightshift, asked once and changed any time.
+
+  ns experience [app|plugin|later]
+
+With no word, prints the choice: `experience app`, `experience plugin`, `experience later`, or
+`experience unset` when nothing was chosen yet. With a word, records it:
+
+  app     the Nightshift app, the full interactive experience, beside the plugin
+  plugin  the plugin only; everything still works through the agent
+  later   decide later; Setup does not ask again until you run this
+
+The choice is yours for every project and lives in your user folder. It installs nothing:
+Setup installs the app only when you choose it and say yes. Receipts are plain Markdown
+whatever you choose.
+
+Exit: 0 printed or recorded · 1 usage · 2 no user folder to keep the choice in

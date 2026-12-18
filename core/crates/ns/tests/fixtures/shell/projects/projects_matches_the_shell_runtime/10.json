@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "add",
+    "/no/such/folder"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "projects: not a folder: /no/such/folder\n"
+  },
+  "code": 2,
+  "changes": []
+}

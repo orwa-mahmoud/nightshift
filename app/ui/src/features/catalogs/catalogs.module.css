@@ -1,0 +1,171 @@
+/* The catalogs page: the kinds beside what the chosen kind holds. */
+.layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+@media (max-width: 62em) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The rail of kinds: each one a press that shows it, with its count and what it holds. */
+.rail {
+  position: sticky;
+  top: calc(var(--mantine-spacing-xl) * 2.5);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-solid);
+}
+
+.kind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--mantine-spacing-sm);
+  align-items: center;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+  transition: background-color 150ms ease;
+}
+
+.kind:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.kind[data-active="true"] {
+  background-color: var(--mantine-primary-color-light);
+}
+
+.kindAbout {
+  grid-column: 2 / 4;
+  margin-top: -4px;
+}
+
+.toolbar {
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-solid);
+}
+
+/* Entries as cards that fill the width they have. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-solid);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.card:hover {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: var(--surface-shadow);
+  transform: translateY(-1px);
+}
+
+.card:has(.cardTitle:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+.card[data-hidden="true"] {
+  opacity: 0.6;
+}
+
+.cardTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--mantine-font-size-md);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.cardTitle:focus-visible {
+  outline: none;
+}
+
+.when {
+  line-height: 1.5;
+}
+
+.cardFoot {
+  margin-top: auto;
+  padding-top: var(--mantine-spacing-xs);
+}
+
+/* A folder: its heading, then its cards and its own folders, indented by depth. */
+.folder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+
+.folder[data-depth="1"],
+.folder[data-depth="2"],
+.folder[data-depth="3"] {
+  padding-inline-start: var(--mantine-spacing-md);
+  border-inline-start: 2px solid var(--mantine-color-default-border);
+}
+
+.folderHead {
+  padding-bottom: 4px;
+}
+
+.folderToggle {
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.folderAbout {
+  margin-top: 2px;
+  padding-inline-start: calc(16px + 16px + var(--mantine-spacing-xs) * 2);
+}
+
+/* The entry's own page: its parts, read as a page, and how its item lands in a plan. */
+.preview {
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  border: 1px dashed var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-primary-color-light);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-sm);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+
+/* A ready item's box sits beside its first line, not in the middle of a long item. */
+.preview :global(.mantine-List-itemWrapper) {
+  align-items: flex-start;
+}
+
+.preview :global(.mantine-List-itemIcon) {
+  margin-top: 2px;
+}

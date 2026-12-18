@@ -1,0 +1,389 @@
+//! The shell runtime's recorded answers, kept as fixtures in `tests/fixtures/shell/<test>/<n>.json`:
+//! what each call printed, its exit status and every file it created, changed or removed in the
+//! throwaway folders it was handed. A call is answered from its file: the folders get the same
+//! changes and the caller gets the same output, so no test runs the shell.
+//!
+//! A call is the `n`th one its test makes. Paths in it are written relative to the folders it
+//! names (`<root0>`, `<root1>`, ...), the repository (`<repo>`) and the home folder (`<home>`), so
+//! a fixture answers on any machine.
+
+use std::cell::Cell;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
+
+/// How a call ended: its exit status, read the way a test reads a process's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Status(i32);
+
+impl Status {
+    pub fn success(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The exit code; `None` for a process ended by a signal, recorded as -1.
+    pub fn code(self) -> Option<i32> {
+        (self.0 >= 0).then_some(self.0)
+    }
+}
+
+/// What a call printed and how it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ran {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub status: Status,
+}
+
+impl Ran {
+    pub fn new(stdout: Vec<u8>, stderr: Vec<u8>, code: i32) -> Self {
+        Self {
+            stdout,
+            stderr,
+            status: Status(code),
+        }
+    }
+
+    pub fn code(&self) -> Option<i32> {
+        self.status.code()
+    }
+
+    pub fn stdout_text(&self) -> String {
+        String::from_utf8_lossy(&self.stdout).into_owned()
+    }
+
+    pub fn stderr_text(&self) -> String {
+        String::from_utf8_lossy(&self.stderr).into_owned()
+    }
+
+    pub fn success(&self) -> bool {
+        self.status.success()
+    }
+}
+
+thread_local! {
+    static CALLS: Cell<usize> = const { Cell::new(0) };
+}
+
+fn fixture_file() -> PathBuf {
+    let test = std::thread::current()
+        .name()
+        .unwrap_or("main")
+        .replace("::", "/");
+    let n = CALLS.with(|c| {
+        let n = c.get();
+        c.set(n + 1);
+        n
+    });
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/shell")
+        .join(test)
+        .join(format!("{n}.json"))
+}
+
+/// Where tests make their throwaway folders: the temporary folder, and the build folder for a
+/// test whose folders must outlast it.
+fn throwaway_bases() -> [PathBuf; 4] {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    [
+        std::env::temp_dir(),
+        manifest.join("../../target"),
+        manifest.join("target"),
+        crate::support::lasting_base(),
+    ]
+}
+
+/// Each folder right under `temp` that `text` names, with where in the text it is named.
+fn mentions(text: &str, temp: &str) -> Vec<(usize, PathBuf)> {
+    let base = format!("{}/", temp.trim_end_matches('/'));
+    text.match_indices(&base)
+        .filter_map(|(at, _)| {
+            let name: String = text[at + base.len()..]
+                .chars()
+                .take_while(|c| !matches!(c, '/' | '\'' | '"' | ' ' | '\n' | ';' | ')'))
+                .collect();
+            (!name.is_empty()).then(|| (at, Path::new(temp).join(name)))
+        })
+        .collect()
+}
+
+/// The throwaway folders a call names: each first path component under the temporary folder
+/// that any argument, variable or the working folder mentions, in order of first mention.
+fn roots(cmd: &Command) -> Vec<PathBuf> {
+    // Both sides as the fixtures spell paths: Windows names one folder with either separator,
+    // and with or without the `\\?\` in front that canonicalizing adds.
+    let spelled = crate::support::spelled;
+    let mut texts: Vec<String> = vec![spelled(&cmd.get_program().to_string_lossy())];
+    texts.extend(cmd.get_args().map(|a| spelled(&a.to_string_lossy())));
+    texts.extend(
+        cmd.get_envs()
+            .filter_map(|(_, v)| v.map(|v| spelled(&v.to_string_lossy()))),
+    );
+    if let Some(dir) = cmd.get_current_dir() {
+        texts.push(spelled(&dir.display().to_string()));
+    }
+    let mut temps: Vec<String> = Vec::new();
+    for base in throwaway_bases() {
+        temps.push(spelled(&base.display().to_string()));
+        if let Ok(c) = nightshift_infra::paths::resolved(&base) {
+            temps.push(spelled(&c.display().to_string()));
+        }
+    }
+    let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
+    for (t, text) in texts.iter().enumerate() {
+        for temp in &temps {
+            found.extend(
+                mentions(text, temp)
+                    .into_iter()
+                    .map(|(at, folder)| (t, at, folder)),
+            );
+        }
+    }
+    found.sort_by_key(|(t, at, _)| (*t, *at));
+    let mut out: Vec<PathBuf> = Vec::new();
+    for (_, _, p) in found {
+        let canon = nightshift_infra::paths::resolved(&p).unwrap_or(p);
+        if !out.contains(&canon) {
+            out.push(canon);
+        }
+    }
+    out
+}
+
+/// The paths a fixture writes as tokens: each folder as given (`<name>`) and canonical
+/// (`<name.c>`). Text is made portable by replacing the longest spelling first, and made local by
+/// putting each token back as this machine spells it.
+struct Tokens {
+    replace: Vec<(String, String)>,
+    restore: Vec<(String, String)>,
+}
+
+impl Tokens {
+    fn new(roots: &[PathBuf]) -> Self {
+        let mut bases: Vec<(String, PathBuf)> = Vec::new();
+        for (i, root) in roots.iter().enumerate() {
+            // The folder as the test spelled its base, so both spellings go back as they came.
+            let given = root
+                .file_name()
+                .and_then(|n| {
+                    throwaway_bases()
+                        .into_iter()
+                        .find(|b| {
+                            nightshift_infra::paths::resolved(b).is_ok_and(|c| root.starts_with(c))
+                        })
+                        .map(|b| b.join(n))
+                })
+                .unwrap_or_else(|| root.clone());
+            bases.push((format!("root{i}"), given));
+        }
+        bases.push((
+            "repo".into(),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."),
+        ));
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            bases.push(("home".into(), home));
+        }
+        let (mut replace, mut restore) = (Vec::new(), Vec::new());
+        for (name, given) in bases {
+            let canon = nightshift_infra::paths::resolved(&given).unwrap_or_else(|_| given.clone());
+            let (g, c) = (normal_path(&given), canon.display().to_string());
+            // Put back with `/` between folders on Windows too: a path written into JSON or shell
+            // text there must not carry backslashes the text would read as escapes.
+            restore.push((format!("<{name}.c>"), crate::support::spelled(&c)));
+            restore.push((format!("<{name}>"), crate::support::spelled(&g)));
+            replace.push((c.clone(), format!("<{name}.c>")));
+            if g != c {
+                replace.push((g, format!("<{name}>")));
+            }
+        }
+        replace.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
+        restore.push(("<pid>".into(), std::process::id().to_string()));
+        restore.push(("<plugin-version>".into(), plugin_version()));
+        // A longer token goes back first, so `<root1.c>` is never read as `<root1>`.
+        restore.sort_by_key(|(token, _)| std::cmp::Reverse(token.len()));
+        Self { replace, restore }
+    }
+}
+
+/// The version the plugin has now: a release moves it, and no recording depends on it.
+fn plugin_version() -> String {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/.claude-plugin/plugin.json");
+    let text = fs::read_to_string(manifest).expect("the plugin's manifest");
+    let manifest: Value = serde_json::from_str(&text).expect("the manifest parses");
+    manifest["version"].as_str().expect("a version").to_owned()
+}
+
+/// A path without `.` or `..` steps, as given.
+fn normal_path(p: &Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for c in p.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                parts.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
+        }
+    }
+    // On Windows the drive and the root are two components, which this join spells `C:///`.
+    let joined = crate::support::spelled(&parts.join("/")).replace(":///", ":/");
+    joined
+        .strip_prefix("//")
+        .map_or(joined.clone(), |rest| format!("/{rest}"))
+}
+
+/// `text` with `path` replaced by `token` wherever it stands as a whole path or the start of a
+/// longer one, never where it is only the start of another name: a checkout at `/work` leaves
+/// `runtime/workers.sh` as it is.
+fn whole_paths(text: &str, path: &str, token: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(path) {
+        let after = &rest[at + path.len()..];
+        let continues = after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        out.push_str(&rest[..at]);
+        out.push_str(if continues { path } else { token });
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn portable(text: &str, tokens: &Tokens) -> String {
+    let text = tokens
+        .replace
+        .iter()
+        .fold(crate::support::spelled(text), |t, (path, token)| {
+            whole_paths(&t, &crate::support::spelled(path), token)
+        });
+    // The test process names itself as a live pid in some records; elsewhere its digits stay.
+    let pid = std::process::id().to_string();
+    regex::Regex::new(&format!(r"\b{pid}\b"))
+        .expect("compiles")
+        .replace_all(&text, "<pid>")
+        .into_owned()
+}
+
+fn local(text: &str, tokens: &Tokens) -> String {
+    tokens
+        .restore
+        .iter()
+        .fold(text.to_owned(), |t, (token, path)| {
+            t.replace(token.as_str(), path)
+        })
+}
+
+fn value_bytes(v: &Value, tokens: &Tokens) -> Vec<u8> {
+    if let Some(text) = v.get("text").and_then(Value::as_str) {
+        return local(text, tokens).into_bytes();
+    }
+    let hex = v.get("hex").and_then(Value::as_str).unwrap_or_default();
+    (0..hex.len() / 2)
+        .filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+        .collect()
+}
+
+/// The path a change names: the root itself for `""`.
+fn under(root: &Path, rel: &str) -> PathBuf {
+    if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    }
+}
+
+fn args_of(cmd: &Command, tokens: &Tokens) -> Vec<String> {
+    let arg = |a: &std::ffi::OsStr| portable(&a.to_string_lossy(), tokens);
+    let mut out = vec![arg(cmd.get_program())];
+    out.extend(cmd.get_args().map(arg));
+    out
+}
+
+/// Answer `cmd` from its fixture: see the module's note.
+pub fn shell(cmd: &mut Command) -> Ran {
+    crate::support::git_identity();
+    let file = fixture_file();
+    let roots = roots(cmd);
+    let tokens = Tokens::new(&roots);
+    let args = args_of(cmd, &tokens);
+    replay(&file, &roots, &tokens, &args)
+}
+
+fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> Ran {
+    let text = fs::read_to_string(file).unwrap_or_else(|_| {
+        panic!(
+            "no recorded shell answer at {}: a new call needs its expected answer written there",
+            file.display()
+        )
+    });
+    let doc: Value = serde_json::from_str(&text).expect("a fixture parses");
+    let recorded: Vec<String> = doc["args"].as_array().map_or_default(|a| {
+        a.iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect()
+    });
+    // A folder and its canonical path are one spelling where no link stands in front of it (no
+    // `/var` to `/private/var` as on macOS), so the two forms of a token compare as one; a drive
+    // path in the recorded call reads as the fixtures spell it, as the call's own do.
+    let one = |a: &[String]| -> Vec<String> {
+        let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
+        a.iter()
+            .map(|x| {
+                token
+                    .replace_all(&crate::support::spelled(x), "<$1>")
+                    .into_owned()
+            })
+            .collect()
+    };
+    assert_eq!(
+        one(args),
+        one(&recorded),
+        "this call differs from the one recorded in {}",
+        file.display()
+    );
+    for change in doc["changes"].as_array().into_iter().flatten() {
+        let index = usize::try_from(change["root"].as_u64().unwrap_or(0)).expect("a root index");
+        let root = &roots[index];
+        let removed = change["removed"].as_bool() == Some(true);
+        if let Some(dir) = change["dir"].as_str() {
+            let path = under(root, &local(dir, tokens));
+            if removed {
+                drop(fs::remove_dir_all(&path));
+            } else {
+                fs::create_dir_all(&path).expect("a recorded folder is made");
+            }
+            continue;
+        }
+        let path = under(
+            root,
+            &local(change["path"].as_str().unwrap_or_default(), tokens),
+        );
+        if removed {
+            drop(fs::remove_file(&path));
+            continue;
+        }
+        let before = fs::metadata(&path).and_then(|m| m.modified()).ok();
+        fs::create_dir_all(path.parent().expect("a file has a folder"))
+            .expect("its folder is made");
+        fs::write(&path, value_bytes(&change["bytes"], tokens))
+            .expect("a recorded file is written");
+        if let (Some(when), true) = (before, change["keptTime"].as_bool() == Some(true)) {
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.set_modified(when))
+                .expect("the kept time is put back");
+        }
+    }
+    Ran::new(
+        value_bytes(&doc["stdout"], tokens),
+        value_bytes(&doc["stderr"], tokens),
+        i32::try_from(doc["code"].as_i64().unwrap_or(-1)).unwrap_or(-1),
+    )
+}

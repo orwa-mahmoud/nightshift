@@ -1,0 +1,147 @@
+{
+  "title": "签名",
+  "intro": "一个项目里谁做了什么，对照它名册里的密钥，以及你亲自比对过的指纹。每次打开这一页或按下再检查一次，都会重新检查。",
+  "project": "项目",
+  "noProjects": "还没有准备好的项目。设置一个，才能看到它的签名。",
+  "checkAgain": "再检查一次",
+  "limits": "签名说明谁签了这个动作，不说明工作已经完成或正确。这份项目副本只知道它见过的撤销，所以在别处撤销的密钥，在那次更改到达之前，这里仍可能显示为已验证。",
+  "onRecord": "这条记录上的已签名动作：",
+  "onRecordCount": "{{name}} {{count}}",
+  "verifications": {
+    "unsigned": {
+      "name": "未签名",
+      "hint": "没有签名。除了记录本身，没有东西说明是谁做的。"
+    },
+    "unknown": {
+      "name": "未知密钥",
+      "hint": "由名册里没有的密钥签名，或由你信任的人都没有授权的密钥签名。"
+    },
+    "invalid": {
+      "name": "无效",
+      "hint": "签名和它声称覆盖的内容不符：内容、目标或修订在签名之后变了。"
+    },
+    "revoked": {
+      "name": "已撤销的密钥",
+      "hint": "在密钥撤销之后才签名，所以不算数。"
+    },
+    "verified": {
+      "name": "已验证",
+      "hint": "签名与你信任的密钥相符。它表明谁签了名，不表明工作已经完成。"
+    },
+    "disputed": {
+      "name": "有异议",
+      "hint": "有人对这个动作提出了异议。原件保持原样，异议放在旁边。"
+    },
+    "stale": {
+      "name": "已过时",
+      "hint": "签的是记录的一个修订，而那已经不是当前修订。"
+    }
+  },
+  "roles": {
+    "proposed": "已提议",
+    "executed": "已执行",
+    "escalated": "已上报",
+    "approved": "已批准"
+  },
+  "action": {
+    "signedBy": "签名者",
+    "namedAs": "记录的署名",
+    "actor": "{{actor}}・{{role}}",
+    "key": "密钥 {{keyId}}",
+    "noKey": "没有密钥",
+    "character": "作为 {{name}}，由 {{controlledBy}} 控制",
+    "agent": "代理 {{host}} · {{model}} · 会话 {{sessionId}}",
+    "agentNoModel": "代理 {{host}} · 会话 {{sessionId}}",
+    "delegation": "依据委托 {{id}}",
+    "outcome": "{{action}}：{{outcome}}",
+    "at": "于 {{at}}",
+    "revision": "修订 {{revision}}",
+    "targets": "作用于 {{list}}",
+    "introducedBy": "由 Git 引入",
+    "introduced": "提交 {{commit}}，作者 {{author}}",
+    "pullRequest": "拉取请求 {{pullRequest}}",
+    "notIntroduced": "Git 没有说明是哪一次提交带入了这一行。",
+    "introducedApart": "提交作者是提交该文件的人，不必是签名的人。",
+    "uncertainTiming": "签在名册标为不确定的一段时间内，那是在一个密钥被泄露之后：这可能是真的，也可能不是。",
+    "conflicts": "与同一条记录、同一修订的其他批准冲突：{{list}}",
+    "reason": "原因：{{reason}}",
+    "inspect": "查看",
+    "hide": "隐藏详情",
+    "payload": "签名覆盖的内容",
+    "dispute": "提出异议",
+    "disputeOf": "对动作 {{actionId}} 提出异议",
+    "required": "规则要求这个动作有签名，而它验证不通过。",
+    "authorityNotHeld": "已签名，但签名者当时没有这项权限：{{reason}}"
+  },
+  "records": {
+    "label": "记录上的动作",
+    "empty": "这个项目里还没有记录任何动作。"
+  },
+  "alerts": {
+    "label": "以你的名义提出的说法",
+    "empty": "以你的名义提出的内容没有验证失败的。",
+    "intro": "这些动作写的是你，但验证不通过。逐一查看；如果不是你做的，就提出异议。异议会作为一条新的已签名动作加上，原件保持不动。"
+  },
+  "missing": {
+    "label": "缺失的历史",
+    "intro": "这份副本无法交代这些流或修订。依赖它们的动作可能不完整。"
+  },
+  "disputeForm": {
+    "title": "对这个动作提出异议",
+    "body": "说明原因。异议会记成一条新的已签名动作；原记录保持原样。",
+    "reason": "原因",
+    "send": "记录这条异议"
+  },
+  "keys": {
+    "label": "密钥",
+    "intro": "名册持有的每一个密钥，历史都保留着。只有你自己在这里点击，才会登记、轮换、撤销或信任一个密钥，或把它授予代理；代理永远不能改密钥。",
+    "empty": "名册里还没有密钥。",
+    "kinds": {
+      "device": "设备密钥",
+      "agent": "代理密钥"
+    },
+    "fingerprint": "指纹",
+    "addedAt": "添加于 {{at}}",
+    "revokedAt": "撤销于 {{at}}",
+    "replacedBy": "由 {{keyId}} 替换",
+    "authorizedBy": "由密钥 {{keyId}} 授权",
+    "recovery": "通过恢复添加",
+    "unauthorized": "没有受信任的密钥授权它",
+    "trusted": "你比对过这个指纹",
+    "untrusted": "你没有比对过",
+    "grant": "可以签名 {{list}}",
+    "grantUntil": "直到 {{at}}",
+    "grantUntilRevoked": "直到撤销",
+    "register": "登记此设备的密钥",
+    "rotate": "轮换",
+    "rotateOf": "轮换密钥 {{keyId}}",
+    "revoke": "撤销",
+    "revokeOf": "撤销密钥 {{keyId}}",
+    "trust": "比对并信任",
+    "trustOf": "比对并信任密钥 {{keyId}}",
+    "grantNew": "授予代理一个密钥",
+    "trustedThrough": "经由你信任的密钥而受信任"
+  },
+  "forms": {
+    "label": "此设备的名称",
+    "labelHint": "比如这台笔记本的名字。密钥在此设备上生成并保存；它从不进入项目。",
+    "registerSend": "登记",
+    "rotateBody": "从现在起，一把新密钥替换 {{keyId}}。旧密钥留在历史里，仍然能验证它以前签过的内容；新密钥不能为过去签名。",
+    "rotateSend": "轮换",
+    "revokeBody": "从现在起，{{keyId}} 签名的任何东西都无效。如果设备更早丢失或暴露，请说明从何时起：从那时起的签名会报告为不确定。",
+    "uncertainSince": "不确定始于",
+    "uncertainHint": "如果你知道密钥直到现在都是安全的，就留空。",
+    "revokeSend": "撤销",
+    "trustBody": "在持有密钥的设备上读出指纹，当面读，或通过你信任的渠道，然后在这里输入。不要从项目的文件里复制：进来的更改可以把任何密钥放在那里。",
+    "roster": "名册中的",
+    "typed": "在设备上读到的",
+    "matches": "指纹相符。",
+    "differs": "这两个不相符。不要信任这个密钥。",
+    "trustSend": "信任这个密钥",
+    "agentSession": "代理会话",
+    "actions": "它可以签名的动作",
+    "until": "直到",
+    "untilHint": "留空则保留到你撤销它。",
+    "grantSend": "授予"
+  }
+}

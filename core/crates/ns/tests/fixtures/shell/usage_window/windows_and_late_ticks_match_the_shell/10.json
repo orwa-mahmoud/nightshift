@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_late_tick \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "2. Second item.",
+    "1796033100"
+  ],
+  "stdout": {
+    "text": "1796034000\tinput=1040,cache_write=0,cache_read=0,output=106,reasoning=0\tclaude/opus:input=40,output=6;codex/gpt-5.5:input=1000,cache_write=0,cache_read=0,output=100,reasoning=0\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -30,45 +30,47 @@ pass finds nothing new.
 
 | Shift | What it works on |
 | --- | --- |
-| [Coverage hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/coverage-hunt.md) | Give it the night, wake up to tests |
-| [Defect hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/defect-hunt.md) | The review cycle, ridden to convergence |
-| [Owner walkthrough](../plugins/nightshift/skills/nightshift/references/compose/shifts/owner-walkthrough.md) | Pursue one owner-supplied objective until quitting time |
-| [Product evolution](../plugins/nightshift/skills/nightshift/references/compose/shifts/standing-loop.md) | Research the space and improve until quitting time |
+| [Coverage hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/coverage-hunt.md) | Give it the night, wake up to tests |
+| [Defect hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/defect-hunt.md) | The review cycle, ridden to convergence |
+| [Owner walkthrough](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/owner-walkthrough.md) | Pursue one owner-supplied objective until quitting time |
+| [Product evolution](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/standing-loop.md) | Research the space and improve until quitting time |
 
 **Finite:** they end when the work they discover is done.
 
 | Shift | What it works on |
 | --- | --- |
-| [Accessibility repair](../plugins/nightshift/skills/nightshift/references/compose/shifts/accessibility-repair.md) | Objective violations from checks the project already runs |
-| [API contract drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/api-contract-drift.md) | Checked-in server, schema, and client contracts brought back into agreement |
-| [Architecture health](../plugins/nightshift/skills/nightshift/references/compose/shifts/architecture-health.md) | Concrete dependency and boundary cost from repository evidence |
-| [Build reproducibility](../plugins/nightshift/skills/nightshift/references/compose/shifts/build-reproducibility.md) | Declared clean setup and build paths |
-| [Changelog tag drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/changelog-tag-drift.md) | Changelog or release notes brought in line with the work since the last tag |
-| [CI warning cleanup](../plugins/nightshift/skills/nightshift/references/compose/shifts/ci-warning-cleanup.md) | Repository-owned warnings the pipeline already prints |
-| [Clear quality debt](../plugins/nightshift/skills/nightshift/references/compose/shifts/clear-quality-debt.md) | The backlog your tools already know about |
-| [Dead-code cleanup](../plugins/nightshift/skills/nightshift/references/compose/shifts/dead-code-cleanup.md) | Code proven unused by tooling the repository already trusts |
-| [Dependency upgrade sweep](../plugins/nightshift/skills/nightshift/references/compose/shifts/dependency-upgrade-sweep.md) | The version drift your package manager already tracks |
-| [Developer onboarding](../plugins/nightshift/skills/nightshift/references/compose/shifts/developer-onboarding.md) | Fresh-reader checkout through one verified change |
-| [Documentation drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/documentation-drift.md) | Local docs that no longer match this repository |
-| [Documentation media accuracy](../plugins/nightshift/skills/nightshift/references/compose/shifts/documentation-media-accuracy.md) | Verify named screenshots and GIFs against a local UI |
-| [Documentation writing](../plugins/nightshift/skills/nightshift/references/compose/shifts/documentation-writing.md) | Sourced docs from an outline or tree |
-| [Environment example drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/environment-example-drift.md) | Reconcile a root `.env.example` with literal config reads |
-| [Flaky-test repair](../plugins/nightshift/skills/nightshift/references/compose/shifts/flaky-test-repair.md) | Unstable tests reproduced and repaired without weakening coverage |
-| [GitHub issue hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/github-issue-hunt.md) | Work imported issues, one commit each, never write back |
-| [Incident follow-up](../plugins/nightshift/skills/nightshift/references/compose/shifts/incident-follow-up.md) | Repository actions from supplied incident evidence |
-| [License headers](../plugins/nightshift/skills/nightshift/references/compose/shifts/license-headers.md) | The project's own file header added where its convention requires one |
-| [Localization parity](../plugins/nightshift/skills/nightshift/references/compose/shifts/localization-parity.md) | Objective key drift in an existing localization system |
-| [Migration compatibility](../plugins/nightshift/skills/nightshift/references/compose/shifts/migration-compatibility.md) | Guarded framework, config, and data migrations |
-| [Performance regression](../plugins/nightshift/skills/nightshift/references/compose/shifts/performance-regression.md) | Measured change with an existing baseline |
-| [Product journey](../plugins/nightshift/skills/nightshift/references/compose/shifts/product-journey.md) | Reproducible user-route gaps from explicit journey evidence |
-| [Pull-request readiness](../plugins/nightshift/skills/nightshift/references/compose/shifts/pull-request-readiness.md) | Branch-scoped acceptance before human review |
-| [Release readiness](../plugins/nightshift/skills/nightshift/references/compose/shifts/release-readiness.md) | Baseline vs candidate without publishing |
-| [Research synthesis](../plugins/nightshift/skills/nightshift/references/compose/shifts/research-synthesis.md) | Decision-ready comparison of named sources |
-| [Runbook verification](../plugins/nightshift/skills/nightshift/references/compose/shifts/runbook-verification.md) | Safe procedure replay with existing observability |
-| [SEO audit](../plugins/nightshift/skills/nightshift/references/compose/shifts/seo-audit.md) | Prioritized, cited findings from an explicit site or tree |
-| [TODO and FIXME debt](../plugins/nightshift/skills/nightshift/references/compose/shifts/todo-fixme-debt.md) | Actionable code comments resolved without inventing product decisions |
-| [Toil reduction](../plugins/nightshift/skills/nightshift/references/compose/shifts/toil-reduction.md) | Automate repeated manual work with evidence |
-| [Vulnerability sweep](../plugins/nightshift/skills/nightshift/references/compose/shifts/vulnerability-sweep.md) | The advisories filed against what you already ship |
+| [Accessibility repair](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/accessibility-repair.md) | Objective violations from checks the project already runs |
+| [API contract drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/architecture/api-contract-drift.md) | Checked-in server, schema, and client contracts brought back into agreement |
+| [Architecture health](../plugins/nightshift/skills/nightshift/references/compose/shifts/architecture/architecture-health.md) | Concrete dependency and boundary cost from repository evidence |
+| [Build reproducibility](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/build-reproducibility.md) | Declared clean setup and build paths |
+| [Changelog tag drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/changelog-tag-drift.md) | Changelog or release notes brought in line with the work since the last tag |
+| [CI warning cleanup](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/ci-warning-cleanup.md) | Repository-owned warnings the pipeline already prints |
+| [Clear quality debt](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/clear-quality-debt.md) | The backlog your tools already know about |
+| [Dead-code cleanup](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/dead-code-cleanup.md) | Code proven unused by tooling the repository already trusts |
+| [Dependency upgrade sweep](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/dependency-upgrade-sweep.md) | The version drift your package manager already tracks |
+| [Developer onboarding](../plugins/nightshift/skills/nightshift/references/compose/shifts/docs/developer-onboarding.md) | Fresh-reader checkout through one verified change |
+| [Documentation drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/docs/documentation-drift.md) | Local docs that no longer match this repository |
+| [Documentation media accuracy](../plugins/nightshift/skills/nightshift/references/compose/shifts/docs/documentation-media-accuracy.md) | Verify named screenshots and GIFs against a local UI |
+| [Documentation writing](../plugins/nightshift/skills/nightshift/references/compose/shifts/docs/documentation-writing.md) | Sourced docs from an outline or tree |
+| [Environment example drift](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/environment-example-drift.md) | Reconcile a root `.env.example` with literal config reads |
+| [Flaky-test repair](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/flaky-test-repair.md) | Unstable tests reproduced and repaired without weakening coverage |
+| [Follow a pull request](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/follow-pull-request.md) | Watch its checks and review comments until they are answered |
+| [GitHub issue hunt](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/github-issue-hunt.md) | Work imported issues, one commit each, never write back |
+| [Incident follow-up](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/incident-follow-up.md) | Repository actions from supplied incident evidence |
+| [License headers](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/license-headers.md) | The project's own file header added where its convention requires one |
+| [Localization parity](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/localization-parity.md) | Objective key drift in an existing localization system |
+| [Migration compatibility](../plugins/nightshift/skills/nightshift/references/compose/shifts/architecture/migration-compatibility.md) | Guarded framework, config, and data migrations |
+| [Performance regression](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/performance-regression.md) | Measured change with an existing baseline |
+| [Product journey](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/product-journey.md) | Reproducible user-route gaps from explicit journey evidence |
+| [Pull-request readiness](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/pull-request-readiness.md) | Branch-scoped acceptance before human review |
+| [Release readiness](../plugins/nightshift/skills/nightshift/references/compose/shifts/release/release-readiness.md) | Baseline vs candidate without publishing |
+| [Research synthesis](../plugins/nightshift/skills/nightshift/references/compose/shifts/research/research-synthesis.md) | Decision-ready comparison of named sources |
+| [Runbook verification](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/runbook-verification.md) | Safe procedure replay with existing observability |
+| [SEO audit](../plugins/nightshift/skills/nightshift/references/compose/shifts/product/seo-audit.md) | Prioritized, cited findings from an explicit site or tree |
+| [Ship fast](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/ship-fast.md) | Item gates keep the build working, and one closing item runs the full gate |
+| [TODO and FIXME debt](../plugins/nightshift/skills/nightshift/references/compose/shifts/quality/todo-fixme-debt.md) | Actionable code comments resolved without inventing product decisions |
+| [Toil reduction](../plugins/nightshift/skills/nightshift/references/compose/shifts/operations/toil-reduction.md) | Automate repeated manual work with evidence |
+| [Vulnerability sweep](../plugins/nightshift/skills/nightshift/references/compose/shifts/security/vulnerability-sweep.md) | The advisories filed against what you already ship |
 
 ## Who selects, and when work starts
 

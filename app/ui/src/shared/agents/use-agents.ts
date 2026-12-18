@@ -1,0 +1,182 @@
+import type { AgentConnection, AgentInfo, AgentModel, AgentsOverview } from "@contracts/agents";
+import { AGENT_PATHS, CONNECTION_KINDS, CONNECTIONS, SIGN_IN_STATES, seatOf, seatText, TRY_ANSWERS } from "@contracts/agents";
+import type { ModelRole } from "@contracts/settings";
+import { modelConnectionKey } from "@contracts/settings";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { type UseQueryResult, useQueries, useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { getJson } from "../api/client";
+import { useModelPreferences } from "../settings/use-settings";
+import { familiesOf } from "./model-families";
+import { pickable } from "./model-choices";
+
+/** One agent and its own request: pending until that agent's CLI answers, failed on its own. */
+export interface AgentEntry {
+  readonly host: string;
+  readonly query: UseQueryResult<AgentInfo>;
+}
+
+/**
+ * How long an agent's answer stands before a screen asks again. Asking runs the agent's CLI, which
+ * takes seconds, and every picker reads the agents, so each new one asking at once would fill the
+ * browser's few connections to the app. The Agents page asks afresh each time it opens.
+ */
+const AGENT_ANSWER_MS = 60_000;
+
+/** How a screen reads the agents: from the last minute's answer, or afresh. */
+interface AgentReading {
+  readonly fresh?: boolean;
+}
+
+const reading = ({ fresh = false }: AgentReading) => (fresh ? { staleTime: AGENT_ANSWER_MS, refetchOnMount: "always" as const } : { staleTime: AGENT_ANSWER_MS });
+
+export const useAgentsOverview = (how: AgentReading = {}) => useQuery({ queryKey: QUERY_KEYS.agents, queryFn: ({ signal }) => getJson<AgentsOverview>(AGENT_PATHS.agents, signal), ...reading(how) });
+
+/** An agent's name as a person reads it, known before the agent's own CLI answers; its id until then. */
+export const useAgentTitle = (): ((host: string) => string) => {
+  const overview = useAgentsOverview();
+  return (host) => overview.data?.titles[host] ?? host;
+};
+
+/** Every agent, each read on its own, so a slow CLI holds back only its own row. */
+export const useAgents = (how: AgentReading = {}) => {
+  const overview = useAgentsOverview(how);
+  const hosts = overview.data?.hosts ?? [];
+  const queries = useQueries({
+    queries: hosts.map((host) => ({ queryKey: QUERY_KEYS.agent(host), queryFn: ({ signal }) => getJson<AgentInfo>(AGENT_PATHS.agent(host), signal), ...reading(how) })),
+  });
+  // useQueries answers one query per host, in the hosts' order.
+  const entries: AgentEntry[] = hosts.flatMap((host, index) => {
+    const query = queries[index];
+    return query === undefined ? [] : [{ host, query }];
+  });
+  /** The agents that have answered so far. */
+  const agents = entries.flatMap((entry) => (entry.query.data === undefined ? [] : [entry.query.data]));
+  return { overview, entries, agents };
+};
+
+/** How an agent stands for work: `unknown` when nothing reads its sign-in and it was never tried. */
+export const AGENT_STANDINGS = { ready: "ready", unknown: "unknown", missing: "missing", signedOut: TRY_ANSWERS.signedOut, outOfUsage: TRY_ANSWERS.outOfUsage, silent: TRY_ANSWERS.silent, failed: TRY_ANSWERS.failed } as const;
+export type AgentStanding = (typeof AGENT_STANDINGS)[keyof typeof AGENT_STANDINGS];
+
+/** An agent's standing, from what came back when it was last tried, else from what its CLI says of its sign-in. */
+export const standingOf = (agent: Pick<AgentInfo, "installed" | "connection" | "signedIn" | "lastTry">): AgentStanding => {
+  if (!agent.installed) return AGENT_STANDINGS.missing;
+  if (agent.lastTry !== null) return agent.lastTry.answer;
+  if (agent.connection !== CONNECTIONS.none) return AGENT_STANDINGS.ready;
+  return agent.signedIn === SIGN_IN_STATES.unknown ? AGENT_STANDINGS.unknown : AGENT_STANDINGS.signedOut;
+};
+
+/** Whether an agent can be given work: nothing known stands against it. */
+export const useCanWork = (): ((host: string) => boolean) => {
+  const { agents } = useAgents();
+  return (host) => agents.some((agent) => agent.host === host && ([AGENT_STANDINGS.ready, AGENT_STANDINGS.unknown] as readonly string[]).includes(standingOf(agent)));
+};
+
+/**
+ * The agent a new conversation starts with when the person has chosen none: the first of `hosts`
+ * that is installed and connected, then the first installed, then the first listed.
+ */
+export const readyHost = (hosts: readonly string[], agents: readonly Pick<AgentInfo, "host" | "installed" | "connection">[]): string | null => {
+  const of = (host: string) => agents.find((agent) => agent.host === host);
+  return hosts.find((host) => of(host)?.installed === true && of(host)?.connection !== CONNECTIONS.none) ?? hosts.find((host) => of(host)?.installed === true) ?? hosts[0] ?? null;
+};
+
+/** A model as a picker names it: the person's alias for it, else its id. */
+export const modelLabel = (model: AgentModel): string => model.alias ?? model.label ?? model.id;
+
+/** A model's name by its id, as the pickers show it, from any agent's lists; the id itself when no agent lists it. */
+export const useModelName = (): ((id: string) => string) => {
+  const { agents } = useAgents();
+  return (id) => {
+    const families = agents.flatMap((agent) => agent.connections.flatMap((connection) => familiesOf(connection.models)));
+    const family = families.find((each) => each.members.some((member) => member.id === id));
+    const model = family?.members.find((member) => member.id === id);
+    if (family === undefined || model === undefined) return id;
+    return family.members.length > 1 ? family.label : modelLabel(model);
+  };
+};
+
+const MILLION = 1_000_000;
+const THOUSAND = 1_000;
+
+/** A context window as a picker shows it: 1M, 272K. */
+const windowText = (tokens: number): string => (tokens >= MILLION ? `${String(tokens / MILLION)}M` : `${String(Math.round(tokens / THOUSAND))}K`);
+
+/** A model as a picker offers it: its name, and its context window when the agent states one, such as "Fable 5.2 · 1M". */
+export const modelChoiceLabel = (model: AgentModel): string => (model.contextWindow === null ? modelLabel(model) : `${modelLabel(model)} · ${windowText(model.contextWindow)}`);
+
+/** A connection as every screen names it: the person's label for it, else what kind it is; one of their own without a label keeps its id. */
+export const useConnectionName = (): ((connection: AgentConnection) => string) => {
+  const { t } = useTranslation(NAMESPACES.agents);
+  return (connection) => connection.label ?? (connection.kind === CONNECTION_KINDS.custom ? connection.id : t(`connections.kind.${connection.kind}`));
+};
+
+/** True when a connection can be used now: any but a key connection whose key was never saved. */
+export const isSetUp = (connection: AgentConnection): boolean => connection.kind !== CONNECTION_KINDS.apiKey || connection.hasKey !== false;
+
+type Runnable = Pick<AgentInfo, "host" | "installed" | "plugin" | "connection" | "signedIn" | "lastTry">;
+
+/** The agent a conversation about a project runs on: `last`, the one the person spoke with last, when it can, else the first that is signed in, else the first; null when there is none. */
+const hostAmong = (able: readonly Runnable[], last: string | null): string | null => {
+  const ready = able.filter((agent) => standingOf(agent) === AGENT_STANDINGS.ready);
+  return (ready.find((agent) => agent.host === last) ?? ready[0] ?? able[0])?.host ?? null;
+};
+
+/** The agent that can run a skill of the plugin; null when none has Nightshift. */
+export const pluginHost = (agents: readonly Runnable[], last: string | null = null): string | null => hostAmong(agents.filter((agent) => agent.installed && agent.plugin.installed), last);
+
+/** The agent that can talk about a project with the app's own tools, the plugin or not. */
+export const chatHost = (agents: readonly (Runnable & Pick<AgentInfo, "capabilities">)[], last: string | null = null): string | null => hostAmong(agents.filter((agent) => agent.installed && agent.capabilities.chat), last);
+
+/** The connection a launch runs on: the one it names, else the agent's default. */
+export const connectionOf = (agent: AgentInfo, named?: string | null): AgentConnection | undefined => agent.connections.find((connection) => connection.id === (named ?? agent.defaultConnection));
+
+export interface ModelChoice {
+  readonly value: string;
+  readonly label: string;
+}
+
+/** What a model picker offers of one agent. */
+export interface ChoiceOptions {
+  /** Also the agent's other connections that are set up, each with its own models; without it, the default connection only. */
+  readonly connections?: boolean;
+  /** Only agents that offer this. */
+  readonly needs?: "chat" | "worker";
+  /** What the picker picks for, and the project it is about: each may have its own order of models. */
+  readonly role?: ModelRole;
+  readonly projectId?: string | null;
+  /** Seats already chosen, as their text: a hidden or disabled model one of them names stays in the list. */
+  readonly keep?: readonly (string | null)[];
+}
+
+
+/**
+ * Every agent, connection and model a person can pick, as a seat's text: `host`, `host model <id>`,
+ * and for another connection than the agent's default `host/connection` before it. A model a person
+ * added by hand is listed beside the ones the agent reported.
+ */
+export const useModelChoices = (options: ChoiceOptions = {}): ModelChoice[] => {
+  const { agents } = useAgents();
+  const preferences = useModelPreferences();
+  const connectionName = useConnectionName();
+  const kept = (options.keep ?? []).flatMap((text) => (text === null ? [] : [seatOf(text)])).flatMap((seat) => (seat === null ? [] : [seat]));
+  return agents
+    .filter((agent) => agent.installed && (options.needs === undefined || agent.capabilities[options.needs]))
+    .flatMap((agent) => {
+      const connections = agent.connections.filter((connection) => {
+        if (connection.id === agent.defaultConnection) return true;
+        const isKept = kept.some((seat) => seat.host === agent.host && seat.connection === connection.id);
+        return options.connections === true && (isSetUp(connection) || isKept);
+      });
+      return connections.flatMap((connection) => {
+        const isDefault = connection.id === agent.defaultConnection;
+        const seat = isDefault ? { host: agent.host } : { host: agent.host, connection: connection.id };
+        const name = isDefault ? agent.title : `${agent.title} · ${connectionName(connection)}`;
+        // The models in the person's order, without the ones they hid or turned off, save one already chosen.
+        const chosen = kept.filter((candidate) => candidate.host === agent.host && (candidate.connection ?? agent.defaultConnection) === connection.id).map((candidate) => candidate.model);
+        const models = pickable(connection.models, preferences, modelConnectionKey(agent.host, connection.id), { role: options.role, projectId: options.projectId }, chosen);
+        return [{ value: seatText(seat), label: name }, ...models.map((model) => ({ value: seatText({ ...seat, model: model.id }), label: `${name} · ${modelChoiceLabel(model)}` }))];
+      });
+    });
+};

@@ -1,0 +1,41 @@
+{
+  "table": "未关闭的发现",
+  "about": "班次发现并留待处理的内容。已修复的保留在各次运行的问题日志中。",
+  "empty": "没有未关闭的发现。",
+  "project": "从已结束的班次带来",
+  "found": "发现于 {{when}}",
+  "kept": "已保存为草稿，并与日志相连。",
+  "seeDrafts": "查看草稿",
+  "columns": {
+    "finding": "发现",
+    "evidence": "看到了什么",
+    "run": "运行和条目",
+    "day": "发现于"
+  },
+  "actions": {
+    "close": "关闭",
+    "keep": "留待以后"
+  },
+  "close": {
+    "title": "关闭这项发现",
+    "as": "结果如何",
+    "commit": "修复它的提交",
+    "why": "原因",
+    "optional": "可选",
+    "do": "关闭"
+  },
+  "disposition": {
+    "fixed": "已修复",
+    "ignored": "已忽略",
+    "answered": "已回答",
+    "rejected-because": "不是问题",
+    "accepted-tradeoff": "按现状接受"
+  },
+  "means": {
+    "fixed": "故障已消除。",
+    "ignored": "不会再处理。",
+    "answered": "它引出的问题已有答案。",
+    "rejected-because": "本来就应如此。",
+    "accepted-tradeoff": "已知且值得付出的代价。"
+  }
+}

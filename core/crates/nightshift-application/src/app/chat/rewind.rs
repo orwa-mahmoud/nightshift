@@ -1,0 +1,127 @@
+//! Starting a conversation again from one of its earlier messages, with what was said up to it.
+
+use super::{domain, Chat, ChatError, Event, Purpose, Seat, Summary, Value};
+
+impl Chat {
+    /// Carry the conversation on from one of the person's earlier messages, with `text` in its
+    /// place, as a conversation of its own; the one rewound stays as it is. Only what was said
+    /// is carried: nothing on disk is put back, no tool call runs again, and the agent of the
+    /// conversation rewound is left alone. Where the host forks, its own conversation is forked
+    /// through the turn before that message; otherwise the new one is told what had been said
+    /// up to it. Answers the new session and which of the two it was.
+    ///
+    /// # Errors
+    /// No such session or message, a session bound to a run, or a record that cannot be kept.
+    pub fn rewind(
+        &self,
+        id: &str,
+        seq: i64,
+        text: &str,
+    ) -> Result<(Summary, &'static str), ChatError> {
+        if text.trim().is_empty() {
+            return Err(ChatError::Invalid("a message needs some text".into()));
+        }
+        let (from, host_session) = {
+            let s = self.lock();
+            let l = s.get(id).ok_or_else(|| ChatError::Unknown(id.to_owned()))?;
+            (l.stored.summary.clone(), l.stored.host_session.clone())
+        };
+        if from.purpose == Purpose::Run {
+            // A second conversation on a run would be a second agent on the same shift.
+            return Err(ChatError::Invalid(
+                "a conversation with a run's agent is not rewound: the run has one agent, and its work is not undone by a conversation".into(),
+            ));
+        }
+        let events = self.with_store(|store| store.events(id, 0))?;
+        let parsed = |kept: &nightshift_infra::app_store::KeptEvent| {
+            serde_json::from_str::<Value>(&kept.json).unwrap_or(Value::Null)
+        };
+        let is_person = |v: &Value| v["kind"] == "message" && v["role"] == "user";
+        if !events.iter().any(|k| k.seq == seq && is_person(&parsed(k))) {
+            return Err(ChatError::Invalid(format!(
+                "message {seq} is not one of the person's messages in this conversation"
+            )));
+        }
+        let earlier: Vec<_> = events.into_iter().filter(|k| k.seq < seq).collect();
+        let before: Vec<Value> = earlier.iter().map(parsed).collect();
+        let said_before = before.iter().filter(|v| is_person(v)).count();
+        // The host's own fork is used only when the whole conversation so far ran on this host.
+        let moved = before.iter().any(|v| {
+            v["kind"] == "switch" && matches!(v["what"].as_str(), Some("host" | "connection"))
+        });
+        let through = before
+            .iter()
+            .rev()
+            .find(|v| v["kind"] == "host-turn")
+            .and_then(|v| v["id"].as_str())
+            .map(str::to_owned);
+        let fork = match (host_session, through) {
+            (Some(session), Some(turn))
+                if !moved && crate::host_registry::chat_forks(&from.host) =>
+            {
+                Some((session, turn))
+            }
+            _ => None,
+        };
+        let how = if fork.is_some() { "fork" } else { "history" };
+        let seat = Seat {
+            host: from.host.clone(),
+            connection: from.connection.clone(),
+            model: from.model.clone(),
+            effort: from.effort.clone(),
+        };
+        let new = self.start_on(&seat, from.purpose, from.project_id.clone(), None)?;
+        // The new conversation shows, and is told, what came before the message.
+        let carried = domain::transcript_before(&self.read_transcript(id)?, said_before);
+        self.with_store(|store| {
+            earlier
+                .iter()
+                .try_for_each(|kept| store.append_event(&new.id, kept))?;
+            if carried.is_empty() {
+                Ok(())
+            } else {
+                store.append_transcript(&new.id, &carried)
+            }
+        })?;
+        let stored = {
+            let mut s = self.lock();
+            let l = s
+                .get_mut(&new.id)
+                .ok_or_else(|| ChatError::Unknown(new.id.clone()))?;
+            l.thread.seq = earlier.last().map_or(0, |k| k.seq);
+            l.thread.turn = earlier.last().map_or(0, |k| k.turn);
+            if let Some((session, turn)) = fork {
+                l.stored.host_session = Some(session);
+                l.fork = Some(turn);
+            }
+            l.stored.clone()
+        };
+        self.save(&stored)?;
+        self.record(
+            &new.id,
+            &Event::Rewound {
+                from: id.to_owned(),
+                how,
+            },
+        );
+        // The new conversation exists whether or not its agent starts; a failure to start is in
+        // its thread, where the person sees it.
+        if let Err(e) = self.send(&new.id, text) {
+            eprintln!(
+                "ns ui: the conversation {} rewound from {id} did not start: {e:?}",
+                new.id
+            );
+        }
+        Ok((self.session(&new.id)?, how))
+    }
+
+    /// What an agent taking over a run session is told: the short handoff made from the run's
+    /// own files. `None` when the run can no longer be found, and the agent then starts with the
+    /// session's instructions alone.
+    pub(super) fn run_handoff(folder: &str, run_id: &str) -> Option<String> {
+        let project = std::path::Path::new(folder);
+        let name = crate::app::runs::action_name(project, run_id).ok()?;
+        let site = nightshift_infra::site::Site::open(project, Some(name)).ok()?;
+        Some(nightshift_infra::handoff::brief(&site))
+    }
+}

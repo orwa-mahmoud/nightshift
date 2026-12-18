@@ -1,0 +1,78 @@
+import type { ErrorBody, ErrorCode } from "@contracts/api";
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+
+export const NETWORK_ERROR = "network";
+export type ApiErrorCode = ErrorCode | typeof NETWORK_ERROR;
+
+/** A failed call, carrying the code the server sent so the screen can say what went wrong. */
+export class ApiError extends Error {
+  constructor(
+    readonly code: ApiErrorCode,
+    readonly status: number,
+    readonly path: string,
+    cause?: unknown,
+    /** The server's own reason, when it gave one: what was wrong with the request and what to do. */
+    readonly detail?: string,
+    /** The whole answer, for a failure whose code comes with more than a reason. */
+    readonly body?: unknown,
+  ) {
+    super(`${path} failed with ${String(status)} (${code})`, { cause });
+    this.name = "ApiError";
+  }
+}
+
+const isErrorBody = (value: unknown): value is ErrorBody =>
+  typeof value === "object" && value !== null && "error" in value && typeof value.error === "string";
+
+const readBody = async (response: Response, path: string): Promise<unknown> => {
+  if (response.status === HTTP_STATUS.noContent) return undefined;
+  try {
+    return await response.json();
+  } catch (error) {
+    if (response.ok) throw new ApiError(ERROR_CODES.internal, response.status, path, error);
+    return undefined;
+  }
+};
+
+const send = async (path: string, init: RequestInit): Promise<Response> => {
+  try {
+    const headers = new Headers(init.headers);
+    if (!headers.has("accept")) headers.set("accept", "application/json");
+    return await fetch(path, { credentials: "same-origin", ...init, headers });
+  } catch (error) {
+    throw new ApiError(NETWORK_ERROR, 0, path, error);
+  }
+};
+
+/** Reads a JSON answer. A browser keeps six connections to one server, so a read nobody waits for any more is let go through `signal`. */
+export const getJson = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
+  const response = await send(path, signal === undefined ? {} : { signal });
+  const body = await readBody(response, path);
+  if (!response.ok) throw new ApiError(isErrorBody(body) ? body.error : ERROR_CODES.internal, response.status, path);
+  return body as T;
+};
+
+/** Sends a body (JSON, or bytes with their own type) and reads the JSON answer; `headers` are sent with it. */
+export const sendJson = async <T>(
+  path: string,
+  method: "PUT" | "POST" | "PATCH" | "DELETE",
+  body?: unknown,
+  type?: string,
+  headers: Readonly<Record<string, string>> = {},
+): Promise<T> => {
+  const isBytes = body instanceof Blob;
+  const init: RequestInit = { method, headers: { ...headers } };
+  if (body !== undefined) {
+    init.body = isBytes ? body : JSON.stringify(body);
+    init.headers = { ...headers, "content-type": isBytes ? (type ?? body.type) : "application/json" };
+  }
+  const response = await send(path, init);
+  const answer = await readBody(response, path);
+  if (!response.ok) throw new ApiError(isErrorBody(answer) ? answer.error : ERROR_CODES.internal, response.status, path, undefined, isErrorBody(answer) ? answer.detail : undefined, answer);
+  return answer as T;
+};
+
+/** The code of a failed call: the server's own for an `ApiError`, `internal` for anything else. */
+export function errorCodeOf(error: unknown): ApiErrorCode {
+  return error instanceof ApiError ? error.code : ERROR_CODES.internal;
+}

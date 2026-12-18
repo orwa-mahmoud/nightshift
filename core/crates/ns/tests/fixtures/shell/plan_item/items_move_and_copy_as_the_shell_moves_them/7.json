@@ -1,0 +1,26 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "bb22",
+    "--from",
+    "gone",
+    "--to",
+    "other"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-item: no plan named gone in .nightshift/staging/plans\nplan-item: list the waiting plans with ns plan-enter\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    }
+  ]
+}

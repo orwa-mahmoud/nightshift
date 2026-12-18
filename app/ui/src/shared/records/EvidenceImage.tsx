@@ -1,0 +1,94 @@
+import { HTTP_STATUS } from "@contracts/api";
+import { PathText } from "@shared/ui/PathText";
+import { Button, Group, Image, Paper, Stack, Text } from "@mantine/core";
+import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+
+/** How an image a record names stands: still loading, shown, not on disk, or on disk and not shown. */
+export const IMAGE_STATES = { loading: "loading", shown: "shown", missing: "missing", failed: "failed" } as const;
+export type ImageState = (typeof IMAGE_STATES)[keyof typeof IMAGE_STATES];
+
+const RETRY_PARAM = "attempt";
+
+/** Why an image did not show: the server has no such file, or it has one that did not arrive or cannot be drawn. */
+const reasonOf = async (src: string): Promise<ImageState> => {
+  try {
+    const response = await fetch(src, { credentials: "same-origin" });
+    return response.status === HTTP_STATUS.notFound ? IMAGE_STATES.missing : IMAGE_STATES.failed;
+  } catch {
+    // The request itself failed, so the file may well be there.
+    return IMAGE_STATES.failed;
+  }
+};
+
+interface Props {
+  readonly src: string;
+  /** What the record calls the image. */
+  readonly label: string;
+  /** The file the record names, as the record writes it. */
+  readonly fileName: string;
+  /** An image the record may rightly go without: when its file is not there, nothing is wrong. */
+  readonly optional?: boolean;
+}
+
+const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
+  const { t } = useTranslation();
+  const [state, setState] = useState<ImageState>(IMAGE_STATES.loading);
+  const [attempt, setAttempt] = useState(0);
+  const address = attempt === 0 ? src : `${src}?${RETRY_PARAM}=${String(attempt)}`;
+  const retry = () => {
+    setState(IMAGE_STATES.loading);
+    setAttempt((count) => count + 1);
+  };
+  // An optional image that was never made is not a problem, so nothing is said about it.
+  if (state === IMAGE_STATES.missing && optional) return null;
+  const broken = state === IMAGE_STATES.missing || state === IMAGE_STATES.failed;
+  return (
+    <Paper withBorder radius="md" p="sm" component="figure" m={0} data-testid="evidence-image" data-state={state}>
+      <Stack gap="xs">
+        {!broken && (
+          <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
+            <Image
+              key={address}
+              src={address}
+              alt={label === "" ? fileName : label}
+              fit="contain"
+              w="auto"
+              maw="100%"
+              onLoad={() => { setState(IMAGE_STATES.shown); }}
+              onError={() => {
+                void reasonOf(src).then(setState);
+              }}
+            />
+          </Paper>
+        )}
+        {broken && (
+          <Group gap="xs" wrap="nowrap" align="flex-start" role="alert">
+            {state === IMAGE_STATES.missing ? <IconFileOff size={18} color="var(--mantine-color-orange-6)" /> : <IconAlertTriangle size={18} color="var(--mantine-color-red-6)" />}
+            <Stack gap={4} align="flex-start">
+              <Text size="sm">{t(state === IMAGE_STATES.missing ? "record.image.missing" : "record.image.failed")}</Text>
+              <Button size="compact-xs" variant="light" onClick={retry}>
+                {t("actions.retry")}
+              </Button>
+            </Stack>
+          </Group>
+        )}
+        <Group component="figcaption" gap="xs" justify="space-between" wrap="nowrap">
+          <Text size="sm" fw={500} truncate>
+            {label === "" ? fileName : label}
+          </Text>
+          <PathText path={fileName} size="xs" c="dimmed" />
+        </Group>
+      </Stack>
+    </Paper>
+  );
+};
+
+/**
+ * An image a record names, in its own frame. The frame, the image's label and its file name stay
+ * whatever happens to the image: a file that is not on disk reads as missing, one that did not
+ * arrive or cannot be drawn reads as a failed load, and either can be tried again. Another image
+ * starts fresh.
+ */
+export const EvidenceImage = (props: Readonly<Props>) => <Frame key={props.src} {...props} />;

@@ -1,0 +1,48 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "append",
+    "--record",
+    "{\"id\":\"f1\",\"domain\":\"tests\",\"scope\":\"repo\",\"severity\":\"low\",\"confidence\":\"high\",\"impact\":\"developer\",\"status\":\"open\",\"ladder\":\"observed\",\"locator\":\"src/a.rs:1\",\"host\":\"claude\",\"workTarget\":\"/w\",\"sourceCommand\":\"cargo test\",\"message\":\"café | two\\nlines\"}"
+  ],
+  "stdout": {
+    "text": "f1\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence/raw"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/findings.jsonl",
+      "bytes": {
+        "text": "{\"action\":\"\",\"confidence\":\"high\",\"digest\":\"5035e5a77fa00a07c71e59aa4d1b24a617b2780fef04144602916b94b64372f2\",\"disposition\":\"\",\"domain\":\"tests\",\"firstSeen\":\"2026-12-12T08:00:00Z\",\"fix\":\"\",\"host\":\"claude\",\"id\":\"f1\",\"impact\":\"developer\",\"ladder\":\"observed\",\"lastChecked\":\"2026-12-12T08:00:00Z\",\"locator\":\"src/a.rs:1\",\"message\":\"caf\\u00e9 | two\\nlines\",\"rollback\":\"\",\"schemaVersion\":1,\"scope\":\"repo\",\"severity\":\"low\",\"source\":\"cargo test\",\"sourceClass\":\"unknown\",\"sourceCommand\":\"cargo test\",\"status\":\"open\",\"verificationLocator\":\"\",\"workTarget\":\"/w\"}\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/schema-version",
+      "bytes": {
+        "text": "1\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

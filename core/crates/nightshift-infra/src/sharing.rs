@@ -1,0 +1,426 @@
+//! What Git makes of a project's `.nightshift/` folder: the repository that holds it, the files
+//! it tracks, and which paths its ignore rules keep out, now or under another `.gitignore` text.
+//! Only Git answers whether a path is ignored: another text is tried in a scratch repository that
+//! carries the same ignore files and folders, never by writing the person's own. Nothing here
+//! stages, untracks, commits or touches a remote.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::git;
+use crate::state_dir::is_plain_folder;
+
+/// The ignore file Git reads in a folder.
+pub const IGNORE_FILE: &str = ".gitignore";
+/// The repository a workspace's state folder is seen by.
+#[derive(Debug, Clone)]
+pub struct Repo {
+    /// The repository's top folder; the workspace itself when it is in none.
+    pub top: PathBuf,
+    /// The state folder, as Git names it from the top: `/`-separated.
+    pub state_rel: String,
+    pub state: PathBuf,
+    /// Whether the workspace is in a Git repository at all.
+    pub online: bool,
+}
+
+impl Repo {
+    /// The repository of the workspace at `workspace`, or the workspace alone when it is in none.
+    #[must_use]
+    pub fn of(workspace: &Path) -> Self {
+        let state = workspace.join(nightshift_domain::layout::STATE_FOLDER);
+        let canonical = |p: &Path| crate::paths::resolved(p).unwrap_or_else(|_| p.to_path_buf());
+        let found = git::toplevel(workspace).map(|t| canonical(&t));
+        let online = found.is_some();
+        let top = found.unwrap_or_else(|| canonical(workspace));
+        let at = canonical(workspace).join(nightshift_domain::layout::STATE_FOLDER);
+        let state_rel = at.strip_prefix(&top).map_or_else(
+            |_| nightshift_domain::layout::STATE_FOLDER.to_owned(),
+            |r| r.to_string_lossy().replace('\\', "/"),
+        );
+        Self {
+            top,
+            state_rel,
+            state,
+            online,
+        }
+    }
+
+    /// `rel` (inside the state folder) as Git names it from the top.
+    #[must_use]
+    pub fn from_top(&self, rel: &str) -> String {
+        format!("{}/{rel}", self.state_rel)
+    }
+
+    /// Whether the state folder keeps a repository of its own, which the project's Git sees as a
+    /// folder it cannot look into.
+    #[must_use]
+    pub fn nested(&self) -> bool {
+        git::holds_repository(&self.state)
+    }
+}
+
+/// Every file and folder under the state folder, relative to it, `/`-separated, in byte order;
+/// links are not followed, and a repository of its own, the state folder's or a worktree's inside
+/// it, is left out.
+#[derive(Debug, Clone, Default)]
+pub struct Tree {
+    pub files: Vec<String>,
+    pub dirs: Vec<String>,
+}
+
+/// What a folder or an entry that cannot be read is reported as.
+fn unreadable(path: &Path, e: &std::io::Error) -> String {
+    format!("{} cannot be read: {e}", path.display())
+}
+
+/// `name` inside the folder `rel` names, `/`-separated; `rel` empty is the state folder itself.
+fn joined(rel: &str, name: String) -> String {
+    if rel.is_empty() {
+        name
+    } else {
+        format!("{rel}/{name}")
+    }
+}
+
+/// Adds everything under `dir`, named from `rel`, to `out`. A folder that holds a repository of
+/// its own, such as a run's worktree, is listed but not walked: its files are that repository's.
+fn walk_tree(dir: &Path, rel: &str, out: &mut Tree) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| unreadable(dir, &e))? {
+        let entry = entry.map_err(|e| unreadable(dir, &e))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if rel.is_empty() && name == git::GIT_FOLDER {
+            continue;
+        }
+        let path = joined(rel, name);
+        let kind = entry
+            .file_type()
+            .map_err(|e| unreadable(&entry.path(), &e))?;
+        if !kind.is_dir() {
+            out.files.push(path);
+            continue;
+        }
+        out.dirs.push(path.clone());
+        if !git::holds_repository(&entry.path()) {
+            walk_tree(&entry.path(), &path, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// The state folder's tree.
+///
+/// # Errors
+/// A folder that cannot be read.
+pub fn tree(state: &Path) -> Result<Tree, String> {
+    let mut out = Tree::default();
+    if is_plain_folder(state) {
+        walk_tree(state, "", &mut out)?;
+    }
+    out.files.sort();
+    out.dirs.sort();
+    Ok(out)
+}
+
+fn nul_list(bytes: &[u8], strip: &str) -> BTreeSet<String> {
+    bytes
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .map(|p| p.strip_prefix(strip).map_or(p.clone(), str::to_owned))
+        .collect()
+}
+
+fn state_prefix(repo: &Repo) -> String {
+    format!("{}/", repo.state_rel)
+}
+
+/// The files under the state folder Git tracks, relative to it; none when the workspace is in no
+/// repository.
+///
+/// # Errors
+/// Git cannot list them.
+pub fn tracked(repo: &Repo) -> Result<BTreeSet<String>, String> {
+    if !repo.online {
+        return Ok(BTreeSet::new());
+    }
+    let (_, out) = git::exchange(
+        &repo.top,
+        &["ls-files", "-z", "--full-name", "--", &repo.state_rel],
+        &[],
+        |c| c == 0,
+    )?;
+    Ok(nul_list(&out, &state_prefix(repo)))
+}
+
+/// The tracked files under the state folder that the ignore rules now keep out: what the index
+/// holds against the rules.
+///
+/// # Errors
+/// Git cannot list them.
+pub fn tracked_ignored(repo: &Repo) -> Result<BTreeSet<String>, String> {
+    if !repo.online {
+        return Ok(BTreeSet::new());
+    }
+    let (_, out) = git::exchange(
+        &repo.top,
+        &[
+            "ls-files",
+            "-z",
+            "--full-name",
+            "-ci",
+            "--exclude-standard",
+            "--",
+            &repo.state_rel,
+        ],
+        &[],
+        |c| c == 0,
+    )?;
+    Ok(nul_list(&out, &state_prefix(repo)))
+}
+
+/// Which of `paths` (named from the repository's top) Git's ignore rules keep out, asked with
+/// `check-ignore` in `dir`, tracked or not.
+fn check(dir: &Path, paths: &[String], config: &[String]) -> Result<BTreeSet<String>, String> {
+    if paths.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let mut input = Vec::new();
+    for p in paths {
+        input.extend_from_slice(p.as_bytes());
+        input.push(0);
+    }
+    let mut args: Vec<&str> = Vec::new();
+    for c in config {
+        args.extend(["-c", c.as_str()]);
+    }
+    args.extend(["check-ignore", "--no-index", "--stdin", "-z"]);
+    // check-ignore exits 1 when it ignores none of them.
+    let (_, out) = git::exchange(dir, &args, &input, |c| c == 0 || c == 1)?;
+    Ok(nul_list(&out, ""))
+}
+
+/// Which of `paths` (inside the workspace, named from the repository's top) Git ignores now.
+///
+/// # Errors
+/// Git cannot answer.
+pub fn ignored_now(repo: &Repo, paths: &[String]) -> Result<BTreeSet<String>, String> {
+    if repo.online {
+        return check(&repo.top, paths, &[]);
+    }
+    let text = ignore_text(&repo.state)?;
+    ignored_with(repo, &text, paths, &[])
+}
+
+/// Which of `paths` (named from the repository's top) Git would ignore if the state folder's
+/// ignore file read `text`, every other ignore rule of the repository as it is now; `dirs` are
+/// those of them that are folders though not on disk yet.
+///
+/// # Errors
+/// The scratch repository cannot be made, or Git cannot answer.
+pub fn ignored_with(
+    repo: &Repo,
+    text: &str,
+    paths: &[String],
+    dirs: &[String],
+) -> Result<BTreeSet<String>, String> {
+    let mirror = Mirror::new(repo, text, paths, dirs)?;
+    let mut config = Vec::new();
+    if repo.online {
+        if let Some(file) = excludes_file(repo)? {
+            config.push(format!("core.excludesFile={file}"));
+        }
+    }
+    check(&mirror.root, paths, &config)
+}
+
+/// The excludes file the repository's own configuration names, if any.
+fn excludes_file(repo: &Repo) -> Result<Option<String>, String> {
+    let (code, out) = git::exchange(
+        &repo.top,
+        &["config", "--path", "--get", "core.excludesFile"],
+        &[],
+        |c| c == 0 || c == 1,
+    )?;
+    let named = String::from_utf8_lossy(&out).trim().to_owned();
+    Ok((code == 0 && !named.is_empty()).then_some(named))
+}
+
+/// The repository's own `info/exclude`, if it has one.
+fn info_exclude(repo: &Repo) -> Result<Option<PathBuf>, String> {
+    if !repo.online {
+        return Ok(None);
+    }
+    let (_, out) = git::exchange(
+        &repo.top,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "info/exclude",
+        ],
+        &[],
+        |c| c == 0,
+    )?;
+    let path = PathBuf::from(String::from_utf8_lossy(&out).trim());
+    Ok(path.is_file().then_some(path))
+}
+
+/// A scratch repository with the project's ignore files and the folders of the paths asked
+/// about, so Git answers for another text of the state folder's ignore file.
+struct Mirror {
+    root: PathBuf,
+}
+
+impl Mirror {
+    fn new(repo: &Repo, text: &str, paths: &[String], dirs: &[String]) -> Result<Self, String> {
+        let root = std::env::temp_dir().join(format!(
+            "nightshift-sharing-{}-{}",
+            std::process::id(),
+            crate::ids::random_hex(12)
+        ));
+        let made = |e: std::io::Error, at: &Path| format!("{} cannot be made: {e}", at.display());
+        fs::create_dir_all(&root).map_err(|e| made(e, &root))?;
+        let mirror = Self { root };
+        git::exchange(&mirror.root, &["init", "-q"], &[], |c| c == 0)?;
+        if let Some(exclude) = info_exclude(repo)? {
+            let to = mirror.root.join(".git/info/exclude");
+            fs::create_dir_all(to.parent().unwrap_or(&mirror.root)).map_err(|e| made(e, &to))?;
+            fs::copy(&exclude, &to).map_err(|e| made(e, &to))?;
+        }
+        // The ignore files of every folder from the top down to the state folder, and inside it.
+        let mut folder = PathBuf::new();
+        let state_rel = PathBuf::from(&repo.state_rel);
+        let mut chain: Vec<PathBuf> = vec![PathBuf::new()];
+        for part in state_rel.components() {
+            folder.push(part);
+            chain.push(folder.clone());
+        }
+        chain.pop();
+        for rel in chain {
+            mirror.copy_ignore(
+                &repo.top.join(&rel).join(IGNORE_FILE),
+                &rel.join(IGNORE_FILE),
+            )?;
+        }
+        let inside = tree(&repo.state)?;
+        for file in inside
+            .files
+            .iter()
+            .filter(|f| f.ends_with(&format!("/{IGNORE_FILE}")))
+        {
+            mirror.copy_ignore(&repo.state.join(file), &state_rel.join(file))?;
+        }
+        for dir in &inside.dirs {
+            let at = mirror.root.join(&state_rel).join(dir);
+            fs::create_dir_all(&at).map_err(|e| made(e, &at))?;
+        }
+        // A folder Git is asked about must exist for a folder-only rule to match it.
+        for p in paths {
+            let on_disk = repo.top.join(p);
+            let at = mirror.root.join(p);
+            let folder = if is_plain_folder(&on_disk) || dirs.contains(p) {
+                at
+            } else {
+                at.parent()
+                    .map_or_else(|| mirror.root.clone(), Path::to_path_buf)
+            };
+            fs::create_dir_all(&folder).map_err(|e| made(e, &folder))?;
+        }
+        let own = mirror.root.join(&state_rel).join(IGNORE_FILE);
+        fs::create_dir_all(own.parent().unwrap_or(&mirror.root)).map_err(|e| made(e, &own))?;
+        fs::write(&own, text).map_err(|e| made(e, &own))?;
+        Ok(mirror)
+    }
+
+    fn copy_ignore(&self, from: &Path, rel: &Path) -> Result<(), String> {
+        if !from.is_file() {
+            return Ok(());
+        }
+        let to = self.root.join(rel);
+        fs::create_dir_all(to.parent().unwrap_or(&self.root))
+            .and_then(|()| fs::copy(from, &to).map(|_| ()))
+            .map_err(|e| {
+                format!(
+                    "{} cannot be copied to {}: {e}",
+                    from.display(),
+                    to.display()
+                )
+            })
+    }
+}
+
+impl Drop for Mirror {
+    fn drop(&mut self) {
+        if let Err(e) = fs::remove_dir_all(&self.root) {
+            eprintln!(
+                "sharing: the scratch repository {} was not removed: {e}",
+                self.root.display()
+            );
+        }
+    }
+}
+
+/// The state folder's own ignore file as it reads now; empty when there is none.
+///
+/// # Errors
+/// It is a link, or it cannot be read.
+pub fn ignore_text(state: &Path) -> Result<String, String> {
+    let file = state.join(IGNORE_FILE);
+    match fs::symlink_metadata(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(format!("{} cannot be read: {e}", file.display())),
+        Ok(m) if m.file_type().is_symlink() => Err(format!(
+            "{} is a link; Nightshift reads and writes no ignore file through a link",
+            file.display()
+        )),
+        Ok(_) => {
+            fs::read_to_string(&file).map_err(|e| format!("{} cannot be read: {e}", file.display()))
+        }
+    }
+}
+
+/// Replace the state folder's ignore file with `text`; with nothing to say it is removed only
+/// when Nightshift's block was all it held.
+///
+/// # Errors
+/// It is a link, or it cannot be written.
+pub fn write_ignore(state: &Path, text: &str) -> Result<(), String> {
+    let file = state.join(IGNORE_FILE);
+    if text.is_empty() {
+        return match fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("{} was not removed: {e}", file.display()))
+            }
+            _ => Ok(()),
+        };
+    }
+    crate::write::replace(&file, text)
+        .map_err(|e| format!("{} was not written: {e}", file.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worktree_inside_the_state_folder_is_listed_but_not_walked() {
+        let state = std::env::temp_dir().join(format!("ns-sharing-tree-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&state);
+        fs::create_dir_all(state.join("runs/r1")).expect("the run folder is made");
+        fs::write(state.join("runs/r1/punch-list.md"), "# r1\n")
+            .expect("the punch list is written");
+        fs::create_dir_all(state.join("worktrees/w1/src")).expect("the worktree is made");
+        fs::write(state.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
+            .expect("the worktree's link is written");
+        fs::write(state.join("worktrees/w1/src/app.ts"), "export {};\n")
+            .expect("a worktree file is written");
+
+        let found = tree(&state).expect("the tree is read");
+        fs::remove_dir_all(&state).expect("the scratch folder is removed");
+
+        assert_eq!(found.files, ["runs/r1/punch-list.md"]);
+        assert_eq!(found.dirs, ["runs", "runs/r1", "worktrees", "worktrees/w1"]);
+    }
+}

@@ -1,0 +1,120 @@
+import { existsSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AUTH, ERROR_CODES } from "../contracts/api.js";
+import type { SettingsResponse } from "../contracts/settings.js";
+import { SETTINGS_PATHS } from "../contracts/settings.js";
+import { removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+
+describe("settings over HTTP", () => {
+  let root: string;
+  let app: RunningServer;
+  let env: Record<string, string>;
+  const call = (path: string, init: RequestInit = {}) =>
+    fetch(`${app.url}${path}`, { ...init, headers: { [AUTH.headerName]: app.key, ...Object.fromEntries(new Headers(init.headers)) } });
+
+  beforeEach(async () => {
+    root = await temporaryFolder("nightshift-settings-");
+    env = { HOME: root, XDG_CONFIG_HOME: join(root, "config") };
+    app = await startServer(env);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await removeFolder(root);
+  });
+
+  it("starts from the defaults and remembers a change in the person's app folder", async () => {
+    const first = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(first.settings.theme).toBe("system");
+    const saved = await call(SETTINGS_PATHS.settings, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ theme: "dark", dock: { side: "right" } }),
+    });
+    expect(saved.status).toBe(200);
+    // The change is kept in the app's own store, so a server started again still has it.
+    await app.close();
+    app = await startServer(env);
+    const again = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(again.settings).toMatchObject({ theme: "dark", dock: { side: "right", visibility: "shown" } });
+    expect(existsSync(join(root, "config", "nightshift", "app", "app.db"))).toBe(true);
+  });
+
+  it("keeps the order of the models, the hidden ones and the ones turned off, by connection, across a restart", async () => {
+    const put = (models: unknown) => call(SETTINGS_PATHS.settings, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ models }) });
+    const first = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(first.settings.models).toEqual({ connections: {}, roles: {}, projects: {} });
+    expect(first.settings.contextThresholds).toEqual({ amber: 60, red: 80 });
+    expect((await put({ connections: { "claude/sign-in": { order: ["opus", "sonnet"], hidden: ["haiku"] } }, roles: { reviewer: { "claude/sign-in": ["sonnet", "opus"] } } })).status).toBe(200);
+    // A later change names only what it changes; the same model on another connection is its own choice.
+    expect((await put({ connections: { "claude/sign-in": { disabled: ["opus"] }, "claude/work": { hidden: ["opus"] } } })).status).toBe(200);
+    await app.close();
+    app = await startServer(env);
+    const kept = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(kept.settings.models).toEqual({
+      connections: {
+        "claude/sign-in": { order: ["opus", "sonnet"], hidden: ["haiku"], disabled: ["opus"] },
+        "claude/work": { order: [], hidden: ["opus"], disabled: [] },
+      },
+      roles: { reviewer: { "claude/sign-in": ["sonnet", "opus"] } },
+      projects: {},
+    });
+    const refused = await put({ connections: { "not a connection": { order: [] } } });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe(ERROR_CODES.invalidSettings);
+  });
+
+  it("keeps that the tour was seen, and opens it again when asked", async () => {
+    const put = (tourSeen: unknown) => call(SETTINGS_PATHS.settings, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tourSeen }) });
+    expect(((await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse).settings.tourSeen).toBe(false);
+    expect((await put(true)).status).toBe(200);
+    await app.close();
+    app = await startServer(env);
+    expect(((await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse).settings.tourSeen).toBe(true);
+    expect(((await (await put(false)).json()) as SettingsResponse).settings.tourSeen).toBe(false);
+    expect((await put("yes")).status).toBe(400);
+  });
+
+  it("brings in the settings an earlier version kept as a file, and keeps that file beside the store", async () => {
+    await app.close();
+    const folder = join(root, "config", "nightshift", "app");
+    await removeFolder(folder);
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "settings.json"), `${JSON.stringify({ theme: "light" })}\n`);
+    app = await startServer(env);
+    const read = (await (await call(SETTINGS_PATHS.settings)).json()) as SettingsResponse;
+    expect(read.settings.theme).toBe("light");
+    expect(existsSync(join(folder, "settings.json"))).toBe(false);
+    expect(JSON.parse(await readFile(join(folder, "before-app-db", "settings.json"), "utf8"))).toEqual({ theme: "light" });
+  });
+
+  it("refuses an invalid change with a code", async () => {
+    const response = await call(SETTINGS_PATHS.settings, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ theme: "purple" }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: ERROR_CODES.invalidSettings });
+  });
+
+  it("keeps the person's own background, serves it, and removes it", async () => {
+    const image = Buffer.from("RIFF0000WEBPVP8 fake-bytes");
+    const put = await call(SETTINGS_PATHS.background, { method: "PUT", headers: { "content-type": "image/webp" }, body: image });
+    expect(put.status).toBe(200);
+    expect(((await put.json()) as SettingsResponse).settings.background).toBe("own");
+    const served = await call(SETTINGS_PATHS.background);
+    expect(served.headers.get("content-type")).toBe("image/webp");
+    expect(Buffer.from(await served.arrayBuffer()).equals(image)).toBe(true);
+    const removed = (await (await call(SETTINGS_PATHS.background, { method: "DELETE" })).json()) as SettingsResponse;
+    expect(removed).toMatchObject({ hasOwnBackground: false, settings: { background: "shipped" } });
+  });
+
+  it("refuses a file that is not an image", async () => {
+    const response = await call(SETTINGS_PATHS.background, { method: "PUT", headers: { "content-type": "text/plain" }, body: "hello" });
+    expect(response.status).toBe(415);
+    expect(await response.json()).toEqual({ error: ERROR_CODES.unsupportedImage });
+  });
+});

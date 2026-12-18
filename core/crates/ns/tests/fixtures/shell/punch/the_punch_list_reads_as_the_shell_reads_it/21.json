@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_ids '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/label-the-folders.md'"
+  ],
+  "stdout": {
+    "text": "f1nm\ns2kp\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

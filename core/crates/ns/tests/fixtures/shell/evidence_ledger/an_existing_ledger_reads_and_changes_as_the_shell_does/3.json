@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "disposition",
+    "f1",
+    "fixed in abc",
+    "measured"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "evidence: unknown id f1\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence"
+    }
+  ]
+}

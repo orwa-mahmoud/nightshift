@@ -1,0 +1,41 @@
+{
+  "table": "未解決の指摘",
+  "about": "シフトが見つけて残したものです。直したものは各実行の不具合ログにあります。",
+  "empty": "未解決の指摘はありません。",
+  "project": "終わったシフトからの持ち越し",
+  "found": "{{when}}に発見",
+  "kept": "下書きとして残し、ログとつなげました。",
+  "seeDrafts": "下書きを見る",
+  "columns": {
+    "finding": "指摘",
+    "evidence": "見えたこと",
+    "run": "実行と項目",
+    "day": "発見"
+  },
+  "actions": {
+    "close": "閉じる",
+    "keep": "後で"
+  },
+  "close": {
+    "title": "この指摘を閉じる",
+    "as": "どうなったか",
+    "commit": "直したコミット",
+    "why": "理由",
+    "optional": "任意",
+    "do": "閉じる"
+  },
+  "disposition": {
+    "fixed": "修正済み",
+    "ignored": "無視",
+    "answered": "回答済み",
+    "rejected-because": "問題ではない",
+    "accepted-tradeoff": "このまま受け入れ"
+  },
+  "means": {
+    "fixed": "不具合はなくなりました。",
+    "ignored": "対応しません。",
+    "answered": "出た疑問に答えがあります。",
+    "rejected-because": "これが意図した動きです。",
+    "accepted-tradeoff": "分かったうえで払う代償です。"
+  }
+}

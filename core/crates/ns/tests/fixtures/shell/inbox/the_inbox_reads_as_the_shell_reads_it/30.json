@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=keys",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/inbox/snag-log.md"
+  ],
+  "stdout": {
+    "text": "A blank log line was counted as an entry\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=i000 i001",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<root0>/case-0.md"
+  ],
+  "stdout": {
+    "text": "# T\n\n## Contract\nx\n## Gates\nItem gate: none\n## Plan\ny\n## Items\n\n- [ ] **1. A.** <!-- id: i000 -->\r\n- [x] 2 — B — note <!-- id: bb22 -->\n  - Stopped: budget\n- [-] P03 - C - later <!-- id: i001 -->\n## Later\n- [ ] D\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

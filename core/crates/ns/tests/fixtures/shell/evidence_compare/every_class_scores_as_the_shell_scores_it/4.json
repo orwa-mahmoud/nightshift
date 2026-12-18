@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>",
+    "--baseline",
+    "b1",
+    "--md"
+  ],
+  "stdout": {
+    "text": "# Comparison\n\nBaseline: b1 — eslint — `eslint .`\nMode: clear-all\nSource: unavailable\nResult: fail\n\n| ID | Class | Digest | Sources | Locator |\n| --- | --- | --- | --- | --- |\n| a1 | unavailable | da1 | eslint . | — |\n\nSummary: new 0, cleared 0, unchanged 0, regressed 0, unavailable 1, rejected-duplicate 0, parked 0, human-only 0\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

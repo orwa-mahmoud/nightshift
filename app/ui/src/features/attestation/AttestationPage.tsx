@@ -1,0 +1,179 @@
+import type { VerifiedAction, VerifyResponse } from "@contracts/attestation";
+import { VERIFICATIONS } from "@contracts/attestation";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Badge, Button, Group, Select, Stack, Text } from "@mantine/core";
+import { readyProjects, useProjects } from "@shared/projects/use-projects";
+import { PageHeading } from "@shared/ui/PageActions";
+import { QueryState } from "@shared/ui/QueryState";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { IconInfoCircle, IconRefresh } from "@tabler/icons-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
+import { ActionCard } from "./ActionCard";
+import { countsOf, useVerification, VERIFICATION_COLOURS } from "@shared/attestation/verification";
+import { useAlerts, useKeys } from "./api";
+import { DisputeForm } from "./DisputeForm";
+import { KeysSection } from "./KeysSection";
+import { PROJECT_PARAM } from "./paths";
+import { useAttestationActions } from "./use-attestation-actions";
+import { byRecord } from "./verification";
+
+/** What no signature proves, shown wherever verification is: never completeness, never every revocation. */
+export const VerificationLimits = () => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  return (
+    <Alert variant="light" color="blue" icon={<IconInfoCircle size={16} />} data-testid="verification-limits">
+      <Text size="sm">{t("limits")}</Text>
+    </Alert>
+  );
+};
+
+/** How many actions each classification holds, each named, so nothing reads as all verified by omission; with no action there is nothing to count. */
+const Summary = ({ actions }: Readonly<{ actions: readonly VerifiedAction[] }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const counts = countsOf(actions);
+  if (actions.length === 0) return null;
+  return (
+    <Group gap="xs" wrap="wrap" data-testid="verification-summary">
+      {VERIFICATIONS.map((verification) => (
+        <Badge key={verification} variant="outline" color={VERIFICATION_COLOURS[verification]} data-verification={verification} data-count={counts[verification]}>
+          {t(`verifications.${verification}.name`)} · {counts[verification]}
+        </Badge>
+      ))}
+    </Group>
+  );
+};
+
+const Alerts = ({ projectId, onDispute }: Readonly<{ projectId: string; onDispute: (action: VerifiedAction) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const alerts = useAlerts(projectId);
+  const list = alerts.data?.actions;
+  return (
+    <Section title={t("alerts.label")}>
+      <Stack gap="sm" data-testid="alerts">
+        <Text size="sm">{t("alerts.intro")}</Text>
+        <QueryState isPending={alerts.isPending} error={alerts.error} hasData={list !== undefined} onRetry={() => void alerts.refetch()}>
+          {list !== undefined && (list.length === 0 ? <Text size="sm" c="dimmed">{t("alerts.empty")}</Text> : list.map((action) => <ActionCard key={action.payload.actionId} action={action} onDispute={onDispute} />))}
+        </QueryState>
+      </Stack>
+    </Section>
+  );
+};
+
+const Records = ({ verification, onDispute }: Readonly<{ verification: VerifyResponse; onDispute: (action: VerifiedAction) => void }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const records = byRecord(verification.actions);
+  return (
+    <Section title={t("records.label")}>
+      <Stack gap="md">
+        <Summary actions={verification.actions} />
+        {records.length === 0 ? (
+          <Text size="sm" c="dimmed">
+            {t("records.empty")}
+          </Text>
+        ) : (
+          records.map((record) => (
+            <Stack key={record.target} gap="xs" data-testid="record" data-target={record.target}>
+              <Text size="sm" fw={600} ff="monospace">
+                {record.target}
+              </Text>
+              {record.actions.map((action) => <ActionCard key={action.payload.actionId} action={action} onDispute={onDispute} />)}
+            </Stack>
+          ))
+        )}
+      </Stack>
+    </Section>
+  );
+};
+
+const MissingHistory = ({ missing }: Readonly<{ missing: readonly string[] }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  return (
+    <Section title={t("missing.label")}>
+      <Stack gap={4} data-testid="missing-history">
+        <Text size="sm">{t("missing.intro")}</Text>
+        {missing.map((entry) => (
+          <Text key={entry} size="xs" ff="monospace">
+            {entry}
+          </Text>
+        ))}
+      </Stack>
+    </Section>
+  );
+};
+
+/** One project's signed actions, the claims in the person's name, and the keys. */
+const ProjectAttestation = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const verification = useVerification(projectId);
+  const alerts = useAlerts(projectId);
+  const keys = useKeys(projectId);
+  const [disputing, setDisputing] = useState<VerifiedAction | null>(null);
+  useAttestationActions(projectId, verification.data, alerts.data, keys.data);
+  const data = verification.data;
+  return (
+    <Stack gap="lg">
+      <Group justify="space-between" wrap="wrap">
+        <VerificationLimits />
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<IconRefresh size={14} />}
+          loading={verification.isFetching}
+          onClick={() => { void Promise.all([verification.refetch(), alerts.refetch(), keys.refetch()]); }}
+        >
+          {t("checkAgain")}
+        </Button>
+      </Group>
+      <Alerts projectId={projectId} onDispute={setDisputing} />
+      <QueryState isPending={verification.isPending} error={verification.error} hasData={data !== undefined} onRetry={() => void verification.refetch()}>
+        {data !== undefined && (
+          <>
+            {data.missingHistory.length > 0 && <MissingHistory missing={data.missingHistory} />}
+            <Records verification={data} onDispute={setDisputing} />
+          </>
+        )}
+      </QueryState>
+      <KeysSection projectId={projectId} />
+      <DisputeForm projectId={projectId} action={disputing} onClose={() => { setDisputing(null); }} />
+    </Stack>
+  );
+};
+
+/**
+ * Who did what across the person's projects, checked on open: every action classified, the claims
+ * in the person's name that do not verify, and the keys, which only the person changes.
+ */
+export const AttestationPage = () => {
+  const { t } = useTranslation(NAMESPACES.attestation);
+  const projects = useProjects();
+  const [params, setParams] = useSearchParams();
+  const ready = readyProjects(projects.data);
+  const asked = params.get(PROJECT_PARAM);
+  const projectId = ready.find((project) => project.id === asked)?.id ?? ready[0]?.id;
+  const choose = (id: string | null) => {
+    if (id === null) return;
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set(PROJECT_PARAM, id);
+      return next;
+    }, { replace: true });
+  };
+  return (
+    <Stack gap="lg">
+      <PageHeading name={t("title")} info={t("intro")} />
+      <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+        {projectId === undefined ? (
+          <StateView state={{ kind: "empty", message: t("noProjects") }} />
+        ) : (
+          <Stack gap="lg">
+            <Select label={t("project")} data={ready.map((project) => ({ value: project.id, label: project.name }))} value={projectId} onChange={choose} allowDeselect={false} w={320} maw="100%" />
+            <ProjectAttestation key={projectId} projectId={projectId} />
+          </Stack>
+        )}
+      </QueryState>
+    </Stack>
+  );
+};

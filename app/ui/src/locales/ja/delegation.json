@@ -1,0 +1,117 @@
+{
+  "title": "委任",
+  "intro": "代表があなたに代わって何をしてよいかを決めます。どのプロジェクト、操作、セッション、判断を、どの段階で、いつまでかです。ここで認めるまで何も委任されず、取り消しはすぐに効きます。順番を待っている操作でも同じです。委任がなければ、エージェントが求める変更はすべてあなたを待ちます。",
+  "who": {
+    "requester": "依頼した人",
+    "representative": "代表",
+    "agent": "実行した人",
+    "delegation": "委任のもと",
+    "you": "あなた",
+    "noCharacter": "アシスタント、キャラクターなし",
+    "byHand": "あなたが手で"
+  },
+  "draft": {
+    "title": "この下書きを送りますか？",
+    "body": "代表がこの変更を用意しましたが、下書きまでしかできません。自分で送るまで何も起きません。",
+    "send": "送る",
+    "discard": "捨てる"
+  },
+  "form": {
+    "representative": "代表",
+    "level": "段階",
+    "projects": "プロジェクト",
+    "everyProject": "すべてのプロジェクト",
+    "actions": "操作",
+    "everyAction": "その段階が許すすべての操作",
+    "sessions": "中継してよいセッション",
+    "everySession": "そのプロジェクトのすべてのセッション",
+    "decisions": "保留された判断に答えてよい",
+    "until": "期限",
+    "untilHint": "空のままにすると、取り消すまで残ります。"
+  },
+  "levels": {
+    "read": {
+      "name": "案内のみ",
+      "hint": "ものを見つけ、道を示します。何も変えません。"
+    },
+    "draft": {
+      "name": "下書き",
+      "hint": "変更を用意し、あなたが自分で送ります。"
+    },
+    "approve": {
+      "name": "あなたの承認のもと",
+      "hint": "選んだ操作を、一つずつ許可してから実行します。"
+    },
+    "execute": {
+      "name": "実行する",
+      "hint": "選んだ操作をあなたに代わって実行します。どれでも自分で引き継げます。"
+    }
+  },
+  "actions": {
+    "grant": "認める",
+    "grantNew": "委任を認める",
+    "change": "変更",
+    "changeOf": "{{name}} の委任を変更",
+    "revoke": "取り消す",
+    "revokeOf": "{{name}} の委任を取り消す"
+  },
+  "list": {
+    "label": "委任したもの",
+    "empty": "何も委任されていません。エージェントが求める変更はすべてあなたを待ちます。",
+    "kept": "取り消して終了",
+    "revokedAt": "{{at}} に取り消し",
+    "ended": "終了",
+    "projects": "プロジェクト: {{list}}",
+    "actions": "操作: {{list}}",
+    "sessions": "セッション: {{list}}",
+    "decisionsYes": "保留された判断に答えてよい",
+    "decisionsNo": "保留された判断には答えない",
+    "untilRevoked": "取り消すまで",
+    "until": "{{at}} まで",
+    "columns": {
+      "who": "対象",
+      "level": "レベル",
+      "projects": "プロジェクト",
+      "actions": "できること",
+      "sessions": "会話",
+      "decisions": "判断",
+      "until": "期限",
+      "standing": "状態"
+    },
+    "standings": {
+      "active": "有効",
+      "revoked": "取り消し済み",
+      "ended": "終了"
+    },
+    "withConversation": "「{{title}}」が続く間"
+  },
+  "history": {
+    "label": "エージェントが求めたもの",
+    "empty": "このウィンドウを開いてから、エージェントは何も求めていません。",
+    "takeOver": "引き継ぐ",
+    "stopRun": "実行を止める",
+    "outcomes": {
+      "queued": "順番待ち",
+      "running": "実行中",
+      "waiting": "あなたを待っています",
+      "done": "完了",
+      "declined": "辞退",
+      "refused": "拒否",
+      "stale": "古くなった",
+      "failed": "失敗"
+    }
+  },
+  "kinds": {
+    "project": "プロジェクト",
+    "run": "実行",
+    "item": "項目",
+    "receipt": "レシート",
+    "evidence": "証拠",
+    "decision": "判断",
+    "finding": "指摘",
+    "draft": "下書き",
+    "plan": "計画",
+    "session": "会話",
+    "council": "評議会"
+  }
+}

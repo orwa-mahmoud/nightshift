@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "tab=\t",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/morning-receipt-build-next.awk"
+  ],
+  "stdout": {
+    "text": "T\t11\tSecond\nP\t13\tverify\nN\t14\tship it\nT\t15\tThird\nN\t17\tlater\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

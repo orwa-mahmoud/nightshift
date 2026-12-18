@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_reason \"$1\" \"$3\" \"$4\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "owner-stop",
+    "by\tme  "
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.watch-reason",
+      "bytes": {
+        "text": "owner-stop\nbyme\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_add_session \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift/runs/night/receipts/01-first-aa11.md",
+    "1. First",
+    "s-1",
+    "1797000000",
+    "1797000600",
+    "500",
+    "1200",
+    "40",
+    "switched-away",
+    "cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

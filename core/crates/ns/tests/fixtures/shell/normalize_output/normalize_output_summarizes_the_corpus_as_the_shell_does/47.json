@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/cdata.xml",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":0,\"failures\":1,\"skipped\":0,\"tests\":2},\"digest\":\"ff0ad387ec2d2896d8696e1f66168d0870a8cfc7f94279162766007bd8529ef3\",\"files\":1,\"format\":\"junit\",\"headline\":\"junit: 2 tests, 1 failure, 0 errors, 0 skipped in 1 suite\",\"input\":\"cdata.xml\",\"items\":[],\"shown\":0,\"source\":\"ffbc4f55e908f9891a98a99744c4c3af207c97a70fdc23777de747600ca128c9\",\"total\":1,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

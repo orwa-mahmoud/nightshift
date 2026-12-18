@@ -1,0 +1,89 @@
+import type { CleanHistoryEntry, CleanPass, CleanRequest, ProjectHealth, RepairResponse } from "@contracts/health";
+import { HEALTH_PATHS } from "@contracts/health";
+import { PROJECT_STATES } from "@contracts/projects";
+import type { PromoteAnswer, PromoteRequest, PulledAcceptance, Room, SharingChange, SharingChangeAnswer, SharingState } from "@contracts/sharing";
+import { SHARING_PATHS } from "@contracts/sharing";
+import { PERSON_CLICK } from "@shared/delegation/api";
+import { QUERY_KEYS } from "@core/constants";
+import { getJson, sendJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
+import { useProjects } from "@shared/projects/use-projects";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+
+const projectHealthQuery = (projectId: string) => ({ queryKey: QUERY_KEYS.projectHealth(projectId), queryFn: ({ signal }: { readonly signal: AbortSignal }) => getJson<ProjectHealth>(fillPath(HEALTH_PATHS.project, { projectId }), signal) });
+
+/**
+ * Every listed project's health, each read on its own, so one that takes long holds back no other.
+ * Doctor only reads, so asking changes nothing.
+ */
+export const useHealth = () => {
+  const list = useProjects();
+  const listed = (list.data?.projects ?? []).filter((project) => project.state !== PROJECT_STATES.missing);
+  const reads = useQueries({ queries: listed.map((project) => projectHealthQuery(project.id)) });
+  return {
+    read: reads.flatMap((read) => (read.data === undefined ? [] : [read.data])),
+    /** The projects still being read, by name. */
+    reading: listed.filter((_, index) => reads[index]?.isPending === true).map((project) => project.name),
+    isPending: list.isPending,
+    isFetching: reads.some((read) => read.isFetching),
+    error: list.error ?? reads.find((read) => read.error !== null)?.error ?? null,
+    refetch: () => Promise.all([list, ...reads].map((read) => read.refetch())),
+  };
+};
+
+/** One project's health. */
+export const useProjectHealth = (projectId: string) =>
+  useQuery(projectHealthQuery(projectId));
+
+export const runRepair = (projectId: string, fix: readonly string[]) => sendJson<RepairResponse>(fillPath(HEALTH_PATHS.repairs, { projectId }), "POST", { fix });
+
+/** Runs one fix a finding names, and shows the project's findings as they stand after it. */
+export const useRepair = (projectId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fix: readonly string[]) => runRepair(projectId, fix),
+    onSuccess: (response) => {
+      queryClient.setQueryData(QUERY_KEYS.projectHealth(projectId), response.health);
+      return queryClient.invalidateQueries({ queryKey: QUERY_KEYS.health });
+    },
+  });
+};
+
+/** What Cleaner would take in a project, or in one of its runs; null for every run. A preview changes nothing. */
+export const previewClean = (projectId: string, run: string | null) => {
+  const path = fillPath(HEALTH_PATHS.clean, { projectId });
+  return getJson<CleanPass>(run === null ? path : `${path}?${new URLSearchParams({ run }).toString()}`);
+};
+
+export const useCleanPreview = (projectId: string, run: string | null) =>
+  useQuery({ queryKey: QUERY_KEYS.cleanPreview(projectId, run), queryFn: () => previewClean(projectId, run) });
+
+/** Removes what Cleaner finds now, in one run or, with null, in every run; answers what it did. */
+export const applyClean = (projectId: string, run: string | null) =>
+  sendJson<CleanPass>(fillPath(HEALTH_PATHS.clean, { projectId }), "POST", (run === null ? {} : { run }) satisfies CleanRequest);
+
+/** Every Cleaner pass the project's runs recorded, newest first. */
+export const useCleanHistory = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.cleanHistory(projectId), queryFn: ({ signal }) => getJson<{ entries: CleanHistoryEntry[] }>(fillPath(HEALTH_PATHS.cleanHistory, { projectId }), signal) });
+
+/** The project's sharing as `ns share` reads it. Reading changes nothing. */
+export const readSharing = (projectId: string) => getJson<SharingState>(fillPath(SHARING_PATHS.sharing, { projectId }));
+
+export const useSharing = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.sharing(projectId), queryFn: () => readSharing(projectId) });
+
+/** A change of sharing: its preview, or with `apply` the managed ignore block rewritten. Nothing is staged either way. */
+export const changeSharing = (projectId: string, change: SharingChange) =>
+  sendJson<SharingChangeAnswer>(fillPath(SHARING_PATHS.change, { projectId }), "POST", change, undefined, change.apply ? PERSON_CLICK : {});
+
+/** Accepts pulled rules, plans or catalogs, so they bind from now on: the person's own click only. */
+export const acceptPulled = (projectId: string, acceptance: PulledAcceptance) => sendJson<SharingState>(fillPath(SHARING_PATHS.accept, { projectId }), "POST", acceptance, undefined, PERSON_CLICK);
+
+/** Where the person's room is, and whether it keeps its own history. */
+export const useRoom = (projectId: string) => useQuery({ queryKey: QUERY_KEYS.room(projectId), queryFn: ({ signal }) => getJson<Room>(fillPath(SHARING_PATHS.room, { projectId }), signal) });
+
+/** Promoting a personal record into the shared tree: its preview, or with `apply` the copy, never staged. */
+export const promoteRecord = (projectId: string, request: PromoteRequest) =>
+  sendJson<PromoteAnswer>(fillPath(SHARING_PATHS.promote, { projectId }), "POST", request, undefined, request.apply ? PERSON_CLICK : {});
+
+/** Makes the room its own Git repository, local only: the person's own click only. */
+export const keepRoomHistory = (projectId: string) => sendJson<Room>(fillPath(SHARING_PATHS.roomHistory, { projectId }), "POST", {}, undefined, PERSON_CLICK);

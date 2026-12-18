@@ -1,0 +1,37 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "hardhat"
+  ],
+  "stdout": {
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: another session already owns this shift. Reopen that conversation or issue STOP before running Start again.\"}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/hook-copies",
+      "bytes": {
+        "text": "1797086484\tclaude\ts2\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
+      },
+      "keptTime": false
+    }
+  ]
+}

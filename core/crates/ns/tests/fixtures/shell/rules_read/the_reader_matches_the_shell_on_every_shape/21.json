@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "ERR\ttruncated JSON\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

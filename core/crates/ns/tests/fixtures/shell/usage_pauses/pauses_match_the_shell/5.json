@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_resume \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "2000"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/resumes.tsv",
+      "bytes": {
+        "text": "1200\n2000\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-target.sh",
+    "--project",
+    "<root0.c>",
+    "--path",
+    "/workspace/scratch/x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "work-target: /workspace/scratch/x is a disposable scratch path - record a persistent folder\n"
+  },
+  "code": 2,
+  "changes": []
+}

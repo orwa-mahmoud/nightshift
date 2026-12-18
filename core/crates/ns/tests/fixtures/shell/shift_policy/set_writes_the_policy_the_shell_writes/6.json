@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--project",
+    "<root0.c>",
+    "set",
+    "--from-json",
+    "<root0.c>/.nightshift/nothing.json"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-policy: no such file: <root0.c>/.nightshift/nothing.json\n"
+  },
+  "code": 1,
+  "changes": []
+}

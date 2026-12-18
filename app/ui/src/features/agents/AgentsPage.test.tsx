@@ -1,0 +1,292 @@
+import type { AgentInfo, AgentsOverview } from "@contracts/agents";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UpdatesReport } from "@contracts/updates";
+import { UP_TO_DATE } from "../../../test/updates";
+import { renderWithProviders } from "../../../test/render";
+import { agentOf, connectionOf as connection, modelOf as model, overviewOf, pluginOf as plugin } from "../../../test/agents";
+import { stubFetch } from "../../../test/fetch-stub";
+import { UpdateActions } from "@shared/updates/UpdateActions";
+import { AgentsPage } from "./AgentsPage";
+
+const TITLES: Readonly<Record<string, string>> = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", antigravity: "Antigravity", chatty: "Chatty" };
+
+const NO_PLUGIN = plugin({ state: "absent", installed: false, version: null, compatible: false, root: null, hooks: "off" });
+
+const agent = (overrides: Partial<AgentInfo> & Pick<AgentInfo, "host">): AgentInfo =>
+  agentOf(overrides.host, [], {
+    title: TITLES[overrides.host] ?? overrides.host,
+    defaultConnection: overrides.connection === "api-key" ? "api-key" : "sign-in",
+    connections: [connection("sign-in"), connection("api-key", { keyVariable: "AGENT_API_KEY", hasKey: overrides.connection === "api-key" })],
+    ...overrides,
+  });
+
+const SEEDED: readonly AgentInfo[] = [
+  agent({
+    host: "claude",
+    plugin: NO_PLUGIN,
+    connections: [
+      connection("sign-in", {
+        provider: "Anthropic",
+        models: [model("opus", { default: true, efforts: ["low", "high"] }), model("fable[1m]"), model("by-hand", { origin: "configured", alias: "Mine", contextWindow: 200000 })],
+      }),
+      connection("api-key", { provider: "Anthropic", keyVariable: "ANTHROPIC_API_KEY", hasKey: false }),
+      connection("work", { label: "Work Bedrock", keyVariable: "WORK_TOKEN", hasKey: false, origin: "configured", models: [model("opus", { contextWindow: 1000000 })] }),
+    ],
+    models: ["opus", "fable[1m]", "by-hand"],
+  }),
+  agent({ host: "codex", connection: "api-key", plugin: plugin({ state: "skills-only", installed: false, compatible: false, hooks: "off" }) }),
+  agent({
+    host: "cursor",
+    signedIn: "no",
+    connection: "none",
+    plugin: plugin({ state: "unknown", installed: false, version: null, compatible: false, installable: false, root: null, hooks: "unknown", verify: "Open Cursor, then Settings and Plugins, and look for Nightshift." }),
+  }),
+  agent({ host: "antigravity", installed: false, path: null, version: null, signedIn: "unknown", connection: "none" }),
+  agent({ host: "chatty", capabilities: { chat: true, worker: false, schedule: false, signInProbe: true, apiKey: false, pluginInstall: false, chatEffort: "none", workerEffort: "none", chatCompact: false }, plugin: NO_PLUGIN }),
+];
+
+let agents: AgentInfo[];
+let overview: AgentsOverview;
+let report: UpdatesReport;
+
+/** The agent a request names, or the overview; a held host answers only when the test lets it. */
+const answer = (url: string, held: ReadonlyMap<string, Promise<void>>) => {
+  // The page lists models in the person's order, which it reads from their settings.
+  if (url === "/api/settings") return Response.json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
+  if (url === "/api/updates") return Response.json(report);
+  const host = /^\/api\/agents\/([a-z]+)/.exec(url)?.[1];
+  const body = host === undefined ? overview : agents.find((entry) => entry.host === host);
+  const wait = host === undefined ? undefined : held.get(host);
+  const reply = () => new Response(JSON.stringify(body), { status: 200 });
+  return wait === undefined ? reply() : wait.then(reply);
+};
+
+let calls: { method: string; url: string; body: unknown }[];
+/** What the server answers a change with, when it refuses it. */
+let refusal: { error: string; reason?: string; detail?: string } | null;
+let held: Map<string, Promise<void>>;
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  renderWithProviders(
+    <MemoryRouter>
+      <UpdateActions />
+      <AgentsPage />
+    </MemoryRouter>,
+    { catalog },
+  );
+  return catalog;
+};
+
+const rowOf = async (name: string) => {
+  const cell = await screen.findByText(name);
+  // The agent's card in the cards layout, or its row in the table.
+  const row = cell.closest<HTMLElement>('[role="listitem"], tr');
+  if (row === null) throw new Error(`no row for ${name}`);
+  return row;
+};
+
+describe("the agents screen", () => {
+  beforeEach(() => {
+    report = UP_TO_DATE;
+    calls = [];
+    held = new Map();
+    agents = [...SEEDED];
+    overview = overviewOf(agents.map((entry) => entry.host), { titles: TITLES });
+    refusal = null;
+    stubFetch(({ url, method, body }) => {
+      if (method !== "GET") calls.push({ method, url, body });
+      if (method !== "GET" && refusal !== null) return new Response(JSON.stringify(refusal), { status: 400 });
+      return answer(url, held);
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("marks an agent whose copy works and is older than the newest one, and updates it from its panel", async () => {
+    agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, plugin: plugin({ version: "0.55.0" }) } : entry));
+    report = { ...UP_TO_DATE, plugin: { newest: "0.99.0", old: [{ host: "claude", title: "Claude Code", version: "0.55.0", updatable: true }] } };
+    start();
+    expect(await screen.findByText("Update ready")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Claude Code"));
+    expect(await screen.findByText(/Version 0.99.0 is out/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Update Nightshift" }));
+    await waitFor(() => { expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(["POST /api/agents/claude/plugin"]); });
+  });
+
+  it("shows each agent as it is connected", async () => {
+    start();
+    expect(within(await rowOf("Claude Code")).getByTestId("agent-connection")).toHaveTextContent("Subscription");
+    expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
+    expect(within(await rowOf("Cursor")).getByTestId("agent-connection")).toHaveTextContent("Not connected");
+    expect(within(await rowOf("Antigravity")).getByTestId("agent-connection")).toHaveTextContent("Sign-in not visible");
+    expect(within(await rowOf("Antigravity")).getByText("Not installed")).toBeInTheDocument();
+  });
+
+  it("shows each agent as soon as it answers, while a slow one is still loading", async () => {
+    let release: (() => void) | undefined;
+    held.set("cursor", new Promise<void>((resolve) => {
+      release = resolve;
+    }));
+    start();
+    expect(within(await rowOf("Codex")).getByTestId("agent-connection")).toHaveTextContent("API key");
+    expect(within(await rowOf("Cursor")).getAllByTestId("agent-loading").length).toBeGreaterThan(0);
+    release?.();
+    expect(await within(await rowOf("Cursor")).findByTestId("agent-connection")).toHaveTextContent("Not connected");
+  });
+
+  it("gives a missing agent its install step and a signed-out one its sign-in step", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Antigravity"));
+    expect(await screen.findByText("Antigravity is not installed on this computer.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Antigravity's steps" })).toHaveAttribute("href", "https://example.test/antigravity");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await screen.findByText("Cursor"));
+    expect(await screen.findByText(/Cursor is not signed in/)).toBeInTheDocument();
+  });
+
+  it("saves a typed key straight to the server, never through an action", async () => {
+    const catalog = start();
+    await userEvent.click(await screen.findByText("Cursor"));
+    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "  typed by hand  ");
+    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/cursor/key", body: { key: "typed by hand" } }]); });
+    for (const entry of catalog.list().filter((candidate) => candidate.key.startsWith("agent."))) {
+      expect(Object.keys(catalog.describe(entry.key)?.arguments.properties ?? {})).toEqual(["host"]);
+    }
+  });
+
+  it("says in its own words why a change was refused, and never shows the server's English", async () => {
+    refusal = { error: "invalid-request", reason: "key-shape", detail: "an API key is one line of 8 to 512 characters with no spaces" };
+    start();
+    await userEvent.click(await screen.findByText("Cursor"));
+    await userEvent.type(await screen.findByLabelText("API key for Cursor"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    expect(await screen.findByText("An API key is one line of 8 to 512 characters with no spaces.")).toBeInTheDocument();
+    expect(screen.queryByText(/an API key is one line/)).toBeNull();
+    // A reason the page has no words for falls back to what went wrong, still without the English.
+    refusal = { error: "invalid-request", reason: "something-new", detail: "a brand new refusal" };
+    await userEvent.click(screen.getByRole("button", { name: "Save the key" }));
+    expect(await screen.findByText("That request is missing something or has a value the app does not accept.")).toBeInTheDocument();
+    expect(screen.queryByText(/a brand new refusal/)).toBeNull();
+  });
+
+  it("removes a key once the person confirms, and holds an agent's removal for approval", async () => {
+    const catalog = start();
+    await userEvent.click(await screen.findByText("Codex"));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove the key" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Remove the key?" })).getByRole("button", { name: "Remove the key" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "DELETE", url: "/api/agents/codex/key", body: undefined }]); });
+    const receipt = await catalog.execute({ key: "agent.key.remove", args: { host: "codex" }, idempotencyKey: "agent-remove" });
+    expect(receipt.status).toBe("awaiting-approval");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("installs Nightshift into an agent after a yes", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    await userEvent.click(await screen.findByRole("button", { name: "Install Nightshift" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(await screen.findByRole("button", { name: "Install" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "POST", url: "/api/agents/claude/plugin", body: undefined }]); });
+  });
+
+  it("lists an agent's models under the connection they belong to, the ones added by hand among them", async () => {
+    start();
+    expect(await within(await rowOf("Claude Code")).findByText("3 models")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const cards = await screen.findAllByTestId("agent-connection-card");
+    const [signIn, , work] = cards;
+    if (signIn === undefined || work === undefined) throw new Error("the connections are missing");
+    const listed = within(signIn).getAllByTestId("agent-model");
+    expect(listed.map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["opus", "fable[1m]", "by-hand"]);
+    expect(within(signIn).getByText("Provider: Anthropic")).toBeInTheDocument();
+    const byHand = listed[2];
+    if (byHand === undefined) throw new Error("the model added by hand is missing");
+    expect(within(byHand).getByText("Mine")).toBeInTheDocument();
+    expect(within(byHand).getByText("Added by hand")).toBeInTheDocument();
+    expect(within(byHand).getByText("200,000 tokens")).toBeInTheDocument();
+    // The same model under another connection keeps that connection's own facts, and an unstated provider is said so.
+    expect(within(work).getByText("Work Bedrock")).toBeInTheDocument();
+    expect(within(work).getByText("1,000,000 tokens")).toBeInTheDocument();
+    expect(within(work).getByText(/Provider not stated/)).toBeInTheDocument();
+  });
+
+  it("lists a model the agent names once per effort as one line, and each id on asking", async () => {
+    const codex = [model("gpt-5.3-codex"), model("gpt-5.3-codex-high", { carriedEffort: "high" }), model("gpt-5.3-codex-low", { carriedEffort: "low" })];
+    agents = agents.map((entry) => (entry.host === "claude" ? { ...entry, connections: [connection("sign-in", { models: [model("auto", { default: true }), ...codex] })] } : entry));
+    start();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    const card = await screen.findByTestId("agent-connection-card");
+    expect(within(card).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["auto"]);
+    const family = within(card).getByTestId("agent-model-family");
+    expect(family).toHaveTextContent("gpt-5.3-codex");
+    await userEvent.click(within(family).getByRole("button", { name: "Show each id" }));
+    expect(within(family).getAllByTestId("agent-model").map((row) => row.querySelector(".mantine-Badge-label")?.textContent)).toEqual(["gpt-5.3-codex", "gpt-5.3-codex-high", "gpt-5.3-codex-low"]);
+  });
+
+  it("adds a model by hand to a connection, and shows it once the server kept it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const [signIn] = await screen.findAllByTestId("agent-connection-card");
+    if (signIn === undefined) throw new Error("the connection is missing");
+    expect(within(signIn).getByText("No models listed")).toBeInTheDocument();
+    await userEvent.click(within(signIn).getByRole("button", { name: "Add a model" }));
+    await userEvent.type(within(signIn).getByLabelText("Model id"), "gpt-private");
+    await userEvent.type(within(signIn).getByLabelText("Your name for it"), "Private");
+    agents = agents.map((entry) =>
+      entry.host === "codex" ? { ...entry, connections: [connection("sign-in", { models: [model("gpt-private", { alias: "Private", origin: "configured" })] }), ...entry.connections.slice(1)] } : entry,
+    );
+    await userEvent.click(within(signIn).getByRole("button", { name: "Save the model" }));
+    await waitFor(() => { expect(calls).toEqual([{ method: "PUT", url: "/api/agents/codex/connections/sign-in/models/gpt-private", body: { alias: "Private" } }]); });
+    expect(await screen.findByText("Private")).toBeInTheDocument();
+  });
+
+  it("tells a copy it cannot inspect, skills alone and no copy apart, and says how to check", async () => {
+    start();
+    expect(await within(await rowOf("Cursor")).findByText("Can't tell")).toBeInTheDocument();
+    expect(await within(await rowOf("Codex")).findByText("Skills only")).toBeInTheDocument();
+    expect(await within(await rowOf("Claude Code")).findByText("Not installed")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Cursor"));
+    expect(await screen.findByText("The app cannot see whether Nightshift is installed in Cursor.")).toBeInTheDocument();
+    expect(screen.getByText("Open Cursor, then Settings and Plugins, and look for Nightshift.")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-hooks")).toHaveTextContent("Can't tell");
+  });
+
+  it("keeps an installed agent installed and signed in when the app itself has no runtime", async () => {
+    overview = { ...overview, runtime: { state: "missing", source: null, root: null, version: null, detail: null } };
+    start();
+    expect(await screen.findByTestId("runtime-notice")).toHaveTextContent("The app found no Nightshift runtime");
+    expect(await within(await rowOf("Claude Code")).findByText("Version 1.0.0")).toBeInTheDocument();
+    await userEvent.click(await screen.findByText("Claude Code"));
+    expect(await screen.findByTestId("agent-sign-in")).toHaveTextContent("Signed in");
+    expect(within(await screen.findByTestId("agent-status")).getByText("/usr/local/bin/claude")).toBeInTheDocument();
+  });
+
+  it("says what an agent that only chats does not offer, and still shows the rest of it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Chatty"));
+    const offers = await screen.findByTestId("agent-offers");
+    expect(within(offers).getAllByText("Not offered")).toHaveLength(2);
+    expect(within(offers).getByText(/Nothing supervises or revives a shift on Chatty/)).toBeInTheDocument();
+    expect(within(offers).getByText("Yes")).toBeInTheDocument();
+    expect(screen.getAllByTestId("agent-connection-card")).toHaveLength(2);
+  });
+
+  it("says unattended shifts wait on an agent's Nightshift copy until that copy can run them", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const offers = await screen.findByTestId("agent-offers");
+    expect(within(offers).getByText("Needs Nightshift")).toBeInTheDocument();
+    expect(within(offers).getByText(/Codex works a shift with its own Nightshift copy/)).toBeInTheDocument();
+    // A copy the app cannot inspect is not called missing.
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByText("Cursor"));
+    expect(within(await screen.findByTestId("agent-offers")).queryByText("Needs Nightshift")).toBeNull();
+  });
+});

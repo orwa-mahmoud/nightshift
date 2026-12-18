@@ -1,0 +1,122 @@
+.dock {
+  position: fixed;
+  z-index: var(--layer-dock);
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: calc(18px * var(--app-corner-scale, 1));
+  transition: transform 160ms ease, opacity 160ms ease;
+  animation: dock-land 180ms ease-out;
+}
+
+/* The dock settles onto a new side. Scale composes with each side's own transform. */
+@keyframes dock-land {
+  from { scale: 0.94; opacity: 0.6; }
+  to { scale: 1; opacity: 1; }
+}
+
+/* Where a dragged dock will land: an outline on that side, the shape it will take there. */
+.landing {
+  position: fixed;
+  z-index: var(--layer-dock-landing);
+  border: 2px dashed var(--mantine-primary-color-filled);
+  border-radius: calc(18px * var(--app-corner-scale, 1));
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+  pointer-events: none;
+}
+
+.landingHorizontal { width: min(480px, 70vw); height: 60px; }
+.landingVertical { width: 60px; height: min(480px, 70vh); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dock { animation: none; transition: none; }
+}
+
+.toolbar {
+  display: flex;
+  gap: 4px;
+}
+
+.horizontal {
+  flex-direction: row;
+  align-items: center;
+}
+
+.vertical {
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Sides are logical: in a right-to-left language the dock's left and right swap with the page. */
+.bottom {
+  inset-block-end: 12px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+}
+
+/* A top dock sits in the window's top strip, centred on the same line as the page card. */
+.top {
+  inset-block-start: calc(var(--top-strip) / 2);
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+}
+
+:global([dir="rtl"]) .bottom {
+  transform: translateX(50%);
+}
+
+:global([dir="rtl"]) .top {
+  transform: translate(50%, -50%);
+}
+
+.left {
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+
+.right {
+  inset-inline-end: 12px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+}
+
+/* Auto-hide slides the dock out past its edge until the pointer or the keyboard brings it back. */
+.hidden.bottom { transform: translate(-50%, calc(100% + 16px)); opacity: 0; }
+.hidden.top { transform: translate(-50%, calc(-100% - var(--top-strip))); opacity: 0; }
+.hidden.left { transform: translate(calc(-100% - 16px), -50%); opacity: 0; }
+.hidden.right { transform: translate(calc(100% + 16px), -50%); opacity: 0; }
+:global([dir="rtl"]) .hidden.bottom { transform: translate(50%, calc(100% + 16px)); }
+:global([dir="rtl"]) .hidden.top { transform: translate(50%, calc(-100% - var(--top-strip))); }
+:global([dir="rtl"]) .hidden.left { transform: translate(calc(100% + 16px), -50%); }
+:global([dir="rtl"]) .hidden.right { transform: translate(calc(-100% - 16px), -50%); }
+
+.item {
+  position: relative;
+}
+
+.item[data-active="true"] {
+  background: var(--mantine-primary-color-light);
+}
+
+.grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragging {
+  cursor: grabbing;
+  opacity: 0.9;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+
+.runningDot {
+  position: absolute;
+  inset-block-end: 3px;
+  inset-inline-start: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mantine-color-teal-6);
+  transform: translateX(-50%);
+}

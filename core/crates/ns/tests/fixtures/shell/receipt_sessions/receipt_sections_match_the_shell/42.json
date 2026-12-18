@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/shift-map.md"
+  ],
+  "stdout": {
+    "text": "```text\nexport/write.sh    added\nexport/columns.sh  added\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

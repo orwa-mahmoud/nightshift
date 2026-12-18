@@ -1,0 +1,7 @@
+# The core this plugin copy runs, read by runtime/install-core, the launchers and the core itself.
+# Rows are tab-separated: the core's version, the address its release publishes its assets at, with
+# {version} in place of the version, and per platform the asset's file name and its SHA-256, which
+# the installer checks before the asset ever runs. The core is released on its own, and these rows
+# move to a core release once its published assets are verified.
+version	0.55.0
+source	https://github.com/orwa-mahmoud/nightshift/releases/download/core-v{version}

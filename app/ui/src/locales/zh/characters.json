@@ -1,0 +1,149 @@
+{
+  "title": "角色",
+  "intro": "给你一起工作的代理一个名字、一种工作方式和一个他们偏好的座位。都不必须：没有角色的对话仍如往常一样工作。",
+  "plainNotice": "纯视图已打开，所以对话和理事会只按代理和模型显示代理。在设置里关掉它，才能在那里看到角色。",
+  "list": {
+    "label": "你的角色",
+    "empty": "还没有角色。从空白做一个，或从一个例子开始。",
+    "retired": "已退役",
+    "retiredHint": "退役的角色不再提供给新的工作。他们做过的一切仍保留他们的名字。",
+    "specialties": "专长：{{list}}",
+    "columns": {
+      "name": "角色",
+      "description": "用途",
+      "specialties": "专长",
+      "state": "状态"
+    },
+    "states": {
+      "active": "使用中",
+      "retired": "已停用"
+    }
+  },
+  "new": {
+    "blank": "新建角色",
+    "fromExample": "从一个例子开始",
+    "examplesHint": "例子只是起点。每个字段都由你改，而且都不必须。",
+    "title": "新建角色"
+  },
+  "examples": {
+    "owner": {
+      "name": "所有者",
+      "description": "为拥有这项工作的人说话：什么重要，什么超出范围，以及何时已经够好。"
+    },
+    "chiefOfStaff": {
+      "name": "参谋长",
+      "description": "让工作继续前进：跟踪未完成的，追松散的线头，并概括事情到了哪里。"
+    },
+    "architect": {
+      "name": "架构师",
+      "description": "先想结构：边界、数据流，以及每种设计的取舍。"
+    },
+    "manager": {
+      "name": "经理",
+      "description": "把工作分成步骤，排好顺序，并让范围保持诚实。"
+    },
+    "engineer": {
+      "name": "工程师",
+      "description": "仔细而完整地做出更改，并说明做了什么、如何检查的。"
+    },
+    "inspector": {
+      "name": "检查员",
+      "description": "细读这项工作，并指出什么是错的、缺的或有风险的，附上证据。"
+    },
+    "tester": {
+      "name": "测试员",
+      "description": "像用户那样试用这项更改，包括失败的路径，并报告什么坏了。"
+    },
+    "archivist": {
+      "name": "档案员",
+      "description": "保管记录：决定、理由，以及东西住在哪里，这样任何事都不必推算两次。"
+    },
+    "maintenanceEngineer": {
+      "name": "维护工程师",
+      "description": "照料已经在工作的东西：依赖、保养，以及在变大之前的小修。"
+    },
+    "watchman": {
+      "name": "看守",
+      "description": "照看长时间的工作：注意到什么卡住或偏离时，及早说出来。"
+    }
+  },
+  "fields": {
+    "name": "名称",
+    "avatar": "标记",
+    "avatarHint": "一个表情符号或一两个字母，显示在名字旁边。",
+    "description": "描述",
+    "instructions": "它如何工作",
+    "instructionsHint": "当代理充当这个角色时，告诉它的话。",
+    "specialties": "专长",
+    "specialtiesHint": "每写一个按 Enter。",
+    "style": "风格",
+    "seats": "偏好的座位",
+    "seatsHint": "只是建议。选择这个角色从不移动对话；座位由你自己应用。",
+    "seat": "代理和模型",
+    "seatOf": "偏好的座位 {{number}}",
+    "effort": "力度",
+    "effortOf": "偏好座位 {{number}} 的力度",
+    "defaultEffort": "模型自己的",
+    "addSeat": "添加座位",
+    "removeSeat": "移除偏好的座位 {{number}}"
+  },
+  "form": {
+    "save": "保存",
+    "create": "创建角色",
+    "cancel": "取消",
+    "nameNeeded": "给角色一个名字。"
+  },
+  "actions": {
+    "edit": "更改",
+    "editOf": "更改 {{name}}",
+    "retire": "退役",
+    "retireOf": "让 {{name}} 退役",
+    "restore": "带回",
+    "restoreOf": "带回 {{name}}",
+    "work": "工作历史",
+    "workOf": "{{name}} 的工作历史"
+  },
+  "work": {
+    "title": "{{name}} 做了什么",
+    "empty": "还没有任何东西。",
+    "failed": "无法读取工作历史。",
+    "session": "对话",
+    "participant": "理事会参与者",
+    "columns": {
+      "what": "什么",
+      "title": "标题",
+      "seat": "代理和模型",
+      "name": "当时的名字",
+      "at": "何时"
+    }
+  },
+  "choices": {
+    "label": "角色应用于哪里",
+    "hint": "最窄的选择生效：对话或参与者自己的，然后是项目的，然后是你的默认。",
+    "person": "你的默认",
+    "personPlace": "你的默认",
+    "projects": "项目",
+    "followsDefault": "适用你的默认：{{name}}",
+    "noProjects": "还没有项目。",
+    "none": "有了角色后，在这里选择它的适用范围：作为默认，或用于某个项目。",
+    "projectOf": "{{project}} 的角色"
+  },
+  "pick": {
+    "none": "没有角色",
+    "placeholder": "选择一个角色",
+    "reset": "重置",
+    "resetOf": "重置 {{place}} 的角色",
+    "retiredName": "{{name}}（已退役）"
+  },
+  "from": {
+    "person": "你的默认",
+    "project": "项目的选择",
+    "session": "为这次对话所选",
+    "participant": "为这个参与者所选"
+  },
+  "seat": {
+    "use": "使用它的座位",
+    "useOf": "使用 {{name}} 的座位",
+    "choose": "使用 {{name}} 的一个座位"
+  }
+}

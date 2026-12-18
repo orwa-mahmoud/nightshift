@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "artifact"
+  ],
+  "stdout": {
+    "text": "1 output declared\n\n```text\n./\n  top0.txt\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

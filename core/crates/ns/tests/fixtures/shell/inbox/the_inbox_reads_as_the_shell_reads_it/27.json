@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=lift",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/inbox/parking-lot.md"
+  ],
+  "stdout": {
+    "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Ship the tidy pass tonight](decisions/ship-the-tidy-pass-tonight-a9ns.md) | approved | [1. Drop empty log lines.](../receipts/01-drop-empty-log-lines-t1dy.md) | Jules Okonkwo | 2026-12-01 |\n\n---\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

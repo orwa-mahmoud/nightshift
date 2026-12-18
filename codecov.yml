@@ -1,5 +1,5 @@
-# Coverage is uploaded from main by .github/workflows/coverage.yml. Pull requests upload nothing, so
-# Codecov posts no comments or status checks on them.
+# Coverage is uploaded from main by .github/workflows/coverage.yml: the core's Rust and the app's
+# TypeScript. Pull requests upload nothing, so Codecov posts no comments or status checks on them.
 comment: false
 
 coverage:

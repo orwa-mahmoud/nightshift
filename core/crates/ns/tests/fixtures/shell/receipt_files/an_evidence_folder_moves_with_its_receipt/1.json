@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_cell \"$1\" \"$2\"",
+    "bash",
+    "<root0>/shell",
+    "01-new-aa11.md"
+  ],
+  "stdout": {
+    "text": "[./01-new-aa11.md](./01-new-aa11.md) · [evidence](./01-new-aa11/)"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

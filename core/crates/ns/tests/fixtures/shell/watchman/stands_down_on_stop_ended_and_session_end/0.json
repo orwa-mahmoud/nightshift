@@ -1,0 +1,47 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/claude/watchman.sh",
+    "--project",
+    "<root0.c>",
+    "--interval",
+    "20",
+    "--agent",
+    "bash <root0.c>/tick.sh",
+    "--max-wakes",
+    "3"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/.watch-reason",
+      "bytes": {
+        "text": "owner-stop\n\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.watchman-tick",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:42 · watchman armed · every 20m\n2026-12-12 18:42 · watchman: stop-work order — standing down\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

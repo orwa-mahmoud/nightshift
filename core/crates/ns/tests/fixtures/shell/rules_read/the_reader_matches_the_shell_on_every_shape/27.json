@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "catalogs\t\t\to\t\ncatalogs\tgates\t\to\t\ncatalogs\tgates.paths\t\ta\t\ncatalogs\tgates.paths\t0\ts\t\"a\"\ncatalogs\tgates.template\t\ts\t\"t\"\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,184 @@
+//! The person's projects: the folders on their project list, each with its state.
+
+use std::path::Path;
+
+use nightshift_infra::projects::{self, Change};
+use serde_json::Value;
+
+use super::verbs;
+
+/// Whether a listed folder can be worked in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    /// The folder holds Nightshift's records.
+    Ready,
+    /// The folder is gone.
+    Missing,
+    /// The folder exists but has no records yet.
+    NotSetUp,
+}
+
+impl State {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Missing => "missing",
+            Self::NotSetUp => "not-set-up",
+        }
+    }
+}
+
+/// One project as the screens list it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summary {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub state: State,
+}
+
+fn summary(path: &str) -> Summary {
+    let folder = Path::new(path);
+    let state = if !folder.is_dir() {
+        State::Missing
+    } else if folder
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
+        State::Ready
+    } else {
+        State::NotSetUp
+    };
+    Summary {
+        id: nightshift_domain::project::id(path),
+        name: nightshift_domain::project::name(path),
+        path: path.to_owned(),
+        state,
+    }
+}
+
+/// The list file's path and every project on it, in its order.
+///
+/// # Errors
+/// The list cannot be read.
+pub fn list() -> Result<(String, Vec<Summary>), String> {
+    let file = projects::list_file().map_or_default(|f| f.display().to_string());
+    let paths = projects::paths()?;
+    Ok((file, paths.iter().map(|p| summary(p)).collect()))
+}
+
+/// The project whose id is `id`.
+///
+/// # Errors
+/// The list cannot be read.
+pub fn by_id(id: &str) -> Result<Option<Summary>, String> {
+    Ok(list()?.1.into_iter().find(|p| p.id == id))
+}
+
+/// Add the folder at `path` to the list and answer it as a project.
+///
+/// # Errors
+/// The folder cannot be added, in words a person reads.
+pub fn add(path: &str) -> Result<Summary, String> {
+    let added = projects::change(Change::Add, path)?;
+    let stored = added
+        .split_once('\t')
+        .map_or(path, |(_, p)| p.trim_end())
+        .to_owned();
+    Ok(summary(&stored))
+}
+
+/// Take the project `id` off the list.
+///
+/// # Errors
+/// No project has that id, or the list cannot be written.
+pub fn remove(id: &str) -> Result<(), String> {
+    let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
+    projects::change(Change::Remove, &project.path).map(|_| ())
+}
+
+/// The folders the person's agents worked in that hold Nightshift's records and are not listed.
+///
+/// # Errors
+/// The agents' records cannot be read.
+pub fn found() -> Result<Vec<(String, String)>, String> {
+    Ok(projects::found()?
+        .into_iter()
+        .map(|p| (nightshift_domain::project::name(&p), p))
+        .collect())
+}
+
+/// The choices of the setup screen and the option of `ns setup-project` each one is.
+const SETUP_WORDS: [(&str, &str); 4] = [
+    ("mode", "--mode"),
+    ("verificationProfile", "--verificationProfile"),
+    ("execution", "--execution"),
+    ("toolingPolicy", "--toolingPolicy"),
+];
+
+fn setup_args(path: &str, body: &Value) -> Result<Vec<String>, String> {
+    let mut args = vec![
+        "setup-project".to_owned(),
+        "--project".to_owned(),
+        path.to_owned(),
+    ];
+    for (field, option) in SETUP_WORDS {
+        match body.get(field) {
+            None | Some(Value::Null) => {}
+            Some(Value::String(word))
+                if word.starts_with(|c: char| c.is_ascii_lowercase())
+                    && word.chars().all(|c| c.is_ascii_lowercase() || c == '-') =>
+            {
+                args.extend([option.to_owned(), word.clone()]);
+            }
+            Some(other) => return Err(format!("{field} is not a choice: {other}")),
+        }
+    }
+    match body.get("hours") {
+        None => {}
+        Some(Value::Null) => args.extend(["--hours".to_owned(), "null".to_owned()]),
+        Some(Value::Number(n)) if n.as_u64().is_some_and(|h| h > 0) => {
+            args.extend(["--hours".to_owned(), n.to_string()]);
+        }
+        Some(other) => return Err(format!("hours is a whole number above zero, not {other}")),
+    }
+    match body.get("worktree") {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(on)) => args.extend([
+            "--worktree".to_owned(),
+            if *on { "yes" } else { "no" }.to_owned(),
+        ]),
+        Some(other) => return Err(format!("worktree is true or false, not {other}")),
+    }
+    Ok(args)
+}
+
+/// Set the listed project `id` up with the choices `body` names, by `ns setup-project`, and
+/// answer whether it finished, the command's own lines, and the project as it stands after.
+///
+/// # Errors
+/// No project has that id, it is already set up or its folder is gone, or a choice is not one.
+pub fn setup(id: &str, body: &Value) -> Result<(bool, String, Summary), String> {
+    let project = by_id(id)?.ok_or_else(|| format!("no project has the id {id}"))?;
+    if project.state != State::NotSetUp {
+        return Err(format!(
+            "{} is {}, so there is nothing to set up",
+            project.name,
+            project.state.word()
+        ));
+    }
+    let args = setup_args(&project.path, body)?;
+    let (done, said) = match verbs::run(Path::new(&project.path), &args, &[]) {
+        Ok(ran) => (
+            ran.code == Some(0),
+            format!("{}{}", ran.stdout, ran.stderr).trim().to_owned(),
+        ),
+        Err(verbs::VerbError::PluginMissing) => (
+            false,
+            "no Nightshift runtime is installed for the app".to_owned(),
+        ),
+        Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
+    };
+    Ok((done, said, summary(&project.path)))
+}

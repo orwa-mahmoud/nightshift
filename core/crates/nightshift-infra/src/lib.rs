@@ -1,0 +1,165 @@
+//! Nightshift's adapters: the state folder on disk, workspace links and the layout table the
+//! plugin ships.
+
+#[macro_use]
+extern crate nightshift_domain;
+
+pub mod active;
+pub mod agent_process;
+pub mod agents_config;
+pub mod app_store;
+pub mod architecture;
+pub mod archive;
+pub mod archive_files;
+pub mod archive_filing;
+pub mod archive_journal;
+pub mod ask_owner;
+pub mod attempts;
+pub mod attestation;
+pub mod catalog;
+pub mod catalog_shape;
+pub mod chat_wire;
+pub mod clock;
+pub mod control;
+pub mod coordinator;
+pub mod core_release;
+pub mod decision_pages;
+pub mod decisions;
+pub mod decisions_table;
+pub mod doctor;
+pub mod drafts;
+pub mod elevation;
+pub mod events;
+pub mod evidence;
+pub mod evidence_compare;
+pub mod fence;
+pub mod file_map;
+pub mod findings;
+pub mod gate_usage;
+pub mod git;
+pub mod handoff;
+pub mod hardhat;
+pub mod hardhat_command;
+pub mod helpers;
+pub mod history;
+pub mod hook_io;
+pub mod host_adapter;
+pub mod host_checks;
+pub mod hosts;
+pub mod idle;
+pub mod ids;
+pub mod installs;
+pub mod keychain;
+pub mod labels;
+pub mod lease;
+pub mod limits;
+pub mod list_history;
+pub mod lock;
+pub mod loop_guard;
+pub mod messages;
+pub mod migrate;
+pub mod morning;
+pub mod named_files;
+pub mod observed;
+pub mod old_versions;
+pub mod ownership;
+pub mod paths;
+pub mod plan_record;
+pub mod plan_room;
+pub mod plans;
+pub mod plugin;
+pub mod policy_view;
+pub mod policy_write;
+pub mod preflight_needs;
+pub mod prefs;
+pub mod process;
+pub mod projects;
+pub mod provision;
+pub mod pulse;
+pub mod punch_file;
+pub mod receipt_files;
+pub mod receipt_ledger;
+pub mod receipts;
+pub mod receipts_index;
+pub mod record_files;
+pub mod record_index;
+pub mod record_watch;
+pub mod records;
+pub mod recovery;
+pub mod retention;
+pub mod reviews;
+pub mod revival;
+pub mod room;
+pub mod rules_check;
+pub mod rules_loader;
+pub mod run_page;
+pub mod runs;
+pub mod scaffold;
+pub mod scratch;
+pub mod screens_store;
+pub mod setup;
+pub mod sharing;
+pub mod shift_end;
+pub mod shift_log;
+pub mod shift_records;
+pub mod site;
+pub mod sqlite;
+pub mod state_dir;
+pub mod status;
+pub mod time_states;
+pub mod trail;
+pub mod updates;
+pub mod usage;
+pub mod verdicts;
+pub mod watch;
+pub mod watchman_start;
+pub mod work_mode;
+pub mod work_target;
+pub mod worker;
+pub mod workspace;
+pub mod worktree_release;
+pub mod write;
+pub mod zones;
+
+use nightshift_domain::layout::{LayoutTable, TableError};
+
+/// The layout table the plugin ships beside its library, compiled in so the binary needs no file
+/// beside it to know where state lives.
+pub const LAYOUT_TABLE: &str = include_str!("../../../../plugins/nightshift/lib/state-layout.tsv");
+
+/// The lifecycle of every file the layout names, shipped beside the layout table and compiled in.
+pub const LIFECYCLE_TABLE: &str =
+    include_str!("../../../../plugins/nightshift/lib/file-lifecycle.tsv");
+
+/// The shipped lifecycle table, read and matched against the shipped layout.
+///
+/// # Errors
+/// A row of either shipped table that cannot be read, or a key on one side only.
+pub fn lifecycle_table() -> Result<
+    std::collections::BTreeMap<String, nightshift_domain::lifecycle::FileClass>,
+    Box<dyn std::error::Error>,
+> {
+    let layout = layout_table()?;
+    Ok(nightshift_domain::lifecycle::parse(
+        LIFECYCLE_TABLE,
+        &layout,
+    )?)
+}
+
+/// The shipped layout table, read.
+///
+/// # Errors
+/// A row of the shipped table that cannot be read.
+pub fn layout_table() -> Result<LayoutTable, TableError> {
+    LayoutTable::parse(LAYOUT_TABLE)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_shipped_tables_name_the_same_files() {
+        if let Err(e) = super::lifecycle_table() {
+            panic!("{e}");
+        }
+    }
+}

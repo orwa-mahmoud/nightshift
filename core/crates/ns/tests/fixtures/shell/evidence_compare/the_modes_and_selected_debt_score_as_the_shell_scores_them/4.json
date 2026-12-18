@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>",
+    "--baseline",
+    "b1",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"baseline\":\"b1\",\"mode\":\"clear-all\",\"pass\":false,\"rows\":[{\"class\":\"cleared\",\"digest\":\"dk1\",\"id\":\"k1\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]},{\"class\":\"unchanged\",\"digest\":\"dk2\",\"id\":\"k2\",\"locator\":\"src/app.js:1\",\"sources\":[\"eslint\"]}],\"schemaVersion\":1,\"sourceStatus\":\"available\",\"summary\":{\"cleared\":1,\"human-only\":0,\"new\":0,\"parked\":0,\"regressed\":0,\"rejected-duplicate\":0,\"selectedDebtOutstanding\":[\"k2\"],\"total\":2,\"unavailable\":0,\"unchanged\":1}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

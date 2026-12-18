@@ -1,24 +1,67 @@
 name: release-please
 
-# Work lands on main without publishing anything. This keeps one pull request open — "chore:
-# release x.y.z" — holding the next version and its changelog, and refreshes it on every merge.
-# Merging that pull request is the release: it tags the commit and creates the GitHub release.
+# Work lands on main without publishing anything. Release Please keeps one pull request open per
+# component with releasable commits: the plugin (`chore: release x.y.z`, tagged `vx.y.z`), the
+# core (`core-vx.y.z`) and the app (`app-vx.y.z`). Each holds that component's next version and
+# changelog. Merging one is that component's release, and the jobs below publish it:
 #
-# Commit subjects decide the version: `fix:` a patch, `feat:` a minor, `!` or a BREAKING CHANGE
-# footer a major. Subjects that reach no user — docs, chore, ci, test, refactor — open nothing.
-
+#   core     builds every target once; the GitHub release assets, their checksums and the npm
+#            platform packages are those same files. Once all are published and read back with
+#            the same digests, a pull request moves the plugin's pin to the new core.
+#   plugin   ships the pinned cores and the newest screens that fit them: the native archives on
+#            the release, and nightshift-agents on npm.
+#   app      ships the screens alone: an archive with its checksum on the release, and
+#            nightshift-ui on npm. Once the archive reads back with its digest, a `chore:` pull
+#            request names those screens in the plugin, for its next release to carry.
+#
+# Commit subjects decide each version: `fix:` a patch, `feat:` a minor, `!` or a BREAKING CHANGE
+# footer a major. Subjects that reach no user (docs, chore, ci, test, refactor) open nothing. A
+# commit counts for the component whose folder it changes.
+#
+# Publishing is app/tools/release.ts, which leaves alone what is already published with the same
+# content, so a failed job is run again as it is. A run started by hand publishes one component
+# again from its tag, for a release whose first run could not finish.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      component:
+        description: The component to publish again
+        required: true
+        type: choice
+        options: [core, plugin, app]
+      tag:
+        description: Its release tag, such as core-v1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
+# One release at a time, and never cut off part way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # npm accepts a GitHub job in place of a token from 11.5.1, and lets it move a dist-tag from
+  # 11.21.0. The npm bundled with Node 22 is older.
+  NPM_VERSION: 11.21.3
+
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment: release-merge-check
     permissions:
       contents: read # check out the token script
+    outputs:
+      core: ${{ steps.release.outputs['core--release_created'] }}
+      core_tag: ${{ steps.release.outputs['core--tag_name'] }}
+      plugin: ${{ steps.release.outputs.release_created }}
+      plugin_tag: ${{ steps.release.outputs.tag_name }}
+      app: ${{ steps.release.outputs['app--release_created'] }}
+      app_tag: ${{ steps.release.outputs['app--tag_name'] }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +74,7 @@ jobs:
           RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
         run: bash .github/release-merge-gate.sh release-token
       - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
         with:
           # The release app's token, not GITHUB_TOKEN: a pull request GITHUB_TOKEN opens triggers
           # no workflows, so the release pull request would carry none of the checks main
@@ -39,3 +83,147 @@ jobs:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  build-core:
+    needs: release-please
+    if: always() && !cancelled() && (needs.release-please.outputs.core == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'core'))
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-core.yaml
+    with:
+      targets: all
+      ref: ${{ needs.release-please.outputs.core_tag || inputs.tag }}
+      retention-days: 30
+
+  publish-core:
+    needs: [release-please, build-core]
+    if: always() && !cancelled() && needs.build-core.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release-merge-check
+    permissions:
+      actions: read # fetch the cores this run built
+      contents: read
+      id-token: write # npm's proof of where each package was built
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.core_tag || inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - name: Fetch the built cores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --pattern 'core-*' --dir "$RUNNER_TEMP/cores"
+      - name: Gather one file per target
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/binaries"
+          find "$RUNNER_TEMP/cores" -type f -name 'ns-*' ! -name '*.sha256' -exec cp {} "$RUNNER_TEMP/binaries/" \;
+          # Artifacts drop the executable bit.
+          chmod 755 "$RUNNER_TEMP/binaries"/ns-*
+          ls -l "$RUNNER_TEMP/binaries"
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+          RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
+      - name: Publish the core, verify it, and propose the plugin's pin
+        working-directory: app
+        env:
+          # The release app uploads the assets and opens the pin pull request as its own bot, so
+          # the pull request runs the checks main requires and a releaser approves it.
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -eu
+          git config user.name 'nightshift-release[bot]'
+          git config user.email 'nightshift-release[bot]@users.noreply.github.com'
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          node tools/release.ts core --binaries "$RUNNER_TEMP/binaries" --remote github --publish
+
+  publish-app:
+    needs: release-please
+    if: always() && !cancelled() && (needs.release-please.outputs.app == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'app'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release-merge-check
+    permissions:
+      contents: read
+      id-token: write # npm's proof of where the package was built
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.app_tag || inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build the screens
+        working-directory: app
+        run: |
+          set -eu
+          npm ci
+          npm run build
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+          RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
+      - name: Publish the screens, verify them, and name them in the plugin
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -eu
+          git config user.name 'nightshift-release[bot]'
+          git config user.email 'nightshift-release[bot]@users.noreply.github.com'
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          node tools/release.ts app --remote github --publish
+
+  publish-plugin:
+    # After the app's job, so a release of both ships the plugin with the new screens.
+    needs: [release-please, publish-app]
+    if: always() && !cancelled() && needs.publish-app.result != 'failure' && (needs.release-please.outputs.plugin == 'true' || (github.event_name == 'workflow_dispatch' && inputs.component == 'plugin'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release-merge-check
+    permissions:
+      contents: read
+      id-token: write # npm's proof of where the package was built
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.plugin_tag || inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+          RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Install the npm that publishes
+        run: npm install --global --ignore-scripts "npm@$NPM_VERSION"
+      - name: Publish the plugin with its pinned cores and the screens that fit them
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: node tools/release.ts plugin --remote github --publish

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--template"
+  ],
+  "stdout": {
+    "text": "<repo.c>/plugins/nightshift/skills/nightshift/references/templates/shift-entry.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

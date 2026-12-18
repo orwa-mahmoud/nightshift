@@ -1,0 +1,64 @@
+name: Set up the core's toolchain
+description: >-
+  Installs the toolchain rust-toolchain.toml pins and, when asked, restores the dependencies main
+  compiled. A pull request only ever reads that cache: .github/workflows/ci-cache.yaml writes it,
+  from main.
+
+inputs:
+  target:
+    description: A Rust target to add beside the host's. Empty adds none.
+    required: false
+    default: ""
+  cache-kind:
+    description: >-
+      Names the build the cache holds, so builds with different outputs never share one: host for
+      the host's dev build and tests, or <target>-<profile>.
+    required: false
+    default: host
+  restore:
+    description: Restore the newest cache main wrote for this toolchain and lockfile.
+    required: false
+    default: "true"
+
+outputs:
+  cache-key:
+    description: The key a run on main saves this build's cache under.
+    value: ${{ steps.key.outputs.key }}
+  cache-path:
+    description: The folders the cache holds.
+    value: ${{ steps.key.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned toolchain
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -eu
+        rustup toolchain install
+        if [ -n "$TARGET" ]; then
+          rustup target add "$TARGET"
+        fi
+    - name: Name the cache
+      id: key
+      shell: bash
+      env:
+        PREFIX: cargo-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-kind }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.lock') }}-
+        SHA: ${{ github.sha }}
+      run: |
+        set -eu
+        {
+          printf 'prefix=%s\n' "$PREFIX"
+          printf 'key=%s%s\n' "$PREFIX" "$SHA"
+          printf 'path<<PATHS\n%s\n%s\n%s\n%s\nPATHS\n' \
+            '~/.cargo/registry/index' '~/.cargo/registry/cache' '~/.cargo/git/db' 'core/target'
+        } >>"$GITHUB_OUTPUT"
+    - name: Restore compiled dependencies
+      if: inputs.restore == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

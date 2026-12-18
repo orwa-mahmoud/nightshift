@@ -1,0 +1,72 @@
+//! The prompt hook. The owner's own exit command closes the plan room: a prompt whose first word
+//! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
+//! conversation, every other owner message carries one line reminding the model that it is
+//! planning, not building. On a host whose adapter knows conversations the shift moved away from,
+//! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
+
+use nightshift_infra::{hook_io, plan_room, punch_file, state_dir};
+
+use super::{plan_room_exit_word, plan_room_left_context, Hook};
+
+/// The line each owner message carries while the room binds the conversation.
+fn reminder(site: &nightshift_infra::site::Site) -> String {
+    format!(
+        "nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into {}. Build nothing: no edits to the project and no commits. The owner leaves with /nightshift:plan-exit, or approves the plan and types /nightshift:start.",
+        plan_room::place_name(site)
+    )
+}
+
+pub fn run(hook: &Hook) -> u8 {
+    let session = &hook.input.session_id;
+    let Some(workspace) = hook.workspace() else {
+        return 0;
+    };
+    let Some(site) = hook.site(&workspace) else {
+        return 0;
+    };
+    super::note_copy(hook, &site);
+    if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
+        // A host that fires the expansion event closes the room there, from the command it ran.
+        if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")
+            && plan_room::leave(&site, &format!("typed the {word} command")).is_ok()
+        {
+            Hook::say(&hook_io::context(
+                hook.host,
+                "UserPromptSubmit",
+                plan_room_left_context(word),
+            ));
+        }
+    } else if !session.is_empty()
+        && plan_room::is_open(&site)
+        && plan_room::bound(&site) == *session
+    {
+        Hook::say(&hook_io::context(
+            hook.host,
+            "UserPromptSubmit",
+            &reminder(&site),
+        ));
+    }
+    let (Some(punch), Some(armed), Some(ended)) = (
+        site.path("punch-list"),
+        site.path("armed"),
+        site.path("ended"),
+    ) else {
+        return 0;
+    };
+    if !armed.is_file() || !punch.is_file() || state_dir::is_plain_file(&ended) {
+        return 0;
+    }
+    if punch_file::count(&punch, ' ').unwrap_or(1) == 0 {
+        return 0;
+    }
+    if hook.adapter.stale_origin(&site, session)
+        && !hook
+            .adapter
+            .prompt_allowed_at_stale_origin(&hook.input.prompt)
+    {
+        if let Some(message) = hook.adapter.stale_origin_message(&site, &workspace) {
+            Hook::say(&hook_io::prompt_block(hook.host, &message));
+        }
+    }
+    0
+}

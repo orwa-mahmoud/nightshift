@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_total \"$1\"",
+    "bash",
+    "<root0.c>/.nightshift"
+  ],
+  "stdout": {
+    "text": "input=148,cache_write=9,cache_read=50,output=39,reasoning=5"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

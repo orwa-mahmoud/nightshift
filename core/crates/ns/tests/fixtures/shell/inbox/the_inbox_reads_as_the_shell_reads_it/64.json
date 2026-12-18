@@ -1,0 +1,24 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=openlines",
+    "-v",
+    "dispositions=fixed|rejected-because|accepted-tradeoff|answered|ignored",
+    "-v",
+    "marker=waiting for owner",
+    "-v",
+    "filed=<root0.c>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
+    "<root1>/edge.md"
+  ],
+  "stdout": {
+    "text": "5\t- A · default x · waiting for owner\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

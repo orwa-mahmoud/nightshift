@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "sarif",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/sample.sarif",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":1,\"notes\":1,\"warnings\":2},\"digest\":\"7458b5552557d8c548d14f3706d1e1dafd4e1b9fb1082f3a67ee18241fbff9e6\",\"files\":3,\"format\":\"sarif\",\"headline\":\"sarif: 1 error, 2 warnings, 1 note in 3 files\",\"input\":\"sample.sarif\",\"items\":[{\"code\":\"javascript.express.security.audit.xss\",\"file\":\"src/server/routes.js\",\"line\":88,\"message\":\"Detected directly writing user input into the response.\",\"severity\":\"error\"},{\"code\":\"generic.secrets.hardcoded-token\",\"file\":\"src/app.js\",\"line\":3,\"message\":\"Possible hardcoded token.\",\"severity\":\"warning\"},{\"code\":\"javascript.lang.correctness.useless-eqeq\",\"file\":\"src/app.js\",\"line\":14,\"message\":\"This comparison is always true.\",\"severity\":\"warning\"},{\"code\":\"config.missing-baseline\",\"file\":\"-\",\"line\":null,\"message\":\"No baseline file was supplied, so every finding is reported as new.\",\"severity\":\"note\"}],\"shown\":4,\"source\":\"dd9b9e844e9c7c5e0ceba9edfcda2c6ab8b021adb0adacd5809ad0b9a85be274\",\"total\":4,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

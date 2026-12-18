@@ -1,0 +1,26 @@
+ns review — comment on an item's receipt, answer a comment, accept the item or send it back.
+
+  ns review comment   [--project DIR] --run NAME --item ID --kind note|question|request --on TEXT --text TEXT [--by NAME]
+  ns review reply     [--project DIR] --run NAME --item ID --comment ID --text TEXT [--commit SHA]
+  ns review accept    [--project DIR] --run NAME --item ID [--by NAME]
+  ns review send-back [--project DIR] --run NAME --item ID --reason TEXT [--to next|plan|now] [--plan NAME] [--place N] [--by NAME]
+  ns review show      [--project DIR] --run NAME --item ID
+
+Everything is kept in the item's review record, `review.md` in its receipt's
+own folder. The receipt itself is never changed.
+
+comment adds a comment about the section or line named with --on. A note is
+kept and answered by nobody. A question or a request waits for the agent: a
+shift is told about it once, and answers with reply, which marks it resolved
+and names the commit that resolved it when --commit is given.
+
+accept marks the item reviewed. send-back needs a reason and opens a revision:
+a new open item that links to this one and carries its done criteria with the
+reason added as one more. --to says where the revision goes: `next` (the
+default) puts it first on the drafting table for the next shift, `plan` puts
+it in the plan named with --plan, at --place counted from 1 or at the end, and
+`now` puts it before the first open item of the run's own punch list while
+that run's shift is on. The name is --by, or the Git user name.
+
+Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
+Exit: 0 done · 1 refused · 2 usage

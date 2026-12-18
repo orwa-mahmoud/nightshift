@@ -1,0 +1,31 @@
+host antigravity
+cli agy
+installed yes
+version 1.5.20
+signed-in unknown
+model gemini-4-hydrogen-high
+model gemini-4-hydrogen-xhigh
+model gemini-4-hydrogen-medium
+
+host claude
+cli claude
+installed yes
+version 2.1.332
+signed-in yes
+model default
+
+host codex
+cli codex
+installed yes
+version 0.172.0
+signed-in yes
+model default
+
+host cursor
+cli agent
+installed yes
+version 2026.12.04-3564be9
+signed-in yes
+model auto default
+model gpt-5.3-codex-low
+model gpt-5.3-codex-low-fast

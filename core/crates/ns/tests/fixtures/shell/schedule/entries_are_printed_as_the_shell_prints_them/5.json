@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "--preflight",
+    "--target",
+    "cron",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift schedule preflight\nHost:      <root0.c>\nWorkspace: <root0.c>\nLink:      none (task root is the workspace)\nWork:      <root0.c>\nOK   rules.json (watchMinutes 10)\nOK   punch list has 1 open item(s)\nOK   generated label com.nightshift.ns-contract-<pid>-898-schedule-preflight-shell-19445051\nOK   run log <root0.c>/.nightshift/scheduled.log\nOK   cron marker # nightshift:ns-contract-<pid>-898-schedule-preflight-shell-19445051\nOK   Claude Code shell entry parses\nOK   Codex shell entry parses\nOK   launchd plist syntax\nOK   cron line syntax\n\nClaude Code\nOK   binary <home.c>/.local/bin/claude\nWARN no bypassPermissions/allow in .claude/settings*.json — a headless Claude run may stall\n\nCodex\nOK   binary /opt/homebrew/bin/codex\nOK   recommended agent: codex exec -s danger-full-access\n\nPreflight writes nothing and registers nothing.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

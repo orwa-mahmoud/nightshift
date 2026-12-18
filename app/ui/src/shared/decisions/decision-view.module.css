@@ -1,0 +1,22 @@
+/* The question leads the decision: it is what the person reads to decide. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-md) var(--mantine-spacing-lg);
+  border-inline-start: 3px solid var(--mantine-primary-color-filled);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-primary-color-light);
+}
+
+.askTitle {
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.question {
+  font-size: var(--mantine-font-size-md);
+  line-height: 1.65;
+}

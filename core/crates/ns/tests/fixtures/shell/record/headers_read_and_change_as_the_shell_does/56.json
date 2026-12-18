@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_body '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/inbox/decisions/ship-the-tidy-pass-tonight-a9ns.md'"
+  ],
+  "stdout": {
+    "text": "# Ship the tidy pass tonight\n\nDrop blank lines in this pass, and leave the rest of the log format alone.\n\n**Default:** ship the tidy pass.\n**Rollback:** put the blank lines back.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

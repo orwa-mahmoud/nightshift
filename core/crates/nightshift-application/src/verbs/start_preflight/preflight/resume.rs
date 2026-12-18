@@ -1,0 +1,235 @@
+//! Picking up where a shift ended: its punch list, its handover and its accounting.
+
+use super::{
+    archive, control, count_boxes, exists_or_link, fence, fs, gate_usage, records,
+    restore_continued, shift_records, state_dir, targets, usage, Main, PathBuf, Restored, Verdicts,
+};
+
+/// The markers a Start clears, in the order it names them.
+pub(super) const CLEARED: [&str; 12] = [
+    "stop",
+    "stall",
+    "notified",
+    "ended",
+    "session-end",
+    "pulse",
+    "mint-failed",
+    "session",
+    "armed",
+    "watchman-tick",
+    "lock",
+    "idle-watch",
+];
+
+pub(super) fn file_name(p: &std::path::Path) -> String {
+    p.file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned())
+}
+
+impl Main<'_> {
+    pub(super) fn punch_text(&self) -> Option<String> {
+        self.site
+            .path("punch-list")
+            .filter(|p| p.is_file())
+            .and_then(|p| fs::read_to_string(p).ok())
+    }
+
+    pub(super) fn ended_id(&self) -> String {
+        self.site
+            .path("ended")
+            .and_then(|e| records::field(&e, "shiftId"))
+            .unwrap_or_default()
+    }
+
+    /// A run that has ended and whose list has no open and no stopped item: its files stay for
+    /// Archive to file.
+    pub(super) fn run_finished(&self) -> bool {
+        let site = &self.site;
+        if self.o.dry_run || !site.keeps_runs() || site.selected_run().is_none() {
+            return false;
+        }
+        if !site
+            .path("ended")
+            .is_some_and(|e| state_dir::is_plain_file(&e))
+        {
+            return false;
+        }
+        let punch = site.path("punch-list").unwrap_or_default();
+        let link = fs::symlink_metadata(&punch).is_ok_and(|m| m.file_type().is_symlink());
+        if link || (punch.exists() && !punch.is_file()) {
+            return false;
+        }
+        self.punch_text()
+            .is_none_or(|t| count_boxes(&t, ' ') == 0 && count_boxes(&t, '-') == 0)
+    }
+
+    /// Copy (`keep`) or move aside the live readings as the ended shift's. A failure is named.
+    pub(super) fn handover(&self, v: &Verdicts, keep: bool, id: &str) -> Option<PathBuf> {
+        let done = if keep {
+            usage::snapshot(&self.site, id)
+        } else {
+            usage::retire(&self.site, id)
+        };
+        match done {
+            Ok(dest) => dest,
+            Err(e) => {
+                eprintln!("start-preflight: {e}");
+                let verb = if keep { "kept" } else { "set aside" };
+                v.warn(&format!(
+                    "usage readings of shift {id} could not be {verb} - {e}"
+                ));
+                None
+            }
+        }
+    }
+
+    /// Accounting follows the work: a finished list sets its readings aside, a continued one keeps
+    /// them live. Returns whether the shift is continued.
+    pub(super) fn accounting(
+        &self,
+        v: &Verdicts,
+        cleared: &mut Vec<String>,
+        was_armed: bool,
+    ) -> bool {
+        let site = &self.site;
+        let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
+        let id = self.ended_id();
+        let plain = |key: &str| site.path(key).is_some_and(|p| state_dir::is_plain_file(&p));
+        let aside = |cleared: &mut Vec<String>| {
+            if let Some(d) = self.handover(v, false, &id) {
+                cleared.push(format!("usage->{}", file_name(&d)));
+            }
+        };
+        if plain("ended") {
+            if open_now > 0 {
+                if let Some(d) = self.handover(v, true, &id) {
+                    cleared.push(format!("usage=>{}", file_name(&d)));
+                }
+                return true;
+            }
+            aside(cleared);
+            return false;
+        }
+        if plain("stop") || was_armed {
+            return true;
+        }
+        if open_now > 0
+            && self
+                .punch_text()
+                .is_some_and(|t| usage::carries_open(site, &t))
+        {
+            return true;
+        }
+        aside(cleared);
+        false
+    }
+
+    /// A continued shift records where it broke off, keeps its item's time, comes back with its
+    /// own policy and keeps its worktree.
+    pub(super) fn continue_shift(&self, v: &mut Verdicts, last_activity: Option<i64>) {
+        let site = &self.site;
+        let mut last_pause = usage::last_pause(site);
+        let readings = usage::dir(site).is_some_and(|d| d.is_dir());
+        if let Some(at) = last_activity.filter(|a| readings && *a > last_pause.unwrap_or(0)) {
+            if usage::pause(
+                site,
+                "the shift broke off here and Start resumed it",
+                Some(at),
+            )
+            .is_ok()
+            {
+                last_pause = Some(at);
+            }
+        }
+        let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
+        if open_now > 0 && gate_usage::start(site, last_pause).is_err() {
+            v.warn("usage the accounting baseline for this Start could not be recorded");
+        }
+        if site
+            .path("ended")
+            .is_some_and(|e| state_dir::is_plain_file(&e))
+        {
+            match restore_continued(site, &self.ended_id()) {
+                Restored::From(src) => {
+                    let shown = src
+                        .strip_prefix(site.workspace())
+                        .map_or_else(|_| src.display().to_string(), nightshift_infra::paths::shown);
+                    v.ok(&format!(
+                        "policy the continued shift resumes with the policy it ran with, from {shown}"
+                    ));
+                }
+                Restored::Failed => v.warn("policy the continued shift's filed policy could not be brought back; this Start records start-defaults"),
+                Restored::Nothing => {}
+            }
+        }
+        if targets::shift_carry(site).is_err() {
+            v.warn("worktree the continued shift could not keep its worktree record; the worktree step names what to do");
+        }
+    }
+
+    /// Clear what the last shift left, hand its readings over, and reset the lease.
+    pub(super) fn reset(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+        let keep = self.run_finished();
+        self.keep_finished = keep;
+        if keep {
+            v.ok("markers kept");
+            return Ok(());
+        }
+        if self.o.dry_run {
+            v.ok("markers dry-run");
+            v.ok("lease dry-run");
+            return Ok(());
+        }
+        if control::stop_watchman(&self.site).is_err() {
+            v.refuse(
+                "watchman a recorded watchman pid could not be verified, so it was left running",
+            );
+            v.repair("pause the shift with ns stop-shift, then start again");
+            return Err(1);
+        }
+        self.ended_group = archive::group_if_claimed(&self.site, &self.ended_id());
+        let last_activity = shift_records::pulse_epoch(&self.site);
+        let was_armed = self.site.path("armed").is_some_and(|a| a.is_file());
+        let mut cleared: Vec<String> = CLEARED
+            .iter()
+            .filter_map(|k| self.site.path(k))
+            .filter(|p| exists_or_link(p))
+            .map(|p| file_name(&p))
+            .collect();
+        if self.accounting(v, &mut cleared, was_armed) {
+            self.continue_shift(v, last_activity);
+        }
+        self.drop_marker("stop");
+        control::drop_runtime_markers(&self.site);
+        if fence::deadline_passed(&self.site) {
+            self.drop_marker("deadline");
+            cleared.push("deadline".to_owned());
+        }
+        if let Some(parent) = self
+            .site
+            .path("armed")
+            .and_then(|a| a.parent().map(PathBuf::from))
+        {
+            if let Err(e) = fs::create_dir_all(&parent) {
+                eprintln!("start-preflight: {} was not created: {e}", parent.display());
+            }
+        }
+        let shown = if cleared.is_empty() {
+            "none".to_owned()
+        } else {
+            cleared.join(" ")
+        };
+        v.ok(&format!("markers {shown}"));
+        v.ok("lease reset");
+        Ok(())
+    }
+
+    /// Removes the marker the layout names `key`, naming one that stays.
+    pub(super) fn drop_marker(&self, key: &str) {
+        if let Some(path) = self.site.path(key) {
+            if let Err(e) = nightshift_infra::write::drop_path(&path) {
+                eprintln!("start-preflight: {} was not removed: {e}", path.display());
+            }
+        }
+    }
+}

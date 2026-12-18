@@ -1,0 +1,153 @@
+import { DECISION_QUERY, DECISION_SORTS, DECISION_STATES, type DecisionSort, type DecisionState } from "@contracts/plans";
+import { useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router";
+
+/** The state filter's own choice for every state at once. */
+export const ALL_STATES = "all";
+export type StateChoice = DecisionState | typeof ALL_STATES;
+
+export const STATE_CHOICES: readonly StateChoice[] = [DECISION_STATES.open, ALL_STATES, DECISION_STATES.answered, DECISION_STATES.approved, DECISION_STATES.rejected, DECISION_STATES.followUp, DECISION_STATES.later, DECISION_STATES.ignored];
+
+/** What the list can be grouped by; none is one list. */
+export const GROUPS = ["none", "project", "run", "state"] as const;
+export type Group = (typeof GROUPS)[number];
+
+export const ORDERS = ["asc", "desc"] as const;
+export type Order = (typeof ORDERS)[number];
+
+/** What the list can be sorted by: what the server sorts by, and the priority, whose order the catalog gives. */
+export const SORTS = [...DECISION_SORTS, "priority"] as const;
+export type Sort = DecisionSort | "priority";
+
+/** How the list is drawn. */
+export const VIEWS = ["cards", "table"] as const;
+export type View = (typeof VIEWS)[number];
+
+/** The page's choices, each kept in its address under the name here. */
+export const FILTER_PARAMS = {
+  state: "state",
+  words: "q",
+  project: "project",
+  run: "run",
+  item: "item",
+  by: "by",
+  priorities: "priority",
+  tags: "tags",
+  parkedFrom: "parkedFrom",
+  parkedTo: "parkedTo",
+  answeredFrom: "answeredFrom",
+  answeredTo: "answeredTo",
+  sort: "sort",
+  order: "order",
+  group: "group",
+  view: "view",
+} as const;
+
+export interface DecisionFilters {
+  readonly state: StateChoice;
+  readonly words: string;
+  readonly project: string;
+  readonly run: string;
+  readonly item: string;
+  readonly by: string;
+  /** The priorities and the tags asked for, as keys between commas; the mark for "not set" among them. */
+  readonly priorities: string;
+  readonly tags: string;
+  readonly parkedFrom: string;
+  readonly parkedTo: string;
+  readonly answeredFrom: string;
+  readonly answeredTo: string;
+  readonly sort: Sort;
+  readonly order: Order;
+  readonly group: Group;
+  readonly view: View;
+}
+
+/** What the page shows before a person chooses: the open decisions, newest first, in one list. */
+export const DEFAULT_FILTERS: DecisionFilters = {
+  state: DECISION_STATES.open,
+  words: "",
+  project: "",
+  run: "",
+  item: "",
+  by: "",
+  priorities: "",
+  tags: "",
+  parkedFrom: "",
+  parkedTo: "",
+  answeredFrom: "",
+  answeredTo: "",
+  sort: "parked",
+  order: "desc",
+  group: "none",
+  view: "cards",
+};
+
+const oneOf = <T extends string>(choices: readonly T[], value: string | null, fallback: T): T => (choices as readonly string[]).includes(value ?? "") ? (value as T) : fallback;
+
+const read = (params: URLSearchParams): DecisionFilters => {
+  const text = (name: keyof typeof FILTER_PARAMS): string => params.get(FILTER_PARAMS[name]) ?? "";
+  return {
+    state: oneOf(STATE_CHOICES, params.get(FILTER_PARAMS.state), DEFAULT_FILTERS.state),
+    words: text("words"),
+    project: text("project"),
+    run: text("run"),
+    item: text("item"),
+    by: text("by"),
+    priorities: text("priorities"),
+    tags: text("tags"),
+    parkedFrom: text("parkedFrom"),
+    parkedTo: text("parkedTo"),
+    answeredFrom: text("answeredFrom"),
+    answeredTo: text("answeredTo"),
+    sort: oneOf(SORTS, params.get(FILTER_PARAMS.sort), DEFAULT_FILTERS.sort),
+    order: oneOf(ORDERS, params.get(FILTER_PARAMS.order), DEFAULT_FILTERS.order),
+    group: oneOf(GROUPS, params.get(FILTER_PARAMS.group), DEFAULT_FILTERS.group),
+    view: oneOf(VIEWS, params.get(FILTER_PARAMS.view), DEFAULT_FILTERS.view),
+  };
+};
+
+/**
+ * The page's filters, read from its address and written back to it, so a link opens the same view
+ * and Back undoes a choice. A choice equal to the default leaves the address.
+ */
+export const useDecisionFilters = (): { readonly filters: DecisionFilters; readonly set: (change: Partial<DecisionFilters>) => void; readonly clear: () => void } => {
+  const [params, setParams] = useSearchParams();
+  const key = params.toString();
+  const filters = useMemo(() => read(new URLSearchParams(key)), [key]);
+  const set = useCallback(
+    (change: Partial<DecisionFilters>) => {
+      setParams((current) => {
+        const next = new URLSearchParams(current);
+        for (const [name, value] of Object.entries(change) as [keyof DecisionFilters, string][]) {
+          if (value === DEFAULT_FILTERS[name]) next.delete(FILTER_PARAMS[name]);
+          else next.set(FILTER_PARAMS[name], value);
+        }
+        return next;
+      });
+    },
+    [setParams],
+  );
+  const clear = useCallback(() => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      for (const name of Object.values(FILTER_PARAMS)) next.delete(name);
+      return next;
+    });
+  }, [setParams]);
+  return { filters, set, clear };
+};
+
+/** The filters other than the state, the words and how the list is laid out: how many a person has set. */
+export const narrowedBy = (filters: DecisionFilters): number =>
+  [filters.project, filters.run, filters.item, filters.by, filters.priorities, filters.tags, filters.parkedFrom, filters.parkedTo, filters.answeredFrom, filters.answeredTo].filter((value) => value !== "").length;
+
+/** The decisions request the filters ask one project for: real decisions only, notices are read apart. */
+export const decisionQuery = (filters: DecisionFilters): string => {
+  const query = new URLSearchParams({ [DECISION_QUERY.kind]: "decision", [DECISION_QUERY.sort]: filters.sort === "priority" ? DEFAULT_FILTERS.sort : filters.sort, [DECISION_QUERY.order]: filters.order });
+  if (filters.state !== ALL_STATES) query.set(DECISION_QUERY.state, filters.state);
+  for (const name of ["run", "item", "by", "parkedFrom", "parkedTo", "answeredFrom", "answeredTo", "words"] as const) {
+    if (filters[name] !== "") query.set(DECISION_QUERY[name], filters[name]);
+  }
+  return query.toString();
+};

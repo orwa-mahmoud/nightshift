@@ -226,16 +226,12 @@ and the next shift tool call reads the change.
 | `NIGHTSHIFT_ASK_OWNER` | (rules file: `askOwner.enabled`) exactly `1` turns asking by phone on for the session, `0` turns it off; anything else defers to the file. Shipped **false** |
 | `NIGHTSHIFT_ASK_OWNER_WAIT` | (rules file: `askOwner.waitMinutes`) whole minutes above `0` a shift waits for a phone reply before its default stands. Shipped **10** |
 
-**Local profiles.** `ns apply-profile` (native Windows: `ns.ps1 apply-profile`)
-can preview or copy every version-1 or version-2 JSON file in
-`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and
-`strict` profiles are version 2 and also carry shift defaults and a Gates block. That is a
-one-time local write, not a policy subscription. Fill keeps every owner value and refuses a file
-missing either native question policy. Replace rebuilds the guards from the shipped template,
-keeps every owner block (shift defaults, receipts, catalogs, retention and the rest), and applies
-the profile. The preview is the full file that is written, and a file the runtime could not load
-is never written. Apply only while unarmed. Native Windows uses PowerShell's JSON parser; it does
-not require `jq`.
+**Local profiles.** Customize applies any JSON profile in
+`plugins/nightshift/config/profiles/`; the shipped `balanced`, `fast`, and `strict` profiles also
+carry shift defaults and a Gates block. That is a one-time local write, not a policy subscription.
+Fill sets only the keys you have not set; replace sets every key the profile names. Customize shows
+the resulting changes first, writes them only on your yes and never while a shift is armed, keeps a
+copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
 
 **Idle window.** `idleWindowMinutes` (shipped **30**, `NIGHTSHIFT_IDLE_WINDOW` for one session) is how long a live worker must stay quiet before the watchman stops its process tree and revives the shift. Quiet means a stale pulse, an unchanged transcript or rollout, under a second of CPU across that tree, and no build, test, or browser child. Any of those signals resets the window. Missing or unreadable is 30. Two failed revivals of that worker write one parking-lot notice and stop retrying until the worker is busy again or the next Start.
 
@@ -259,13 +255,52 @@ and stands by for you, and it does not revive that limit even once the reset com
 that moves again ends the hold. `0` waits for any reset. Missing or not whole hours reads as 5;
 `NIGHTSHIFT_WATCH_LIMIT_MAX_WAIT_HOURS` overrides it for a session.
 
-**Retention** lives in the same rules file under `retention`, and is not shift-scoped: it is
-read only by Nightshift Archive. Both `runtimeLogDays` and `archiveDays` default to `0`
-(keep forever). A positive integer is an opt-in age in days. Archive retention uses the current
-`archive.root`. If you change it, folders under the previous root stay there until you select
-that root again and apply retention. Archive prints the exact
-eligible paths first; deletion needs an explicit yes and never runs from a hook, start,
-status, Doctor, or recovery.
+**Signing** lives in the rules file under `signing`, and is opt-in: with nothing set every action is
+recorded unsigned, as before, and `ns verify` still classifies each one. `require` lists action keys
+that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits
+3 while one does not verify. `warn: true` reports every unsigned action as a warning. A signature
+says who signed, not that the work is complete; a copy of the project knows only the revocations it
+has seen.
+
+**Retention** lives in the same rules file under `retention`, and is not shift-scoped: only
+`ns retain-history`, which Nightshift Archive runs, applies it. Cleaner and Organize History never
+do. Everything defaults to keeping: `0` or no limit keeps indefinitely.
+
+| Key | Default | Values |
+|---|---|---|
+| `runtimeLogDays` | `0` | Whole days the logs the agent's host writes outside any run are kept; today that is the scheduled-run log. `NIGHTSHIFT_RETENTION_RUNTIME_LOG_DAYS` overrides it for a session |
+| `archiveDays` | `0` | Whole days a filed shift folder under the current `archive.root` is kept, counted from the shift's recorded end, else the date the folder is named for, else its last change. `NIGHTSHIFT_RETENTION_ARCHIVE_DAYS` overrides it for a session |
+| `policies` | none | More limits: `{ "category", "scope", "maxAgeDays", "maxBytes", "maxCount" }`. `category` is `filedShifts`, `runtimeLogs`, `evidence` (one item's evidence in a filed shift), `receipts` (one receipt in a filed shift) or `historyDetail` (one condensed-history file). `scope` is a path pattern under `.nightshift/`, `*` matching any run of characters. `maxBytes` and `maxCount` keep the newest items within the limit |
+| `exclude` | none | Path patterns no policy considers |
+| `pin` | none | Path patterns always kept |
+
+```json
+"retention": {
+  "archiveDays": 365,
+  "policies": [{ "category": "evidence", "scope": "archive/2025-*", "maxBytes": 500000000 }],
+  "pin": ["archive/2025-03-14"]
+}
+```
+
+Pins and protections come first, then exclusions, then the strictest limit that applies: an item is
+a candidate when any applicable limit expires it, and a looser policy never overrides a stricter day
+setting. An item that holds a pinned or excluded path is pinned or excluded with it. Retention also
+keeps, whatever the limits say, a filed shift with open work or one a live shift files into, one an
+interrupted archive needs, anything a kept record links to, a signed action a kept record needs to
+verify, a record a kept signed action acted on, a disputed action and the key roster. A value that
+cannot be read is named in the preview and keeps everything; rules that do not read remove nothing.
+
+The preview writes nothing and shows storage by category, each candidate with its rule, reason,
+size, the records that link to it, Git tracking and whether an export holds it, and each protected
+item with why. Removal takes the owner's explicit approval of named candidates: each is checked
+again under the site lock, a changed or newly protected one is skipped with its reason, and every
+removal and skip is recorded in the archive root's retention log,
+`.nightshift/archive/retention-log.md` by default, which also tells a deliberate expiry from a
+record that is simply missing. Removal is local: it never runs `git rm` and never rewrites Git
+history, so tracked copies stay in history and in other clones. `--export` writes candidates to a
+`.tar.gz` with a SHA-256 manifest, verified by reading it back; `--restore` puts one back, checked
+against its manifest. If you change `archive.root`, folders under the previous root stay there until
+you select that root again. Retention never runs from a hook, start, status, Doctor, or recovery.
 
 **Plan room** lists live under `planRoom` and apply only to the conversation the plan room binds.
 `blockedTools` holds tool names, with `*` matching any run of characters (`mcp__slack__*`), and
@@ -282,6 +317,37 @@ own files, and the planning conversation cannot change `rules.json`.
 }
 ```
 
+### Repeated identical failures
+
+```json
+"loopGuard": { "warnAt": 6, "stopAt": 0 }
+```
+
+When the same tool call fails the same way `warnAt` times in a row, with nothing else done in
+between, the shift is told once, in a sentence that names the tool and never the command. What it
+does next is the model's call, including trying again. `0` never warns.
+
+`stopAt` is off (`0`) unless you set it. Set above zero, the next request identical to the one
+that has failed that many times in a row is refused once, with the reason, and the count starts
+again, so the same request runs when it is sent again. A different request is never refused, and
+no session is restarted or ended for this.
+
+A streak is one run, one item and one session. It ends on an edit, any other tool call, a
+success, a different input or a different result, a wait or a poll, and a change of item. Reads
+are left out: they neither count nor end it. A failure's durations, times and dates are left out
+of the comparison, so the same failure reads the same however long it took. Only a fingerprint
+and a count are kept, on the computer that runs the session, never the command or its output.
+Where a host's events do not let failures be put in order, nothing is counted and work goes on;
+Doctor names what each host leaves unseen. The shift log records each warning and each refusal.
+A run's own rules file answers before the shared one.
+
+| Host | What the guard sees |
+| --- | --- |
+| Claude Code | Every failed call, its id and how long it took. |
+| Cursor | Every failed call and its id. |
+| Codex | A failed shell command where its payload carries an exit status. |
+| Antigravity | No result for a call: nothing is counted. |
+
 ### Ask the owner by phone
 
 ```json
@@ -294,9 +360,39 @@ Only the shift's own significant calls ping: a data model, public API or behavio
 
 This needs a host that reaches your phone and carries the reply back, which today means Claude Code with Remote Control connected; [Setting up your phone on Claude Code](#setting-up-your-phone-on-claude-code) below covers it. Elsewhere, and in a session the watchman revived, decisions are parked as usual. Start reports which case you are in; Doctor reports the setting. `notifyCommand` stays the shift-end ping and is not involved.
 
+### Ask the owner live in the app
+
+```json
+"askOwner": { "mode": "ask", "waitMinutes": 10, "onTimeout": "default" }
+```
+
+`askOwner.mode` is `default` unless you change it: a decision is parked with its default, and the
+default ships. With `ask`, every decision a shift parks also opens a card in the app, on every
+host: its question, its default, Approve, Reject, an answer in your own words, and the time left.
+The browser shows its own notification when the app is in the background and you allowed it, and
+the phone ping still goes out where the host has one. Your answer is written by `ns decide` and
+reaches the shift as a message at its next step.
+
+`askOwner.onTimeout` says what happens to a decision nobody answered in `waitMinutes`:
+
+| Value | What the shift does | An answer that comes later |
+| --- | --- | --- |
+| `default` (shipped) | Applies its default; the decision stays open for the morning, as it does today. | Reaches the shift as a message and is recorded as a follow-up. |
+| `defer` | Leaves the decision undecided and carries on with work that does not depend on it. | Answers the decision. |
+| `wait` | Works other items, then waits for you. | Answers the decision. |
+
+The time to answer is kept in the decision's own file, so a reload, a second window or a restart
+reads the same deadline. The first answer is the answer: a second window that answers at the same
+moment is told its answer did not take effect and shown the one that did, and the same press sent
+twice counts once.
+
+Set the three values for a project in Settings, or with `ns ask-owner --mode ask --wait 10
+--on-timeout defer`. One run can keep its own: Settings lists each run, and `ns ask-owner --run
+<name> --on-timeout wait` writes only that key to the run's own rules file.
+
 #### Setting up your phone on Claude Code
 
-Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before `ns remote-control --on` sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
+Install the Claude app on your phone, sign in with the same account, and turn phone questions on in Setup or Customize. Nightshift then sets `agentPushNotifEnabled` to `true` in `.claude/settings.local.json` in the folder Claude Code was opened in, where it reads project settings (not the workspace or a shift worktree when those differ), and asks you one question before it sets `remoteControlAtStartup` to `true` in your user settings, `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that variable is set). It sets no other key. A yes makes every Claude Code session in every project visible from your phone, from the next session you start. If you say no, `/remote-control` connects one session and `claude --rc` starts one connected.
 
 | `/config` toggle | Setting | Notes |
 |---|---|---|
@@ -319,7 +415,8 @@ the default in the table.
 
 | Key | Default | Values |
 |---|---|---|
-| `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence the punch list itself names |
+| `verificationProfile` | `fast` | `fast` never runs the punch list's `## Gates`, `balanced` runs them once before clock-out, `strict` before every tick and once at the end, `custom` is the cadence `verificationEvery` names, or the punch list itself when it is empty |
+| `verificationEvery` | `""` | With `custom`, how often the gates run: `3 items` after every three items, `45 minutes` by the clock, and once more at the end. The shift is told when they are due, and the run's page shows when they ran |
 | `hours` | `null` | A whole number of hours for a composed shift, or `null` to be asked. A finite punch list can still end at its last tick with no clock |
 | `execution` | `run-direct` | `review-first` shows the composed shift before it runs; `run-direct` starts it. Neither widens what the shift may do |
 | `toolingPolicy` | `auto-add` | `existing-tools`, `review-missing`, or `auto-add`. Artifact mode is always `existing-tools` |
@@ -331,6 +428,28 @@ the default in the table.
 
 A new workspace verifies nothing, because the gates a new owner has not written yet should not fail
 a shift. Set a profile once you have commands worth running.
+
+A plan can say how its own run works, under a `## Run` heading above its items. Start writes what it
+says into that run's own rules file, so the project's rules and other runs stay as they are:
+
+```text
+## Run
+
+- Checks: after every 3 items
+- Questions: ask, wait 10 minutes, then use the default
+- Length: 5 hours
+- Main: claude model opus effort high
+- Helpers: at most 3 at once: 2 × cursor model grok; 1 × codex
+```
+
+`Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
+minutes`. `Questions` is `use the default and go on`, or `ask, wait N minutes, then` one of `use the
+default`, `leave it open and go on` and `keep waiting`. `Length` is `no limit` or a number of hours,
+after which the run starts nothing new. `Main` is the agent the run starts on when the command names
+none. `Helpers` is how many may work at the same time and, after the colon, which agents they are;
+`none` works alone. An item's own `Touches:` line names the files it changes, so items that share
+none can be worked side by side. A line left out keeps the project's setting. The app's plan
+page and Start window write the same lines.
 
 `baselineGates`, at the top level of `rules.json`, defaults to `false`. Set it to `true` and Start
 runs each `## Gates` command once in the work target before arming: a green gate is reported, and a
@@ -441,6 +560,12 @@ first remaining entry is next. When that host is the last remaining entry, reviv
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
+`workers.fallbackAfter` is how many launches in a row may fail at once before the coordinator
+moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
+error the host reports as final. `workers.cooldownMinutes`, shipped `30`, is how long the
+destination left is not tried again. Each fallback entry may also name a `connection`, a provider
+connection of its host, which runs with that connection's own settings.
+
 `workers.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
 value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a run file
 that sets only this integer replaces the team's wait for that run.
@@ -472,8 +597,8 @@ hosts, with the command's first word and whether that program is on `PATH`.
 ## Catalogs
 
 Every catalog — shifts, evidence entries, quality-gate stacks, edge-case packs — takes the owner's own
-entries the same way. An entry is one Markdown file, named for its key, in one of these places,
-highest precedence first:
+entries the same way. A catalog is a tree of Markdown entries in each of these places, highest
+precedence first:
 
 1. this project: `.nightshift/catalogs/<catalog>/`
 2. the folders `catalogs.<catalog>.paths` names, in the order given
@@ -481,11 +606,32 @@ highest precedence first:
    (`~/.config` when unset), `%APPDATA%\nightshift\catalogs\<catalog>\` on Windows
 4. the shipped catalog
 
-An entry of the same key replaces a lower one, and `ns catalog-index --catalog <catalog>` names the
-source that won and the ones it replaced. `ns catalog-new --catalog <catalog> --key <key>` starts an
-entry from the template in force (`--user` for every project), and
-`ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads from it. The
+Every place holds the same tree. Folders group entries, to any depth, and a folder's `README.md`
+names its group. An entry is <name>.md, or a folder `<name>/` holding general.md with one more
+file per concern beside it. An entry's key is its path below the catalog folder, such as
+`languages/php/laravel`, and a name is lowercase words joined by hyphens. An entry at the top
+level is keyed by its name alone.
+
+An entry replaces a lower one at the same key, and `ns catalog-index --catalog <catalog>` names the
+source that won and the ones it replaced; `--groups` lists the folders. A key can be written by
+its last segments when one entry alone ends with them, so `php/laravel` names
+`languages/php/laravel`, and `ns catalog-index --catalog <catalog> --resolve <key>` answers with
+the nearest entry above when the catalog holds none at that key. `ns migrate-state` offers to move
+each top-level entry of yours, in the project and in your user folder, into the folder its name or
+title matches, and names each one it leaves in place. Customize starts an entry from the template in force
+(`ns catalog-index --catalog <catalog> --template`), in the project or in your user folder for every
+project, and `ns catalog-index --catalog <catalog> --check-draft <file>` checks what Nightshift reads
+from it. The
 template is a starting point; an entry may use any headings.
+
+`ns catalog` makes each change to the two folders that are yours to write: the team's, in the
+project, and your own, in your user folder. It makes and moves folders, moves an entry, copies
+the entry in force so you can change it, starts one from the template, and saves a text only
+after the check passes. `ns catalog hide --key <key>` takes an entry, or everything under a
+folder, out of what `ns catalog-index` lists: for the team, or with `--for me` for you alone. The
+keys are kept in a `.hidden` file in that folder, one a line; the entry stays where it is and
+`ns catalog show` brings it back. A shipped entry cannot be deleted, only hidden. The app's
+Catalogs page, on a project, does all of this with the same command.
 
 | Key | Default | Values |
 |---|---|---|
@@ -564,11 +710,11 @@ history, after previewing the exact paths and asking. See [Archive and continue]
 | `root` | `archive` | Directory the shift folders live in, relative to `.nightshift/`. The name is yours; where it sits is not — an absolute path, a path containing `..`, or a symlink is refused rather than followed, and Archive says so. Writing outside the state area is an unsupported request, not a setting |
 | `layout` | `date` | `date` files the first shift of a day under `YYYY-MM-DD` and each later one under `YYYY-MM-DD-shift-2`, `-shift-3` and so on; `shift` gives each shift a `shift-<id>` directory; `name` uses the name on the punch list's title line (`# Punch List — Archive follow-ups` files under `archive-follow-ups`); `date-name` uses both (`YYYY-MM-DD-archive-follow-ups`). A shift with no name files by date. Every way, one folder holds one shift, laid out like the live site, and filing a shift again returns to its own folder |
 | `templatePath` | `""` | A Markdown template for the summary Archive prints: wording and layout only, on the same terms as the handoff template |
-| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:history-cleanup` keeps and drops, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
+| `historyTemplatePath` | `""` | A Markdown file saying what `/nightshift:organize-history` and `/nightshift:history-cleanup` keep and drop, relative to the workspace. Empty uses the plugin's [`keep-drop.md`](../plugins/nightshift/skills/nightshift/references/history/keep-drop.md); copy it and edit the copy. It shapes the condensed history and never authorizes a deletion |
 
 A template copied from a plugin file opens with a marker line naming the file, the plugin version
-and a digest of the plugin's copy (`ns template-status stamp <path>` prints it). `ns template-status`
-then reports each template a setting names as `current`, `behind` (the plugin's file has changed
+and a SHA-256 digest of the plugin's copy. Customize and Doctor compare it with the plugin's file
+now and report each template a setting names as `current`, `behind` (the plugin's file has changed
 since), `gone`, `unmarked` or `missing`. It never rewrites an owner file; Doctor lists the same lines
 as warnings.
 

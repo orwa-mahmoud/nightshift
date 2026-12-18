@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "show",
+    "--run",
+    "r123",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "run r123\nfile: <root0.c>/.nightshift/schedules/runs/abcd/r123.md\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\nnote: all green\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

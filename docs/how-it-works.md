@@ -23,7 +23,8 @@ Markdown:
 - `receipts/` — live item progress, results, verification, and measured token usage and duration;
 - `inbox/decisions/` — one file per decision made without blocking the run; `inbox/parking-lot.md` is the table of them, and `.nightshift/decisions.md` lists every decision of the project;
 - `inbox/snag-log.md` — problems found and their disposition;
-- `staging/drafting-table.md` — known work that has not been promoted into the active shift;
+- `staging/drafts/` — one file per draft or idea: known work for a later shift, with
+  `staging/drafting-table.md` as the table of them;
 - `staging/work-orders.md` — catalog work composed by Hunt or Quality, created the first time Hunt
   stages an order;
 - `product/product-research.md` and `product/opportunity-map.md` — evidence and continuation state
@@ -35,6 +36,32 @@ work target, usage accounting and the evidence ledger — sits in `run/`, so the
 `.nightshift/` holds only what the owner opens. The
 [state map](../plugins/nightshift/skills/nightshift/references/shift/state-map.md) names every
 file and who writes it.
+
+### What goes where, and how records link
+
+A shift leaves three kinds of things for you, and you turn them into work:
+
+- **A decision** is a question only you can answer. The shift chose a default and went on. You keep the
+  default, change it, put it into a plan as a follow-up, or put it off.
+- **A finding** is something a shift saw. A bug is fixed on the spot and the finding says how. One left
+  open waits for you: close it, or keep it as a draft.
+- **A draft** is known work for a later shift, yours to write or to ask for. An **idea** is a draft that
+  is not worked out yet. Pick some, and they become the items of a plan.
+
+Each can carry a **priority** and **tags**. Both are catalogs, so you can rename, recolour, reorder, hide
+or add to them for yourself or for the team. Critical, High, Medium and Low ship, each with the words for
+when to use it, and lists show the most urgent first.
+
+Records link both ways. Put a decision off, and the decision names the draft and the draft names the
+decision. Put the draft into a plan, and the item names the draft and the draft names the plan. From any
+of them you can follow the work back to the question it came from.
+
+**An older drafting table.** Drafts used to be lines of one page, `staging/drafting-table.md`. The page is
+now built from one file per draft. The first `ns draft` command, `ns pages` or a look in the app moves each
+box and bullet below the line into its own file, and the page lists it from there: nothing is rewritten by hand and nothing is lost.
+A `## Plan` heading and any other text on the page stay as you wrote them. When a team shares the folder
+through Git, everyone needs this version of Nightshift to see the drafts in full. An older version shows
+the table, and a line typed there with one becomes a draft the next time a newer version reads it.
 
 Completion lives in checkboxes, not in a conversational claim. Normal clock-out is reached only
 when every open `- [ ]` under `## Items` is ticked; checkboxes elsewhere in the file do not belong
@@ -123,14 +150,10 @@ authoritative.
 Artifact mode is always `existing-tools`. Start never asks: a composition step records the choice on the policy
 snapshot, and Start works with what it finds.
 
-**Parsers.** The plugin needs no Python. POSIX hooks read `rules.json` with a bundled reader that
-needs neither `jq` nor `python3`; an unreadable or unsupported rules file fails closed and does not
-arm. `shift-policy.json` is JSON that the bash helpers read with `jq`, falling back to a bundled
-`python3` program when `jq` is absent — with neither installed, Start says so and arms from
-`rules.json` alone rather than asking the owner to install anything. An MCP payload the hardhat
-cannot decode is treated as if it addressed the process lease, so an opaque call is denied rather
-than waved through. Native Windows uses PowerShell's built-in `ConvertFrom-Json` throughout and
-needs no third-party parser.
+**Parsers.** The core reads `rules.json`, `shift-policy.json` and every hook payload itself, so no
+platform needs `jq`, Python or another parser. An unreadable or unsupported rules file fails
+closed and does not arm. An MCP payload the hardhat cannot decode is treated as if it addressed the
+process lease, so an opaque call is denied rather than waved through.
 
 ## Mechanical gates and owner rules
 
@@ -171,7 +194,9 @@ Setup offers to add it.
 With `askOwner` on, a significant owner decision is still parked with its default, and the shift
 also pings the owner's phone and keeps working. A reply in the host's app becomes the decision;
 after `waitMinutes` without one the default stands and the entry says the shift tried. See
-[Ask the owner by phone](knobs.md#ask-the-owner-by-phone).
+[Ask the owner by phone](knobs.md#ask-the-owner-by-phone). With `askOwner.mode` set to `ask`, each
+parked decision also opens a card in the app with the time left to answer; see
+[Ask the owner live in the app](knobs.md#ask-the-owner-live-in-the-app).
 
 Run directly authorizes reasonable, reversible implementation defaults without a second approval
 pause. Significant decisions, rejected paths, and rollback instructions stay in decision files
@@ -229,7 +254,7 @@ prompt payload carries.
 holding where the discussion stands, the decisions, the options rejected with the reason, and the
 open questions. The agent writes it as the discussion moves, without asking. `plan-enter` lists every
 open plan, so a new conversation, a compaction or a new day resumes where the last one stopped. An
-entry closes as `captured` (the plan went to the drafting table, on your yes) or `dropped`, and
+entry closes as `captured` (the plan is in its own file, on your yes) or `dropped`, and
 Archive files closed entries with the shift.
 
 **Morning review.** `plan-enter` also lists what the last shift left for you: the morning receipt,
@@ -271,19 +296,24 @@ recorded. Until the recovered child's first observed call binds its new identity
 distinguish that child from a helper conversation, so only the child carrying the recovery nonce is
 admitted. Once bound, unrelated conversations are free again.
 
-Native Windows uses the same lease and marker contract through bundled PowerShell. Hooks identify
-the host ancestor through `Win32_Process`, verify a recorded PID with its UTC start time, and
-protect lease capabilities with a private Windows ACL. Task Scheduler generation is the Windows
+Native Windows runs the same core with the same lease and marker contract. It identifies the host
+ancestor through `Win32_Process`, verifies a recorded PID with its creation time, and gives the
+lease and session records an access list of their own. Task Scheduler generation is the Windows
 counterpart to launchd, cron, and systemd generation. The complete parity and the conservative
 limits around process evidence, login state, and filesystems are documented in
 [Native Windows](windows.md#native-windows).
 
 Claude Code provides additional transcript and session signals. Its liveness ladder checks the
-shift transcript for the owner's Escape first, then checks current transcript activity, the
-recorded process, the host's `claude agents --json` roster, and other Claude processes in the
+shift transcript for the owner's Escape first, then checks current transcript activity (the
+session's own transcript or a subagent of the session still at work), the recorded process, the host's `claude agents --json` roster, and other Claude processes in the
 project. Any positive evidence of live work—or unavailable process evidence—stands down rather
 than guessing. A live session whose latest conversation event is an API error can instead be
 classified as wedged and resumed. A clean `SessionEnd` also stands the watchman down.
+
+A session that waits on its own subagents is working, not stopping. While one of them is still at
+work, the clock-out gate lets the session's turn end with the shift armed, and Claude Code wakes the
+session when the subagent reports. A subagent silent for the idle window (`idleWindowMinutes`) no
+longer counts, so a hung one falls back to the usual hold and revival.
 
 Positive revival evidence is the inverse: a recorded process proved dead, a responsive host roster
 without the shift session, or an API-error event at the end of a live conversation with nobody
@@ -334,17 +364,36 @@ night over.
 ### Moving the coordinator
 
 Those resume attempts stay on the host that owns the shift. `workers.coordinator.fallback` is a
-separate list: later hosts the watchman may start when this one cannot continue. Each entry
-records its own `host`, `model` and `effort`. An entry with no host, or a host other than
-`claude`, `codex`, `cursor` or `antigravity`, is skipped. The list is walked forward. When the
-host that owns the shift is absent from what remains, the next start is the first entry. When
-that host is in the list, the next start is the entry after it. When nothing follows it, revival
-stays on the host it has.
+separate list: later destinations the watchman may start when this one cannot continue. Each
+entry records its own `host`, `connection`, `model` and `effort`, each kept apart, and one left
+out is that host's own default. An entry with no host, or a host other than `claude`, `codex`,
+`cursor` or `antigravity`, is skipped. The list is walked forward, and the entry in use is
+remembered by its place, across restarts of the watchman, so two entries on one host (two
+provider connections, say) are two destinations. While your own selection runs, the next start
+is the first entry; an entry that only repeats your host, naming no connection and no model, is
+that selection and is passed over. When nothing follows the entry in use, revival stays where it
+is.
+
+A move starts a fresh session in the run's own worktree. It is given your fresh revival prompt
+and a short handoff made from the run's records: the run, the folder to work in, the punch list,
+the item in hand and its receipt, the rules, your messages and the parked decisions. Nothing of
+the earlier conversation goes with it: no session id, no transcript, no summary. The handoff is
+the same few lines however long that conversation was. If the records leave one question open,
+`ns recall --find "<words>"` returns a short excerpt of the run's own earlier session, where the
+computer that ran it still keeps it; a shift never needs it to carry on.
 
 The watchman consults the list before it stands by or resumes, for a usage limit, an idle session
 whose turn ended on a limit, a wedge, or a revival the host did not accept. Three cases start the
 next host:
 
+- The host reports an error that trying again cannot fix: a lost sign-in, no credit, an endpoint
+  that is gone. This moves at once.
+- Launches keep failing at once: the CLI reports an error, at most one turn, no tokens, and ended
+  within seconds, `workers.fallbackAfter` times in a row (shipped 3). A figure the CLI does not
+  report is unknown and never counts as nothing done, and a launch that did work starts the count
+  again. `1` moves on the first; `0` turns moving for failed launches off, terminal errors
+  included. The destination left is not tried again for `workers.cooldownMinutes` (shipped 30),
+  and the shift log, one notice and Doctor say so with the time.
 - The host's record names a reset further away than `workers.coordinator.waitMinutes`. The
   shipped value is 20. A missing value means 20. `0` moves as soon as the limit is seen. A reset
   inside the wait stays here when the watchman was going to wait it out. A session it was about
@@ -603,8 +652,8 @@ item's receipt with the shift and keeps an open item's receipt live.
 Repository mode follows the contract's commit policy: per-item commits, a coherent batch, or
 uncommitted work when requested.
 
-Cited reports in that folder follow `cited-research.md` and
-`ns check-report` (native Windows: `ns.ps1 check-report`). Hunt's SEO audit,
+Cited reports in that folder follow `cited-research.md`, whose rules the agent checks against
+the source manifest before it ticks. Hunt's SEO audit,
 documentation writing, and research-synthesis entries inherit that contract. Entries that need a
 repository are skipped in a plain folder; [Shift modes](shift-modes.md#tools-and-workspaces) lists
 them.

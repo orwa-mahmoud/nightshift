@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "tsc",
+    "--input",
+    "/no/such/file"
+  ],
+  "stdout": {
+    "text": "unavailable tsc: the input is not a readable file\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

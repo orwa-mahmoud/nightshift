@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
+    "--project",
+    "<root0.c>",
+    "--run"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "status: --run needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

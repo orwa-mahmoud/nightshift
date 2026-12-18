@@ -1,0 +1,453 @@
+import type { AppEvent } from "@contracts/events";
+import { EVENT_TYPES } from "@contracts/events";
+import { RUN_STATES, type RunDetail } from "@contracts/runs";
+import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeline";
+import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
+import { ACTION_KINDS } from "@contracts/catalog";
+import { NAMESPACES } from "@core/constants";
+import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
+import { useReducedMotion } from "@mantine/hooks";
+import { reportError } from "@shared/api/report-error";
+import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
+import { useAction } from "@shared/catalog/context";
+import { decisionKey } from "@shared/decisions/answer";
+import { DecisionReader } from "@shared/decisions/DecisionView";
+import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
+import { useFormat } from "@shared/format";
+import { projectRunPath } from "@shared/project-tabs";
+import { PageAction, PageHeading } from "@shared/ui/PageActions";
+import { useProjectTrail } from "@shared/projects/project-trail";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate, useParams } from "react-router";
+import { IconArrowLeft, IconPlayerPauseFilled, IconPlayerPlayFilled } from "@tabler/icons-react";
+import { useRun, useTimeline } from "../api";
+import { RunActions } from "../run-panels";
+import { ReceiptReader } from "../run-records";
+import { castOf } from "./cast";
+import { useFigureName } from "./departures";
+import { FloorDepartures } from "./FloorDepartures";
+import { FloorGlance, useWorkerName } from "./FloorGlance";
+import { FloorMoments } from "./FloorMoments";
+import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
+import { glanceOf } from "./glance";
+import { playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
+import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
+import { stageAt } from "./stage";
+import { SECOND_MS } from "@core/time";
+import { enumOf } from "@shared/catalog/arguments";
+
+const TICK_MS = 100;
+/** A step of at most this many moments forward is acted out; a longer jump shows the floor as it stands there. */
+const FEW_MOMENTS = 2;
+
+/** The floor's colours from the app's theme, so it follows light and dark. */
+const usePalette = (): FloorPalette => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const theme = useMantineTheme();
+  const scheme = useComputedColorScheme("light");
+  return useMemo(() => {
+    const shade = (color: string, light: number, dark: number) => theme.colors[color]?.[scheme === "dark" ? dark : light] ?? "#888888";
+    return {
+      labels: {
+        plan: t("floor.planBoard"),
+        parking: t("floor.parkingBoard"),
+        item: (number) => t("floor.item", { number }),
+        left: Object.fromEntries(Object.values(LEAVE_REASONS).map((reason) => [reason, t(`floor.left.${reason}`)])) as Record<LeaveReason, string>,
+      },
+      station: {
+        waiting: shade("gray", 4, 5),
+        blocked: shade("gray", 6, 7),
+        working: shade("blue", 5, 6),
+        review: shade("violet", 5, 6),
+        done: shade("teal", 5, 6),
+        stopped: shade("orange", 5, 6),
+      },
+      paused: scheme === "dark" ? theme.colors.dark[4] : theme.colors.gray[4],
+      decision: shade("yellow", 5, 5),
+      failed: shade("red", 6, 5),
+    };
+  }, [theme, scheme, t]);
+};
+
+/** Opens a helper's own run; says so plainly when the records hold none for it. */
+const HelperLink = ({ projectId, helperRunId }: Readonly<{ projectId: string; helperRunId: string | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  if (helperRunId === undefined) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t("floor.noHelperRun")}
+      </Text>
+    );
+  }
+  return (
+    <Anchor component={Link} to={projectRunPath(projectId, helperRunId)}>
+      {t("floor.openHelper")}
+    </Anchor>
+  );
+};
+
+/** The helper run a figure on the floor stands for: the same role, item and lane. */
+const helperRunOf = (helpers: RunDetail["helpers"], worker: FloorWorker | undefined) =>
+  worker === undefined || worker.role === COORDINATOR ? undefined : helpers.find((helper) => helper.role === worker.role && helper.itemId === worker.itemId && helper.lane === worker.lane);
+
+/** The receipt the reader shows: the one it stepped to from the picked station's own, else that station's. */
+const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: string; readonly to: string } | null): string | null => {
+  if (pickedReceipt === null) return null;
+  return stepped?.from === pickedReceipt ? stepped.to : pickedReceipt;
+};
+
+/** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
+const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boolean }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  if (!paused && !ended) return null;
+  return (
+    <Group gap="xs">
+      {paused && <Badge color="gray">{t("floor.paused")}</Badge>}
+      {ended && <Badge color="teal">{t("floor.ended")}</Badge>}
+    </Group>
+  );
+};
+
+const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={onClick}>
+      {playing ? t("floor.pause") : t("floor.play")}
+    </Button>
+  );
+};
+
+/** Moments that give work to somebody. */
+const TAKES_WORK: ReadonlySet<TimelineKind> = new Set([TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined]);
+
+/** A time kept inside the shift, when its span is known. */
+const within = (span: ReturnType<typeof spanOf>, time: number): number => (span === null ? time : Math.min(span.to, Math.max(span.from, time)));
+
+/** How many moments have happened by `at`. */
+const momentsBy = (events: readonly TimelineEvent[], at: number): number => events.filter((event) => Date.parse(event.at) <= at).length;
+
+/** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
+export const FloorPage = () => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  const { projectId = "", runId = "" } = useParams();
+  const trail = useProjectTrail(projectId);
+  const navigate = useNavigate();
+  const run = useRun(projectId, runId);
+  const timeline = useTimeline(projectId, runId);
+  const floorDecisions = useProjectQuestions(projectId);
+  const workerName = useWorkerName();
+  const { t: tAgents } = useTranslation(NAMESPACES.agents);
+  const figureName = useFigureName();
+  const { dir } = useDirection();
+  const side = dir === "rtl" ? "left" : "right";
+  const palette = usePalette();
+  const reducedMotion = useReducedMotion();
+  const [holder, setHolder] = useState<HTMLDivElement | null>(null);
+  const scene = useRef<FloorScene | null>(null);
+  const shownMoments = useRef(0);
+  const [noWebgl, setNoWebgl] = useState(false);
+  const [extra, setExtra] = useState<readonly TimelineEvent[]>([]);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [cinematic, setCinematic] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  /** Whether the newest moment is followed, as the person last chose; a live run is until they seek. */
+  const [followed, setFollowed] = useState<boolean | null>(null);
+  const [speed, setSpeed] = useState<Speed>("normal");
+  const [picked, setPicked] = useState<FloorPick | null>(null);
+
+  const events = useMemo(() => withLive(timeline.data?.events ?? [], extra), [timeline.data, extra]);
+  const span = spanOf(events);
+  const items = run.data?.items ?? [];
+  const live = run.data?.state === RUN_STATES.armed;
+  const following = followed ?? live;
+  // Following live reads the newest moment in the same render it arrives in, so no update waits.
+  const at = (following ? span?.to : cursor) ?? span?.to ?? 0;
+  const order = timeline.data?.after;
+  const state = useMemo(() => floorAt(items, events, at, order), [items, events, at, order]);
+  const seats = timeline.data?.seats;
+  const ownModel = run.data?.models[0];
+  const cast = useMemo(() => castOf(events, seats ?? [], ownModel), [events, seats, ownModel?.host, ownModel?.model]);
+  const stage = useMemo(() => stageAt(state, cast, at), [state, cast, at]);
+  const stageRef = useRef(stage);
+  stageRef.current = stage;
+  const atRef = useRef(at);
+  atRef.current = at;
+
+  // New moments of a running shift arrive on the live stream.
+  const onEvent = useCallback(
+    (event: AppEvent) => {
+      if (event.type !== EVENT_TYPES.timeline || event.projectId !== projectId || event.runId !== runId) return;
+      setExtra((current) => [...current, event.event]);
+      // Who took the work is in the timeline, not in the moment.
+      if (TAKES_WORK.has(event.event.kind)) void timeline.refetch();
+    },
+    [projectId, runId, timeline.refetch],
+  );
+  useAppEvents(onEvent);
+  // Moments sent while the live stream was broken are read again from the timeline, in order, once.
+  const refetchTimeline = useCallback(() => void timeline.refetch(), [timeline.refetch]);
+  useAppStreamOpened(refetchTimeline);
+
+  useEffect(() => {
+    if (!playing || span === null) return undefined;
+    const times = playbackTimes(events);
+    const timer = setInterval(() => {
+      // The next moment waits until everyone has done what this one asked of them.
+      if (scene.current?.busy === true) return;
+      setCursor((current) => {
+        const next = playOn(times, current ?? span.from, TICK_MS, speed);
+        if (next >= span.to) {
+          setPlaying(false);
+          return span.to;
+        }
+        return next;
+      });
+    }, TICK_MS);
+    return () => { clearInterval(timer); };
+  }, [playing, speed, events, span?.from, span?.to]);
+
+  useEffect(() => {
+    const element = holder;
+    if (element === null || run.data === undefined) return undefined;
+    try {
+      const created = new FloorScene(element, palette, reducedMotion, setPicked);
+      created.onManualCamera = () => { setCinematic(false); };
+      created.build(stageRef.current.papers, cast, figureName);
+      created.show(stageRef.current, false);
+      shownMoments.current = momentsBy(events, atRef.current);
+      created.setTime(atRef.current);
+      scene.current = created;
+    } catch (error) {
+      reportError(error, "floor:webgl");
+      setNoWebgl(true);
+      return undefined;
+    }
+    return () => {
+      scene.current?.dispose();
+      scene.current = null;
+    };
+    // The scene is built once per run's set of items; colours and state follow below.
+  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), cast.slots, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
+
+  useEffect(() => {
+    scene.current?.direct(cinematic && !reducedMotion);
+  }, [cinematic, reducedMotion, holder, cast, palette]);
+  useEffect(() => scene.current?.repaint(palette), [palette]);
+  useEffect(() => {
+    const moments = momentsBy(events, at);
+    const forward = moments - shownMoments.current;
+    shownMoments.current = moments;
+    if (forward === 0 && !following) return;
+    scene.current?.show(stage, forward >= 0 && (playing || following || forward <= FEW_MOMENTS));
+  }, [stage]);
+  useEffect(() => { if (scene.current !== null) scene.current.pace = SPEEDS[speed]; }, [speed, holder, cast]);
+  useEffect(() => scene.current?.setTime(at), [at]);
+
+  const togglePlay = () => {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    setFollowed(false);
+    setCursor(at);
+    if (span !== null && at >= span.to) setCursor(span.from);
+    setPlaying(true);
+  };
+  const toggleFollowing = () => {
+    if (following) setCursor(at);
+    setFollowed(!following);
+  };
+  const seek = (time: number) => {
+    setFollowed(false);
+    setCursor(within(span, time));
+  };
+  const stationIds = items.map((item) => item.id);
+  const decisionIds = glanceOf(state).decisions.map((decision) => decision.decisionId);
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "floor.seek",
+        kind: ACTION_KINDS.navigate,
+        description: "Show the shift on the floor as it stood at one moment: an ISO time, or the id of a moment from the timeline.",
+        arguments: { type: "object", properties: { to: { type: "string", description: "An ISO time, or a moment's id." } }, required: ["to"], additionalProperties: false },
+      },
+      isAvailable: () => span !== null,
+      run: (args) => {
+        const to = String(args.to);
+        const moment = events.find((event) => event.id === to);
+        const time = Date.parse(moment?.at ?? to);
+        if (Number.isNaN(time)) throw new Error(`${to} is neither a time nor a moment of this shift`);
+        seek(time);
+        return { at: new Date(time).toISOString(), last: floorAt(items, events, time).last };
+      },
+    }),
+    [events.length, span?.from, span?.to],
+  );
+  useAction(
+    () => ({
+      descriptor: { key: "floor.play", kind: ACTION_KINDS.navigate, description: "Play the shift on the floor from the moment shown.", arguments: { type: "object", properties: {}, required: [], additionalProperties: false } },
+      isAvailable: () => span !== null && !playing,
+      run: togglePlay,
+    }),
+    [span?.from, span?.to, playing, at],
+  );
+  useAction(
+    () => ({
+      descriptor: { key: "floor.pause", kind: ACTION_KINDS.navigate, description: "Pause the floor's playback.", arguments: { type: "object", properties: {}, required: [], additionalProperties: false } },
+      isAvailable: () => playing,
+      run: () => { setPlaying(false); },
+    }),
+    [playing],
+  );
+  useAction(
+    () => ({
+      descriptor: {
+        key: "floor.station",
+        kind: ACTION_KINDS.navigate,
+        description: "Open one station of the floor: its item and receipt.",
+        arguments: { type: "object", properties: { itemId: { type: "string", enum: enumOf(stationIds), description: "The item." } }, required: ["itemId"], additionalProperties: false },
+      },
+      isAvailable: () => stationIds.length > 0,
+      run: (args) => { setPicked({ kind: "station", itemId: String(args.itemId) }); },
+    }),
+    [stationIds.join("|")],
+  );
+  useAction(
+    () => ({
+      descriptor: {
+        key: "floor.decision",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a decision lit on the floor, to read and answer it.",
+        arguments: { type: "object", properties: { decisionId: { type: "string", enum: enumOf(decisionIds), description: "The decision." } }, required: ["decisionId"], additionalProperties: false },
+      },
+      isAvailable: () => decisionIds.length > 0,
+      run: (args) => { setPicked({ kind: "decision", decisionId: String(args.decisionId) }); },
+    }),
+    [decisionIds.join("|")],
+  );
+
+  const pickedItem = picked?.kind === "station" ? items.find((item) => item.id === picked.itemId) : undefined;
+  const pickedDecision = picked?.kind === "decision" ? (floorDecisions.find((decision) => decision.id === picked.decisionId) ?? null) : null;
+  /** The receipt the reader moved to from the picked station's own. */
+  const [stepped, setStepped] = useState<{ readonly from: string; readonly to: string } | null>(null);
+  const pickedReceipt = pickedItem?.receiptId ?? null;
+  const shownReceipt = shownReceiptOf(pickedReceipt, stepped);
+  const openReceipt = useCallback(
+    (receiptId: string | null) => {
+      if (receiptId === null || pickedReceipt === null) {
+        setStepped(null);
+        setPicked(null);
+      } else setStepped({ from: pickedReceipt, to: receiptId });
+    },
+    [pickedReceipt],
+  );
+  const openDecision = useCallback(
+    (key: string | null) => {
+      const decision = floorDecisions.find((candidate) => decisionKey(candidate) === key);
+      setPicked(decision === undefined ? null : { kind: "decision", decisionId: decision.id });
+    },
+    [floorDecisions],
+  );
+  /** The agent and model at a worker's desk at the moment shown. */
+  const agentOf = (worker: FloorWorker): string | null => {
+    const turn = cast.turns.findLast((each) => each.workerId === worker.id && each.from <= at);
+    const figure = cast.figures.find((each) => each.id === turn?.figureId);
+    if (figure === undefined || figure.host === "") return null;
+    const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });
+    return figure.name === null ? host : `${figureName(figure)} · ${host}`;
+  };
+  const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
+  const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;
+  const helperRun = helperRunOf(run.data?.helpers ?? [], pickedWorker);
+  const numberOf = (itemId: string | null) => items.find((item) => item.id === itemId)?.number ?? 0;
+
+  return (
+    <QueryState isPending={run.isPending || timeline.isPending} error={run.error ?? timeline.error} hasData={run.data !== undefined && timeline.data !== undefined} onRetry={() => void Promise.all([run.refetch(), timeline.refetch()])}>
+      {run.data !== undefined && (
+        <Stack gap="sm" h="calc(100vh - 140px)">
+          <PageHeading
+            name={run.data.title}
+            trail={trail}
+            status={<FloorStatus paused={state.paused} ended={state.ended} />}
+          />
+          <PageAction label={t("floor.back")} icon={<IconArrowLeft size={16} />} onClick={() => void navigate(projectRunPath(projectId, runId))} />
+          {span === null ? (
+            <StateView state={{ kind: "empty", message: t("floor.empty") }} />
+          ) : (
+            <Group align="stretch" gap="sm" wrap="nowrap" style={{ flex: 1, minHeight: 0 }}>
+              <Paper withBorder radius="lg" style={{ flex: 1, minWidth: 0, overflow: "hidden", position: "relative" }}>
+                {noWebgl ? <StateView state={{ kind: "failed", message: t("floor.noWebgl") }} /> : <Box ref={setHolder} h="100%" data-testid="floor-canvas" />}
+                <FloorDepartures stage={stage} cast={cast} />
+              </Paper>
+              <Paper withBorder radius="lg" p="sm" w={320} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <ScrollArea.Autosize mah="50%">
+                  <FloorGlance state={state} agentOf={agentOf} decisionTitle={decisionTitle} onPick={setPicked} />
+                </ScrollArea.Autosize>
+                <Divider />
+                <Text size="sm" fw={600}>
+                  {t("floor.moments")}
+                </Text>
+                <ScrollArea style={{ flex: 1 }}>
+                  <FloorMoments events={events} at={at} lastId={state.last?.id ?? null} numberOf={numberOf} onSeek={seek} />
+                </ScrollArea>
+              </Paper>
+            </Group>
+          )}
+          {span !== null && (
+            <Paper withBorder radius="lg" p="sm">
+              <Group gap="sm" wrap="nowrap">
+                <PlayButton playing={playing} onClick={togglePlay} />
+                {!reducedMotion && !noWebgl && (
+                  <Button size="xs" variant={cinematic ? "filled" : "light"} aria-pressed={cinematic} onClick={() => { setCinematic(!cinematic); }}>
+                    {t("floor.camera")}
+                  </Button>
+                )}
+                {live && (
+                  <Button size="xs" variant={following ? "filled" : "light"} onClick={toggleFollowing}>
+                    {t("floor.live")}
+                  </Button>
+                )}
+                <Slider
+                  style={{ flex: 1 }}
+                  min={span.from}
+                  max={span.to}
+                  step={SECOND_MS}
+                  value={at}
+                  onChange={seek}
+                  label={(value) => format.dateTime(new Date(value).toISOString())}
+                  aria-label={t("floor.moments")}
+                />
+                <Text size="xs" w={150} ta="end">
+                  {format.dateTime(new Date(at).toISOString())}
+                </Text>
+                <SegmentedControl size="xs" aria-label={t("floor.speed")} value={speed} onChange={(value) => { setSpeed(value); }} data={(Object.keys(SPEEDS) as Speed[]).map((value) => ({ value, label: t(`floor.speeds.${value}`) }))} />
+              </Group>
+            </Paper>
+          )}
+          <ReceiptReader projectId={projectId} run={run.data} receiptId={shownReceipt} onOpen={openReceipt} />
+          <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position={side} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
+            <Text size="sm">{pickedItem?.title}</Text>
+            <Text size="sm" c="dimmed" mt="xs">
+              {t("floor.noReceipt")}
+            </Text>
+          </Drawer>
+          <DecisionReader decisions={floorDecisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
+          <Drawer
+            opened={pickedWorker !== undefined}
+            onClose={() => { setPicked(null); }}
+            position={side}
+            size="lg"
+            title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, lane: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
+          >
+            {pickedWorker?.id === COORDINATOR ? <RunActions run={run.data} projectId={projectId} /> : <HelperLink projectId={projectId} helperRunId={helperRun?.id} />}
+          </Drawer>
+        </Stack>
+      )}
+    </QueryState>
+  );
+};

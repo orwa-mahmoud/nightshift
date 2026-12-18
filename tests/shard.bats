@@ -56,19 +56,6 @@ paths_of() {
   done
 }
 
-@test "one shard lists the coverage inventory in path order" {
-  local platform listed
-  grep -q 'tests/run-shard.sh 1 1 --list' "$REPO_ROOT/tests/coverage.sh"
-  for platform in linux macos; do
-    listed="$(
-      cd "$REPO_ROOT" && NIGHTSHIFT_SHARD_PLATFORM="$platform" \
-        "$REPO_ROOT/tests/run-shard.sh" 1 1 --list
-    )"
-    diff -u <(cd "$REPO_ROOT" && find tests -name '*.bats' | LC_ALL=C sort) <(printf '%s\n' "$listed") \
-      || { echo "$platform inventory broke"; return 1; }
-  done
-}
-
 @test "the same file list is packed the same way twice" {
   local platform first second
   for platform in linux macos; do
@@ -87,14 +74,18 @@ paths_of() {
   [ "$status" -eq 2 ]
 }
 
-@test "each Bats job passes its own matrix size to this runner" {
-  local wf="$REPO_ROOT/.github/workflows/ci.yaml" job block shards total
-  for job in bats bats-macos; do
+# A job that runs shard S of T and no job that runs the rest leaves files untested.
+@test "each job that runs the suite runs every shard of its total" {
+  local wf="$REPO_ROOT/.github/workflows/ci.yaml" job block pairs total want got
+  for job in linux macos; do
     block="$(awk -v name="  $job:" '$0 == name { found = 1; next } found && /^  [a-z][a-z-]*:$/ { exit } found' "$wf")"
-    shards="$(printf '%s\n' "$block" | sed -n 's/^ *shard: \[\(.*\)\]$/\1/p' | awk -F, '{ print NF }')"
-    total="$(printf '%s\n' "$block" | sed -n 's/.*tests\/run-shard\.sh "\$SHARD" \([0-9][0-9]*\)$/\1/p')"
-    [ -n "$shards" ]
-    [ "$shards" = "$total" ]
+    pairs="$(printf '%s\n' "$block" | sed -n 's/^ *tests\/run-shard\.sh \([0-9][0-9]*\) \([0-9][0-9]*\)$/\1 \2/p')"
+    [ -n "$pairs" ] || { echo "$job runs no shard"; return 1; }
+    total="$(printf '%s\n' "$pairs" | awk '{ print $2 }' | LC_ALL=C sort -u)"
+    [ "$(printf '%s\n' "$total" | wc -l | tr -d ' ')" -eq 1 ] || { echo "$job mixes totals"; return 1; }
+    want="$(seq 1 "$total" | tr '\n' ' ')"
+    got="$(printf '%s\n' "$pairs" | awk '{ print $1 }' | LC_ALL=C sort -n | tr '\n' ' ')"
+    [ "$got" = "$want" ] || { echo "$job runs shards $got of $total"; return 1; }
   done
 }
 

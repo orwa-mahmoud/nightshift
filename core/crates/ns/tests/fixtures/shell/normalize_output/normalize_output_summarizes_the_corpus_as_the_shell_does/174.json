@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "tsc",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/tsc/summary-only.txt",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "unavailable tsc: the report counts 3 errors and this parser read 0\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

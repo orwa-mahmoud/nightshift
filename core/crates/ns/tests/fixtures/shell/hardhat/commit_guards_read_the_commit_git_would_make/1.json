@@ -1,0 +1,65 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "hardhat"
+  ],
+  "stdout": {
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: never git add/commit/tag/remote inside 'vendor' (a protected directory). Do not retry a rephrased form.\"}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".git/objects/58"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".git/objects/58/7be6b4c3f93f93c489c0111bba5596147a26cb",
+      "bytes": {
+        "hex": "78014bcac94f523062a8e002000e920274"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/hook-copies",
+      "bytes": {
+        "text": "1797086482\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-lease",
+      "bytes": {
+        "text": "s1\nclaude\n1\n\n15876\nSat Dec 12 15:42:57 2026\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-session",
+      "bytes": {
+        "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"expectedEmail\":\"owner@example.com\",\"neverCommitPatterns\":\"SECRET_TOKEN\",\"protectedDirs\":\"vendor\"}"
+      },
+      "keptTime": false
+    }
+  ]
+}

@@ -1,0 +1,551 @@
+//! The pre-tool guard, for every host. Mechanical safety from explicit owner policy: the plan
+//! room, the shift's control files, rules file and lease, a spent hard budget, the tool-deny list
+//! and the command rules. Every rule but the plan room is shift-scoped. The guard is hardening, not
+//! a sandbox.
+
+use std::path::Path;
+
+use nightshift_domain::hardhat_heredoc::scrub;
+use nightshift_domain::state_kind::{refuse_message, StateKind};
+use nightshift_infra::hardhat::Guard;
+use nightshift_infra::hardhat_command::{self, Knobs};
+use nightshift_infra::ownership::{self, Mode, Verdict};
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::{hook_io, hosts, lease, plan_room, shift_log, shift_records};
+
+use super::Hook;
+
+/// The answer to a call whose payload is not a JSON object: no guard can see what it would do.
+const UNREADABLE_DENY: &str = "BLOCKED: the hook payload is unreadable while a shift is active. Retry after the host can provide valid hook JSON.";
+const UNREADABLE_LOG: &str =
+    "hardhat: the host sent a hook payload that is not a JSON object, and the call was refused";
+const CONTROL_DENY: &str = "BLOCKED: shift control files are owner-owned while the night is armed. Do not delete or forge .shift-armed, .ended, STOP, .shift-session, work-target, work-mode, shift-policy.json, shift-defaults.json, or deadline, and do not delete the punch list. Park the need in {lot} and keep working.";
+
+/// What the guard answers.
+enum Answer {
+    Deny(String),
+    Allow,
+}
+
+struct Call<'a> {
+    hook: &'a Hook,
+    tool: &'a str,
+    cmd: &'a str,
+    raw: &'a str,
+    session: &'a str,
+    scrubbed: String,
+}
+
+fn shell_tool(host: &str, tool: &str) -> bool {
+    hook_io::listed(host, "SHELL_TOOLS", tool)
+}
+
+/// Start's distinctive binding probe, on a shell tool.
+fn binding_probe(host: &str, tool: &str, cmd: &str) -> bool {
+    shell_tool(host, tool)
+        && (cmd == ": nightshift-binding-probe" || cmd == "$null = 'nightshift-binding-probe'")
+}
+
+fn plan_probe(host: &str, tool: &str, cmd: &str) -> bool {
+    shell_tool(host, tool)
+        && (cmd == ": nightshift-plan-probe" || cmd == "$null = 'nightshift-plan-probe'")
+}
+
+/// The run the site resolves is armed, not ended, and has open boxes or a standing stop-work
+/// order; with several runs and none selected, any of them.
+fn run_active(site: &Site) -> bool {
+    let (Some(ended), Some(punch), Some(armed), Some(stop)) = (
+        site.path("ended"),
+        site.path("punch-list"),
+        site.path("armed"),
+        site.path("stop"),
+    ) else {
+        return false;
+    };
+    if is_plain_file(&ended) || !armed.is_file() || !punch.is_file() {
+        return false;
+    }
+    if is_plain_file(&stop) {
+        return true;
+    }
+    nightshift_infra::punch_file::count(&punch, ' ').is_none_or(|n| n > 0)
+}
+
+fn active(site: &Site) -> bool {
+    if site.keeps_runs() && site.selected_run().is_none() {
+        return nightshift_domain::layout::runs(site.state())
+            .iter()
+            .any(|r| run_active(&site.for_run(r)));
+    }
+    run_active(site)
+}
+
+fn payload_unreadable(raw: &str) -> bool {
+    raw.is_empty() || !serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v| v.is_object())
+}
+
+fn refuse_unreadable(site: &Site) -> String {
+    let logged = site
+        .path("shift-log")
+        .and_then(|l| std::fs::read_to_string(l).ok())
+        .is_some_and(|t| t.contains(UNREADABLE_LOG));
+    if !logged {
+        if let Err(e) = shift_log::append(site, UNREADABLE_LOG) {
+            eprintln!("nightshift: the shift log was not written: {e}");
+        }
+    }
+    UNREADABLE_DENY.into()
+}
+
+/// The owner's emergency helpers, run through the plugin's own launcher on this workspace: stop,
+/// reset and purge (purge only with its confirmation path).
+fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
+    if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
+        return false;
+    }
+    let Some(tokens) = nightshift_domain::hardhat_text::split_tokens(cmd) else {
+        return false;
+    };
+    // The launcher and a verb, at the least.
+    if tokens.len() < 2 {
+        return false;
+    }
+    let at = usize::from(matches!(
+        tokens[0].as_str(),
+        "bash" | "sh" | "/bin/bash" | "/usr/bin/bash"
+    ));
+    let Some(verb) = launcher_verb(&tokens[at..], plugin) else {
+        return false;
+    };
+    let Some((project, confirm)) = control_flags(&tokens[at + 2..]) else {
+        return false;
+    };
+    // Without --project the dispatcher acts on this conversation's own workspace.
+    let project = if project.is_empty() {
+        workspace.display().to_string()
+    } else {
+        project
+    };
+    is_workspace(&project, workspace) && (verb != "purge-workspace" || !confirm.is_empty())
+}
+
+/// A plain file named by a path with a folder in it, its folder's links resolved.
+fn regular_file(p: &str) -> Option<std::path::PathBuf> {
+    let path = Path::new(p);
+    if !is_plain_file(path) || !p.contains('/') {
+        return None;
+    }
+    Some(
+        nightshift_infra::paths::resolved(path.parent()?)
+            .ok()?
+            .join(path.file_name()?),
+    )
+}
+
+/// The shift-control verb `tokens` run, when the first is the plugin's own launcher and the
+/// second one of its emergency verbs.
+fn launcher_verb<'a>(tokens: &'a [String], plugin: &Path) -> Option<&'a str> {
+    let launcher = regular_file(tokens.first()?)?;
+    let plugin = nightshift_infra::paths::resolved(plugin).ok()?;
+    if regular_file(&plugin.join("runtime/ns").display().to_string()).as_ref() != Some(&launcher) {
+        return None;
+    }
+    tokens
+        .get(1)
+        .map(String::as_str)
+        .filter(|v| ["stop-shift", "reset-shift", "purge-workspace"].contains(v))
+}
+
+/// The project and the confirmation path a shift-control verb's flags name, each empty when
+/// not named; `None` for a flag it does not take or one without its value.
+fn control_flags(flags: &[String]) -> Option<(String, String)> {
+    let (mut project, mut confirm) = (String::new(), String::new());
+    for pair in flags.chunks(2) {
+        let [tok, value] = pair else {
+            return None;
+        };
+        match tok.as_str() {
+            "--project" => project.clone_from(value),
+            "--reason" => {}
+            "--confirm-path" => confirm.clone_from(value),
+            _ => return None,
+        }
+    }
+    Some((project, confirm))
+}
+
+/// Whether the absolute `project`, followed through its link when it has one, is `workspace`.
+fn is_workspace(project: &str, workspace: &Path) -> bool {
+    if !nightshift_domain::path_text::is_absolute(project) {
+        return false;
+    }
+    let Ok(mut resolved) = nightshift_infra::paths::resolved(project) else {
+        return false;
+    };
+    if std::fs::symlink_metadata(resolved.join(nightshift_domain::layout::LINK_FILE)).is_ok() {
+        match nightshift_infra::workspace::workspace_root(&resolved) {
+            Ok(w) => resolved = w,
+            Err(_) => return false,
+        }
+    }
+    nightshift_infra::paths::resolved(workspace).is_ok_and(|w| resolved == w)
+}
+
+fn plan_room_message(site: &Site) -> String {
+    format!("BLOCKED: the plan room is open, so nothing is implemented in this conversation. Tell the owner they are in the plan room and that this change was not made. Here you read, explore and write the plan into {}. To build, the owner leaves the plan room: they type /nightshift:plan-exit, or approve the plan and type /nightshift:start.", plan_room::place_name(site))
+}
+
+fn block_message(site: &Site, list: &str, entry: &str) -> String {
+    format!("BLOCKED: the plan room blocks this: it matches `{entry}` in planRoom.{list}, the owner's list in {}. The change was not made. Keep planning; the owner edits that list to allow it.", site.name("rules"))
+}
+
+/// What the plan room says to this call: `Some(Deny)`, `Some(Allow)` for a probe that bound the
+/// room, `None` to carry on. The room holds whether or not a shift is armed.
+fn plan_room(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<Answer> {
+    if !plan_room::is_open(site) {
+        return None;
+    }
+    let host = c.hook.host;
+    if plan_probe(host, c.tool, c.cmd) {
+        if !c.session.is_empty()
+            && plan_room::bound(site).is_empty()
+            && active(site)
+            && c.session == shift_records::session_line(site, 1)
+        {
+            if let Err(e) = plan_room::withdraw(site, c.session) {
+                eprintln!("nightshift: the plan room was not withdrawn: {e}");
+            }
+            return Some(Answer::Deny("BLOCKED: this conversation is working the shift, so it cannot enter the plan room, and the plan room was not opened. Plan in another conversation, or stop the shift first.".into()));
+        }
+        if plan_room::bind(site, c.session, host) {
+            return Some(Answer::Allow);
+        }
+        return Some(Answer::Deny("BLOCKED: the plan room is bound to another conversation. Open that conversation to plan, or the owner leaves the plan room with /nightshift:plan-exit.".into()));
+    }
+    if guard.targets_plan_room(c.tool, c.raw, &c.scrubbed) {
+        return Some(Answer::Deny("BLOCKED: the plan room marker is the owner's. Only the owner leaves the plan room, with /nightshift:plan-exit or by typing /nightshift:start.".into()));
+    }
+    if c.session.is_empty() || plan_room::bound(site) != c.session {
+        return None;
+    }
+    plan_room_denial(c, site, guard).map(Answer::Deny)
+}
+
+fn plan_room_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<String> {
+    let host = c.hook.host;
+    if hook_io::listed(host, "WRITE_TOOLS", c.tool) {
+        return match guard.plan_write_inside(c.tool, c.raw, &c.scrubbed) {
+            Some(true) => None,
+            _ => Some(plan_room_message(site)),
+        };
+    }
+    if shell_tool(host, c.tool) {
+        if guard.rules_targeted(&c.scrubbed) {
+            return Some(format!("BLOCKED: the plan room keeps {} to the owner: it holds the room's block lists. Read it with the file-reading tool if the plan needs it; changing it is the owner's.", site.name("rules")));
+        }
+        return match plan_room::blocked_command(site, &c.scrubbed) {
+            Ok(Some(entry)) => Some(block_message(site, "blockedCommands", &entry)),
+            Ok(None) => None,
+            Err(plan_room::ListError::Unreadable(why)) => Some(format!("BLOCKED: the plan room cannot read its command list: {why}. Fix {} or run Setup again.", site.name("rules"))),
+        };
+    }
+    match plan_room::blocked_tool(site, c.tool) {
+        Ok(Some(entry)) => Some(block_message(site, "blockedTools", &entry)),
+        Ok(None) => None,
+        Err(plan_room::ListError::Unreadable(why)) => Some(format!(
+            "BLOCKED: the plan room cannot read its tool list: {why}. Fix {} or run Setup again.",
+            site.name("rules")
+        )),
+    }
+}
+
+/// The loop guard's refusal of this request, for the session that owns a live shift whose rules
+/// set a stopping threshold. Every other case lets the request through.
+fn repeated(hook: &Hook) -> Option<String> {
+    let workspace = hook.workspace()?;
+    if !super::live_or_planning(&workspace) {
+        return None;
+    }
+    let site = hook.site(&workspace)?;
+    let session = hook.input.session_id.as_str();
+    if !nightshift_infra::pulse::owner_ok(&site, session) {
+        return None;
+    }
+    nightshift_infra::loop_guard::refuse(&site, hook.host, session, &hook.input.raw)
+}
+
+pub fn run(hook: &Hook) -> u8 {
+    let answer = match decide(hook) {
+        Answer::Allow => repeated(hook).map_or(Answer::Allow, Answer::Deny),
+        denied @ Answer::Deny(_) => denied,
+    };
+    if let Answer::Deny(reason) = answer {
+        // A refusal names state files by their full path in this workspace.
+        let reason = hook
+            .workspace()
+            .and_then(|w| {
+                Site::open(&w, crate::verbs::named_run())
+                    .ok()
+                    .map(|s| (w, s))
+            })
+            .map_or(reason.clone(), |(w, site)| {
+                let site = site.for_session(&hook.input.session_id);
+                nightshift_domain::layout::expand_injected(
+                    site.table(),
+                    &w.display().to_string(),
+                    nightshift_domain::layout::layout_version(site.state()),
+                    &site.selected_run().unwrap_or_default(),
+                    &reason,
+                )
+            });
+        Hook::say(&hook_io::deny(hook.host, &reason));
+    }
+    0
+}
+
+fn decide(hook: &Hook) -> Answer {
+    let input = &hook.input;
+    let host_dir = hook.host_dir();
+    let Ok(workspace) = nightshift_infra::workspace::workspace_root(Path::new(&host_dir)) else {
+        return Answer::Deny("BLOCKED: .nightshift-link is invalid. Open the correct project task or repair the explicit link to an absolute workspace containing .nightshift/.".into());
+    };
+    if !super::revival() && !super::live_or_planning(&workspace) {
+        return Answer::Allow;
+    }
+    let Some(site) = hook.site(&workspace) else {
+        return Answer::Allow;
+    };
+    // Reading the rules keeps their last good copy and parks a broken file's notice, as every
+    // hook call does; each check below reads them for itself and refuses on a broken file.
+    if site.path("rules").is_some_and(|r| r.is_file()) {
+        let _ = nightshift_infra::rules_loader::load(
+            &site,
+            nightshift_infra::rules_loader::Strictness::Lenient,
+            &nightshift_infra::decisions::ParkNotice,
+        );
+    }
+    let kind = nightshift_infra::state_dir::kind(&workspace);
+    if matches!(kind, StateKind::Malformed | StateKind::Future) {
+        return Answer::Deny(format!("BLOCKED: {}", refuse_message(kind)));
+    }
+    let call = Call {
+        hook,
+        tool: &input.tool,
+        cmd: &input.command,
+        raw: &input.raw,
+        session: &input.session_id,
+        scrubbed: scrub(&input.command),
+    };
+    let stands_down = hook.adapter.stands_down(&site, &input.transcript);
+    if !stands_down {
+        super::note_copy(hook, &site);
+    }
+    let guard = Guard::new(&site, &input.cwd, hook.host);
+    if let Some(a) = plan_room(&call, &site, &guard) {
+        return a;
+    }
+    if !active(&site) {
+        return outside_shift(hook, &site);
+    }
+    if let Some(a) = runtime_owned(&call, &site, &guard, &workspace) {
+        return a;
+    }
+    if stands_down {
+        return Answer::Allow;
+    }
+    owned(&call, &site, &guard)
+}
+
+/// A call with no active shift is allowed, except from a recovered worker that no longer owns
+/// an armed, unended shift with a punch list.
+fn outside_shift(hook: &Hook, site: &Site) -> Answer {
+    if !super::revival() {
+        return Answer::Allow;
+    }
+    let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
+    let generation = std::env::var("NIGHTSHIFT_LEASE_GENERATION").unwrap_or_default();
+    let owns = lease::load(site).is_some_and(|l| {
+        l.host == hook.host
+            && l.generation.to_string() == generation
+            && l.nonce == nonce
+            && !nonce.is_empty()
+    });
+    let (armed, punch, ended) = (
+        site.path("armed"),
+        site.path("punch-list"),
+        site.path("ended"),
+    );
+    if !armed.is_some_and(|a| a.is_file())
+        || !punch.is_some_and(|p| p.is_file())
+        || ended.is_some_and(|e| is_plain_file(&e))
+        || !owns
+    {
+        return Answer::Deny("BLOCKED: this recovered worker no longer owns an active shift. Do not continue after clock-out.".into());
+    }
+    Answer::Allow
+}
+
+/// The answer, during a shift, for a call whose payload cannot be read, one that reaches the
+/// runtime-owned lease, or the owner's own shift control; `None` for every other call.
+fn runtime_owned(
+    call: &Call<'_>,
+    site: &Site,
+    guard: &Guard<'_>,
+    workspace: &Path,
+) -> Option<Answer> {
+    let hook = call.hook;
+    if payload_unreadable(call.raw) {
+        return Some(Answer::Deny(refuse_unreadable(site)));
+    }
+    let shell = shell_tool(hook.host, call.tool);
+    let lease_command = if shell {
+        call.scrubbed.clone()
+    } else {
+        call.cmd.to_owned()
+    };
+    if guard.targets_lease(call.tool, call.raw, &lease_command) {
+        return Some(Answer::Deny("BLOCKED: the process lease is runtime-owned, as is its mutex identity. Do not read, delete, or rewrite either file; issue STOP from another session if ownership must be reset.".into()));
+    }
+    let trusted = shell
+        && hook
+            .plugin_root
+            .as_ref()
+            .is_some_and(|root| trusted_shift_control(call.cmd, root, workspace));
+    trusted.then_some(Answer::Allow)
+}
+
+/// Start's probe is also its compare-and-set result: a Start that could not bind `session`, or
+/// lost the binding to `record`'s session, is denied.
+fn lost_start(session: &str, record: &str) -> Option<Answer> {
+    if session.is_empty() || record.is_empty() {
+        return Some(Answer::Deny("BLOCKED: Start could not bind this session atomically. Issue STOP, inspect with Doctor, and retry Start.".into()));
+    }
+    if session != record {
+        return Some(Answer::Deny("BLOCKED: another session already owns this shift. Reopen that conversation or issue STOP before running Start again.".into()));
+    }
+    None
+}
+
+/// The guard for a call that may be the shift's own: ownership, then every shift-scoped rule.
+fn owned(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
+    let hook = c.hook;
+    let caller = super::caller(hook, site);
+    let probe = binding_probe(hook.host, c.tool, c.cmd);
+    match ownership::unbound(site, &caller, Mode::Hardhat, probe) {
+        Verdict::Pass => return Answer::Allow,
+        Verdict::Refuse(m) => return Answer::Deny(m),
+        Verdict::Owner => {}
+    }
+    // Only the binding tools write the record, so a passive read cannot steal the shift.
+    if !ownership::session_present(site)
+        && !c.session.is_empty()
+        && hook_io::listed(hook.host, "BINDING_TOOLS", c.tool)
+    {
+        let session_host = hook.adapter.session_host(&hook.input.transcript);
+        // A second first-writer losing the claim is not an error: the record already stands.
+        let _ = ownership::session_claim(site, &caller, session_host);
+    }
+    let record = match ownership::rebind(site, &caller, Mode::Hardhat) {
+        Ok(record) => record,
+        Err(Verdict::Pass) => return Answer::Allow,
+        Err(Verdict::Refuse(m)) => return Answer::Deny(m),
+        Err(Verdict::Owner) => shift_records::session_line(site, 1),
+    };
+    if let Some(denied) = probe.then(|| lost_start(c.session, &record)).flatten() {
+        return denied;
+    }
+    // A conversation the shift has moved away from is refused with a pointer to where it went.
+    if hook.adapter.stale_origin(site, c.session) {
+        if let Some(m) = hook.adapter.stale_origin_message(site, site.workspace()) {
+            return Answer::Deny(m);
+        }
+    }
+    match ownership::authorize(site, &caller, Mode::Hardhat, Some(&record)) {
+        Verdict::Pass => return Answer::Allow,
+        Verdict::Refuse(m) => return Answer::Deny(m),
+        Verdict::Owner => {}
+    }
+    rules(c, site, guard)
+}
+
+/// The shift-scoped rules for the shift's own conversation.
+fn rules(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Answer {
+    let hook = c.hook;
+    let Ok(tool_rules) = hardhat_command::tool_rules(site) else {
+        return Answer::Deny(unreadable_tool_rules(site));
+    };
+    if let Some(denial) = owner_files_denial(c, site, guard) {
+        return Answer::Deny(denial);
+    }
+    let deny_of = |tool: &str| {
+        tool_rules
+            .as_ref()
+            .and_then(|r| r.iter().find(|(t, _)| t == tool))
+            .map(|(_, m)| m.clone())
+    };
+    if let Some(answer) = question_answer(c, site, deny_of) {
+        return answer;
+    }
+    if !c.tool.is_empty() {
+        if let Some(m) = deny_of(c.tool).filter(|m| !m.is_empty()) {
+            return Answer::Deny(m);
+        }
+    }
+    if shell_tool(hook.host, c.tool) {
+        let knobs = Knobs::read(site);
+        if let Some(reason) =
+            hardhat_command::command_reason(site, &knobs, c.cmd, &c.scrubbed, &hook.input.cwd)
+        {
+            return Answer::Deny(reason);
+        }
+    }
+    Answer::Allow
+}
+
+/// Why the tool rules cannot run: the rules file cannot be read, or its `toolDeny` is not a JSON
+/// object of string values.
+fn unreadable_tool_rules(site: &Site) -> String {
+    let why = match nightshift_infra::rules_check::check(site) {
+        nightshift_infra::rules_check::Check::Broken(why) => why,
+        _ => String::new(),
+    };
+    if why.is_empty() {
+        format!("BLOCKED: toolDeny is not a JSON object of string values, so the tool rules cannot run. Fix {} or run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex).", site.name("rules"))
+    } else {
+        format!("BLOCKED: {} cannot be read ({why}), so the tool rules cannot run. Fix it or run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex).", site.name("rules"))
+    }
+}
+
+/// The denial for a call that reaches the owner's rules or control files, or that goes past
+/// wrap-up once an item reached its hard budget.
+fn owner_files_denial(c: &Call<'_>, site: &Site, guard: &Guard<'_>) -> Option<String> {
+    if guard.targets_rules(c.tool, c.raw, &c.scrubbed) {
+        return Some(format!("BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in {} and keep working.", site.name("parking-lot")));
+    }
+    if guard.targets_control(c.tool, c.raw, &c.scrubbed) {
+        return Some(CONTROL_DENY.replace("{lot}", &site.name("parking-lot")));
+    }
+    let label = shift_records::budget_hard_open(site)?;
+    (!guard.restricted_allows(c.tool, c.raw, &c.scrubbed, "wrapup")).then(|| format!("BLOCKED: {label} reached its hard budget. From the next tool call only wrap-up is allowed: commit the work in progress (git add, then git commit -m \"wip: ...\"), write the item's receipt, then close {label} as stopped: change its box to `- [-]` and add a `Stopped:` sub-bullet naming the limit, what was spent and the commit. Never tick it. Then move to the next item."))
+}
+
+/// The answer for a call to one of the host's question tools, by its `toolDeny` entry, which
+/// every question tool must have; `None` for any other call.
+fn question_answer(
+    c: &Call<'_>,
+    site: &Site,
+    deny_of: impl Fn(&str) -> Option<String>,
+) -> Option<Answer> {
+    let hook = c.hook;
+    let questions = hosts::field(hook.host, "QUESTION_TOOLS").unwrap_or_default();
+    let question = questions.split_whitespace().find(|question| {
+        c.tool == *question
+            || (c.tool.is_empty() && hook_io::mentions_tool(hook.host, c.raw, question))
+    })?;
+    Some(match deny_of(question) {
+        None => Answer::Deny(format!("BLOCKED: toolDeny is missing the required '{question}' entry. Add that exact host tool name to {} with a denial message, or use an empty string to allow it; run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex) to review the current template.", site.name("rules"))),
+        Some(m) if !m.is_empty() => Answer::Deny(m),
+        Some(_) => Answer::Allow,
+    })
+}

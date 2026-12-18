@@ -1,0 +1,16 @@
+[package]
+name = "nightshift-domain"
+description = "Nightshift's records and rules as pure logic: no file system, process or clock."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+regex = "1.13.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"

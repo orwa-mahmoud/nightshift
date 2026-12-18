@@ -245,6 +245,23 @@
           "type": "integer",
           "minimum": 1,
           "description": "Minutes the shift waits for the owner's reply before its default stands. Missing or invalid is treated as 10."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "ask"
+          ],
+          "description": "default parks a decision with its default, and the default ships. ask also opens a card in the app with the time left to answer. Missing or unknown is treated as default."
+        },
+        "onTimeout": {
+          "type": "string",
+          "enum": [
+            "default",
+            "defer",
+            "wait"
+          ],
+          "description": "What happens to a decision nobody answered in waitMinutes when mode is ask: default applies its default and takes a later answer as a follow-up, defer leaves it undecided while other work goes on, wait has the shift wait for the answer. Missing or unknown is treated as default."
         }
       }
     },
@@ -295,7 +312,12 @@
             "strict",
             "custom"
           ],
-          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence the owner names in the punch list itself. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+          "description": "How often the punch list's ## Gates block runs. fast means never, balanced once before clock-out, strict before every tick and once at the end, and custom is the cadence verificationEvery names, or else the one the punch list itself names. A fresh workspace is fast, so the gates a new owner has not written yet cannot fail a shift; an explicit choice is kept exactly as written."
+        },
+        "verificationEvery": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]* (items?|minutes?|hours?))?$",
+          "description": "With the profile custom, how often the gates run: \"3 items\" for after every three items, \"45 minutes\" for every three quarters of an hour, and once more at the end either way. The shift is told when they are due. Empty leaves the cadence to the punch list."
         },
         "hours": {
           "type": [
@@ -642,20 +664,69 @@
         }
       }
     },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional signed attribution. With nothing set every action is recorded unsigned, as before. `ns verify` classifies every action either way.",
+      "properties": {
+        "require": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Action keys that must carry a verified signature: an unsigned or unverified one is refused, and `ns verify` exits 3 while one does not verify."
+        },
+        "warn": {
+          "type": "boolean",
+          "description": "true reports every unsigned action as a warning; false, the default, records unsigned use silently."
+        }
+      }
+    },
     "retention": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Optional history retention. 0 keeps forever. Only Nightshift Archive may prune, and only after a printed preview and explicit confirmation.",
+      "description": "Optional history retention, applied only by `ns retain-history` from Nightshift Archive: a preview first, then removal of exactly the candidates the owner approves. Pins and protections come first, then exclusions, then the strictest policy that applies. 0 or no limit keeps indefinitely. Removal is local and never changes Git.",
       "properties": {
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delete Nightshift-generated runtime logs older than N days. 0 keeps forever."
+          "description": "Expire the historical logs the agent's host writes outside any run (today the scheduled-run log) once they are this many whole days old. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Delete dated .nightshift/archive/YYYY-MM-DD directories older than N days. 0 keeps forever."
+          "description": "Expire filed shift folders under the archive root (dated, numbered, named or claimed by a shift) once they are this many whole days old, counted from the shift's recorded end, else the date the folder is named for, else its last change. 0 keeps forever."
+        },
+        "policies": {
+          "type": "array",
+          "description": "More limits, each over one category within an optional scope. An item is a candidate when any applicable limit expires it.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["category"],
+            "properties": {
+              "category": {
+                "type": "string",
+                "enum": ["filedShifts", "runtimeLogs", "evidence", "receipts", "historyDetail"],
+                "description": "filedShifts: shift folders under the archive root. runtimeLogs: host-written logs outside any run. evidence: one item's evidence inside a filed shift. receipts: one receipt inside a filed shift. historyDetail: one condensed-history file beside the history index."
+              },
+              "scope": {
+                "type": "string",
+                "description": "A path pattern under .nightshift/, `*` matching any run of characters, naming the items or a folder that holds them. Absent or `*` covers the whole category."
+              },
+              "maxAgeDays": { "type": "integer", "minimum": 0, "description": "Expire items this many whole days old. 0 keeps every age." },
+              "maxBytes": { "type": "integer", "minimum": 0, "description": "Keep the newest items up to this many bytes in all; expire the older rest. 0 keeps any size." },
+              "maxCount": { "type": "integer", "minimum": 0, "description": "Keep the newest this many items; expire the older rest. 0 keeps any count." }
+            }
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Path patterns under .nightshift/ no policy considers. An item that holds an excluded path is excluded too."
+        },
+        "pin": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Path patterns under .nightshift/ always kept, whatever a policy says. An item that holds a pinned path is kept too."
         }
       }
     },
@@ -753,6 +824,24 @@
               "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
             }
           }
+        },
+        "receipts": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the owner keeps receipt templates, beside the project folder .nightshift/catalogs/<name>/ and the user folder <user config>/nightshift/catalogs/<name>/.",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "More folders of entries. Each entry is a path relative to the workspace, an absolute path, or a path starting with ~. Empty means none. The first folder wins when two of them hold the same key."
+            },
+            "template": {
+              "type": "string",
+              "description": "The owner's template for a new entry. A path relative to the workspace, an absolute path, or a path starting with ~. Empty uses the shipped template. A starting point; its headings are not required."
+            }
+          }
         }
       }
     },
@@ -780,7 +869,7 @@
             },
             "fallback": {
               "type": "array",
-              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, connection, model and effort. Empty records none.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -796,6 +885,10 @@
                   "effort": {
                     "type": "string",
                     "description": "Effort recorded for this alternative. Empty records none."
+                  },
+                  "connection": {
+                    "type": "string",
+                    "description": "Provider connection of the host for this alternative. Empty or missing is the host's default one."
                   }
                 }
               }
@@ -826,7 +919,7 @@
             },
             "fallback": {
               "type": "array",
-              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, connection, model and effort. Empty records none.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -842,6 +935,10 @@
                   "effort": {
                     "type": "string",
                     "description": "Effort recorded for this alternative. Empty records none."
+                  },
+                  "connection": {
+                    "type": "string",
+                    "description": "Provider connection of the host for this alternative. Empty or missing is the host's default one."
                   }
                 }
               }
@@ -867,7 +964,7 @@
             },
             "fallback": {
               "type": "array",
-              "description": "Ordered alternatives recorded for this role. Each entry records its own host, model and effort. Empty records none.",
+              "description": "Ordered alternatives recorded for this role. Each entry records its own host, connection, model and effort. Empty records none.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -883,6 +980,10 @@
                   "effort": {
                     "type": "string",
                     "description": "Effort recorded for this alternative. Empty records none."
+                  },
+                  "connection": {
+                    "type": "string",
+                    "description": "Provider connection of the host for this alternative. Empty or missing is the host's default one."
                   }
                 }
               }
@@ -897,7 +998,9 @@
             "^[a-z0-9][a-z0-9-]*$": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["command"],
+              "required": [
+                "command"
+              ],
               "properties": {
                 "command": {
                   "type": "string",
@@ -926,6 +1029,33 @@
               }
             }
           }
+        },
+        "fallbackAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Launches in a row that may fail at once (an error, at most one turn, no tokens, ended within seconds) before the coordinator moves along its fallback. 1 moves on the first; 0 turns moving for failed launches off, including for an error the host reports as final. Missing or invalid is treated as 3."
+        },
+        "cooldownMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Minutes a destination the coordinator left because it kept failing is not tried again. Missing or invalid is treated as 30."
+        }
+      }
+    },
+    "loopGuard": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. What a shift is told, and whether it is interrupted, when the same tool call fails the same way again and again with nothing else done in between. A missing block warns at 6 and never refuses.",
+      "properties": {
+        "warnAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Identical failures in a row before the model is told once. 0 never warns. Missing or invalid is treated as 6."
+        },
+        "stopAt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Identical failures in a row before the next identical request is refused once, with the reason, after which the count starts again. 0, the shipped value, never refuses. Missing or invalid is treated as 0."
         }
       }
     }

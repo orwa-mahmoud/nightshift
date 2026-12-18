@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/retry-a-failed-export.md"
+  ],
+  "stdout": {
+    "text": "# Punch List — Retry a failed export\n\nDate: 2026-11-17\n\nA plan still being reviewed. Commit locally, one conventional commit per item.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nRecord a write that failed, and retry that path once.\n\n## Items\n\n- [ ] **1. Record the failed path.** <!-- id: p3th -->\n  - When a write fails, record the path and the reason.\n  - Verify: a failed write leaves one line naming the path.\n  - Commit: `feat: record a failed export path`\n\n- [ ] **2. Retry that path once.** <!-- id: r4ty -->\n  - Retry a recorded failure once, then stop.\n  - Verify: a second failure is recorded and not tried again.\n  - Commit: `feat: retry a failed export once`\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

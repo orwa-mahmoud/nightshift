@@ -1,0 +1,272 @@
+import type { CouncilDetail, CouncilEntry } from "@contracts/council";
+import type { Plan } from "@contracts/plans";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { clickCall } from "@shared/catalog/context";
+import { useChatPanel } from "@shared/chat/panel";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../../test/agents";
+import { stubFetch } from "../../../../test/fetch-stub";
+import { renderWithProviders } from "../../../../test/render";
+import { CouncilPage } from "./CouncilPage";
+import { NOTHING_LACKS, NO_ROLES } from "../../../../test/plans";
+
+const PLAN: Plan = { key: "alpha", name: "Alpha", path: null, contract: "# Alpha\n", gates: [], roles: NO_ROLES, items: [], record: null, ...NOTHING_LACKS };
+const AT = "2026-12-12T10:00:00Z";
+const BASE: CouncilDetail = {
+  council: { id: "c1", projectId: "p1", planKey: "alpha", title: "Which store", createdAt: AT, busy: false },
+  settings: {
+    context: "changes",
+    independentFirst: true,
+    turns: [],
+    pace: "together",
+    autonomy: "collaborative",
+    ownerDecides: ["architecture"],
+    editing: { mode: "one", editors: [] },
+    verifying: { mode: "others", count: 1, verifiers: [] },
+    warnAtTokens: null,
+    budgetTokens: null,
+  },
+  participants: [
+    { id: "p1", label: "Ana", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-ana", groups: ["red"], context: null, state: "idle", edits: true, usedTokens: 1200, character: { character: null, from: null } },
+    { id: "p2", label: "Bo", seat: { host: "claude", connection: null, model: "opus", effort: null }, sessionId: "s-bo", groups: [], context: null, state: "idle", edits: false, usedTokens: null, character: { character: null, from: null } },
+  ],
+  entries: [],
+  planRevision: "aaa.bbb.ccc",
+  capacity: { cpus: 8, running: { claude: 2 } },
+};
+const EVERY_KIND: readonly CouncilEntry[] = [
+  { kind: "asked", question: 1, by: "owner", action: "challenge", to: ["p2"], text: "Which store?", at: AT },
+  { kind: "answered", question: 1, participant: "p2", independent: true, changed: null, text: "SQLite.", at: AT },
+  { kind: "answered", question: 1, participant: "p1", independent: false, changed: true, text: "Postgres after all.", at: AT },
+  { kind: "edited", participant: "p1", from: "rev-1", to: "rev-2", at: AT },
+  { kind: "edited", participant: "p2", from: "rev-1", to: null, at: AT },
+  { kind: "verified", participant: "p2", revision: "rev-2", text: "Reads right.", at: AT },
+  { kind: "decided", question: 1, by: "owner", text: "SQLite.", at: AT },
+  { kind: "joined", participant: "p3", at: AT },
+  { kind: "left", participant: "p3", at: AT },
+  { kind: "usage", participant: "p1", tokens: 50_000, budget: true, at: AT },
+];
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+let detail: CouncilDetail;
+let sent: { url: string; method: string; body: unknown }[];
+let refusal: Response | null;
+
+/** Shows which conversation the chat panel was asked to open. */
+const PanelProbe = () => {
+  const panel = useChatPanel();
+  return <p data-testid="panel">{panel.opened ? `${panel.target.purpose}:${panel.target.sessionId ?? ""}:${panel.target.projectId ?? ""}` : "closed"}</p>;
+};
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  const router = createMemoryRouter(
+    [{ path: "/projects/:projectId/plans/:planKey/councils/:councilId", element: <><CouncilPage /><PanelProbe /></> }],
+    { initialEntries: ["/projects/p1/plans/alpha/councils/c1"] },
+  );
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
+  return { catalog };
+};
+
+const lastSent = () => sent[sent.length - 1];
+
+const pick = async (name: string | RegExp, option: string) => {
+  await userEvent.click(screen.getByRole("combobox", { name }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+};
+
+describe("a planning council", () => {
+  beforeEach(() => {
+    detail = BASE;
+    sent = [];
+    refusal = null;
+    stubFetch(({ url, method, body }) => {
+      if (method !== "GET") {
+        sent.push({ url, method, body });
+        if (refusal !== null) return refusal;
+        if (url.endsWith("/messages")) return json({ question: 2 }, 202);
+        if (url.endsWith("/participants")) return json({ participant: "p3" }, 201);
+        return new Response(null, { status: 204 });
+      }
+      if (url === "/api/councils/c1") return json(detail);
+      if (url.startsWith("/api/councils")) return json({ councils: [detail.council] });
+      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
+      if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url === "/api/agents/codex") return json(agentOf("codex", ["gpt-5"]));
+      if (url === "/api/settings") return json({ settings: { models: { connections: {}, roles: {}, projects: {} } }, hasOwnBackground: false });
+      return json({ plan: PLAN });
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows every kind of entry, a stale edit and a budget stop as such, and each participant's usage", async () => {
+    detail = { ...BASE, entries: EVERY_KIND };
+    start();
+    const entries = await screen.findAllByTestId("council-entry");
+    expect(entries.map((entry) => entry.dataset.kind)).toEqual(["asked", "answered", "answered", "edited", "edited", "verified", "decided", "joined", "left", "usage"]);
+    expect(entries[0]).toHaveTextContent("You asked question 1 of Bo");
+    expect(entries[0]).toHaveTextContent("Challenge this");
+    expect(entries[1]).toHaveTextContent("Bo answered question 1 on its own");
+    expect(entries[2]).toHaveTextContent("Ana answered question 1 after the others");
+    expect(entries[2]).toHaveTextContent("Changed its position");
+    expect(entries[3]).toHaveTextContent("Ana edited the plan from revision rev-1 to rev-2");
+    expect(entries[4]).toHaveAttribute("data-flag", "stale");
+    expect(entries[4]).toHaveTextContent("Bo's edit was refused: it was made on revision rev-1, an older one");
+    expect(entries[5]).toHaveTextContent("Bo verified revision rev-2");
+    expect(entries[6]).toHaveTextContent("You decided question 1");
+    expect(entries[9]).toHaveAttribute("data-flag", "budget");
+    expect(entries[9]).toHaveTextContent("Ana reached its budget at 50,000 tokens and takes no more turns");
+    const [ana, bo] = screen.getAllByTestId("council-usage");
+    expect(ana).toHaveTextContent("1,200 tokens used");
+    expect(bo).toHaveTextContent("No usage reported yet");
+    expect(screen.getByTestId("council-capacity")).toHaveTextContent("This computer has 8 processors. Running now: claude 2.");
+  });
+
+  it("warns about usage only when a warning entry arrives", async () => {
+    detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
+    start();
+    await screen.findAllByTestId("council-entry");
+    expect(screen.queryByText(/past your warning/)).not.toBeInTheDocument();
+    detail = { ...BASE, entries: [...EVERY_KIND.slice(0, 3), { kind: "usage", participant: "p2", tokens: 9000, budget: false, at: AT }] };
+    // A change the live stream reports reads the council again; a click does the same.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Independent first answers/ }));
+    expect(await screen.findByText("Bo has used 9,000 tokens, past your warning")).toBeInTheDocument();
+    expect(screen.getAllByTestId("council-entry").at(-1)).toHaveAttribute("data-flag", "warning");
+  });
+
+  it("leaves `to` out for @names in the text, and sends the picked recipients as `to`", async () => {
+    start();
+    const composer = await screen.findByTestId("council-composer");
+    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    await userEvent.type(message, "@Ana which store?");
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "@Ana which store?", action: "ask" } }); });
+
+    await userEvent.type(message, "Look again.");
+    await pick("To", "Bo");
+    await pick("To", "red");
+    await userEvent.click(within(composer).getByRole("button", { name: "Challenge this" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "Look again.", action: "challenge", to: ["p2", "red"] } }); });
+  });
+
+  it("sends each action button's own action", async () => {
+    start();
+    const composer = await screen.findByTestId("council-composer");
+    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    const buttons = { ask: "Ask", challenge: "Challenge this", verify: "Verify independently", compare: "Compare answers", apply: "Apply to the plan" } as const;
+    for (const [action, name] of Object.entries(buttons)) {
+      await userEvent.type(message, `Do ${action}.`);
+      await userEvent.click(within(composer).getByRole("button", { name }));
+      await waitFor(() => { expect(lastSent()?.body).toEqual({ text: `Do ${action}.`, action }); });
+    }
+    expect(sent).toHaveLength(Object.keys(buttons).length);
+  });
+
+  it("says a round is going on, and the council's own reason for a refusal", async () => {
+    start();
+    const composer = await screen.findByTestId("council-composer");
+    const message = within(composer).getByRole("textbox", { name: /Message to the council/ });
+    refusal = json({ error: "invalid-request", detail: "@Nobody is nobody in this council" }, 400);
+    await userEvent.type(message, "@Nobody look");
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    expect(await within(composer).findByText("The council refused that: @Nobody is nobody in this council")).toBeInTheDocument();
+    refusal = json({ error: "invalid-request", detail: "a round is going on" }, 409);
+    await userEvent.click(within(composer).getByRole("button", { name: "Ask" }));
+    expect(await within(composer).findByText("A round is going on in this council. Wait for it to end, or stop it.")).toBeInTheDocument();
+  });
+
+  it("stops a round that is going on", async () => {
+    detail = { ...BASE, council: { ...BASE.council, busy: true } };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Stop the round" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/stop", method: "POST", body: undefined }); });
+  });
+
+  it("seats a participant mid-discussion, takes one out, and changes one's context", async () => {
+    detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
+    start();
+    const join = await screen.findByTestId("council-join");
+    await waitFor(async () => { await pick("Agent and model of the new participant", "codex · gpt-5"); });
+    await userEvent.type(within(join).getByRole("textbox", { name: "Label of the new participant" }), "Cy");
+    await userEvent.click(within(join).getByRole("button", { name: "Add to the council" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants", method: "POST", body: { host: "codex", model: "gpt-5", label: "Cy" } }); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Take Bo out of the council" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined }); });
+
+    await pick("What Ana is told", "Everything said, word for word");
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/participants/p1", method: "PATCH", body: { context: "transcript" } }); });
+  });
+
+  it("opens a participant's own plan conversation", async () => {
+    start();
+    const [ana] = await screen.findAllByTestId("council-participant");
+    if (ana === undefined) throw new Error("no participant shown");
+    await userEvent.click(within(ana).getByRole("button", { name: "Open its conversation" }));
+    expect(screen.getByTestId("panel")).toHaveTextContent("plan:s-ana:p1");
+  });
+
+  it("sends exactly the setting changed, each on its own", async () => {
+    start();
+    await screen.findByTestId("council-settings");
+    const patched = async (body: unknown) => {
+      await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1", method: "PATCH", body }); });
+    };
+    await pick("What participants are told", "Everything said, word for word");
+    await patched({ context: "transcript" });
+    await pick("Autonomy", "Manual: you direct every exchange");
+    await patched({ autonomy: "manual" });
+    await pick("Pace", "One group at a time");
+    await patched({ pace: "groups" });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Independent first answers/ }));
+    await patched({ independentFirst: false });
+    await userEvent.type(screen.getByRole("combobox", { name: /Decisions that stay yours/ }), "the database{Enter}");
+    await patched({ ownerDecides: ["architecture", "the database"] });
+    await pick("Who edits the plan", "Everyone");
+    await patched({ editing: { mode: "all", editors: [] } });
+    const before = sent.length;
+    await pick("Who reads an edit back", "The participants named");
+    expect(sent).toHaveLength(before);
+    await pick("Verifiers", "Bo");
+    await patched({ verifying: { mode: "named", count: 0, verifiers: ["p2"] } });
+    await userEvent.type(screen.getByRole("textbox", { name: /Warn at tokens/ }), "9000");
+    await userEvent.tab();
+    await patched({ warnAtTokens: 9000 });
+    await userEvent.click(screen.getByRole("button", { name: "Move Bo earlier" }));
+    await patched({ turns: ["p2", "p1"] });
+  });
+
+  it("records the owner's decision on the question it answers", async () => {
+    detail = { ...BASE, entries: EVERY_KIND.slice(0, 3) };
+    start();
+    const [asked] = await screen.findAllByTestId("council-entry");
+    if (asked === undefined) throw new Error("no question shown");
+    await userEvent.click(within(asked).getByRole("button", { name: "Decide" }));
+    await userEvent.type(within(asked).getByRole("textbox", { name: /Your decision on question 1/ }), "SQLite.");
+    await userEvent.click(within(asked).getByRole("button", { name: "Record the decision" }));
+    await waitFor(() => { expect(lastSent()).toEqual({ url: "/api/councils/c1/decisions", method: "POST", body: { question: 1, text: "SQLite." } }); });
+  });
+
+  it("lets the assistant message, seat, change, decide and stop through the catalog", async () => {
+    detail = { ...BASE, council: { ...BASE.council, busy: true }, entries: EVERY_KIND.slice(0, 3) };
+    const { catalog } = start();
+    await screen.findByTestId("council-composer");
+    const run = async (key: string, args: Record<string, unknown>) => {
+      const receipt = await catalog.execute(clickCall(key, args));
+      expect(receipt.status, `${key}: ${receipt.detail ?? ""}`).toBe("executed");
+      return lastSent();
+    };
+    expect(await run("council.message", { text: "Compare.", action: "compare", to: ["red"] })).toEqual({ url: "/api/councils/c1/messages", method: "POST", body: { text: "Compare.", action: "compare", to: ["red"] } });
+    expect(await run("council.join", { host: "codex", groups: ["red"] })).toEqual({ url: "/api/councils/c1/participants", method: "POST", body: { host: "codex", groups: ["red"] } });
+    expect(await run("council.participant", { participant: "p2", context: null })).toEqual({ url: "/api/councils/c1/participants/p2", method: "PATCH", body: { context: null } });
+    expect(await run("council.settings", { budgetTokens: 20_000 })).toEqual({ url: "/api/councils/c1", method: "PATCH", body: { budgetTokens: 20_000 } });
+    expect(await run("council.decide", { question: 1, text: "SQLite." })).toEqual({ url: "/api/councils/c1/decisions", method: "POST", body: { question: 1, text: "SQLite." } });
+    expect(await run("council.leave", { participant: "p2" })).toEqual({ url: "/api/councils/c1/participants/p2", method: "DELETE", body: undefined });
+    expect(await run("council.stop", {})).toEqual({ url: "/api/councils/c1/stop", method: "POST", body: undefined });
+  });
+});

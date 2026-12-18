@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "defaults-get"
+  ],
+  "stdout": {
+    "text": "{\"execution\":\"review-first\",\"hours\":4,\"schemaVersion\":1,\"toolingPolicy\":\"review-missing\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"verificationProfile\":\"strict\"}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

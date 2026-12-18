@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_transcript_spent \"$@\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/codex-revived.jsonl",
+    "rollout",
+    "0",
+    "0"
+  ],
+  "stdout": {
+    "text": "input=0,cache_write=0,cache_read=0,output=0,reasoning=0"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,248 @@
+//! The parking lot and the snag log, read entry by entry. An entry is a top-level `- ` bullet with
+//! its wrapped lines, its indented lines and any `Default:` or `Rollback:` line, blank lines between
+//! them included. An unindented line after a blank line ends it, and so does a heading, a `---`
+//! rule, a `Filed:` pointer or the `(empty)` placeholder. Any other text is a paragraph.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+static MARKER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^ *(- )?(\*\*)?(Default|Rollback):").expect("compiles"));
+static RULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^--- *$").expect("compiles"));
+static POINTER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(- )?Filed:").expect("compiles"));
+static JOIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[ \t]*\r?\n[ \t]*").expect("compiles"));
+
+/// One piece of the file, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// A line that is no entry, kept as written.
+    Kept(String),
+    /// An entry and the line it starts on.
+    Entry { start: usize, text: String },
+}
+
+/// A file read into pieces, with its paragraphs and its first rule.
+#[derive(Debug, Clone, Default)]
+pub struct Inbox {
+    pub pieces: Vec<Piece>,
+    /// The first line of each paragraph, with its line number.
+    pub paragraphs: Vec<(usize, String)>,
+    /// The line of the first `---` rule.
+    pub rule: Option<usize>,
+}
+
+/// The line as it is classified: control characters as spaces, trailing spaces gone.
+fn plain(line: &str) -> String {
+    let t: String = line
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    t.trim_end_matches(' ').to_owned()
+}
+
+/// Read a file's text.
+#[must_use]
+pub fn read(text: &str) -> Inbox {
+    let mut reader = Reader::default();
+    for (index, line) in text.split_terminator('\n').enumerate() {
+        reader.line(index + 1, line);
+    }
+    reader.flush();
+    reader.inbox
+}
+
+/// A file being read line by line: the entry being gathered, whether a blank line just passed,
+/// and whether a paragraph is open.
+#[derive(Default)]
+struct Reader {
+    inbox: Inbox,
+    buf: Option<(usize, String)>,
+    blank: bool,
+    para: bool,
+}
+
+impl Reader {
+    fn line(&mut self, number: usize, line: &str) {
+        let t = plain(line);
+        if t.is_empty() {
+            self.blank_line(line);
+            return;
+        }
+        if RULE.is_match(&t) {
+            self.kept(line);
+            self.para = false;
+            self.inbox.rule.get_or_insert(number);
+            return;
+        }
+        if t.starts_with('#') || POINTER.is_match(&t) || t.starts_with("(empty") {
+            self.kept(line);
+            self.para = false;
+            return;
+        }
+        if self.buf.is_some() && MARKER.is_match(&t) {
+            self.append(line);
+            return;
+        }
+        if t.starts_with("- ") {
+            self.flush();
+            self.blank = false;
+            self.buf = Some((number, line.to_owned()));
+            self.para = false;
+            return;
+        }
+        if self.buf.is_some() && (!self.blank || t.starts_with(' ')) {
+            self.append(line);
+            return;
+        }
+        self.kept(line);
+        if !self.para {
+            self.inbox.paragraphs.push((number, t));
+        }
+        self.para = true;
+    }
+
+    /// Ends the entry being gathered.
+    fn flush(&mut self) {
+        if let Some((start, text)) = self.buf.take() {
+            self.inbox.pieces.push(Piece::Entry { start, text });
+        }
+    }
+
+    /// A line outside every entry, kept as written.
+    fn kept(&mut self, line: &str) {
+        self.flush();
+        self.blank = false;
+        self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+    }
+
+    /// A line of the entry being gathered.
+    fn append(&mut self, line: &str) {
+        if let Some((_, text)) = self.buf.as_mut() {
+            text.push('\n');
+            text.push_str(line);
+        }
+        self.blank = false;
+    }
+
+    /// A blank line: part of the entry being gathered, else kept; it ends a paragraph.
+    fn blank_line(&mut self, line: &str) {
+        if let Some((_, text)) = self.buf.as_mut() {
+            text.push('\n');
+            text.push_str(line);
+            self.blank = true;
+        } else {
+            self.inbox.pieces.push(Piece::Kept(line.to_owned()));
+        }
+        self.para = false;
+    }
+}
+
+/// Whether an entry carries one of the dispositions (a `|` alternation), after a ` · `; `*`
+/// counts every entry with text.
+#[must_use]
+pub fn handled(entry: &str, dispositions: &str) -> bool {
+    if dispositions == "*" {
+        return entry.chars().any(|c| !c.is_whitespace());
+    }
+    let joined = JOIN.replace_all(entry, " ").to_lowercase();
+    Regex::new(&format!(" · ({dispositions})")).is_ok_and(|re| re.is_match(&joined))
+}
+
+/// An entry's key: its first line without the leading `- `, cut at the first ` · `, trimmed.
+#[must_use]
+pub fn key(entry: &str) -> String {
+    let first = entry.split('\n').next().unwrap_or_default();
+    let first = first.strip_prefix("- ").unwrap_or(first);
+    let cut = first.find(" · ").map_or(first, |at| &first[..at]);
+    cut.trim_matches(' ').to_owned()
+}
+
+impl Inbox {
+    fn below_rule(&self, line: usize) -> bool {
+        self.rule.is_none_or(|rule| line > rule)
+    }
+
+    /// Split into what stays and what is filed: entries with a disposition are filed; with
+    /// `lift`, the open ones are.
+    #[must_use]
+    pub fn split(&self, dispositions: &str, lift: bool) -> (String, String) {
+        let (mut stays, mut filed) = (String::new(), String::new());
+        for piece in &self.pieces {
+            match piece {
+                Piece::Kept(line) => {
+                    stays.push_str(line);
+                    stays.push('\n');
+                }
+                Piece::Entry { text, .. } => {
+                    let goes = handled(text, dispositions) != lift;
+                    let out = if goes { &mut filed } else { &mut stays };
+                    out.push_str(text);
+                    out.push('\n');
+                }
+            }
+        }
+        (stays, filed)
+    }
+
+    /// The first line of each entry with none of the dispositions, below the rule, with its line.
+    #[must_use]
+    pub fn open(&self, dispositions: &str) -> Vec<(usize, String)> {
+        self.entries()
+            .filter(|(_, text)| !handled(text, dispositions))
+            .filter(|(start, _)| self.below_rule(*start))
+            .map(|(start, text)| {
+                (
+                    start,
+                    text.split('\n').next().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    /// The key of every entry below the rule.
+    #[must_use]
+    pub fn keys(&self) -> Vec<String> {
+        self.entries()
+            .filter(|(start, _)| self.below_rule(*start))
+            .map(|(_, text)| key(text))
+            .filter(|k| !k.is_empty())
+            .collect()
+    }
+
+    /// The key of each open entry below the rule whose text holds ` · <marker>`.
+    #[must_use]
+    pub fn waiting(&self, dispositions: &str, marker: &str) -> Vec<String> {
+        let needle = format!(" · {}", marker.to_lowercase());
+        self.entries()
+            .filter(|(start, _)| self.below_rule(*start))
+            .filter(|(_, text)| !handled(text, dispositions))
+            .filter(|(_, text)| JOIN.replace_all(text, " ").to_lowercase().contains(&needle))
+            .map(|(_, text)| {
+                key(text)
+                    .trim_end_matches('\r')
+                    .trim_end_matches(' ')
+                    .to_owned()
+            })
+            .filter(|k| !k.is_empty())
+            .collect()
+    }
+
+    /// The first line of each paragraph below the rule, with its line.
+    #[must_use]
+    pub fn strays(&self) -> Vec<(usize, String)> {
+        self.paragraphs
+            .iter()
+            .filter(|(line, _)| self.below_rule(*line))
+            .cloned()
+            .collect()
+    }
+
+    fn entries(&self) -> impl Iterator<Item = (usize, &String)> {
+        self.pieces.iter().filter_map(|p| match p {
+            Piece::Entry { start, text } => Some((*start, text)),
+            Piece::Kept(_) => None,
+        })
+    }
+}

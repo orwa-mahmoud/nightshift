@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_set_active \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "3. Third"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/active",
+      "bytes": {
+        "text": "3. Third\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

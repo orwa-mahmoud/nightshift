@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-unavailable.sh",
+    "--project",
+    "<root0.c>",
+    "--item"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "evidence-unavailable: --item needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

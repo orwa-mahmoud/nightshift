@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=handover",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "- 02:50 · handover: final\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

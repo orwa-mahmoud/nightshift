@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "remove",
+    "<root0.c>/home/work/alpha"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "projects: not listed: <root0.c>/home/work/alpha\n"
+  },
+  "code": 2,
+  "changes": []
+}

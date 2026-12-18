@@ -1,0 +1,224 @@
+//! Starting a revival: take the lease for the next generation, carry the worker's recorded model
+//! and effort, run the host's command in the work target with the revival marks, attach its
+//! process to the lease, and hand the lease back once it returns cleanly.
+
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use nightshift_domain::worker_choice::{extra_value, launch_choice, Kind};
+
+use crate::lease::{self, Refused};
+use crate::shift_records::session_line;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+/// Whether `program` is a registered host's CLI, whose command line takes the worker's model and
+/// effort flags: the name its descriptor gives, or another name the descriptor lists for it.
+fn worker_program(program: &str) -> bool {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or("");
+    crate::hosts::names().into_iter().any(|host| {
+        let field = |key| crate::hosts::field(host, key).unwrap_or_default();
+        field("BIN") == name || field("BIN_ALIASES").split_whitespace().any(|a| a == name)
+    })
+}
+
+/// The model and effort a revival carries from the run's worker-result record, with the flags
+/// that pass them; nothing when the command already names a model, or for another program.
+fn revival_choice(site: &Site, host: &str, argv: &[String]) -> (Vec<String>, String, String) {
+    let Some(program) = argv.first() else {
+        return (Vec::new(), String::new(), String::new());
+    };
+    if !worker_program(program) {
+        return (Vec::new(), String::new(), String::new());
+    }
+    let Some(record) = site.path("worker-result").filter(|f| is_plain_file(f)) else {
+        return (Vec::new(), String::new(), String::new());
+    };
+    let text = fs::read_to_string(record).unwrap_or_default();
+    let field = |name: &str| {
+        text.lines()
+            .filter_map(|l| l.strip_prefix(&format!("{name}=")))
+            .next_back()
+            .unwrap_or("")
+            .to_owned()
+    };
+    let (model, effort) = (field("model"), field("effort"));
+    let spelling = crate::hosts::spelling(host);
+    if (model.is_empty() && effort.is_empty())
+        || extra_value(Kind::Model, &spelling, argv).is_some()
+    {
+        return (Vec::new(), model, effort);
+    }
+    if spelling.effort_in_model() && cursor_model_recorded(site) {
+        return (Vec::new(), model, effort);
+    }
+    match launch_choice(&spelling, &model, &effort, &[]) {
+        Ok(choice) => (choice.flags, choice.model, choice.effort),
+        Err(_) => (Vec::new(), model, effort),
+    }
+}
+
+fn cursor_model_recorded(site: &Site) -> bool {
+    site.path("cursor-launch")
+        .filter(|f| is_plain_file(f))
+        .and_then(|f| fs::read_to_string(f).ok())
+        .is_some_and(|t| t.lines().any(|l| l.starts_with("model=")))
+}
+
+/// How a revival child ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Child {
+    /// It ran and exited with this status.
+    Exited(i32),
+    /// The lease could not be taken, so nothing was started beside an unfenced session.
+    LeaseRefused,
+    /// The program could not be started.
+    NotStarted,
+}
+
+/// What to run for a revival.
+pub struct Revival<'a> {
+    pub host: &'a str,
+    /// The conversation the lease keeps, empty for a fresh one.
+    pub session: &'a str,
+    pub work_target: &'a Path,
+    /// The host's project variable, and the workspace it names.
+    pub project_env: &'a str,
+    pub project: &'a Path,
+    /// The command, its last word the prompt; the worker's flags go before the prompt.
+    pub argv: Vec<String>,
+}
+
+/// Run a revival child to its end and report how it ended.
+#[must_use]
+pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
+    let (flags, model, effort) = revival_choice(site, r.host, &r.argv);
+    let mut argv = r.argv.clone();
+    if !flags.is_empty() {
+        // The flags go before the last word, the prompt.
+        let at = argv.len().saturating_sub(1);
+        argv.splice(at..at, flags);
+    }
+    let Ok((generation, nonce)) = lease::takeover(site, r.session, r.host) else {
+        return Child::LeaseRefused;
+    };
+    let mark = crate::worker::progress_mark(site);
+    let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
+    let (out, err) = if cli_worker {
+        let Some(log) = site.path("worker-output") else {
+            return Child::NotStarted;
+        };
+        if let Some(dir) = log.parent() {
+            if let Err(e) = fs::create_dir_all(dir) {
+                eprintln!("nightshift: {} was not created: {e}", dir.display());
+            }
+        }
+        let Ok(file) = fs::OpenOptions::new().create(true).append(true).open(&log) else {
+            return Child::NotStarted;
+        };
+        let Ok(copy) = file.try_clone() else {
+            return Child::NotStarted;
+        };
+        (Stdio::from(file), Stdio::from(copy))
+    } else {
+        (Stdio::null(), Stdio::null())
+    };
+    let Some((program, rest)) = argv.split_first() else {
+        return Child::NotStarted;
+    };
+    let spawned = Command::new(crate::hosts::invocable(program))
+        .args(rest)
+        .current_dir(r.work_target)
+        .env(r.project_env, r.project)
+        .env("NIGHTSHIFT_REVIVAL", "1")
+        .env("NIGHTSHIFT_LEASE_GENERATION", generation.to_string())
+        .env("NIGHTSHIFT_LEASE_NONCE", &nonce)
+        .env("NIGHTSHIFT_WORKER_MARK", &mark)
+        .env("NIGHTSHIFT_WORKER_MODEL", &model)
+        .env("NIGHTSHIFT_WORKER_EFFORT", &effort)
+        .stdin(Stdio::null())
+        .stdout(out)
+        .stderr(err)
+        .spawn();
+    let Ok(mut child) = spawned else {
+        return Child::NotStarted;
+    };
+    let pid = child.id().to_string();
+    let start = crate::process::start_time(&pid);
+    // A revival that already ended its shift has removed the lease: nothing is left to attach.
+    lease::report(
+        "attached to the revival's process",
+        lease::attach_process(site, r.host, &nonce, generation, &pid, &start),
+    );
+    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    if cli_worker {
+        crate::host_adapter::worker_usage_record(site);
+    } else if code == 0 {
+        lease::report(
+            "handed back after the revival",
+            hand_back(site, r.host, &nonce, generation),
+        );
+    }
+    Child::Exited(code)
+}
+
+/// After a revival that returned cleanly: the lease goes back to the recorded conversation at
+/// the next generation, with no nonce and no process, or is removed when no conversation is
+/// recorded.
+///
+/// # Errors
+/// The lease no longer names this revival, or its lock is busy.
+pub fn hand_back(site: &Site, host: &str, nonce: &str, generation: u64) -> Result<(), Refused> {
+    lease::restore_to(site, &session_line(site, 1), None, |current| {
+        current.host == host && current.nonce == nonce && current.generation == generation
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A single-shift site whose lease a revival of `host` holds, for `session`.
+    fn leased(name: &str, session: &str) -> (std::path::PathBuf, Site) {
+        let dir = std::env::temp_dir().join(format!("ns-revival-{name}-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).expect("the old fixture is removed");
+        }
+        fs::create_dir_all(dir.join(nightshift_domain::layout::STATE_FOLDER))
+            .expect("the fixture is made");
+        let site = Site::open(&dir, None).expect("the site opens");
+        let file = site.path("lease").expect("the layout keeps a lease");
+        fs::write(&file, format!("{session}\nclaude\n2\nclaude.2.nonce\n\n\n"))
+            .expect("the lease is written");
+        (dir, site)
+    }
+
+    #[test]
+    fn a_revival_with_no_conversation_to_name_removes_its_lease() {
+        let (dir, site) = leased("unowned", "");
+        assert_eq!(hand_back(&site, "claude", "claude.2.nonce", 2), Ok(()));
+        assert!(
+            lease::load(&site).is_none(),
+            "an unowned lease fences nobody and is removed"
+        );
+        fs::remove_dir_all(dir).expect("the fixture is removed");
+    }
+
+    #[test]
+    fn a_revival_hands_its_lease_back_to_the_conversation() {
+        let (dir, site) = leased("owned", "s1");
+        assert_eq!(hand_back(&site, "claude", "claude.2.nonce", 2), Ok(()));
+        let back = lease::load(&site).expect("the lease is kept");
+        assert_eq!(
+            (back.session.as_str(), back.generation, back.nonce.as_str()),
+            ("s1", 3, "")
+        );
+        assert_eq!(
+            hand_back(&site, "claude", "another", 3),
+            Ok(()),
+            "an interactive lease has nothing to give back"
+        );
+        fs::remove_dir_all(dir).expect("the fixture is removed");
+    }
+}

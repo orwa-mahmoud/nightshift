@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--item",
+    "zz99"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "workers: no item zz99\n"
+  },
+  "code": 2,
+  "changes": []
+}

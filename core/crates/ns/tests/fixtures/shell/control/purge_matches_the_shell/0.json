@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/purge-workspace.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "purge-workspace: refusing without --confirm-path <root0.c>/.nightshift\n"
+  },
+  "code": 1,
+  "changes": []
+}

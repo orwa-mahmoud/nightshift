@@ -35,8 +35,7 @@ temp_root="$(cd -P /tmp && pwd)"
   exit 1
 }
 
-LIB="$ROOT/plugins/nightshift/lib/lib.sh"
-WATCHMAN="$ROOT/plugins/nightshift/runtime/claude/watchman.sh"
+NS="$ROOT/plugins/nightshift/runtime/ns"
 RULES="$ROOT/plugins/nightshift/config/nightshift-rules-template.json"
 
 read_watchman_pid() {
@@ -74,7 +73,7 @@ case "$ACTION" in
     printf '## Items\n- [ ] **1. disconnect fixture.**\n' >"$FIXTURE/.nightshift/punch-list.md"
     : >"$FIXTURE/.nightshift/.shift-armed"
     nohup env NIGHTSHIFT_WATCH_SLEEP=5 \
-      bash "$WATCHMAN" --project "$FIXTURE" --interval 1 --agent true \
+      "$NS" watchman --host claude --project "$FIXTURE" --interval 1 --agent true \
       >"$FIXTURE/watchman.log" 2>&1 </dev/null &
     watchman_pid=$!
     trap 'stop_started_watchman "$watchman_pid"' EXIT
@@ -107,9 +106,7 @@ case "$ACTION" in
   verify)
     pid="$(read_watchman_pid)"
     kill -0 "$pid"
-    # shellcheck source=plugins/nightshift/lib/lib.sh
-    . "$LIB"
-    [ "$(ns_proc_cwd "$pid")" = "$(cd "$FIXTURE" && pwd)" ]
+    [ "$(readlink "/proc/$pid/cwd")" = "$(cd -P "$FIXTURE" && pwd)" ]
     : >"$FIXTURE/.nightshift/STOP"
     attempt=0
     while [ -e "$FIXTURE/.nightshift/.watchman" ]; do
@@ -126,17 +123,15 @@ case "$ACTION" in
     if [ -s "$FIXTURE/.nightshift/.watchman" ]; then
       pid="$(read_watchman_pid)"
       if kill -0 "$pid" 2>/dev/null; then
-        # shellcheck source=plugins/nightshift/lib/lib.sh
-        . "$LIB"
-        expected_cwd="$(cd "$FIXTURE" && pwd)"
-        actual_cwd="$(ns_proc_cwd "$pid" 2>/dev/null || true)"
+        expected_cwd="$(cd -P "$FIXTURE" && pwd)"
+        actual_cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
         [ "$actual_cwd" = "$expected_cwd" ] || {
           printf 'disconnect fixture: refusing to signal a pid outside the fixture\n' >&2
           exit 1
         }
         actual_command="$(ps -p "$pid" -o args= 2>/dev/null || true)"
         case "$actual_command" in
-          *"$WATCHMAN"*) ;;
+          *"/ns watchman "*) ;;
           *)
             printf 'disconnect fixture: refusing to signal a non-watchman pid\n' >&2
             exit 1

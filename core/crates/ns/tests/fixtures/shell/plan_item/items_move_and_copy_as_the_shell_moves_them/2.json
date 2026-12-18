@@ -1,0 +1,35 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-item.sh",
+    "--project",
+    "<root0.c>",
+    "cc33",
+    "--from",
+    "later",
+    "--to",
+    "other",
+    "--copy"
+  ],
+  "stdout": {
+    "text": "copied cc33 whwp .nightshift/staging/plans/other.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/plans/other.md",
+      "bytes": {
+        "text": "# Punch List — Other\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n\n- [ ] **3. Open two.** <!-- id: whwp -->\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

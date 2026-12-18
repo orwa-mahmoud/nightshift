@@ -1,0 +1,51 @@
+import type { Draft } from "@contracts/drafts";
+import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Button, Group, List, Modal, Stack, Text } from "@mantine/core";
+import { useActionClick } from "@shared/catalog/use-action-click";
+import { InlineText } from "@shared/markdown/InlineText";
+import { PlanPicker } from "@shared/plans/PlanPicker";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { DRAFT_ACTIONS } from "./DraftActions";
+
+/** Puts drafts into a plan that waits, or a new one, after showing them in order and what they still wait for. */
+export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Readonly<{ projectId: string; chosen: readonly Draft[]; drafts: readonly Draft[]; onClose: () => void; onDone: () => void }>) => {
+  const { t } = useTranslation(NAMESPACES.drafts);
+  const { t: tCommon } = useTranslation();
+  const [plan, setPlan] = useState("");
+  const adding = useActionClick(DRAFT_ACTIONS.toPlan, () => {
+    onDone();
+    onClose();
+  });
+  const ids = chosen.map((draft) => draft.id);
+  const missing = drafts.filter((other) => other.state === DRAFT_STATES.open && !ids.includes(other.id) && chosen.some((draft) => draft.after.includes(other.id)));
+  const ideas = chosen.filter((draft) => draft.kind === DRAFT_KINDS.idea);
+  return (
+    <Modal opened onClose={onClose} title={t("toPlan.title")} radius="lg">
+      <Stack gap="md" data-testid="to-plan">
+        <List size="sm" type="ordered">
+          {chosen.map((draft) => (
+            <List.Item key={draft.id}><InlineText text={draft.title} /></List.Item>
+          ))}
+        </List>
+        {ideas.length > 0 && <Text size="sm">{t("toPlan.ideas", { number: ideas.length })}</Text>}
+        {missing.length > 0 && <Text size="sm">{t("toPlan.waits", { titles: missing.map((draft) => draft.title).join(", ") })}</Text>}
+        <PlanPicker projectId={projectId} label={t("toPlan.plan")} value={plan} onChange={setPlan} />
+        {adding.problem !== null && (
+          <Alert color="red" variant="light" role="alert">
+            {adding.problem}
+          </Alert>
+        )}
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={onClose} disabled={adding.pending}>
+            {tCommon("actions.cancel")}
+          </Button>
+          <Button loading={adding.pending} disabled={plan.trim() === ""} onClick={() => { adding.send({ projectId, drafts: ids, plan: plan.trim() }); }}>
+            {t("toPlan.add")}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+};

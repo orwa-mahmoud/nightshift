@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "preflight"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nok state-version 3 (current)\nok run day: not armed, 1 open\nok run night: not armed, 1 open\nrefuse run-selection named runs have open work; choose a run before arming\nexplain run-selection Start leaves every run and all staged work as they are while the owner chooses.\nrepair Choose a run with open work that is available to resume, then rerun Start with NIGHTSHIFT_RUN set to its name.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

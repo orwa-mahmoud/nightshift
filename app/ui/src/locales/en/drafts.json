@@ -1,0 +1,92 @@
+{
+  "table": "Drafts",
+  "new": "New draft",
+  "filter": "Which drafts",
+  "kind": {
+    "draft": "Draft",
+    "idea": "Idea"
+  },
+  "state": {
+    "open": "Waiting",
+    "planned": "Planned",
+    "dropped": "Dropped",
+    "all": "All"
+  },
+  "columns": {
+    "pick": "Choose",
+    "title": "Draft",
+    "labels": "Kind and labels",
+    "after": "Waits for",
+    "created": "Written"
+  },
+  "empty": "Nothing waits here. Write down work you know of, or an idea, so no shift loses it.",
+  "emptyFound": "No draft here.",
+  "created": "Written {{when}}",
+  "waitsFor": "After: {{titles}}",
+  "pick": {
+    "one": "Choose {{title}}",
+    "count": "{{number}} chosen",
+    "clear": "Clear"
+  },
+  "actions": {
+    "toPlan": "Add to a plan",
+    "workOut": "Work it out",
+    "edit": "Edit",
+    "drop": "Drop",
+    "reopen": "Put back",
+    "more": "More actions"
+  },
+  "workOut": {
+    "needsAgent": "Install an agent with the Nightshift plugin to work it out in a chat.",
+    "message": "Help me work out \"{{title}}\" until it is ready to become a plan's item. It is the draft {{id}}, in {{path}}. Read it, ask me what is unclear, one question at a time, then write it back with ns draft set {{id}} --kind draft --body -: what to build in plain lines, and a Verify line that says how we will know it works. Build nothing."
+  },
+  "edit": {
+    "new": "New draft",
+    "change": "Change the draft",
+    "kind": "Kind",
+    "title": "Title",
+    "body": "What it holds",
+    "priority": "Priority",
+    "tags": "Tags",
+    "after": "Waits for",
+    "afterHint": "What must be done before it.",
+    "none": "None",
+    "save": "Save",
+    "kindHint": {
+      "draft": "Worked out enough to become an item of a plan.",
+      "idea": "Not worked out yet. Work it out later, alone or in a chat."
+    },
+    "bodyHint": {
+      "draft": "What to build, a line each. End with a Verify line: how you will know it works.",
+      "idea": "Anything you want to remember about it."
+    }
+  },
+  "toPlan": {
+    "title": "Add to a plan",
+    "plan": "Plan",
+    "add": "Add",
+    "ideas": "{{number}} of these is still an idea, so its item will need working out before a shift starts.",
+    "waits": "Not chosen, and needed first: {{titles}}."
+  },
+  "drop": {
+    "title": "Drop this draft?",
+    "keeps": "It leaves the list. Its file stays, and you can put it back.",
+    "reason": "Why (optional)"
+  },
+  "view": {
+    "holds": "What it holds",
+    "empty": "Only its title so far.",
+    "created": "Written",
+    "after": "Waits for",
+    "before": "Waiting for this",
+    "from": "Came from",
+    "plan": "Taken up by",
+    "closed": "Dropped"
+  },
+  "orders": {
+    "title": "Timed orders",
+    "starts": "Hunt left these for later. Nothing starts them on its own: start a shift and it offers them.",
+    "hours": "{{hours}} hours",
+    "finite": "Until the list is done"
+  }
+}

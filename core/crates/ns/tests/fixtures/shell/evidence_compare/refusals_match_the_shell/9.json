@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>/gone",
+    "--baseline",
+    "b1"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "evidence-compare: cannot read <root0.c>/gone\n"
+  },
+  "code": 2,
+  "changes": []
+}

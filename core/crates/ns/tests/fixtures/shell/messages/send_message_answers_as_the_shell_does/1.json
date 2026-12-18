@@ -1,0 +1,27 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/send-message.sh",
+    "--project",
+    "<root0.c>",
+    "--text",
+    "answer"
+  ],
+  "stdout": {
+    "text": "<root0.c>/.nightshift/runs/night/inbox/messages.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/messages.md",
+      "bytes": {
+        "text": "# Messages\n\n## Worker · earlier\n\nhello\n\n## Owner · 2026-12-12 18:41:28 (UTC+04:00)\n\nanswer\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

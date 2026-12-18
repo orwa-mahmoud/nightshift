@@ -1,0 +1,109 @@
+//! The catalogs, every project's and one project's: the trees, one entry, and each change.
+
+use std::path::PathBuf;
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::catalogs::{self, CatalogsError};
+use nightshift_application::app::contract::{error, path_match, status, text, value};
+use nightshift_application::app::projects;
+use nightshift_domain::url_text::query_value;
+
+use super::{internal, Call};
+use crate::Answer;
+
+fn failure(what: &str, e: CatalogsError) -> Answer {
+    match e {
+        CatalogsError::NotFound => Answer::not_found(),
+        CatalogsError::Invalid(why) => {
+            Answer::error(status("badRequest"), error("invalidRequest"), Some(&why))
+        }
+        CatalogsError::PluginMissing => {
+            Answer::error(status("conflict"), error("pluginMissing"), None)
+        }
+        CatalogsError::Refused { reason, detail } => Answer::json(
+            status("conflict"),
+            &json!({ "error": error("catalogRefused"), "reason": reason, "detail": detail }),
+        ),
+        CatalogsError::Broken(problems) => Answer::json(
+            status("badRequest"),
+            &json!({
+                "error": error("catalogBroken"),
+                "problems": problems.iter().map(|(line, text)| json!({
+                    "key": null, "source": null, "location": null, "line": line, "text": text,
+                })).collect::<Vec<_>>(),
+            }),
+        ),
+        CatalogsError::Unreadable(why) => internal(what, &why),
+    }
+}
+
+fn answer(what: &str, done: Result<Value, CatalogsError>) -> Answer {
+    done.map_or_else(|e| failure(what, e), |v| Answer::json(status("ok"), &v))
+}
+
+fn project(id: &str) -> Result<PathBuf, Answer> {
+    match projects::by_id(id) {
+        Ok(Some(p)) if p.state == projects::State::Ready => Ok(p.path.into()),
+        Ok(_) => Err(Answer::error(
+            status("notFound"),
+            error("unknownProject"),
+            None,
+        )),
+        Err(e) => Err(internal("reading the project list", &e)),
+    }
+}
+
+/// Where a catalogs route reads: a project's folder, or `None` for the catalogs every project reads
+/// (an answer when the project is not one), and the catalog the route names (empty when it names none).
+type Place = (Result<Option<PathBuf>, Answer>, String);
+
+/// The answer when `call` is a catalogs route; `None` when it is not one. A project's routes read
+/// its team's entries too; the common routes read the catalogs every project reads.
+#[must_use]
+pub fn route(call: &Call) -> Option<Answer> {
+    let path = crate::path_of(call.url);
+    let place = |key: &str, common: &str| -> Option<Place> {
+        if let Some(h) = path_match(value("CATALOGS_PATHS", key), path) {
+            return Some((
+                project(&h[0]).map(Some),
+                h.get(1).cloned().unwrap_or_default(),
+            ));
+        }
+        path_match(value("CATALOGS_PATHS", common), path)
+            .map(|h| (Ok(None), h.first().cloned().unwrap_or_default()))
+    };
+    if let Some((folder, _)) = place("catalogs", "common") {
+        return (call.method == "GET").then(|| match folder {
+            Ok(folder) => answer("reading the catalogs", catalogs::all(folder.as_deref())),
+            Err(a) => a,
+        });
+    }
+    if let Some((folder, name)) = place("entry", "commonEntry") {
+        return (call.method == "GET").then(|| match folder {
+            Ok(folder) => {
+                let key = query_value(call.url, text("CATALOG_KEY_PARAM")).unwrap_or_default();
+                answer(
+                    "reading a catalog entry",
+                    catalogs::entry(folder.as_deref(), &name, &key),
+                )
+            }
+            Err(a) => a,
+        });
+    }
+    let (folder, name) = place("changes", "commonChanges")?;
+    (call.method == "POST").then(|| match folder {
+        Ok(folder) => match serde_json::from_slice::<Value>(call.body) {
+            Ok(body) => answer(
+                "changing a catalog",
+                catalogs::change(folder.as_deref(), &name, &body),
+            ),
+            Err(_) => Answer::error(
+                status("badRequest"),
+                error("invalidRequest"),
+                Some("the change is not JSON"),
+            ),
+        },
+        Err(a) => a,
+    })
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../tests/fixtures/morning-receipt/punch-list.md'"
+  ],
+  "stdout": {
+    "text": "ticked\t2. Make the packed Node-only build reproducible.\t\nopen\t3. Still open\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,173 @@
+{
+  "table": "Decisions",
+  "columns": {
+    "title": "Decision",
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "created": "Parked",
+    "status": "Status",
+    "labels": "Priority and tags"
+  },
+  "empty": "No decision is waiting.",
+  "notices": "Notices",
+  "noticesHint": "Information from the watchman. Nothing waits on these.",
+  "noticesAll": "Show all {{count}}",
+  "noticesFewer": "Show fewer",
+  "answer": {
+    "label": "Answer",
+    "approve": "Approve the default",
+    "reject": "Reject",
+    "later": "Do later",
+    "follow-up": "Add a follow-up to a plan",
+    "ignore": "Ignore",
+    "note": "Note (optional)",
+    "plan": "Plan for the follow-up",
+    "answer": "Answer in words",
+    "hints": {
+      "approve": "Keep the shift's default as it stands.",
+      "reject": "Undo the default. Say why, so the shift can fix it.",
+      "later": "Put it in a draft for a later shift. The default stays for now.",
+      "follow-up": "Add its question and default to a plan, waiting or new.",
+      "ignore": "Close it without a verdict. Nothing changes.",
+      "answer": "Say it in your own words. The shift reads it."
+    },
+    "why": "Why (the shift reads this)",
+    "do": {
+      "approve": "Approve",
+      "reject": "Reject the default",
+      "later": "Do later",
+      "follow-up": "Add the follow-up",
+      "ignore": "Close as ignored",
+      "answer": "Answer"
+    }
+  },
+  "card": {
+    "question": "The question",
+    "options": "What it offers",
+    "answer": "Answer",
+    "by": "Answered by",
+    "answered": "Answered",
+    "parkedOn": "Parked {{when}}",
+    "answeredOn": "answered {{when}}",
+    "answeredBy": "by {{who}}",
+    "answeredUnknown": "answered, time not recorded",
+    "said": "What was said",
+    "went": {
+      "plan": "In the plan",
+      "draft": "In the draft"
+    }
+  },
+  "emptyFound": "No decision matches what you chose.",
+  "state": {
+    "open": "Open",
+    "all": "All",
+    "answered": "Answered",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "follow-up": "Follow-up",
+    "later": "Put off",
+    "ignored": "Ignored"
+  },
+  "filters": {
+    "any": "Any",
+    "state": "State",
+    "search": "Find in decisions",
+    "more": "Filters",
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "by": "Answered by",
+    "parkedFrom": "Parked from",
+    "parkedTo": "Parked until",
+    "answeredFrom": "Answered from",
+    "answeredTo": "Answered until",
+    "sort": "Sort by",
+    "group": "Group by",
+    "view": "Layout",
+    "clear": "Clear"
+  },
+  "sort": {
+    "parked": "When parked",
+    "answered": "When answered",
+    "run": "Run",
+    "title": "Title",
+    "state": "State",
+    "priority": "Priority"
+  },
+  "order": {
+    "asc": "Earliest first. Switch to latest first",
+    "desc": "Latest first. Switch to earliest first"
+  },
+  "group": {
+    "none": "One list",
+    "project": "By project",
+    "run": "By run",
+    "state": "By state",
+    "unnamed": "No run"
+  },
+  "view": {
+    "cards": "Cards",
+    "table": "Table"
+  },
+  "quick": {
+    "approve": "Approve",
+    "reject": "Reject",
+    "later": "Later",
+    "more": "More answers",
+    "rejectHint": "Opens the decision so you can say why"
+  },
+  "live": {
+    "left": "{{time}} left",
+    "timedOut": {
+      "default": "Default applied",
+      "defer": "Waiting, undecided",
+      "wait": "The shift is waiting"
+    },
+    "lateHint": "The time ran out and the default was applied. An answer now reaches the shift as a follow-up.",
+    "words": "Your answer, or a note",
+    "approve": "Approve the default",
+    "reject": "Reject",
+    "send": "Send answer",
+    "retry": "Try again",
+    "dismiss": "Dismiss",
+    "lost": "Another answer took effect first. Yours was not applied.",
+    "answeredBy": "{{state}} by {{who}}",
+    "followUp": "sent as a follow-up",
+    "notify": "Notify me when the app is in the background",
+    "notification": "A decision is waiting in {{project}}"
+  },
+  "reader": {
+    "heading": "Decision",
+    "headingOn": "Decision · {{item}}"
+  },
+  "bulk": {
+    "shown": "{{number}} open here",
+    "approve": "Approve all",
+    "later": "Do all later",
+    "ignore": "Ignore all",
+    "failed": "{{number}} could not be answered and stay open. Try again."
+  },
+  "walk": {
+    "start": "Go one by one",
+    "title": "One by one",
+    "place": "{{at}} of {{of}}",
+    "left": "{{number}} left",
+    "back": "Back",
+    "skip": "Skip for now",
+    "next": "Next",
+    "rest": "Do the rest later",
+    "restAsk": "Put {{number}} into drafts? Their defaults stay for now.",
+    "restDo": "Put {{number}} off",
+    "stop": "Stop",
+    "allDone": "Everything here is answered",
+    "stopped": "{{number}} still open",
+    "decided": "Decided",
+    "joined": "Added to a plan",
+    "drafted": "Put into drafts",
+    "open": "Still open",
+    "goOn": "Go on",
+    "openPlan": "Open {{name}}",
+    "list": "See all decisions"
+  }
+}

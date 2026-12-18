@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision-recover.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "{\n  \"detail\": \"malformed transaction: baseline[\\\"punch-list.md\\\"]\",\n  \"malformed\": true,\n  \"ok\": false,\n  \"recovered\": false\n}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 2,
+  "changes": []
+}

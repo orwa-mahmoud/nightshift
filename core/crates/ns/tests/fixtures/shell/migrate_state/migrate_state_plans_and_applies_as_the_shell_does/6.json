@@ -1,0 +1,73 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/migrate-state.sh",
+    "--project",
+    "<root0.c>",
+    "--apply"
+  ],
+  "stdout": {
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 3 is the current layout\n  move      inbox -> runs/2026-12-12/inbox\n  move      run/shift-log.md -> runs/2026-12-12/run/shift-log.md\n  note      staging/records/p.md stays: run night has no single live or filed folder to take it\n  marker    state-version 2 -> 3\nApplied. Nothing was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/2026-12-12"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/2026-12-12/inbox"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/2026-12-12/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/2026-12-12/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/2026-12-12/run/shift-log.md",
+      "bytes": {
+        "text": "- 2026 · shift started\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/state-version",
+      "bytes": {
+        "text": "3\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/inbox/parking-lot.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/shift-log.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/inbox",
+      "removed": true
+    }
+  ]
+}

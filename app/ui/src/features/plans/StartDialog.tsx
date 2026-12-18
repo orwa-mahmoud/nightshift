@@ -1,0 +1,119 @@
+import type { Plan } from "@contracts/plans";
+import { NAMESPACES } from "@core/constants";
+import { Alert, Autocomplete, Button, Modal, Select, Stack, Text } from "@mantine/core";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { leavePlanRoom, useStartOptions } from "./api";
+import { AgentChecks } from "./AgentChecks";
+import { RunSettings } from "./RunSettings";
+
+/** The choice that starts a plan on the project's own rules, with no member settings. */
+const NO_SETTINGS = "";
+
+/**
+ * Start shows the branch, the settings and how the run will work, each with today's choice already
+ * in place: the branch the checkout is on, the project's own rules, and what the plan says. The agent the shift starts on is the one
+ * the plan names, which the person may change; with none, a project with no coordinator default
+ * picks it here.
+ */
+export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choices, onStart, busy, error, untrusted }: Readonly<{
+  projectId: string;
+  plan: Plan;
+  opened: boolean;
+  onClose: () => void;
+  /** The coordinator the plan's own Worker line names, as a picker value. */
+  planSeat: string | null;
+  choices: { value: string; label: string }[];
+  onStart: (args: Record<string, unknown>) => void;
+  /** A start is under way. */
+  busy: boolean;
+  error: string | null;
+  /** The agent asks whether the person trusts the project's folder before it works there. */
+  untrusted: boolean;
+}>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const options = useStartOptions(projectId, opened);
+  const [branch, setBranch] = useState<string | null>(null);
+  const [settings, setSettings] = useState<string>(NO_SETTINGS);
+  const [seat, setSeat] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const failure = useFailureText();
+  const data = options.data;
+  // Leaving the room is the person's own step, so it is a click here and never a catalog action an agent could call.
+  const leave = () => {
+    setLeaving(true);
+    setLeaveError(null);
+    leavePlanRoom(projectId)
+      .then(() => options.refetch())
+      .catch((cause: unknown) => {
+        reportUnexplained(cause, "plan-room.leave");
+        setLeaveError(failure(cause));
+      })
+      .finally(() => { setLeaving(false); });
+  };
+  const needsSeat = planSeat === null && data?.coordinator.host === "";
+  const chosenSeat = seat ?? planSeat;
+  const chosenBranch = branch ?? data?.branch ?? "";
+  const go = (trustFolder: boolean) => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }), ...(trustFolder ? { trustFolder } : {}) }); };
+  return (
+    <Modal opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
+      <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
+        {data !== undefined && (
+          <Stack gap="sm" data-testid="start-dialog">
+            <Autocomplete label={t("start.branch")} description={t("start.branchHint")} data={[...data.branches]} value={chosenBranch} onChange={setBranch} comboboxProps={{ withinPortal: false }} />
+            <Select
+              label={t("start.settings")}
+              data={[{ value: NO_SETTINGS, label: t("start.noSettings") }, ...data.settings.map((name) => ({ value: name, label: name }))]}
+              value={settings}
+              onChange={(value) => { setSettings(value ?? NO_SETTINGS); }}
+              allowDeselect={false}
+              comboboxProps={{ withinPortal: false }}
+            />
+            {(needsSeat || planSeat !== null) && (
+              <Select
+                label={t("start.host")}
+                description={planSeat === null ? t("start.hostHint") : t("start.hostFromPlan")}
+                data={planSeat === null || choices.some((choice) => choice.value === planSeat) ? choices : [{ value: planSeat, label: planSeat }, ...choices]}
+                value={chosenSeat}
+                onChange={setSeat}
+                searchable
+                comboboxProps={{ withinPortal: false }}
+              />
+            )}
+            {plan.run !== null && <RunSettings projectId={projectId} planKey={plan.key} run={plan.run} />}
+            <AgentChecks projectId={projectId} plan={plan} all />
+            {data.planRoomOpen && (
+              <Alert color="yellow" variant="light" title={t("start.planRoomTitle")}>
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">{t("start.planRoom")}</Text>
+                  <Button size="xs" variant="light" color="yellow" loading={leaving} onClick={leave}>
+                    {t("start.leavePlanRoom")}
+                  </Button>
+                  {leaveError !== null && <StateView state={{ kind: "failed", message: leaveError }} />}
+                </Stack>
+              </Alert>
+            )}
+            <Button fullWidth loading={busy} disabled={data.planRoomOpen || (needsSeat && chosenSeat === null)} onClick={() => { go(false); }}>
+              {t("start.go")}
+            </Button>
+            {untrusted && (
+              <Alert color="yellow" variant="light" title={t("start.trustTitle")}>
+                <Stack gap="xs" align="flex-start">
+                  <Text size="sm">{t("start.trust")}</Text>
+                  <Button size="xs" variant="light" color="yellow" loading={busy} onClick={() => { go(true); }}>
+                    {t("start.trustAndStart")}
+                  </Button>
+                </Stack>
+              </Alert>
+            )}
+            {error !== null && !untrusted && <StateView state={{ kind: "failed", message: error }} />}
+          </Stack>
+        )}
+      </QueryState>
+    </Modal>
+  );
+};

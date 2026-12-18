@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_punch_items_digest '<root0>/case-0.md'"
+  ],
+  "stdout": {
+    "text": "7847ec955b39b172ea8383ce9e59563d30e8a00c5e81e527f7ccd093b208ef01\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

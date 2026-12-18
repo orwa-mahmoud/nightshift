@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
+    "--project",
+    "<root0.c>",
+    "--name",
+    "X"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "plan-new: this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files\n"
+  },
+  "code": 2,
+  "changes": []
+}

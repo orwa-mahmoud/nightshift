@@ -1,0 +1,19 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "page=run",
+    "-v",
+    "mode=decision",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/decisions-table.awk"
+  ],
+  "stdout": {
+    "text": "| [Keep a copy of the old index](decisions/keep-a-copy-of-the-old-index-j8wl.md) | approved |  | Mina Chen | 2026-12-02 |\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

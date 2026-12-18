@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "preflight-needs: invalid .nightshift-link — Nightshift will not guess a workspace\n"
+  },
+  "code": 1,
+  "changes": []
+}

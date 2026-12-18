@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "bind"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nok session-host codex\nwarn codex-identity missing - same-thread recovery is unavailable until an identity is recorded, so revival falls back to a fresh session whose handover is the punch list\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

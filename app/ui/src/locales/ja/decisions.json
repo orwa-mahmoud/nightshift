@@ -1,0 +1,173 @@
+{
+  "table": "判断",
+  "columns": {
+    "title": "判断",
+    "project": "プロジェクト",
+    "run": "実行",
+    "item": "項目",
+    "created": "保留",
+    "status": "状態",
+    "labels": "優先度とタグ"
+  },
+  "empty": "待っている判断はありません。",
+  "notices": "通知",
+  "noticesHint": "番人が残した情報です。これらに応える必要はありません。",
+  "noticesAll": "すべて表示（{{count}}）",
+  "noticesFewer": "表示を減らす",
+  "answer": {
+    "label": "回答",
+    "approve": "既定を承認",
+    "reject": "却下",
+    "later": "後で対応",
+    "follow-up": "フォローアップを計画に加える",
+    "ignore": "無視",
+    "note": "メモ（任意）",
+    "plan": "フォローアップ先の計画",
+    "answer": "言葉で答える",
+    "hints": {
+      "approve": "シフトの既定の選択をそのまま残します。",
+      "reject": "既定の選択を取り消します。シフトが直せるよう理由を書いてください。",
+      "later": "後のシフトのため下書きに入れます。今は既定のままです。",
+      "follow-up": "質問と既定を、待機中または新しい計画に加えます。",
+      "ignore": "判断せずに閉じます。何も変わりません。",
+      "answer": "自分の言葉で答えます。シフトがこれを読みます。"
+    },
+    "why": "理由（シフトが読みます）",
+    "do": {
+      "approve": "承認",
+      "reject": "既定の選択を却下",
+      "later": "後で対応",
+      "follow-up": "フォローアップを追加",
+      "ignore": "無視として閉じる",
+      "answer": "回答する"
+    }
+  },
+  "card": {
+    "question": "問い",
+    "options": "提示しているもの",
+    "answer": "回答",
+    "by": "回答した人",
+    "answered": "回答済み",
+    "parkedOn": "{{when}} に保留",
+    "answeredOn": "{{when}} に回答",
+    "answeredBy": "{{who}} が",
+    "answeredUnknown": "回答済み、時刻は記録されていません",
+    "said": "言ったこと",
+    "went": {
+      "plan": "追加先のプラン",
+      "draft": "追加先の下書き"
+    }
+  },
+  "emptyFound": "選んだ条件に合う判断はありません。",
+  "state": {
+    "open": "未決",
+    "all": "すべて",
+    "answered": "回答済み",
+    "approved": "承認済み",
+    "rejected": "却下",
+    "follow-up": "フォローアップ",
+    "later": "後回し",
+    "ignored": "無視"
+  },
+  "filters": {
+    "any": "すべて",
+    "state": "状態",
+    "search": "判断を探す",
+    "more": "絞り込み",
+    "project": "プロジェクト",
+    "run": "実行",
+    "item": "項目",
+    "by": "回答した人",
+    "parkedFrom": "保留の開始",
+    "parkedTo": "保留の終了",
+    "answeredFrom": "回答の開始",
+    "answeredTo": "回答の終了",
+    "sort": "並べ替え",
+    "group": "グループ",
+    "view": "表示",
+    "clear": "クリア"
+  },
+  "sort": {
+    "parked": "保留したとき",
+    "answered": "回答したとき",
+    "run": "実行",
+    "title": "題名",
+    "state": "状態",
+    "priority": "優先度"
+  },
+  "order": {
+    "asc": "古い順。新しい順に切り替える",
+    "desc": "新しい順。古い順に切り替える"
+  },
+  "group": {
+    "none": "一つの一覧",
+    "project": "プロジェクト別",
+    "run": "実行別",
+    "state": "状態別",
+    "unnamed": "実行なし"
+  },
+  "view": {
+    "cards": "カード",
+    "table": "表"
+  },
+  "quick": {
+    "approve": "承認",
+    "reject": "却下",
+    "later": "後で",
+    "more": "ほかの回答",
+    "rejectHint": "理由を書けるよう判断を開きます"
+  },
+  "live": {
+    "left": "残り {{time}}",
+    "timedOut": {
+      "default": "既定を適用しました",
+      "defer": "未決のまま待っています",
+      "wait": "シフトは待っています"
+    },
+    "lateHint": "時間は切れ、既定が適用されました。今の回答はフォローアップとしてシフトに届きます。",
+    "words": "あなたの回答、またはメモ",
+    "approve": "既定を承認",
+    "reject": "却下",
+    "send": "回答を送る",
+    "retry": "もう一度試す",
+    "dismiss": "閉じる",
+    "lost": "別の回答が先に効きました。あなたの回答は適用されませんでした。",
+    "answeredBy": "{{who}} により{{state}}",
+    "followUp": "フォローアップとして送りました",
+    "notify": "アプリが背面にあるときに知らせる",
+    "notification": "{{project}} で判断が待っています"
+  },
+  "reader": {
+    "heading": "判断",
+    "headingOn": "判断 · {{item}}"
+  },
+  "bulk": {
+    "shown": "ここで未回答: {{number}}件",
+    "approve": "すべて承認",
+    "later": "すべて後で",
+    "ignore": "すべて無視",
+    "failed": "{{number}}件は回答できず、未回答のままです。もう一度お試しください。"
+  },
+  "walk": {
+    "start": "1件ずつ進める",
+    "title": "1件ずつ",
+    "place": "{{of}}件中{{at}}件目",
+    "left": "残り{{number}}件",
+    "back": "戻る",
+    "skip": "今はスキップ",
+    "next": "次へ",
+    "rest": "残りは後で",
+    "restAsk": "{{number}}件を下書きに入れますか？既定の対応は今のまま有効です。",
+    "restDo": "{{number}}件を後回しにする",
+    "stop": "終了",
+    "allDone": "ここはすべて回答済みです",
+    "stopped": "未回答が{{number}}件あります",
+    "decided": "決定済み",
+    "joined": "プランに追加",
+    "drafted": "下書きに追加",
+    "open": "未回答",
+    "goOn": "続ける",
+    "openPlan": "{{name}}を開く",
+    "list": "すべての判断を見る"
+  }
+}

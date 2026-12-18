@@ -1,0 +1,26 @@
+import { fillPath } from "@shared/api/paths";
+
+export const PROJECTS_LIST_PATH = "/";
+/** The folder every project sits under; on its own it leads to the list. */
+export const PROJECTS_FOLDER_PATH = "/projects";
+export const PROJECT_PATH = "/projects/:projectId";
+export const PROJECT_RUN_PATH = "/projects/:projectId/runs/:runId";
+export const PROJECT_PLAN_PATH = "/projects/:projectId/plans/:planKey";
+export const PROJECT_TABS = ["runs", "plans", "drafts", "decisions", "findings", "history", "health"] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+export const PROJECT_TAB_PARAM = "tab";
+
+/** The tab a project page had for its catalogs, which now have a page of their own; a link that still names it goes there. */
+export const FORMER_CATALOGS_TAB = "catalogs";
+
+export const isProjectTab = (value: string | null): value is ProjectTab => value !== null && (PROJECT_TABS as readonly string[]).includes(value);
+
+/** The link to one tab of a project's page. */
+export const projectTabPath = (projectId: string, tab: ProjectTab): string =>
+  `${fillPath(PROJECT_PATH, { projectId })}?${new URLSearchParams({ [PROJECT_TAB_PARAM]: tab }).toString()}`;
+
+/** The link to one run's page. */
+export const projectRunPath = (projectId: string, runId: string): string => fillPath(PROJECT_RUN_PATH, { projectId, runId });
+
+/** The link to one plan's page. */
+export const projectPlanPath = (projectId: string, planKey: string): string => fillPath(PROJECT_PLAN_PATH, { projectId, planKey });

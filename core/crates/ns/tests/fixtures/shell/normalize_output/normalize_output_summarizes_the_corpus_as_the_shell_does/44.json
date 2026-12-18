@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/cdata.xml"
+  ],
+  "stdout": {
+    "text": "junit: 2 tests, 1 failure, 0 errors, 0 skipped in 1 suite\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | tests.test_report | - | failure | test_quotes_markup (AssertionError) |\n\nshowing 1 of 1 items\nresult: sha256:ff0ad387ec2d2896d8696e1f66168d0870a8cfc7f94279162766007bd8529ef3\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/cdata.xml sha256:ffbc4f55e908f9891a98a99744c4c3af207c97a70fdc23777de747600ca128c9\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

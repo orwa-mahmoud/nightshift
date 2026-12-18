@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--catalog",
+    "shifts",
+    "--check-draft",
+    "<root0.c>/.nightshift/none.md"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "catalog-index: cannot read the draft at <root0.c>/.nightshift/none.md\n"
+  },
+  "code": 2,
+  "changes": []
+}

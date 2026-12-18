@@ -1,0 +1,186 @@
+import { ActionIcon, Anchor, Button, type ButtonProps, Group, Menu, Text, Tooltip } from "@mantine/core";
+import { IconDots, IconInfoCircle, IconPlus } from "@tabler/icons-react";
+import { createContext, Fragment, type ReactNode, type Ref, useContext, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import bar from "./page-bar.module.css";
+
+/**
+ * The frame's bar across the top of every page, in places from start to end: the page's name, its
+ * sections, the tools for its list, its menu of actions (the frame draws that one), the search, and the button that adds.
+ */
+export interface PageBarSlots {
+  readonly title: HTMLElement | null;
+  readonly tools: HTMLElement | null;
+  readonly sections: HTMLElement | null;
+  readonly search: HTMLElement | null;
+  /** The one thing the page adds, such as a plan or a schedule. */
+  readonly primary: HTMLElement | null;
+}
+
+const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search: null, primary: null };
+const PageBarContext = createContext<PageBarSlots>(NO_BAR);
+export const PageBarProvider = PageBarContext.Provider;
+
+/** Puts `node` in one place of the frame's bar; without a bar, such as in a drawer, it stays where it is drawn. */
+export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlots; children: ReactNode }>) => {
+  const target = useContext(PageBarContext)[slot];
+  return target === null ? children : createPortal(children, target);
+};
+
+/** One entry of the page's menu of actions. */
+export interface PageMenuEntry {
+  readonly label: string;
+  readonly icon?: ReactNode;
+  /** The heading the entry sits under, such as "Start a session"; entries without one come first. */
+  readonly group?: string;
+  readonly onClick: () => void;
+}
+
+/** Where pages add their actions: the frame keeps each one's latest entry, under an id, until the page leaves. */
+export interface PageMenuRegistry {
+  readonly add: (id: string, read: () => PageMenuEntry) => () => void;
+}
+
+const PageMenuContext = createContext<PageMenuRegistry | null>(null);
+export const PageMenuProvider = PageMenuContext.Provider;
+
+/** The actions pages have added, read fresh each time the menu draws. */
+export const usePageMenuRegistry = (): { registry: PageMenuRegistry; entries: () => readonly PageMenuEntry[]; count: number } => {
+  const readers = useRef(new Map<string, () => PageMenuEntry>());
+  const [count, setCount] = useState(0);
+  const [registry] = useState<PageMenuRegistry>(() => ({
+    add: (id, read) => {
+      readers.current.set(id, read);
+      setCount(readers.current.size);
+      return () => {
+        readers.current.delete(id);
+        setCount(readers.current.size);
+      };
+    },
+  }));
+  return { registry, entries: () => [...readers.current.values()].map((read) => read()), count };
+};
+
+/**
+ * One of the page's actions, as an entry in the bar's menu of actions. Without the frame, such as on a
+ * screen drawn on its own, it is a plain button where the page draws it.
+ */
+export const PageAction = (entry: Readonly<PageMenuEntry>) => {
+  const registry = useContext(PageMenuContext);
+  const latest = useRef(entry);
+  latest.current = entry;
+  const id = useId();
+  useEffect(() => registry?.add(id, () => latest.current), [registry, id]);
+  if (registry !== null) return null;
+  return (
+    <Anchor component="button" type="button" onClick={entry.onClick}>
+      {entry.label}
+    </Anchor>
+  );
+};
+
+/** The look of the button that adds something to a page: in the bar, the same on every page. */
+export const PrimaryButton = ({ label, icon = <IconPlus size={16} />, ref, ...button }: Readonly<Omit<ButtonProps, "children"> & { label: string; icon?: ReactNode; onClick?: () => void; ref?: Ref<HTMLButtonElement> }>) => (
+  <Button ref={ref} size="sm" radius="xl" leftSection={icon} {...button}>
+    {label}
+  </Button>
+);
+
+/** The one thing a page adds, as a button in the bar rather than an entry of its menu. */
+export const PagePrimary = (button: Readonly<{ label: string; icon?: ReactNode; loading?: boolean; onClick: () => void }>) => (
+  <InPageBar slot="primary">
+    <PrimaryButton {...button} />
+  </InPageBar>
+);
+
+/** The entries in their groups, the ungrouped ones first, each group under its heading. */
+const groupsOf = (entries: readonly PageMenuEntry[]): readonly { name: string | undefined; entries: PageMenuEntry[] }[] => {
+  const groups = new Map<string | undefined, PageMenuEntry[]>([[undefined, []]]);
+  for (const entry of entries) {
+    const group = groups.get(entry.group) ?? [];
+    group.push(entry);
+    groups.set(entry.group, group);
+  }
+  return [...groups].filter(([, members]) => members.length > 0).map(([name, members]) => ({ name, entries: members }));
+};
+
+/** The page's actions behind one round button in the bar, grouped under their headings. */
+export const PageMenu = ({ entries }: Readonly<{ entries: () => readonly PageMenuEntry[] }>) => {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <Menu position="bottom-end" width={280} shadow="md" radius="lg" opened={open} onChange={setOpen}>
+      <Menu.Target>
+        {/* The hint names the button; once its menu is open the menu says the rest, so the hint steps aside. */}
+        <Tooltip label={t("moreActions")} disabled={open}>
+          <ActionIcon className={bar.round} variant="default" size={36} radius="xl" aria-label={t("moreActions")}>
+            <IconDots size={18} />
+          </ActionIcon>
+        </Tooltip>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {groupsOf(entries()).map((group, index) => (
+          <Fragment key={group.name ?? ""}>
+            {index > 0 && <Menu.Divider />}
+            {group.name !== undefined && <Menu.Label>{group.name}</Menu.Label>}
+            {group.entries.map((entry) => (
+              <Menu.Item key={`${group.name ?? ""}-${entry.label}`} leftSection={entry.icon} onClick={entry.onClick}>
+                {entry.label}
+              </Menu.Item>
+            ))}
+          </Fragment>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  );
+};
+
+/** One step back up the path to a page, such as the project a run belongs to. */
+export interface PageCrumb {
+  readonly label: string;
+  readonly to: string;
+}
+
+interface HeadingProps {
+  readonly name: string;
+  /** The pages above this one, outermost first. */
+  readonly trail?: readonly PageCrumb[];
+  /** The page's state beside its name, such as a run's. */
+  readonly status?: ReactNode;
+  /** What the page reads from or how it behaves, shown on hover or focus of an info mark beside the name. */
+  readonly info?: ReactNode;
+}
+
+/** A page's name at the start of the bar, after the pages above it, with its state and an info mark. */
+export const PageHeading = ({ name, trail = [], status, info }: Readonly<HeadingProps>) => {
+  const { t } = useTranslation();
+  return (
+    <InPageBar slot="title">
+      <Group gap={6} wrap="nowrap" miw={0} data-page-name>
+        {trail.map((crumb) => (
+          <Fragment key={crumb.to}>
+            <Anchor component={Link} to={crumb.to} c="dimmed" fz="md" fw={500} underline="hover" style={{ whiteSpace: "nowrap" }}>
+              {crumb.label}
+            </Anchor>
+            <Text c="dimmed" fz="md" aria-hidden>
+              /
+            </Text>
+          </Fragment>
+        ))}
+        <Text component="h1" m={0} fz="lg" fw={600} truncate style={{ letterSpacing: "-0.01em" }}>
+          {name}
+        </Text>
+        {status}
+        {info !== undefined && info !== null && info !== false && (
+          <Tooltip label={info} multiline maw={460} position="bottom-start" withArrow>
+            <ActionIcon variant="subtle" color="gray" size="sm" radius="xl" aria-label={t("pageInfo")}>
+              <IconInfoCircle size={16} />
+            </ActionIcon>
+          </Tooltip>
+        )}
+      </Group>
+    </InPageBar>
+  );
+};

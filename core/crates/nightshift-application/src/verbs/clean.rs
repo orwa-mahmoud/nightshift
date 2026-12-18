@@ -1,0 +1,715 @@
+//! `ns clean`: find, and with `--apply` remove, the leftovers of temporary files whose release,
+//! as the lifecycle table declares it, now holds: a finished or filed run's scratch, a lock whose
+//! holder is gone, the watchman's or provisioning's scratch once they are done. It reads only the
+//! lifecycle table and what is on disk: no model, no app, no daemon. Records, logs, evidence,
+//! usage, personal files, source files and worktrees are never taken; an abandoned worktree is
+//! named for the owner to review. A preview changes nothing; an apply checks every candidate
+//! again under the site lock just before it goes, and records the pass in each run's shift log.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
+use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::run_records::RunState;
+use nightshift_infra::lock::{alive, PidLock};
+use nightshift_infra::rules_loader::{ingest, json_text};
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
+
+use crate::app::runs::{self, Run};
+use crate::ports::Lifecycle as _;
+
+const USAGE: &str = include_str!("../../usage/clean.txt");
+/// How many times an apply tries the site lock.
+const LOCK_TRIES: u32 = 20;
+const DAY_SECONDS: u64 = 86_400;
+/// The rules file's block of Cleaner settings.
+const SETTINGS: &str = "cleanup";
+
+/// When Cleaner sweeps on its own; never unless the owner says so.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum After {
+    #[default]
+    Never,
+    /// When a run's shift ends.
+    Completion,
+    /// When Archive files a run.
+    Archive,
+}
+
+/// What the owner's settings ask of Cleaner.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Settings {
+    pub after: After,
+    /// An automatic sweep removes what it finds; otherwise it only records what it would take.
+    pub apply: bool,
+    /// Automatic sweeps are held until the owner resumes them.
+    pub paused: bool,
+    /// Keys never taken.
+    pub exclude: Vec<String>,
+    /// Releases taken; empty is every one.
+    pub categories: Vec<String>,
+    /// Days a disposable file is kept for, however settled.
+    pub keep_days: u64,
+}
+
+impl Settings {
+    /// The `cleanup` block of `site`'s rules; the defaults where it says nothing.
+    #[must_use]
+    pub fn of(site: &Site) -> Self {
+        let rows = site
+            .path("rules")
+            .filter(|p| p.is_file())
+            .and_then(|p| ingest(&p).ok())
+            .unwrap_or_default();
+        let list = |key: &str| -> Vec<String> {
+            rows.iter()
+                .filter(|r| r.p1 == SETTINGS && r.p2 == key && !r.p3.is_empty())
+                .map(|r| json_text(&r.value))
+                .collect()
+        };
+        let scalar = |key: &str| {
+            rows.iter()
+                .find(|r| r.p1 == SETTINGS && r.p2 == key && r.p3.is_empty())
+                .map(|r| json_text(&r.value))
+        };
+        Self {
+            after: match scalar("after").as_deref() {
+                Some("completion") => After::Completion,
+                Some("archive") => After::Archive,
+                _ => After::Never,
+            },
+            apply: scalar("mode").as_deref() == Some("apply"),
+            paused: scalar("paused").as_deref() == Some("true"),
+            exclude: list("exclude"),
+            categories: list("categories"),
+            keep_days: rows
+                .iter()
+                .find(|r| r.p1 == SETTINGS && r.p2 == "keepDays" && r.p3.is_empty())
+                .and_then(|r| r.value.parse().ok())
+                .unwrap_or(0),
+        }
+    }
+}
+
+/// One leftover, as it was found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub path: PathBuf,
+    pub key: String,
+    pub bytes: u64,
+    /// When it last changed, so the apply can tell it is the same file.
+    modified: Option<SystemTime>,
+    pub verdict: Verdict,
+    pub depends: Vec<String>,
+    /// The runs whose shift logs record what happens to it.
+    runs: Vec<String>,
+}
+
+/// A worktree whose run is done, for the owner to review: Cleaner never removes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Worktree {
+    pub path: String,
+    pub branch: String,
+    pub changes: usize,
+}
+
+/// Everything one pass found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pass {
+    pub found: Vec<Found>,
+    pub worktrees: Vec<Worktree>,
+    /// How many present files of how many keys are records Cleaner never takes.
+    pub protected: (usize, usize),
+}
+
+fn standing(run: &Run) -> Standing {
+    if run.archive.is_some() {
+        return Standing::Filed;
+    }
+    let open = run.items.iter().any(|i| i.state == ItemState::Open);
+    match run.state {
+        RunState::Armed => Standing::Working,
+        RunState::Stopped => Standing::Resumable,
+        RunState::Ended | RunState::NotArmed if open => Standing::Resumable,
+        RunState::Ended | RunState::NotArmed => Standing::Finished,
+    }
+}
+
+/// The size of a file, or of everything under a folder; a link counts as itself.
+fn size(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    fs::read_dir(path).map_or(0, |entries| {
+        entries.flatten().map(|e| size(&e.path())).sum()
+    })
+}
+
+/// Whether the process a lock folder names still runs; `None` when it names none.
+fn holder(path: &Path) -> Option<bool> {
+    let pid = fs::read_to_string(path.join("pid")).ok()?;
+    pid.trim().parse::<u32>().ok().map(alive)
+}
+
+fn watchman_runs(site: &Site) -> bool {
+    site.path("watchman")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.trim().parse::<u32>().ok())
+        .is_some_and(alive)
+}
+
+/// A key's file for one run: in the run's own folder, which for a filed run is in the archive.
+fn run_path(live: &Site, run: &Run, key: &str) -> Option<PathBuf> {
+    let path = live.path(key)?;
+    let runs = live.path("runs")?.join(&run.run_name);
+    match path.strip_prefix(&runs) {
+        Ok(inside) => Some(run.dir.join(inside)),
+        Err(_) => None,
+    }
+}
+
+/// One pass's scan: what it knows of the site, and what it found so far.
+struct Scan {
+    settings: Settings,
+    watchman: bool,
+    provision: bool,
+    now: SystemTime,
+    seen: BTreeSet<PathBuf>,
+    protected_keys: BTreeSet<String>,
+    pass: Pass,
+}
+
+impl Scan {
+    /// Looks at every record of `run` the lifecycle names, and at its worktree once the run is
+    /// finished or filed.
+    fn look_run(&mut self, table: &[FileClass], site: &Site, run: &Run) {
+        let s = standing(run);
+        for class in table {
+            if let Some(path) = run_path(site, run, &class.key) {
+                self.look(class, path, s, vec![run.run_name.clone()]);
+            }
+        }
+        if matches!(s, Standing::Finished | Standing::Filed) {
+            if let Some(tree) = worktree(site, run) {
+                self.pass.worktrees.push(tree);
+            }
+        }
+    }
+
+    /// Looks at every record the runs share, outside the runs folder, as settled as `settled`.
+    fn look_shared(
+        &mut self,
+        table: &[FileClass],
+        shared_site: &Site,
+        settled: Standing,
+        covered: &[String],
+    ) {
+        let runs_folder = shared_site.path("runs");
+        for class in table {
+            let Some(path) = shared_site.path(&class.key) else {
+                continue;
+            };
+            if !runs_folder.as_ref().is_some_and(|r| path.starts_with(r)) {
+                self.look(class, path, settled, covered.to_vec());
+            }
+        }
+    }
+
+    /// Judge the file `class` names at `path`, when it is there and not judged yet.
+    fn look(&mut self, class: &FileClass, path: PathBuf, standing: Standing, runs: Vec<String>) {
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            return;
+        };
+        if !self.seen.insert(path.clone()) {
+            return;
+        }
+        if class.lifecycle != Kind::Temporary {
+            self.protected_keys.insert(class.key.clone());
+            self.pass.protected.0 += 1;
+            return;
+        }
+        let modified = meta.modified().ok();
+        let age_days = modified
+            .and_then(|m| self.now.duration_since(m).ok())
+            .map_or(0, |d| d.as_secs() / DAY_SECONDS);
+        let settings = &self.settings;
+        let excluded = settings.exclude.contains(&class.key)
+            || (!settings.categories.is_empty()
+                && !settings
+                    .categories
+                    .iter()
+                    .any(|c| c == class.release.word()));
+        let guard = if meta.file_type().is_symlink() {
+            Guard::Linked
+        } else if excluded {
+            Guard::Excluded
+        } else {
+            Guard::None
+        };
+        let verdict = judge(&Facts {
+            release: class.release,
+            standing,
+            holder_alive: (class.release == Release::HolderExited)
+                .then(|| holder(&path))
+                .flatten(),
+            watchman_runs: self.watchman,
+            provision_open: self.provision,
+            guard,
+            age_days,
+            keep_days: settings.keep_days,
+        });
+        self.pass.found.push(Found {
+            bytes: size(&path),
+            path,
+            key: class.key.clone(),
+            modified,
+            verdict,
+            depends: class.depends.clone(),
+            runs,
+        });
+    }
+}
+
+/// Find every leftover of `workspace`, or of the run named; change nothing.
+///
+/// # Errors
+/// The lifecycle or layout table cannot be read, or the runs cannot be.
+pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
+    let table = crate::ports::ShippedLifecycle.classes()?;
+    let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
+    let all = runs::all(workspace).map_err(|e| format!("the runs cannot be read: {e:?}"))?;
+    let chosen: Vec<&Run> = all
+        .iter()
+        .filter(|r| named.is_none_or(|n| r.run_name == n || r.id == n))
+        .collect();
+    if let Some(n) = named.filter(|_| chosen.is_empty()) {
+        return Err(format!("no run {n} in {}", workspace.display()));
+    }
+    let mut scan = Scan {
+        settings: Settings::of(&shared_site),
+        watchman: watchman_runs(&shared_site),
+        provision: shared_site
+            .path("provision-transaction")
+            .is_some_and(|p| p.exists()),
+        now: SystemTime::now(),
+        seen: BTreeSet::new(),
+        protected_keys: BTreeSet::new(),
+        pass: Pass::default(),
+    };
+    for run in &chosen {
+        let site = Site::open(workspace, Some(run.run_name.clone())).map_err(|e| e.to_string())?;
+        scan.look_run(&table, &site, run);
+    }
+    // What every run shares is as settled as the least settled run.
+    let every: Vec<Standing> = all.iter().map(standing).collect();
+    let covered: Vec<String> = chosen.iter().map(|r| r.run_name.clone()).collect();
+    scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
+    scan.pass.protected.1 = scan.protected_keys.len();
+    Ok(scan.pass)
+}
+
+/// The worktree a done run left, with its branch and the changes still in it.
+fn worktree(site: &Site, run: &Run) -> Option<Worktree> {
+    let record = run_path(site, run, "shift-worktree")?;
+    let path = fs::read_to_string(record)
+        .ok()?
+        .lines()
+        .next()?
+        .trim()
+        .to_owned();
+    if path.is_empty() || !Path::new(&path).is_dir() {
+        return None;
+    }
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&path)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    Some(Worktree {
+        branch: git(&["rev-parse", "--abbrev-ref", "HEAD"])
+            .unwrap_or_default()
+            .trim()
+            .to_owned(),
+        changes: git(&["status", "--porcelain"]).map_or(0, |o| o.lines().count()),
+        path,
+    })
+}
+
+/// What an apply did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Applied {
+    pub removed: Vec<(PathBuf, u64)>,
+    pub failed: Vec<(PathBuf, String)>,
+    pub skipped: usize,
+}
+
+/// Remove what `preview` found takeable, each found again under the site lock first and taken
+/// only when it is still the same file and still takeable. Records the pass in the shift log of
+/// each run it covered.
+///
+/// # Errors
+/// The lock cannot be held, or the leftovers cannot be found again.
+pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Applied, String> {
+    let site = Site::open(workspace, None).map_err(|e| e.to_string())?;
+    let lock = site
+        .path("lock")
+        .ok_or("this workspace keeps no site lock")?;
+    let _held = PidLock::acquire(&lock, LOCK_TRIES).ok_or("another writer holds the site lock")?;
+    let again = find(workspace, named)?;
+    let mut done = Applied::default();
+    let mut logs: BTreeSet<String> = BTreeSet::new();
+    for before in preview
+        .found
+        .iter()
+        .filter(|f| matches!(f.verdict, Verdict::Take(_)))
+    {
+        // The lock this pass holds is its own, never a leftover.
+        if before.path == lock {
+            continue;
+        }
+        let now = again.found.iter().find(|f| f.path == before.path);
+        let still = now.is_some_and(|n| {
+            matches!(n.verdict, Verdict::Take(_))
+                && n.modified == before.modified
+                && n.bytes == before.bytes
+        });
+        if !still {
+            done.skipped += 1;
+            continue;
+        }
+        logs.extend(before.runs.iter().cloned());
+        match nightshift_infra::write::drop_path(&before.path) {
+            Ok(()) => done.removed.push((before.path.clone(), before.bytes)),
+            Err(e) => done.failed.push((before.path.clone(), e.to_string())),
+        }
+    }
+    let reclaimed: u64 = done.removed.iter().map(|(_, b)| b).sum();
+    let line = format!(
+        "cleaner: removed {} leftover(s), reclaimed {reclaimed} bytes, skipped {}, failed {}",
+        done.removed.len(),
+        done.skipped,
+        done.failed.len()
+    );
+    for run in logs {
+        let run_site = Site::open(workspace, Some(run.clone())).map_err(|e| e.to_string())?;
+        if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
+            eprintln!("clean: the shift log of {run} was not written: {e}");
+        }
+    }
+    Ok(done)
+}
+
+/// The sweep the owner set to follow `moment` for `run`: none unless the settings name that moment
+/// and are not paused; it records what it would take, or takes it when the settings say apply.
+/// A sweep that fails is logged and changes nothing more: it never stops what it follows.
+pub fn after(workspace: &Path, run: &str, moment: After) {
+    let Ok(site) = Site::open(workspace, None) else {
+        return;
+    };
+    let settings = Settings::of(&site);
+    if settings.after != moment || moment == After::Never || settings.paused {
+        return;
+    }
+    let pass = match find(workspace, Some(run)) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("clean: the sweep after {run} did not look: {e}");
+            return;
+        }
+    };
+    if settings.apply {
+        if let Err(e) = apply(workspace, Some(run), &pass) {
+            eprintln!("clean: the sweep after {run} did not apply: {e}");
+        }
+        return;
+    }
+    let takeable: Vec<&Found> = pass
+        .found
+        .iter()
+        .filter(|f| matches!(f.verdict, Verdict::Take(_)))
+        .collect();
+    let line = format!(
+        "cleaner: would remove {} leftover(s), {} bytes; nothing was changed",
+        takeable.len(),
+        takeable.iter().map(|f| f.bytes).sum::<u64>()
+    );
+    if let Ok(run_site) = Site::open(workspace, Some(run.to_owned())) {
+        if let Err(e) = nightshift_infra::shift_log::append(&run_site, &line) {
+            eprintln!("clean: the shift log of {run} was not written: {e}");
+        }
+    }
+}
+
+fn fail(message: &str, code: u8) -> u8 {
+    eprintln!("clean: {message}");
+    code
+}
+
+/// The pass as JSON, as the app shows it: every candidate, skip and worktree, and what is protected.
+fn pass_json(pass: &Pass) -> serde_json::Value {
+    let mut candidates = Vec::new();
+    let mut skipped = Vec::new();
+    for f in &pass.found {
+        let path = f.path.display().to_string();
+        match &f.verdict {
+            Verdict::Take(why) => candidates.push(serde_json::json!({
+                "path": path, "key": f.key, "bytes": f.bytes, "reason": why, "depends": f.depends,
+            })),
+            Verdict::Skip(why) => {
+                skipped.push(serde_json::json!({ "path": path, "key": f.key, "reason": why }));
+            }
+        }
+    }
+    serde_json::json!({
+        "candidates": candidates,
+        "skipped": skipped,
+        "worktrees": pass.worktrees.iter().map(|w| serde_json::json!({ "path": w.path, "branch": w.branch, "changes": w.changes })).collect::<Vec<_>>(),
+        "protected": { "files": pass.protected.0, "kinds": pass.protected.1 },
+    })
+}
+
+fn print(pass: &Pass) {
+    for f in &pass.found {
+        match &f.verdict {
+            Verdict::Take(why) => {
+                let from = if f.depends.is_empty() {
+                    String::new()
+                } else {
+                    format!("\tfrom {}", f.depends.join(" "))
+                };
+                println!(
+                    "candidate\t{}\t{}\t{}\t{why}{from}",
+                    f.path.display(),
+                    f.bytes,
+                    f.key
+                );
+            }
+            Verdict::Skip(why) => println!("skipped\t{}\t{}\t{why}", f.path.display(), f.key),
+        }
+    }
+    for w in &pass.worktrees {
+        println!(
+            "worktree\t{}\tbranch {}\tchanges {}\treview it yourself: Cleaner never removes a worktree",
+            w.path, w.branch, w.changes
+        );
+    }
+    println!(
+        "protected\t{} file(s) of {} kind(s) are records, settings or state Cleaner never takes",
+        pass.protected.0, pass.protected.1
+    );
+}
+
+/// What `ns clean` was asked: the project, the run, whether to apply and whether to print JSON.
+struct Asked {
+    project: PathBuf,
+    named: Option<String>,
+    apply: bool,
+    json: bool,
+}
+
+fn parse(args: &[String]) -> Result<Asked, u8> {
+    let mut asked = Asked {
+        project: super::default_project(),
+        named: super::named_run(),
+        apply: false,
+        json: false,
+    };
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            a @ ("--project" | "--run") => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(fail(&format!("{a} needs a value"), 2));
+                };
+                if a == "--project" {
+                    asked.project = v.into();
+                } else {
+                    asked.named = Some(v.clone());
+                }
+                i += 2;
+                continue;
+            }
+            "--preview" => asked.apply = false,
+            "--apply" => asked.apply = true,
+            "--json" => asked.json = true,
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(2);
+            }
+            other => return Err(fail(&format!("unknown argument: {other}"), 2)),
+        }
+        i += 1;
+    }
+    Ok(asked)
+}
+
+/// `ns clean [--project DIR] [--run NAME] [--preview | --apply] [--json]`.
+pub fn run(args: &[String]) -> u8 {
+    let Asked {
+        project,
+        named,
+        apply: apply_it,
+        json: as_json,
+    } = match parse(args) {
+        Ok(a) => a,
+        Err(code) => return code,
+    };
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+        return fail(&format!("cannot cd to {}", project.display()), 1);
+    };
+    let workspace = workspace_root(&host).unwrap_or(host);
+    let pass = match find(&workspace, named.as_deref()) {
+        Ok(p) => p,
+        Err(e) => return fail(&e, 1),
+    };
+    if !as_json {
+        print(&pass);
+    }
+    let takeable: Vec<&Found> = pass
+        .found
+        .iter()
+        .filter(|f| matches!(f.verdict, Verdict::Take(_)))
+        .collect();
+    if !apply_it && as_json {
+        println!("{}", pass_json(&pass));
+        return 0;
+    }
+    if !apply_it {
+        println!(
+            "would reclaim {} bytes from {} leftover(s); nothing was changed: --apply removes them",
+            takeable.iter().map(|f| f.bytes).sum::<u64>(),
+            takeable.len()
+        );
+        return 0;
+    }
+    match apply(&workspace, named.as_deref(), &pass) {
+        Ok(done) if as_json => {
+            let mut out = pass_json(&pass);
+            out["removed"] = serde_json::json!(done
+                .removed
+                .iter()
+                .map(|(p, b)| serde_json::json!({ "path": p.display().to_string(), "bytes": b }))
+                .collect::<Vec<_>>());
+            out["failed"] = serde_json::json!(done
+                .failed
+                .iter()
+                .map(|(p, e)| serde_json::json!({ "path": p.display().to_string(), "error": e }))
+                .collect::<Vec<_>>());
+            out["changedSinceFound"] = serde_json::json!(done.skipped);
+            println!("{out}");
+            u8::from(!done.failed.is_empty()) * 3
+        }
+        Ok(done) => {
+            for (path, bytes) in &done.removed {
+                println!("removed\t{}\t{bytes}", path.display());
+            }
+            for (path, why) in &done.failed {
+                println!("failed\t{}\t{why}", path.display());
+            }
+            println!(
+                "reclaimed {} bytes from {} leftover(s); skipped {} that changed since they were found, failed {}",
+                done.removed.iter().map(|(_, b)| b).sum::<u64>(),
+                done.removed.len(),
+                done.skipped,
+                done.failed.len()
+            );
+            if done.failed.is_empty() {
+                0
+            } else {
+                3
+            }
+        }
+        Err(e) => fail(&e, 1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{after, After};
+    use std::path::{Path, PathBuf};
+
+    /// A workspace with one finished run that left its pulse behind, and `rules` as its rules.
+    fn workspace(name: &str, rules: &str) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("ns-clean-after-{}-{name}", std::process::id()));
+        match std::fs::remove_dir_all(&root) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => panic!("an earlier run's folder {} stayed: {e}", root.display()),
+        }
+        let ns = root.join(".nightshift");
+        std::fs::create_dir_all(ns.join("runs/night/run")).unwrap();
+        std::fs::write(ns.join("state-version"), "3\n").unwrap();
+        std::fs::write(
+            ns.join("runs/night/punch-list.md"),
+            "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
+        )
+        .unwrap();
+        std::fs::write(ns.join("runs/night/run/.shift-pulse"), "pulse\n").unwrap();
+        std::fs::write(ns.join("runs/night/run/shift-log.md"), "# Shift log\n").unwrap();
+        if !rules.is_empty() {
+            std::fs::write(ns.join("rules.json"), rules).unwrap();
+        }
+        root
+    }
+
+    fn pulse(root: &Path) -> bool {
+        root.join(".nightshift/runs/night/run/.shift-pulse")
+            .exists()
+    }
+
+    fn log(root: &Path) -> String {
+        std::fs::read_to_string(root.join(".nightshift/runs/night/run/shift-log.md")).unwrap()
+    }
+
+    #[test]
+    fn an_automatic_sweep_runs_only_when_the_owner_set_it_for_that_moment() {
+        let never = workspace("never", "");
+        after(&never, "night", After::Completion);
+        assert!(
+            pulse(&never) && !log(&never).contains("cleaner"),
+            "no sweep by default"
+        );
+
+        let preview = workspace("preview", r#"{ "cleanup": { "after": "completion" } }"#);
+        after(&preview, "night", After::Archive);
+        assert!(
+            !log(&preview).contains("cleaner"),
+            "set for completion, not for archive"
+        );
+        after(&preview, "night", After::Completion);
+        assert!(pulse(&preview) && log(&preview).contains("cleaner: would remove 1 leftover(s)"));
+
+        let paused = workspace(
+            "paused",
+            r#"{ "cleanup": { "after": "archive", "mode": "apply", "paused": true } }"#,
+        );
+        after(&paused, "night", After::Archive);
+        assert!(pulse(&paused), "a paused sweep takes nothing");
+
+        let applied = workspace(
+            "apply",
+            r#"{ "cleanup": { "after": "archive", "mode": "apply" } }"#,
+        );
+        after(&applied, "night", After::Archive);
+        assert!(!pulse(&applied) && log(&applied).contains("cleaner: removed 1 leftover(s)"));
+        for root in [never, preview, paused, applied] {
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+}

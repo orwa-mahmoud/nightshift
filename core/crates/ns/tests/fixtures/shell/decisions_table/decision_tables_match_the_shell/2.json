@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    "cd \"$1\" && shift && find \"$@\" -type f \\( -path '*receipts/*-????.md' -o -path '*inbox/decisions/*.md' -o -name parking-lot.md \\) 2>/dev/null | LC_ALL=C sort",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift",
+    "runs",
+    "archive",
+    "inbox"
+  ],
+  "stdout": {
+    "text": "archive/2026-11-18/runs/export-notes/inbox/decisions/notice-revived-the-shift-n4rv.md\narchive/2026-11-18/runs/export-notes/inbox/parking-lot.md\narchive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md\narchive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md\ninbox/decisions/keep-the-column-name-k7qm.md\nruns/tidy-logs/inbox/decisions/ship-the-tidy-pass-tonight-a9ns.md\nruns/tidy-logs/inbox/parking-lot.md\nruns/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

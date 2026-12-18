@@ -1,0 +1,472 @@
+//! `ns review`: comment on an item's receipt, answer a comment, accept the item or send it back.
+//! Every change is one rewrite of the item's review record under the site lock; the receipt is
+//! never touched. Sending an item back opens a linked revision as a new open item where the
+//! person chose. Exit 0 done, 1 refused, 2 usage.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::draft::Draft;
+use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::review::{self, Comment, Kind, Reply, Verdict};
+use nightshift_domain::{done_criteria, plan};
+use nightshift_infra::clock::{local_now, Precision};
+use nightshift_infra::drafts;
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::paths::relative;
+use nightshift_infra::site::Site;
+use nightshift_infra::workspace::workspace_root;
+use nightshift_infra::{ids, reviews, write};
+
+const USAGE: &str = include_str!("../../usage/review.txt");
+const LOCK_TRIES: u32 = 20;
+
+/// Why a call did nothing: a usage error, or a refusal with what to do about it.
+enum Stop {
+    Usage(String),
+    Refuse(String, String),
+}
+
+fn usage(message: impl Into<String>) -> Stop {
+    Stop::Usage(message.into())
+}
+
+fn refuse(what: impl Into<String>, repair: impl Into<String>) -> Stop {
+    Stop::Refuse(what.into(), repair.into())
+}
+
+#[derive(Default)]
+struct Args {
+    action: String,
+    project: Option<PathBuf>,
+    run: String,
+    item: String,
+    kind: String,
+    on: String,
+    text: String,
+    by: String,
+    comment: String,
+    commit: String,
+    reason: String,
+    to: String,
+    plan: String,
+    place: Option<usize>,
+}
+
+fn parse(args: &[String]) -> Result<Args, Stop> {
+    let mut a = Args::default();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if matches!(arg, "-h" | "--help") {
+            print!("{USAGE}");
+            return Err(usage(""));
+        }
+        if !arg.starts_with("--") {
+            if !a.action.is_empty() {
+                return Err(usage(format!("unknown argument: {arg}")));
+            }
+            arg.clone_into(&mut a.action);
+            i += 1;
+            continue;
+        }
+        let value = args
+            .get(i + 1)
+            .cloned()
+            .ok_or_else(|| usage(format!("{arg} needs a value")))?;
+        match arg {
+            "--project" => a.project = Some(value.into()),
+            "--run" => a.run = value,
+            "--item" => a.item = value,
+            "--kind" => a.kind = value,
+            "--on" => a.on = value,
+            "--text" => a.text = value,
+            "--by" => a.by = value,
+            "--comment" => a.comment = value,
+            "--commit" => a.commit = value,
+            "--reason" => a.reason = value,
+            "--to" => a.to = value,
+            "--plan" => a.plan = value,
+            "--place" => {
+                a.place = Some(
+                    value
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|p| *p > 0)
+                        .ok_or_else(|| usage("--place counts from 1"))?,
+                );
+            }
+            other => return Err(usage(format!("unknown argument: {other}"))),
+        }
+        i += 2;
+    }
+    if a.run.is_empty() || a.item.is_empty() {
+        return Err(usage("--run and --item are required"));
+    }
+    Ok(a)
+}
+
+/// The item a review is about: its run's site, its label, and where its record is.
+struct Item {
+    site: Site,
+    label: String,
+    state: ItemState,
+    punch: String,
+    receipt: PathBuf,
+    record: PathBuf,
+}
+
+fn item(a: &Args) -> Result<Item, Stop> {
+    let project = a.project.clone().unwrap_or_else(super::host_project);
+    let workspace = workspace_root(&project).map_err(|_| {
+        refuse(
+            format!("workspace no workspace at {}", project.display()),
+            "run Setup in the project first",
+        )
+    })?;
+    let site = Site::choose(&workspace, Some(a.run.clone()))
+        .map_err(|e| refuse(format!("run {e}"), "name a run of this project with --run"))?;
+    let run = site.selected_run().unwrap_or_default();
+    let punch = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .ok_or_else(|| {
+            refuse(
+                format!("run {run} has no punch list"),
+                "name a run of this project with --run",
+            )
+        })?;
+    let found = punch::items(&punch)
+        .into_iter()
+        .find(|i| i.id == a.item)
+        .ok_or_else(|| {
+            refuse(
+                format!("item no item {} in run {run}", a.item),
+                "name the item by the id on its line",
+            )
+        })?;
+    let base = nightshift_infra::receipts::base(&site, &found.label, Some(&found.id));
+    Ok(Item {
+        receipt: nightshift_infra::receipts::dir(&site).join(format!("{base}.md")),
+        record: reviews::file(&site, &base),
+        label: found.label,
+        state: found.state,
+        punch,
+        site,
+    })
+}
+
+fn who(a: &Args, site: &Site) -> Result<String, Stop> {
+    let by = if a.by.trim().is_empty() {
+        nightshift_infra::git::user_name(site)
+    } else {
+        a.by.clone()
+    };
+    let by = by.split_whitespace().collect::<Vec<_>>().join(" ");
+    if by.is_empty() {
+        return Err(refuse(
+            "name no --by and no Git user name",
+            "pass --by with the name to put on it",
+        ));
+    }
+    Ok(by)
+}
+
+/// `text` with `add` placed before its `place`-th top-level item (counted from 1) after the line
+/// `after`, or at the end of that part when it holds fewer.
+fn placed(text: &str, after: impl Fn(&str) -> bool, add: &str, place: usize) -> Option<String> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let start = lines.iter().position(|l| after(l.trim_end()))? + 1;
+    let end = lines[start..]
+        .iter()
+        .position(|l| l.starts_with("## "))
+        .map_or(lines.len(), |n| start + n);
+    let at = lines[start..end]
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| l.starts_with("- ["))
+        .nth(place - 1)
+        .map_or_else(
+            || {
+                // After the last line of the part that holds anything.
+                lines[start..end]
+                    .iter()
+                    .rposition(|l| !l.trim().is_empty())
+                    .map_or(start, |n| start + n + 1)
+            },
+            |(n, _)| start + n,
+        );
+    let mut out: String = lines[..at].concat();
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if at == start && !out.ends_with("\n\n") {
+        out.push('\n');
+    }
+    out.push_str(add);
+    out.push_str(&lines[at..].concat());
+    Some(out)
+}
+
+fn is_items(line: &str) -> bool {
+    line.strip_prefix("## Items")
+        .is_some_and(|rest| rest.trim().is_empty())
+}
+
+/// Where a revision goes: the file, what to call the place, and the text with the item in it.
+fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
+    match a.to.as_str() {
+        "" | "next" => {
+            let file = Site::open(it.site.workspace(), None)
+                .ok()
+                .and_then(|s| s.path("drafting-table"))
+                .ok_or_else(|| {
+                    refuse(
+                        "layout this workspace keeps no drafting table",
+                        "send it to a plan with --to plan --plan NAME",
+                    )
+                })?;
+            Ok((file, "the next shift".to_owned()))
+        }
+        "plan" => {
+            if a.plan.trim().is_empty() {
+                return Err(usage("--to plan needs --plan"));
+            }
+            let started =
+                nightshift_infra::plans::start_named(&it.site, &a.plan).map_err(|why| {
+                    refuse(
+                        format!("plan {} cannot take the item: {why}", a.plan),
+                        "run ns plan-new --name and read the reason",
+                    )
+                })?;
+            Ok((started.file().to_path_buf(), format!("plan {}", a.plan)))
+        }
+        "now" => {
+            let on = it.site.path("armed").is_some_and(|f| f.is_file())
+                && !it.site.path("ended").is_some_and(|f| f.is_file());
+            if !on {
+                return Err(refuse(
+                    format!("run {} has no shift on", a.run),
+                    "send it to the next shift (--to next) or to a plan",
+                ));
+            }
+            let file = it
+                .site
+                .path("punch-list")
+                .ok_or_else(|| usage("the run has no punch list"))?;
+            Ok((file, "the running shift".to_owned()))
+        }
+        other => Err(usage(format!("--to is next, plan or now, not {other}"))),
+    }
+}
+
+/// The finished item a revision came from, linked from a file of the folder `from`.
+fn origin(a: &Args, it: &Item, from: &Path) -> String {
+    let link = relative(
+        &from.display().to_string(),
+        &it.receipt.display().to_string(),
+    );
+    format!("[item {} of run {}]({link})", a.item, a.run)
+}
+
+/// Stage the revision of a finished item as a draft for a later shift.
+fn draft(a: &Args, it: &Item, by: &str, folder: &Path) -> Result<(String, String), Stop> {
+    let unwritten = |why: String| refuse(why, "check that .nightshift/ is writable");
+    let criteria = done_criteria::of_label(&it.punch, &it.label);
+    let origin = origin(a, it, folder);
+    let entry = review::revision_item("", &it.label, &origin, by, &a.reason, &criteria);
+    let draft = Draft::of_entry(entry.trim())
+        .ok_or_else(|| refuse("item its title is empty", "name the item in the punch list"))?;
+    let kept = drafts::add(
+        &it.site,
+        &Draft {
+            from: origin,
+            ..draft
+        },
+    )
+    .map_err(unwritten)?;
+    drafts::build_held(&it.site).map_err(unwritten)?;
+    Ok((kept.draft.id, "the next shift".to_owned()))
+}
+
+/// Open the revision of a finished item where the person chose, and return its id and place.
+fn revise(a: &Args, it: &Item, by: &str) -> Result<(String, String), Stop> {
+    if matches!(a.to.as_str(), "" | "next") {
+        if let Some(folder) = drafts::folder(&it.site) {
+            return draft(a, it, by, &folder);
+        }
+    }
+    let (file, place_name) = destination(a, it)?;
+    let text = fs::read_to_string(&file).unwrap_or_default();
+    let taken = punch::item_ids(&text);
+    let id = ids::fresh(&it.site, &taken)
+        .ok_or_else(|| refuse("id no free item id", "run this again"))?;
+    let origin = origin(a, it, file.parent().unwrap_or(&file));
+    let criteria = done_criteria::of_label(&it.punch, &it.label);
+    let add = review::revision_item(&id, &it.label, &origin, by, &a.reason, &criteria);
+    let next = match a.to.as_str() {
+        "plan" => match a.place {
+            Some(place) => placed(&text, is_items, &add, place),
+            None => Some(plan::insert_items(&text, &add)),
+        },
+        "now" => {
+            // Before the first item still open, so the shift takes it next.
+            let open_before = punch::items(&text)
+                .iter()
+                .position(|i| i.state == ItemState::Open)
+                .map_or(usize::MAX, |n| n + 1);
+            placed(&text, is_items, &add, open_before)
+        }
+        _ => {
+            let table = if text.is_empty() {
+                "# Drafting Table\n\n---\n".to_owned()
+            } else {
+                text
+            };
+            placed(&table, |l| l == "---", &add, 1)
+                .or_else(|| Some(format!("{table}\n---\n\n{add}")))
+        }
+    }
+    .ok_or_else(|| {
+        refuse(
+            format!("file {} has no place for an item", file.display()),
+            "send it to another plan",
+        )
+    })?;
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).map_err(|e| {
+            refuse(
+                format!("folder {} was not made: {e}", parent.display()),
+                "check that .nightshift/ is writable",
+            )
+        })?;
+    }
+    write::replace(&file, &next).map_err(|e| {
+        refuse(
+            format!("file {} was not written: {e}", file.display()),
+            "check that .nightshift/ is writable",
+        )
+    })?;
+    Ok((id, place_name))
+}
+
+fn work(a: &Args) -> Result<String, Stop> {
+    let it = item(a)?;
+    if a.action == "show" {
+        let record = reviews::load(&it.record);
+        return Ok(review::render(&it.label, &record));
+    }
+    let lock = it
+        .site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| refuse("lock the lock is busy", "wait, then run ns review again"))?;
+    let mut record = reviews::load(&it.record);
+    let now = local_now(Precision::Minute);
+    let said = match a.action.as_str() {
+        "comment" => {
+            let kind =
+                Kind::parse(&a.kind).ok_or_else(|| usage("--kind is note, question or request"))?;
+            if a.text.trim().is_empty() {
+                return Err(usage("--text is required"));
+            }
+            let taken: Vec<String> = record.comments.iter().map(|c| c.id.clone()).collect();
+            let id = ids::fresh(&it.site, &taken)
+                .ok_or_else(|| refuse("id no free comment id", "run this again"))?;
+            record.comments.push(Comment {
+                id: id.clone(),
+                kind,
+                by: who(a, &it.site)?,
+                at: now,
+                on: a.on.clone(),
+                text: a.text.clone(),
+                replies: Vec::new(),
+            });
+            format!("ok comment {id} {}\n", kind.word())
+        }
+        "reply" => {
+            if a.text.trim().is_empty() {
+                return Err(usage("--text is required"));
+            }
+            let comment = record
+                .comments
+                .iter_mut()
+                .find(|c| c.id == a.comment)
+                .ok_or_else(|| {
+                    refuse(
+                        format!("comment no comment {} on item {}", a.comment, a.item),
+                        "run ns review show to list them",
+                    )
+                })?;
+            comment.replies.push(Reply {
+                at: now,
+                commit: a.commit.clone(),
+                text: a.text.clone(),
+            });
+            format!("ok reply {}\n", a.comment)
+        }
+        "accept" | "send-back" if it.state != ItemState::Ticked => {
+            return Err(refuse(
+                format!("item {} is not finished", a.item),
+                "accept or send back an item once its box is ticked",
+            ));
+        }
+        "accept" => {
+            record.verdicts.push(Verdict::Accepted {
+                by: who(a, &it.site)?,
+                at: now,
+            });
+            format!("ok accepted {}\n", a.item)
+        }
+        "send-back" => {
+            if a.reason.trim().is_empty() {
+                return Err(usage("send-back needs --reason"));
+            }
+            let by = who(a, &it.site)?;
+            let (revision, to) = revise(a, &it, &by)?;
+            record.verdicts.push(Verdict::SentBack {
+                by,
+                at: now,
+                reason: a.reason.clone(),
+                to: to.clone(),
+                revision: revision.clone(),
+            });
+            format!("ok sent-back {} {revision} {to}\n", a.item)
+        }
+        "" => {
+            return Err(usage(
+                "name what to do: comment, reply, accept, send-back or show",
+            ))
+        }
+        other => return Err(usage(format!("unknown action: {other}"))),
+    };
+    reviews::save(&it.record, &it.label, &record).map_err(|e| {
+        refuse(
+            format!("record {} was not written: {e}", it.record.display()),
+            "check that .nightshift/ is writable",
+        )
+    })?;
+    drop(lock);
+    Ok(said)
+}
+
+/// `ns review`.
+pub fn run(args: &[String]) -> u8 {
+    match parse(args).and_then(|a| work(&a)) {
+        Ok(out) => {
+            print!("{out}");
+            0
+        }
+        Err(Stop::Usage(message)) => {
+            if !message.is_empty() {
+                eprintln!("review: {message}");
+            }
+            2
+        }
+        Err(Stop::Refuse(what, repair)) => {
+            println!("refuse {what}");
+            println!("repair {repair}");
+            1
+        }
+    }
+}

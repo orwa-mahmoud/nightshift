@@ -1,0 +1,34 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--project",
+    "<root0.c>",
+    "defaults-set",
+    "--verificationProfile",
+    "strict",
+    "--hours",
+    "6",
+    "--toolingPolicy",
+    "review-missing",
+    "--execution",
+    "review-first"
+  ],
+  "stdout": {
+    "text": "<root0.c>/.nightshift/rules.json\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/rules.json",
+      "bytes": {
+        "text": "{\n  \"alpha\": [\n    \"b\",\n    \"a\"\n  ],\n  \"shift\": {\n    \"execution\": \"review-first\",\n    \"hours\": 6,\n    \"isolation\": \"worktree\",\n    \"toolingPolicy\": \"review-missing\",\n    \"verificationProfile\": \"strict\"\n  },\n  \"watchMinutes\": 10,\n  \"zeta\": \"é\"\n}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

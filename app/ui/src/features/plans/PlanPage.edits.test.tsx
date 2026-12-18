@@ -1,0 +1,148 @@
+import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
+import type { Plan, PlanEdit, PlanItem } from "@contracts/plans";
+import { ITEM_STATES } from "@contracts/plans";
+import { RECEIPT_STATUSES } from "@contracts/catalog";
+import { clickCall } from "@shared/catalog/context";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentOf, overviewOf } from "../../../test/agents";
+import { stubFetch } from "../../../test/fetch-stub";
+import { NOTHING_LACKS, NO_PARTS, NO_ROLES, NO_WORK } from "../../../test/plans";
+import { renderWithProviders } from "../../../test/render";
+import { PLAN_ACTIONS, PlanActions } from "./PlanActions";
+import { PlanPage } from "./PlanPage";
+
+const item = (number: number, id: string, title: string, over: Partial<PlanItem> = {}): PlanItem => ({ id, number, title, body: "", state: ITEM_STATES.open, worker: null, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS, ...over });
+
+let plan: Plan;
+let edits: PlanEdit[];
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const only = (): PlanItem => plan.items[0] ?? item(0, "", "");
+
+/** The plan after an edit, as the server writes the ones these tests make. */
+const edited = (edit: PlanEdit): Response => {
+  const now = "item" in edit ? plan.items.find((each) => each.id === edit.item) : undefined;
+  if (edit.op === "change" && edit.revision !== undefined && edit.revision !== now?.revision) return json({ error: ERROR_CODES.planChanged, now: `- [ ] **${now?.title ?? ""}**` }, HTTP_STATUS.conflict);
+  edits.push(edit);
+  if (edit.op === "change") {
+    const parts = Object.fromEntries(Object.entries(edit).filter(([name]) => !["op", "item", "revision"].includes(name)));
+    plan = { ...plan, items: plan.items.map((each) => (each === now ? { ...each, ...parts, revision: `${each.revision}+` } : each)), lacks: [] };
+  }
+  return json({ plan, itemId: now?.id ?? null });
+};
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  const router = createMemoryRouter([{ path: "/projects/:projectId/plans/:planKey", element: <><PlanActions /><PlanPage /></> }], { initialEntries: ["/projects/p1/plans/evening"] });
+  renderWithProviders(<RouterProvider router={router} />, { catalog });
+  return { catalog };
+};
+
+const field = (name: string) => screen.findByRole("textbox", { name });
+
+describe("writing a plan on its page", () => {
+  beforeEach(() => {
+    edits = [];
+    plan = {
+      key: "evening", name: "Evening", path: null, contract: "# Evening\n\n## Gates\n\n_None configured._\n", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
+      items: [item(1, "la1p", "Light the lamp.", { what: "- Make it shine." }), item(2, "be2l", "Ring the bell.", { worker: { host: "codex" } })],
+      sections: [{ heading: "Gates", text: "_None configured._", revision: "g1" }],
+      lacks: [{ kind: "missing", items: [2], waitsFor: 9 }, { kind: "verify", items: [1, 2] }, { kind: "gates", items: [] }],
+    };
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST" && url.endsWith("/edits")) return edited(body as PlanEdit);
+      if (url.startsWith("/api/councils")) return json({ councils: [] });
+      if (url === "/api/projects") return json({ listPath: "", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url === "/api/agents") return json(overviewOf(["claude", "codex"]));
+      if (url === "/api/agents/codex") return json({ ...agentOf("codex", ["gpt-5"]), connection: "none" });
+      if (url === "/api/agents/claude") return json(agentOf("claude", ["opus"]));
+      if (url.endsWith("/work")) return json({ work: { ...NO_WORK, asksFirst: [{ host: "codex", file: "/home/mina/.codex/config.toml" }, { host: "cursor", file: "/home/mina/.cursor/cli-config.json" }] } });
+      if (url.endsWith("/workers")) return json({ workers: { coordinator: { host: "" }, helper: { host: "" }, reviewer: { host: "" } } });
+      if (url.endsWith("/labels")) return json({ priorities: [], tags: [] });
+      return json({ plan });
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says what is missing, and one click opens where it is written", async () => {
+    start();
+    const lacks = await screen.findByTestId("plan-lacks");
+    expect(await within(lacks).findByTestId("asks-first")).toHaveTextContent("/home/mina/.codex/config.toml");
+    await waitFor(() => { expect(within(lacks).getByTestId("try-agent")).toHaveAttribute("data-standing", "signed-out"); });
+    expect(lacks).toHaveTextContent("Item 2 waits for item 9, which is not in the plan.");
+    const checks = within(lacks).getAllByTestId("plan-lack").find((row) => row.textContent.includes("No way to check"));
+    if (checks === undefined) throw new Error("no row about checks");
+    await userEvent.click(within(checks).getByRole("button", { name: "Item 1" }));
+    const how = await field("How it is checked");
+    expect(how).toHaveFocus();
+    await userEvent.type(how, "it shines");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([{ op: "change", item: "la1p", verify: "it shines", revision: "r1" }]); });
+    await waitFor(() => { expect(screen.queryByTestId("plan-item-editor")).toBeNull(); });
+  });
+
+  it("shows both when the item changed in an editor meanwhile, and writes over it only when the person says so", async () => {
+    const { catalog } = start();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit the item: Light the lamp." }));
+    await userEvent.clear(await field("Title"));
+    await userEvent.type(await field("Title"), "Light both lamps");
+    plan = { ...plan, items: plan.items.map((each) => (each.id === "la1p" ? { ...each, what: "- Make it shine all night.", revision: "r2" } : each)) };
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const both = await screen.findByTestId("changed-since");
+    expect(both).toHaveTextContent("Make it shine all night.");
+    expect(await field("Title")).toHaveValue("Light both lamps");
+    expect(edits).toEqual([]);
+    expect(only().title).toBe("Light the lamp.");
+    await userEvent.click(within(both).getByRole("button", { name: "Keep mine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits).toEqual([expect.objectContaining({ title: "Light both lamps", revision: "r2" })]); });
+
+    // An agent that read the item before that change is told what it says now.
+    const late = await catalog.execute(clickCall(PLAN_ACTIONS.change, { projectId: "p1", planKey: "evening", item: "la1p", verify: "x", revision: "r1" }));
+    expect(late).toMatchObject({ status: RECEIPT_STATUSES.failed, code: "plan-changed", said: expect.stringContaining("Light both lamps") as unknown });
+  });
+
+  it("sets how the run works on the plan, each choice saying where it comes from and what it does", async () => {
+    plan = { ...plan, run: { checks: { value: { kind: "never", count: null }, source: "built-in" }, questions: { value: { ask: true, minutes: 10, onTimeout: "defer" }, source: "project" }, hours: { value: 5, source: "plan" } } };
+    start();
+    const settings = await screen.findByTestId("run-settings");
+    expect(settings).toHaveTextContent("No check runs. The built-in value.");
+    expect(settings).toHaveTextContent("It asks you, waits 10 minutes, then goes on with other work. The project's setting.");
+    expect(settings).toHaveTextContent("It starts nothing new after 5 hours, and finishes what is in hand. Set on this plan.");
+    await userEvent.click(within(settings).getByRole("combobox", { name: "When the checks run" }));
+    await userEvent.click(await screen.findByRole("option", { name: "After every so many items" }));
+    await waitFor(() => { expect(edits[0]).toEqual({ op: "run", checks: { kind: "items", count: 3 } }); });
+    await userEvent.clear(within(settings).getByRole("textbox", { name: "Hours" }));
+    await userEvent.type(within(settings).getByRole("textbox", { name: "Hours" }), "8{Enter}");
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "run", hours: 8 }); });
+  });
+
+  it("adds, moves and removes items, and writes the gates one command a line", async () => {
+    const { catalog } = start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add an item" }));
+    await userEvent.type(await field("Title"), "Sweep the pier");
+    await userEvent.click(within(screen.getByTestId("plan-item-editor")).getByRole("button", { name: "Add an item" }));
+    await waitFor(() => { expect(edits[0]).toMatchObject({ op: "add", title: "Sweep the pier" }); });
+
+    await userEvent.click(screen.getByRole("button", { name: "More for Ring the bell." }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => { expect(edits[1]).toEqual({ op: "move", item: "be2l", place: 1 }); });
+    await userEvent.click(screen.getByRole("button", { name: "More for Ring the bell." }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Remove" }));
+    expect(edits).toHaveLength(2);
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => { expect(edits[2]).toEqual({ op: "remove", item: "be2l", revision: "r1" }); });
+
+    await userEvent.click(screen.getByRole("button", { name: "Add checks" }));
+    await userEvent.type(await field("Commands"), "npm test{Enter}npm run lint");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => { expect(edits[3]).toEqual({ op: "gates", commands: ["npm test", "npm run lint"], revision: "g1" }); });
+
+    const read = await catalog.execute(clickCall(PLAN_ACTIONS.read, { projectId: "p1", planKey: "evening" }));
+    expect(read.result).toMatchObject({ link: "/projects/p1/plans/evening", items: [{ number: 1, id: "la1p", revision: "r1" }, { number: 2 }], lacks: plan.lacks });
+  });
+});

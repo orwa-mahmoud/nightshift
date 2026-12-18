@@ -1,0 +1,87 @@
+//! The findings a project's snag logs leave open. Every change runs `ns snag`, so the log keeps its
+//! format whoever closes one.
+
+use std::path::Path;
+
+use nightshift_infra::findings::{self, Found};
+use nightshift_infra::site::Site;
+use serde_json::Value;
+
+use super::plans::{base, line, object, PlansError};
+use super::{contract, runs, verbs};
+
+/// An open finding with the id of its run's page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub found: Found,
+    pub run_id: Option<String>,
+    /// Its log, relative to the project.
+    pub path: String,
+}
+
+/// The project's open findings, the newest run's first and the project's own last.
+///
+/// # Errors
+/// The project's records cannot be read.
+pub fn open(project: &Path) -> Result<Vec<Listed>, PlansError> {
+    let site = Site::open(project, None).map_err(|e| PlansError::Unreadable(format!("{e:?}")))?;
+    let mut found = findings::open(&site).map_err(PlansError::Unreadable)?;
+    if found.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Run names carry their day or come in the order they were made; the project's own has none.
+    found.sort_by(|a, b| b.run.cmp(&a.run));
+    let runs = runs::all(project)?;
+    Ok(found
+        .into_iter()
+        .map(|found| Listed {
+            run_id: runs
+                .iter()
+                .find(|r| !found.run.is_empty() && r.run_name == found.run)
+                .map(|r| r.id.clone()),
+            path: super::records::relative(project, &found.file),
+            found,
+        })
+        .collect())
+}
+
+/// Whether `id` can be a finding's.
+fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Close the finding `id` with the disposition a request names.
+///
+/// # Errors
+/// The request is not one, no plugin, or the verb refused.
+pub fn close(project: &Path, id: &str, body: &Value) -> Result<(), PlansError> {
+    let fields = object(body, &["as", "note"])?;
+    let disposition = line(fields.get("as").ok_or(PlansError::Invalid)?)?;
+    if !is_id(id) || !contract::list("FINDING_DISPOSITIONS").contains(&disposition) {
+        return Err(PlansError::Invalid);
+    }
+    let mut args = base("snag", project);
+    args.extend(["close", id, "--as", &disposition].map(str::to_owned));
+    if let Some(note) = fields.get("note").map(line).transpose()? {
+        args.extend(["--note".to_owned(), note]);
+    }
+    verbs::run_accepted(project, &args, &[], |c| c == 0)?;
+    Ok(())
+}
+
+/// Keep the finding `id` for later: the id of its draft, the same one when asked again.
+///
+/// # Errors
+/// The id is no finding's, no plugin, or the verb refused.
+pub fn to_draft(project: &Path, id: &str) -> Result<String, PlansError> {
+    if !is_id(id) {
+        return Err(PlansError::Invalid);
+    }
+    let mut args = base("snag", project);
+    args.extend(["draft", id].map(str::to_owned));
+    let said = verbs::run_accepted(project, &args, &[], |c| c == 0)?;
+    said.lines()
+        .find_map(|l| l.strip_prefix("ok draft ")?.split(' ').nth(1))
+        .map(str::to_owned)
+        .ok_or(PlansError::Refused(None))
+}

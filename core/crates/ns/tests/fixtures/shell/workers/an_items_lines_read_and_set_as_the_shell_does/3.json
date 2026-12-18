@@ -1,0 +1,37 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--item",
+    "aa11",
+    "--worker",
+    "",
+    "--review",
+    "codex model gpt"
+  ],
+  "stdout": {
+    "text": "ok item aa11\nworker \nreview codex model gpt\nfallback \n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/punch-list.md",
+      "bytes": {
+        "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: codex model gpt\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

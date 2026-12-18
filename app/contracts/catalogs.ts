@@ -1,0 +1,180 @@
+/**
+ * The catalogs: shifts, evidence, gates, edge cases and receipt templates, each a tree of Markdown
+ * entries. Every project reads the shipped entries and the person's own; a project may add its
+ * team's, kept in its repository. The app reads them here and changes them only through
+ * `ns catalog`.
+ */
+
+export const CATALOGS_PATHS = {
+  /** GET: every catalog as its tree, with the project's team entries. */
+  catalogs: "/api/projects/:projectId/catalogs",
+  /** GET `?key=`: one entry's text and fields. */
+  entry: "/api/projects/:projectId/catalogs/:catalog/entry",
+  /** POST a `CatalogChange`. */
+  changes: "/api/projects/:projectId/catalogs/:catalog/changes",
+  /** GET: the catalogs every project reads, shipped and the person's own. */
+  common: "/api/catalogs",
+  /** GET `?key=`: one entry of the catalogs every project reads. */
+  commonEntry: "/api/catalogs/:catalog/entry",
+  /** POST a `CatalogChange` to the person's own catalog. */
+  commonChanges: "/api/catalogs/:catalog/changes",
+} as const;
+
+/** The query parameter that names an entry. */
+export const CATALOG_KEY_PARAM = "key" as const;
+
+/** Where an entry or a folder comes from. `folder` is one the project's rules name. */
+export const CATALOG_SOURCES = {
+  shipped: "shipped",
+  team: "team",
+  person: "person",
+  folder: "folder",
+} as const;
+export type CatalogSource = (typeof CATALOG_SOURCES)[keyof typeof CATALOG_SOURCES];
+
+/** Whose folder a change writes: the team's, in the project, or the person's own. */
+export const CATALOG_SCOPES = { team: "team", person: "me" } as const;
+export type CatalogScope = (typeof CATALOG_SCOPES)[keyof typeof CATALOG_SCOPES];
+
+/** The changes `ns catalog` makes, by its own action words. */
+export const CATALOG_ACTIONS = {
+  folder: "folder",
+  move: "move",
+  copy: "copy",
+  create: "new",
+  save: "save",
+  hide: "hide",
+  show: "show",
+  remove: "delete",
+  use: "use",
+  order: "order",
+} as const;
+export type CatalogAction = (typeof CATALOG_ACTIONS)[keyof typeof CATALOG_ACTIONS];
+
+/** Why `ns catalog` refused a change, by the kind its verdict names. */
+export const CATALOG_REFUSALS = {
+  /** The name is not one a catalog can hold. */
+  key: "key",
+  /** Something is already at that place. */
+  taken: "taken",
+  /** The folder still holds something. */
+  holds: "holds",
+  /** Nothing of that folder is at the key. */
+  missing: "missing",
+  /** Any other reason; `detail` carries the command's words. */
+  refused: "refused",
+} as const;
+export type CatalogRefusal = (typeof CATALOG_REFUSALS)[keyof typeof CATALOG_REFUSALS];
+
+/** A fact the code reads from an entry beyond its heading: a shift's ending, a gate's match, an evidence check's files, min and type, a label's color. */
+export interface CatalogFact {
+  readonly name: string;
+  readonly value: string;
+}
+
+export interface CatalogEntry {
+  /** The entry's path in its catalog's tree, such as `languages/php/laravel`. */
+  readonly key: string;
+  readonly title: string;
+  /** What it is for: the words after the title in its heading. */
+  readonly description: string;
+  /** When to use it: the opening of its first section. */
+  readonly when: string;
+  /** What it checks or collects, as the code reads it. */
+  readonly facts: readonly CatalogFact[];
+  /** The source whose entry is in force. */
+  readonly source: CatalogSource;
+  /** The configured folder's own name, when the source is one. */
+  readonly sourceLabel: string | null;
+  /** The sources whose entry at this key the one in force replaced. */
+  readonly replaced: readonly CatalogSource[];
+  /** The scopes that hide it. */
+  readonly hiddenFor: readonly CatalogScope[];
+  /** The entry's file, relative to the project when it is inside it. */
+  readonly location: string;
+}
+
+export interface CatalogGroup {
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+  /** The source that names the group. */
+  readonly source: CatalogSource;
+  /** Every source that holds this folder. */
+  readonly heldBy: readonly CatalogSource[];
+  readonly hiddenFor: readonly CatalogScope[];
+}
+
+/** Something the plugin reports about a catalog's folders; an entry with one is not in the tree. */
+export interface CatalogProblem {
+  /** The broken entry's key; null for a problem with a folder or a name. */
+  readonly key: string | null;
+  readonly source: CatalogSource | null;
+  readonly location: string | null;
+  /** The line of the file, from 1; null for a part the entry lacks. */
+  readonly line: number | null;
+  readonly text: string;
+}
+
+export interface Catalog {
+  /** Such as `shifts`, `gates` or `priorities`. */
+  readonly name: string;
+  /** The names of the facts the code reads from an entry of this catalog. */
+  readonly factNames: readonly string[];
+  /** Whether a person sets the order of its entries; the entries come in that order. */
+  readonly ordered: boolean;
+  /** Whether an entry carries a ready item a plan can take. */
+  readonly ready: boolean;
+  readonly entries: readonly CatalogEntry[];
+  readonly groups: readonly CatalogGroup[];
+  readonly problems: readonly CatalogProblem[];
+}
+
+export interface CatalogsResponse {
+  readonly catalogs: readonly Catalog[];
+}
+
+/** One entry, open: its text as its file holds it, with the fields a form edits. */
+export interface CatalogEntryDetail {
+  readonly catalog: string;
+  readonly entry: CatalogEntry;
+  readonly text: string;
+  /** What the text gets wrong, when the entry is broken. */
+  readonly problems: readonly CatalogProblem[];
+}
+
+/** One change. Each action reads only the fields it needs. */
+export interface CatalogChange {
+  readonly action: CatalogAction;
+  readonly scope: CatalogScope;
+  /** The entry or folder the change is about; every action but `order` needs it. */
+  readonly key?: string;
+  /** order: every key, first to last; empty goes back to the order beneath. */
+  readonly keys?: readonly string[];
+  /** move, copy: the key it goes to. */
+  readonly to?: string;
+  /** move, delete: the key names a folder. */
+  readonly folder?: boolean;
+  /** folder, save: the heading's title and description. */
+  readonly title?: string;
+  readonly description?: string;
+  /** save: the facts the form set, by name. */
+  readonly facts?: Readonly<Record<string, string>>;
+  /** save: the entry's whole text. */
+  readonly text?: string;
+  /** use: the plan that takes the entry's ready item. */
+  readonly plan?: string;
+}
+
+export interface CatalogChangeResult {
+  /** What the command said it wrote. */
+  readonly said: string;
+}
+
+/** The body of a refused change (`catalog-refused`) and of a text that fails its check (`catalog-broken`). */
+export interface CatalogRefusedBody {
+  readonly error: string;
+  readonly reason?: CatalogRefusal;
+  readonly detail?: string;
+  readonly problems?: readonly CatalogProblem[];
+}

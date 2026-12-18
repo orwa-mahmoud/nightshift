@@ -1,0 +1,62 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "baseline",
+    "--surface",
+    "tool.json",
+    "--surface",
+    "conf/a.cfg"
+  ],
+  "stdout": {
+    "text": "{\"ok\":true,\"refused\":false,\"rolledBack\":false,\"command\":\"baseline\"}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/provision-baseline"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-baseline/73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac",
+      "bytes": {
+        "text": "x\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-baseline/87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7",
+      "bytes": {
+        "text": "a\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-surface",
+      "bytes": {
+        "text": "tool.json\t1\t73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac\nconf/a.cfg\t1\t87428fc522803d31065e7bce3cf03fe475096631e5e07bbd7a0fde60c4cf25c7\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "bytes": {
+        "text": "{\"schemaVersion\":1,\"stage\":\"baseline\",\"workTarget\":\"<root0.c>\"}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

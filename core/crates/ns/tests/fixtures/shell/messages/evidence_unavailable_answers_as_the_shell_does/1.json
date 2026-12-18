@@ -1,0 +1,57 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-unavailable.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "2. Park me.",
+    "--reason",
+    "no device"
+  ],
+  "stdout": {
+    "text": "park\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/inbox"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/inbox/decisions"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/decisions.md",
+      "bytes": {
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [Evidence for 2. Park me. could not be produced](runs/night/inbox/decisions/evidence-for-2-park-me-could-not-be-produced-lqci.md) | night | open | Item 1 — Hold me. |  | 2026-12-12 |\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/decisions/evidence-for-2-park-me-could-not-be-produced-lqci.md",
+      "bytes": {
+        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — Hold me.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Evidence for 2. Park me. could not be produced\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nleave the item open and keep working · no device\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [Evidence for 2. Park me. could not be produced](decisions/evidence-for-2-park-me-could-not-be-produced-lqci.md) | open | Item 1 — Hold me. |  | 2026-12-12 |\n\n---\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

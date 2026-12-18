@@ -1,0 +1,344 @@
+//! The owner's emergency controls: Stop writes a stop-work order and stands the watchman down,
+//! Reset also drops the runtime markers, deadline and tonight's policy, and Purge deletes the
+//! project's Nightshift state after Reset.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::clock::{local_now, Precision};
+use crate::process::{recorded, Alive};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+fn is_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+}
+
+fn drop_key(site: &Site, key: &str) {
+    if let Some(p) = site.path(key) {
+        if let Err(e) = crate::write::drop_path(&p) {
+            eprintln!("ns: could not remove {}: {e}", p.display());
+        }
+    }
+}
+
+/// TERM to the recorded process `pid`; `false` when it is not a number or the signal failed.
+fn term(pid: &str) -> bool {
+    pid.parse()
+        .is_ok_and(|n| crate::process::signal(n, crate::process::Signal::Term))
+}
+
+/// TERM to `pid`'s process group, or to `pid` alone when it leads none.
+fn term_group(pid: &str) -> bool {
+    pid.parse()
+        .is_ok_and(|n| crate::process::end_group(n, crate::process::Signal::Term))
+}
+
+/// The watchman's pid file: pid, start time, script and version.
+#[must_use]
+pub fn pidfile(path: &Path) -> Option<[String; 4]> {
+    if !is_plain_file(path) {
+        return None;
+    }
+    let (mut pid, mut start, mut script, mut version) =
+        (String::new(), String::new(), String::new(), String::new());
+    for (n, line) in fs::read_to_string(path).ok()?.lines().enumerate() {
+        if let Some(v) = line.strip_prefix("start:") {
+            v.clone_into(&mut start);
+        } else if let Some(v) = line.strip_prefix("script:") {
+            v.clone_into(&mut script);
+        } else if let Some(v) = line.strip_prefix("version:") {
+            v.clone_into(&mut version);
+        } else if n == 0 {
+            pid = line.chars().filter(|c| !c.is_whitespace()).collect();
+        } else if start.is_empty() && script.is_empty() {
+            line.clone_into(&mut start);
+        }
+    }
+    Some([pid, start, script, version])
+}
+
+/// Whether the process `pid` runs a watchman: its command names one, or the recorded script.
+#[must_use]
+pub fn watchman_command_ok(pid: &str, script: &str) -> bool {
+    let out = crate::process::command_line(pid).unwrap_or_default();
+    if out.is_empty() {
+        return false;
+    }
+    crate::watchman_start::is_watchman_command(&out)
+        || out.contains("start-watchman")
+        || (!script.is_empty() && out.contains(script))
+}
+
+/// Stand the watchman down: `stopped`, empty when there was none, or `Err` with `unverified`
+/// when the recorded process cannot be shown to be it.
+///
+/// # Errors
+/// The recorded watchman could not be verified or would not stop.
+pub fn stop_watchman(site: &Site) -> Result<String, String> {
+    let (Some(file), tick) = (site.path("watchman"), site.path("watchman-tick")) else {
+        return Ok(String::new());
+    };
+    let clear = || {
+        for p in [Some(file.clone()), tick.clone()].into_iter().flatten() {
+            if let Err(e) = crate::write::drop_path(&p) {
+                eprintln!("ns: could not remove {}: {e}", p.display());
+            }
+        }
+    };
+    if is_link(&file) {
+        clear();
+        return Ok("stopped".into());
+    }
+    let Some([pid, start, script, _]) = pidfile(&file) else {
+        clear();
+        return Ok(String::new());
+    };
+    if pid.is_empty()
+        || !pid.bytes().all(|b| b.is_ascii_digit())
+        || pid.parse::<u64>().is_ok_and(|p| p <= 1)
+    {
+        clear();
+        return Ok(String::new());
+    }
+    match recorded(&pid, &start) {
+        Alive::No => {
+            clear();
+            return Ok(String::new());
+        }
+        Alive::Yes => {}
+        _ => return Err("unverified".into()),
+    }
+    if start.is_empty() && !watchman_command_ok(&pid, &script) {
+        return Err("unverified".into());
+    }
+    if !term(&pid) && crate::process::pid_alive(&pid) == Alive::Yes {
+        return Err("unverified".into());
+    }
+    clear();
+    Ok("stopped".into())
+}
+
+/// Write the stop-work order with its reason and time.
+///
+/// # Errors
+/// The order could not be written.
+pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
+    let stop = site
+        .path("stop")
+        .ok_or_else(|| std::io::Error::other("no stop path"))?;
+    crate::write::drop_path(&stop)?;
+    let reason = if reason.is_empty() {
+        "stopped by owner"
+    } else {
+        reason
+    };
+    fs::write(
+        stop,
+        format!("{reason} · {}\n", local_now(Precision::Second)),
+    )
+}
+
+/// Stop a helper run's worker: `stopped`, `absent`, or `Err` when it cannot be verified.
+///
+/// # Errors
+/// The recorded worker could not be shown to be the helper's.
+pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, String> {
+    let one = site.for_run(helper);
+    let stop = one.path("stop").ok_or("no stop path")?;
+    if !stop.exists() || is_link(&stop) {
+        if let Err(e) = crate::write::drop_path(&stop) {
+            eprintln!("ns: could not remove {}: {e}", stop.display());
+        }
+        if let Err(e) = fs::write(
+            &stop,
+            format!("{reason} · {}\n", local_now(Precision::Second)),
+        ) {
+            eprintln!("ns: the helper's stop-work order was not written: {e}");
+        }
+    }
+    let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
+    let Some(lease) = lease else {
+        let pid = crate::helpers::worker_result(site, helper, "pid").unwrap_or_default();
+        let host = crate::helpers::worker_result(site, helper, "host").unwrap_or_default();
+        if !pid.is_empty()
+            && !crate::hosts::known(&host)
+            && crate::process::pid_alive(&pid) == Alive::Yes
+        {
+            if !term_group(&pid) {
+                eprintln!("ns: the helper's worker {pid} could not be signalled");
+            }
+            return Ok("stopped".into());
+        }
+        return Ok("absent".into());
+    };
+    match recorded(&lease.pid, &lease.start) {
+        Alive::No => return Ok("absent".into()),
+        Alive::Yes => {}
+        _ => return Err("unverified".into()),
+    }
+    if !term_group(&lease.pid) {
+        eprintln!(
+            "ns: the helper's worker {} could not be signalled",
+            lease.pid
+        );
+    }
+    Ok("stopped".into())
+}
+
+/// Close a helper's run: its ending written and its armed marker gone.
+///
+/// # Errors
+/// The ending could not be written.
+pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
+    let one = site.for_run(helper);
+    let (Some(ended), Some(armed)) = (one.path("ended"), one.path("armed")) else {
+        return Err(std::io::Error::other("no run paths"));
+    };
+    if is_link(&ended) {
+        fs::remove_file(&ended)?;
+    }
+    if !ended.is_file() {
+        fs::write(&ended, "")?;
+    }
+    crate::write::drop_path(&armed)
+}
+
+/// Stop every live helper of `run`, one `helper <name> <item> <state>` line each.
+///
+/// # Errors
+/// A helper could not be stopped or closed; the lines are still given.
+pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, String> {
+    let (mut out, mut ok) = (String::new(), true);
+    for h in crate::helpers::of(site, run) {
+        if site.for_run(&h).path("ended").is_some_and(|e| e.is_file()) {
+            continue;
+        }
+        let state = helper_stop(site, &h, reason).unwrap_or_else(|s| {
+            ok = false;
+            s
+        });
+        if (state == "stopped" || state == "absent") && helper_close(site, &h).is_err() {
+            ok = false;
+        }
+        if let Err(e) =
+            crate::shift_log::append(&site.for_run(run), &format!("helper {h} {state}: {reason}"))
+        {
+            eprintln!("ns: the shift log was not written: {e}");
+        }
+        let item = site.layout().helper_field(&h, "item").unwrap_or_default();
+        put!(out, "helper {h} {item} {state}\n");
+    }
+    if ok {
+        Ok(out)
+    } else {
+        Err(out)
+    }
+}
+
+/// Clear a lease no process or watchman owns any more.
+///
+/// # Errors
+/// The lease lock could not be taken or the lease removed.
+pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
+    let (Some(lease), Some(lock)) = (site.path("lease"), site.path("lease-lock")) else {
+        return Ok(());
+    };
+    crate::write::drop_path(&lock)?;
+    let _held = crate::lock::PidLock::acquire(&lock, 20)
+        .ok_or_else(|| std::io::Error::other("the lease lock is busy"))?;
+    crate::write::drop_path(&lease)?;
+    let prefix = format!(
+        "{}.tmp.",
+        lease
+            .file_name()
+            .map_or_default(|n| n.to_string_lossy().into_owned())
+    );
+    if let Some(dir) = lease.parent() {
+        for e in fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+        {
+            if e.file_name().to_string_lossy().starts_with(&prefix) {
+                crate::write::drop_path(&e.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+const RUNTIME_MARKERS: [&str; 15] = [
+    "armed",
+    "ended",
+    "session-end",
+    "pulse",
+    "mint-failed",
+    "idle-watch",
+    "list-seen",
+    "session",
+    "worker",
+    "stall",
+    "worker-blocked",
+    "notified",
+    "watchman-tick",
+    "mutex-scope",
+    "lock",
+];
+
+/// Drop every runtime marker, the session and scope's temporary files, and the stale lease.
+pub fn drop_runtime_markers(site: &Site) {
+    for key in RUNTIME_MARKERS {
+        drop_key(site, key);
+    }
+    for key in ["session", "mutex-scope"] {
+        let Some(p) = site.path(key) else { continue };
+        let prefix = format!(
+            "{}.tmp.",
+            p.file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned())
+        );
+        for e in p
+            .parent()
+            .map(fs::read_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(Result::ok)
+        {
+            if e.file_name().to_string_lossy().starts_with(&prefix) {
+                if let Err(err) = crate::write::drop_path(&e.path()) {
+                    eprintln!("ns: could not remove {}: {err}", e.path().display());
+                }
+            }
+        }
+    }
+    if let Err(e) = lease_reset_stale(site) {
+        eprintln!("ns: the stale lease was not cleared: {e}");
+    }
+}
+
+/// The host folder, its workspace, and the state folder `--project` names.
+pub struct Resolved {
+    pub host: PathBuf,
+    pub workspace: PathBuf,
+}
+
+/// Resolve `--project`: the host folder, and the workspace it links to or itself.
+///
+/// # Errors
+/// 1 when the folder is not there, 2 when its link is invalid.
+pub fn resolve(project: &Path) -> Result<Resolved, u8> {
+    if project.as_os_str().is_empty() {
+        return Err(1);
+    }
+    let host = crate::paths::resolved(project).map_err(|_| 1_u8)?;
+    let link = host.join(nightshift_domain::layout::LINK_FILE);
+    let workspace = if link.exists() || is_link(&link) {
+        crate::workspace::workspace_root(&host).map_err(|_| 2_u8)?
+    } else {
+        host.clone()
+    };
+    Ok(Resolved { host, workspace })
+}

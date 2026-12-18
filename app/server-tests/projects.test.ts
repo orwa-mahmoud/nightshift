@@ -1,0 +1,81 @@
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AddProjectResponse, FolderListing, FoundProjectsResponse, ProjectsResponse } from "../contracts/projects.js";
+import { PROJECT_PATHS } from "../contracts/projects.js";
+import { call as callServer, pluginRoot, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+
+describe("adding projects from the app", () => {
+  let root: string;
+  let app: RunningServer;
+  const listFile = () => join(root, "config", "nightshift", "projects.md");
+  const call = (path: string, body?: unknown) => callServer(app, path, body);
+
+  beforeEach(async () => {
+    root = await temporaryFolder("nightshift-projects-");
+    await mkdir(join(root, "work", "harbor", ".nightshift"), { recursive: true });
+    await mkdir(join(root, "work", "fresh"), { recursive: true });
+    await mkdir(join(root, "work", ".hidden"), { recursive: true });
+    const env = { HOME: root, XDG_CONFIG_HOME: join(root, "config"), NIGHTSHIFT_PLUGIN_ROOT: pluginRoot };
+    app = await startServer(env);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    await removeFolder(root);
+  });
+
+  it("reads a typed folder from the home folder, and refuses a relative one", async () => {
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("~/work/")}`)).json()) as FolderListing;
+    expect(listing.path).toBe(join(root, "work"));
+    const relative = await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("work/api")}`);
+    expect(relative.status).toBe(400);
+  });
+
+  it("lists folders, marking the ones that hold Nightshift and leaving hidden ones out", async () => {
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent("~/work")}`)).json()) as FolderListing;
+    expect(listing.entries.map((entry) => [entry.name, entry.hasNightshift])).toEqual([
+      ["fresh", false],
+      ["harbor", true],
+    ]);
+    expect(listing.parent).toBe(root);
+  });
+
+  it("lists every subfolder of a crowded folder, none left out", async () => {
+    const crowded = join(root, "crowded");
+    const names = Array.from({ length: 700 }, (_, index) => `repo-${String(index).padStart(3, "0")}`);
+    await Promise.all(names.map((name) => mkdir(join(crowded, name), { recursive: true })));
+    const listing = (await (await call(`${PROJECT_PATHS.folders}?path=${encodeURIComponent(crowded)}`)).json()) as FolderListing;
+    expect(listing.entries.map((entry) => entry.name)).toEqual(names);
+  });
+
+  it("finds the projects the agents worked in through ns projects, and drops one once it is on the list", async () => {
+    const sessions = join(root, ".claude", "projects", "-harbor");
+    await mkdir(sessions, { recursive: true });
+    await writeFile(join(sessions, "a.jsonl"), `${JSON.stringify({ type: "user", cwd: join(root, "work", "harbor", "src") })}\n`);
+    const harbor = await realpath(join(root, "work", "harbor"));
+    const found = (await (await call(PROJECT_PATHS.found)).json()) as FoundProjectsResponse;
+    expect(found.projects).toEqual([{ name: "harbor", path: harbor }]);
+    await call(PROJECT_PATHS.add, { path: harbor });
+    expect(((await (await call(PROJECT_PATHS.found)).json()) as FoundProjectsResponse).projects).toEqual([]);
+  });
+
+  it("adds a folder through ns projects, and removes it again", async () => {
+    const added = (await (await call(PROJECT_PATHS.add, { path: join(root, "work", "harbor") })).json()) as AddProjectResponse;
+    expect(added.project).toMatchObject({ name: "harbor", state: "ready" });
+    expect(await readFile(listFile(), "utf8")).toContain(join(root, "work", "harbor"));
+
+    const fresh = (await (await call(PROJECT_PATHS.add, { path: "~/work/fresh" })).json()) as AddProjectResponse;
+    expect(fresh.project).toMatchObject({ name: "fresh", state: "not-set-up" });
+
+    const gone = await call(PROJECT_PATHS.add, { path: join(root, "work", "nowhere") });
+    expect(gone.status).toBe(400);
+
+    await expect.poll(async () => ((await (await call("/api/projects")).json()) as ProjectsResponse).projects.length, { timeout: 5_000 }).toBe(2);
+    await rm(join(root, "work", "fresh"), { recursive: true });
+    const listed = (await (await call("/api/projects")).json()) as ProjectsResponse;
+    expect(listed.projects.find((project) => project.name === "fresh")?.state).toBe("missing");
+    expect((await call(PROJECT_PATHS.remove, { projectId: added.project.id })).status).toBe(204);
+    expect(await readFile(listFile(), "utf8")).not.toContain(join(root, "work", "harbor"));
+  });
+});

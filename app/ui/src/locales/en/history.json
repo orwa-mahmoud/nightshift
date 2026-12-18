@@ -1,0 +1,106 @@
+{
+  "filed": "Filed shifts",
+  "columns": {
+    "working": "Working",
+    "paused": "Paused",
+    "input": "Input",
+    "output": "Output",
+    "title": "Shift",
+    "outcome": "Outcome",
+    "duration": "Took"
+  },
+  "unnamed": "Not recorded",
+  "empty": "No filed shifts yet.",
+  "title": "History",
+  "views": {
+    "projects": "Projects",
+    "models": "Models",
+    "teammates": "Teammates",
+    "shifts": "Shifts",
+    "runs": "Runs"
+  },
+  "tiles": {
+    "working": "Working",
+    "paused": "Paused",
+    "input": "Input tokens",
+    "output": "Output tokens",
+    "workingNote": "time the agents spent working",
+    "pausedNote": "time the shifts stood paused",
+    "inputNote": "read fresh, not from cache",
+    "outputNote": "written by the agents"
+  },
+  "board": {
+    "projects": "Working time by project",
+    "models": "Working time by model",
+    "teammates": "Working time by teammate",
+    "order": "longest first",
+    "share": "Share of working time",
+    "project": "Project",
+    "model": "Model",
+    "teammate": "Teammate",
+    "runs": "Working time by run",
+    "run": "Run"
+  },
+  "notRecorded": "not recorded",
+  "modelNotRecorded": "Model not recorded",
+  "teammatesLater": "By teammate appears once a second person files a shift",
+  "filters": {
+    "period": "Period",
+    "periods": {
+      "all": "All time",
+      "today": "Today",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "custom": "Custom range"
+    },
+    "from": "First day",
+    "to": "Last day",
+    "model": "Model",
+    "allModels": "All models",
+    "noModel": "No model by that name",
+    "clear": "Clear filters",
+    "empty": "No usage recorded for this filter.",
+    "reversed": "Pick a first day on or before the last day."
+  },
+  "entry": {
+    "version": "Version {{version}}",
+    "groups": {
+      "outcome": "How it ended",
+      "work": "What it set out to do",
+      "place": "Where it ran",
+      "notes": "About the record"
+    },
+    "fields": {
+      "outcome": "Outcome",
+      "ending": "Ending",
+      "duration": "Took",
+      "usage": "Time and tokens",
+      "openItems": "Open items",
+      "objective": "Objective",
+      "contracts": "Contracts",
+      "verification": "Verification",
+      "sources": "Sources",
+      "limits": "Limits",
+      "host": "Host",
+      "shiftId": "Shift",
+      "workTarget": "Work target",
+      "branch": "Branch",
+      "base": "Started from",
+      "commits": "Commits",
+      "evidence": "Evidence",
+      "earlier": "Earlier",
+      "recordGaps": "Record gaps"
+    }
+  },
+  "organize": {
+    "title": "Organize history",
+    "differences": "Organize History reads the filed records and writes a short summary and detail files that link every decision, rejection and open question to the record it came from; it keeps every original. History Cleanup does the same, then deletes the originals it condensed, only when you say yes. Archive files a finished run, Cleaner removes leftovers of temporary files and never touches records, and Doctor only diagnoses.",
+    "organize": "Organize history",
+    "cleanup": "History cleanup",
+    "needsAgent": "Install an agent with the Nightshift plugin to organize history.",
+    "message": {
+      "organize-history": "Organize this project's filed history with the organize-history skill. Keep every original.",
+      "history-cleanup": "Clean up this project's filed history with the history-cleanup skill: organize it, then propose the originals that can go and wait for my yes."
+    }
+  }
+}

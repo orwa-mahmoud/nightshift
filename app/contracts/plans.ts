@@ -1,0 +1,473 @@
+import type { ItemState } from "./punch-list.js";
+
+export { ITEM_STATES, type ItemState } from "./punch-list.js";
+
+/** A host, and the model and effort a shift reads after it. */
+export interface Seat {
+  readonly host: string;
+  readonly model?: string;
+  readonly effort?: string;
+}
+
+export type ReviewSeat = Seat | "none";
+
+/** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
+export interface PlanRoles {
+  readonly worker: Seat | null;
+  readonly review: ReviewSeat | null;
+  readonly fallback: readonly Seat[];
+}
+
+export interface PlanItem {
+  /** Null until Start, or a write that needs one, gives the item its id. */
+  readonly id: string | null;
+  /** The item's place in the list, from 1. */
+  readonly number: number;
+  readonly title: string;
+  /** What the item says under its line, as Markdown, without its Worker, Review and Fallback lines. */
+  readonly body: string;
+  /** The same text by its parts, each null where the item has none: what to build, how it is checked, what shows it and how it is committed. */
+  readonly what: string | null;
+  readonly verify: string | null;
+  readonly evidence: string | null;
+  readonly commit: string | null;
+  /** What the item is at; a change names the one it was read at. */
+  readonly revision: string;
+  readonly state: ItemState;
+  /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
+  readonly priority: string | null;
+  readonly worker: Seat | null;
+  readonly review: ReviewSeat | null;
+  readonly fallback: readonly Seat[];
+  /** The several attempts the item asks for; null for an item worked once. */
+  readonly attempts: PlanAttempts | null;
+}
+
+/** What an item asks for when it is to be attempted several times. */
+export interface PlanAttempts {
+  readonly count: number;
+  /** `together`, `groups` or `sequential`. */
+  readonly pace: string;
+  /** The pace as the item's own line writes it. */
+  readonly paceWords: string;
+  /** One seat for each attempt, as a worker line writes it; empty for the item's own worker. */
+  readonly lanes: readonly string[];
+  /** Who judges, as the item's own line writes it. */
+  readonly judge: string;
+}
+
+/** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
+export interface Plan {
+  readonly key: string;
+  /** The plan's file, relative to the project. */
+  readonly path: string | null;
+  readonly name: string;
+  readonly contract: string;
+  /** The commands the contract's gates block names, each once. */
+  readonly gates: readonly string[];
+  /** The roles the contract names for every item; an item's own lines replace them for that item. */
+  readonly roles: PlanRoles;
+  readonly items: readonly PlanItem[];
+  readonly record: string | null;
+  /** The contract's sections under their headings, the gates among them. */
+  readonly sections: readonly PlanSection[];
+  /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
+  readonly lacks: readonly PlanLack[];
+  /** How its run would work; null when the plan's file could not be read whole. */
+  readonly run: PlanRun | null;
+  readonly team: PlanTeam;
+}
+
+/** How many helpers of one agent a plan asks for. */
+export interface HelperSeats {
+  readonly count: number;
+  readonly seat: Seat;
+}
+
+/** How many helpers may work at once, 0 for none, and the agents they are; no agents leaves them to the coordinator. */
+export interface PlanHelpers {
+  readonly atOnce: number;
+  readonly seats: readonly HelperSeats[];
+}
+
+/** Who works a plan's run, as the plan's own lines say it; null where they do not. */
+export interface PlanTeam {
+  /** The agent that coordinates the run. */
+  readonly main: Seat | null;
+  readonly helpers: PlanHelpers | null;
+}
+
+/** How an open item stands beside the others, by its place. */
+export interface ItemBeside {
+  readonly number: number;
+  /** The open items it waits for. */
+  readonly waitsFor: readonly number[];
+  /** The files it names, or an agent expects it to touch. */
+  readonly files: readonly string[];
+  /** The open items that touch the same files. */
+  readonly shares: readonly { readonly with: number; readonly files: readonly string[] }[];
+}
+
+/** A plan's open items by how they can be worked. */
+export interface PlanOrder {
+  readonly items: readonly ItemBeside[];
+  /** Nothing in common and nothing to wait for: all at once. */
+  readonly together: readonly number[];
+  /** Each group touches the same files: one after the other. */
+  readonly inTurn: readonly (readonly number[])[];
+  readonly waiting: readonly number[];
+  /** They name no file, so there is not enough to tell. */
+  readonly unclear: readonly number[];
+}
+
+/** How the items one model built went on the project. */
+export interface ModelHistory {
+  readonly seat: Seat;
+  readonly items: number;
+  readonly done: number;
+  readonly sentBack: number;
+  /** The middle item's working time; null when none was measured. */
+  readonly seconds: number | null;
+  /** False when there are too few items to judge by. */
+  readonly enough: boolean;
+}
+
+/** What an agent suggested for one item; it reaches the plan only when it is taken. */
+export interface WorkSuggestion {
+  readonly item: string;
+  readonly number: number | null;
+  /** Null when there was not enough to tell. */
+  readonly seat: Seat | null;
+  readonly why: string;
+  readonly files: readonly string[];
+}
+
+/** Who could work on what in a plan. */
+export interface PlanWork {
+  readonly order: PlanOrder;
+  readonly history: readonly ModelHistory[];
+  readonly suggestions: readonly WorkSuggestion[];
+  /** The agents set to ask before they run a command, each with the settings file that says so. In the background nobody can answer, so a worker's commands are refused. */
+  readonly asksFirst: readonly { readonly host: string; readonly file: string }[];
+}
+
+/** A change to what is suggested: new suggestions, or some taken into the plan or let go; with no items named, all. */
+export type PlanWorkChange =
+  | { readonly op: "suggest"; readonly items: readonly { readonly item: PlanItemRef; readonly seat?: Seat | null; readonly why: string; readonly files?: readonly string[] }[] }
+  | { readonly op: "accept" | "ignore"; readonly items?: readonly string[] };
+
+export interface PlanWorkResponse {
+  readonly work: PlanWork;
+}
+
+/** When a run's checks, the commands its gates name, run. All but `never` also run them at the end. */
+export const CHECK_TIMES = { never: "never", end: "end", item: "item", items: "items", minutes: "minutes" } as const;
+export interface RunChecks {
+  readonly kind: (typeof CHECK_TIMES)[keyof typeof CHECK_TIMES];
+  /** For `items` and `minutes`, how many. */
+  readonly count: number | null;
+}
+
+/** What happens to a question only the owner can answer: its default ships, or the shift asks, waits, and then does as `onTimeout` says. */
+export interface RunQuestions {
+  readonly ask: boolean;
+  readonly minutes: number | null;
+  readonly onTimeout: AskTimeout;
+}
+
+/** Where a choice comes from: the plan's own lines, the project's rules, or the default every run starts with. */
+export const RUN_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
+export interface RunChoice<T> {
+  readonly value: T;
+  readonly source: (typeof RUN_CHOICE_SOURCES)[number];
+}
+
+/** How a plan's run works: written on the plan, and in that run's own rules once it starts. */
+export interface PlanRun {
+  /** Null when the project leaves the cadence to words of the plan's own. */
+  readonly checks: RunChoice<RunChecks | null>;
+  readonly questions: RunChoice<RunQuestions>;
+  /** Whole hours the run may last; 0 is no limit. */
+  readonly hours: RunChoice<number>;
+}
+
+export interface PlanSection {
+  readonly heading: string;
+  readonly text: string;
+  /** What the section is at; a change names the one it was read at. */
+  readonly revision: string;
+}
+
+/** What can lack: how items are checked, what shows them, a gate, and an item that waits for one that is not there or comes after it. */
+export const PLAN_LACKS = { verify: "verify", evidence: "evidence", gates: "gates", missing: "missing", later: "later" } as const;
+export interface PlanLack {
+  readonly kind: (typeof PLAN_LACKS)[keyof typeof PLAN_LACKS];
+  /** The items it is about, by place; none for the gates. */
+  readonly items: readonly number[];
+  /** The number of the item that is waited for. */
+  readonly waitsFor?: number;
+}
+
+/** An item's parts as an edit writes them: one left out stays, an empty one is taken off. */
+export interface PlanItemParts {
+  readonly title?: string;
+  readonly what?: string;
+  readonly verify?: string;
+  readonly evidence?: string;
+  readonly commit?: string;
+}
+
+/** An item by its id, or by its place in the list while it has none. */
+export type PlanItemRef = string | number;
+
+/** One edit to a waiting plan. With `revision`, it is refused when the part changed since it was read. */
+export type PlanEdit =
+  | ({ readonly op: "add"; readonly title: string; readonly place?: number } & PlanItemParts)
+  | ({ readonly op: "change"; readonly item: PlanItemRef; readonly revision?: string } & PlanItemParts)
+  | { readonly op: "move"; readonly item: PlanItemRef; readonly place: number }
+  | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
+  | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
+  | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
+  | { readonly op: "run"; readonly checks?: RunChecks; readonly questions?: RunQuestions; readonly hours?: number }
+  | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
+  | { readonly op: "team"; readonly main?: Seat | null; readonly helpers?: PlanHelpers | null };
+
+export interface PlanEditResponse {
+  readonly plan: Plan;
+  /** The item the edit wrote; null for the contract's parts and an item taken out. */
+  readonly itemId: string | null;
+}
+
+/** The body of the answer when a part changed since it was read: what it says now. */
+export interface PlanChangedBody {
+  readonly error: "plan-changed";
+  readonly now: string;
+}
+
+export interface PlansResponse {
+  readonly plans: readonly Plan[];
+}
+
+export interface PlanResponse {
+  readonly plan: Plan;
+}
+
+export interface ContractTemplate {
+  readonly id: "punch-list";
+  readonly source: "shipped";
+  readonly text: string;
+}
+
+export interface TemplatesResponse {
+  readonly templates: readonly ContractTemplate[];
+}
+
+/** How a decision stands, from its record's status. An answer in words this version does not know is `answered`. */
+export const DECISION_STATES = {
+  open: "open",
+  answered: "answered",
+  approved: "approved",
+  rejected: "rejected",
+  followUp: "follow-up",
+  later: "later",
+  ignored: "ignored",
+} as const;
+
+export type DecisionState = (typeof DECISION_STATES)[keyof typeof DECISION_STATES];
+
+/** What a decisions request can sort by. */
+export const DECISION_SORTS = ["parked", "answered", "run", "title", "state"] as const;
+export type DecisionSort = (typeof DECISION_SORTS)[number];
+
+/** The query parameters of a decisions request; each is left out to ask for nothing in particular. */
+export const DECISION_QUERY = {
+  /** States wanted, comma-separated. */
+  state: "state",
+  /** `decision` or `notice`. */
+  kind: "kind",
+  run: "run",
+  item: "item",
+  by: "by",
+  /** Days as `YYYY-MM-DD`. */
+  parkedFrom: "parkedFrom",
+  parkedTo: "parkedTo",
+  answeredFrom: "answeredFrom",
+  answeredTo: "answeredTo",
+  /** Words to find in the title, the text and the answer. */
+  words: "q",
+  sort: "sort",
+  /** `asc` or `desc`. */
+  order: "order",
+} as const;
+
+/** One parked decision or notice, and the receipt a shift filed for the item it names. */
+export interface Decision {
+  readonly id: string;
+  /** Its own title, or the first line of its text when the title is only a date. */
+  readonly title: string;
+  readonly kind: string;
+  readonly status: string;
+  readonly state: DecisionState;
+  readonly run: string;
+  readonly item: string;
+  readonly by: string;
+  readonly created: string;
+  /** The answer field as written. */
+  readonly answered: string;
+  /** When it was answered, as written; empty when the record gives no time. */
+  readonly answeredAt: string;
+  /** What was said with the answer. */
+  readonly answer: string;
+  /** Whether it sits with a filed shift's records. */
+  readonly archived: boolean;
+  /** Information, never a question: `kind: notice`, or the older `[notice]` title. */
+  readonly notice: boolean;
+  /** The record's Markdown below its title: the question, its default and how to undo it. */
+  readonly text: string;
+  readonly path: string;
+  readonly receipt: string | null;
+  /** Its live card, when a run put it to the owner in the app; null for any other decision. */
+  readonly ask: DecisionCard | null;
+  /** Whether its answer came after the default had shipped. */
+  readonly followUp: boolean;
+  /** The key of its priority, from the priorities catalog; null when none is set. */
+  readonly priority: string | null;
+  /** The keys of its tags, from the tags catalog. */
+  readonly tags: readonly string[];
+}
+
+/** Whether a parked decision is put to the owner live: `default` parks it and ships its default, `ask` opens a card. */
+export const ASK_MODES = ["default", "ask"] as const;
+export type AskMode = (typeof ASK_MODES)[number];
+
+/** What happens to a decision nobody answered in time: its default ships, it stays undecided while other work goes on, or the shift waits. */
+export const ASK_TIMEOUTS = ["default", "defer", "wait"] as const;
+export type AskTimeout = (typeof ASK_TIMEOUTS)[number];
+
+/** Where a card stands: just parked, on the owner's screen, or out of time under one of the three rules. */
+export const CARD_STATES = ["new", "shown", "default-applied", "deferred", "waiting"] as const;
+export type CardState = (typeof CARD_STATES)[number];
+
+/** The card a decision's own record carries, so every window and a restart read the same deadline. */
+export interface DecisionCard {
+  /** Epoch seconds: when the time to answer runs out. */
+  readonly until: number;
+  readonly onTimeout: AskTimeout;
+  readonly state: CardState;
+}
+
+/** Where a setting's value comes from: the run's own rules file, the shared rules file, or the built-in default. */
+export const ASK_SOURCES = ["run", "rules", "built-in"] as const;
+export type AskSource = (typeof ASK_SOURCES)[number];
+
+export interface AskSetting<T> {
+  readonly value: T;
+  readonly source: AskSource;
+}
+
+/** How the owner is asked about a parked decision, for a project or for one of its runs. */
+export interface AskOwnerSettings {
+  readonly mode: AskSetting<AskMode>;
+  readonly waitMinutes: AskSetting<number>;
+  readonly onTimeout: AskSetting<AskTimeout>;
+}
+
+/** The keys of {@link AskOwnerSettings}, as a change names the ones to hand back to the next source. */
+export const ASK_KEYS = ["mode", "waitMinutes", "onTimeout"] as const;
+export type AskKey = (typeof ASK_KEYS)[number];
+
+/** A change to how the owner is asked: the values to set, and the keys to hand back to the next source. */
+export interface AskOwnerChange {
+  readonly mode?: AskMode;
+  readonly waitMinutes?: number;
+  readonly onTimeout?: AskTimeout;
+  readonly unset?: readonly AskKey[];
+}
+
+/** The query parameter that names the run whose settings are asked for; without it, the project's. */
+export const ASK_OWNER_RUN = "run";
+
+/** The body of the answer when another answer to the decision took effect first. */
+export interface DecisionAnsweredBody {
+  readonly error: "decision-answered";
+  readonly decision: Decision;
+}
+
+export interface DecisionsResponse {
+  readonly decisions: readonly Decision[];
+}
+
+export interface DecisionResponse {
+  readonly decision: Decision;
+}
+
+/** A decision's labels as a change names them: one left out stays, an empty one is taken off. */
+export interface DecisionLabelsRequest {
+  readonly priority?: string;
+  readonly tags?: readonly string[];
+}
+
+export const WORKER_ROLES = {
+  coordinator: "coordinator",
+  helper: "helper",
+  reviewer: "reviewer",
+} as const;
+
+export type WorkerRole = (typeof WORKER_ROLES)[keyof typeof WORKER_ROLES];
+
+export interface WorkerSeat {
+  readonly host: string;
+  readonly model: string;
+  readonly effort: string;
+}
+
+export interface WorkerDefaults {
+  readonly coordinator: WorkerSeat;
+  readonly helper: WorkerSeat;
+  readonly reviewer: WorkerSeat;
+}
+
+export interface WorkersResponse {
+  readonly workers: WorkerDefaults;
+}
+
+/** What Start offers before it runs a plan. */
+export interface StartOptions {
+  /** The branch the project's checkout is on; null outside a Git repository. */
+  readonly branch: string | null;
+  readonly branches: readonly string[];
+  /** The member settings the project keeps, by the name `ns start-run --settings` takes. */
+  readonly settings: readonly string[];
+  /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
+  readonly coordinator: WorkerSeat;
+  /** The project's plan room is open, and a shift never starts while it is. */
+  readonly planRoomOpen: boolean;
+}
+
+/** Who an item names, as a change sends it. A null clears that line. */
+export interface ItemAssignment {
+  readonly worker: Seat | null;
+  readonly review: ReviewSeat | null;
+  readonly fallback: readonly Seat[];
+}
+
+
+export const PLAN_PATHS = {
+  plans: "/api/projects/:projectId/plans",
+  plan: "/api/projects/:projectId/plans/:planKey",
+  templates: "/api/projects/:projectId/contract-templates",
+  decisions: "/api/projects/:projectId/decisions",
+  decision: "/api/projects/:projectId/decisions/:decisionId",
+  /** POST a `DecisionLabelsRequest`. */
+  decisionLabels: "/api/projects/:projectId/decisions/:decisionId/labels",
+  /** How the owner is asked about a parked decision; `?run=` names one run. */
+  askOwner: "/api/projects/:projectId/ask-owner",
+  workers: "/api/projects/:projectId/workers",
+  assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
+  /** POST a `PlanEdit`. */
+  planEdit: "/api/projects/:projectId/plans/:planKey/edits",
+  /** GET who could work on what; POST a `PlanWorkChange`. */
+  planWork: "/api/projects/:projectId/plans/:planKey/work",
+  itemIds: "/api/projects/:projectId/plans/:planKey/item-ids",
+  startOptions: "/api/projects/:projectId/start-options",
+} as const;

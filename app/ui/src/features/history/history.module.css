@@ -1,0 +1,50 @@
+/* A ranked usage board: a bar for each row's share, then its figures. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.3fr) minmax(120px, 2fr) repeat(4, minmax(90px, 0.8fr));
+  align-items: center;
+  gap: var(--mantine-spacing-md);
+  padding: 12px 6px;
+  border-block-end: 1px solid var(--mantine-color-default-border);
+}
+
+.row:last-child { border-block-end: 0; }
+
+.head {
+  composes: row;
+  padding-block: 0 10px;
+  font-size: var(--mantine-font-size-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+.figure {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  height: 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--mantine-primary-color-filled) 10%, transparent);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--mantine-color-accent-5), var(--mantine-color-secondary-6));
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .row { grid-template-columns: 1fr 1fr; }
+  .track { grid-column: 1 / -1; }
+}

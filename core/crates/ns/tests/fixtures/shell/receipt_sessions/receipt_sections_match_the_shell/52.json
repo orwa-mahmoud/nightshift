@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/README.md"
+  ],
+  "stdout": {
+    "text": "![Timeline](./timeline.svg)\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| 1. Drop empty log lines. | ticked | main worker · Haiku | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** | [./01-drop-empty-log-lines-t1dy.md](./01-drop-empty-log-lines-t1dy.md) |\n| 2. Leave the running shift a note. | open | — | **—** | **—** | `02-leave-the-running-shift-a-note-r0un.md` |\n| **Totals** |  |  | **input 500 · cache_write 50 · cache_read 1.0k · output 200 · reasoning 20** | **30m 0s working** |  |\nTook 30m 0s. One after another it would have taken 30m 0s.\nIn includes cached context re-read on every turn.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

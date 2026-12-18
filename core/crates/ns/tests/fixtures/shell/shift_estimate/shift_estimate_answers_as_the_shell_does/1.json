@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-estimate.sh",
+    "--project",
+    "<root0.c>",
+    "--items",
+    "3"
+  ],
+  "stdout": {
+    "text": "estimate from 2 ticked items: 2 live, 0 archived\ntime per item: too few readings (2 of at least 3)\ntokens per item: too few readings (1 of at least 3), 1 without a reading\nfor 3 items: no estimate\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

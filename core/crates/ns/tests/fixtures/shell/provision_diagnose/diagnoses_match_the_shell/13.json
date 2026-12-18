@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision-recover.sh",
+    "--project",
+    "<root0.c>",
+    "--diagnose"
+  ],
+  "stdout": {
+    "text": "unprovable\tprovision transaction stage=apply capability=cap.four baseline=unprovable\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/path.sh",
+    "punch-list"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "path: invalid .nightshift-link — Nightshift will not guess a workspace\n"
+  },
+  "code": 1,
+  "changes": []
+}

@@ -1,0 +1,124 @@
+/*
+ * A conversation: a centred column of a comfortable reading width. The messages scroll across the
+ * whole width they are given, so the scrollbar sits at the edge and not beside the text.
+ */
+.column {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The person's message: a bubble at the end side. The agent's reply is plain text across the column. */
+.person {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  gap: 4px;
+  max-width: 85%;
+}
+
+/* Written again, it takes the room an editor needs. */
+.person[data-editing="true"] {
+  align-items: stretch;
+  width: 100%;
+  max-width: 100%;
+}
+
+.bubble {
+  max-width: 100%;
+  padding: 8px 14px;
+  border-radius: calc(18px * var(--app-corner-scale, 1));
+  background: var(--mantine-primary-color-light);
+}
+
+.agent {
+  width: 100%;
+}
+
+/* What can be done with a message shows while it is pointed at, worked with from the keyboard, or touched. */
+.actions {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.person:hover .actions,
+.person:focus-within .actions,
+.agent:hover .actions,
+.agent:focus-within .actions,
+.actions[data-shown="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .actions { opacity: 1; }
+}
+
+/* The box a message is written in: its words, and under them everything that goes with it. */
+.composer {
+  padding: 10px 10px 8px 14px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: calc(22px * var(--app-corner-scale, 1));
+  background: var(--mantine-color-body);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 6%);
+}
+
+.composer:focus-within {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+.composer[data-dragging="true"] {
+  outline: 2px dashed var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* One line that folds what is under it. */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 6px;
+  margin-inline-start: -6px;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-dimmed);
+}
+
+.fold:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.chevron {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+/* A conversation as a page: the whole height, with a little air around it. */
+.page {
+  height: 100%;
+}
+
+.folded {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 4px;
+  padding-inline-start: 20px;
+}
+
+/* What the conversation may change without asking, above the box the person writes in. */
+.allowed {
+  padding: 2px 4px 2px 10px;
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-teal-text);
+  background: var(--mantine-color-teal-light);
+}

@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-record.sh",
+    "--project",
+    "<root0.c>",
+    "--plan",
+    "fast-start",
+    "--action",
+    "proposed",
+    "--by",
+    "a · b"
+  ],
+  "stdout": {
+    "text": "refuse name a · b holds the record's separator\nrepair pass a name without ' · '\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

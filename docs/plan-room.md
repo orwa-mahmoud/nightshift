@@ -22,7 +22,7 @@ items you want to keep for later.
 ## Design the work together
 
 Bring a feature, a refactor, a bug, or a whole backlog. `/nightshift:import-issues` stages
-specific GitHub issues onto the drafting table as quoted source.
+specific GitHub issues as drafts, with their text as quoted source.
 
 The agent reads before it asks: it opens the files, tests and history the question touches and
 names paths and lines. For each decision that matters it lays out two or three options with what
@@ -67,6 +67,26 @@ or drop.
 | **Pre-mortem** | The agent answers "this shipped and failed a week later: why?" with two to five failure stories, each naming what broke, for whom, and what would have caught it. Each story you keep becomes a WHEN/THEN line, a new item, or a recorded non-goal. |
 | **Ordering and risk check** | The item whose failure would break the most others, such as a shared contract, a data shape or a migration. The agent proposes moving it first or adding a checkpoint item right after it that proves the contract. |
 | **Research** | Cited research on the questions the plan actually has, from the sources you name. Every source the plan relies on is cited in its design notes. |
+
+The same question asks whether any item deserves several attempts: one where the best way is
+not clear ahead of time, or where a wrong result costs the most. For each item you name, you say
+how many attempts, on which hosts and models, whether they run all at once, in groups or one
+after the other, and who judges: the coordinator, one or more models, you, or you after the
+others have given their verdict. The plan marks the item:
+
+```text
+  - Attempts: 3, all at once
+    - claude model <name>
+    - codex
+    - cursor model <name> effort high
+  - Judge: person after claude model <name>
+```
+
+Each attempt runs in its own worktree, as a helper does. The run's page shows the lanes and the
+verdict, and when you are the judge you choose there; the shift merges your choice. The item's
+receipt says which attempt was taken and why, with every attempt linked. An item you do not mark
+is worked once. [Helpers](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#several-attempts)
+has the steps the shift follows.
 
 Your answer is recorded in the plan record, so the question is never repeated for the same plan.
 
@@ -114,7 +134,7 @@ Estimate: about 1h 40m and 3.1M tokens for 2 items
 ```
 
 Items come in dependency order, each with a `Verify:` made of behaviour someone could
-observe and a test could fail on. Before you start the plan, `ns check-items` names any item with
+observe and a test could fail on. Before you start the plan, the plan room names any item with
 a missing or empty `Verify:`, a missing `Commit:`, an `Evidence:` that names nothing, or a `Budget:`
 that does not parse. It refuses nothing: whether to start is your call.
 

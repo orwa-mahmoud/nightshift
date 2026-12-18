@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_rules_get_in \"$1/rules.json\" shift hours",
+    "bash",
+    "<root0.c>/.nightshift"
+  ],
+  "stdout": {
+    "text": "4"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

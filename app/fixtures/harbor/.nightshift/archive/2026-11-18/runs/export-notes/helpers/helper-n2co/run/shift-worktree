@@ -1,0 +1,5 @@
+path=harbor
+branch=shift/export-notes-helper-n2co
+base=1111111111111111111111111111111111111111
+checkout=harbor
+shift=export-notes

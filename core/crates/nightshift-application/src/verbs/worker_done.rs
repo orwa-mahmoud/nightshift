@@ -1,0 +1,98 @@
+//! `ns worker-done` and `ns custom-done`: record how a background worker ended. The launcher's
+//! trampoline calls them once the worker exits, with the worker's status.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_infra::helpers;
+use nightshift_infra::shift_end;
+use nightshift_infra::site::Site;
+use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::worker::{custom_done, record_end, Custom};
+
+fn status(text: Option<&String>) -> i32 {
+    text.and_then(|s| s.parse().ok()).unwrap_or(1)
+}
+
+fn end(result: &str, rc: i32) -> u8 {
+    if let Err(e) = record_end(Path::new(result), rc) {
+        eprintln!("worker-done: {result} was not written: {e}");
+        return 1;
+    }
+    0
+}
+
+/// After a background worker exits: its usage recorded where its host can read the stream, and
+/// a helper run whose worker exited cleanly, and that has not ended, clocked out to its parent. A
+/// shift left with nothing open by a worker that meets no clock-out gate is ended too.
+fn after_worker(workspace: &str, run: &str, rc: i32) {
+    let named = (!run.is_empty()).then(|| run.to_owned());
+    let site = match Site::open(Path::new(workspace), named) {
+        Ok(site) => site,
+        Err(e) => {
+            eprintln!("worker-done: the site at {workspace} did not open: {e}");
+            return;
+        }
+    };
+    let helper = rc == 0 && !run.is_empty() && site.layout().helper_field(run, "parent").is_some();
+    let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
+    if helper && !ended {
+        // The helper's ending records the worker's usage before it closes the run.
+        if !shift_end::end(&site, "the worker finished") {
+            eprintln!("worker-done: helper {run} was not clocked out");
+        }
+        return;
+    }
+    nightshift_infra::host_adapter::worker_usage_record(&site);
+    if rc == 0 && !ended {
+        crate::watchman::worker_ended(&site);
+    }
+    // A worker told to stop was told why; one that failed says it in its own last words.
+    if rc != 0 && !site.path("stop").is_some_and(|s| s.exists()) {
+        let words = site
+            .path("worker-output")
+            .map_or_default(|log| helpers::last_words(&log));
+        let (why, said) = helpers::leaving(rc, &words);
+        helpers::left(&site, why, said);
+    }
+}
+
+/// `ns worker-done <result> <status> [<workspace> <run>]`.
+pub fn run(args: &[String]) -> u8 {
+    let Some(result) = args.first() else {
+        eprintln!("worker-done: usage: ns worker-done <result> <status> [<workspace> <run>]");
+        return 2;
+    };
+    let rc = status(args.get(1));
+    if let Some(workspace) = args.get(2) {
+        after_worker(workspace, args.get(3).map_or("", String::as_str), rc);
+    }
+    end(result, rc)
+}
+
+/// `ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input>
+/// <output> <status>`.
+pub fn run_custom(args: &[String]) -> u8 {
+    let [result, ns, parent, helper, worker, log, format, input, output, rc] = args else {
+        eprintln!("custom-done: usage: ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input> <output> <status>");
+        return 2;
+    };
+    let rc = status(Some(rc));
+    let workspace = PathBuf::from(ns).parent().map_or_default(Path::to_path_buf);
+    match Site::open(&workspace, Some(helper.clone())) {
+        Ok(site) => {
+            let custom = Custom {
+                name: worker.clone(),
+                format: format.clone(),
+                input: input.clone(),
+                output: output.clone(),
+                ..Custom::default()
+            };
+            custom_done(&site, parent, &custom, Path::new(log), rc);
+        }
+        Err(e) => eprintln!(
+            "custom-done: the site at {} did not open: {e}",
+            workspace.display()
+        ),
+    }
+    end(result, rc)
+}

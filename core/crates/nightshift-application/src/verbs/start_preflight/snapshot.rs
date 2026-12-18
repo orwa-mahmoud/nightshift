@@ -1,0 +1,49 @@
+//! The snapshot phase: right before arming, a plain Start records tonight's policy, so the gate
+//! holds the shift to the contract and items it starts with. A composed shift keeps its own.
+
+use nightshift_domain::punch::count_boxes;
+use nightshift_infra::site::Site;
+use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::{file_map, list_history, policy_write};
+
+use super::Opts;
+
+/// The shift's first commit for the file map, and the list as it starts, recorded.
+fn record_start(site: &Site) {
+    if let Err(e) = file_map::start(site) {
+        eprintln!("start-preflight: the file map's first commit was not recorded: {e}");
+    }
+    let _moved = list_history::note(site);
+}
+
+/// Run the phase. Returns the exit status.
+pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
+    let policy = site.path("shift-policy").unwrap_or_default();
+    if std::fs::symlink_metadata(&policy).is_ok() {
+        v.ok("snapshot composed - this shift keeps the policy it was composed with");
+        if !o.dry_run {
+            record_start(site);
+        }
+        return 0;
+    }
+    let open = site
+        .path("punch-list")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map_or(0, |t| count_boxes(&t, ' '));
+    if open == 0 {
+        v.warn("snapshot none recorded - the punch list has no open item to hold a shift to");
+        return 0;
+    }
+    if o.dry_run {
+        v.ok("snapshot dry-run - nothing recorded");
+        return 0;
+    }
+    match policy_write::start_snapshot(site) {
+        Ok(id) => {
+            v.ok(&format!("snapshot start-defaults recorded for shift {id}"));
+            record_start(site);
+        }
+        Err(_) => v.warn("snapshot none recorded - the gate cannot hold this shift to the list it armed with; Start again, or compose it through Hunt"),
+    }
+    0
+}

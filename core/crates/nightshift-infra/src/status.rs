@@ -1,0 +1,675 @@
+//! The status report: a compact summary of a site's shift, then its facts one per line with a
+//! stable label first, the resolved policy and the preflight gaps. Liveness, the last checkpoint
+//! and a stall are separate lines. Nothing here writes the owner's pages.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+use nightshift_domain::inbox;
+use nightshift_domain::layout::runs;
+use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
+use nightshift_domain::status::{
+    building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
+    transitions,
+};
+use nightshift_domain::watch_reason;
+
+use crate::clock::epoch_now;
+use crate::policy_view::{settings, table_line};
+use crate::records::first_line;
+use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::site::Site;
+use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
+use crate::work_mode::WorkMode;
+use crate::{
+    evidence_compare, helpers, installs, lease, plugin, prefs, process, receipts, recovery,
+    rules_check, shift_records, work_target, worker,
+};
+
+/// The text of a plain file.
+fn plain_text(path: Option<std::path::PathBuf>) -> Option<String> {
+    path.filter(|p| is_plain_file(p))
+        .and_then(|p| fs::read_to_string(p).ok())
+}
+
+fn line_of(path: Option<std::path::PathBuf>, n: usize) -> String {
+    path.and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| t.lines().nth(n).map(|l| l.replace('\r', "")))
+        .unwrap_or_default()
+}
+
+/// A labelled fact; an empty value reads `none`.
+fn fact(out: &mut String, label: &str, value: &str) {
+    let value = if value.is_empty() { "none" } else { value };
+    put!(out, "{label} {value}\n");
+}
+
+/// The report for a workspace with no state folder.
+#[must_use]
+pub fn missing(workspace: &Path) -> String {
+    format!(
+        "Nightshift Status\nNightshift: missing at {}\n",
+        workspace.display()
+    )
+}
+
+/// The one-line summary of a run: its state, open item and deadline.
+fn run_summary(site: &Site, run: &str) -> String {
+    let r = site.for_run(run);
+    let state = if r.path("stop").is_some_and(|p| is_plain_file(&p)) {
+        "stopped"
+    } else if r.path("ended").is_some_and(|p| is_plain_file(&p)) {
+        "ended"
+    } else if r.path("armed").is_some_and(|p| p.is_file()) {
+        "armed"
+    } else {
+        "not armed"
+    };
+    let title = open_title(&plain_or_read(r.path("punch-list")));
+    let deadline = deadline(&r).unwrap_or_else(|| "none (finite list)".to_owned());
+    format!(
+        "{state}, open item {}, deadline {deadline}",
+        if title.is_empty() { "none" } else { &title }
+    )
+}
+
+fn plain_or_read(path: Option<std::path::PathBuf>) -> String {
+    path.and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
+}
+
+fn deadline(site: &Site) -> Option<String> {
+    let text = plain_text(site.path("deadline"))?;
+    deadline_remaining(text.lines().next().unwrap_or_default(), epoch_now())
+}
+
+/// One fact per run, when the workspace has more than one.
+fn run_lines(out: &mut String, site: &Site, all: &[String]) {
+    if all.len() > 1 {
+        for run in all {
+            fact(out, &format!("run {run}"), &run_summary(site, run));
+        }
+    }
+}
+
+/// The report of a workspace with several runs and none named: the runs are the report.
+#[must_use]
+pub fn runs_only(site: &Site) -> String {
+    let all = runs(site.state());
+    let mut out = format!(
+        "Nightshift Status\nWorkspace:   {}\nRuns:        {}\n\nfacts\n",
+        site.workspace().display(),
+        all.len()
+    );
+    fact(&mut out, "schema", &version_text(site).unwrap_or_default());
+    run_lines(&mut out, site, &all);
+    fact(
+        &mut out,
+        "run",
+        "none named (name one with --run for its facts)",
+    );
+    out
+}
+
+/// `findings=N open=N baseline=N checkpoint=N` from the findings ledger.
+#[must_use]
+pub fn evidence_counts(site: &Site) -> String {
+    let (mut f, mut o, mut b, mut c) = (0, 0, 0, 0);
+    if let Some(text) = plain_text(evidence_compare::ledger_path(site)) {
+        for line in text.lines().filter(|l| !l.is_empty()) {
+            f += 1;
+            let has = |k: &str, v: &str| {
+                line.contains(&format!("\"{k}\":\"{v}\""))
+                    || line.contains(&format!("\"{k}\": \"{v}\""))
+            };
+            if has("domain", "baseline") {
+                b += 1;
+            } else if has("domain", "checkpoint") {
+                c += 1;
+            }
+            if has("status", "open") {
+                o += 1;
+            }
+        }
+    }
+    format!("findings={f} open={o} baseline={b} checkpoint={c}")
+}
+
+/// `worker alive but idle for N min — evidence` while an idle worker is on record.
+#[must_use]
+pub fn idle_sentence(site: &Site) -> Option<String> {
+    let text = plain_text(site.path("idle-watch"))?;
+    let field = |key: &str| {
+        text.lines()
+            .filter_map(|l| l.split_once('='))
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.to_owned())
+            .next_back()
+            .unwrap_or_default()
+    };
+    if field("stuck") == "1" {
+        return None;
+    }
+    let (since, evidence) = (field("since"), field("evidence"));
+    if since.is_empty() || evidence.is_empty() {
+        return None;
+    }
+    let alive = field("pids")
+        .split_whitespace()
+        .filter(|p| p.bytes().all(|b| b.is_ascii_digit()))
+        .any(|p| process::pid_alive(p) == process::Alive::Yes);
+    if !alive || !since.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let mins = (epoch_now() - since.parse::<i64>().ok()?) / 60;
+    (mins >= 0).then(|| format!("worker alive but idle for {mins} min — {evidence}"))
+}
+
+/// The watchman's script, from its pid file or the process's own command line.
+fn watchman_script(file: &Path, pid: &str) -> String {
+    let script = crate::control::pidfile(file).map_or_default(|[_, _, s, _]| s);
+    if !script.is_empty() || pid.is_empty() {
+        return script;
+    }
+    let args = crate::process::command_line(pid).unwrap_or_default();
+    args.lines()
+        .find_map(|l| {
+            let words: Vec<&str> = l.split_whitespace().collect();
+            words
+                .iter()
+                .enumerate()
+                .find(|(i, t)| {
+                    t.starts_with('/')
+                        && (t.ends_with("watchman.sh")
+                            || (t.ends_with("/ns") && words.get(i + 1) == Some(&"watchman")))
+                })
+                .map(|(_, t)| (*t).to_owned())
+        })
+        .unwrap_or_default()
+}
+
+/// The warning for a live watchman whose script was removed with its install.
+#[must_use]
+pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
+    let script = watchman_script(file, pid);
+    if script.is_empty() || fs::symlink_metadata(&script).is_ok() {
+        return None;
+    }
+    let version = crate::control::pidfile(file)
+        .map(|[_, _, _, v]| v)
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned());
+    let mut host = shift_records::session_host(site);
+    if !crate::hosts::known(&host) {
+        crate::hosts::legacy_default().clone_into(&mut host);
+    }
+    let ws = site.workspace();
+    Some(match installs::current(&host) {
+        Some(current) => format!(
+            "watchman running from a removed install (version {version}); current install is {} ({}). Replace it: kill {pid}; {}",
+            plugin::version(&current, Some(&host)),
+            current.display(),
+            installs::watchman_start_command(&host, ws, Some(&current))
+        ),
+        None => format!(
+            "watchman running from a removed install (version {version}); current install is none. Replace it: kill {pid}; {}",
+            installs::watchman_start_command(&host, ws, None)
+        ),
+    })
+}
+
+/// What watches the shift: the state line and the warnings that go with it.
+struct Watch {
+    state: String,
+    warnings: Vec<String>,
+}
+
+fn watchman(site: &Site) -> Watch {
+    let mut warnings = Vec::new();
+    let state = match site.path("watchman") {
+        Some(file) if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) => {
+            "not a usable file".to_owned()
+        }
+        Some(file) if file.is_file() => {
+            watchman_pid_state(site, &file, &mut warnings).unwrap_or_else(|| "none".to_owned())
+        }
+        _ => "none".to_owned(),
+    };
+    Watch { state, warnings }
+}
+
+/// The state of the watchman whose pid the pidfile `file` names: alive, stale, or running from
+/// a removed install, which also warns. `None` when the file names no pid.
+fn watchman_pid_state(site: &Site, file: &Path, warnings: &mut Vec<String>) -> Option<String> {
+    let pid: String = line_of(Some(file.to_path_buf()), 0)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if process::pid_alive(&pid) != process::Alive::Yes {
+        return Some(format!("stale (pid {pid})"));
+    }
+    if let Some(w) = removed_install(site, file, &pid) {
+        warnings.push(w);
+        return Some(format!("running from a removed install (pid {pid})"));
+    }
+    Some(format!("alive (pid {pid})"))
+}
+
+/// The watch-reason fact: the code and what it means, noting a watchman no longer running.
+fn watch_reason_fact(site: &Site, watching: bool) -> String {
+    let file = site.path("watch-reason");
+    if !file.as_ref().is_some_and(|f| f.is_file()) {
+        return "none".to_owned();
+    }
+    let code: String = line_of(file, 0)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if code.is_empty() {
+        return "none".to_owned();
+    }
+    let note = if watching {
+        ""
+    } else {
+        "; the watchman that recorded it is not running"
+    };
+    format!("{code} ({}{note})", watch_reason::label(&code))
+}
+
+/// The recovery-stuck warning, when the watchman recorded one.
+#[must_use]
+pub fn stuck_sentence(site: &Site) -> Option<String> {
+    let file = site.path("watch-reason");
+    let code: String = line_of(file.clone(), 0)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if code != "recovery-stuck" {
+        return None;
+    }
+    let sentence = recovery::refusal(&line_of(file, 1))?;
+    Some(format!(
+        "unattended revival and watchman clock-out are stuck: {sentence}"
+    ))
+}
+
+/// The receipt folder when it is a folder and not a link.
+fn receipts_folder(site: &Site) -> Option<std::path::PathBuf> {
+    let dir = receipts::dir(site);
+    is_plain_folder(&dir).then_some(dir)
+}
+
+/// The receipt files: plain files not starting with a dot.
+fn receipt_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    fs::read_dir(dir).map_or_default(|e| {
+        e.filter_map(Result::ok)
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect()
+    })
+}
+
+/// The receipt written last, by modification time, then by name with `x.md` before `x-…`.
+#[must_use]
+pub fn latest_receipt_path(dir: &Path) -> Option<String> {
+    receipt_files(dir)
+        .into_iter()
+        .filter_map(|p| {
+            let m = fs::metadata(&p).ok()?.modified().ok()?;
+            let m = m.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            let shown = p.display().to_string();
+            let key = shown
+                .strip_suffix(".md")
+                .map_or_else(|| shown.clone(), |s| format!("{s}-0.md"));
+            Some((format!("{m:020}\t{key}\t{shown}"), shown))
+        })
+        .max_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()))
+        .map(|(_, p)| p)
+}
+
+/// The labels of the ticked items whose receipt has no text the model wrote, in list order.
+#[must_use]
+pub fn missing_model_text_labels(site: &Site) -> Vec<String> {
+    let Some(text) = site
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+    else {
+        return Vec::new();
+    };
+    if !shift_records::receipts_enabled(site) {
+        return Vec::new();
+    }
+    let dir = receipts::dir(site);
+    nightshift_domain::punch::items(&text)
+        .into_iter()
+        .filter(|i| i.state == nightshift_domain::punch::ItemState::Ticked && !i.label.is_empty())
+        .filter(|i| {
+            let id = (!i.id.is_empty()).then_some(i.id.as_str());
+            let file = dir.join(format!("{}.md", receipts::base(site, &i.label, id)));
+            let written = fs::read_to_string(file).unwrap_or_default();
+            !nightshift_domain::receipt_sessions::model_lines(&written)
+                .lines()
+                .any(|l| !l.is_empty())
+        })
+        .map(|i| i.label)
+        .collect()
+}
+
+/// How many ticked items have a receipt with no text the model wrote.
+#[must_use]
+pub fn missing_model_text(site: &Site) -> usize {
+    missing_model_text_labels(site).len()
+}
+
+/// How many artifact receipts the receipts folder holds; 0 when it is not a usable folder.
+#[must_use]
+pub fn receipt_count(site: &Site) -> usize {
+    receipts_folder(site).map_or(0, |d| receipt_files(&d).len())
+}
+
+/// The plans waiting in staging.
+#[must_use]
+pub fn plan_count(site: &Site) -> usize {
+    site.path("plans")
+        .filter(|d| is_plain_folder(d))
+        .and_then(|d| fs::read_dir(d).ok())
+        .map_or(0, |e| {
+            e.filter_map(Result::ok)
+                .filter(|e| {
+                    e.path().extension().is_some_and(|x| x == "md") && is_plain_file(&e.path())
+                })
+                .count()
+        })
+}
+
+/// The minutes between watchman checks, `NIGHTSHIFT_WATCH` first, as the rules state them.
+fn watch_minutes_raw(site: &Site) -> String {
+    rules_check::rule(
+        site,
+        "watchMinutes",
+        std::env::var("NIGHTSHIFT_WATCH").ok().as_deref(),
+    )
+}
+
+/// `fresh`, `stale` or `absent`: the pulse within two watch intervals, older, or none.
+#[must_use]
+pub fn liveness(site: &Site) -> &'static str {
+    let raw = watch_minutes_raw(site);
+    let watch: i64 = if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
+        raw.parse().unwrap_or(0)
+    } else {
+        0
+    };
+    match shift_records::pulse_epoch(site) {
+        Some(at) if epoch_now() - at < watch * 120 => "fresh",
+        Some(_) => "stale",
+        None => "absent",
+    }
+}
+
+/// The stall attempts the gate has counted; 0 without a usable record.
+#[must_use]
+pub fn stall_attempts(site: &Site) -> String {
+    let stall = line_of(site.path("stall").filter(|p| is_plain_file(p)), 1);
+    let stall: String = stall.chars().filter(|c| !c.is_whitespace()).collect();
+    if !stall.is_empty() && stall.bytes().all(|b| b.is_ascii_digit()) {
+        stall
+    } else {
+        "0".to_owned()
+    }
+}
+
+/// The full report of the site's run.
+#[must_use]
+pub fn report(site: &Site) -> String {
+    let all = runs(site.state());
+    let punch = site.path("punch-list");
+    let punch_text = plain_or_read(punch.clone());
+    let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
+    let (open, ticked, stopped) = if punch_there {
+        (
+            count_boxes(&punch_text, ' '),
+            count_boxes(&punch_text, 'x'),
+            count_boxes(&punch_text, '-'),
+        )
+    } else {
+        (0, 0, 0)
+    };
+    let armed = site.path("armed").is_some_and(|p| p.is_file());
+    let watch_raw = watch_minutes_raw(site);
+    let mut out = String::new();
+    put!(
+        out,
+        "Nightshift Status\nWorkspace:   {}\n",
+        site.workspace().display()
+    );
+    put!(
+        out,
+        "Shift:       {}\n",
+        if armed { "armed" } else { "not armed" }
+    );
+    if stopped > 0 {
+        put!(
+            out,
+            "Items:       open={open} ticked={ticked} stopped={stopped}\n"
+        );
+    } else {
+        put!(out, "Items:       open={open} ticked={ticked}\n");
+    }
+    put!(out, "evidence:    {}\n", evidence_counts(site));
+    if let Some(room) = site.path("plan-room").filter(|p| is_plain_file(p)) {
+        let bound = first_line(&room).unwrap_or_default().replace('\r', "");
+        if bound.is_empty() {
+            out.push_str("Plan room:   open, waiting for its conversation\n");
+        } else {
+            put!(out, "Plan room:   open, bound to conversation {bound}\n");
+        }
+    }
+    let pulse = shift_records::pulse_epoch(site);
+    put!(out, "liveness:    {}\n", liveness(site));
+    if let Some(idle) = idle_sentence(site) {
+        put!(out, "{idle}\n");
+    }
+    put!(
+        out,
+        "last activity: {}\n",
+        pulse.map_or_else(|| "none".to_owned(), |p| p.to_string())
+    );
+    let checkpoint = worker::checkpoint_token(site);
+    put!(out, "last checkpoint: {checkpoint}\n");
+    put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
+    facts(&mut out, site, &all, armed, open, &punch_text, &watch_raw);
+    out
+}
+
+fn facts(
+    out: &mut String,
+    site: &Site,
+    all: &[String],
+    armed: bool,
+    open: usize,
+    punch_text: &str,
+    watch_raw: &str,
+) {
+    fact(out, "schema", &version_text(site).unwrap_or_default());
+    run_lines(out, site, all);
+    if all.len() > 1 {
+        fact(out, "run", &site.selected_run().unwrap_or_default());
+    }
+    if !armed && open > 0 {
+        fact(
+            out,
+            "armed",
+            "no (the punch list is a to-do file, not a shift; Start begins one)",
+        );
+    } else {
+        fact(out, "armed", if armed { "yes" } else { "no" });
+    }
+    fact(out, "open item", &open_title(punch_text));
+    parked(out, site);
+    staged(out, site, open);
+    for snag in entry_titles(&plain_text(site.path("snag-log")).unwrap_or_default(), 3) {
+        fact(out, "snag", &snag);
+    }
+    let map = plain_text(site.path("opportunity-map"));
+    fact(out, "opportunities", &opportunity_counts(map.as_deref()));
+    for (key, value) in building(map.as_deref().unwrap_or_default()) {
+        fact(out, &format!("building {key}"), &value);
+    }
+    fact(
+        out,
+        "deadline",
+        &deadline(site).unwrap_or_else(|| "none (finite list)".to_owned()),
+    );
+    shift_control(out, site, armed, open, watch_raw);
+    work(out, site);
+    receipt_facts(out, site);
+    for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
+        fact(out, "transition", &line);
+    }
+    out.push_str("\nresolved policy\n");
+    for setting in settings(site).0 {
+        put!(out, "{}\n", table_line(&setting));
+    }
+    put!(
+        out,
+        "\npreflight gaps\n{}",
+        crate::preflight_needs::read(site, false)
+    );
+}
+
+fn parked(out: &mut String, site: &Site) {
+    let lot = parking_entries(site).or_else(|| site.path("parking-lot"));
+    let text = plain_text(lot).unwrap_or_default();
+    let lines: Vec<String> = inbox::read(&text)
+        .open(REVIEW_DISPOSITIONS)
+        .iter()
+        .filter_map(|(_, first)| parked_line(&first.replace('\r', "")))
+        .collect();
+    fact(out, "parked", &lines.len().to_string());
+    for line in lines {
+        fact(out, "parked entry", &line);
+    }
+}
+
+fn staged(out: &mut String, site: &Site, open: usize) {
+    let orders = plain_or_read(site.path("work-orders"));
+    let plans = plan_count(site);
+    let counts = format!(
+        "drafts={} orders={} plans={plans}",
+        crate::drafts::waiting(site).drafts,
+        open_boxes_anywhere(&orders)
+    );
+    if open > 0 {
+        fact(
+            out,
+            "staged",
+            &format!("{counts} (informational while items are open)"),
+        );
+    } else {
+        fact(out, "staged", &counts);
+    }
+}
+
+fn shift_control(out: &mut String, site: &Site, armed: bool, open: usize, watch_raw: &str) {
+    if site.path("stop").is_some_and(|p| p.is_file()) {
+        let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
+        if reason.is_empty() {
+            fact(out, "stop", "present");
+        } else {
+            fact(out, "stop", &format!("present ({reason})"));
+        }
+    } else {
+        fact(out, "stop", "absent");
+    }
+    let session = site.path("session").is_some_and(|p| p.is_file());
+    fact(out, "session", if session { "bound" } else { "none" });
+    let held = lease::load(site).is_some();
+    fact(
+        out,
+        "lease",
+        if held { "held" } else { "absent or unowned" },
+    );
+    let mut watch = watchman(site);
+    let watching = watch.state.starts_with("alive");
+    fact(out, "watch reason", &watch_reason_fact(site, watching));
+    fact(out, "watchman", &watch.state);
+    watch.warnings.extend(stuck_sentence(site));
+    let covered =
+        watching || watch.state == "not a usable file" || watch.state.starts_with("running");
+    if !covered && armed && open > 0 && watch_raw != "0" {
+        watch.warnings.push("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until ns start-watchman arms one again".to_owned());
+    }
+    for warning in watch.warnings {
+        fact(out, "watchman warning", &warning);
+    }
+}
+
+fn work(out: &mut String, site: &Site) {
+    let mode = work_target::work_mode(site);
+    fact(out, "work mode", mode.map_or_default(WorkMode::as_str));
+    let target = mode
+        .and_then(|_| work_target::work_target(site).ok())
+        .map_or_default(|p| p.display().to_string());
+    fact(out, "work target", &target);
+    if mode == Some(WorkMode::Artifact) {
+        fact(out, "isolation", "not-applicable (artifact mode)");
+    } else if work_target::shift_worktree_current(site).is_some() {
+        let branch = site
+            .path("shift-worktree")
+            .and_then(|r| crate::records::field(&r, "branch"))
+            .unwrap_or_default();
+        fact(out, "isolation", &format!("worktree, branch {branch}"));
+    } else {
+        fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
+    }
+    for helper in helpers::of(site, &site.selected_run().unwrap_or_default()) {
+        fact(out, "helper", &helpers::status_line(site, &helper));
+    }
+}
+
+fn receipt_facts(out: &mut String, site: &Site) {
+    let folder = receipts_folder(site);
+    let count = receipt_count(site);
+    fact(out, "artifact receipts", &count.to_string());
+    fact(
+        out,
+        "latest artifact receipt",
+        &folder
+            .as_deref()
+            .and_then(latest_receipt_path)
+            .unwrap_or_default(),
+    );
+    let mut unusable = false;
+    if work_target::work_mode(site) == Some(WorkMode::Artifact) {
+        let dir = receipts::dir(site);
+        if fs::symlink_metadata(&dir).is_ok() && folder.is_none() {
+            unusable = true;
+            fact(
+                out,
+                "receipts warning",
+                "the artifact receipts path is not a usable directory",
+            );
+        }
+    }
+    if shift_records::receipts_enabled(site) {
+        fact(out, "completion record", "per-item receipt");
+        if !unusable {
+            let missing = missing_model_text(site);
+            if missing > 0 {
+                fact(out, "receipts missing model text", &missing.to_string());
+            }
+        }
+    } else {
+        fact(
+            out,
+            "completion record",
+            "none; the owner disabled receipts",
+        );
+    }
+}

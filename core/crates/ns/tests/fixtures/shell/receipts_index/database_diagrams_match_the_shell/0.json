@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "item=1",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipts-database-rows.awk",
+    "<root0>/1.md"
+  ],
+  "stdout": {
+    "text": "1\tapp\tusers\tnew\t\t\t\t\n1\tapp\tusers\tadded\tid\tuuid\tprimary key\t\n1\tapp\tusers\tadded\temail\ttext\tunique, a very long detail that will not fit in the box\t\n1\tapp\torders\tchanged\t\t\t\t\n1\tapp\torders\tadded\tuser_id\tuuid\t\tusers.id\n1\tapp\torders\tremoved\tlegacy_flag\tbool\t\t\n1\tapp\torders\trenamed from total\tamount\tnumeric\t\t\n1\tapp\taudit\t\t\t\t\t\n1\tapp\taudit\tkept\tat\ttimestamptz\t\t\n1\tapp\tsessions\trenamed from logins\t\t\t\t\n1\tapp\tlogins\t\tuser_id\tuuid\t\tusers.id\n1\treports\tdaily\tnew\t\t\t\t\n1\treports\tdaily\tadded\tday\tdate\t\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

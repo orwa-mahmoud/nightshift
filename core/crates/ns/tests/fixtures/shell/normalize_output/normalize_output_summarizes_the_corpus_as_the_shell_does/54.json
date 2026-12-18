@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/edge.xml",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "junit: 3 tests, 0 failures, 0 errors, 0 skipped in 1 suite\n\nshowing 0 of 0 items\nresult: sha256:64558ab200b97929bafdc4777c1200da750e422e86d51486215442c3277aa158\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/edge.xml sha256:8ff70dcbe46a67c1f0cedff80c0e29d2b55c2cd5e62e805b0609a748d8bc0596\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,175 @@
+//! Open findings through the real command: found among many closed ones, closed in their log, and
+//! kept for later as one draft.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Place {
+    root: PathBuf,
+}
+
+impl Place {
+    /// A run whose log holds 107 closed findings and two open ones, and a project log with one.
+    fn new(name: &str) -> Self {
+        let root =
+            std::env::temp_dir().join(format!("nightshift-findings-{name}-{}", std::process::id()));
+        if root.exists() {
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+        let place = Self { root };
+        let mut log = String::from("# Snag Log\n\n> Findings.\n\n---\n\n");
+        for n in 0..107 {
+            let end = [
+                "fixed in abc1234",
+                "ignored",
+                "answered: yes",
+                "rejected-because it is meant",
+                "accepted-tradeoff",
+            ][n % 5];
+            writeln!(log, "- Closed number {n} · seen · {end} · 2026-12-01").unwrap();
+        }
+        log.push_str("- The lamp of item 2 flickers · see [the log](../receipts/02-lamp-bb22.md) · 2026-12-10\n- A door sticks · only at night · 2026-12-11\n");
+        place.file("state-version", "3\n");
+        place.file("runs/night/inbox/snag-log.md", &log);
+        place.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. Paint.** <!-- id: aa11 -->\n- [ ] **2. Fix the lamp.** <!-- id: bb22 -->\n");
+        place.file("runs/night/receipts/02-lamp-bb22.md", "# 2. Fix the lamp\n");
+        place.file(
+            "inbox/snag-log.md",
+            "# Snag Log\n\n---\n\n- Carried from before · still there\n",
+        );
+        place
+    }
+
+    fn at(&self, rel: &str) -> PathBuf {
+        self.root.join("project/.nightshift").join(rel)
+    }
+
+    fn file(&self, rel: &str, text: &str) {
+        std::fs::create_dir_all(self.at(rel).parent().unwrap()).unwrap();
+        std::fs::write(self.at(rel), text).unwrap();
+    }
+
+    fn read(&self, rel: &str) -> String {
+        std::fs::read_to_string(self.at(rel)).unwrap()
+    }
+
+    fn command(&self, args: &[&str]) -> Command {
+        let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+        command
+            .args(args)
+            .arg("--project")
+            .arg(self.root.join("project"))
+            .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
+            .env_remove("NIGHTSHIFT_RUN");
+        command
+    }
+
+    fn ns(&self, args: &[&str]) -> (i32, String) {
+        let out = self.command(args).output().unwrap();
+        (
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    /// Each open finding's columns: id, run, item, day, title.
+    fn open(&self) -> Vec<Vec<String>> {
+        let (code, out) = self.ns(&["snag", "list"]);
+        assert_eq!(code, 0, "{out}");
+        out.lines()
+            .map(|l| l.split('\t').map(str::to_owned).collect())
+            .collect()
+    }
+}
+
+#[test]
+fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
+    let place = Place::new("close");
+    let open = place.open();
+    let shown: Vec<[&str; 4]> = open
+        .iter()
+        .map(|c| [c[1].as_str(), c[2].as_str(), c[3].as_str(), c[4].as_str()])
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            [
+                "night",
+                "2. Fix the lamp.",
+                "2026-12-10",
+                "The lamp of item 2 flickers"
+            ],
+            ["night", "", "2026-12-11", "A door sticks"],
+            ["", "", "", "Carried from before"],
+        ]
+    );
+    let before = place.read("runs/night/inbox/snag-log.md");
+    let id = &open[1][0];
+    assert_eq!(
+        place.ns(&["snag", "close", id]).0,
+        2,
+        "a disposition is required"
+    );
+    let (code, out) = place.ns(&[
+        "snag",
+        "close",
+        id,
+        "--as",
+        "ignored",
+        "--note",
+        "It is an old door.",
+    ]);
+    assert_eq!((code, out), (0, format!("ok close {id}\n")));
+    let after = place.read("runs/night/inbox/snag-log.md");
+    let added = after.lines().last().unwrap();
+    assert!(
+        added.starts_with(
+            "- A door sticks · only at night · 2026-12-11 · ignored: It is an old door. · 20"
+        ),
+        "{added}"
+    );
+    assert_eq!(before.lines().count(), after.lines().count());
+    assert_eq!(place.open().len(), 2);
+    assert_eq!(place.ns(&["snag", "close", id, "--as", "fixed"]).0, 1);
+}
+
+#[test]
+fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
+    let place = Place::new("draft");
+    let id = place.open()[0][0].clone();
+    let mut windows: Vec<_> = (0..2)
+        .map(|_| place.command(&["snag", "draft", &id]).spawn().unwrap())
+        .collect();
+    for window in &mut windows {
+        assert!(window.wait().unwrap().success());
+    }
+    let drafts: Vec<PathBuf> = std::fs::read_dir(place.at("staging/drafts"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(drafts.len(), 1, "{drafts:?}");
+    let draft = std::fs::read_to_string(&drafts[0]).unwrap();
+    assert!(
+        draft.contains(&format!(
+            "from: [Snag log of night, finding {id}](../../runs/night/inbox/snag-log.md)"
+        )),
+        "{draft}"
+    );
+    assert!(
+        draft.contains("see [the log](../../runs/night/receipts/02-lamp-bb22.md)"),
+        "{draft}"
+    );
+    let name = drafts[0]
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let log = place.read("runs/night/inbox/snag-log.md");
+    assert!(
+        log.contains(&format!("· answered: kept for later as the draft [The lamp of item 2 flickers](../../../staging/drafts/{name}) · 20")),
+        "{log}"
+    );
+    assert_eq!(place.open().len(), 2);
+}

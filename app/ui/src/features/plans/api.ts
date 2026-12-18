@@ -1,0 +1,86 @@
+import type { ItemAssignment, PlanEdit, PlanEditResponse, PlanResponse, PlanWorkChange, PlanWorkResponse, Seat, StartOptions, TemplatesResponse, WorkerRole, WorkersResponse } from "@contracts/plans";
+import { type Seat as StartSeat, seatOf, seatText } from "@contracts/agents";
+import { PLAN_PATHS } from "@contracts/plans";
+import { RUN_PATHS, type RunActionReceipt } from "@contracts/runs";
+import { QUERY_KEYS } from "@core/constants";
+import { getJson, sendJson } from "@shared/api/client";
+import { fillPath } from "@shared/api/paths";
+import { useQuery } from "@tanstack/react-query";
+
+export const usePlan = (projectId: string, planKey: string) =>
+  useQuery({ queryKey: QUERY_KEYS.plan(projectId, planKey), queryFn: ({ signal }) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }), signal) });
+
+export const useContractTemplates = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.contractTemplates(projectId), queryFn: ({ signal }) => getJson<TemplatesResponse>(fillPath(PLAN_PATHS.templates, { projectId }), signal) });
+
+export const useWorkers = (projectId: string) =>
+  useQuery({ queryKey: QUERY_KEYS.workers(projectId), queryFn: ({ signal }) => getJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), signal) });
+
+/** Makes one edit to a waiting plan, from its page or a conversation. */
+export const editPlan = (projectId: string, planKey: string, edit: PlanEdit) => sendJson<PlanEditResponse>(fillPath(PLAN_PATHS.planEdit, { projectId, planKey }), "POST", edit);
+
+/** Who could work on what in a plan; it is read again whenever the plan is. */
+export const usePlanWork = (projectId: string, planKey: string) =>
+  useQuery({ queryKey: QUERY_KEYS.planWork(projectId, planKey), queryFn: ({ signal }) => getJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }), signal) });
+
+export const readPlanWork = (projectId: string, planKey: string) => getJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }));
+
+export const changePlanWork = (projectId: string, planKey: string, change: PlanWorkChange) => sendJson<PlanWorkResponse>(fillPath(PLAN_PATHS.planWork, { projectId, planKey }), "POST", change);
+
+export const createPlan = (projectId: string, name: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.plans, { projectId }), "POST", { name });
+
+export const readPlan = (projectId: string, planKey: string) => getJson<PlanResponse>(fillPath(PLAN_PATHS.plan, { projectId, planKey }));
+
+export const assignItem = (projectId: string, planKey: string, itemId: string, update: Partial<ItemAssignment>) =>
+  sendJson<PlanResponse>(fillPath(PLAN_PATHS.assignment, { projectId, planKey, itemId }), "POST", update);
+
+export const setRoleDefault = (projectId: string, role: WorkerRole, seat: Seat) =>
+  sendJson<WorkersResponse>(fillPath(PLAN_PATHS.workers, { projectId }), "POST", { role, host: seat.host, model: seat.model ?? "", effort: seat.effort ?? "" });
+
+/** What Start offers for the project: its branches, its member settings and the coordinator default. */
+export const useStartOptions = (projectId: string, enabled: boolean) =>
+  useQuery({ queryKey: QUERY_KEYS.startOptions(projectId), queryFn: ({ signal }) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }), signal), enabled });
+
+export const readStartOptions = (projectId: string) => getJson<StartOptions>(fillPath(PLAN_PATHS.startOptions, { projectId }));
+
+/** The person leaves the project's plan room; whether it was open. */
+export const leavePlanRoom = (projectId: string) => sendJson<{ left: boolean }>(fillPath(RUN_PATHS.leavePlanRoom, { projectId }), "POST", {});
+
+/** The choices a start is made with: the seat that coordinates (its agent, and the connection, model and effort chosen with it), and the branch and member settings when one is chosen. */
+export interface StartChoices {
+  readonly seat: StartSeat;
+  readonly branch: string | null;
+  readonly settings: string | null;
+  /** The person trusts the project's folder, for an agent that asks before it works in one. */
+  readonly trustFolder?: boolean;
+}
+
+export const startPlan = (projectId: string, plan: string, choices: StartChoices) =>
+  sendJson<RunActionReceipt>(fillPath(RUN_PATHS.runs, { projectId }), "POST", {
+    plan,
+    host: choices.seat.host,
+    background: true,
+    ...(choices.seat.connection === undefined || choices.seat.connection === "" ? {} : { connection: choices.seat.connection }),
+    ...(choices.seat.model === undefined || choices.seat.model === "" ? {} : { model: choices.seat.model }),
+    ...(choices.seat.effort === undefined || choices.seat.effort === "" ? {} : { effort: choices.seat.effort }),
+    ...(choices.branch === null ? {} : { branch: choices.branch }),
+    ...(choices.settings === null ? {} : { settings: choices.settings }),
+    ...(choices.trustFolder === true ? { trustFolder: true } : {}),
+  });
+
+/** Gives every item of the plan that has none its id, as Start would, and answers the plan as it then stands. */
+export const assignItemIds = (projectId: string, planKey: string) => sendJson<PlanResponse>(fillPath(PLAN_PATHS.itemIds, { projectId, planKey }), "POST", {});
+
+/** A model picker's value as the seat a plan starts on; an empty host when the value names none. */
+export const startSeatOfChoice = (value: string): StartSeat => seatOf(value) ?? { host: "" };
+
+/** A model picker's value (`host` or `host model <id>`) as a seat a plan records, and back. */
+export const seatOfChoice = (value: string): Seat => {
+  const { host, model, effort } = startSeatOfChoice(value);
+  return { host, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
+};
+
+export const choiceOfSeat = (seat: Seat | null | undefined): string | null => {
+  if (seat === null || seat === undefined || seat.host === "") return null;
+  return seatText({ host: seat.host, ...(seat.model === undefined ? {} : { model: seat.model }) });
+};

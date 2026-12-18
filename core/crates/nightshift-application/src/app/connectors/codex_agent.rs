@@ -1,0 +1,275 @@
+//! The Codex connector: Codex's app-server, a JSON-RPC conversation over the agent's pipes.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+
+use nightshift_domain::attachment::Outgoing;
+use nightshift_domain::chat::{Answer, Event};
+use nightshift_infra::chat_wire::codex;
+
+use super::{lock, with_env, Agent, Hooks, Launch, Proc, Spawner, METHOD_NOT_FOUND};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    Initialize,
+    Thread,
+    Turn,
+    Interrupt,
+    Compact,
+}
+
+#[derive(Default)]
+struct CodexState {
+    next: u64,
+    thread: Option<String>,
+    /// The turn that is running, once Codex has named it.
+    turn: Option<String>,
+    turn_open: bool,
+    queue: VecDeque<Outgoing>,
+    pending: BTreeMap<u64, Option<Asked>>,
+}
+
+pub(super) struct Codex {
+    proc: Arc<Proc>,
+    state: Arc<Mutex<CodexState>>,
+    /// The effort each turn carries.
+    effort: Option<String>,
+}
+
+impl Codex {
+    pub(super) fn launch(
+        spawner: &Spawner,
+        l: Launch,
+        hooks: &Arc<Hooks>,
+    ) -> Result<Arc<dyn Agent>, String> {
+        let env = with_env(&l, &[(codex::TOKEN_ENV.to_owned(), l.token.clone())]);
+        let (proc, stdout) = Proc::new(spawner(&l.command, &codex::arguments(), &l.cwd, &env)?);
+        let state = Arc::new(Mutex::new(CodexState {
+            next: 1,
+            ..CodexState::default()
+        }));
+        let me = Arc::new(Self {
+            proc: Arc::clone(&proc),
+            state: Arc::clone(&state),
+            effort: l.effort.clone(),
+        });
+        // The first request is on its way before anything Codex says is read.
+        let id = me.next_id(Asked::Initialize);
+        me.proc.write(&codex::initialize(id));
+        let (driver, h) = (Arc::clone(&me), Arc::clone(hooks));
+        proc.run(
+            stdout,
+            hooks,
+            move |line| driver.on_line(line, &l, &h),
+            || {},
+        );
+        Ok(me)
+    }
+
+    fn next_id(&self, kind: Asked) -> u64 {
+        let mut s = lock(&self.state);
+        let id = s.next;
+        s.next += 1;
+        s.pending.insert(id, Some(kind));
+        id
+    }
+
+    /// The request that interrupts the running turn; `None` when none runs that Codex has named.
+    fn interrupt(&self) -> Option<Value> {
+        let mut s = lock(&self.state);
+        let (true, Some(thread), Some(turn)) = (s.turn_open, s.thread.clone(), s.turn.clone())
+        else {
+            return None;
+        };
+        let id = s.next;
+        s.next += 1;
+        s.pending.insert(id, Some(Asked::Interrupt));
+        Some(codex::interrupt(id, &thread, &turn))
+    }
+
+    fn flush(&self) {
+        let (id, thread, message) = {
+            let mut s = lock(&self.state);
+            if s.turn_open || s.thread.is_none() {
+                return;
+            }
+            let Some(message) = s.queue.pop_front() else {
+                return;
+            };
+            s.turn_open = true;
+            let id = s.next;
+            s.next += 1;
+            s.pending.insert(id, Some(Asked::Turn));
+            (id, s.thread.clone().unwrap_or_default(), message)
+        };
+        self.proc
+            .write(&codex::turn(id, &thread, &message, self.effort.as_deref()));
+    }
+
+    fn on_line(self: &Arc<Self>, line: &str, l: &Launch, hooks: &Arc<Hooks>) {
+        let parsed = codex::parse_line(line, &l.server);
+        if let Some(id) = parsed.host_session_id {
+            (hooks.host_session)(id);
+        }
+        if let Some(turn) = parsed.turn_id {
+            lock(&self.state).turn = Some(turn.clone());
+            // The conversation keeps the host's name for the turn, so a rewind can fork through it.
+            (hooks.event)(Event::HostTurn(turn));
+        }
+        for e in parsed.events {
+            let ended = matches!(e, Event::TurnEnd { .. });
+            if ended {
+                // The turn is over before anyone hears it: a message sent on hearing it starts
+                // the next turn, and is not held behind this one.
+                let mut s = lock(&self.state);
+                s.turn_open = false;
+                s.turn = None;
+                drop(s);
+                if self.proc.turn_stopped() {
+                    break;
+                }
+            }
+            (hooks.event)(e);
+            if ended {
+                self.flush();
+            }
+        }
+        if let Some((id, outcome)) = parsed.response {
+            self.on_response(id, outcome, l, hooks);
+        }
+        if let Some(ask) = parsed.ask {
+            self.on_ask(ask, hooks);
+        }
+        if let Some(id) = parsed.unsupported {
+            self.proc.write(&json!({ "id": id, "error": { "code": METHOD_NOT_FOUND, "message": "nightshift does not handle this Codex request" } }));
+            (hooks.event)(Event::Error(
+                "Codex asked for something this app does not handle yet".into(),
+            ));
+        }
+    }
+
+    /// Answers what Codex asks leave for: a call to the app's own catalog asks there, the rest here.
+    fn on_ask(&self, ask: codex::Ask, hooks: &Arc<Hooks>) {
+        if ask.own_catalog_call {
+            self.proc.write(&ask.reply_for(&Answer::Allow(None)));
+            return;
+        }
+        let (proc, h) = (Arc::clone(&self.proc), Arc::clone(hooks));
+        std::thread::spawn(move || {
+            let answer = (h.ask)(ask.tool.clone(), ask.input.clone());
+            proc.write(&ask.reply_for(&answer));
+        });
+    }
+
+    fn on_response(
+        &self,
+        id: u64,
+        outcome: Result<Option<String>, String>,
+        l: &Launch,
+        hooks: &Arc<Hooks>,
+    ) {
+        let Some(kind) = lock(&self.state).pending.remove(&id).flatten() else {
+            return;
+        };
+        match (kind, outcome) {
+            (Asked::Turn, Err(e)) => {
+                (hooks.event)(Event::Error(e));
+                lock(&self.state).turn_open = false;
+                self.flush();
+            }
+            // The message that asked for the interrupt is first in line: it goes when the turn ends.
+            (Asked::Interrupt, Err(e)) => (hooks.event)(Event::Error(format!(
+                "Codex could not interrupt the turn ({e}); the message goes when the turn ends"
+            ))),
+            (Asked::Compact, Err(e)) => (hooks.event)(Event::Error(format!(
+                "Codex could not compact the conversation ({e})"
+            ))),
+            (Asked::Thread, Err(e)) if l.resume.is_some() && codex::conversation_gone(&e) => {
+                (hooks.gone)();
+            }
+            // Without a conversation no message can go, so the agent ends rather than keep them.
+            (Asked::Initialize | Asked::Thread, Err(e)) => {
+                (hooks.event)(Event::Error(format!("Codex could not start: {e}")));
+                self.proc.control.terminate();
+            }
+            (Asked::Initialize, Ok(_)) => {
+                self.proc.write(&codex::initialized());
+                let tid = self.next_id(Asked::Thread);
+                let cwd = l.cwd.to_string_lossy();
+                self.proc.write(&codex::thread(
+                    tid,
+                    &codex::Thread {
+                        cwd: &cwd,
+                        model: l.model.as_deref(),
+                        resume: l.resume.as_deref(),
+                        fork_through: l.fork.as_deref(),
+                        mcp_url: &l.mcp_url,
+                        server: &l.server,
+                        instructions: &l.instructions,
+                    },
+                ));
+            }
+            (Asked::Thread, Ok(Some(thread))) => {
+                lock(&self.state).thread = Some(thread.clone());
+                (hooks.host_session)(thread);
+                self.flush();
+            }
+            (Asked::Thread, Ok(None)) => (hooks.event)(Event::Error(
+                "Codex started a conversation without an id".into(),
+            )),
+            (Asked::Turn | Asked::Interrupt | Asked::Compact, Ok(_)) => {}
+        }
+    }
+}
+
+impl Agent for Codex {
+    fn send(&self, message: &Outgoing) {
+        lock(&self.state).queue.push_back(message.clone());
+        self.flush();
+    }
+
+    /// A running turn can be interrupted once Codex has named it.
+    fn redirects(&self) -> bool {
+        let s = lock(&self.state);
+        s.turn_open && s.turn.is_some() && s.thread.is_some()
+    }
+
+    /// Ask Codex to interrupt the running turn; the message is first in line for the next one,
+    /// whether the interrupt works or not.
+    fn redirect(&self, message: &Outgoing) {
+        lock(&self.state).queue.push_front(message.clone());
+        match self.interrupt() {
+            Some(request) => self.proc.write(&request),
+            None => self.flush(),
+        }
+    }
+
+    /// Codex compacts a conversation on its own request, once the conversation has an id.
+    fn compact(&self) -> bool {
+        let asked = {
+            let mut s = lock(&self.state);
+            s.thread.clone().map(|thread| {
+                let id = s.next;
+                s.next += 1;
+                s.pending.insert(id, Some(Asked::Compact));
+                codex::compact(id, &thread)
+            })
+        };
+        match asked {
+            Some(request) => {
+                self.proc.write(&request);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn stop(&self) {
+        match self.interrupt() {
+            Some(request) => self.proc.stop_turn(&request),
+            None => self.proc.stop(),
+        }
+    }
+}

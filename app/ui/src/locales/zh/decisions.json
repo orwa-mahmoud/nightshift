@@ -1,0 +1,173 @@
+{
+  "table": "决定",
+  "columns": {
+    "title": "决定",
+    "project": "项目",
+    "run": "运行",
+    "item": "条目",
+    "created": "搁置时间",
+    "status": "状态",
+    "labels": "优先级和标签"
+  },
+  "empty": "没有等待处理的决定。",
+  "notices": "通知",
+  "noticesHint": "来自看守的信息。这些不需要你处理。",
+  "noticesAll": "显示全部 {{count}} 条",
+  "noticesFewer": "收起",
+  "answer": {
+    "label": "回答",
+    "approve": "批准默认",
+    "reject": "拒绝",
+    "later": "稍后处理",
+    "follow-up": "把后续加到一个计划",
+    "ignore": "忽略",
+    "note": "备注（可选）",
+    "plan": "后续所加入的计划",
+    "answer": "用文字回答",
+    "hints": {
+      "approve": "保留班次的默认选择。",
+      "reject": "撤销默认选择。说明原因，以便班次修正。",
+      "later": "放入草稿，留给以后的班次。默认选择暂时保留。",
+      "follow-up": "把问题和默认选择加入等待中的计划或新计划。",
+      "ignore": "不作判断直接关闭，什么都不会改变。",
+      "answer": "用自己的话回答。班次会读到它。"
+    },
+    "why": "原因（班次会读取）",
+    "do": {
+      "approve": "批准",
+      "reject": "拒绝默认选择",
+      "later": "稍后处理",
+      "follow-up": "添加后续事项",
+      "ignore": "作为已忽略关闭",
+      "answer": "回答"
+    }
+  },
+  "card": {
+    "question": "问题",
+    "options": "它提供什么",
+    "answer": "回答",
+    "by": "回答者",
+    "answered": "已回答",
+    "parkedOn": "搁置于 {{when}}",
+    "answeredOn": "回答于 {{when}}",
+    "answeredBy": "由 {{who}}",
+    "answeredUnknown": "已回答，时间没有记录",
+    "said": "说了什么",
+    "went": {
+      "plan": "所在计划",
+      "draft": "所在草稿"
+    }
+  },
+  "emptyFound": "没有决定符合你的选择。",
+  "state": {
+    "open": "未决",
+    "all": "全部",
+    "answered": "已回答",
+    "approved": "已批准",
+    "rejected": "已拒绝",
+    "follow-up": "后续",
+    "later": "已推迟",
+    "ignored": "已忽略"
+  },
+  "filters": {
+    "any": "任意",
+    "state": "状态",
+    "search": "在决定中查找",
+    "more": "筛选",
+    "project": "项目",
+    "run": "运行",
+    "item": "条目",
+    "by": "回答者",
+    "parkedFrom": "搁置自",
+    "parkedTo": "搁置至",
+    "answeredFrom": "回答自",
+    "answeredTo": "回答至",
+    "sort": "排序依据",
+    "group": "分组依据",
+    "view": "布局",
+    "clear": "清除"
+  },
+  "sort": {
+    "parked": "搁置时间",
+    "answered": "回答时间",
+    "run": "运行",
+    "title": "标题",
+    "state": "状态",
+    "priority": "优先级"
+  },
+  "order": {
+    "asc": "最早在前。切换为最新在前",
+    "desc": "最新在前。切换为最早在前"
+  },
+  "group": {
+    "none": "一个列表",
+    "project": "按项目",
+    "run": "按运行",
+    "state": "按状态",
+    "unnamed": "没有运行"
+  },
+  "view": {
+    "cards": "卡片",
+    "table": "表格"
+  },
+  "quick": {
+    "approve": "批准",
+    "reject": "拒绝",
+    "later": "稍后",
+    "more": "更多回答",
+    "rejectHint": "打开该决定，以便说明原因"
+  },
+  "live": {
+    "left": "还剩 {{time}}",
+    "timedOut": {
+      "default": "已采用默认",
+      "defer": "仍在等待，尚未决定",
+      "wait": "班次在等待"
+    },
+    "lateHint": "时间到了，默认已经采用。现在的回答会作为后续到达班次。",
+    "words": "你的回答，或一条备注",
+    "approve": "批准默认",
+    "reject": "拒绝",
+    "send": "发送回答",
+    "retry": "重试",
+    "dismiss": "关闭",
+    "lost": "另一个回答先生效了。你的没有被采用。",
+    "answeredBy": "{{state}}，由 {{who}}",
+    "followUp": "已作为后续发送",
+    "notify": "应用在后台时通知我",
+    "notification": "{{project}} 里有一个决定在等待"
+  },
+  "reader": {
+    "heading": "决定",
+    "headingOn": "决定 · {{item}}"
+  },
+  "bulk": {
+    "shown": "此处有 {{number}} 项待定",
+    "approve": "全部批准",
+    "later": "全部稍后处理",
+    "ignore": "全部忽略",
+    "failed": "{{number}} 项未能回答，仍为待定。请重试。"
+  },
+  "walk": {
+    "start": "逐个处理",
+    "title": "逐个处理",
+    "place": "第 {{at}} 个，共 {{of}} 个",
+    "left": "还剩 {{number}} 个",
+    "back": "上一个",
+    "skip": "暂时跳过",
+    "next": "下一个",
+    "rest": "其余稍后处理",
+    "restAsk": "将 {{number}} 个放入草稿？它们的默认处理暂时保留。",
+    "restDo": "推后 {{number}} 个",
+    "stop": "停止",
+    "allDone": "这里的都已回答",
+    "stopped": "还有 {{number}} 个未回答",
+    "decided": "已决定",
+    "joined": "已加入计划",
+    "drafted": "已放入草稿",
+    "open": "未回答",
+    "goOn": "继续",
+    "openPlan": "打开 {{name}}",
+    "list": "查看所有决定"
+  }
+}

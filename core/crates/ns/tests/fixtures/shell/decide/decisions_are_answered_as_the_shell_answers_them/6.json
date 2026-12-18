@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/decide.sh",
+    "--project",
+    "<root0.c>",
+    "zz00",
+    "approve",
+    "--by",
+    "Ana"
+  ],
+  "stdout": {
+    "text": "refuse no decision zz00\nrepair open decisions: ww77\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

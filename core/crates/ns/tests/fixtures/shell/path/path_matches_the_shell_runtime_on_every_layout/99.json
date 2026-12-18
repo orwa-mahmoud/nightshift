@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/path.sh",
+    "no-such-key"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "path: layout 3 has no no-such-key\n"
+  },
+  "code": 1,
+  "changes": []
+}

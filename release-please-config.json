@@ -1,11 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
-  "release-type": "simple",
-  "include-component-in-tag": false,
-  "tag-separator": "",
-  "changelog-path": "CHANGELOG.md",
+  "separate-pull-requests": true,
   "packages": {
     ".": {
+      "release-type": "simple",
+      "component": "plugin",
+      "include-component-in-tag": false,
+      "tag-separator": "",
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": [".github", "app", "core", "docs", "evals", "examples", "tests"],
       "extra-files": [
         {
           "type": "json",
@@ -28,6 +31,20 @@
           "jsonpath": "$.version"
         }
       ]
+    },
+    "core": {
+      "release-type": "simple",
+      "component": "core",
+      "package-name": "core",
+      "include-component-in-tag": true,
+      "changelog-path": "CHANGELOG.md"
+    },
+    "app": {
+      "release-type": "node",
+      "component": "app",
+      "include-component-in-tag": true,
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["app/tools", "app/server-tests", "app/bench"]
     }
   }
 }

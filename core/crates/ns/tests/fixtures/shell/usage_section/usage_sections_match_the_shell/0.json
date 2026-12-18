@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_usage_section \"$1\"",
+    "bash",
+    "s-1111aaaa 1797000000 1797003600 3000 1200 300 switched-away cw=40 cr=5000 rea=- paused=600 why=usage%20limit host=claude/opus effort=high commits=abc1234,def5678 note=half%20way limit=soft%2030m hard=1797003000\ns-2222bbbb 1797004000 1797005000 900 - - ticked cw=- cr=- rea=- paused=0 host=cursor/grok-4.7 effort=xhigh turn=t1/input=500,output=20/P02;P03 turn=t2/input=70,output=3/P02 soft=1797004500\n- - - off off off stopped cw=off cr=off rea=off paused=off hard=1797006000"
+  ],
+  "stdout": {
+    "text": "<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.3k + not attributable |\n| cache write | 40 (partial) |\n| cache read | 5.0k (partial) |\n| output | 303 + not attributable |\n| reasoning | off |\n\n<!-- tokens 1270 40 5000 303 - -->\n<!-- shared t1 500 - - 20 - -->\nclaude opus; cursor grok-4.7 · 3 sessions. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 1h 5m |\n| paused | 10m 0s (usage limit) |\n| wall | 1h 16m |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 20:03 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | s-1111aa | claude · opus · high | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 19:40 (UTC+04:00) | 50m 0s | 10m 0s | 1.2k | 300 | 40 | 5.0k | unavailable | switched away |\n| 2 | s-2222bb | cursor · grok-4.7 · xhigh | 2026-12-11 19:46 (UTC+04:00) | 2026-12-11 20:03 (UTC+04:00) | 15m 0s | — | 70 + not attributable | 3 + not attributable | unavailable | unavailable | unavailable | ticked |\n| 3 | — | — | — | — | off | off | off | off | off | off | off | stopped |\n| **Total** | 3 sessions | claude · opus · high, cursor · grok-4.7 · xhigh |  |  | **1h 5m** | **10m 0s** | **1.3k + not attributable** | **303 + not attributable** | **40 (partial)** | **5.0k (partial)** | **off** |  |\n\n**Shared turn**\n\nCursor reports usage once per agent turn. A turn that covers several items is one reading: it is shown on each of their receipts, not split between them, and counted once in the receipts index.\n\n- input 500 · output 20 across items P02, P03, not split by item.\n\n**Handoffs**\n\n- 2026-12-11 19:40 (UTC+04:00) · claude · opus → cursor · grok-4.7 · outgoing commits: abc1234, def5678 · last note: half way\n\n**Budget** `soft 30m`\n\n- hard limit reached 2026-12-11 19:30 (UTC+04:00)\n- soft limit reached 2026-12-11 19:55 (UTC+04:00)\n- hard limit reached 2026-12-11 20:20 (UTC+04:00); closed as stopped\n\n<!-- session-data\ns-1111aaaa 1797000000 1797003600 3000 1200 300 switched-away cw=40 cr=5000 rea=- paused=600 why=usage%20limit host=claude/opus effort=high commits=abc1234,def5678 note=half%20way limit=soft%2030m hard=1797003000\ns-2222bbbb 1797004000 1797005000 900 - - ticked cw=- cr=- rea=- paused=0 host=cursor/grok-4.7 effort=xhigh turn=t1/input=500,output=20/P02;P03 turn=t2/input=70,output=3/P02 soft=1797004500\n- - - off off off stopped cw=off cr=off rea=off paused=off hard=1797006000\n-->\n<!-- /usage -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

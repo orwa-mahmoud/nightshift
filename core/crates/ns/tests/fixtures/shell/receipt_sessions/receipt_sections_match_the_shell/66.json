@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "blockfile=<root0>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/receipts/01-sort-the-index-by-title-s0rt.md"
+  ],
+  "stdout": {
+    "text": "# 1. Sort the index by title.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nThe index lists titles in alphabetical order. The unsorted copy is still there, and that item is open.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

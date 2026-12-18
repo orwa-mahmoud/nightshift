@@ -1,0 +1,10 @@
+[
+  { "package": "darwin-arm64", "os": "darwin", "cpu": "arm64", "asset": "darwin-arm64" },
+  { "package": "darwin-x64", "os": "darwin", "cpu": "x64", "asset": "darwin-x64" },
+  { "package": "linux-x64-gnu", "os": "linux", "cpu": "x64", "libc": "glibc", "asset": "linux-x64" },
+  { "package": "linux-x64-musl", "os": "linux", "cpu": "x64", "libc": "musl", "asset": "linux-x64" },
+  { "package": "linux-arm64-gnu", "os": "linux", "cpu": "arm64", "libc": "glibc", "asset": "linux-arm64" },
+  { "package": "linux-arm64-musl", "os": "linux", "cpu": "arm64", "libc": "musl", "asset": "linux-arm64" },
+  { "package": "win32-x64", "os": "win32", "cpu": "x64", "asset": "windows-x64" },
+  { "package": "win32-arm64", "os": "win32", "cpu": "arm64", "asset": "windows-arm64" }
+]

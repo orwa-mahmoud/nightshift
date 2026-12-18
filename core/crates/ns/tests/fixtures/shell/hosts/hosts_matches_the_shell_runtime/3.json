@@ -1,0 +1,15 @@
+{
+  "args": [
+    "/bin/bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/hosts.sh",
+    "antigravity"
+  ],
+  "stdout": {
+    "text": "host antigravity\ncli agy\ninstalled not installed\nversion\nsigned-in\nconnection sign-in sign-in default\nconnection api-key api-key\nplugin absent\noffers chat worker\nmodel\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

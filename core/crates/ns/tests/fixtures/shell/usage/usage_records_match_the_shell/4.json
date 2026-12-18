@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_host_totals \"$1\"",
+    "bash",
+    "<root0.c>/.nightshift"
+  ],
+  "stdout": {
+    "text": "codex/gpt-5:input=0,output=0"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

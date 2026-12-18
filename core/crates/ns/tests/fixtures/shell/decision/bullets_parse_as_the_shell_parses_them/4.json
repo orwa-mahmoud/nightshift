@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- Wrapped\n  over two lines · answered\n  - Default: keep\n- **Rollback:** revert"
+  ],
+  "stdout": {
+    "text": "T\tWrapped over two lines\nS\tapproved\nB\t\nR\tanswered\nM\t  - Default: keep\nM\t- **Rollback:** revert\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

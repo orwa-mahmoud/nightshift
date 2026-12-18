@@ -1,0 +1,352 @@
+//! The preflight phase: everything before `.shift-armed`. Each section prints its verdicts; a
+//! refusal ends the phase where the shell's does.
+
+mod ownership;
+mod policy;
+mod resume;
+mod rules;
+mod target;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::punch::count_boxes;
+use nightshift_domain::state_kind::{refuse_message, StateKind};
+use nightshift_infra::fence::{self, Fence};
+use nightshift_infra::policy_write::{restore_continued, Restored};
+use nightshift_infra::process::{recorded, Alive};
+use nightshift_infra::rules_check::{self, Check};
+use nightshift_infra::site::Site;
+use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::work_mode::{propose, WorkMode};
+use nightshift_infra::work_target::{work_mode, work_target, TargetError};
+use nightshift_infra::{
+    archive, control, gate_usage, lease, prefs, receipts, records, run_page, setup, shift_records,
+    state_dir, usage, work_target as targets,
+};
+
+use super::Opts;
+
+/// What the sections read and what the earlier ones resolved.
+pub struct Main<'a> {
+    pub site: Site,
+    pub o: &'a Opts,
+    pub mode: Option<WorkMode>,
+    pub target: Option<PathBuf>,
+    /// The folder the last shift filed into, read before its ending marker is cleared.
+    pub ended_group: Option<PathBuf>,
+    /// The folder the host opened.
+    pub host_root: PathBuf,
+    /// A finished run whose files stay for Archive.
+    pub keep_finished: bool,
+    /// Whether the rules read.
+    pub rules_ok: bool,
+    /// Whether tonight's snapshot was set aside.
+    pub shelved: std::cell::Cell<bool>,
+}
+
+fn exists_or_link(p: &std::path::Path) -> bool {
+    fs::symlink_metadata(p).is_ok()
+}
+
+impl Main<'_> {
+    fn count(&self, key: &str, count: fn(&str) -> usize) -> usize {
+        self.site
+            .path(key)
+            .filter(|p| p.is_file())
+            .and_then(|p| fs::read_to_string(p).ok())
+            .map_or(0, |t| count(&t))
+    }
+
+    /// The work in hand and staged, and whether a revival could happen at all.
+    fn work(&self, v: &mut Verdicts) {
+        let text = self.punch_text().filter(|_| {
+            self.site
+                .path("punch-list")
+                .is_some_and(|p| state_dir::is_plain_file(&p))
+        });
+        let (open, ticked, stopped) = text.as_deref().map_or((0, 0, 0), |t| {
+            (
+                count_boxes(t, ' '),
+                count_boxes(t, 'x'),
+                count_boxes(t, '-'),
+            )
+        });
+        if stopped > 0 {
+            v.ok(&format!(
+                "punch-list open={open} ticked={ticked} stopped={stopped}"
+            ));
+        } else {
+            v.ok(&format!("punch-list open={open} ticked={ticked}"));
+        }
+        let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
+        let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
+        let plans = self
+            .site
+            .path("plans")
+            .filter(|d| state_dir::is_plain_folder(d))
+            .and_then(|d| fs::read_dir(d).ok())
+            .map_or(0, |e| {
+                e.filter_map(Result::ok)
+                    .filter(|e| {
+                        e.path().extension().is_some_and(|x| x == "md")
+                            && state_dir::is_plain_file(&e.path())
+                    })
+                    .count()
+            });
+        v.ok(&format!(
+            "staged orders={orders} drafts={drafts} plans={plans}"
+        ));
+        if open == 0 {
+            if orders > 0 || drafts > 0 || plans > 0 {
+                v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
+            } else {
+                v.warn("punch-list empty and nothing is staged - Setup, Hunt, or a hand-written item is the next step");
+            }
+        }
+        let scope = nightshift_infra::recovery::effective_scope(&self.site, &self.o.host);
+        let rules = self.site.name("rules");
+        if scope == "unavailable:unrecorded" {
+            match nightshift_infra::hosts::field(&self.o.host, "UNRECORDED_SCOPE").filter(|s| !s.is_empty()) {
+                Some(note) => v.warn(&format!("recovery {note} Set recovery.launchScope to host-default in {rules} to allow them.")),
+                None => v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", nightshift_infra::recovery::refusal(&scope).unwrap_or_default())),
+            }
+        } else if scope.starts_with("unavailable:") {
+            v.warn(&format!("recovery {} - an unattended revival will refuse rather than launch at permissions it cannot show are no broader. Configure permissions directly in the host and set recovery.launchScope to host-default in {rules} to authorize one.", nightshift_infra::recovery::refusal(&scope).unwrap_or_default()));
+        } else if !scope.is_empty() {
+            v.ok(&format!("recovery revival scope {scope}"));
+        }
+        if self
+            .site
+            .path("pending-filing")
+            .is_some_and(|p| state_dir::is_plain_file(&p))
+        {
+            v.warn(&format!("pending-filing the last shift asked for filing at clock-out and ended before it could - the next explicit Archive picks it up from {}", self.site.name("pending-filing")));
+        }
+        self.deadline(v, text.as_deref());
+    }
+
+    fn deadline(&self, v: &mut Verdicts, text: Option<&str>) {
+        let open_ended = text.is_some_and(|t| {
+            nightshift_domain::punch::items_section(t).any(|l| l.contains("Ending: open-ended"))
+        });
+        let deadline = self.site.path("deadline").unwrap_or_default();
+        let from_file = state_dir::is_plain_file(&deadline)
+            .then(|| fs::read_to_string(&deadline).ok())
+            .flatten()
+            .map(|t| t.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+            .filter(|t| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()));
+        let from_policy = (!self.shelved.get())
+            .then(
+                || match nightshift_infra::policy_view::shift_policy(&self.site) {
+                    ShiftPolicy::Ok(s) => s
+                        .document
+                        .get("deadlineEpoch")
+                        .and_then(serde_json::Value::as_u64)
+                        .map(|e| e.to_string()),
+                    _ => None,
+                },
+            )
+            .flatten();
+        if let Some(epoch) = from_policy {
+            v.ok(&format!(
+                "deadline {epoch} (policy - write it to {})",
+                deadline.display()
+            ));
+        } else if let Some(epoch) = from_file {
+            v.ok(&format!(
+                "deadline {epoch} (file - keep it and adopt it as the policy deadlineEpoch)"
+            ));
+        } else if open_ended {
+            v.refuse("deadline an open-ended item has no clock, and a walkthrough with no clock never ends");
+            v.repair("compose the shift through Hunt, which asks for hours; never invent a number");
+        } else {
+            v.ok("deadline none (finite list - the last tick is the natural end)");
+        }
+    }
+
+    /// An oversized journal joins the folder of the shift that ended last.
+    fn journal(&self, v: &mut Verdicts) {
+        if self.o.dry_run || self.keep_finished {
+            return;
+        }
+        let Some(log) = self
+            .site
+            .path("shift-log")
+            .filter(|p| state_dir::is_plain_file(p))
+        else {
+            return;
+        };
+        if fs::metadata(&log).map_or(0, |m| m.len()) <= 512_000 {
+            return;
+        }
+        let ns = self.site.state().root();
+        let shown = |p: &std::path::Path| {
+            p.strip_prefix(ns)
+                .map_or_else(|_| p.display().to_string(), |r| r.display().to_string())
+        };
+        let group = self.ended_group.clone().or_else(|| {
+            archive::archive_dir(&self.site, &nightshift_infra::clock::today(), "unknown", "").ok()
+        });
+        match group.map(|g| nightshift_infra::archive_files::journal(&self.site, &g)) {
+            Some(Ok(Some(rotated))) => v.ok(&format!("journal rotated to {}", shown(&rotated))),
+            Some(Ok(None)) => {}
+            _ => v.warn(&format!(
+                "journal could not be rotated into the archive; it stays at {}",
+                shown(&log)
+            )),
+        }
+    }
+
+    /// What a headless worker or revival of this host may do, its question tool, its phone.
+    fn host_notes(&self, v: &mut Verdicts) {
+        let host = &self.o.host;
+        let target = self
+            .target
+            .clone()
+            .unwrap_or_else(|| self.site.workspace().to_path_buf());
+        if !nightshift_infra::host_checks::check_permissions(&self.site, host, &target, v) {
+            v.ok("permissions host unknown - no permission-mode note");
+        }
+        if let Some(note) =
+            nightshift_infra::hosts::field(host, "UNFENCED_QUESTIONS").filter(|n| !n.is_empty())
+        {
+            v.warn(&format!("questions {note}"));
+        }
+        if !self.rules_ok || !nightshift_infra::ask_owner::enabled(&self.site) {
+            return;
+        }
+        match nightshift_infra::hosts::field(host, "OWNER_PING").filter(|p| !p.is_empty()) {
+            Some(ping) => {
+                v.ok(&format!(
+                    "ask-owner on: wait {} minutes for a reply; ping with {ping}",
+                    nightshift_infra::ask_owner::wait(&self.site)
+                ));
+                let gaps = nightshift_infra::host_checks::owner_ping_gaps(host, &self.host_root);
+                if !gaps.is_empty() {
+                    v.warn(&format!("ask-owner-phone {} - Customize offers the fix", gaps.join("; ")));
+                }
+            }
+            None => v.warn("ask-owner on, but this host has no phone channel that carries a reply back; owner decisions are parked as usual"),
+        }
+    }
+
+    /// With `baselineGates` on, each gate runs once before arming, so a gate already red is the
+    /// baseline and not tonight's failure.
+    fn gate_baseline(&self, v: &mut Verdicts) {
+        let Some(target) = self
+            .target
+            .as_ref()
+            .filter(|_| !v.refused && !self.o.dry_run)
+        else {
+            return;
+        };
+        if rules_check::rule(&self.site, "baselineGates", None) != "true" {
+            return;
+        }
+        let block = self
+            .punch_text()
+            .map_or_default(|t| nightshift_domain::punch::gates_block(&t));
+        let commands: Vec<String> = block
+            .lines()
+            .filter_map(|l| {
+                let rest = l.trim_start().strip_prefix("- `")?;
+                let inner = rest.trim_end().strip_suffix('`')?;
+                Some(inner.to_owned())
+            })
+            .filter(|c| !c.is_empty())
+            .collect();
+        for cmd in &commands {
+            let status = nightshift_infra::process::owner_command(cmd, &[])
+                .current_dir(target)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            let code = status.map(|s| s.code().unwrap_or(1));
+            let mut data = serde_json::Map::new();
+            data.insert("command".into(), cmd.clone().into());
+            data.insert(
+                "exit".into(),
+                code.as_ref().map_or(127, |c| i64::from(*c)).into(),
+            );
+            nightshift_infra::events::record(
+                &self.site,
+                &nightshift_infra::events::writer("cli"),
+                nightshift_infra::events::Note {
+                    kind: nightshift_domain::events::Kind::Check,
+                    worker: "",
+                    item: "",
+                    reason: "gate baseline before the shift",
+                    data,
+                },
+            );
+            match code {
+                Ok(0) => v.ok(&format!("gate-baseline green before the shift: {cmd}")),
+                other => {
+                    let code = other.unwrap_or(127);
+                    v.warn(&format!(
+                        "gate-baseline red before the shift (exit {code}): {cmd}"
+                    ));
+                    self.log(&format!(
+                        "gate-baseline: red before the shift (exit {code}): {cmd}"
+                    ));
+                }
+            }
+        }
+        if commands.is_empty() {
+            v.ok("gate-baseline no gate commands in the punch list");
+        }
+    }
+}
+
+/// Run the phase. Returns the exit status.
+pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
+    let mut m = Main {
+        site,
+        o,
+        mode: None,
+        target: None,
+        ended_group: None,
+        host_root,
+        keep_finished: false,
+        rules_ok: false,
+        shelved: std::cell::Cell::new(false),
+    };
+    m.state(v);
+    m.plan_room(v);
+    if let Err(code) = m.select_run(v) {
+        return code;
+    }
+    m.work_mode(v);
+    m.work_target(v);
+    m.tree(v);
+    let lease_valid = match m.ownership(v) {
+        Ok(valid) => valid,
+        Err(code) => return code,
+    };
+    if let Err(code) = m.handoff(v, lease_valid) {
+        return code;
+    }
+    if let Err(code) = m.reset(v) {
+        return code;
+    }
+    m.rules(v);
+    m.pulled(v);
+    m.provisioning(v);
+    m.policy(v);
+    m.work(v);
+    m.journal(v);
+    m.host_notes(v);
+    m.gate_baseline(v);
+    if v.refused {
+        return 1;
+    }
+    if !o.dry_run && !m.keep_finished && nightshift_infra::decision_pages::build(&m.site).is_err() {
+        v.warn("decisions the decisions pages were not rebuilt");
+    }
+    0
+}

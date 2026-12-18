@@ -1,0 +1,227 @@
+//! `ns doctor` diagnoses a site as the shell does: no state folder, a valid and a broken link, a
+//! legacy workspace with the move it offers, a full run, helpers, a live watchman, every lease
+//! state, rules that are missing, broken or carry bad settings, an owner asked by phone, a Codex
+//! identity, an interrupted install, files Git should not track, several runs, and the usage
+//! errors. Commands are compared by verb: the native core names `ns <verb>` where the shell named
+//! its own script.
+
+use regex::Regex;
+
+use crate::status::{full, helpers, now};
+use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
+
+const TEMPLATE: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+
+fn normal(t: &str) -> String {
+    let launcher = nightshift_infra::plugin::ns_command(Some(&crate::support::plugin_root()));
+    let t = t.replace(&crate::support::spelled(&launcher), "ns");
+    let t = Regex::new(r"\S*/runtime/(?:ns |([a-z-]+)\.sh)")
+        .expect("compiles")
+        .replace_all(&t, |c: &regex::Captures<'_>| {
+            c.get(1)
+                .map_or_else(|| "ns ".to_owned(), |v| format!("ns {}", v.as_str()))
+        });
+    let t = Regex::new(r"remaining=[0-9]+s")
+        .expect("compiles")
+        .replace_all(&t, "remaining=<n>s");
+    // A deadline the fixture sets a few minutes from now.
+    let t = Regex::new(r"deadline=1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "deadline=<epoch>");
+    let t = Regex::new(r"(idle for|last tool call) -?[0-9]+ ?m")
+        .expect("compiles")
+        .replace_all(&t, "$1 <n>m");
+    // What the loop guard cannot see on a host is a fact only the core reports; its own test
+    // reads those lines.
+    let t = Regex::new(r"(?m)^loopGuard [^\n]*\n")
+        .expect("compiles")
+        .replace_all(&t, "");
+    t.into_owned()
+}
+
+fn night(name: &str, build: &dyn Fn(&Fixture)) {
+    compare_writes_named(
+        "doctor",
+        name,
+        Some("night"),
+        build,
+        project_args(&[]),
+        &normal,
+    );
+}
+
+fn plain(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
+    compare_writes_as("doctor", name, build, project_args(rest), &normal);
+}
+
+#[test]
+fn doctor_diagnoses_a_run_as_the_shell_does() {
+    night("dr-full", &full);
+    night("dr-helpers", &helpers);
+    let live = |f: &Fixture| {
+        full(f);
+        let me = std::process::id();
+        f.file(
+            "runs/night/run/.watchman",
+            &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\n"),
+        );
+        f.file("runs/night/run/.watch-reason", "clock-out-failed\n");
+        f.file(
+            "runs/night/run/.shift-lease",
+            &format!("sid-1\nclaude\n3\n\n{me}\n\n"),
+        );
+    };
+    night("dr-live", &live);
+    let recovery = |f: &Fixture| {
+        full(f);
+        f.file(
+            "runs/night/run/.shift-lease",
+            "sid-1\ncodex\n2\nn0nce\n999999\nx\n",
+        );
+        f.file(
+            "runs/night/run/.shift-session",
+            "019a-not-a-uuid\n/nowhere/rollout.jsonl\n999999\n\ncodex\n",
+        );
+        f.file(
+            "runs/night/run/.watchman",
+            &format!("{}\n", std::process::id()),
+        );
+    };
+    night("dr-recovery", &recovery);
+    let broken_lease = |f: &Fixture| {
+        full(f);
+        f.file("runs/night/run/.shift-lease", "nonsense\n");
+        f.file("runs/night/run/.ended", "shiftId=s\n");
+        f.file("runs/night/run/.session-end", "");
+        f.file("runs/night/run/deadline", "soon\n");
+    };
+    night("dr-broken-lease", &broken_lease);
+    let bad_rules = |f: &Fixture| {
+        full(f);
+        let rules = TEMPLATE
+            .replacen(
+                "\"askOwner\": { \"enabled\": false",
+                "\"askOwner\": { \"enabled\": true",
+                1,
+            )
+            .replacen("\"fileMap\": \"off\"", "\"fileMap\": \"maybe\"", 1)
+            .replacen("\"watchMinutes\": 10", "\"watchMinutes\": \"often\"", 1);
+        f.file("rules.json", &rules);
+        f.file("runs/night/run/provision-transaction.json", "{not json\n");
+    };
+    night("dr-bad-rules", &bad_rules);
+    let no_rules = |f: &Fixture| {
+        full(f);
+        std::fs::remove_file(f.project.join(".nightshift/rules.json")).expect("removed");
+        f.file(
+            "runs/night/inbox/snag-log.md",
+            "# Snags\n\nNot a bullet\n- open one\n- done · fixed in abc\n",
+        );
+    };
+    night("dr-no-rules", &no_rules);
+    let torn = |f: &Fixture| {
+        full(f);
+        f.file("rules.json", "{ \"watchMinutes\": 10, }\n");
+    };
+    night("dr-torn-rules", &torn);
+    let quiet = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file("rules.json", TEMPLATE);
+        f.file(
+            "runs/night/punch-list.md",
+            "## Items\n\n- [x] **1. Done.**\n",
+        );
+        f.file("staging/work-orders.md", "- [ ] an order\n");
+        f.file("staging/plans/p.md", "# Punch List — p\n");
+        f.file("runs/night/STOP", "");
+    };
+    night("dr-quiet", &quiet);
+}
+
+#[test]
+fn doctor_reads_other_layouts_as_the_shell_does() {
+    plain(
+        "dr-missing",
+        &|f: &Fixture| std::fs::remove_dir_all(f.project.join(".nightshift")).expect("removed"),
+        &[],
+    );
+    let legacy = |f: &Fixture| {
+        f.file("punch-list.md", "## Items\n\n- [ ] **1. Old.**\n");
+        f.file("parking-lot.md", "# Parking lot\n");
+        f.file(".shift-armed", "");
+        f.file("rules.json", TEMPLATE);
+    };
+    plain("dr-legacy", &legacy, &[]);
+    let conflict = |f: &Fixture| {
+        legacy(f);
+        f.file("inbox/parking-lot.md", "# Other\n");
+    };
+    plain("dr-legacy-conflict", &conflict, &[]);
+    plain(
+        "dr-future",
+        &|f: &Fixture| f.file("state-version", "9\n"),
+        &[],
+    );
+    plain(
+        "dr-malformed",
+        &|f: &Fixture| f.file("state-version", "x\n"),
+        &[],
+    );
+    let two = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file("rules.json", TEMPLATE);
+        f.file("runs/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
+        f.file("runs/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
+        f.file("runs/b/run/deadline", &format!("{}\n", now() + 600));
+    };
+    for (name, rest) in [
+        ("dr-two", &[][..]),
+        ("dr-two-b", &["--run", "b"][..]),
+        ("dr-two-c", &["--run", "c"][..]),
+    ] {
+        plain(name, &two, rest);
+    }
+    let tracked = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file("runs/night/punch-list.md", "## Items\n");
+        f.file(".gitignore", "STOP\n");
+        f.file("STOP", "");
+        let git = |a: &[&str]| {
+            let ok = std::process::Command::new("git")
+                .args(a)
+                .current_dir(&f.project)
+                .status()
+                .expect("git")
+                .success();
+            assert!(ok, "git {a:?}");
+        };
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-f", ".nightshift/STOP"]);
+    };
+    plain("dr-tracked", &tracked, &[]);
+}
+
+#[test]
+fn doctor_refuses_as_the_shell_refuses() {
+    let site = |f: &Fixture| f.file("punch-list.md", "## Items\n");
+    plain(
+        "dr-bad-link",
+        &|f: &Fixture| f.file(".nightshift-link", "relative\n"),
+        &[],
+    );
+    for (name, rest) in [
+        ("dr-bogus", &["--bogus"][..]),
+        ("dr-help", &["--help"][..]),
+        ("dr-run-no-value", &["--run"][..]),
+    ] {
+        plain(name, &site, rest);
+    }
+    compare_writes_as(
+        "doctor",
+        "dr-no-project",
+        site,
+        |p| vec!["--project".into(), p.join("x").display().to_string()],
+        &normal,
+    );
+}

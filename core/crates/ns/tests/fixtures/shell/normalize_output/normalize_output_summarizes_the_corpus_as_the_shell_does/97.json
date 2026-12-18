@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "lcov",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/sample.info",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"linesCovered\":288,\"linesTotal\":420},\"digest\":\"fca81adad7ab297c9764edfd307addcfac40c95954ecdc6f20ceff41e0d707d2\",\"files\":3,\"format\":\"lcov\",\"headline\":\"lcov: 68.57% lines covered, 288/420 in 3 files\",\"input\":\"sample.info\",\"items\":[{\"code\":\"lines\",\"file\":\"src/lib/parse.js\",\"line\":null,\"message\":\"96/200 lines covered (48.00%)\",\"severity\":\"error\"},{\"code\":\"lines\",\"file\":\"src/ui/table.js\",\"line\":null,\"message\":\"78/100 lines covered (78.00%)\",\"severity\":\"warning\"},{\"code\":\"lines\",\"file\":\"src/app.js\",\"line\":null,\"message\":\"114/120 lines covered (95.00%)\",\"severity\":\"note\"}],\"shown\":3,\"source\":\"1b730a0883f7dd9acffb9e6ddd41af18bd02ce16f03330879192d4bb860e8000\",\"total\":3,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

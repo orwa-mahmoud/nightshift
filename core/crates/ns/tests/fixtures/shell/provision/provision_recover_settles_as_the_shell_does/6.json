@@ -1,0 +1,28 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision-recover.sh",
+    "--project",
+    "<root0.c>",
+    "--rollback"
+  ],
+  "stdout": {
+    "text": "{\"capabilityId\":\"lint-tool\",\"ok\":true,\"proven\":true,\"rolledBack\":true,\"touched\":[\"tool.json\"]}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": "tool.json",
+      "removed": true
+    }
+  ]
+}

@@ -1,38 +1,62 @@
 # Hosts
 
-Every hook runs as `hooks/run.sh <host> <hook>`, and every watchman as `runtime/<host>/watchman.sh`
-over `runtime/shared/watchman-loop.sh`. The hook programs, the watchman loop and the library are
-the same for every host; `hosts/<host>.sh` holds everything about a host that differs, and Windows
-reads the same file. Adding a host is one descriptor here, its watchman adapter, its hook manifest,
-and its plugin manifest.
-
-`hosts/<host>.ps1` holds the same optional behaviours for the Windows runtime, where the host has
-them. The hooks dot-source it; the module runs one behaviour of any host through
-`Invoke-NSHostBehaviour`, in a scope of its own. Both sides read every descriptor once, when the
-library loads, so a watchman whose install was removed under it still knows its hosts.
+Every hook runs as `hooks/run.sh <host> <hook>` (on native Windows, `runtime/windows/ns.ps1 hook
+<host> <hook>`), and every watchman as `ns watchman --host <host>`; both run in the Nightshift core.
+The hook programs and the watchman loop are the same for every host. `hosts/<host>.conf` holds the
+data that differs by host, and the core's host adapters
+(`core/crates/nightshift-infra/src/host_adapter.rs`, and the watchman's in
+`core/crates/nightshift-application/src/watchman/`) hold the behaviour that differs. The core
+compiles every descriptor in and registers it with its adapter, so a watchman whose install was
+removed under it still knows its hosts. Adding a host is one descriptor here, its host and watchman
+adapters, their registration, its hook manifest, and its plugin manifest; the contributor guide
+has the steps and the checks.
 
 ## Data
 
-The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<FIELD>=` line.
+The core reads these as text, never runs them, so a field is one `NS_HOST_<FIELD>=` line.
 
 | Field | Meaning |
 | --- | --- |
 | `NS_HOST` | The host's name, as the lease, the session record and the ownership fence know it. |
 | `NS_HOST_PLUGIN_DIR` | Where the host installs plugins, under the user's home. A copy installed there answers only this host. |
+| `NS_HOST_SESSION_LOADER` | The CLI flag that loads a plugin folder for one session, followed by the folder. A headless launch on a host with no Nightshift copy installed passes it with the launching copy's folder. Empty means the host has none, and such a launch is refused until the plugin is installed. |
 | `NS_HOST_MANIFEST_DIR` | The plugin's manifest folder for this host, which carries the version. |
 | `NS_HOST_TITLE` | The host's name as the owner reads it. |
 | `NS_HOST_BIN` | The CLI `ns hosts` looks up on PATH. Empty means this host has no CLI to probe. |
 | `NS_HOST_VERSION_ARGS` | Arguments that print the CLI's version and exit. |
 | `NS_HOST_AUTH_ARGS` | Arguments that print whether the CLI is signed in and exit. Empty means the CLI cannot say, and `ns hosts` reports sign-in as unknown. |
+| `NS_HOST_LOGIN_ARGS` | Arguments a person runs the CLI with to sign it in. Nightshift shows the command and never runs it. Empty means the CLI has no such command. |
 | `NS_HOST_MODELS_ARGS` | Arguments that list model ids and exit, without spending tokens. Empty means the CLI has no such list, and `ns hosts` reports the CLI's own default only. |
+| `NS_HOST_BIN_ALIASES` | Other names the same CLI is installed under. A command that starts with one takes the worker's model and effort flags too. |
+| `NS_HOST_MODEL_FLAG`, `NS_HOST_EFFORT_FLAG` | How the CLI spells a model and an effort: `--model` and `--effort` when unset. An effort flag in two words is a flag and the prefix its value is joined to (`-c model_reasoning_effort=`). |
+| `NS_HOST_EFFORT_IN_MODEL` | `1` when the CLI has no effort flag and a level is part of the model id it lists. |
+| `NS_HOST_PROVIDER` | Who the CLI's own sign-in reaches. Empty means nothing says, and the provider is reported as unknown. |
+| `NS_HOST_KEY_ENV` | The variable the CLI reads an API key from. Empty means the host takes no key. |
+| `NS_HOST_GUIDE_URL` | The host's own install and sign-in steps. |
+| `NS_HOST_PLUGIN_INSTALL`, `NS_HOST_PLUGIN_UPDATE` | The CLI's own arguments that install and update the plugin, each command separated by ` ; `, with `@SOURCE@` for the marketplace source and `@ID@` for the plugin's id. Empty means only the host's own app can. |
+| `NS_HOST_CHAT_COMPACT` | How a conversation with the app is compacted when the person asks: `request` when the host's connector has a request for it, or the message the host reads as that request, such as a slash command. Empty means the host has no way to compact on request. |
+| `NS_HOST_CHAT_FORK` | How the host carries a conversation on from an earlier message: `turn` when its connector forks the conversation through an earlier turn. Empty means a new conversation is started and told what was said up to that point. |
+| `NS_HOST_CHAT_IMAGES` | The media types a conversation with the app takes as images, separated by spaces. Empty means it takes no image; one still goes by its path when the host reads paths. |
+| `NS_HOST_CHAT_IMAGE_BYTES` | The largest image the host takes, counted as the base64 text that carries it. A larger one goes by its path. Empty means the host states no limit. |
+| `NS_HOST_CHAT_IMAGE_BY` | How an image goes: `data` inside the message, or `path` for a host that reads the image from its path. A host whose protocol says, when a conversation opens, whether its prompts take images is held to that answer. |
+| `NS_HOST_CHAT_FILES` | How the agent reaches a file attached to a message: `path` when it reads files on the computer that runs the app. Empty means it cannot, and a file that cannot go as an image is refused with the reason. |
+| `NS_HOST_CHAT_EFFORT` | How a conversation with the app takes an effort: `native` when the host's connector passes the level on its own, `model` when the level is part of the model id. Empty means a conversation has no separate effort. |
 | `NS_HOST_PROJECT_ENV` | Variables, in order, that name the project. Then the payload `cwd`, then the working directory. The first is the one a worker the runtime starts is given. |
+| `NS_HOST_SESSION_ENV` | Variables that name the conversation a command runs in. |
+| `NS_HOST_LEGACY_DEFAULT` | `1` on the one host that records written before hosts were named belong to. |
 | `NS_HOST_DETECT_ENV` | Variables whose presence says a command runs under this host. |
 | `NS_HOST_DETECT_MASKED_BY` | Hosts whose own signals, when present, mean this host's are an alias and do not count. |
 | `NS_HOST_DETECT_WINS` | `1` when this host wins a tie the installing copy does not settle. |
 | `NS_HOST_INPUT_ENV` | Variables that carry the payload when stdin is empty and no argument was passed. |
 | `NS_HOST_TRANSCRIPT_ENV` | Variables that carry the transcript path when the payload has none. |
-| `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_TOOL_INPUT` | jq paths for the payload fields whose place differs by host. `a // b` tries `a`, then `b`. Without jq the plain keys are read with sed. |
+| `NS_HOST_IN_SESSION`, `NS_HOST_IN_TRANSCRIPT`, `NS_HOST_IN_TOOL`, `NS_HOST_IN_COMMAND`, `NS_HOST_IN_CWD`, `NS_HOST_IN_FILEPATH`, `NS_HOST_IN_PROMPT`, `NS_HOST_IN_STOP_STATUS`, `NS_HOST_IN_IDLE`, `NS_HOST_IN_TOOL_INPUT` | Paths to the payload fields whose place differs by host. `a // b` tries `a`, then `b`. |
 | `NS_HOST_SHELL_TOOLS` | Tools that run shell commands: their command text meets every command guard. |
+| `NS_HOST_IN_CALL`, `NS_HOST_IN_EVENT`, `NS_HOST_IN_OUTPUT`, `NS_HOST_IN_ERROR_OUTPUT`, `NS_HOST_IN_INTERRUPTED`, `NS_HOST_IN_EXIT` | Paths in a post-tool payload: the host's id for the call, the event's name, what the command printed, its error output, whether it was interrupted, and an exit status given as a field. Empty where the host reports none. |
+| `NS_HOST_FAILED_EVENTS`, `NS_HOST_SUCCESS_EVENTS` | The post-tool events that mean the call failed, and that mean it succeeded. A host whose one event fires for any ended command names neither; a command whose result it does not report is recorded as unknown. |
+| `NS_HOST_READ_TOOLS`, `NS_HOST_IN_DURATION` | For the loop guard: the tools that only read, which neither count nor end a streak of identical failures, and the path in a post-tool payload to how long the call took, in milliseconds. Empty where the host reports none; Doctor names what the guard then cannot see. |
+| `NS_HOST_ASK_ARGS` | What the CLI takes to answer one request and exit, with `@PROMPT@` where the request goes. The app tries an agent with it. Empty for a CLI that cannot. |
+| `NS_HOST_UNTRUSTED_WORDS`, `NS_HOST_TRUST_FLAG` | The words the CLI refuses a launch with in a folder the person has not trusted yet, and the flag that trusts it. The app passes the flag only when the person says so. Empty for a CLI that asks no such thing. |
+| `NS_HOST_TERMINAL_ERRORS`, `NS_HOST_RESULT_ERROR`, `NS_HOST_RESULT_TURNS`, `NS_HOST_RESULT_TOKENS`, `NS_HOST_RESULT_MS` | How a launch of the CLI ended, for moving a shift's coordinator along its fallback: the words in its output that mean an error trying again cannot fix (separated by `\|`), and the paths in its last JSON result line to whether it failed, its turns, its tokens (several paths are added up) and its run time in milliseconds. Empty where the CLI reports none; a figure not reported is unknown, never zero. |
 | `NS_HOST_WRITE_TOOLS` | Tools whose payload names the files they write. |
 | `NS_HOST_QUESTION_TOOLS` | The host's question tools. Each reads its own required `toolDeny` entry. |
 | `NS_HOST_UNFENCED_QUESTIONS` | What Start says when the host asks through a tool no hook sees, so the deny cannot be enforced. |
@@ -54,35 +78,35 @@ The library reads these as text (`ns_host_field`), so a field is one `NS_HOST_<F
 | `NS_HOST_ADOPTS_LEASE_FROM` | A host whose hooks also run in this host's conversations; its lease is taken over for the conversation the record names. |
 | `NS_HOST_HOOKS_TRUST` | What the watchman tells the owner when this host has been working and no Nightshift hook has run. |
 
-## Optional functions
+## Host adapters
 
-A host defines only the behaviours it has. The caller runs each one when the descriptor defines
-it, and otherwise does nothing.
+A host implements only the behaviours it has; every other one keeps the adapter's default, which
+does nothing.
 
-| Function (`.sh` / `.ps1`) | Called by | Meaning |
+| Behaviour | Called by | Meaning |
 | --- | --- | --- |
-| `host_stands_down <ns> <transcript>` / `Test-NSHostStandsDown` | hardhat, gate, pulse | This copy runs inside another host's conversation, whose own copy owns the surface. |
-| `host_session_host <transcript>` / `Get-NSHostSessionHost` | hardhat, gate | The host name recorded when a conversation claims the shift. |
-| `host_stop_at_limit <transcript>` / `Test-NSHostStopAtLimit` | gate | The host ends the turn at a usage limit whatever the gate answers, so the stop is released. |
-| `host_stop_released <stop-status>` | gate | The stop is the owner's interrupt: release without reinjecting or clocking out. |
-| `host_stale_origin <ns> <sid>`, `host_stale_origin_message <ns> <project>`, `host_prompt_allowed_at_stale_origin <prompt>` | hardhat, gate, prompt-submit | The conversation the shift has moved away from, and the pointer to where it went. |
-| `host_session_end_owner <ns> <sid> <session-file>` / `Test-NSHostSessionEndOwner` | session-end | Whose session end counts, in place of the recorded conversation and the lease. |
-| `host_after_pulse <ns> <raw-payload>` / `Invoke-NSHostAfterPulse` | pulse | Anything the host records after each pulse. |
-| `host_usage_read <ns> <sid> <source>` / `Read-NSHostUsage` | pulse | Take the session's token reading from the transcript or payload and record it. |
-| `host_worker_usage <ns> <log>` / `Add-NSHostWorkerUsage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
-| `host_current_install <home>` / `Find-NSHostInstall` | watchman upgrade check, Doctor | The install of Nightshift the host itself records. |
-| `host_check_permissions` / `Get-NSHostPermissionsVerdicts` | Start | What a headless worker or revival of this host will be allowed to do. |
-| `host_check_identity <sid>` / `Get-NSHostIdentityVerdicts` | Start | Whether the recorded conversation can be resumed as it is. |
-| `host_doctor_identity <sid>` / `Get-NSHostDoctorIdentity` | Doctor | The same, as Doctor's facts and actions. |
-| `host_owner_ping_gaps <project>` / `Get-NSHostOwnerPingGaps` | Start's preflight, Doctor | What the host's own settings do not show for `askOwner`, one sentence per line. Reads only. |
-| `host_schedule_check <project> <home> <agent>` / `Get-NSHostScheduleCheck` | schedule preflight | What a headless scheduled run of this host needs, checked. |
+| `stands_down` | hardhat, gate, pulse | This copy runs inside another host's conversation, whose own copy owns the surface. |
+| `session_host` | hardhat, gate | The host name recorded when a conversation claims the shift. |
+| `limit_turn_ended` | gate | The host ends the turn at a usage limit whatever the gate answers, so the stop is released. |
+| `stop_released` | gate | The stop is the owner's interrupt: release without reinjecting or clocking out. |
+| `stale_origin`, `stale_origin_message`, `prompt_allowed_at_stale_origin` | hardhat, gate, prompt-submit | The conversation the shift has moved away from, and the pointer to where it went. |
+| `session_end_owner` | session-end | Whose session end counts, in place of the recorded conversation and the lease. |
+| `after_pulse` | pulse | Anything the host records after each pulse. |
+| `read_usage` | pulse | Take the session's token reading from the transcript or payload and record it. |
+| `worker_usage` | worker end | Read a finished CLI worker's stream and record its model and tokens. |
+| `schedule_check` | schedule preflight | What a headless scheduled run of this host needs, checked. |
+| `install_places` | `ns hosts`, the app, a worker launch | Where the host keeps its Nightshift copies, best first, and whether its record of them could be read. |
+| `hooks` | the app | Whether the host runs a copy's hooks, from the host's own record for that copy. |
+| `list_models` | `ns hosts`, the app | The models the CLI lists for a connection's environment, without spending tokens. The descriptor's `MODELS_ARGS` is the default. |
+| `worker_command` | Start, a helper, a revival | The command line of a headless worker at a launch scope. None means the host has no headless launch there. |
+| `limit_reset` | the watchman | When the usage limit a record shows resets. |
+| `permissions` | Start, Doctor | The note on what a headless worker or revival may do. |
 
-On Windows, the Start and Doctor checks return their lines (`ok …`, `warn …`, `refuse …`,
-`repair …`; `fact …`, `warn …`, `act <level> …`) and the script writes them.
+What Start and Doctor check per host, what a headless worker or a revival will be allowed to do and
+whether the owner's phone channel can carry a reply back, is in
+`core/crates/nightshift-infra/src/host_checks.rs`.
 
 ## Watchman adapter
 
-`runtime/<host>/watchman.sh` defines what the watchman loop needs from the host and sources
-`runtime/shared/watchman-loop.sh`, whose header lists the contract: how the host shows life, how a
-revival and a clock-out are spawned, and what the owner is told. The path stays per host because a
-running watchman of an earlier version re-runs the adapter at that path after an update.
+`core/crates/nightshift-application/src/watchman/<host>.rs` defines what the watchman loop needs from the host: how the
+host shows life, how a revival and a clock-out are spawned, and what the owner is told.

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "page=project",
+    "-v",
+    "mode=notice",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/decisions-table.awk"
+  ],
+  "stdout": {
+    "text": "| [[notice] 2026-11-18 07:30:04 — the shift session died and the watchman revived it in a CLI worker. To see it, run this in a terminal: agent. To stop it, ask Nightshift to stop.](archive/2026-11-18/runs/export-notes/inbox/decisions/notice-revived-the-shift-n4rv.md) |  | 2026-11-18 |\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

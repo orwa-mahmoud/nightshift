@@ -1,0 +1,55 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-target.sh",
+    "--project",
+    "<root0.c>",
+    "--path",
+    "<root0.c>/code"
+  ],
+  "stdout": {
+    "text": "work-target <root0.c>/code mode repository\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/work-mode",
+      "bytes": {
+        "text": "repository\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/run/work-target",
+      "bytes": {
+        "text": "<root0.c>/code\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "code/.git/info/exclude",
+      "bytes": {
+        "text": "# git ls-files --others --exclude-from=.git/info/exclude\n# Lines that start with '#' are comments.\n# For a project mostly in C, the following would be a good set of\n# exclude patterns (uncomment them if you want to use them):\n# *.[oa]\n# *~\n.nightshift-link\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "code/.nightshift-link",
+      "bytes": {
+        "text": "<root0.c>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

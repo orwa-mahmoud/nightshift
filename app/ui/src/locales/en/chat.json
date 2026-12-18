@@ -1,0 +1,325 @@
+{
+  "assistant": "Assistant",
+  "openAssistant": "Open the assistant",
+  "dragAnywhere": "drag it anywhere",
+  "fullScreen": "Full screen",
+  "exitFullScreen": "Exit full screen",
+  "closePanel": "Close the panel",
+  "allSessions": "All sessions",
+  "newAssistant": "New conversation",
+  "sessions": "Sessions",
+  "empty": {
+    "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
+    "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
+    "run": "The agent runs a plan of this project item by item and leaves a receipt for each.",
+    "review": "The agent reads a finished run of this project and tells you what holds up and what does not.",
+    "setup": "The agent sets Nightshift up in this project and asks for what it needs."
+  },
+  "noSessions": "No conversations yet.",
+  "placeholder": "Write a message",
+  "send": "Send",
+  "working": "Working…",
+  "you": "You",
+  "agent": "{{host}}",
+  "host": "Agent",
+  "model": "Model",
+  "defaultModel": "Its default",
+  "effort": "Effort",
+  "defaultEffort": "The model's own",
+  "effortInModel": "Set by the agent",
+  "actions": {
+    "popOut": "Open in its own window",
+    "fullPage": "Open as a page",
+    "toPanel": "Show in the panel",
+    "stop": "Stop the agent"
+  },
+  "purpose": {
+    "assistant": "Assistant",
+    "plan": "Plan",
+    "run": "Run",
+    "review": "Review",
+    "setup": "Setup"
+  },
+  "state": {
+    "starting": "Starting",
+    "working": "Working",
+    "idle": "Ready",
+    "ended": "Stopped"
+  },
+  "ask": {
+    "permission": "{{agent}} asks to use {{tool}}",
+    "question": "{{agent}} asks",
+    "allow": "Allow",
+    "deny": "Deny",
+    "answer": "Answer"
+  },
+  "columns": {
+    "title": "Conversation",
+    "host": "Agent",
+    "state": "State",
+    "started": "Started"
+  },
+  "projectSession": {
+    "start": "Start a session",
+    "plan": "Plan with an agent",
+    "run": "Run a plan with an agent",
+    "review": "Review a run with an agent"
+  },
+  "marks": {
+    "moved": "{{title}} changed the screen.",
+    "movedOutside": "An agent changed the screen.",
+    "takeBack": "Take the screen back",
+    "dismiss": "Dismiss"
+  },
+  "voice": {
+    "engines": {
+      "browser": "The browser's own speech engine"
+    },
+    "dictate": {
+      "ask": "Dictate with the microphone",
+      "hold": "Hold to dictate",
+      "start": "Start dictating",
+      "stop": "Stop dictating",
+      "off": "The microphone is off. Choose again",
+      "unavailable": "This browser cannot turn speech into text, so dictation is not available here. Open the app in a browser with speech recognition to dictate.",
+      "listening": "Listening. Speak now.",
+      "paused": "Dictation waits while the answer is read aloud.",
+      "saveFailed": "Your answer could not be saved, so the microphone stays off. Try again.",
+      "consent": {
+        "title": "Send your voice to {{engine}}?",
+        "where": {
+          "browser": "Your browser turns what you say into text. Many browsers send the sound to their maker's speech service to do that. Nightshift keeps no recording, and nothing is heard until you start dictating."
+        },
+        "allow": "Allow dictation",
+        "refuse": "Keep the microphone off",
+        "refused": "The microphone is off because you chose not to send your voice to {{engine}}."
+      },
+      "problems": {
+        "blocked": "The browser is keeping the microphone from this page. Allow the microphone for this site in the browser's site settings, then try again.",
+        "no-microphone": "No microphone could be opened. Connect one, or close another app that is using it, then try again.",
+        "network": "The speech engine could not be reached. Check the connection, then try again.",
+        "language": "The speech engine does not recognise {{language}}. Pick another speech language in Settings.",
+        "failed": "Dictation stopped unexpectedly. Try again."
+      }
+    },
+    "read": {
+      "start": "Read aloud",
+      "stop": "Stop reading",
+      "skip": "Skip to the next answer",
+      "dismiss": "Dismiss",
+      "reading": "Reading aloud.",
+      "waiting_one": "{{count}} more answer waits.",
+      "waiting_other": "{{count}} more answers wait.",
+      "unavailable": "This browser cannot read text aloud. Open the app in a browser with speech synthesis to hear answers.",
+      "problems": {
+        "blocked": "The browser lets a page speak only after you click or type in it. Click anywhere, then read aloud again.",
+        "network": "The voice could not be reached. Check the connection, or pick a voice that works on this device in Settings.",
+        "language": "The speech engine has no voice for {{language}}. Pick another voice or speech language in Settings.",
+        "failed": "Reading aloud stopped unexpectedly. Try again."
+      }
+    },
+    "settings": {
+      "title": "Voice",
+      "engine": {
+        "label": "Speech engine",
+        "hint": "What turns your voice into text and reads answers aloud."
+      },
+      "consent": {
+        "label": "Sending your voice",
+        "ask": "Ask me first",
+        "granted": "Allowed",
+        "refused": "Refused"
+      },
+      "mode": {
+        "label": "Microphone",
+        "hint": "Hold the microphone while you speak, or switch it on and speak until you switch it off.",
+        "push-to-talk": "Push to talk",
+        "hands-free": "Hands-free"
+      },
+      "language": {
+        "label": "Speech language",
+        "hint": "The language you dictate in and answers are read in.",
+        "app": "Follow the app's language"
+      },
+      "voice": {
+        "label": "Voice for {{language}}",
+        "hint": "The voice answers are read in. An online voice sends the text to its maker's service to be spoken.",
+        "engine": "The engine's own choice",
+        "online": "{{name}} (online)",
+        "unavailable": "This browser cannot read text aloud, so there is no voice to choose."
+      },
+      "autoRead": {
+        "label": "Read answers aloud",
+        "hint": "Read each answer as it arrives."
+      }
+    }
+  },
+  "thread": {
+    "thinking": "Thinking",
+    "thinkingNow": "Thinking…",
+    "compacted": "The conversation was compacted. The agent carries on from a summary.",
+    "interrupted": "The agent stopped before it finished this reply.",
+    "signIn": {
+      "needed": "{{agent}} did not answer: it is not signed in, or its sign-in has expired.",
+      "run": "Run this in a terminal and sign in, then send your message again:",
+      "guide": "See how to sign {{agent}} in, then send your message again",
+      "keyRefused": "{{agent}} did not answer: its API key was refused. Save a valid key, then send your message again.",
+      "openAgents": "Open the agents page"
+    },
+    "trust": {
+      "needed": "{{agent}} did not answer: you have not told it to trust the folder {{folder}} yet.",
+      "run": "Run this in a terminal and choose to trust the folder, then send your message again:"
+    },
+    "failed": "The turn failed: {{text}}",
+    "theDefault": "the default",
+    "switch": {
+      "host": "Moved from {{from}} to {{to}}.",
+      "connection": "Connection changed from {{from}} to {{to}}.",
+      "model": "Model changed from {{from}} to {{to}}.",
+      "effort": "Effort changed from {{from}} to {{to}}."
+    },
+    "reply": "Reply",
+    "quote": "Quote the selection",
+    "edit": "Edit",
+    "inReplyTo": "In reply to: {{excerpt}}",
+    "editLabel": "Your message, written again",
+    "editHint": "Sending this starts a new conversation from this message. Only the conversation goes back: files, commits and what the agent already did stay as they are, and this conversation stays in your list.",
+    "editSend": "Send as a new conversation",
+    "editCancel": "Cancel",
+    "rewind": {
+      "fork": "This conversation carries on from an earlier message of another one. The agent forked its own conversation at that point.",
+      "history": "This conversation carries on from an earlier message of another one. The agent started fresh and was told what had been said up to that point.",
+      "open": "Open the earlier conversation"
+    },
+    "character": {
+      "now": "Now acting as {{name}}",
+      "none": "No character",
+      "plain": "Now on {{seat}}"
+    }
+  },
+  "options": "Conversation options",
+  "runsOn": "What it runs on: {{seat}}",
+  "tools": {
+    "running": "running {{time}}",
+    "failed": "Failed",
+    "searched": "Searched for",
+    "show": "Show tool calls",
+    "used_one": "Used {{count}} tool",
+    "used_other": "Used {{count}} tools",
+    "failedCount": "{{count}} failed"
+  },
+  "run": {
+    "bound": "Run {{run}}",
+    "pick": "Which run is this about?"
+  },
+  "queue": {
+    "title_one": "{{count}} message waiting",
+    "title_other": "{{count}} messages waiting",
+    "mode": {
+      "label": "How waiting messages are sent",
+      "each": "One a turn",
+      "together": "All together"
+    },
+    "edit": "Edit",
+    "editing": "Edit the waiting message",
+    "save": "Save",
+    "cancel": "Cancel",
+    "up": "Move up",
+    "down": "Move down",
+    "sendNow": "Send now",
+    "remove": "Remove",
+    "clear": "Clear all",
+    "clearConfirm_one": "Remove {{count}} message",
+    "clearConfirm_other": "Remove all {{count}} messages",
+    "going": "Being sent…",
+    "uncertain": "The app stopped while this message was being sent, so it cannot tell whether the agent received it. It will not be sent again unless you say so.",
+    "sendAgain": "Send it again",
+    "arrived": "It arrived",
+    "goesNext": "This agent cannot be redirected in the middle of a turn. The message is first in line and goes when the turn ends.",
+    "changedElsewhere": "The line changed in another window. It is shown as it stands now; make your change again.",
+    "held": "This message waits because a file it carries cannot go: {{names}}. The messages behind it wait too, and nothing of it has been sent.",
+    "takeOff": "Take {{name}} off",
+    "tryAgain": "Try again"
+  },
+  "context": {
+    "open": "How much room the conversation has left",
+    "share": "{{percent}}% of {{window}} in use",
+    "unknownWindow": "Nobody names this model's window, so no share is shown.",
+    "unknownUse": "{{agent}} has not said how much of the window is in use yet.",
+    "unknown": "Room in use not known",
+    "title": "Room in the model's window",
+    "inUse": "In the window now",
+    "inUseOf": "{{used}} of {{window}} tokens ({{percent}}%)",
+    "inUseAlone": "{{used}} tokens",
+    "window": "The window",
+    "windowTokens": "{{tokens}} tokens",
+    "sources": {
+      "person": "your own figure for this model",
+      "host": "reported by {{agent}}",
+      "table": "from Nightshift's table of models"
+    },
+    "parts": {
+      "cache": "Of that, read from the cache",
+      "tools": "Tools",
+      "last-turn": "The last turn wrote",
+      "session-total": "Used by the session so far, every request counted"
+    },
+    "notReported": "Not reported by {{agent}}",
+    "compact": "Compact now",
+    "compactHint": "{{agent}} sums up the conversation so far and carries on from the summary.",
+    "compactAsked": "Asked {{agent}} to compact. The ring follows once it reports again.",
+    "noCompact": "{{agent}} has no way to compact a conversation on request.",
+    "switch": {
+      "overTitle": "This conversation is larger than that model's window",
+      "over": "The conversation holds about {{carried}} tokens, and the model you picked holds {{window}}. It may refuse the conversation or drop its oldest part.",
+      "compactFirst": "Compact first",
+      "anyway": "Switch anyway",
+      "cancel": "Stay where it is",
+      "fresh": "The new session starts from the run's own files. The conversation so far stays on your screen and is not sent to it, so it does not count against its window."
+    }
+  },
+  "compose": {
+    "replyingTo": "Replying to: {{excerpt}}",
+    "removeReply": "Do not reply to it",
+    "quoted": "Quoted: {{excerpt}}",
+    "removeQuote": "Remove this quote"
+  },
+  "attachments": {
+    "attachFiles": "Attach files",
+    "attachRecord": "Attach a record",
+    "dropHere": "Drop files here to attach them",
+    "uploading": "Uploading…",
+    "removing": "Removing…",
+    "remove": "Remove {{name}}",
+    "asImage": "Goes as an image",
+    "asPath": "Goes as a path the agent reads",
+    "byPath": "By path",
+    "refusal": {
+      "person-limit": "Larger than your limit of {{limit}}",
+      "missing": "The file is gone",
+      "unreachable": "This agent cannot reach files on this computer"
+    },
+    "kind": {
+      "receipt": "Receipt",
+      "decision": "Decision",
+      "plan": "Plan",
+      "evidence": "Evidence",
+      "shift-log": "Shift log"
+    },
+    "records": {
+      "receipt": "Receipts",
+      "decision": "Decisions",
+      "plan": "Plans",
+      "evidence": "Evidence",
+      "shift-log": "Shift logs",
+      "inRun": "{{run}}: {{name}}",
+      "loading": "Loading the project's records…",
+      "none": "This project has no records to attach yet.",
+      "failed": "The project's records could not be read."
+    }
+  },
+  "character": {
+    "label": "Character for this conversation",
+    "place": "this conversation"
+  }
+}

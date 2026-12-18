@@ -26,17 +26,21 @@ files and checks.
   substantial behavior change before implementing it. Typos and small fixes can go straight to a PR.
 - **Keep one concern per PR.** Include the implementation, tests, and documentation needed for
   that change together.
-- **Shell must stay portable.** Hooks run under bash, and must work on macOS's
-  bash 3.2 — no bashisms newer than 3.2, no GNU-only flags (`xargs -d`, `sed -i`
-  without a suffix, etc.). Where a GNU tool has no portable equivalent, try it
-  and fall back to the BSD form, as the deadline parser does.
+- **The core builds everywhere.** Every verb, hook and the watchman run in the Rust core under
+  `core/`. It builds and passes its tests on Linux, macOS and native Windows, formats with
+  `cargo fmt` and lints clean under `cargo clippy -D warnings` with the lints the workspace sets;
+  fix a finding rather than allowing it.
+- **Shell must stay portable.** The launcher (`plugins/nightshift/runtime/ns`), the hook entry
+  (`plugins/nightshift/hooks/run.sh`) and the test scripts run under POSIX sh or bash, and must work
+  on macOS's bash 3.2: no bashisms newer than 3.2, no GNU-only flags (`xargs -d`, `sed -i`
+  without a suffix, etc.).
 - **Assertions must fail on bash 3.2.** In a Bats test, end every `[[ ]]`,
   `(( ))` and `!` statement with `|| false` (or a `|| { ...; return 1; }`
   group): bash 3.2 ignores those failures anywhere but a test's last line, and
   no bash fails a test on `!`. `tests/bats-assertions.bats` rejects the bare forms.
-- **PowerShell must stay portable.** Native Windows hooks and helpers run under
-  Windows PowerShell 5.1 and PowerShell 7. Avoid syntax and APIs that exist on
-  only one of those runtimes.
+- **PowerShell must stay portable.** The native Windows launcher
+  (`plugins/nightshift/runtime/windows/ns.ps1`) and the hook dispatchers run under Windows
+  PowerShell 5.1 and PowerShell 7. Avoid syntax and APIs that exist on only one of those runtimes.
 - **Test both gate outcomes.** For a stop-gate change, demonstrate a blocked stop and a permitted
   stop. Include the focused test results or sanitized reproduction output in the PR.
 
@@ -76,23 +80,31 @@ Nightshift copy for the test and run `/nightshift:setup`.
 ## Checks
 
 Run the tests covering the behavior you changed and report the command and result in your PR.
-For example, a clock-out gate change starts with `bats tests/clock-out-gate.bats`. Run the matching
-Windows checks when shared behavior changes. For prose changes, check links, paths, and commands.
+For example, a clock-out gate change starts with
+`cargo test --manifest-path core/Cargo.toml --locked --test contract clock_out_gate`. For prose
+changes, check links, paths, and commands.
 
-The commands below cover broader verification when the change needs it. Coverage is a separate run.
+The contract fixtures in `core/crates/ns/tests/fixtures/shell/` record what each verb and hook
+prints, exits with and writes. A deliberate change to that behavior updates the fixtures it
+touches in the same commit.
+
+The commands below cover broader verification when the change needs it.
 
 | Command | What it checks |
 | --- | --- |
-| `tests/run-parallel.sh` | The full suite in parallel, 6 shards by default; takes about as long as the slowest shard. |
-| `tests/run-shard.sh 1 3` | One CI shard. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
-| `bats -r tests/` | The full suite, serially: same coverage, slower. |
+| `cargo test --workspace --locked` in `core/` | The core's unit tests and the contract suite. |
+| `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` in `core/` | Format and lint for the core, as CI runs them. |
+| `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, the installer, hook manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
+| `tests/run-shard.sh 1 1` | The Bats suite as CI runs it. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |
+| `bats -r tests/` | The Bats suite, serially. |
+| `npm run typecheck`, `npm run lint`, `npx vitest run` and `npm run build` in `app/`, after `npm ci` | The app's types, lint, tests and build. The server tests start the built core. |
+| `tests/packed-install.sh <release folder>` | A packaged release installed in clean Linux containers; [the app's README](app/README.md) says how to package one. |
+| `tests/ci-local.sh` | Every pull request check that runs off GitHub: on the developer's computer, and in Linux containers for the Linux, remote SSH, devcontainer and packaged-install jobs. `tests/ci-local.sh <job>` runs one; `--list` names them. |
 | `tests/lint-shell.sh` | Shell lint, the same set CI checks. |
-| `tests/coverage.sh` | Line coverage through kcov, in Docker on non-Linux hosts. |
 | `claude plugin validate . --strict` | The manifests and the marketplace. |
 | `evals/run.sh` | The catalog contract schema, the case book, and the size budgets. |
 
-The plugin includes Python helpers. The armed lifecycle must work without Python or jq.
-`tests/armed-no-python-jq.bats` exercises an armed shift and checks the hook sources.
+The armed lifecycle runs in the core and needs neither Python nor jq.
 
 For each affected surface, record the revision, environment, command and observed outcome in
 the PR. If a check needs another platform or account, name the outstanding check and link its
@@ -105,10 +117,49 @@ completion receipts and owner STOP. A recovery claim needs an interrupted worker
 the same conversation and a check that owner STOP ends recovery. Include the host version and
 installation method so another contributor can repeat the run.
 
-CI selects jobs from the paths changed. Documentation uses the docs contract checks; runtime
-changes run the Bats suite on Ubuntu and macOS, native Windows checks, and the relevant lint and
-plugin validation. macOS uses Bash 3.2; Windows runs PowerShell 5.1 and 7. Remote SSH and
-devcontainer jobs exercise their respective fixtures. [CI workflow](.github/workflows/ci.yaml)
+### Adding or changing a host
+
+A host is registered, never named in shared code. Shared code asks the registry for a capability
+and gets it or learns it is not offered; it holds no host name and no host's wire format.
+
+| To add | Put it in | Registered by |
+| --- | --- | --- |
+| What differs as data: the CLI and its probe arguments, payload fields, tool names, reply templates, how a model and an effort are spelled, the API key variable, the plugin's install commands | `plugins/nightshift/hosts/<host>.conf`; `hosts/README.md` lists every field | one line in `shipped()` in `core/crates/nightshift-infra/src/host_adapter.rs` |
+| What differs as behaviour at hook time and on the command line: where the host keeps its Nightshift copies, whether it runs their hooks, how it lists models, a headless worker's command line, usage readings, limit resets | a `HostAdapter` beside the others in `host_adapter.rs`; every method has a default, so implement only what the host does differently | the same line |
+| A conversation with the app | a connector in `core/crates/nightshift-application/src/app/connectors.rs`, on the wire format in `core/crates/nightshift-infra/src/chat_wire/`; reuse a protocol module another host already speaks | `connectors::shipped()` |
+| Supervision of an unattended shift | a watchman adapter in `core/crates/nightshift-application/src/watchman/<host>.rs` | `watchman::shipped()` |
+| The host's own plugin and hook manifests | `plugins/nightshift/` | the host's marketplace |
+
+A capability a host does not register is not offered: `ns hosts` leaves it out of the `offers`
+line, the app says why beside the agent, and a request for it is refused in words, while
+everything else about the host keeps working. Never offer a host that only holds conversations as
+an unattended worker. A new kind of capability gets a new method on the adapter, or a new entry
+in the application registry (`host_registry.rs`), with a default that says it is not offered; a
+new implementation of an existing one needs only the rows above and its tests.
+
+Exercise it with `cargo test -p nightshift-application --test hosts`. That suite asks every
+registered host for what it offers against CLIs that print known text, and registers a host of
+its own with a subset of capabilities, which must work for what it registered and be refused the
+rest without a change to shared code. Add the new host's CLI to the suite's fake CLIs so the same
+checks cover it, then verify against the real CLI and its official documentation: `ns hosts
+<host>` and `ns hosts --json <host>` on a computer that has it, signed in.
+
+CI selects jobs from the paths changed ([`tests/ci-paths.sh`](tests/ci-paths.sh)), and one check,
+`all-checks`, passes once every selected job has. Documentation runs the docs contract and skill
+prose the skills contract. Core and plugin code run the core's tests on Ubuntu, macOS and native
+Windows (under PowerShell 5.1 and 7), the Bats suite on Ubuntu and macOS (system Bash 3.2), and the
+remote SSH and devcontainer fixtures. Changes to the app, the core or plugin code run the app's
+types, lint, tests and build on Ubuntu and its server tests on macOS and Windows, and install a
+packaged release in clean containers. Lint and plugin validation run for the files they cover.
+
+A test of behaviour the core implements once for every platform belongs in the core's Rust suite.
+Bats and the PowerShell scripts under `tests/windows/` hold what needs a real process, file
+system, shell, hook manifest, package or host: add to them only for that.
+
+Every job builds the core with the dev profile; the Linux jobs that only run it share one static
+build. Pull requests read caches and never write them: [`ci-cache`](.github/workflows/ci-cache.yaml)
+writes them from `main`. Release builds run in the release workflow alone.
+[CI workflow](.github/workflows/ci.yaml)
 
 ### Privacy lint
 
@@ -126,11 +177,42 @@ commits, image pixels, and arbitrary binary payloads need separate review.
 
 ## Releasing
 
-Nothing is published by merging your pull request. Version numbers and the changelog are not
-yours to edit — [release-please](.github/workflows/release-please.yaml) writes both from commit
-subjects, and holds them in a pull request titled `chore: release x.y.z` that it refreshes on
-every merge. A releaser approves and merges that pull request when a release is due; that merge
-tags the commit and publishes the notes.
+Nothing is published by merging your pull request. Version numbers and the changelogs are not
+yours to edit: [release-please](.github/workflows/release-please.yaml) writes them from commit
+subjects, and holds them in pull requests it refreshes on every merge. A releaser approves and
+merges one when a release is due; that merge tags the commit, and the same workflow publishes it.
+
+Three components are released on their own, each with its version, tag and changelog. A commit
+counts for the component whose folder it changes:
+
+| Component | Folder | Tag | Publishes |
+| --- | --- | --- | --- |
+| Plugin | `plugins/`, `skills/`, `launcher/` and the repository root | `v1.2.3` | The marketplace version, the native archives, `nightshift-agents` on npm |
+| Core | `core/` | `core-v1.2.3` | One binary per platform, their checksums, the `nightshift-core-*` npm packages |
+| App | `app/` | `app-v1.2.3` | The screens: an archive with its checksum, `nightshift-ui` on npm |
+
+The core is built once per target, and the release assets and npm packages are those same files.
+The plugin pins the core it runs in `plugins/nightshift/runtime/core-release.tsv`: version,
+contract and each asset's SHA-256. A core release ends by opening a pull request that moves that
+pin, after every published file reads back with the digest it records. Merge the pin, then the
+plugin's release: a plugin release ships the core its pin names. A change to the screens alone
+releases the app alone, and reaches every core whose contract the screens were built for: a running
+app offers them. An app release ends by opening a `chore:` pull request that names those screens in
+`plugins/nightshift/runtime/ui-release.tsv`; it releases nothing by itself, and the next plugin
+release carries it to people who never took the offer.
+
+The core compiles in files from outside `core/` (the app's contract, host descriptors, catalog
+tables). `core/shared-inputs.lock` records them, and a core test fails until the lock is rewritten
+with the change, so such a change is released with the core too:
+
+```bash
+NIGHTSHIFT_UPDATE_SHARED_INPUTS=1 cargo test -p ns --test contract shared_inputs
+```
+
+`tests/release-dry-run.sh <binaries folder> <targets>` runs every release against a folder in place
+of GitHub and npm: each component alone, all three in order, a target that failed to build, and a
+publish cut off part way and run again. Publishing leaves alone what is already published with
+the same content, so a failed release job is run again as it is.
 
 Every pull request into `main` needs the `Release merge authorization` check, which passes once
 the author, or a reviewer who approved the latest commit, holds the role the change needs:
@@ -159,13 +241,14 @@ catalog behavior, and `docs:` for documentation-only changes.
 
 Only `fix:` and `feat:` reach the changelog, so a subject is user-facing text: say what the change
 does for someone running a shift, not how it was implemented. Do not tag by hand, and do not edit
-`plugins/nightshift/.claude-plugin/plugin.json` or `CHANGELOG.md` — a pull request that does will conflict with
-the release it is trying to describe.
+a host manifest's version, `core/version.txt`, the app's version or a `CHANGELOG.md` — a pull
+request that does will conflict with the release it is trying to describe.
 
 ## Project fit
 
-Nightshift integrates through the native plugins, skills, and hooks of Claude Code, Codex, and
-Cursor. Keep implementations in those extension points, with shared behavior aligned across hosts.
+Nightshift integrates through the native plugins, skills, and hooks of Claude Code, Codex, Cursor,
+and Antigravity. Keep implementations in those extension points, with shared behavior aligned
+across hosts.
 OS scheduling and recovery run outside the session so a shift can start or resume when the agent
 is absent.
 

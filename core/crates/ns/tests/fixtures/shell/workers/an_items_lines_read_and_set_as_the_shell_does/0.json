@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--item",
+    "aa11"
+  ],
+  "stdout": {
+    "text": "worker claude\nreview \nfallback \n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,107 @@
+//! The effective rules match the shell runtime: the team's file, the member settings a run
+//! selected and the run's own file, read value by value, and the same reason when a strict read
+//! refuses a layer.
+
+use std::path::Path;
+use std::process::Command;
+
+use crate::support::Fixture;
+use nightshift_infra::rules_loader::{load, NoNotice, Strictness};
+use nightshift_infra::site::Site;
+
+fn shell(project: &Path, run: Option<&str>, call: &str) -> String {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
+    let mut command = Command::new("bash");
+    command
+        .arg("-c")
+        .arg(format!(". '{}'; {call}", lib.display()));
+    command
+        .env_remove("NIGHTSHIFT_RUN")
+        .env("NS_RULES_NO_COPY", "1");
+    if let Some(run) = run {
+        command.env("NIGHTSHIFT_RUN", run);
+    }
+    command.current_dir(project);
+    crate::recorded::shell(&mut command).stdout_text()
+}
+
+fn native_get(project: &Path, run: Option<&str>, block: &str, key: &str) -> String {
+    let site = Site::open(project, run.map(str::to_owned)).expect("the site opens");
+    load(&site, Strictness::Lenient, &NoNotice)
+        .ok()
+        .and_then(|rules| rules.get_in(block, key))
+        .unwrap_or_default()
+}
+
+fn native_check(project: &Path, run: Option<&str>) -> String {
+    let site = Site::open(project, run.map(str::to_owned)).expect("the site opens");
+    match load(&site, Strictness::Strict, &NoNotice) {
+        Ok(_) => String::new(),
+        Err(reason) => {
+            if let Some((path, detail)) = reason.split_once(": ") {
+                format!(
+                    "{}: {detail}\n",
+                    crate::support::fixture_path(Path::new(path))
+                )
+            } else {
+                format!("{reason}\n")
+            }
+        }
+    }
+}
+
+#[test]
+fn layered_rules_read_as_the_shell_reads_them() {
+    let site = Fixture::new("layers");
+    site.file("state-version", "3\n");
+    site.file(
+        "rules.json",
+        "{\n  \"shift\": {\"hours\": 2, \"copyIn\": [\".env\", \"a\"]},\n  \"receipts\": {\"progressMinutes\": 20},\n  \"workers\": {\"coordinator\": {\"model\": \"\", \"fallback\": [{\"host\": \"cursor\"}]}}\n}\n",
+    );
+    site.file("settings/alice.json", "{\"shift\": {\"hours\": 3}, \"workers\": {\"coordinator\": {\"model\": \"opus\", \"fallback\": []}}}\n");
+    site.file("runs/night/punch-list.md", "# Punch List — night\n");
+    site.file("runs/night/run/member-settings", "alice\n");
+    site.file(
+        "runs/night/rules.json",
+        "{\"shift\": {\"copyIn\": [\"b\"]}}\n",
+    );
+    site.file("runs/day/punch-list.md", "# Punch List — day\n");
+    site.file("runs/gone/punch-list.md", "# Punch List — gone\n");
+    site.file("runs/gone/run/member-settings", "bob\n");
+    site.file("runs/bad/punch-list.md", "# Punch List — bad\n");
+    site.file("runs/bad/rules.json", "{\"shift\": {\"hours\": 1,}}\n");
+
+    let rules = site.project.join(".nightshift/rules.json");
+    let rules = rules.to_string_lossy();
+    for run in [Some("night"), Some("day"), Some("gone"), Some("bad"), None] {
+        for (block, key) in [
+            ("shift", "hours"),
+            ("shift", "copyIn"),
+            ("receipts", "progressMinutes"),
+            ("workers", "coordinator.model"),
+            ("workers", "coordinator.fallback"),
+            ("shift", "absent"),
+        ] {
+            let expected = shell(
+                &site.project,
+                run,
+                &format!("ns_rules_get_in '{rules}' {block} {key}"),
+            );
+            assert_eq!(
+                native_get(&site.project, run, block, key),
+                expected,
+                "{block}.{key} for run {run:?}"
+            );
+        }
+        let expected = shell(
+            &site.project,
+            run,
+            &format!("ns_rules_check '{}'", site.project.display()),
+        );
+        assert_eq!(
+            native_check(&site.project, run),
+            expected,
+            "the strict read for run {run:?}"
+        );
+    }
+}

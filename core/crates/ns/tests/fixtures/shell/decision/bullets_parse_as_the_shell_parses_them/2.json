@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- Plain title"
+  ],
+  "stdout": {
+    "text": "T\tPlain title\nS\topen\nB\t\nR\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "--at",
+    "23:30",
+    "--target",
+    "cron",
+    "--agent",
+    "codex exec -s danger-full-access",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Scheduled start for <root0.c> at 23:30\n\nAdd this line to your crontab (`crontab -e`):\n\n  30 23 * * * cd '<root0.c>' && codex exec -s danger-full-access '/nightshift:start' >> '<root0.c>/.nightshift/scheduled.log' 2>&1  # nightshift:ns-contract-<pid>-876-schedule-cron-shell-217433943\n\nOr install it in one command:\n\n  ( crontab -l 2>/dev/null; echo \"30 23 * * * cd '<root0.c>' && codex exec -s danger-full-access '/nightshift:start' >> '<root0.c>/.nightshift/scheduled.log' 2>&1  # nightshift:ns-contract-<pid>-876-schedule-cron-shell-217433943\" ) | crontab -\n\nA machine that is asleep or off at 23:30 runs nothing — cron does not defer missed jobs.\n\nCheck what is registered: '<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh' --project '<root0.c>' --list\nOutput of each run lands in <root0.c>/.nightshift/scheduled.log\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

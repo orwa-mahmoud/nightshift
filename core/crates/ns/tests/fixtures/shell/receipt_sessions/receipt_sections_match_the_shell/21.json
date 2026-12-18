@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "blockfile=<root0>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md"
+  ],
+  "stdout": {
+    "text": "# 2. Keep the column heading.\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nThe heading stays Title. A helper on Cursor wrote the change. The session hit a usage limit while this item was open; the watchman revived it and the item then finished.\n\n## Evidence\n\nThe file the export wrote: [sample-columns.txt](./02-keep-the-column-heading-n2co/sample-columns.txt)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

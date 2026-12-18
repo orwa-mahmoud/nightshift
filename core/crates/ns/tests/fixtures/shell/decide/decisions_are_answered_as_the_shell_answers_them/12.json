@@ -1,0 +1,14 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/decide.sh"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "decide: an id is required\n"
+  },
+  "code": 2,
+  "changes": []
+}

@@ -1,0 +1,28 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; PUNCH=\"$1\"; TMPD=\"$2\"; eval \"$(sed -n '/^_gate_commands() {/,/^}/p' \"$3\")\"; _gate_commands; LC_ALL=C sort -u \"$TMPD/gates\"",
+    "bash",
+    "<root0>",
+    "<root1>",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh"
+  ],
+  "stdout": {
+    "text": "bats tests/a.bats\ncargo fmt --check\ncargo test -p ns\nnpm run\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 1,
+      "path": "gates",
+      "bytes": {
+        "text": "cargo test -p ns\ncargo fmt --check\nbats tests/a.bats\ncargo test -p ns\nnpm run\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

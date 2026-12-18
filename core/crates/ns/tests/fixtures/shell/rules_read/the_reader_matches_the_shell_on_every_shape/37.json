@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "workers\t\t\to\t\nworkers\tcustom\t\to\t\nworkers\tcustom.my-cli.command\t\ts\t\"run it\"\nworkers\tcustom.my-cli.usage.format\t\ts\t\"json\"\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

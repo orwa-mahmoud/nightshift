@@ -1,0 +1,111 @@
+//! The parking lot and snag log read entry by entry exactly as inbox-entries.awk reads them.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use nightshift_domain::inbox::read;
+
+const DISPOSITIONS: &str = "fixed|rejected-because|accepted-tradeoff|answered|ignored";
+const MARKER: &str = "waiting for owner";
+
+fn awk(op: &str, file: &Path, filed: &Path) -> String {
+    let program = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/lib/inbox-entries.awk");
+    crate::support::clean(filed);
+    let out = {
+        let mut command = Command::new("awk");
+        command
+            .args([
+                "-v",
+                &format!("op={op}"),
+                "-v",
+                &format!("dispositions={DISPOSITIONS}"),
+                "-v",
+            ])
+            .arg(format!("marker={MARKER}"))
+            .arg("-v")
+            .arg(format!("filed={}", filed.display()))
+            .arg("-f")
+            .arg(program)
+            .arg(file);
+        crate::recorded::shell(&mut command)
+    };
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn corpus() -> Vec<PathBuf> {
+    // The samples in order, then the edge case: an order no folder's name can change.
+    let mut files = crate::support::record_files(&crate::support::sample_states(), &|path| {
+        path.file_name()
+            .is_some_and(|n| n == "parking-lot.md" || n == "snag-log.md")
+    });
+    let dir = std::env::temp_dir().join(format!("ns-inbox-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("the folder is created");
+    let edge = dir.join("edge.md");
+    std::fs::write(
+        &edge,
+        "# Parking lot\n\nintro text\n---\n- A · default x · waiting for owner\n  wrapped\n\n  indented after blank\nDefault: keep\n- B · fixed\r\n- **Default:** none\nstray paragraph\nsecond line\n\n(empty)\n- Filed: x\n- C · answered by ana: yes\n",
+    )
+    .expect("the edge case is written");
+    files.push(edge);
+    files
+}
+
+#[test]
+fn the_inbox_reads_as_the_shell_reads_it() {
+    let filed = std::env::temp_dir().join(format!("ns-inbox-filed-{}", std::process::id()));
+    for file in corpus() {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let inbox = read(&text);
+        let lines = |rows: Vec<(usize, String)>| {
+            rows.iter().fold(String::new(), |out, (n, t)| {
+                out + &n.to_string() + "\t" + t + "\n"
+            })
+        };
+        let firsts = |rows: Vec<(usize, String)>| {
+            rows.iter()
+                .fold(String::new(), |out, (_, t)| out + t + "\n")
+        };
+        let plain = |rows: Vec<String>| rows.iter().fold(String::new(), |out, t| out + t + "\n");
+        assert_eq!(
+            firsts(inbox.open(DISPOSITIONS)),
+            awk("open", &file, &filed),
+            "open of {}",
+            file.display()
+        );
+        assert_eq!(
+            lines(inbox.open(DISPOSITIONS)),
+            awk("openlines", &file, &filed),
+            "openlines of {}",
+            file.display()
+        );
+        assert_eq!(
+            plain(inbox.keys()),
+            awk("keys", &file, &filed),
+            "keys of {}",
+            file.display()
+        );
+        assert_eq!(
+            plain(inbox.waiting(DISPOSITIONS, MARKER)),
+            awk("waiting", &file, &filed),
+            "waiting of {}",
+            file.display()
+        );
+        assert_eq!(
+            lines(inbox.strays()),
+            awk("strays", &file, &filed),
+            "strays of {}",
+            file.display()
+        );
+        for (op, lift) in [("file", false), ("lift", true)] {
+            let (stays, gone) = inbox.split(DISPOSITIONS, lift);
+            assert_eq!(stays, awk(op, &file, &filed), "{op} of {}", file.display());
+            assert_eq!(
+                gone,
+                std::fs::read_to_string(&filed).unwrap_or_default(),
+                "{op} filed of {}",
+                file.display()
+            );
+        }
+    }
+}

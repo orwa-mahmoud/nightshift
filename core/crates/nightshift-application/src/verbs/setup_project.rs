@@ -1,0 +1,224 @@
+//! `ns setup-project`: Setup's mechanical steps in one command, with the shipped value for every
+//! choice not named: the scaffold, the rules file from its template, the work target and mode,
+//! and the composition defaults. Each step is the verb a person would run, so the app's setup
+//! screen and a terminal set a project up the same way. Exit 0 set up, 1 usage, 2 a step refused.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_infra::site::Site;
+use nightshift_infra::work_mode::propose;
+
+const USAGE: &str = include_str!("../../usage/setup-project.txt");
+const PREFIX: &str = "setup-project";
+const TEMPLATE: &str = "config/nightshift-rules-template.json";
+
+/// How a work target is worked.
+const MODES: [&str; 2] = ["repository", "artifact"];
+
+#[derive(Default)]
+struct Opts {
+    project: PathBuf,
+    mode: String,
+    profile: String,
+    hours: String,
+    execution: String,
+    tooling: String,
+    worktree: bool,
+}
+
+fn parse(args: &[String]) -> Result<Opts, String> {
+    let mut o = Opts::default();
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        if matches!(flag, "-h" | "--help") {
+            print!("{USAGE}");
+            return Err(String::new());
+        }
+        let value = args
+            .get(i + 1)
+            .cloned()
+            .ok_or_else(|| format!("{flag} needs a value"))?;
+        match flag {
+            "--project" => o.project = value.into(),
+            "--mode" => o.mode = value,
+            "--verificationProfile" => o.profile = value,
+            "--hours" => o.hours = value,
+            "--execution" => o.execution = value,
+            "--toolingPolicy" => o.tooling = value,
+            "--worktree" => match value.as_str() {
+                "yes" => o.worktree = true,
+                "no" => o.worktree = false,
+                other => return Err(format!("--worktree is yes or no, not {other}")),
+            },
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 2;
+    }
+    if o.project.as_os_str().is_empty() {
+        return Err("--project is required".into());
+    }
+    known(&o)?;
+    Ok(o)
+}
+
+/// Every named choice is one the steps accept, so a wrong one is refused before anything is written.
+fn known(o: &Opts) -> Result<(), String> {
+    use nightshift_domain::defaults::{EXECUTIONS, PROFILES, TOOLING};
+    let checks: [(&str, &str, &[&str]); 4] = [
+        ("--mode", &o.mode, &MODES),
+        ("--verificationProfile", &o.profile, &PROFILES),
+        ("--execution", &o.execution, &EXECUTIONS),
+        ("--toolingPolicy", &o.tooling, &TOOLING),
+    ];
+    for (flag, given, allowed) in checks {
+        if !given.is_empty() && !allowed.contains(&given) {
+            return Err(format!(
+                "{flag} is one of {}, not {given}",
+                allowed.join(", ")
+            ));
+        }
+    }
+    if !(o.hours.is_empty() || o.hours == "null" || o.hours.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(format!(
+            "--hours is a whole number of hours or null, not {}",
+            o.hours
+        ));
+    }
+    Ok(())
+}
+
+/// Run one verb of this same program as a step; its lines print as it runs.
+fn step(verb: &str, args: &[String]) -> Result<(), String> {
+    let run = super::find(verb).ok_or_else(|| format!("this core has no {verb}"))?;
+    match run(args) {
+        0 => Ok(()),
+        code => Err(format!("{verb} refused (exit {code})")),
+    }
+}
+
+/// Write the rules file from the shipped template when the project has none. Whether this run
+/// wrote it.
+fn rules(site: &Site) -> Result<bool, String> {
+    let file = site
+        .path("rules")
+        .ok_or_else(|| "the layout keeps no rules file".to_owned())?;
+    if fs::symlink_metadata(&file).is_ok() {
+        println!("kept rules.json");
+        return Ok(false);
+    }
+    let template = nightshift_infra::plugin::root()
+        .map(|root| root.join(TEMPLATE))
+        .filter(|t| t.is_file())
+        .ok_or_else(|| "the shipped rules template was not found".to_owned())?;
+    let text = fs::read_to_string(&template).map_err(|e| format!("{}: {e}", template.display()))?;
+    nightshift_infra::write::replace(&file, &text)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("wrote rules.json");
+    Ok(true)
+}
+
+/// Turn the shift's own worktree on in a rules file this run just wrote from the template.
+fn isolate(site: &Site) -> Result<(), String> {
+    const OFF: &str = "\"isolation\": \"none\"";
+    let file = site.path("rules").unwrap_or_default();
+    let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if text.matches(OFF).count() != 1 {
+        return Err("the rules file names shift.isolation in no one place; set it by hand".into());
+    }
+    nightshift_infra::write::replace(&file, &text.replace(OFF, "\"isolation\": \"worktree\""))
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("set shift.isolation worktree");
+    Ok(())
+}
+
+fn work(o: &Opts) -> Result<PathBuf, String> {
+    let project = nightshift_infra::paths::resolved(&o.project)
+        .map_err(|_| format!("{} is not a folder", o.project.display()))?;
+    let at = project.display().to_string();
+    let mode = if o.mode.is_empty() {
+        propose(&project)
+            .map(|m| m.as_str().to_owned())
+            .map_err(|_| format!("{at} is a disposable scratch folder, or cannot be read"))?
+    } else {
+        o.mode.clone()
+    };
+    let own = |words: &[&str]| -> Vec<String> { words.iter().map(|w| (*w).to_owned()).collect() };
+    step("scaffold", &own(&["--project", &at]))?;
+    let site = Site::open(&project, None).map_err(|e| e.to_string())?;
+    let wrote_rules = rules(&site)?;
+    step(
+        "work-target",
+        &own(&["--project", &at, "--path", &at, "--mode", &mode]),
+    )?;
+    // A folder of notes has no repository toolchain: it keeps the fast profile and its own tools.
+    let artifact = mode == "artifact";
+    let pick = |given: &str, shipped: &str| {
+        if given.is_empty() {
+            shipped.to_owned()
+        } else {
+            given.to_owned()
+        }
+    };
+    let profile = if artifact {
+        "fast".to_owned()
+    } else {
+        pick(&o.profile, "fast")
+    };
+    let tooling = if artifact {
+        "existing-tools".to_owned()
+    } else {
+        pick(&o.tooling, "auto-add")
+    };
+    step(
+        "shift-policy",
+        &own(&[
+            "--project",
+            &at,
+            "defaults-set",
+            "--verificationProfile",
+            &profile,
+            "--hours",
+            &pick(&o.hours, "null"),
+            "--execution",
+            &pick(&o.execution, "run-direct"),
+            "--toolingPolicy",
+            &tooling,
+        ]),
+    )?;
+    if o.worktree {
+        if !wrote_rules {
+            return Err(
+                "the project already has a rules file: set shift.isolation to worktree in it"
+                    .into(),
+            );
+        }
+        isolate(&site)?;
+    }
+    Ok(Path::new(&at).to_path_buf())
+}
+
+/// `ns setup-project --project DIR [choices]`.
+pub fn run(args: &[String]) -> u8 {
+    let o = match parse(args) {
+        Ok(o) => o,
+        Err(why) => {
+            if !why.is_empty() {
+                eprintln!("{PREFIX}: {why}");
+            }
+            return 1;
+        }
+    };
+    match work(&o) {
+        Ok(workspace) => {
+            println!("ok setup {}", workspace.display());
+            0
+        }
+        Err(why) => {
+            println!("refuse setup {why}");
+            eprintln!("{PREFIX}: {why}");
+            2
+        }
+    }
+}

@@ -160,7 +160,7 @@ Doctor is the authority here because it uses the same reader the hooks use: it p
 `rules.json is a JSON object` and one line per resolved knob, or names the exact reason the file
 was rejected. Nightshift never asks you to install a JSON parser for this.
 
-Native Windows: `Get-Content -Raw .nightshift\rules.json | ConvertFrom-Json | Out-Null`
+Native Windows runs the same reader: `& "$env:CLAUDE_PLUGIN_ROOT\runtime\windows\ns.ps1" doctor`.
 
 Watchman refuses to arm when `watchMinutes` is missing or not a whole number, or when
 `watchRetrySeconds`, `revivalPrompt`, or `freshRevivalPrompt` are empty. The clock-out stall
@@ -172,11 +172,10 @@ against the [rules schema](knobs.md#editor-schema) without changing behaviour.
 hidden default; that question call is denied with a configuration repair. A non-empty value denies
 with that message and an empty value explicitly allows the tool.
 
-Exact tool-name matching needs no `jq` and no `python3`: the bundled reader parses `rules.json`
-directly, and an unreadable or unsupported file fails closed rather than arming with a guess. What
-`jq` still buys on POSIX is the hook payload — a shell command is extracted with `jq` or, without
-it, a `sed` fallback, while an MCP payload that cannot be decoded is treated as if it addressed
-the process lease and denied. Native Windows uses PowerShell's built-in `ConvertFrom-Json`.
+Tool-name matching needs no `jq` and no `python3`: the core parses `rules.json` and the hook
+payload itself, and an unreadable or unsupported file fails closed rather than arming with a
+guess. An MCP payload that cannot be decoded is treated as if it addressed the process lease and
+denied.
 
 **Repair.** Re-run setup and accept missing keys it offers. Do not paste a half-file over an
 owner-edited `rules.json`. During an active shift the session working the night is denied
@@ -223,9 +222,8 @@ stop attempt.
 night's leftovers. Killing `.watchman`'s pid is start's job when that pid is still live.
 
 If Doctor calls the lease malformed, Start fails closed instead. Issue STOP and confirm no worker
-or watchman is alive. On POSIX, load `lib/lib.sh` and call `ns_lease_reset_stale` as printed by
-Start; on native Windows, import `lib\Nightshift.psm1` and call
-`Reset-NSStaleLease .nightshift`. Never print, hand-edit, or selectively delete the lease.
+or watchman is alive, then run Reset (`ns reset-shift`), which clears a lease no live process
+holds. Never print, hand-edit, or selectively delete the lease.
 
 ## 6. Missing session identity
 
@@ -341,6 +339,59 @@ Automatic refresh is tracked in
 gaps would remove the manual reopen and make the handoff more consistent; it would not switch
 recovery on. The watchman already runs the recovery, and the process lease already fences the stale
 worker.
+
+## 9. The core is not installed
+
+**Symptom:** a hook, or an `ns` command, prints `the Nightshift core this plugin runs is not
+installed`, or `install-core:` followed by a reason.
+
+**Check:** `"<plugin folder>/runtime/ns" install-core --check` (native Windows:
+`ns.ps1 install-core --check`) names the version, the platform and where the core belongs.
+
+**Repair:** run `ns install-core` without `--check`. Each refusal names its own repair:
+
+- `could not download`: the network or a proxy blocked the release. Download the named asset with a
+  browser and run `ns install-core --from <file>`.
+- `does not match the SHA-256 pinned`: the file is not the release's. Download it again; nothing
+  was installed or run.
+- `refused to run the core`: the per-user folder does not allow programs (a `noexec` mount or an
+  application-control policy). Point `XDG_DATA_HOME` (`LOCALAPPDATA` on Windows) at a folder that
+  does, and run `ns install-core` again.
+- `publishes no core for`: no core is built for this operating system and processor. Build one in a
+  checkout with `cargo build --release --manifest-path core/Cargo.toml`.
+
+## 10. An archive was cut short
+
+Doctor reports `an archive of <run> to <folder> was started and did not finish`. Nothing is lost: every
+record is in the archive folder, still live, or both. Finish it with
+`ns repair archive --run <run>`; `--check` first shows what it would file. See
+[Finish an archive that was cut short](archive.md#finish-an-archive-that-was-cut-short).
+
+## 11. A record cannot be read
+
+A receipt, a decision or a plan that is not readable text, or is gone, is one damaged file: the
+other records, runs and projects still open. Run `ns repair record --file <path>`.
+
+- The bytes that are there are kept first, beside the file, as `<file>.damaged-<time>`.
+- When the last commit that touched the file and the version Git has staged agree, or only one
+  exists, that version is put back, and the command says where it came from. Anything written
+  after it is only in the kept bytes.
+- When they disagree, each is written beside the file as `<file>.candidate-1`, `-2`, nothing is
+  put back, and the command exits 3. Choose one, or merge them, and save it as the record.
+- With no surviving copy nothing is put back. Nightshift never makes up a decision, a test
+  result, a tick or a permission for what is missing.
+
+A page that is a view of the records (a receipts index, the decisions pages, the history table)
+is rebuilt with `ns pages`. Afterwards open the record where you read it, in the project or in
+the app, and check that it shows what you expect.
+
+## 12. A host's hooks are missing
+
+`ns doctor --json` and the app's Health page mark a host as broken when it has no Nightshift
+plugin, has the skills without the runtime, or has a copy whose runtime cannot run.
+`ns repair hooks --host <host>` installs or updates it with that host's own commands; start a new
+conversation in the host afterwards so the hooks load. A plugin turned off in the host's own
+settings is turned back on there: Nightshift changes no host's settings.
 
 ## Known limitations
 

@@ -1,0 +1,21 @@
+ns snag — the findings still open in the project's snag logs.
+
+  ns snag list   [--json]
+  ns snag close  ID --as fixed|ignored|answered|rejected-because|accepted-tradeoff [--note TEXT]
+  ns snag draft  ID
+
+  every form: [--project DIR]
+
+A finding is a bullet of a snag log with no disposition yet. The logs are those of the runs still
+live, and .nightshift/inbox/snag-log.md for what finished runs carried forward. A bug found on a
+shift is still fixed on that shift and recorded with its fix.
+
+list    prints each one: id, run, the item it names, the day, and what was found.
+close   writes the disposition, why and today's day at the end of its bullet. --note is the commit
+        for fixed, and the reason for the others.
+draft   keeps it for later: writes a draft that links the log, and closes the bullet with a link to
+        the draft. Asked twice, there is one draft.
+
+Prints one verdict per line: `ok close ID`, `ok draft ID DRAFT PATH`, or `refuse` followed by its
+`repair`.
+Exit: 0 done · 1 refused · 2 usage

@@ -1,0 +1,11 @@
+ns send-message — send a running shift a question or an answer.
+
+  ns send-message --project DIR [--run NAME] [--text TEXT]
+
+Appends the message, with the local time, under `## Owner · <time>` in the run's
+inbox/messages.md. The run's worker is shown it at its next tool call and appends its reply under
+`## Worker · <time>` in the same file, where the sender reads it. Without --text the message is
+read from stdin, so multiline text reaches the file exactly as written. In a workspace that keeps
+runs, the run is the one named with --run, by NIGHTSHIFT_RUN, or the only one.
+
+Prints the messages file. Exit: 0 sent · 1 usage or refused

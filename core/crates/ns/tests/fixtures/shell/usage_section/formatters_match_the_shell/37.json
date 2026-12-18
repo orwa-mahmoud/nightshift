@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_session_extra \"$1\" why",
+    "bash",
+    "s 1 2 3 4 5 ticked host=x/y turn=a turn=b why=w%20x"
+  ],
+  "stdout": {
+    "text": "w%20x\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

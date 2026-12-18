@@ -1,0 +1,32 @@
+import { formatBytes, formatCalendarDate, formatDateRange, formatDateTime, formatDay, formatDuration, formatNumber, formatTime } from "@core/format";
+import { formatSpan } from "@core/span";
+import { useTranslation } from "react-i18next";
+import { SECOND_MS } from "@core/time";
+
+/** Numbers, times and durations in the active language, digits 0–9. */
+export const useFormat = () => {
+  const { i18n } = useTranslation();
+  const language = i18n.language;
+  return {
+    number: (value: number | null | undefined) => (value === null || value === undefined ? "—" : formatNumber(language, value)),
+    /** A large count in a few characters, such as 12.2 M. */
+    compact: (value: number | null | undefined) =>
+      value === null || value === undefined ? "—" : formatNumber(language, value, { notation: "compact", maximumFractionDigits: 1 }),
+    /** A share such as 0.74 as 74%. */
+    percent: (ratio: number) => formatNumber(language, ratio, { style: "percent", maximumFractionDigits: 0 }),
+    /** A size in bytes in the largest unit it fills, such as 2.4 MB. */
+    bytes: (value: number) => formatBytes(language, value),
+    duration: (seconds: number | null | undefined) => (seconds === null || seconds === undefined ? "—" : formatDuration(language, seconds * SECOND_MS)),
+    dateTime: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatDateTime(language, value)),
+    /** From one instant to another, the day said once when both fall on it. */
+    range: (start: string, end: string) => formatDateRange(language, start, end),
+    /** A calendar date written as YYYY-MM-DD. */
+    calendarDate: (value: string) => formatCalendarDate(language, value),
+    /** The day an instant falls on, as a heading. */
+    day: (value: string) => formatDay(language, value),
+    /** The time of day alone. */
+    time: (value: string) => formatTime(language, value),
+    /** A record's `start → end` span with each time in the active language; any other text as written. */
+    span: (value: string | null | undefined) => (value === null || value === undefined || value === "" ? "—" : formatSpan(language, value)),
+  };
+};

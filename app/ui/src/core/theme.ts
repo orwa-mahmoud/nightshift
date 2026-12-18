@@ -1,0 +1,124 @@
+import { CORNERS, DENSITIES, HEX_COLOR, TEXT_SCALE, type AccentColor, type AppAppearance, type Corners, type Density } from "@contracts/settings";
+import { Autocomplete, Badge, createTheme, Drawer, Modal, MultiSelect, Select, TagsInput, DEFAULT_THEME, rem, type CSSVariablesResolver, type MantineColorsTuple, type MantinePrimaryShade } from "@mantine/core";
+import { MONO_STACK, SCRIPT_FONTS } from "./fonts";
+import { darkerShade, shadesOf } from "./palette";
+
+/** The theme's names for the person's main and second colours. */
+export const ACCENT = "accent";
+export const SECONDARY = "secondary";
+
+/** Root variables the person's look sets: every font size is multiplied by the first, every fixed corner by the second. */
+export const TEXT_SCALE_VAR = "--app-text-scale";
+export const CORNER_SCALE_VAR = "--app-corner-scale";
+
+/** How much each corner choice rounds the theme's radii, and each density its spacing. */
+export const CORNER_SCALE: Readonly<Record<Corners, number>> = { [CORNERS.sharp]: 0.25, [CORNERS.standard]: 1, [CORNERS.round]: 1.5 };
+const DENSITY_SCALE: Readonly<Record<Density, number>> = { [DENSITIES.compact]: 0.75, [DENSITIES.comfortable]: 1, [DENSITIES.spacious]: 1.25 };
+
+/** The theme's radii and spacing at their standard sizes, in pixels. */
+const RADIUS_PX = { xs: 2, sm: 4, md: 8, lg: 16, xl: 32 } as const;
+const SPACING_PX = { xs: 10, sm: 12, md: 16, lg: 20, xl: 32 } as const;
+
+/** Sets the text size on the page root, as a percent; the app's every font size follows at once. */
+export const applyTextScale = (percent: number): void => {
+  document.documentElement.style.setProperty(TEXT_SCALE_VAR, String(percent / TEXT_SCALE.default));
+};
+
+type SizeSteps<T> = Readonly<Record<"xs" | "sm" | "md" | "lg" | "xl", T>>;
+
+const scaledSizes = (sizes: SizeSteps<number>, factor: number): SizeSteps<string> => ({
+  xs: rem(sizes.xs * factor),
+  sm: rem(sizes.sm * factor),
+  md: rem(sizes.md * factor),
+  lg: rem(sizes.lg * factor),
+  xl: rem(sizes.xl * factor),
+});
+
+/** A ready-made colour's shade for filled controls: 7 in dark keeps white text above 4.5:1 and reads brighter than 8. */
+const NAMED_SHADE: MantinePrimaryShade = { light: 6, dark: 7 };
+
+/** The type scale, in pixels: captions, meta and code, interface, chat and reading, headings, and large figures. */
+export const TYPE_SCALE = { caption: 12, meta: 13, interface: 14, reading: 16, heading: 20, headingLarge: 24, figure: 28 } as const;
+
+/**
+ * The dark scheme's neutrals, lightest first: a deep blue-slate base that any accent sits on,
+ * rather than a flat grey. Text (0) and dimmed text (2) stay above 4.5:1 on the page (7) and on a
+ * panel (6); borders sit at 4, wells at 8.
+ */
+const DARK: MantineColorsTuple = ["#d5d9e5", "#b4bacb", "#8e95aa", "#6b7289", "#3d4356", "#303545", "#232734", "#181b24", "#12141b", "#0c0e13"];
+
+/** A size on the type scale, grown or shrunk by the person's text size. */
+export const scaledText = (pixels: number): string => `calc(${rem(pixels)} * var(${TEXT_SCALE_VAR}, 1))`;
+
+/** A scale for one accent: a ready-made one by name, or ten shades built from the person's own colour. */
+const scaleOf = (colour: AccentColor): { shades: MantineColorsTuple; shade: MantinePrimaryShade } => {
+  if (!HEX_COLOR.test(colour)) return { shades: DEFAULT_THEME.colors[colour] ?? DEFAULT_THEME.colors.indigo, shade: NAMED_SHADE };
+  const { shades, index } = shadesOf(colour);
+  return { shades, shade: { light: index, dark: darkerShade(index) } };
+};
+
+/**
+ * The theme for the person's look: their colours, corners and room, with the close buttons named in their language. The main colour is `accent`, the second `secondary`; every
+ * part of the app reads them by those names, so a change of colour reaches all of it at once.
+ */
+export const themeWith = ({ colors, corners, density }: Pick<AppAppearance, "colors" | "corners" | "density">, closeLabel: string) => {
+  const primary = scaleOf(colors.primary);
+  return createTheme({
+    primaryColor: ACCENT,
+    primaryShade: primary.shade,
+    /** A filled control picks dark or light text by its colour, so any accent stays readable. */
+    autoContrast: true,
+    colors: { dark: DARK, [ACCENT]: primary.shades, [SECONDARY]: scaleOf(colors.secondary).shades },
+    fontFamily: "var(--app-font-family)",
+    fontFamilyMonospace: MONO_STACK,
+    fontSizes: {
+      xs: scaledText(TYPE_SCALE.caption),
+      sm: scaledText(TYPE_SCALE.meta),
+      md: scaledText(TYPE_SCALE.interface),
+      lg: scaledText(TYPE_SCALE.reading),
+      xl: scaledText(TYPE_SCALE.heading),
+    },
+    headings: {
+      fontFamily: "var(--app-font-family)",
+      fontWeight: "600",
+      sizes: {
+        h1: { fontSize: scaledText(TYPE_SCALE.headingLarge) },
+        h2: { fontSize: scaledText(TYPE_SCALE.heading) },
+        h3: { fontSize: scaledText(TYPE_SCALE.reading) },
+        h4: { fontSize: scaledText(TYPE_SCALE.interface) },
+      },
+    },
+    radius: scaledSizes(RADIUS_PX, CORNER_SCALE[corners]),
+    spacing: scaledSizes(SPACING_PX, DENSITY_SCALE[density]),
+    defaultRadius: "md",
+    /** Animations already stop when the system asks for less motion; the person's own choice adds to that. */
+    respectReducedMotion: true,
+    other: { latinStack: SCRIPT_FONTS.latin.stack },
+    components: {
+      /** A badge is a short label: in a crowded row the text beside it gives way, never the badge. */
+      Badge: Badge.extend({ defaultProps: { variant: "light" }, styles: { root: { flexShrink: 0 } } }),
+      /** A drawer's or dialog's close button is an icon; its name is what a screen reader says for it. */
+      Drawer: Drawer.extend({ defaultProps: { closeButtonProps: { "aria-label": closeLabel } } }),
+      Modal: Modal.extend({ defaultProps: { radius: "lg", centered: true, closeButtonProps: { "aria-label": closeLabel } } }),
+      /** A list opens when the person presses its field or types in it, never because a dialog put the focus there. */
+      Select: Select.extend({ defaultProps: { openOnFocus: false } }),
+      MultiSelect: MultiSelect.extend({ defaultProps: { openOnFocus: false } }),
+      Autocomplete: Autocomplete.extend({ defaultProps: { openOnFocus: false } }),
+      TagsInput: TagsInput.extend({ defaultProps: { openOnFocus: false } }),
+    },
+  });
+};
+
+/**
+ * In the dark scheme a field and a switch sit in a well darker than the panel around them, so a
+ * panel stays the raised surface and a control reads as something to fill in or pick from.
+ */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {},
+  dark: {
+    "--mantine-color-default": "var(--mantine-color-dark-8)",
+    "--mantine-color-default-hover": "var(--mantine-color-dark-5)",
+    "--mantine-color-default-border": "var(--mantine-color-dark-4)",
+  },
+});

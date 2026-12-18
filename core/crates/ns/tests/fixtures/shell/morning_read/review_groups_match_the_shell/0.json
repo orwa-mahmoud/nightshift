@@ -1,0 +1,21 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=review",
+    "-v",
+    "fs=\u001f",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk",
+    "<root0>/marks",
+    "<root0>/log"
+  ],
+  "stdout": {
+    "text": "abc1\u001fabc5\n8\u001f3\u001f6\u001f2\u001f2\u001fi\u001f1. One.\n10\u001f1\u001f5\u001f5\u001f1\u001fi\u001f2. Two.\n1\u001f1\u001f1\u001f0\u001f1\u001fc\u001fabc4\u001fbefore arm\n8\u001f1\u001f4\u001f4\u001f1\u001fc\u001fabc5\u001fafter all\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

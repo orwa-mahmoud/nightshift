@@ -1,0 +1,29 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_inbox_remember \"$1\" \"$3\" \"$4\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "parking-lot",
+    "<root0.c>/keys.txt"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/inbox-seen",
+      "bytes": {
+        "text": "parking-lot\tFirst? · why\nparking-lot\tFirst?\nparking-lot\tSecond?\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

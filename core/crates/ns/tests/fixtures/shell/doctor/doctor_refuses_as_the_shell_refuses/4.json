@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/doctor.sh",
+    "--project",
+    "<root0.c>/x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "doctor: cannot cd to <root0.c>/x\n"
+  },
+  "code": 1,
+  "changes": []
+}

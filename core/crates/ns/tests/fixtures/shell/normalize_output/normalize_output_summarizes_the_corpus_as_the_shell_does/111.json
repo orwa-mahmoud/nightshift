@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "npm-audit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/edge.json",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"critical\":0,\"high\":0,\"info\":0,\"low\":0,\"moderate\":0,\"total\":0},\"digest\":\"4c9fb594e1c3693660e118d137ca07024a3223ce79401faccb0b2fc6a4f47808\",\"files\":0,\"format\":\"npm-audit\",\"headline\":\"npm-audit: 0 vulnerable packages: 0 critical, 0 high, 0 moderate, 0 low, 0 info\",\"input\":\"edge.json\",\"items\":[],\"shown\":0,\"source\":\"3e171c09ccc671e26b9b213a44c96168f91db8677e3b2ae93886042f0fc638ca\",\"total\":0,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

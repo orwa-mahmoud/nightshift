@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision-recover.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "{\"detail\":\"restored bytes do not match baseline digest: tool.json\",\"ok\":false,\"proven\":false,\"rolledBack\":false}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

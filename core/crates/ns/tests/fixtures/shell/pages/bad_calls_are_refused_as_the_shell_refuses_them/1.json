@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/pages.sh",
+    "--bogus"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "pages: unknown argument: --bogus\n"
+  },
+  "code": 1,
+  "changes": []
+}

@@ -1,0 +1,179 @@
+//! Copying the state templates into a workspace, never over an existing file. A name already
+//! taken is the owner's, whatever it holds, so running this twice is safe and makes it a repair.
+
+use std::fs;
+use std::path::PathBuf;
+
+use nightshift_domain::plan::owner_template;
+
+use crate::site::Site;
+
+macro_rules! template {
+    ($file:literal) => {
+        include_str!(concat!(
+            "../../../../plugins/nightshift/skills/nightshift/references/templates/",
+            $file
+        ))
+    };
+}
+
+/// Each key scaffold writes, and the shipped template it is copied from.
+pub const TEMPLATES: [(&str, &str, &str); 10] = [
+    ("punch-list", "punch-list.md", template!("punch-list.md")),
+    ("parking-lot", "parking-lot.md", template!("parking-lot.md")),
+    ("snag-log", "snag-log.md", template!("snag-log.md")),
+    (
+        "drafting-table",
+        "drafting-table.md",
+        template!("drafting-table.md"),
+    ),
+    ("work-orders", "work-orders.md", template!("work-orders.md")),
+    (
+        "opportunity-map",
+        "opportunity-map.md",
+        template!("opportunity-map.md"),
+    ),
+    (
+        "product-research",
+        "product-research.md",
+        template!("product-research.md"),
+    ),
+    ("plan-record", "plan-record.md", template!("plan-record.md")),
+    ("gitignore", "gitignore.txt", template!("gitignore.txt")),
+    (
+        "gitattributes",
+        "gitattributes.txt",
+        template!("gitattributes.txt"),
+    ),
+];
+
+/// What every shift uses, written when no file is named.
+pub const DEFAULT: [&str; 4] = ["punch-list", "parking-lot", "snag-log", "drafting-table"];
+
+/// Why scaffolding stopped: the exit status and the message.
+pub type Refusal = (u8, String);
+
+/// One file's outcome: `wrote <rel>` or `kept <rel>`.
+pub type Line = String;
+
+/// The site a per-run file lands in: the run named or the only one, else the first run, claimed
+/// now and named by date.
+///
+/// # Errors
+/// The caller named no run folder, several runs and none named, or no run could be claimed.
+fn first_run(site: &Site) -> Result<Site, Refusal> {
+    if let Some(run) = site.selected_run() {
+        return Ok(site.for_run(&run));
+    }
+    if let Some(named) = std::env::var("NIGHTSHIFT_RUN")
+        .ok()
+        .filter(|n| !n.is_empty())
+    {
+        return Err((
+            2,
+            format!("scaffold: NIGHTSHIFT_RUN is not a run folder name: {named}"),
+        ));
+    }
+    let runs = nightshift_domain::layout::runs(site.state());
+    if !runs.is_empty() {
+        return Err((
+            2,
+            format!(
+                "scaffold: several runs and none named - set NIGHTSHIFT_RUN to one of: {}",
+                runs.join(" ")
+            ),
+        ));
+    }
+    let dir = crate::runs::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
+        (
+            2,
+            format!(
+                "scaffold: cannot create a run folder under {}/runs",
+                site.state().root().display()
+            ),
+        )
+    })?;
+    let run = dir
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    Ok(site.for_run(&run))
+}
+
+fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
+    let mut site = site.clone();
+    let mut home = site.state().root().to_path_buf();
+    let version = nightshift_domain::layout::layout_version(site.state());
+    if site
+        .table()
+        .path_at(version, key)
+        .is_some_and(|p| p.starts_with("runs/*/"))
+    {
+        site = first_run(&site)?;
+        if let Some(run) = site.selected_run() {
+            let rel = nightshift_domain::layout::run_dir(site.state(), &run)
+                .unwrap_or_else(|| format!("runs/{run}"));
+            home = site.state().root().join(rel);
+        }
+    }
+    let (Some(dest), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
+        return Ok(String::new());
+    };
+    if fs::symlink_metadata(&dest).is_ok() {
+        return Ok(format!("kept {rel}"));
+    }
+    if let Some(dir) = dest.parent() {
+        fs::create_dir_all(dir)
+            .map_err(|_| (2, format!("scaffold: cannot create {}", dir.display())))?;
+    }
+    let text = match body {
+        Some(template) => owner_template(
+            template,
+            &site.workspace().display().to_string(),
+            Some(&home.display().to_string()),
+        ),
+        None => "# Shift Log\n".to_owned(),
+    };
+    if fs::write(&dest, text).is_err() {
+        if let Err(e) = fs::remove_file(&dest) {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("scaffold: {} was not removed: {e}", dest.display());
+            }
+        }
+        return Err((2, format!("scaffold: cannot write {}", dest.display())));
+    }
+    Ok(format!("wrote {rel}"))
+}
+
+/// Write the named keys, or what every shift uses. Returns one line per file.
+///
+/// # Errors
+/// A file or folder could not be written, or a per-run file has no run to live in.
+pub fn scaffold(site: &Site, keys: &[String]) -> Result<Vec<Line>, Refusal> {
+    let defaults: Vec<String> = DEFAULT.iter().map(|k| (*k).to_owned()).collect();
+    let keys = if keys.is_empty() { &defaults } else { keys };
+    let mut lines = Vec::new();
+    for key in keys {
+        let template = TEMPLATES
+            .iter()
+            .find(|(k, _, _)| k == key)
+            .map(|(_, _, t)| *t)
+            .ok_or_else(|| (2, format!("scaffold: no template for {key}")))?;
+        lines.push(write(site, key, Some(template))?);
+    }
+    if keys.iter().any(|k| k == "punch-list") {
+        lines.push(write(site, "shift-log", None)?);
+        if let Some(parent) = site
+            .path("armed")
+            .and_then(|a| a.parent().map(PathBuf::from))
+        {
+            if let Err(e) = fs::create_dir_all(&parent) {
+                eprintln!("scaffold: {} was not created: {e}", parent.display());
+            }
+        }
+        if let Err(e) = crate::projects::remember(site.workspace()) {
+            eprintln!("{e}");
+        }
+    }
+    lines.retain(|l| !l.is_empty());
+    Ok(lines)
+}

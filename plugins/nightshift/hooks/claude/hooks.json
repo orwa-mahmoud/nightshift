@@ -21,6 +21,16 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch/claude-pulse.ps1\""
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact|resume",
@@ -59,6 +69,16 @@
           {
             "type": "command",
             "command": ". \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch/claude-prompt-expansion.ps1\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ". \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch/claude-subagent-stop.ps1\""
           }
         ]
       }

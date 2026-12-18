@@ -1,0 +1,44 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-preflight.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--phase",
+    "bind"
+  ],
+  "stdout": {
+    "text": "ok host claude\nok workspace <root0.c>\nok session-host codex\nrefuse codex-identity malformed - the watchman must not claim it resumed that thread\nrepair stop before the watchman or item work; the bind phase has taken this start back and nothing is armed\nok disarmed removed .shift-armed and .shift-session and reset the lease\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 18:42:09 (UTC+04:00) · start: refused at bind (session-identity) - removed .shift-armed and .shift-session and reset the lease; nothing was armed\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-armed",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-lease",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/.shift-session",
+      "removed": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "artifact"
+  ],
+  "stdout": {
+    "text": "40 outputs declared\n\n```text\n./\n  top0.txt\n  top12.txt\n  top16.txt\n  top20.txt\n  top24.txt\n  top28.txt\n  top32.txt\n  top36.txt\n  top4.txt\n  top8.txt\na/b/c/\n  deep1.rs\n  deep13.rs\n  deep17.rs\n  deep21.rs\n  deep25.rs\n  deep29.rs\n  deep33.rs\n  deep37.rs\n  deep5.rs\n  deep9.rs\na/b0/\n  f14.md\na/b1/\n  f22.md\na/b2/\n  f2.md\n  f30.md\na/b3/\n  f10.md\n  f38.md\na/b4/\n  f18.md\na/b5/\n  f26.md\na/b6/\n  f34.md\n  f6.md\nz/0/\n  g15.bin\n  g27.bin\n  g3.bin\n  g39.bin\nz/1/\n  g19.bin\n  g31.bin\n  g7.bin\nz/2/\n  g11.bin\n  g23.bin\n  g35.bin\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,54 @@
+import type { AppSettings, AttachmentSettings, ChatSettings, CharacterSettings, ContextThresholds, ModelPreferences, SettingsPatch, SettingsResponse } from "@contracts/settings";
+import { CONTEXT_THRESHOLDS, DEFAULT_ATTACHMENTS, DEFAULT_CHAT, DEFAULT_CHARACTERS, NO_MODEL_PREFERENCES, SETTINGS_PATHS } from "@contracts/settings";
+import { APPROVAL_POLICIES, type ApprovalPolicy } from "@contracts/catalog";
+import { QUERY_KEYS } from "@core/constants";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getJson, sendJson } from "../api/client";
+
+export const useSettings = () =>
+  useQuery({ queryKey: QUERY_KEYS.settings, queryFn: ({ signal }) => getJson<SettingsResponse>(SETTINGS_PATHS.settings, signal) });
+
+/**
+ * The settings as the server sent them. The screens can be newer than the core that serves them,
+ * so a setting that core does not know yet is absent, and its reader falls back to the shipped value.
+ */
+const useSentSettings = (): Partial<AppSettings> | undefined => {
+  const response: Partial<SettingsResponse> | undefined = useSettings().data;
+  return response?.settings;
+};
+
+/** The person's choices about models: their order, the hidden ones and the ones turned off. */
+export const useModelPreferences = (): ModelPreferences => useSentSettings()?.models ?? NO_MODEL_PREFERENCES;
+
+/** The shares of a model's window from which the ring by the composer turns amber, then red. */
+export const useContextThresholds = (): ContextThresholds => useSentSettings()?.contextThresholds ?? CONTEXT_THRESHOLDS;
+
+/** What the person set about attachments: the largest a message may carry, or none. */
+export const useAttachmentSettings = (): AttachmentSettings => useSentSettings()?.attachments ?? DEFAULT_ATTACHMENTS;
+
+/** How the app's conversations use the machine and an agent's context; 0 sets no limit. */
+export const useChatSettings = (): ChatSettings => useSentSettings()?.chat ?? DEFAULT_CHAT;
+
+/** How characters show: with `plain`, agents by host and model alone. */
+export const useCharacterSettings = (): CharacterSettings => useSentSettings()?.characters ?? DEFAULT_CHARACTERS;
+
+/** Which of an agent's changes the person is asked about first. */
+export const useAskBefore = (): ApprovalPolicy => useSentSettings()?.askBefore ?? APPROVAL_POLICIES.writes;
+
+const useSettingsMutation = <V>(send: (value: V) => Promise<SettingsResponse>) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: send,
+    onSuccess: (response) => queryClient.setQueryData(QUERY_KEYS.settings, response),
+  });
+};
+
+/** Saves one part of the settings; the screen shows the result the server kept. */
+export const useUpdateSettings = () =>
+  useSettingsMutation((patch: SettingsPatch) => sendJson<SettingsResponse>(SETTINGS_PATHS.settings, "PUT", patch));
+
+export const useSetBackground = () =>
+  useSettingsMutation((file: File) => sendJson<SettingsResponse>(SETTINGS_PATHS.background, "PUT", file, file.type));
+
+export const useRemoveBackground = () =>
+  useSettingsMutation(() => sendJson<SettingsResponse>(SETTINGS_PATHS.background, "DELETE"));

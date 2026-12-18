@@ -1,0 +1,48 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence.sh",
+    "--project",
+    "<root0.c>",
+    "append",
+    "--record",
+    "{\"id\":\"x\"}"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "evidence: missing domain\nevidence: missing scope\nevidence: missing severity\nevidence: missing confidence\nevidence: missing impact\nevidence: missing status\nevidence: missing ladder\nevidence: missing locator\nevidence: missing host\nevidence: missing workTarget\nevidence: invalid severity\nevidence: invalid confidence\nevidence: invalid impact\nevidence: invalid status\nevidence: invalid ladder\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/evidence/raw"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/findings.jsonl",
+      "bytes": {
+        "text": ""
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/evidence/schema-version",
+      "bytes": {
+        "text": "1\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

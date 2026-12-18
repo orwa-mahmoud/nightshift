@@ -1,0 +1,199 @@
+//! The Nightshift runtime the app works with: where it is, how it was found, and its version. It
+//! is found on its own, whatever each agent has installed: an agent's CLI is installed or not
+//! whether or not a runtime is.
+
+use std::path::PathBuf;
+
+use nightshift_domain::agent_facts::version_at_least;
+
+use super::contract::{text, value};
+
+/// How the runtime was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// `NIGHTSHIFT_PLUGIN_ROOT` names it.
+    Environment,
+    /// The copy the app's own core was packaged with.
+    Packaged,
+    /// The copy a host installed, by the host's name.
+    Host(&'static str),
+}
+
+impl Source {
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Environment => value("PLUGIN_SOURCES", "environment"),
+            Self::Packaged => value("PLUGIN_SOURCES", "packaged"),
+            Self::Host(name) => name,
+        }
+    }
+}
+
+/// A runtime the app can run verbs through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed {
+    pub source: Source,
+    pub root: PathBuf,
+    /// The core that runs this copy's verbs.
+    pub core: PathBuf,
+    /// `None` when no manifest states one.
+    pub version: Option<String>,
+}
+
+impl Installed {
+    /// Why this runtime cannot do what the app asks of it; `None` when it can. The app's own
+    /// packaged core is the app's version by construction.
+    #[must_use]
+    pub fn unsupported(&self) -> Option<String> {
+        if self.source == Source::Packaged {
+            return None;
+        }
+        let version = self.version.as_deref()?;
+        let needed = text("PLUGIN_COMPATIBLE_FROM");
+        (!version_at_least(version, needed)).then(|| {
+            format!(
+                "the Nightshift runtime at {} is version {version} and this app needs {needed} or later: update Nightshift there, or start the app with its own packaged core",
+                self.root.display()
+            )
+        })
+    }
+}
+
+/// What the app knows about its runtime.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Runtime {
+    Usable(Installed),
+    /// A copy was selected and cannot run, and why.
+    Unusable {
+        source: Source,
+        root: PathBuf,
+        why: String,
+    },
+    /// No copy anywhere.
+    Missing,
+}
+
+fn version_of(root: &std::path::Path, host: Option<&str>) -> Option<String> {
+    let version = nightshift_infra::plugin::version(root, host);
+    (version != "unknown").then_some(version)
+}
+
+/// The copy at `root` as a runtime: usable with its launcher and a core, else why not.
+fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
+    if !root.join("runtime/ns").is_file() {
+        let why = if root.join("skills").is_dir() {
+            format!(
+                "{} holds Nightshift's skills and no runtime, so it can read no record and steer no run: install the full plugin",
+                root.display()
+            )
+        } else {
+            format!("{} holds no Nightshift runtime", root.display())
+        };
+        return Runtime::Unusable { source, root, why };
+    }
+    let Some(core) = own_core.or_else(|| nightshift_infra::plugin::core_exe(&root)) else {
+        let why = format!(
+            "the runtime at {} has no core for this computer: run {}",
+            root.display(),
+            root.join("runtime/install-core").display()
+        );
+        return Runtime::Unusable { source, root, why };
+    };
+    let host = match source {
+        Source::Host(name) => Some(name),
+        Source::Environment | Source::Packaged => None,
+    };
+    Runtime::Usable(Installed {
+        source,
+        version: version_of(&root, host),
+        root,
+        core,
+    })
+}
+
+/// The copy this executable was packaged with: the nearest folder above it that holds the
+/// plugin's skills. This executable is that copy's core.
+fn packaged() -> Option<Runtime> {
+    let exe = std::env::current_exe().ok()?;
+    let root = exe
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join("skills/nightshift/SKILL.md").is_file())?
+        .to_path_buf();
+    Some(at(Source::Packaged, root, Some(exe)))
+}
+
+/// The runtime the app works with. A root `NIGHTSHIFT_PLUGIN_ROOT` names is the person's choice
+/// and is the only one looked at. Otherwise the copy the app's own core was packaged with, then
+/// the newest usable copy a registered host installed.
+#[must_use]
+pub fn runtime() -> Runtime {
+    if let Some(root) = std::env::var_os("NIGHTSHIFT_PLUGIN_ROOT").filter(|v| !v.is_empty()) {
+        return at(Source::Environment, PathBuf::from(root), None);
+    }
+    if let Some(found) = packaged() {
+        if matches!(found, Runtime::Usable(_)) {
+            return found;
+        }
+    }
+    let mut best: Option<Installed> = None;
+    let mut broken: Option<Runtime> = None;
+    for host in nightshift_infra::hosts::names() {
+        let Some(root) = nightshift_infra::installs::integration(host)
+            .root()
+            .map(std::path::Path::to_path_buf)
+        else {
+            continue;
+        };
+        match at(Source::Host(host), root, None) {
+            Runtime::Usable(found) => {
+                let newer = best.as_ref().is_none_or(|kept| {
+                    let v = |i: &Installed| i.version.clone().unwrap_or_default();
+                    v(&found) != v(kept) && version_at_least(&v(&found), &v(kept))
+                });
+                if newer {
+                    best = Some(found);
+                }
+            }
+            other => broken = broken.or(Some(other)),
+        }
+    }
+    best.map(Runtime::Usable)
+        .or(broken)
+        .unwrap_or(Runtime::Missing)
+}
+
+/// The usable runtime the app works with; `None` when there is none.
+#[must_use]
+pub fn locate() -> Option<Installed> {
+    match runtime() {
+        Runtime::Usable(found) => Some(found),
+        Runtime::Unusable { .. } | Runtime::Missing => None,
+    }
+}
+
+/// The hosts that have a Nightshift copy of their own installed, whose hooks run in their
+/// sessions; the copy the app itself runs is not one of them.
+#[must_use]
+pub fn integrations() -> Vec<&'static str> {
+    nightshift_infra::hosts::names()
+        .into_iter()
+        .filter(|host| nightshift_infra::installs::current(host).is_some())
+        .collect()
+}
+
+/// The agents whose own Nightshift copy is there and cannot run a shift, such as one from before
+/// the native core.
+#[must_use]
+pub fn unusable_integrations() -> Vec<&'static str> {
+    nightshift_infra::hosts::names()
+        .into_iter()
+        .filter(|host| {
+            matches!(
+                nightshift_infra::installs::integration(host),
+                nightshift_infra::installs::Integration::Unusable { .. }
+            )
+        })
+        .collect()
+}

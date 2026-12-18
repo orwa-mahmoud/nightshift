@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift Status\nWorkspace:   <root0.c>\nRuns:        0\n\nfacts\nschema 3\nrun none named (name one with --run for its facts)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

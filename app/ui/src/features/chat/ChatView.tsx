@@ -1,0 +1,468 @@
+import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
+import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
+import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Alert, Button, Group, Loader, Modal, ScrollArea, Select, Stack, Text } from "@mantine/core";
+import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
+import { sendJson } from "@shared/api/client";
+import { reportUnexplained, useFailureText } from "@shared/api/failure";
+import { useProjectRuns } from "@shared/decisions/ask-owner";
+import { useFormat } from "@shared/format";
+import { EffectiveCharacterTag, usePlainView } from "@shared/characters/characters";
+import { useSettings } from "@shared/settings/use-settings";
+import { StateView } from "@shared/ui/StateView";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { attachRecord, changeSession, refusedAttachments, rewindSession, sendMessage, startSession, stopSession, uploadAttachment, useSessions } from "@shared/chat/api";
+import { contextOf, shareOf, switchCheck, windowFor } from "@shared/chat/context";
+import { ContextRing } from "./ContextRing";
+import { ACTION_KINDS } from "@contracts/catalog";
+import { textArgument } from "@shared/catalog/arguments";
+import { useAction } from "@shared/catalog/context";
+import { useDraftAttachments } from "./attachments";
+import { type RecordChoice, RecordMenu } from "./RecordMenu";
+import { QueueLine, useQueueActions } from "./QueueLine";
+import { SessionCharacter } from "./SessionCharacter";
+import { Thread } from "./Thread";
+import { threadOf } from "./chat-thread";
+import { useLiveSession } from "./use-live-session";
+import { withKeys } from "@shared/ui/keys";
+import { readKeyOf, useAutoRead } from "./voice/ReadAloud";
+import { type Attached, Composer, NOTHING_ATTACHED } from "./Composer";
+import { type Chosen, destinationConnection, destinationModel, nextChosen, runFor, startingChoice } from "./session-choice";
+import { SeatPicker } from "./SeatPicker";
+import { AllowedHere } from "./AllowedHere";
+import { ChatHeader } from "./ChatHeader";
+import { ChatOptions } from "./ChatOptions";
+import classes from "./chat.module.css";
+import { AskCard, Entry } from "./ChatEntry";
+import type { ChatPlace } from "./chat-place";
+import { useAppLinks } from "./use-app-links";
+
+
+interface Props {
+  /** The conversation to show; null shows an empty one that starts on the first message. */
+  readonly sessionId: string | null;
+  readonly place: ChatPlace;
+  /** What a new conversation is for, and its project. */
+  readonly purpose?: SessionPurpose;
+  readonly projectId?: string;
+  /** For a run session: the run it is for, when the place that opened it knows. */
+  readonly runId?: string;
+  readonly onStarted?: (sessionId: string) => void;
+  readonly onMove?: (place: ChatPlace, sessionId: string) => void;
+}
+
+/** What makes a transcript entry itself: when it was, what kind, and what it says. */
+const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
+
+/** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
+export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, runId, onStarted, onMove }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.chat);
+  const failure = useFailureText();
+  const queryClient = useQueryClient();
+  const sessions = useSessions();
+  const { detail, events, partial, thinking } = useLiveSession(sessionId);
+  const settings = useSettings();
+  const showTools = settings.data?.settings.showToolCalls ?? DEFAULT_SHOW_TOOL_CALLS;
+  const plain = usePlainView();
+  const thread = useMemo(() => threadOf(events, partial, thinking), [events, partial, thinking]);
+  /** What is still arriving, for the scroll to follow. */
+  const streaming = partial + thinking;
+  const [picked, setPicked] = useState<Chosen | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** What the message being written answers and quotes. */
+  const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
+  // A run session is about one run. A project alone does not say which, so with several going the person picks.
+  const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.run && runId === undefined;
+  const projectRuns = useProjectRuns(choosesRun ? (projectId ?? null) : null);
+  const going = (projectRuns.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
+  const [pickedRun, setPickedRun] = useState<string | null>(null);
+  const forRun = runFor(runId, going, pickedRun);
+  const needsRun = choosesRun && going.length > 1 && forRun === null;
+  const bottom = useRef<HTMLDivElement>(null);
+  const session = detail.data?.session ?? null;
+  const { agents } = useAgents();
+  /** What a conversation not started yet will start on. */
+  const chosen = useMemo(() => picked ?? startingChoice(sessions.data?.sessions ?? [], agents), [picked, sessions.data, agents]);
+  const host = session?.host ?? chosen.host ?? readyHost(sessions.data?.hosts ?? [], agents);
+  const agentTitle = useAgentTitle();
+  const format = useFormat();
+  // The room the conversation takes, from what its host reported, against the window that applies.
+  const context = useMemo(() => contextOf(events), [events]);
+  /** The person's own window for a model on one agent's connection, when they set one or the agent lists one. */
+  const ownWindow = (agentHost: string | null, connectionId: string | null, modelId: string | null): number | null => {
+    const agent = agents.find((candidate) => candidate.host === agentHost);
+    const connection = agent === undefined ? undefined : connectionOf(agent, connectionId);
+    return connection?.models.find((model) => model.id === modelId)?.contextWindow ?? null;
+  };
+  /** Where the conversation sits: on what it was started on, or on what the person chose for it before it starts. */
+  const seat = session ?? chosen;
+  const modelInUse = seat.model ?? context.model;
+  const window = windowFor(ownWindow(host, seat.connection, modelInUse), context.hostWindow, modelInUse);
+  const canCompact = agents.find((agent) => agent.host === host)?.capabilities.chatCompact ?? false;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.context",
+        kind: ACTION_KINDS.read,
+        description: "How much room the open conversation has left: the tokens it holds in its model's window, the window and where its size comes from, the share in use, and the parts the agent reports. A figure nobody reported is null.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => sessionId !== null,
+      run: () => ({ used: context.used, window: window?.tokens ?? null, windowSource: window?.source ?? null, share: shareOf(context.used, window), model: modelInUse, parts: context.parts, canCompact }),
+    }),
+    [sessionId, context, window?.tokens, window?.source, modelInUse, canCompact],
+  );
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.compact",
+        kind: ACTION_KINDS.write,
+        description: "Ask the open conversation's agent to compact it now: it sums up the conversation so far and carries on from the summary. Only where the agent has a way to.",
+        arguments: { type: "object", properties: {}, required: [], additionalProperties: false },
+      },
+      isAvailable: () => sessionId !== null && canCompact,
+      run: async () => {
+        if (sessionId === null) throw new Error("no conversation is open");
+        await sendJson<undefined>(CHAT_PATHS.compact(sessionId), "POST");
+        return { asked: true };
+      },
+    }),
+    [sessionId, canCompact],
+  );
+  /** A switch held back because what it carries is more than its destination holds. */
+  const [heldSwitch, setHeldSwitch] = useState<{ readonly update: ChangeSessionRequest; readonly carried: number; readonly window: number } | null>(null);
+  const [startsFresh, setStartsFresh] = useState(false);
+  // A conversation that keeps its events is drawn from them; one from before is drawn from its transcript.
+  const fromEvents = events.length > 0 || streaming !== "";
+  const legacy = withKeys(detail.data?.entries ?? [], entryText);
+  const spoken = useMemo(
+    () =>
+      thread.flatMap((item) =>
+        item.kind === "agent" && !item.live && item.text !== "" ? [{ key: item.key, item: { kind: "message", role: "agent", host: null, at: item.at, text: item.text } as const }] : [],
+      ),
+    [thread],
+  );
+  const entries = fromEvents ? spoken : legacy;
+  const pending = detail.data?.pending ?? [];
+  const queue = detail.data?.queue ?? null;
+  useQueueActions(sessionId, queue);
+  const working = session?.state === SESSION_STATES.working || session?.state === SESSION_STATES.starting;
+
+  useAutoRead(sessionId, entries, detail.data !== undefined);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ block: "end" });
+  }, [entries.length, thread.length, streaming, pending.length, working]);
+
+  const links = useAppLinks(place, sessionId);
+  /** Runs one request, shows its failure in place, and says whether it went through. */
+  const run = async (work: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    setBusy(true);
+    try {
+      await work();
+      return true;
+    } catch (cause) {
+      reportUnexplained(cause, "chat");
+      setError(failure(cause));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** The conversation started here before its first message, until the place that shows it opens it by its id. */
+  const starting = useRef<Promise<string> | null>(null);
+  /** Opens the conversation on first use, once, whether a message or an attachment comes first. */
+  const ensureSession = useCallback((): Promise<string> => {
+    if (sessionId !== null) return Promise.resolve(sessionId);
+    const begin = async (): Promise<string> => {
+      try {
+        if (host === null) throw new Error("no agent can chat yet");
+        const started = await startSession({
+          host,
+          purpose,
+          ...(projectId === undefined ? {} : { projectId }),
+          ...(purpose === SESSION_PURPOSES.run && forRun !== null ? { runId: forRun } : {}),
+          ...(chosen.connection === null ? {} : { connection: chosen.connection }),
+          ...(chosen.model === null ? {} : { model: chosen.model }),
+          ...(chosen.effort === null ? {} : { effort: chosen.effort }),
+        });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+        onStarted?.(started.id);
+        return started.id;
+      } catch (cause) {
+        // A start that failed is tried again by the next message or attachment.
+        starting.current = null;
+        throw cause;
+      }
+    };
+    starting.current ??= begin();
+    return starting.current;
+  }, [sessionId, host, purpose, projectId, forRun, chosen, queryClient, onStarted]);
+  const files = useDraftAttachments(ensureSession, failure);
+  /** The conversation the attachments are kept in: the one open, or the one started here for them. */
+  const [startedId, setStartedId] = useState<string | null>(null);
+  const attachmentSession = sessionId ?? startedId;
+  const attachFiles = (picked: readonly File[]) => {
+    for (const file of picked) {
+      void files.attach({ name: file.name, bytes: file.size, kind: ATTACHMENT_KINDS.upload, record: null, mediaType: file.type }, async (id) => {
+        setStartedId(id);
+        return uploadAttachment(id, file);
+      });
+    }
+  };
+  const attachChoice = (choice: Pick<RecordChoice, "label" | "request">) =>
+    files.attach({ name: choice.label, bytes: 0, kind: ATTACHMENT_KINDS.record, record: choice.request.record, mediaType: "" }, async (id) => {
+      setStartedId(id);
+      return attachRecord(id, choice.request);
+    });
+  // Records belong to a project: the assistant's conversations have none to attach.
+  const recordProject = session?.projectId ?? projectId ?? null;
+  const recordRun = session?.runId ?? runId ?? null;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.attachRecord",
+        kind: ACTION_KINDS.write,
+        description:
+          "Attach one of the project's records to the message being written in the open conversation: a receipt, a decision, a plan, a run's evidence or a run's shift log. The record stays where it is and goes to the agent by its path when the person sends the message. Name it by its path inside the project, as the run, decision and plan screens name it.",
+        arguments: {
+          type: "object",
+          properties: {
+            record: { type: "string", enum: Object.values(RECORD_ATTACHMENTS), description: "Which kind of record it is." },
+            path: { type: "string", description: "The record's path inside the project." },
+          },
+          required: ["record", "path"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => recordProject !== null,
+      run: async (args) => {
+        const record = Object.values(RECORD_ATTACHMENTS).find((candidate) => candidate === args.record);
+        const path = textArgument(args.path);
+        if (record === undefined) throw new Error(`the record must be one of ${Object.values(RECORD_ATTACHMENTS).join(", ")}, not ${JSON.stringify(args.record)}`);
+        if (path === "") throw new Error("name the record by its path inside the project");
+        const attached = await attachChoice({ label: path.slice(path.lastIndexOf("/") + 1), request: { record, path } });
+        if ("error" in attached) throw new Error(`the ${record} at ${path} could not be attached: ${attached.error}`);
+        return attached.attachment;
+      },
+    }),
+    [recordProject, ensureSession],
+  );
+
+  const send = (text: string, attachments: readonly string[]) =>
+    run(async () => {
+      const id = await ensureSession();
+      try {
+        await sendMessage(id, text, attachments);
+      } catch (cause) {
+        // Nothing was sent: each attachment that cannot go is marked where the person sees it.
+        const refused = refusedAttachments(cause);
+        if (refused !== null) files.markRefused(refused);
+        throw cause;
+      }
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(id) });
+    });
+
+  /**
+   * Carries the conversation on from one of the person's earlier messages, as a new conversation
+   * that opens in this place. Only the conversation goes back; the one rewound stays in the list.
+   */
+  const rewind = (seq: number, text: string) =>
+    run(async () => {
+      if (sessionId === null) throw new Error("no conversation is open");
+      const carried = await rewindSession(sessionId, { seq, text });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+      setAttached(NOTHING_ATTACHED);
+      onStarted?.(carried.session.id);
+      return carried;
+    });
+  // A run has one agent: its conversation is never rewound into a second one.
+  const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.run;
+  useAction(
+    () => ({
+      descriptor: {
+        key: "chat.rewind",
+        kind: ACTION_KINDS.write,
+        description:
+          "Carry the open conversation on from one of the person's own earlier messages, with other words in its place, as a new conversation that opens here. Only the conversation goes back: files, commits and what tools did stay as they are, and the conversation rewound stays in the list. The answer says whether the agent forked its own conversation or was told the history.",
+        arguments: {
+          type: "object",
+          properties: {
+            seq: { type: "number", description: "The number, in the conversation, of the person's message to replace." },
+            text: { type: "string", description: "The words to send in its place." },
+          },
+          required: ["seq", "text"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => rewinds,
+      run: async (args) => {
+        if (sessionId === null) throw new Error("no conversation is open");
+        const carried = await rewindSession(sessionId, { seq: Number(args.seq), text: String(args.text) });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSessions });
+        onStarted?.(carried.session.id);
+        return carried;
+      },
+    }),
+    [sessionId, rewinds],
+  );
+
+  const change = (update: ChangeSessionRequest) => {
+    if (sessionId === null) {
+      setPicked(nextChosen(chosen, update));
+      return;
+    }
+    // Before a switch, only what is carried to the destination is weighed against its window.
+    const moves = update.host !== undefined || update.connection !== undefined;
+    if (moves || update.model !== undefined) {
+      const toHost = update.host ?? host;
+      const toConnection = destinationConnection(update, session);
+      const toModel = destinationModel(update, moves, session);
+      const check = switchCheck({ purpose: session?.purpose ?? purpose, change: update, used: context.used, destinationWindow: windowFor(ownWindow(toHost, toConnection, toModel), null, toModel) });
+      if (check.kind === "over") {
+        setHeldSwitch({ update, carried: check.carried, window: check.window });
+        return;
+      }
+      setStartsFresh(check.kind === "fresh");
+    }
+    apply(update);
+  };
+
+  /** Moves the conversation as asked. */
+  const apply = (update: ChangeSessionRequest) => {
+    if (sessionId === null) return;
+    void run(() => changeSession(sessionId, update)).then((changed) => {
+      if (changed) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.chatSession(sessionId) });
+    });
+  };
+
+  return (
+    <Stack gap="xs" h="100%" style={{ minHeight: 0 }} data-testid="chat-view">
+      {/* In the panel, whose header already names the assistant, a conversation shows its heading once it has its own title. */}
+      {(place !== "panel" || session !== null) && (
+        <div className={classes.column}>
+          <ChatHeader
+            session={session}
+            sessionId={sessionId}
+            place={place}
+            purpose={purpose}
+            working={working}
+            onMove={onMove}
+            options={session !== null && <ChatOptions><SessionCharacter session={session} onSeat={change} onProblem={(cause) => { setError(failure(cause)); }} /></ChatOptions>}
+          />
+          {session?.character.character != null && !plain && <EffectiveCharacterTag effective={session.character} />}
+        </div>
+      )}
+      <ScrollArea className={classes.scroll} type="auto" offsetScrollbars="present">
+        <Stack gap="md" className={classes.column} py="xs">
+          {entries.length === 0 && thread.length === 0 && streaming === "" && (
+            <Text size="sm" c="dimmed">
+              {t(`empty.${session?.purpose ?? purpose}`)}
+            </Text>
+          )}
+          {fromEvents && (
+            <Thread
+              items={thread}
+              sessionId={sessionId}
+              host={session?.host ?? ""}
+              connection={session?.connection ?? null}
+              showTools={showTools}
+              links={links}
+              onQuote={(text) => { setAttached((current) => ({ ...current, quotes: [...current.quotes, text] })); }}
+              onReply={(reply) => { setAttached((current) => ({ ...current, reply })); }}
+              {...(rewinds ? { onEdit: rewind } : {})}
+              {...(onStarted === undefined ? {} : { onOpenSession: onStarted })}
+              {...(sessionId === null ? {} : { readKeyOf: (key: string) => readKeyOf(sessionId, key) })}
+            />
+          )}
+          {!fromEvents && legacy.map(({ key, item }) => <Entry key={key} entry={item} host={session?.host ?? ""} {...(sessionId === null ? {} : { readKey: readKeyOf(sessionId, key) })} />)}
+          {sessionId !== null && pending.map((ask) => <AskCard key={ask.requestId} sessionId={sessionId} ask={ask} agent={session?.host ?? ""} />)}
+          {working && streaming === "" && pending.length === 0 && (
+            <Group gap="xs">
+              <Loader size="xs" />
+              <Text size="xs" c="dimmed">
+                {t("working")}
+              </Text>
+            </Group>
+          )}
+          <div ref={bottom} />
+        </Stack>
+      </ScrollArea>
+      <Stack gap="xs" className={classes.column}>
+        {choosesRun && going.length > 1 && (
+          <Select
+            size="xs"
+            label={t("run.pick")}
+            data={going.map((run) => ({ value: run.id, label: run.title === "" ? run.id : run.title }))}
+            value={forRun}
+            onChange={setPickedRun}
+            allowDeselect={false}
+            data-testid="chat-run-pick"
+          />
+        )}
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+        {sessionId !== null && <AllowedHere sessionId={sessionId} />}
+        {sessionId !== null && queue !== null && <QueueLine sessionId={sessionId} queue={queue} />}
+        {startsFresh && (
+          <Alert color="blue" variant="light" withCloseButton onClose={() => { setStartsFresh(false); }} role="status" data-testid="switch-fresh">
+            {t("context.switch.fresh")}
+          </Alert>
+        )}
+        <Composer
+          onSend={send}
+          busy={busy}
+          blocked={needsRun}
+          attached={attached}
+          onAttached={setAttached}
+          files={files}
+          sessionId={attachmentSession}
+          onFiles={attachFiles}
+          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} runId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
+          {...(host === null ? {} : { seat: <SeatPicker seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }} projectId={session?.projectId ?? projectId ?? null} onChange={change} /> })}
+          {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
+          aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
+        />
+      </Stack>
+      <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
+        {heldSwitch !== null && (
+          <Stack gap="md">
+            <Text size="sm">{t("context.switch.over", { carried: format.number(heldSwitch.carried), window: format.number(heldSwitch.window) })}</Text>
+            <Group justify="flex-end" gap="xs">
+              <Button variant="default" onClick={() => { setHeldSwitch(null); }}>
+                {t("context.switch.cancel")}
+              </Button>
+              {canCompact && sessionId !== null && (
+                <Button
+                  variant="light"
+                  onClick={() => {
+                    setHeldSwitch(null);
+                    void run(() => sendJson<undefined>(CHAT_PATHS.compact(sessionId), "POST"));
+                  }}
+                >
+                  {t("context.switch.compactFirst")}
+                </Button>
+              )}
+              <Button
+                color="orange"
+                onClick={() => {
+                  const { update } = heldSwitch;
+                  setHeldSwitch(null);
+                  apply(update);
+                }}
+              >
+                {t("context.switch.anyway")}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </Stack>
+  );
+};

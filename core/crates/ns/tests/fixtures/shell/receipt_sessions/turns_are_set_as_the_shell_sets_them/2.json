@@ -1,0 +1,22 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "cp=checkpoint=g:3",
+    "-v",
+    "turns=",
+    "-v",
+    "model=grok",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-set-turns.awk",
+    "<root0>"
+  ],
+  "stdout": {
+    "text": "s 1 2 3 4 5 ticked checkpoint=g:2 host=cursor turn=old with=P01\ns 1 2 3 4 5 ticked checkpoint=g:3 host=claude/opus\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

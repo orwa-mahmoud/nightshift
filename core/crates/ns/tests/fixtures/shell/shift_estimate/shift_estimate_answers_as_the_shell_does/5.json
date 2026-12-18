@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-estimate.sh",
+    "--project",
+    "<root0.c>",
+    "--items",
+    "1000"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-estimate: --items takes a whole number from 1 to 999\n"
+  },
+  "code": 1,
+  "changes": []
+}

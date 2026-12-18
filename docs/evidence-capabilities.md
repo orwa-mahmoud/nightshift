@@ -49,13 +49,9 @@ See [Archive and continue](archive.md#archive-and-continue), the [Archive contra
 | `ns evidence-archive` | Files the ledger with the shift; the clock-out gate calls it |
 | `ns morning-receipt` | Renders the morning receipt from the ledger, the resolved policy, and the working files |
 | item receipt | Artifact-mode completion receipts under `.nightshift/receipts/` |
-| `ns check-report` | Checks a cited report against its source manifest |
 | `ns continuity-handoff` | Cross-host handoff packages and the on-disk takeover fence |
 
-Every one has a native Windows twin under `runtime/windows/`. The plugin needs no Python. The
-bash helpers use `jq` for the JSON they read and write, and fall back to a bundled `python3`
-program when `jq` is absent; with neither, they say what is missing and stop rather than write a
-half-record. Hooks never depend on either — see
+Every one runs in the core on every platform and needs neither `jq` nor Python — see
 [the parser rules](how-it-works.md#three-policy-layers-and-one-resolved-view).
 
 ## What the model writes
@@ -79,8 +75,8 @@ policies (`closed-list`, `bounded-discovery`, `connected-corpus`) decide what ma
 ## Evidence lines
 
 [Evidence](evidence.md#evidence) covers asking for evidence, the evidence catalog, and what a
-missing file does to the tick. Each shipped catalog entry is one file under
-`skills/nightshift/references/evidence/kinds/`; owner entries live in the project's
+missing file does to the tick. Each shipped catalog entry lives in the tree under
+`skills/nightshift/references/evidence/kinds/`, as a file or as a folder's `general.md`; owner entries live in the project's
 `.nightshift/catalogs/evidence/`, the user folder (`$XDG_CONFIG_HOME/nightshift/catalogs/evidence`
 on POSIX, `%APPDATA%\nightshift\catalogs\evidence` on Windows), or a folder named by
 `catalogs.evidence.paths`, and never leave the machine. `ns catalog-index --catalog evidence`
@@ -129,17 +125,15 @@ to carry as a finding of domain `tool-output`. The result digest covers the head
 so a rerun that finds the same thing carries the same digest, and a metric with no denominator reads
 `unmeasured` rather than a percentage.
 
-`ns inventory` (native Windows: `ns.ps1 inventory`) reports what the work
-target declares. It walks the tree — `git ls-files` in a repository, so .gitignore is honoured —
-and prints one table per workspace package: the package manager and lockfile behind it, the
-scripts declared for test, lint, typecheck, build and format, the config files present, and each
-named tool as `declared`, `runnable` or `absent`. Monorepos fall out of that walk. Those three
-words are the whole verdict — the report never says a project is set up wrongly, and it caches
-nothing, so a second run reads the tree again. Doctor may offer it; Status prints it only when
-asked; Hunt and Quality name it as optional, and Automatic composes a shift without it.
+A project inventory, which Doctor offers after its report, reads the work target's manifests and
+lockfiles and shows one table per workspace package: the package manager and lockfile behind it,
+the scripts declared for test, lint, typecheck, build and format, the config files present, and
+each named tool as `declared`, `runnable` or `absent`. Those three words are the whole verdict:
+the inventory never says a project is set up wrongly, and it writes nothing. Hunt and Quality name
+it as optional, and Automatic composes a shift without it.
 
-When a helper cannot read what it was handed — an unsupported shape, a missing file, or no `jq` for
-a JSON format — it prints one line, `unavailable <what>: <reason>`, and exits 3. That is a
+When a helper cannot read what it was handed — an unsupported shape or a missing file — it prints
+one line, `unavailable <what>: <reason>`, and exits 3. That is a
 first-class answer: a tool that did not report is never recorded as a tool that found nothing.
 
 ## Modes

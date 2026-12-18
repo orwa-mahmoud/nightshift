@@ -1,0 +1,31 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_start \"$2\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/file-map",
+      "bytes": {
+        "text": "shift=\nbase=c8b46ab41bdebb9851beded906b43978b0821248\nlast=c8b46ab41bdebb9851beded906b43978b0821248\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

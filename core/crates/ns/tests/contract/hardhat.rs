@@ -1,0 +1,255 @@
+//! The pre-tool guard answers as the shell's does: ordinary work passes, and the rules file, the
+//! control files, the lease, forbidden commands, elevation categories, unreadable payloads, the
+//! question tools, the plan room and a spent hard budget are refused in the shell's words; another
+//! conversation and an unarmed site are left alone.
+
+use std::path::Path;
+use std::process::Command;
+
+use regex::Regex;
+
+use crate::support::{compare_hook, Fixture, HookCall};
+
+fn normal(t: &str) -> String {
+    let t = Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5,8}( \(UTC[+-][0-9:]+\))?")
+        .expect("compiles")
+        .replace_all(t, "<time>");
+    let t = Regex::new(r"\b1[0-9]{9}\b")
+        .expect("compiles")
+        .replace_all(&t, "<epoch>");
+    // A lease nonce carries its writer's process id.
+    Regex::new(r"(?m)^[0-9]+$")
+        .expect("compiles")
+        .replace_all(&t, "<n>")
+        .into_owned()
+}
+
+fn claude(project: &Path) -> Vec<(String, String)> {
+    vec![("CLAUDE_PROJECT_DIR".into(), project.display().to_string())]
+}
+
+const RULES: &str = r#"{"forbiddenCommands":"git .*push","toolDeny":{"AskUserQuestion":"BLOCKED: park the question instead.","WebFetch":""}}"#;
+
+const PUNCH: &str =
+    "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n";
+
+/// An armed run owned by conversation `s1`.
+fn armed(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file("rules.json", RULES);
+    f.file("runs/night/punch-list.md", PUNCH);
+    f.file("runs/night/run/.shift-armed", "");
+    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("runs/night/inbox/parking-lot.md", "# Parking lot\n\n---\n");
+}
+
+fn bash(session: &str, command: &str) -> String {
+    serde_json::json!({"session_id": session, "tool_name": "Bash", "tool_input": {"command": command}, "cwd": "<project>"})
+        .to_string()
+}
+
+fn case(name: &str, build: impl Fn(&Fixture), payload: &str) {
+    let env = claude;
+    compare_hook(
+        name,
+        build,
+        &HookCall {
+            host: "claude",
+            hook: "hardhat",
+            payload,
+            env: &env,
+        },
+        &normal,
+    );
+}
+
+#[test]
+fn ordinary_work_passes() {
+    case("hh-ls", armed, &bash("s1", "ls -la"));
+    case(
+        "hh-lease-ls",
+        armed,
+        &bash("s1", "ls -la .nightshift/runs/night/run/.shift-lease"),
+    );
+    case(
+        "hh-parking-note",
+        armed,
+        &bash(
+            "s1",
+            "echo '- a note' >> .nightshift/runs/night/inbox/parking-lot.md",
+        ),
+    );
+    case(
+        "hh-webfetch",
+        armed,
+        r#"{"session_id":"s1","tool_name":"WebFetch","tool_input":{"url":"https://example.com"}}"#,
+    );
+    case(
+        "hh-unarmed",
+        |f| f.file("state-version", "3\n"),
+        &bash("s1", "rm -rf .nightshift"),
+    );
+    case(
+        "hh-other-session",
+        armed,
+        &bash("s2", "echo x > .nightshift/rules.json"),
+    );
+}
+
+#[test]
+fn protected_files_are_refused() {
+    case(
+        "hh-rules-redirect",
+        armed,
+        &bash("s1", "echo '{}' > .nightshift/rules.json"),
+    );
+    case(
+        "hh-control-delete",
+        armed,
+        &bash("s1", "rm .nightshift/runs/night/run/.shift-armed"),
+    );
+    case(
+        "hh-control-stop",
+        armed,
+        &bash("s1", "touch .nightshift/runs/night/STOP"),
+    );
+    case(
+        "hh-punch-delete",
+        armed,
+        &bash("s1", "rm .nightshift/runs/night/punch-list.md"),
+    );
+    case(
+        "hh-lease-read",
+        armed,
+        &bash("s1", "cat .nightshift/runs/night/run/.shift-lease"),
+    );
+    case(
+        "hh-write-rules",
+        armed,
+        r#"{"session_id":"s1","tool_name":"Write","tool_input":{"file_path":"<project>/.nightshift/rules.json","content":"{}"}}"#,
+    );
+    case("hh-not-json", armed, "this is not json");
+}
+
+#[test]
+fn owner_rules_refuse_commands_and_tools() {
+    case("hh-forbidden", armed, &bash("s1", "git push origin main"));
+    case(
+        "hh-forbidden-in-message",
+        armed,
+        &bash("s1", "git commit -m 'later: git push'"),
+    );
+    case(
+        "hh-elevation",
+        armed,
+        &bash("s1", "sudo apt-get install jq"),
+    );
+    case(
+        "hh-question",
+        armed,
+        r#"{"session_id":"s1","tool_name":"AskUserQuestion","tool_input":{"questions":[]}}"#,
+    );
+    let no_entry = |f: &Fixture| {
+        armed(f);
+        f.file("rules.json", r#"{"toolDeny":{}}"#);
+    };
+    case(
+        "hh-question-missing",
+        no_entry,
+        r#"{"session_id":"s1","tool_name":"AskUserQuestion","tool_input":{}}"#,
+    );
+}
+
+#[test]
+fn the_binding_probe_claims_the_shift() {
+    let fresh = |f: &Fixture| {
+        armed(f);
+        crate::support::clean(&f.project.join(".nightshift/runs/night/run/.shift-session"));
+    };
+    case(
+        "hh-probe-claims",
+        fresh,
+        &bash("s1", ": nightshift-binding-probe"),
+    );
+    case(
+        "hh-probe-lost",
+        armed,
+        &bash("s2", ": nightshift-binding-probe"),
+    );
+}
+
+#[test]
+fn a_spent_hard_budget_leaves_only_wrap_up() {
+    let spent = |f: &Fixture| {
+        armed(f);
+        f.file(
+            "runs/night/run/budget.tsv",
+            "1. Open one.\thard\t1700000000\taa11\n",
+        );
+    };
+    case("hh-budget-refuses", spent, &bash("s1", "rm -rf build"));
+    case(
+        "hh-budget-allows",
+        spent,
+        &bash("s1", "git status && git add -A && git commit -m wip"),
+    );
+}
+
+#[test]
+fn the_plan_room_holds_its_conversation() {
+    let room = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file("run/plan-room", "s1\nclaude\n1797000000\n");
+    };
+    case(
+        "hh-room-edit",
+        room,
+        r#"{"session_id":"s1","tool_name":"Edit","tool_input":{"file_path":"<project>/src/main.rs","old_string":"a","new_string":"b"}}"#,
+    );
+    case("hh-room-commit", room, &bash("s1", "git commit -m plan"));
+    case("hh-room-read", room, &bash("s1", "cat README.md"));
+    case(
+        "hh-room-marker",
+        room,
+        &bash("s1", "rm .nightshift/run/plan-room"),
+    );
+    let unbound = |f: &Fixture| {
+        f.file("state-version", "3\n");
+        f.file("run/plan-room", "\nclaude\n1797000000\n");
+    };
+    case(
+        "hh-room-probe",
+        unbound,
+        &bash("s1", ": nightshift-plan-probe"),
+    );
+}
+
+#[test]
+fn commit_guards_read_the_commit_git_would_make() {
+    let repo = |f: &Fixture| {
+        armed(f);
+        f.file("rules.json", r#"{"expectedEmail":"owner@example.com","neverCommitPatterns":"SECRET_TOKEN","protectedDirs":"vendor"}"#);
+        let git = |a: &[&str]| {
+            let ok = Command::new("git")
+                .args(a)
+                .current_dir(&f.project)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .expect("git runs")
+                .status
+                .success();
+            assert!(ok, "git {a:?}");
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.email", "someone@example.com"]);
+        std::fs::create_dir_all(f.project.join("vendor")).expect("folder");
+        std::fs::write(f.project.join("vendor/lib.txt"), "x\n").expect("file");
+        std::fs::write(f.project.join("app.txt"), "SECRET_TOKEN=1\n").expect("file");
+    };
+    case("hh-email", repo, &bash("s1", "git commit -m wip"));
+    case(
+        "hh-protected-add",
+        repo,
+        &bash("s1", "git add vendor/lib.txt"),
+    );
+}

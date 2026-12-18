@@ -1,0 +1,64 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/provision.sh",
+    "--project",
+    "<root0.c>",
+    "recover"
+  ],
+  "stdout": {
+    "text": "{\"capabilityId\":\"lint-tool\",\"ok\":true,\"proven\":true,\"rolledBack\":true,\"touched\":[\"tool.json\",\"made/deep/new.txt\"]}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "other.cfg",
+      "bytes": {
+        "text": "second\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": "tool.json",
+      "bytes": {
+        "text": "owner baseline\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-baseline/e51029fabf3af101b0de6e30a50814a7f53be566167b7a9e242315c840eb9c57",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": "made/deep/new.txt",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runs/night/run/provision-baseline",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": "made",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "dir": "made/deep",
+      "removed": true
+    }
+  ]
+}

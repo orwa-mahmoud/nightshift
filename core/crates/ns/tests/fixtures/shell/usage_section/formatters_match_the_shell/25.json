@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_session_ran_words \"$1\" \"$2\"",
+    "bash",
+    "claude/opus",
+    "high"
+  ],
+  "stdout": {
+    "text": "claude · opus · high"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

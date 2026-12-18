@@ -1,0 +1,12 @@
+ns plan-write — replace a waiting plan's text, only from the revision it was read at.
+
+  ns plan-write [--project DIR] --plan NAME --revision REV --from FILE
+
+Reads the plan again under the site lock. When it is still at REV (the revision ns plan-record
+prints), its text becomes FILE's; otherwise nothing is written and the plan's current revision is
+printed, so the writer reads it again and makes its change there. Two writers on one revision:
+the first is written, the second is refused as stale.
+
+Prints one verdict per line: `ok written revision REV`, or `refuse` with `current REV` for a stale
+revision and its `repair`.
+Exit: 0 written · 1 refused · 2 usage

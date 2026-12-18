@@ -1,0 +1,52 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_tick \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "<root0.c>",
+    "1. One."
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/01-one-aa11.md",
+      "bytes": {
+        "text": "# 1. One\n\nWrote [the page](site/index.html) and `site/app.js` and `notes.md`, see `gone/x.txt`.\n\n<!-- nightshift:file-map -->\n## File map\n\n4 files changed, +2 -2\n\n```text\n./\n  D gone.txt  +0 -1\n  R renamed.txt  +0 -0  (from old.txt)\nsrc/\n  M a.rs  +2 -1\n  A b.bin  binary\n```\n<!-- /nightshift:file-map -->\n"
+      },
+      "keptTime": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/receipts/shift-map.md",
+      "bytes": {
+        "text": "# Shift file map\n\nFrom c8b46ab41bde, where the shift started, to 8b2706e46ff6.\n\n4 files changed, +2 -2\n\n```text\n./\n  D gone.txt  +0 -1\n  R renamed.txt  +0 -0  (from old.txt)\nsrc/\n  M a.rs  +2 -1\n  A b.bin  binary\n```\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/file-map",
+      "bytes": {
+        "text": "shift=\nbase=c8b46ab41bdebb9851beded906b43978b0821248\nlast=8b2706e46ff6961c9125865a9fe4a28d80144d68\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/last-rules.json",
+      "bytes": {
+        "text": "{\"receipts\": {\"evidence\": {\"fileMap\": \"on\"}}}\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

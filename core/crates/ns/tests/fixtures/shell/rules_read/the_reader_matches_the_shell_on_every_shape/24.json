@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "mode=rules",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/rules-read.awk",
+    "<root0>/rules.json"
+  ],
+  "stdout": {
+    "text": "a\t\t\ta\t\na\t0\t\ts\t\"x\"\na\t1\t\ts\t\"y\"\nb\t\t\tb\ttrue\nc\t\t\tb\tfalse\nd\t\t\tn\t0\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

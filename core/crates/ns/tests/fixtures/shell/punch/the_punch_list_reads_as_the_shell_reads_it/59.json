@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/punch-list.md"
+  ],
+  "stdout": {
+    "text": "# Punch List — Sort the index\n\nDate: 2026-12-02\n\nOne finite shift, still open. Commit locally, one conventional commit per item. Jules Okonkwo is running it.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nSort the index by title, and keep the unsorted copy until the owner drops it.\n\n## Items\n\n- [x] **1. Sort the index by title.** <!-- id: s0rt -->\n  - The index lists titles in alphabetical order.\n  - Verify: two titles come out in alphabetical order.\n  - Commit: `feat: sort the index by title`\n\n- [ ] **2. Leave the unsorted copy.** <!-- id: o1pn -->\n  - Keep the previous index beside the sorted one until the owner says to drop it.\n  - Verify: the previous index is still there.\n  - Commit: `docs: keep the unsorted index until it is dropped`\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

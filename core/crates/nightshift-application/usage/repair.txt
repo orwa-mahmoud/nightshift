@@ -1,0 +1,33 @@
+ns repair — the scoped repairs Doctor points at. Doctor itself changes nothing.
+
+  ns repair archive [--project DIR] [--run NAME] [--check]
+  ns repair record  [--project DIR] --file PATH
+  ns repair hooks   [--project DIR] --host HOST
+
+archive  finishes an archive that was started and cut short. An archive of an ended shift
+         notes its run, its shift and where it files before its first record moves; a note
+         still there is an archive the owner asked for and that did not finish. This compares
+         what is in the archive folder with what is still live, record by record, and then
+         completes the same archive with what it was first asked: records already filed are
+         left as filed, the rest are filed, and a record that differs on the two sides is kept
+         on both and named. It starts no archive: with no such note it prints that nothing was
+         interrupted and changes nothing. It applies no retention and deletes nothing an
+         archive would not. Refused while the run is armed, while a process still holds its
+         lease, and while a stop-work order stands. --check prints the comparison and stops.
+record   for a record that cannot be read as text, or is gone. The bytes that are there are
+         first copied beside the file as <file>.damaged-<time>, and never changed. Then the
+         copies that survive are looked at: the version of the last commit that touched the
+         file and the version Git has staged. One surviving version, or several that agree, is
+         put back, and the command says where it came from and that anything written since is
+         only in the kept bytes. Versions that disagree are written beside the file as
+         <file>.candidate-1, -2, and nothing is put back: the choice is the owner's. With no
+         surviving copy nothing is put back either. A record that reads is left alone. No
+         decision, test result, tick or permission is ever made up for what is missing.
+hooks    installs the Nightshift plugin into HOST, or updates the copy it has, with the host's
+         own commands, so its hooks load. The same operation as the app's Agents page.
+
+Derived pages are rebuilt by `ns pages`: the receipts indexes, the decisions pages and the
+history table are written again from the records, which it never changes.
+
+Prints `ok <what> <detail>` lines, or `refuse <what> <reason>` with a `repair` line.
+Exit: 0 done, or nothing to do · 1 usage · 2 refused, nothing changed · 3 the owner must choose

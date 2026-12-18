@@ -65,6 +65,78 @@ At clock-out, the [morning receipt](morning-receipt.md#the-morning-receipt) is t
 and evidence summary, linked from the top of the index. The
 [example receipts](../examples/receipts.md#receipts) show an index and one item file.
 
+## Done criteria, answered one by one
+
+An item can say what done means as numbered criteria:
+
+```markdown
+- [ ] **4. Keep the export's heading.** <!-- id: k7q2 -->
+  - Done when:
+    1. The export keeps its heading.
+    2. A reader finds the column by name.
+    3. The old file still opens.
+```
+
+The shift is told how many criteria the item lists when it starts the item, and its receipt opens
+with a `## Done criteria` section that answers each by its number: `met`, `not met` or
+`not checked`, followed by the check or evidence that shows it. In the app, the open receipt
+shows these first, as a checklist under "What was promised", so a review starts from the promise.
+An answer of met with nothing to show for it counts as not checked, and so does a criterion the
+receipt leaves out. Nothing here blocks a tick: the list is for you to read. An item written as
+prose works as before and gets no such section.
+
+## Comments, accepting and sending back
+
+In the app, a finished item's receipt can be reviewed where it is read. Each section has a
+Comment button; select a line first and the comment is about that line. A comment is a note (kept,
+answered by nobody), a question (the agent answers it) or a request (work on that item). Which one
+a new comment starts as is a setting. A question or a request reaches the shift that is running,
+or the next one, once; the agent's reply shows under the comment with the commit that resolved it.
+
+Accept marks the item reviewed. Send back needs a reason and never changes the finished receipt
+or its criteria: it opens a revision, a new open item that links to the finished one and carries
+its done criteria with your reason added as one more. You choose where the revision goes: first
+for the next shift (the drafting table), a place in a plan, or the shift that is running. The item
+keeps every time it was sent back, in order, and the run page counts comments still open and
+items reviewed, sent back and waiting.
+
+All of it is kept in the item's review record, `review.md` in the receipt's own folder, written
+by `ns review` and shared through Git like the receipt. A filed run's records are closed.
+
+## What ran is recorded by the runtime
+
+Under each item's receipt, a **What ran** section lists the commands the agent's host reported for
+that item. Nightshift writes it and redraws it when a stretch of work closes; the agent does not.
+Each command appears once, with where it ran, how it stands, how many times it ran and one line of
+what it last said. A command that ran more than once also lists each attempt in order, and when two
+attempts both end in a whole test report, the tests that started failing, stopped failing and kept
+failing between them. A narrower rerun is a command of its own and never clears the suite it came
+from.
+
+| It shows | It never shows |
+| --- | --- |
+| The command with the value of every assignment, secret-named flag, sign-in header and URL sign-in left out | The command's output |
+| Only the program's name for a program that handles credentials | A key, token or password |
+| `passed`, `failed`, `stopped` or `unknown`, and the exit code when the host gave one | A pass the host did not report |
+
+A result the host did not report is `unknown`. A command that ended well does not prove every test
+passed. When a line of the receipt names a command in backticks and says outright that it passed or
+failed, and its last observed attempt ended the other way, the section says so; a missing result, a
+stopped command or a command the receipt does not spell exactly is never called a contradiction.
+Nothing in this section holds up a tick.
+
+The app's receipt view draws the same records, and reads a command's output only when you ask for
+it, a portion at a time, from the session that ran it. That works on the computer that ran the
+session while the host still keeps it; anywhere else the view says the output is not available, and
+the section's own lines still read.
+
+| Host | What it reports |
+| --- | --- |
+| Claude Code | Each shell command, a failed one with its exit code. |
+| Cursor | Each shell command, and a failure as its own event. |
+| Codex | Each shell command, with an exit code where its payload carries one; otherwise `unknown`. |
+| Antigravity | No per-command result: no section is written. |
+
 ## Token usage is measured by the runtime
 
 The hooks read the host's records and write a Tokens table and a Time table at the top of the

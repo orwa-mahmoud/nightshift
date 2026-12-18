@@ -1,0 +1,137 @@
+import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
+import type { DraftFields, DraftKind, DraftMove } from "@contracts/drafts";
+import { DRAFT_KINDS, DRAFT_MOVES } from "@contracts/drafts";
+import { QUERY_KEYS } from "@core/constants";
+import { projectIdField, requiredTextArgument, textArgument, textListArgument } from "@shared/catalog/arguments";
+import { useAction } from "@shared/catalog/context";
+import { labelKeyOf, labelsQuery } from "@shared/labels/use-labels";
+import { useQueryClient } from "@tanstack/react-query";
+import { draftsToPlan, moveDraft, saveDraft } from "./api";
+
+export const DRAFT_ACTIONS = { save: "draft.save", move: "draft.move", toPlan: "draft.to-plan" } as const;
+
+const TEXT_FIELDS = ["title", "body", "priority"] as const;
+const LIST_FIELDS = ["tags", "after"] as const;
+
+/** The fields an action's arguments name; one left out stays as it is. */
+const fieldsOf = (args: Readonly<Record<string, unknown>>): DraftFields => ({
+  ...Object.fromEntries(TEXT_FIELDS.filter((name) => args[name] !== undefined).map((name) => [name, textArgument(args[name])])),
+  ...(args.kind === undefined ? {} : { kind: args.kind as DraftKind }),
+  ...Object.fromEntries(LIST_FIELDS.filter((name) => args[name] !== undefined).map((name) => [name, textListArgument(args[name], name)])),
+});
+
+const PROJECT = projectIdField();
+const DRAFT = { type: "string", description: "The draft's id, as the look-ups and the page give it." } as const;
+
+/** What a click and a conversation do with a project's drafts, on every page: write, change, plan, drop and put back. */
+export const DraftActions = () => {
+  const queryClient = useQueryClient();
+  const changed = (projectId: string) => Promise.all([QUERY_KEYS.drafts(projectId), QUERY_KEYS.projectsOverview].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+  /** The fields with a label named by its name or its key. */
+  const labelled = async (projectId: string, fields: DraftFields): Promise<DraftFields> => {
+    if (fields.priority === undefined && fields.tags === undefined) return fields;
+    const labels = await queryClient.query(labelsQuery(projectId));
+    return {
+      ...fields,
+      ...(fields.priority === undefined ? {} : { priority: labelKeyOf(labels.priorities, fields.priority, "priority") }),
+      ...(fields.tags === undefined ? {} : { tags: fields.tags.map((tag) => labelKeyOf(labels.tags, tag, "tag")) }),
+    };
+  };
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: DRAFT_ACTIONS.save,
+        kind: ACTION_KINDS.write,
+        description: "Write a draft or an idea for a later shift, or change one. A draft's body holds the lines its plan item would have, with a Verify line; an idea is not worked out yet. Starts nothing.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: {
+            projectId: PROJECT,
+            draftId: { ...DRAFT, description: "The id of the draft to change; empty writes a new one." },
+            title: { type: "string", description: "What it is, in a few words. Needed for a new one." },
+            kind: { type: "string", enum: Object.values(DRAFT_KINDS), description: "A draft is ready to become a plan's item; an idea is not yet." },
+            body: { type: "string", description: "The Markdown below the title." },
+            priority: { type: "string", description: "How urgent it is, by name; empty takes it off." },
+            tags: { type: "array", items: { type: "string" }, description: "The tags it carries, by name." },
+            after: { type: "array", items: { type: "string" }, description: "The ids of the drafts that must be done first." },
+          },
+          required: ["projectId", "draftId"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        const draftId = textArgument(args.draftId);
+        const draft = await saveDraft(projectId, draftId === "" ? null : draftId, await labelled(projectId, fieldsOf(args)));
+        await changed(projectId);
+        return draft;
+      },
+    }),
+    [queryClient],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: DRAFT_ACTIONS.toPlan,
+        kind: ACTION_KINDS.write,
+        description: "Put one or several drafts into a plan as its items, in the order named. A plan that is not there is started. Starts no shift.",
+        projectArgument: "projectId",
+        arguments: NO_ARGUMENTS,
+        jsonSchema: {
+          type: "object",
+          properties: {
+            projectId: PROJECT,
+            drafts: { type: "array", items: { type: "string" }, description: "The drafts' ids, in order." },
+            plan: { type: "string", description: "The plan's name, or a new one." },
+          },
+          required: ["projectId", "drafts", "plan"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        const plan = requiredTextArgument(args, "plan");
+        const taken = textListArgument(args.drafts, "drafts");
+        await draftsToPlan(projectId, taken, plan);
+        await Promise.all([changed(projectId), queryClient.invalidateQueries({ queryKey: QUERY_KEYS.plans(projectId) })]);
+        return { plan, drafts: taken };
+      },
+    }),
+    [queryClient],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: DRAFT_ACTIONS.move,
+        kind: ACTION_KINDS.write,
+        description: "Drop a draft, keeping its file and the reason, or put a planned or dropped one back on the list.",
+        projectArgument: "projectId",
+        arguments: {
+          type: "object",
+          properties: {
+            projectId: PROJECT,
+            draftId: DRAFT,
+            move: { type: "string", enum: [...DRAFT_MOVES], description: "What to do with it." },
+            reason: { type: "string", description: "Why it is dropped." },
+          },
+          required: ["projectId", "draftId", "move"],
+          additionalProperties: false,
+        },
+      },
+      run: async (args) => {
+        const projectId = requiredTextArgument(args, "projectId");
+        const draft = await moveDraft(projectId, requiredTextArgument(args, "draftId"), args.move as DraftMove, textArgument(args.reason));
+        await changed(projectId);
+        return draft;
+      },
+    }),
+    [queryClient],
+  );
+
+  return null;
+};

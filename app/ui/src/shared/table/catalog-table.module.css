@@ -1,0 +1,127 @@
+/*
+ * The app draws the list's tools itself, so the table's own toolbar stays out of sight. Every list
+ * sits straight on the page: in the table layout the rows sit on one glass panel, and in the cards
+ * layout each card is its own surface.
+ */
+.root {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.root :global([data-adapttable-part="toolbar"]) {
+  display: none;
+}
+
+.root :global([data-adapttable-part="scroll-box"]:has([data-adapttable-part="table"])) {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  overflow: hidden;
+}
+
+.root :global([data-adapttable-part="table"]) {
+  background: transparent;
+}
+
+/* A sortable header draws its name in a button of its own, so the header's type reaches inside it too. */
+.root :global([data-adapttable-part="table"] thead th),
+.root :global([data-adapttable-part="table"] thead th *) {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mantine-color-dimmed);
+}
+
+.root :global([data-adapttable-part="table"] :is(th, td)) {
+  padding-inline: var(--mantine-spacing-md);
+}
+
+.root :global([data-adapttable-part="table"] tbody tr:last-child td) {
+  border-block-end: none;
+}
+
+.root :global([data-adapttable-part="cards"]) {
+  display: grid;
+  /* A screen whose cards carry sentences sets a wider --card-min so they read. */
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min, 260px), 100%), 1fr));
+  gap: var(--mantine-spacing-sm);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.root :global([data-adapttable-part="card"]) {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.root :global([data-adapttable-part="card"]):hover {
+  transform: translateY(-1px);
+  box-shadow: var(--surface-shadow-lifted);
+}
+
+/* The card's own content fills it edge to edge, so a press anywhere on the card lands on it. */
+.cardBody {
+  position: relative;
+  height: 100%;
+  padding: var(--mantine-spacing-md);
+}
+
+/* The title's button stretches over the whole card; the card's other controls stay above it. */
+.cardBody[data-opens="true"] .cardTitle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cardBody[data-opens="true"] :is(button, a, input, select, textarea, label, [role="button"], [role="checkbox"], [role="menuitem"]):not(.cardTitle) {
+  position: relative;
+  z-index: 1;
+}
+
+.cardBody[data-opens="true"] {
+  cursor: pointer;
+}
+
+/* The title takes the width its row leaves, and gives it back to a badge beside it. */
+.cardTitle {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
+
+/* The title is the card's button: the ring goes round the whole card it opens, inside its edge so a scrolling list never clips it. */
+.root .cardTitle:focus-visible {
+  outline: none;
+}
+
+.root :global([data-adapttable-part="card"]):has(.cardTitle:focus-visible) {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+/* The pager sits on the same glass as the rows it turns, so its words read over any background. */
+.pager {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+/* A badge in a cell is read whole: the column grows to it rather than cutting its word. */
+.root td :global(.mantine-Badge-root) {
+  min-width: max-content;
+}

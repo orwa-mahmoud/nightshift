@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
+    "resume",
+    "--id",
+    "abcd",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "updated schedule abcd\nschedule abcd\nfile: <root0.c>/.nightshift/schedules/nightly-tests-abcd.md\nscope: project\nname: Nightly tests\nstatus: active\ncadence: daily\ntime: 04:05\nkind: prompt\noverlap: skip\nmissed: run\ncreated: 2026-12-12 09:00 (UTC+04:00)\nwhen: daily at 04:05\nprompt: run the tests\nruns:\nr123\tdone\t2026-12-12T00:05:00Z\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

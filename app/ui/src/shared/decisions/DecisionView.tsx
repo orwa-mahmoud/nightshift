@@ -1,0 +1,172 @@
+import { NAMESPACES } from "@core/constants";
+import { Anchor, Badge, Group, Paper, SimpleGrid, Stack, Text } from "@mantine/core";
+import { useFormat } from "@shared/format";
+import { Blocks, Inlines } from "@shared/markdown/Blocks";
+import type { Block, Inline } from "@shared/markdown/parse";
+import { parseBlocks, parseInline, plainText } from "@shared/markdown/parse";
+import { recordLinks } from "@shared/records/paths";
+import { Fact, RecordPart } from "@shared/records/RecordPart";
+import type { RecordEntry, ReaderSurface } from "@shared/records/RecordReader";
+import { READER_SURFACES, RecordReader } from "@shared/records/RecordReader";
+import { useCallback, useMemo, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { DECISION_STATES } from "@contracts/plans";
+import classes from "./decision-view.module.css";
+import { type Answer, AnswerForm, type AnswerFormState, decisionKey, type ProjectDecision, STATE_COLOURS } from "./answer";
+import { wentTo } from "./went-to";
+
+/** A line a decision writes as `**Label:** text`: its default, how to undo it, any other choice it names. */
+const OPTION = /^\*\*([^*:\n]+):\*\*(.*)$/;
+
+const ANSWER_HEADING = "\n## Answer\n";
+
+/** What was asked, without the last answer under it, which the card shows as its answer. */
+const askedIn = (text: string): string => {
+  const whole = `\n${text.replaceAll("\r\n", "\n")}`;
+  const at = whole.lastIndexOf(ANSWER_HEADING);
+  return at < 0 ? whole.slice(1) : whole.slice(1, at);
+};
+
+/** A decision's text taken apart: the question, and each option it names. */
+export interface DecisionParts {
+  readonly question: readonly Block[];
+  readonly options: readonly { readonly label: string; readonly text: readonly Inline[] }[];
+}
+
+export const decisionParts = (text: string): DecisionParts => {
+  const question: string[] = [];
+  const options: { label: string; text: readonly Inline[] }[] = [];
+  for (const line of text.split("\n")) {
+    const option = OPTION.exec(line.trim());
+    if (option === null) question.push(line);
+    else options.push({ label: (option[1] ?? "").trim(), text: parseInline((option[2] ?? "").trimStart()) });
+  }
+  return { question: parseBlocks(question.join("\n")), options };
+};
+
+/**
+ * One decision as a card: where it was parked and when, its question, each option it names, and
+ * its answer. Its title is the question, so it leads the card; the reader's heading stays short. An open one carries the controls that answer it.
+ */
+export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{ decision: ProjectDecision; onAnswered: () => void; initial?: Answer | undefined; form?: AnswerFormState | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const format = useFormat();
+  const parts = useMemo(() => decisionParts(askedIn(decision.text)), [decision.text]);
+  const links = useMemo(() => recordLinks(decision.projectId, decision.path), [decision.projectId, decision.path]);
+  const open = decision.state === DECISION_STATES.open && !decision.notice;
+  const went = wentTo(decision);
+  return (
+    <Stack gap="md" data-testid="decision-view">
+      <section className={classes.ask} data-part="question" aria-label={t("card.question")}>
+        <Text className={classes.askTitle}>
+          <Inlines inline={parseInline(decision.title)} />
+        </Text>
+        {parts.question.length > 0 && (
+          <div data-testid="decision-text" className={classes.question}>
+            <Blocks blocks={parts.question} context={links} />
+          </div>
+        )}
+      </section>
+      <Group component="header" data-part="header" gap="xs" wrap="wrap" align="center">
+        <Badge variant="light" color={STATE_COLOURS[decision.state]} style={{ flex: "none" }} data-testid="decision-status">
+          {t(`state.${decision.state}`)}
+        </Badge>
+        <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          {[decision.projectName, decision.run, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
+        </Text>
+      </Group>
+      {parts.options.length > 0 && (
+        <RecordPart title={t("card.options")} part="options">
+          <SimpleGrid cols={{ base: 1, sm: parts.options.length > 1 ? 2 : 1 }} spacing="sm">
+            {parts.options.map((option) => (
+              <Paper key={option.label} withBorder radius="md" p="sm" data-testid="decision-option">
+                <Fact label={option.label}>
+                  <Inlines inline={option.text} context={links} />
+                </Fact>
+              </Paper>
+            ))}
+          </SimpleGrid>
+        </RecordPart>
+      )}
+      <RecordPart title={t("card.answer")} part="answer">
+        {open ? (
+          <AnswerForm key={decisionKey(decision)} decision={decision} onAnswered={onAnswered} initial={initial} form={form} />
+        ) : (
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            <Fact label={t("columns.status")}>{t(`state.${decision.state}`)}</Fact>
+            {decision.by !== "" && <Fact label={t("card.by")}>{decision.by}</Fact>}
+            <Fact label={t("card.answered")}>{decision.answeredAt === "" ? t("card.answeredUnknown") : format.dateTime(decision.answeredAt)}</Fact>
+            {decision.answer !== "" && <Fact label={t("card.said")}>{decision.answer}</Fact>}
+            {went !== null && (
+              <Fact label={t(`card.went.${went.kind}`)}>
+                <Anchor component={Link} to={went.link} size="sm">
+                  <bdi>{went.title}</bdi>
+                </Anchor>
+              </Fact>
+            )}
+          </SimpleGrid>
+        )}
+      </RecordPart>
+    </Stack>
+  );
+};
+
+/** A decision's title as a person reads it: its Markdown marks taken out. */
+export const decisionTitle = (decision: ProjectDecision): string => plainText(parseInline(decision.title));
+
+/** The item a decision belongs to, as its short name: the part of its item line before the dash that starts the title. */
+const itemNameOf = (line: string): string | undefined => {
+  const dash = line.search(/\s—\s/);
+  const name = dash < 0 ? "" : line.slice(0, dash).trimEnd();
+  return name === "" ? undefined : name;
+};
+
+/** The reader's short heading for a decision: which item it is about, when it names one. */
+const useDecisionHeading = () => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  return useCallback(
+    (decision: ProjectDecision): string => {
+      const item = itemNameOf(decision.item);
+      return item === undefined ? t("reader.heading") : t("reader.headingOn", { item });
+    },
+    [t],
+  );
+};
+
+/**
+ * One decision as an entry of the reader. In full view, answering it opens `next`; otherwise it
+ * closes the reader. `initial` is the answer its form opens on.
+ */
+const decisionEntry = (decision: ProjectDecision, next: ProjectDecision | undefined, onOpen: (key: string | null) => void, initial: Answer | undefined, heading: string): RecordEntry => ({
+  key: decisionKey(decision),
+  title: decisionTitle(decision),
+  heading,
+  filePath: decision.path,
+  render: ({ full }) => <DecisionView decision={decision} initial={initial} onAnswered={() => { onOpen(full && next !== undefined ? decisionKey(next) : null); }} />,
+});
+
+/**
+ * The decisions of a list, one open at a time: a dialog over the page, or filling the screen.
+ * In full view an answered decision gives way to the next one, so a run of them is answered
+ * without leaving it. `startAnswer` is the answer the opened decision's form starts on.
+ */
+export const DecisionReader = ({
+  decisions,
+  openKey,
+  onOpen,
+  surface = READER_SURFACES.dialog,
+  startAnswer,
+}: Readonly<{ decisions: readonly ProjectDecision[]; openKey: string | null; onOpen: (key: string | null) => void; surface?: ReaderSurface; startAnswer?: Answer | undefined }>) => {
+  const found = decisions.find((decision) => decisionKey(decision) === openKey);
+  // An answer can take the open decision out of the list before its form hears back; the reader
+  // keeps it until it closes, so the person's own answer never reads as the record going away.
+  const held = useRef<ProjectDecision | undefined>(undefined);
+  if (found !== undefined) held.current = found;
+  else if (held.current !== undefined && decisionKey(held.current) !== openKey) held.current = undefined;
+  const opened = found ?? held.current;
+  const shown = found === undefined && opened !== undefined ? [...decisions, opened] : decisions;
+  const headingOf = useDecisionHeading();
+  const entries = useMemo<readonly RecordEntry[]>(() => shown.map((decision, index) => decisionEntry(decision, shown[index + 1] ?? shown[index - 1], onOpen, decisionKey(decision) === openKey ? startAnswer : undefined, headingOf(decision))), [shown, onOpen, openKey, startAnswer, headingOf]);
+  return <RecordReader projectId={opened?.projectId ?? ""} entries={entries} openKey={openKey} onOpen={onOpen} surface={surface} />;
+};

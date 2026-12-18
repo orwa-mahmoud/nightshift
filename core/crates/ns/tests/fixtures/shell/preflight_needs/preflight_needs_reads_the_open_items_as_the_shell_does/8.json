@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "preflight: 4 open items, 1 with gaps\nitem 2 [punch-list] 2. Containers. <!-- id: aa11 -->\n  needs containers (allowed only for the approved plan)\n  needs global-packages (allowed)\nitem 4 [punch-list] 4. Plain word item.\n  needs nothing\nitem 1 [work-orders] Start the db with systemctl start postgresql\n  needs daemons (allowed)\nitem 2 [work-orders] gh auth login then ship\n  needs external-services (allowed)\ngaps: containers (item 2)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

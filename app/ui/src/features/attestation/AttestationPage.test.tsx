@@ -1,0 +1,316 @@
+import type { ActionPayload, KeyChange, RosterKey, Verification, VerifiedAction } from "@contracts/attestation";
+import { ATTESTATION_PATHS, VERIFICATIONS } from "@contracts/attestation";
+import { PERSON_CLICK_HEADER, REQUESTER } from "@contracts/delegation";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { fillPath } from "@shared/api/paths";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { AttestationPage } from "./AttestationPage";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+const PROJECT = "p1";
+const path = (template: string) => fillPath(template, { projectId: PROJECT });
+
+const payloadOf = (actionId: string, overrides: Partial<ActionPayload> = {}): ActionPayload => ({
+  v: 1,
+  action: "item.approve",
+  actionId,
+  workspace: "harbor",
+  targets: ["punch-list.md#4"],
+  revision: "sha256:aa11",
+  outcome: "approved",
+  at: "2026-12-13T09:00:00Z",
+  actor: "ana",
+  role: "approved",
+  character: null,
+  delegation: null,
+  agent: null,
+  keyId: "k-ana",
+  ...overrides,
+});
+
+const actionOf = (actionId: string, verification: Verification, overrides: Partial<VerifiedAction> = {}, payload: Partial<ActionPayload> = {}): VerifiedAction => ({
+  payload: payloadOf(actionId, payload),
+  verification,
+  reason: `reason for ${actionId}`,
+  uncertainTiming: false,
+  introduced: null,
+  conflicts: [],
+  authority: null,
+  required: false,
+  ...overrides,
+});
+
+const keyOf = (keyId: string, overrides: Partial<RosterKey> = {}): RosterKey => ({
+  keyId,
+  person: "ana",
+  fingerprint: "SHA256:AbCd1234",
+  kind: "device",
+  addedAt: "2026-12-01T09:00:00Z",
+  revokedAt: null,
+  replacedBy: null,
+  authorizedBy: "recovery",
+  trustedByMe: false,
+  trusted: false,
+  mine: true,
+  grant: null,
+  ...overrides,
+});
+
+let actions: VerifiedAction[];
+let alerts: VerifiedAction[];
+let keys: RosterKey[];
+let missingHistory: string[];
+let sent: StubRequest[];
+
+const open = (catalog = new ActionCatalog()) => {
+  renderWithProviders(
+    <MemoryRouter>
+      <AttestationPage />
+    </MemoryRouter>,
+    { catalog },
+  );
+  return catalog;
+};
+
+const cardOf = async (actionId: string, within_: HTMLElement | Document = document): Promise<HTMLElement> =>
+  waitFor(() => {
+    const card = [...within_.querySelectorAll<HTMLElement>("[data-testid='attested-action']")].find((node) => node.dataset.action === actionId);
+    if (card === undefined) throw new Error(`no card for ${actionId}`);
+    return card;
+  });
+
+const keyCardOf = async (keyId: string): Promise<HTMLElement> =>
+  waitFor(() => {
+    const card = screen.getAllByTestId("roster-key").find((node) => node.dataset.key === keyId);
+    if (card === undefined) throw new Error(`no key ${keyId}`);
+    return card;
+  });
+
+const keyChanges = (): KeyChange[] => sent.filter((request) => request.url === path(ATTESTATION_PATHS.keyChange)).map((request) => request.body as KeyChange);
+
+describe("the signatures page", () => {
+  beforeEach(() => {
+    actions = [];
+    alerts = [];
+    keys = [];
+    missingHistory = [];
+    sent = [];
+    stubFetch((request) => {
+      const { url, method } = request;
+      if (method !== "GET") {
+        sent.push(request);
+        if (url === path(ATTESTATION_PATHS.dispute)) {
+          const { actionId } = request.body as { actionId: string };
+          // The server records the dispute beside the original, which it now classifies as disputed.
+          actions = actions.map((action) => (action.payload.actionId === actionId ? { ...action, verification: "disputed" } : action));
+          alerts = alerts.filter((action) => action.payload.actionId !== actionId);
+        }
+        return json({});
+      }
+      if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: PROJECT, name: "harbor", path: "/work/harbor", state: "ready" }] });
+      if (url === path(ATTESTATION_PATHS.verify)) return json({ actions, missingHistory, incomplete: true });
+      if (url === path(ATTESTATION_PATHS.alerts)) return json({ actions: alerts });
+      if (url === path(ATTESTATION_PATHS.keys)) return json({ keys });
+      if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [{ id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "chat", projectId: null, runId: null, title: "Release helper", state: "idle", createdAt: "2026-12-13T08:00:00Z" }] });
+      return json({ settings: {}, hasOwnBackground: false });
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows each of the seven classifications as its own state, and says what no signature proves", async () => {
+    actions = VERIFICATIONS.map((verification) => actionOf(`a-${verification}`, verification));
+    open();
+    for (const verification of VERIFICATIONS) {
+      const card = await cardOf(`a-${verification}`);
+      expect(card).toHaveAttribute("data-verification", verification);
+      expect(within(card).getByTestId("verification")).toHaveAttribute("data-verification", verification);
+    }
+    // Seven names, none shared, so no state reads as another.
+    const names = screen.getAllByTestId("verification").map((badge) => badge.textContent);
+    expect(new Set(names).size).toBe(VERIFICATIONS.length);
+    const summary = screen.getByTestId("verification-summary");
+    for (const verification of VERIFICATIONS) expect(summary.querySelector(`[data-verification='${verification}']`)).toHaveAttribute("data-count", "1");
+    expect(screen.getByTestId("verification-limits")).toHaveTextContent(/not that the work is complete/);
+    expect(screen.getByTestId("verification-limits")).toHaveTextContent(/knows only the revocations it has seen/);
+  });
+
+  it("keeps the introducing commit apart from who signed, and shows conflicts, uncertain timing and missing history", async () => {
+    actions = [
+      actionOf(
+        "a1",
+        "verified",
+        { introduced: { commit: "c0ffee1", author: "Sam Committer", pullRequest: "#42" }, conflicts: ["a2"], uncertainTiming: true },
+        { actor: "ana", keyId: "k-ana", character: { id: "rex", name: "Rex", controlledBy: "bo" }, agent: { sessionId: "s9", host: "codex", model: "gpt" }, delegation: "d1" },
+      ),
+      actionOf("a2", "verified", {}, { actor: "bo", keyId: "k-bo", outcome: "rejected" }),
+    ];
+    missingHistory = ["streams/carla.jsonl"];
+    open();
+    const card = await cardOf("a1");
+    const signed = within(card).getByTestId("signed-by");
+    const introduced = within(card).getByTestId("introduced-by");
+    expect(signed).toHaveTextContent("ana");
+    expect(signed).toHaveTextContent("k-ana");
+    expect(signed).toHaveTextContent("As Rex, controlled by bo");
+    expect(signed).toHaveTextContent("codex · gpt · session s9");
+    expect(signed).toHaveTextContent("d1");
+    expect(signed).not.toHaveTextContent("Sam Committer");
+    expect(introduced).toHaveTextContent("c0ffee1");
+    expect(introduced).toHaveTextContent("Sam Committer");
+    expect(introduced).toHaveTextContent("#42");
+    expect(introduced).not.toHaveTextContent("k-ana");
+    expect(within(card).getByTestId("conflicts")).toHaveTextContent("a2");
+    expect(within(card).getByTestId("uncertain-timing")).toBeInTheDocument();
+    expect(within(await cardOf("a2")).queryByTestId("uncertain-timing")).toBeNull();
+    expect(screen.getByTestId("missing-history")).toHaveTextContent("streams/carla.jsonl");
+    // Both approvals sit under the record they act on.
+    const record = screen.getAllByTestId("record").find((node) => node.dataset.target === "punch-list.md#4");
+    expect(record?.querySelectorAll("[data-testid='attested-action']")).toHaveLength(2);
+  });
+
+  it("inspects a claim in the person's name and disputes it with their header, keeping the original", async () => {
+    const claim = actionOf("a1", "unknown", {}, { actor: "ana", keyId: "k-stranger" });
+    actions = [claim];
+    alerts = [claim];
+    open();
+    const alertsPart = await screen.findByTestId("alerts");
+    const card = await cardOf("a1", alertsPart);
+    await userEvent.click(within(card).getByRole("button", { name: "Inspect" }));
+    expect(JSON.parse(within(card).getByTestId("payload").textContent)).toEqual(claim.payload);
+
+    await userEvent.click(within(card).getByRole("button", { name: "Dispute action a1" }));
+    const form = await screen.findByTestId("dispute-form");
+    const send = within(form).getByRole("button", { name: "Record the dispute" });
+    expect(send).toBeDisabled();
+    await userEvent.type(within(form).getByRole("textbox", { name: /Reason/ }), "  I did not approve this  ");
+    await userEvent.click(send);
+    await waitFor(() => { expect(sent).toHaveLength(1); });
+    expect(sent[0]).toMatchObject({ url: path(ATTESTATION_PATHS.dispute), method: "POST", body: { actionId: "a1", reason: "I did not approve this" } });
+    expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
+    // The original is still listed, now disputed, and no longer an open alert.
+    await waitFor(async () => { expect(await cardOf("a1")).toHaveAttribute("data-verification", "disputed"); });
+    await waitFor(() => { expect(screen.getByTestId("alerts")).toHaveTextContent("Nothing in your name fails to verify."); });
+  });
+
+  it("registers, rotates and revokes keys only from the person's click, each with their header", async () => {
+    keys = [keyOf("k1", { trustedByMe: true })];
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Register this device's key" }));
+    let form = await screen.findByTestId("key-form");
+    await userEvent.type(within(form).getByRole("textbox", { name: /Name for this device/ }), "work laptop");
+    await userEvent.click(within(form).getByRole("button", { name: "Register" }));
+    await waitFor(() => { expect(keyChanges()).toHaveLength(1); });
+
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Rotate key k1" }));
+    form = await screen.findByTestId("key-form");
+    await userEvent.click(within(form).getByRole("button", { name: "Rotate" }));
+    await waitFor(() => { expect(keyChanges()).toHaveLength(2); });
+
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke key k1" }));
+    form = await screen.findByTestId("key-form");
+    await userEvent.click(within(form).getByRole("button", { name: "Revoke" }));
+    await waitFor(() => { expect(keyChanges()).toHaveLength(3); });
+
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Revoke key k1" }));
+    form = await screen.findByTestId("key-form");
+    const since = within(form).getByLabelText(/Uncertain since/);
+    await userEvent.type(since, "2026-12-10T08:30");
+    await userEvent.click(within(form).getByRole("button", { name: "Revoke" }));
+    await waitFor(() => { expect(keyChanges()).toHaveLength(4); });
+
+    expect(keyChanges()).toEqual([
+      { op: "register", label: "work laptop" },
+      { op: "rotate", keyId: "k1" },
+      { op: "revoke", keyId: "k1" },
+      { op: "revoke", keyId: "k1", uncertainSince: new Date("2026-12-10T08:30").toISOString() },
+    ]);
+    for (const request of sent) expect(request.headers.get(PERSON_CLICK_HEADER)).toBe("1");
+  });
+
+  it("offers rotate and revoke only on the person's own keys, and says when trust reaches a key through another", async () => {
+    keys = [keyOf("k1", { trustedByMe: true, trusted: true }), keyOf("k2", { person: "bo", mine: false, trusted: true })];
+    open();
+    const own = within(await keyCardOf("k1"));
+    expect(own.getByRole("button", { name: "Rotate key k1" })).toBeInTheDocument();
+    expect(own.getByRole("button", { name: "Revoke key k1" })).toBeInTheDocument();
+    const theirs = within(await keyCardOf("k2"));
+    expect(theirs.queryByRole("button", { name: "Rotate key k2" })).toBeNull();
+    expect(theirs.queryByRole("button", { name: "Revoke key k2" })).toBeNull();
+    expect(theirs.getByText("Trusted through a key you trust")).toBeInTheDocument();
+  });
+
+  it("tells a signature apart from the authority behind it, and flags a required action that does not verify", async () => {
+    actions = [
+      actionOf("a1", "verified", { authority: { held: false, reason: "the grant ended" } }),
+      actionOf("a2", "unsigned", { required: true }),
+    ];
+    open();
+    expect(await screen.findByTestId("authority-not-held")).toHaveTextContent("the grant ended");
+    expect(screen.getByTestId("required-unverified")).toBeInTheDocument();
+  });
+
+  it("trusts a fingerprint only once the one read on the device matches, case and all", async () => {
+    keys = [keyOf("k1", { fingerprint: "SHA256:AbCd1234", trustedByMe: false })];
+    open();
+    await userEvent.click(within(await keyCardOf("k1")).getByRole("button", { name: "Compare and trust key k1" }));
+    const form = await screen.findByTestId("key-form");
+    const typed = within(form).getByRole("textbox", { name: /As read on the device/ });
+    const trust = within(form).getByRole("button", { name: "Trust this key" });
+    await userEvent.type(typed, "SHA256:abcd1234");
+    expect(within(form).getByTestId("fingerprint-match")).toHaveAttribute("data-matches", "false");
+    expect(trust).toBeDisabled();
+    await userEvent.clear(typed);
+    await userEvent.type(typed, "SHA256: AbCd 1234");
+    expect(within(form).getByTestId("fingerprint-match")).toHaveAttribute("data-matches", "true");
+    await userEvent.click(trust);
+    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "trust", keyId: "k1", fingerprint: "SHA256:AbCd1234" }]); });
+    expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
+  });
+
+  it("grants an agent session a scoped key that needs at least one action", async () => {
+    actions = [actionOf("a1", "verified")];
+    open();
+    await cardOf("a1");
+    await userEvent.click(await screen.findByRole("button", { name: "Grant an agent a key" }));
+    const form = await screen.findByTestId("key-form");
+    const grant = within(form).getByRole("button", { name: "Grant" });
+    await userEvent.click(within(form).getByLabelText(/Agent session/, { selector: "input" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "Release helper" }));
+    expect(grant).toBeDisabled();
+    await userEvent.click(within(form).getByLabelText(/Actions it may sign/, { selector: "input" }));
+    await userEvent.click(await within(form).findByRole("option", { name: "attestation.dispute" }));
+    expect(grant).toBeEnabled();
+    await userEvent.click(grant);
+    await waitFor(() => { expect(keyChanges()).toEqual([{ op: "grant", agentSession: "s1", actions: ["attestation.dispute"], until: null }]); });
+    expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBe("1");
+  });
+
+  it("offers agents reads and disputes but no key change, and an agent's dispute never carries the person's header", async () => {
+    actions = [actionOf("a1", "verified")];
+    keys = [keyOf("k1")];
+    const catalog = open();
+    await cardOf("a1");
+    await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain("attestation.dispute"); });
+    const attestationKeys = catalog.list().map((entry) => entry.key).filter((key) => key.startsWith("attestation."));
+    expect(attestationKeys.sort()).toEqual(["attestation.alerts", "attestation.dispute", "attestation.inspect", "attestation.keys", "attestation.list"]);
+
+    const agent = { onBehalf: { requester: REQUESTER, representative: null, delegation: null, agent: { sessionId: "s1", host: "claude", model: null } }, projectId: PROJECT };
+    expect(await catalog.execute({ key: "attestation.inspect", args: { actionId: "a1" }, idempotencyKey: "inspect-1" }, agent)).toMatchObject({ status: "executed", result: { payload: { actionId: "a1" } } });
+    expect(await catalog.execute({ key: "attestation.keys", args: {}, idempotencyKey: "keys-1" }, agent)).toMatchObject({ status: "executed", result: { keys: [{ keyId: "k1" }] } });
+
+    const held = await catalog.execute({ key: "attestation.dispute", args: { actionId: "a1", reason: "wrong revision" }, idempotencyKey: "dispute-1" }, agent);
+    expect(held).toMatchObject({ status: "awaiting-approval" });
+    expect(sent).toEqual([]);
+    expect(await catalog.decide("dispute-1", true)).toMatchObject({ status: "executed" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ url: path(ATTESTATION_PATHS.dispute), body: { actionId: "a1", reason: "wrong revision" } });
+    expect(sent[0]?.headers.get(PERSON_CLICK_HEADER)).toBeNull();
+  });
+});

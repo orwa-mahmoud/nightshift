@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--top"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "normalize-output: --top needs a value\n"
+  },
+  "code": 1,
+  "changes": []
+}

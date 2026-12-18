@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "tsc",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/tsc/sample.txt",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "tsc: 4 errors, 1 warning in 3 files\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | - | - | TS5023 | Unknown compiler option 'strictNullCheck'. |\n\nshowing 1 of 5 items\nresult: sha256:78365dd543469d756fa531a3e27c9cad46735cdf576ba85d9ad80d436e92ac5f\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/tsc/sample.txt sha256:224470e56228eb5a9e1e7a365493095d0a1f3230e56607c4ea2fdf807d0ec08d\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

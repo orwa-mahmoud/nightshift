@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "npm-audit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/npm-audit/sample.json",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"critical\":1,\"high\":1,\"info\":0,\"low\":0,\"moderate\":1,\"total\":3},\"digest\":\"5670fd4dca80d92b74e98eca2f10a9a3d86eaef388b3e9369e4a9c58d274b10e\",\"files\":3,\"format\":\"npm-audit\",\"headline\":\"npm-audit: 3 vulnerable packages: 1 critical, 1 high, 1 moderate, 0 low, 0 info\",\"input\":\"sample.json\",\"items\":[],\"shown\":0,\"source\":\"7c2318b3ce2c7246e25db0cf37bc871f08297661dc4316f0f782c27a08172447\",\"total\":3,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

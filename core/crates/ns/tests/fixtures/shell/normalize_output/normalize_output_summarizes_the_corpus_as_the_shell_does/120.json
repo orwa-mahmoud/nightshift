@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "sarif",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/broken.sarif"
+  ],
+  "stdout": {
+    "text": "unavailable sarif: the report is not SARIF 2.1\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

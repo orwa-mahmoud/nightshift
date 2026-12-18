@@ -1,0 +1,579 @@
+{
+  "table": "Plans",
+  "columns": {
+    "name": "Plan",
+    "items": "Items",
+    "open": "Open"
+  },
+  "empty": "No plans waiting in this project.",
+  "contract": "Contract",
+  "items": "Items",
+  "worker": "Builds it",
+  "review": "Reviews it",
+  "fallback": "Takes over",
+  "reviewNone": "No review",
+  "inherit": "Project default",
+  "fromPlan": "From the plan: {{seat}}",
+  "then": " then ",
+  "changeRoles": "Change",
+  "defaults": {
+    "label": "Project defaults",
+    "coordinator": "Coordinator",
+    "helper": "Helper",
+    "reviewer": "Reviewer",
+    "notSet": "Not set"
+  },
+  "start": {
+    "label": "Start this plan",
+    "host": "On",
+    "hostHint": "The project has no coordinator default, so pick the agent the shift starts on.",
+    "hostFromPlan": "The plan names the agent the shift starts on. Change it here for this start.",
+    "trustTitle": "Do you trust this folder?",
+    "trust": "The agent asks before it works in a new folder: once you trust it, it can run code and change files there.",
+    "trustAndStart": "Trust the folder and start",
+    "planRoomTitle": "The plan room is open",
+    "planRoom": "A planning conversation is still shaping this project's work, and a shift never starts over it. Leave the room once the plan is ready.",
+    "leavePlanRoom": "Leave the plan room",
+    "go": "Start in the background",
+    "branch": "Branch",
+    "branchHint": "The branch the shift works on. The one the project is on now is filled in.",
+    "settings": "Settings",
+    "noSettings": "The project's own rules",
+    "optionsFailed": "The branches and settings for Start could not be read."
+  },
+  "saved": "Saved",
+  "templates": {
+    "punch-list": "Contract template for a new plan",
+    "failed": "The contract template could not be read."
+  },
+  "openOfTotal": "{{open}} open of {{total}} items",
+  "gates": {
+    "label": "Gates",
+    "none": "The contract names no gate command."
+  },
+  "contractEmpty": "This plan has no contract text.",
+  "contractOpening": "Opening",
+  "read": "Read the plan here",
+  "attempts": "{{count}} attempts, {{pace}}",
+  "attemptLanes": "Lanes: {{lanes}}",
+  "attemptJudge": "Judge: {{judge}}",
+  "attemptOwn": "its own worker",
+  "council": {
+    "label": "Planning council",
+    "intro": "Plan this with any number of models together. You decide.",
+    "none": "No council has worked on this plan yet.",
+    "listFailed": "The councils of this project could not be read.",
+    "busy": "Round going on",
+    "discussion": "Discussion",
+    "revision": "Plan revision {{revision}}",
+    "followsCouncil": "As the council",
+    "start": {
+      "label": "Start a council",
+      "title": "Start a planning council",
+      "hint": "Pick each participant's agent, connection and model. One agent can seat as many participants as you like. Labels and groups are optional, and participants can join or leave later.",
+      "addSeat": "Add a participant",
+      "removeSeat": "Remove participant {{index}}",
+      "go": "Start the council",
+      "seatName": "participant {{index}}"
+    },
+    "seat": {
+      "model": "Agent and model",
+      "modelOf": "Agent and model of {{name}}",
+      "modelPlaceholder": "Pick an agent",
+      "effort": "Effort",
+      "effortOf": "Effort of {{name}}",
+      "defaultEffort": "The model's default",
+      "effortInModel": "Set in the model",
+      "label": "Label",
+      "labelOf": "Label of {{name}}",
+      "labelPlaceholder": "Optional",
+      "groups": "Groups",
+      "groupsOf": "Groups of {{name}}",
+      "context": "Is told",
+      "contextOf": "What {{name}} is told",
+      "character": "Character",
+      "characterOf": "Character of {{name}}",
+      "characterPlaceholder": "The project's or your default"
+    },
+    "settings": {
+      "label": "Council settings",
+      "councilDefault": "Council default",
+      "notSet": "Not set",
+      "context": "What participants are told",
+      "contextHint": "Each participant can have its own.",
+      "contexts": {
+        "changes": "What changed since its last turn",
+        "transcript": "Everything said, word for word"
+      },
+      "autonomy": "Autonomy",
+      "autonomyHint": "How far the participants go before they come back to you.",
+      "autonomies": {
+        "manual": "Manual: you direct every exchange",
+        "collaborative": "Collaborative: they exchange once, then bring decisions to you",
+        "autonomous": "Autonomous: they review and correct until no position changes"
+      },
+      "independentFirst": "Independent first answers",
+      "independentFirstHint": "Nobody sees another's first answer before giving its own.",
+      "pace": "Pace",
+      "paceHint": "How many answer at once.",
+      "paces": {
+        "together": "Everyone asked, together",
+        "groups": "One group at a time",
+        "sequential": "One after another"
+      },
+      "capacity": "This computer has {{cpus}} processors.",
+      "nothingRunning": "No agent conversation of the app is running now.",
+      "running": "Running now: {{running}}.",
+      "ownerDecides": "Decisions that stay yours",
+      "ownerDecidesHint": "In your own words. The participants bring these to you.",
+      "ownerDecidesPlaceholder": "Add a decision and press Enter",
+      "editing": "Who edits the plan",
+      "editings": {
+        "one": "One participant",
+        "named": "The participants named",
+        "owner": "Only you",
+        "all": "Everyone"
+      },
+      "editor": "The participant who edits",
+      "firstParticipant": "The first participant",
+      "editors": "Editors",
+      "verifying": "Who reads an edit back",
+      "verifyings": {
+        "off": "Nobody",
+        "others": "A number of participants other than the editor",
+        "named": "The participants named"
+      },
+      "verifierCount": "How many participants",
+      "verifiers": "Verifiers",
+      "warnAtTokens": "Warn at tokens",
+      "warnAtTokensHint": "A warning when a participant's usage reaches this. Empty warns never.",
+      "budgetTokens": "Budget in tokens",
+      "budgetTokensHint": "A participant that reaches this takes no more turns. Empty sets no budget.",
+      "turns": "Order of turns",
+      "ownOrder": "Use the council's own order",
+      "earlier": "Move {{label}} earlier",
+      "later": "Move {{label}} later"
+    },
+    "actions": {
+      "ask": "Ask",
+      "challenge": "Challenge this",
+      "verify": "Verify independently",
+      "compare": "Compare answers",
+      "apply": "Apply to the plan"
+    },
+    "composer": {
+      "label": "Message to the council",
+      "hint": "Write @all, @label or @group to address someone, or pick recipients below. Nobody named or picked reaches everyone.",
+      "to": "To",
+      "toAll": "Everyone, or as the @names say",
+      "participants": "Participants",
+      "groups": "Groups",
+      "stop": "Stop the round",
+      "busy": "A round is going on. Send again when it ends, or stop it."
+    },
+    "participants": {
+      "label": "Participants",
+      "edits": "Edits the plan",
+      "states": {
+        "idle": "Waiting",
+        "answering": "Answering",
+        "stopped": "Stopped",
+        "left": "Left"
+      },
+      "noUsage": "No usage reported yet",
+      "usage": "{{tokens}} tokens used",
+      "labelOf": "Label of {{label}}",
+      "groupsOf": "Groups of {{label}}",
+      "contextOf": "What {{label}} is told",
+      "open": "Open its conversation",
+      "leave": "Leave",
+      "leaveOf": "Take {{label}} out of the council",
+      "add": "Add to the council",
+      "newSeat": "the new participant",
+      "characterOf": "Character of {{label}}"
+    },
+    "entries": {
+      "none": "Nothing said yet. Ask the council below.",
+      "owner": "You",
+      "everyone": "everyone",
+      "asked": "{{by}} asked question {{question}} of {{to}}",
+      "answeredAlone": "{{participant}} answered question {{question}} on its own",
+      "answered": "{{participant}} answered question {{question}} after the others",
+      "changed": "Changed its position",
+      "kept": "Kept its position",
+      "edited": "{{participant}} edited the plan from revision {{from}} to {{to}}",
+      "editRefused": "{{participant}}'s edit was refused: it was made on revision {{from}}, an older one",
+      "editRefusedHint": "The plan changed after it was read. The participant reads it again before editing.",
+      "verified": "{{participant}} verified revision {{revision}}",
+      "decided": "{{by}} decided question {{question}}",
+      "joined": "{{participant}} joined the council",
+      "left": "{{participant}} left the council",
+      "warning": "{{participant}} has used {{tokens}} tokens, past your warning",
+      "budget": "{{participant}} reached its budget at {{tokens}} tokens and takes no more turns"
+    },
+    "decide": {
+      "label": "Decide",
+      "text": "Your decision on question {{question}}",
+      "hint": "Recorded on the plan's record with every participant's position.",
+      "go": "Record the decision",
+      "cancel": "Cancel"
+    },
+    "problems": {
+      "busy": "A round is going on in this council. Wait for it to end, or stop it.",
+      "refused": "The council refused that: {{detail}}"
+    }
+  },
+  "board": {
+    "label": "Proposal board",
+    "intro": "Work through ideas apart from the plan, alone or with a council. Nothing here changes the plan until you accept it.",
+    "show": "Open the board",
+    "hide": "Close the board",
+    "readFailed": "The board of this plan could not be read.",
+    "alone": "You are working this board alone.",
+    "withCouncil": "This board routes proposals to the plan's council.",
+    "proposals": "Proposals",
+    "apart": "Accepted or set aside",
+    "empty": "No proposal is on the board yet.",
+    "stages": {
+      "propose": "Propose",
+      "review": "Review",
+      "challenge": "Challenge",
+      "revise": "Revise",
+      "approve": "Approve",
+      "verify": "Verify",
+      "sequence": "Sequence",
+      "dispatch": "Dispatch"
+    },
+    "states": {
+      "open": "Open",
+      "accepted": "Accepted",
+      "set-aside": "Set aside",
+      "later": "Kept for later"
+    },
+    "scopes": {
+      "idea": "Idea",
+      "section": "Section",
+      "plan": "Whole plan"
+    },
+    "workflow": {
+      "label": "Stages",
+      "board": "the board",
+      "stagesOf": "Stages of {{name}}",
+      "none": "No stages. Every step is yours to take when you want.",
+      "follows": "Follows the board's stages.",
+      "earlier": "Move {{stage}} ({{index}}) of {{name}} earlier",
+      "later": "Move {{stage}} ({{index}}) of {{name}} later",
+      "remove": "Take {{stage}} ({{index}}) out of {{name}}",
+      "add": "Stage",
+      "addTo": "Stage to add to {{name}}",
+      "addStage": "Add the stage",
+      "followBoard": "Follow the board's stages"
+    },
+    "proposal": {
+      "by": "Put on the board by {{by}}",
+      "target": "About {{target}}",
+      "disagreement": "Disagreement",
+      "earlier": "Move {{title}} earlier",
+      "later": "Move {{title}} later",
+      "accept": "Accept into the plan",
+      "keepForLater": "Keep for later",
+      "reopen": "Open again",
+      "setAside": "Set aside",
+      "acceptedAt": "In the plan since revision {{revision}}",
+      "acceptedAs": "In the plan since revision {{revision}} as item {{item}}",
+      "waiting": "Revision {{revision}} routed for {{stage}} to {{to}}; waiting on {{waiting}}",
+      "savedHolds": "The plan as saved still holds it.",
+      "savedMissing": "The plan as saved no longer holds all of it. Missing: {{missing}}",
+      "combinedInto": "Combined into {{title}}"
+    },
+    "panels": {
+      "revise": "Revise",
+      "reviseOf": "Revise {{title}}",
+      "route": "Route",
+      "routeOf": "Route {{title}}",
+      "compare": "Compare",
+      "compareOf": "Compare the revisions of {{title}}",
+      "workflow": "Stages",
+      "workflowOf": "Stages of {{title}}"
+    },
+    "revise": {
+      "label": "New revision",
+      "labelOf": "New revision of {{title}}",
+      "save": "Save the revision"
+    },
+    "route": {
+      "alone": "This board has no council to route to. Start a council on this plan to send proposals to participants.",
+      "stage": "Stage",
+      "stageOf": "Stage {{title}} is routed for",
+      "mode": "How",
+      "modeOf": "How {{title}} is routed",
+      "modes": {
+        "independent": "Each on its own",
+        "together": "Together, seeing each other",
+        "ordered": "One after another"
+      },
+      "to": "Participants",
+      "orderedHint": "They answer in the order you pick them.",
+      "send": "Send the latest revision"
+    },
+    "compare": {
+      "left": "Left",
+      "right": "Right",
+      "leftOf": "Revision of {{title}} on the left",
+      "rightOf": "Revision of {{title}} on the right",
+      "revision": "Revision {{number}}",
+      "byAt": "Revision {{number}} by {{by}}, {{at}}",
+      "against": "written against plan revision {{revision}}",
+      "noResponses": "Nobody has answered this revision yet.",
+      "response": "{{participant}} on {{stage}}",
+      "positions": {
+        "agrees": "Holds it",
+        "disagrees": "Does not hold it",
+        "none": "No position"
+      }
+    },
+    "combine": {
+      "pick": "Pick {{title}} to combine",
+      "hint_one": "{{count}} proposal picked. The originals are set aside once combined.",
+      "hint_other": "{{count}} proposals picked. The originals are set aside once combined.",
+      "title": "Title of the combined proposal",
+      "text": "Text of the combined proposal",
+      "go": "Combine"
+    },
+    "add": {
+      "title": "Title",
+      "scope": "About",
+      "target": "Heading or item",
+      "targetHint": "The plan heading or item id it changes.",
+      "text": "Proposal",
+      "textHints": {
+        "idea": "The new item, as it would read in the plan.",
+        "section": "The edits it makes to that part of the plan: in each block, the text to find, exactly once in the plan, then what it becomes.",
+        "plan": "The edits it makes across the plan, as find-and-replace blocks, or what to evaluate against your goals."
+      },
+      "go": "Put on the board",
+      "editBlock": "Add a find-and-replace block"
+    },
+    "sequence": {
+      "label": "Proposed order",
+      "none": "The plan has no open items to order.",
+      "cycle": "These items wait on one another in a circle: {{items}}",
+      "unmet": "Item {{item}} waits on {{missing}}, which the plan does not have.",
+      "written": "As written in the plan. Move an item to change its place; its id and what it waits on stay as they are.",
+      "earlier": "Move {{title}} one place earlier",
+      "later": "Move {{title}} one place later"
+    },
+    "launch": {
+      "label": "Approval and launch",
+      "hint": "Approving a revision launches nothing. Dispatch it from here, start it by hand from the top of the page, schedule it, or keep it for later.",
+      "schedule": "Schedule this plan",
+      "notApproved": "No revision of the plan is approved for launch.",
+      "approved": "Revision {{revision}} approved for launch, {{at}}.",
+      "movedTitle": "The plan changed since its approval",
+      "moved": "You approved revision {{approved}}; the plan is now at revision {{now}}. A dispatch is refused until you approve the plan as it stands, and the refusal lists what changed.",
+      "approve": "Approve revision {{revision}} for launch",
+      "approveNone": "The plan has no revision to approve yet",
+      "seat": "Agent the shift starts on",
+      "dispatch": "Dispatch the approved revision",
+      "dispatchedAs": "Revision {{revision}} was dispatched {{at}} as run",
+      "failed": "Revision {{revision}} could not start: {{failure}}"
+    },
+    "problems": {
+      "stale": "The board changed since you last read it. It now shows as it stands; make your change again.",
+      "refused": "The board refused that: {{detail}}",
+      "planChanged": "The plan moved on to revision {{revision}} since you last read it. The board and the plan now show as they stand; accept again if it still fits.",
+      "approvalOutdated": "The plan changed since the revision you approved, so nothing was dispatched. Approve the plan as it stands to dispatch it. What changed:",
+      "notAuthorized": "No delegation lets the representative do that: {{detail}}"
+    },
+    "changes": {
+      "item": {
+        "added": "Item {{item}} added: {{title}}",
+        "removed": "Item {{item}} removed: {{title}}",
+        "edited": "Item {{item}} edited: {{title}}"
+      },
+      "contract": {
+        "added": "Text added above the items",
+        "removed": "Text removed above the items",
+        "edited": "The text above the items edited"
+      }
+    }
+  },
+  "new": {
+    "label": "New plan",
+    "message": "Open the plan room for this project with the plan skill. Ask me first what I want to build, then shape the plan with me.",
+    "needsAgent": "Install an agent with the Nightshift plugin to make a plan."
+  },
+  "inheritAll": "Built, reviewed and taken over by the project's defaults",
+  "pick": {
+    "placeholder": "Pick a plan, or name a new one",
+    "starts": "Starts a new plan: {{name}}"
+  },
+  "edit": {
+    "item": "Edit the item",
+    "add": "Add an item",
+    "more": "More for {{title}}",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "removeTitle": "Remove this item?",
+    "title": "Title",
+    "what": "What to build",
+    "verify": "How it is checked",
+    "evidence": "What shows it",
+    "commit": "Commit message",
+    "heading": "Heading",
+    "text": "Text",
+    "commands": "Commands",
+    "addSection": "Add a section",
+    "hints": {
+      "what": "One bullet for each thing. \"After item 2.\" says what it waits for.",
+      "verify": "What must hold before it counts as done: a command, or a look at the screen.",
+      "evidence": "What a reader can look at, such as a screenshot. Optional.",
+      "commit": "Optional.",
+      "commands": "One command on each line, as you would type it."
+    },
+    "changed": {
+      "title": "It changed while you were writing",
+      "body": "Someone changed this in an editor or in another session. It now says:",
+      "theirs": "Take what it says now",
+      "mine": "Keep mine"
+    }
+  },
+  "lacks": {
+    "label": "What this plan lacks",
+    "note": "A list to read. The plan starts with or without them.",
+    "item": "Item {{item}}",
+    "verify": "No way to check these is written down.",
+    "evidence": "Nothing is named that will show these are done.",
+    "gates": "No command checks the work as a whole.",
+    "addGates": "Add checks",
+    "missing": "Item {{item}} waits for item {{other}}, which is not in the plan.",
+    "later": "Item {{item}} waits for item {{other}}, which comes after it."
+  },
+  "run": {
+    "label": "How the run works",
+    "source": {
+      "plan": "Set on this plan.",
+      "project": "The project's setting.",
+      "built-in": "The built-in value."
+    },
+    "units": {
+      "items": "items",
+      "minutes": "min",
+      "hours": "h"
+    },
+    "checks": {
+      "label": "When the checks run",
+      "count": "How many",
+      "plan": "As the plan words it",
+      "never": "Never",
+      "end": "Once, at the end",
+      "item": "After each item",
+      "items": "After every so many items",
+      "minutes": "Every so many minutes",
+      "says": {
+        "never": "No check runs.",
+        "end": "Checks run once, after the last item.",
+        "item": "Checks run before each item is ticked, and once more at the end.",
+        "items": "Checks run after every {{number}} items, and once more at the end.",
+        "minutes": "Checks run every {{number}} minutes, and once more at the end.",
+        "plan": "The plan says in its own words when the checks run."
+      }
+    },
+    "questions": {
+      "label": "When only you can decide",
+      "go-on": "Use the default and go on",
+      "default": "Ask me, then use the default",
+      "defer": "Ask me, then leave it open",
+      "says": {
+        "go-on": "The shift picks the default, goes on, and leaves the question for you.",
+        "default": "It asks you, waits {{number}} minutes, then uses the default.",
+        "defer": "It asks you, waits {{number}} minutes, then goes on with other work.",
+        "wait": "It asks you and waits until you answer."
+      },
+      "waitMinutes": "Minutes to wait",
+      "wait": "Ask me and wait for my answer"
+    },
+    "hours": {
+      "label": "How long it may last",
+      "count": "Hours",
+      "none": "Until the list is done",
+      "some": "At most so many hours",
+      "says": {
+        "none": "It ends when every item is done.",
+        "some": "It starts nothing new after {{number}} hours, and finishes what is in hand."
+      }
+    }
+  },
+  "team": {
+    "label": "Who works on what",
+    "main": {
+      "label": "Main agent",
+      "none": "Whoever starts it",
+      "says": {
+        "none": "You pick the agent when you start the plan.",
+        "some": "{{agent}} runs the plan and hands items out."
+      }
+    },
+    "helpers": {
+      "label": "Helpers",
+      "contract": "As the contract says",
+      "none": "Works alone",
+      "some": "Up to so many at once",
+      "count": "How many helpers at once",
+      "atOnce": "at once",
+      "says": {
+        "contract": "It works alone, unless the contract allows helpers.",
+        "none": "It works every item itself.",
+        "some": "Never more than {{number}} helpers work at the same time."
+      }
+    },
+    "models": {
+      "label": "Which models the helpers are",
+      "count": "How many of {{model}}",
+      "remove": "Remove {{model}}",
+      "add": "Add a model",
+      "any": "The main agent picks them.",
+      "named": "Each one works the item that names it. A fallback may still step in."
+    }
+  },
+  "order": {
+    "together": {
+      "label": "At the same time",
+      "why": "They touch different files and wait for nothing."
+    },
+    "inTurn": {
+      "label": "One after the other",
+      "why": "They touch the same files: {{files}}"
+    },
+    "waiting": {
+      "label": "Waits",
+      "why": "For {{items}}."
+    },
+    "unclear": {
+      "label": "Not enough to tell",
+      "why": "No file is named, so they may touch the same ones."
+    }
+  },
+  "earlier": {
+    "label": "Earlier items on this project",
+    "none": "Not enough earlier items to tell.",
+    "done": "{{done}} of {{items}} done",
+    "sentBack": "sent back: {{count}}",
+    "usually": "usually {{time}}"
+  },
+  "suggest": {
+    "ask": "Suggest a model for each item",
+    "again": "Suggest again",
+    "acceptAll": "Use all ({{count}})",
+    "ignoreAll": "Ignore all",
+    "accept": "Use it",
+    "ignore": "Ignore",
+    "unsure": "Not enough to tell",
+    "builder": "Suggested: {{agent}}",
+    "files": "Likely touches {{files}}",
+    "note": "A suggestion changes nothing until you use it.",
+    "needsAgent": "Install an agent and sign in to ask for suggestions.",
+    "message": "Suggest who works on what in the plan \"{{name}}\" ({{key}}). Read it with plan.work, and look in the project for the files each item will touch. For each open item suggest a model by how hard it is and how it can be checked, using how earlier items went when there are enough. When there is not enough to tell, say so and what is missing. Show them with plan.suggest, change nothing in the plan, and end with two or three sentences on what can run at the same time and why."
+  }
+}

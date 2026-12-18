@@ -1,0 +1,19 @@
+ns projects — the person's Nightshift projects, one absolute path per line.
+
+  ns projects [--project DIR] [list]
+  ns projects [--project DIR] add [DIR]
+  ns projects [--project DIR] remove DIR
+  ns projects found
+  ns projects import
+
+The list lives in the per-user folder: $XDG_CONFIG_HOME/nightshift/projects.md, or
+~/.config/nightshift/projects.md when that is unset. On Windows it is
+%APPDATA%\nightshift\projects.md. Setup and a shift add their project once. A path that is
+no longer a folder is listed as missing and stays until it is removed. A folder under the
+system temporary directory is not added by setup or a shift; add records it.
+
+list prints one path per line, then a tab and the word missing when the folder is gone.
+add prints added or already, and the path. remove prints removed and the path.
+found prints the Nightshift projects Claude Code, Codex and Cursor have worked in that the list
+does not hold yet, one per line, read from those agents' own records; import adds them all.
+Exit: 0 done · 1 usage · 2 refused

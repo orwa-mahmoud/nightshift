@@ -1,0 +1,117 @@
+{
+  "title": "Delegations",
+  "intro": "Decide what a representative may do for you: which projects, actions, sessions and decisions, at which level, and until when. Nothing is delegated until you grant it here, and revoking takes effect at once, even for an action already waiting its turn. With no delegation, every change an agent asks for waits for you.",
+  "who": {
+    "requester": "Asked by",
+    "representative": "Representative",
+    "agent": "Carried out by",
+    "delegation": "Under delegation",
+    "you": "You",
+    "noCharacter": "The assistant, with no character",
+    "byHand": "You, by hand"
+  },
+  "draft": {
+    "title": "Send this draft?",
+    "body": "A representative prepared this change but may only draft it. Nothing happens until you send it yourself.",
+    "send": "Send",
+    "discard": "Discard"
+  },
+  "form": {
+    "representative": "Representative",
+    "level": "Level",
+    "projects": "Projects",
+    "everyProject": "Every project",
+    "actions": "Actions",
+    "everyAction": "Every action its level allows",
+    "sessions": "Sessions it may relay to",
+    "everySession": "Every session in its projects",
+    "decisions": "May answer parked decisions",
+    "until": "Until",
+    "untilHint": "Leave empty to keep it until you revoke it."
+  },
+  "levels": {
+    "read": {
+      "name": "Guidance only",
+      "hint": "Finds things and shows you the way; changes nothing."
+    },
+    "draft": {
+      "name": "Drafts",
+      "hint": "Prepares changes for you to send yourself."
+    },
+    "approve": {
+      "name": "With your approval",
+      "hint": "Carries out the chosen actions once you allow each one."
+    },
+    "execute": {
+      "name": "Carries out",
+      "hint": "Carries out the chosen actions for you; you can take any of them over."
+    }
+  },
+  "actions": {
+    "grant": "Grant",
+    "grantNew": "Grant a delegation",
+    "change": "Change",
+    "changeOf": "Change the delegation for {{name}}",
+    "revoke": "Revoke",
+    "revokeOf": "Revoke the delegation for {{name}}"
+  },
+  "list": {
+    "label": "What you delegated",
+    "empty": "Nothing is delegated. Every change an agent asks for waits for you.",
+    "kept": "Revoked and ended",
+    "revokedAt": "Revoked {{at}}",
+    "ended": "Ended",
+    "projects": "Projects: {{list}}",
+    "actions": "Actions: {{list}}",
+    "sessions": "Sessions: {{list}}",
+    "decisionsYes": "May answer parked decisions",
+    "decisionsNo": "Does not answer parked decisions",
+    "untilRevoked": "Until you revoke it",
+    "until": "Until {{at}}",
+    "columns": {
+      "who": "For",
+      "level": "Level",
+      "projects": "Projects",
+      "actions": "What it may do",
+      "sessions": "Conversations",
+      "decisions": "Decisions",
+      "until": "Until",
+      "standing": "State"
+    },
+    "standings": {
+      "active": "In force",
+      "revoked": "Revoked",
+      "ended": "Ended"
+    },
+    "withConversation": "While “{{title}}” lasts"
+  },
+  "history": {
+    "label": "What agents asked for",
+    "empty": "No agent has asked for anything since this window opened.",
+    "takeOver": "Take over",
+    "stopRun": "Stop the run",
+    "outcomes": {
+      "queued": "Waiting its turn",
+      "running": "Running",
+      "waiting": "Waiting for you",
+      "done": "Done",
+      "declined": "Declined",
+      "refused": "Refused",
+      "stale": "Out of date",
+      "failed": "Failed"
+    }
+  },
+  "kinds": {
+    "project": "Project",
+    "run": "Run",
+    "item": "Item",
+    "receipt": "Receipt",
+    "evidence": "Evidence",
+    "decision": "Decision",
+    "finding": "Finding",
+    "draft": "Draft",
+    "plan": "Plan",
+    "session": "Conversation",
+    "council": "Council"
+  }
+}

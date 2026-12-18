@@ -1,0 +1,166 @@
+//! Finding what a request in the person's words means, over a project's real records: runs named
+//! alike, items that failed on different days, and the receipts that say when.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_application::app::find::{among, Destination, Project, Sources};
+use nightshift_domain::calendar::{civil_from_days, days_from_civil};
+use nightshift_domain::find::Kind;
+use nightshift_infra::clock::{self, Precision};
+
+/// A folder of its own, removed afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!("ns-find-{name}-{}", std::process::id()));
+        if root.exists() {
+            std::fs::remove_dir_all(&root).expect("an earlier folder is removed");
+        }
+        std::fs::create_dir_all(&root).expect("the folder is made");
+        Self(root)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            eprintln!("{} was not removed: {e}", self.0.display());
+        }
+    }
+}
+
+/// Local noon `days_back` days before today, as UNIX seconds.
+fn noon(days_back: i64) -> i64 {
+    let today = clock::today();
+    let part = |a: usize, b: usize| today[a..b].parse::<i64>().expect("a date");
+    let (y, m, d) =
+        civil_from_days(days_from_civil(part(0, 4), part(5, 7), part(8, 10)) - days_back);
+    clock::parse_local(&format!("{y:04}-{m:02}-{d:02}T12:00:00")).expect("noon is on the clock")
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("the folders are made");
+    std::fs::write(path, text).expect("the record is written");
+}
+
+/// A live run with one item, one receipt whose work ended half an hour after `at`, and one gate
+/// check at `at` that passed or failed.
+fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, passed: bool) {
+    let dir = project.join(".nightshift/runs").join(name);
+    let (id, item_title) = item;
+    let mark = if passed { "x" } else { " " };
+    write(
+        &dir.join("punch-list.md"),
+        &format!("# Punch List — {title}\n\n## Items\n\n- [{mark}] **1. {item_title}.** <!-- id: {id} -->\n"),
+    );
+    let stamp = |s: i64| clock::local_time(s, Precision::Minute).expect("a moment");
+    write(
+        &dir.join(format!("receipts/01-{name}-{id}.md")),
+        &format!(
+            "# 1. {item_title}.\n\n| Time | |\n| --- | --- |\n| span | {} \u{2192} {} |\n",
+            stamp(at),
+            stamp(at + 1800)
+        ),
+    );
+    let exit = i32::from(!passed);
+    write(
+        &dir.join("run/events/worker-test.jsonl"),
+        &format!(
+            "{{\"id\":\"{name}-check\",\"at\":{at},\"kind\":\"check\",\"item\":\"{id}\",\"reason\":\"gate\",\"data\":{{\"command\":\"make inspect\",\"exit\":{exit}}}}}\n"
+        ),
+    );
+}
+
+fn plant(folder: &Folder) -> Sources {
+    let project = folder.0.join("plant");
+    write(&project.join(".nightshift/state-version"), "3\n");
+    run(
+        &project,
+        "nightly-inspection",
+        "Nightly inspection",
+        ("p1mp", "Check the pumps"),
+        noon(1),
+        false,
+    );
+    run(
+        &project,
+        "weekly-inspection",
+        "Weekly inspection",
+        ("v4lv", "Check the valves"),
+        noon(3),
+        false,
+    );
+    run(
+        &project,
+        "inspection-notes",
+        "Inspection notes",
+        ("n0te", "File the notes"),
+        noon(1),
+        true,
+    );
+    Sources {
+        projects: vec![Project {
+            id: "plant-id".into(),
+            name: "Plant".into(),
+            path: project,
+        }],
+        sessions: Vec::new(),
+        councils: Vec::new(),
+    }
+}
+
+fn found(sources: &Sources, request: &str) -> Vec<Destination> {
+    among(sources, request, &clock::today(), &clock::local_day).expect("the records read")
+}
+
+#[test]
+fn yesterdays_failed_inspection_is_the_run_whose_item_failed_yesterday_with_its_receipt_and_time() {
+    let folder = Folder::new("yesterday");
+    let sources = plant(&folder);
+    let all = found(&sources, "Show me yesterday's failed inspection");
+    let first = &all[0];
+    assert_eq!(
+        (first.kind, first.run_id.as_deref()),
+        (Kind::Run, Some("nightly-inspection")),
+        "{all:#?}"
+    );
+    assert_eq!(first.path, "/projects/plant-id/runs/nightly-inspection");
+    assert_eq!(first.matched, ["inspection", "failed", "yesterday"]);
+    let receipt = all
+        .iter()
+        .find(|d| d.kind == Kind::Receipt && d.run_id.as_deref() == Some("nightly-inspection"))
+        .expect("the run's receipt is among the places");
+    // The receipt's own table rounds its span to the minute.
+    let ended = (noon(1) + 1800) / 60 * 60;
+    assert_eq!(receipt.at, Some(ended));
+    assert_eq!(
+        receipt.path,
+        "/projects/plant-id/runs/nightly-inspection?highlight=receipt%3A01-nightly-inspection-p1mp"
+    );
+    assert_eq!(receipt.title, "Check the pumps.");
+    assert!(
+        all.iter()
+            .any(|d| d.kind == Kind::Item && d.run_id.as_deref() == Some("nightly-inspection")),
+        "{all:#?}"
+    );
+    // The ones that failed another day, or did not fail, are not what was asked for.
+    assert!(
+        all.iter()
+            .all(|d| d.run_id.as_deref() == Some("nightly-inspection")),
+        "{all:#?}"
+    );
+}
+
+#[test]
+fn an_ambiguous_request_answers_every_place_it_may_mean_and_an_unknown_one_none() {
+    let folder = Folder::new("ambiguous");
+    let sources = plant(&folder);
+    let runs: Vec<Option<String>> = found(&sources, "the inspection run")
+        .into_iter()
+        .filter(|d| d.kind == Kind::Run)
+        .map(|d| d.run_id)
+        .collect();
+    assert_eq!(runs.len(), 3, "{runs:?}");
+    assert_eq!(found(&sources, "the lighthouse keeper"), Vec::new());
+}

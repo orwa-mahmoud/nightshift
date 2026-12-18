@@ -1,0 +1,22 @@
+# seconds, Linux container, one run of tests/run-shard.sh 1 1; install-core-windows.bats needs pwsh
+tests/bad-night-template.bats	1
+tests/bats-assertions.bats	1
+tests/catalog.bats	1
+tests/ci-paths.bats	1
+tests/doc-refs.bats	3
+tests/environment-compatibility.bats	1
+tests/evals.bats	2
+tests/github-templates.bats	1
+tests/hooks-json.bats	2
+tests/install-core.bats	14
+tests/morning-receipt-docs.bats	1
+tests/one-sentence-start.bats	1
+tests/policy-contract.bats	3
+tests/rules-schema.bats	2
+tests/run-parallel.bats	1
+tests/scanner-findings.bats	1
+tests/seo-fixtures.bats	1
+tests/shard.bats	6
+tests/skill-refs.bats	8
+tests/skill-scan-report.bats	1
+tests/workflow-checkout.bats	1

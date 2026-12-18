@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "remove",
+    "<root0.c>/home/work/alpha"
+  ],
+  "stdout": {
+    "text": "removed\t<root0.c>/home/work/alpha\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "config-shell/nightshift/projects.md",
+      "bytes": {
+        "text": "<root0.c>/home/work/beta\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

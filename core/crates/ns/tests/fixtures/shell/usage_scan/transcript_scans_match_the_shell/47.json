@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_usage_cut_line \"$1\" \"$2\"",
+    "bash",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/usage/codex-turn-model.jsonl",
+    "1791939902"
+  ],
+  "stdout": {
+    "text": "3"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

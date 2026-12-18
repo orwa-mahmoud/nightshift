@@ -1,0 +1,397 @@
+//! The effective rules a caller reads: the team's `rules.json`, the member settings the run
+//! selected laid over it, and the run's own `rules.json` over both. A read whose elevation patterns
+//! are usable is copied into the run folder; while a shift is armed, a read that fails falls back
+//! to that copy and says so once. A strict read, the one Start makes, never takes the copy.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, PoisonError};
+
+use nightshift_domain::layout::{run_dir, LAYOUT_VERSION};
+use nightshift_domain::rules::{overlay, scan, Kind, Row};
+
+use crate::records;
+use crate::shift_log;
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+
+const LAST: &str = "last-rules.json";
+const LAST_MEMBER: &str = "last-rules-member.json";
+const LAST_RUN: &str = "last-rules-run.json";
+const NOTED: &str = "last-rules-noted";
+
+/// How a read treats a file that fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strictness {
+    /// While a shift is armed, fall back to the last rules that read.
+    Lenient,
+    /// Fail on any problem: the read Start makes.
+    Strict,
+}
+
+/// What else a fallback reports beside its shift-log line: the parked notice.
+pub trait Notice {
+    /// Park `message` as a notice for the owner.
+    fn park(&self, site: &Site, message: &str);
+}
+
+/// A notice port that parks nothing, for callers that only read.
+pub struct NoNotice;
+
+impl Notice for NoNotice {
+    fn park(&self, _: &Site, _: &str) {}
+}
+
+/// The effective rules, as rows the narrowest layer answers first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rules {
+    pub rows: Vec<Row>,
+}
+
+impl Rules {
+    fn row(&self, p1: &str, p2: &str, p3: &str) -> Option<&Row> {
+        self.rows
+            .iter()
+            .find(|r| r.p1 == p1 && r.p2 == p2 && r.p3 == p3)
+    }
+
+    fn array(&self, p1: &str, p2: &str) -> String {
+        let values: Vec<&str> = self
+            .rows
+            .iter()
+            .filter(|r| r.p1 == p1 && r.p2 == p2 && !r.p3.is_empty())
+            .filter(|r| matches!(r.kind, Kind::String | Kind::Number | Kind::Bool))
+            .map(|r| r.value.as_str())
+            .collect();
+        format!("[{}]", values.join(","))
+    }
+
+    /// One field of a settings block: its text, `null`, compact JSON for an array or a list
+    /// value; `None` when absent.
+    #[must_use]
+    pub fn get_in(&self, block: &str, key: &str) -> Option<String> {
+        let row = self.row(block, key, "")?;
+        Some(match row.kind {
+            Kind::String | Kind::Number | Kind::Bool => json_text(&row.value),
+            Kind::Null => "null".to_owned(),
+            Kind::Array => self.array(block, key),
+            Kind::Json => row.value.clone(),
+            Kind::Object => return None,
+        })
+    }
+
+    /// A top-level scalar as text; `None` when absent or not a scalar.
+    #[must_use]
+    pub fn get_scalar(&self, key: &str) -> Option<String> {
+        let row = self.row(key, "", "")?;
+        matches!(row.kind, Kind::String | Kind::Number | Kind::Bool).then(|| json_text(&row.value))
+    }
+}
+
+/// A JSON string decoded; any other scalar as written.
+#[must_use]
+pub fn json_text(value: &str) -> String {
+    if value.starts_with('"') {
+        serde_json::from_str::<String>(value).unwrap_or_else(|_| value.trim_matches('"').to_owned())
+    } else {
+        value.to_owned()
+    }
+}
+
+/// Whether `grep -E` accepts the pattern: the engine the guards match with. Rules are read many
+/// times in one command, and each pattern is asked about once.
+fn valid_ere(pattern: &str) -> bool {
+    static ASKED: LazyLock<Mutex<BTreeMap<String, bool>>> = LazyLock::new(Mutex::default);
+    let asked = || ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(valid) = asked().get(pattern) {
+        return *valid;
+    }
+    let valid = grep_accepts(pattern);
+    asked().insert(pattern.to_owned(), valid);
+    valid
+}
+
+fn grep_accepts(pattern: &str) -> bool {
+    crate::elevation::matches(pattern, &[]).is_some()
+}
+
+fn pattern_problem(rows: &[Row]) -> Option<String> {
+    rows.iter()
+        .filter(|r| r.p1 == "elevation" && r.p3 == "pattern" && r.kind == Kind::String)
+        .find(|r| {
+            let pattern = json_text(&r.value);
+            !pattern.is_empty() && !valid_ere(&pattern)
+        })
+        .map(|r| {
+            format!(
+                "elevation.{}.pattern is not a valid extended regular expression",
+                r.p2
+            )
+        })
+}
+
+/// The rows of one rules file, read strictly.
+///
+/// # Errors
+/// The file cannot be read, or the reason it is not the accepted shape.
+pub fn ingest(path: &Path) -> Result<Vec<Row>, String> {
+    let text = fs::read_to_string(path).map_err(|_| "rules.json cannot be read".to_owned())?;
+    scan(&text).map_err(str::to_owned)
+}
+
+fn relative_name(site: &Site, path: &Path) -> String {
+    path.strip_prefix(site.state().root())
+        .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
+}
+
+/// The run this read is for, when the layout keeps runs and one is selected.
+fn the_run(site: &Site) -> Option<String> {
+    if !site.keeps_runs() {
+        return None;
+    }
+    site.selected_run()
+}
+
+/// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
+/// layout keeps no runs or none is selected.
+#[must_use]
+pub fn run_file_path(site: &Site) -> Option<PathBuf> {
+    let run = the_run(site)?;
+    let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
+    let dir = run_dir(site.state(), &run)?;
+    Some(site.state().root().join(dir).join(rules))
+}
+
+fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
+    if site.path("rules").as_deref() != Some(shared) {
+        return None;
+    }
+    run_file_path(site).filter(|file| is_plain_file(file))
+}
+
+fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
+    if site.path("rules").as_deref() != Some(shared) {
+        return Ok(None);
+    }
+    let Some(run) = the_run(site) else {
+        return Ok(None);
+    };
+    let Some(record) = site.path("member-settings") else {
+        return Ok(None);
+    };
+    if !is_plain_file(&record) {
+        return Ok(None);
+    }
+    let name = records::first_line(&record).unwrap_or_default();
+    if name.is_empty() {
+        return Ok(None);
+    }
+    let Some(dir) = site.path("settings") else {
+        return Ok(None);
+    };
+    let file = dir.join(format!("{name}.json"));
+    if !is_plain_file(&file) {
+        return Err(format!(
+            "settings/{name}.json is selected for run {run} but is not there"
+        ));
+    }
+    Ok(Some(file))
+}
+
+/// The run folder that keeps the last rules that read: the armed marker's `run/` folder, for the
+/// shared rules file.
+fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
+    if site.path("rules").as_deref() != Some(shared) {
+        return None;
+    }
+    let armed = site.path("armed")?;
+    let dir = armed.parent()?.to_path_buf();
+    let is_run_dir = dir.file_name().is_some_and(|n| n == "run");
+    (is_run_dir && fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir())).then_some(dir)
+}
+
+fn copy_if_changed(src: &Path, dest: &Path) -> bool {
+    if !is_plain_file(src) {
+        return false;
+    }
+    if fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_symlink()) {
+        if let Err(e) = crate::write::drop_path(dest) {
+            eprintln!("ns: the link at {} was not removed: {e}", dest.display());
+            return false;
+        }
+    } else if fs::read(src)
+        .ok()
+        .zip(fs::read(dest).ok())
+        .is_some_and(|(a, b)| a == b)
+    {
+        return true;
+    }
+    let tmp = dest.with_extension(format!("tmp.{}", std::process::id()));
+    fs::copy(src, &tmp)
+        .and_then(|_| fs::rename(&tmp, dest))
+        .is_ok()
+}
+
+/// Remove a kept copy that no longer applies; one already gone is fine.
+fn forget(path: &Path) {
+    if let Err(e) = crate::write::drop_path(path) {
+        eprintln!("ns: the stale copy {} was not removed: {e}", path.display());
+    }
+}
+
+fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path>) {
+    if std::env::var("NS_RULES_NO_COPY").as_deref() == Ok("1") {
+        return;
+    }
+    let Some(dir) = copy_dir(site, shared) else {
+        return;
+    };
+    if !copy_if_changed(shared, &dir.join(LAST)) {
+        return;
+    }
+    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_RUN)] {
+        match layer {
+            Some(file) => {
+                if !copy_if_changed(file, &dir.join(name)) {
+                    return;
+                }
+            }
+            None => forget(&dir.join(name)),
+        }
+    }
+    forget(&dir.join(NOTED));
+}
+
+fn note_once(site: &Site, dir: &Path, reason: &str, notice: &dyn Notice) {
+    let marker = dir.join(NOTED);
+    if fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
+        .is_err()
+    {
+        return;
+    }
+    let cleaned: String = reason.chars().filter(|c| !c.is_control()).collect();
+    let reason = if cleaned.is_empty() {
+        "unreadable"
+    } else {
+        cleaned.as_str()
+    };
+    if let Err(e) = shift_log::append(
+        site,
+        &format!("rules.json could not be read ({reason}); the shift keeps the last rules that read correctly"),
+    ) {
+        eprintln!("ns: the shift log was not written: {e}");
+    }
+    notice.park(
+        site,
+        &format!(
+            "rules.json broke ({reason}). The shift keeps enforcing the last rules that read correctly until the file is fixed."
+        ),
+    );
+}
+
+fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Option<Rules> {
+    let dir = copy_dir(site, shared)?;
+    if !site.is_live() || !is_plain_file(&dir.join(LAST)) {
+        return None;
+    }
+    let mut rows = ingest(&dir.join(LAST)).ok()?;
+    for layer in [LAST_MEMBER, LAST_RUN] {
+        let file = dir.join(layer);
+        if is_plain_file(&file) {
+            rows = overlay(&ingest(&file).ok()?, &rows);
+        }
+    }
+    note_once(site, &dir, reason, notice);
+    Some(Rules { rows })
+}
+
+fn keep_or_fail(
+    site: &Site,
+    shared: &Path,
+    reason: String,
+    strictness: Strictness,
+    notice: &dyn Notice,
+) -> Result<Rules, String> {
+    if strictness == Strictness::Lenient {
+        if let Some(rules) = use_last(site, shared, &reason, notice) {
+            return Ok(rules);
+        }
+    }
+    Err(reason)
+}
+
+/// Read the effective rules of `site`, keeping a copy of the layers that read for a later
+/// fallback.
+///
+/// # Errors
+/// The reason the rules cannot be read, when no fallback applies.
+pub fn load(site: &Site, strictness: Strictness, notice: &dyn Notice) -> Result<Rules, String> {
+    load_as(site, strictness, notice, true)
+}
+
+/// Read the effective rules of `site` and write nothing: for a preview that must change nothing.
+///
+/// # Errors
+/// As [`load`].
+pub fn load_read_only(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+) -> Result<Rules, String> {
+    load_as(site, strictness, notice, false)
+}
+
+fn load_as(
+    site: &Site,
+    strictness: Strictness,
+    notice: &dyn Notice,
+    keep: bool,
+) -> Result<Rules, String> {
+    let Some(shared) = site.path("rules") else {
+        return Err("missing".to_owned());
+    };
+    if !shared.is_file() {
+        return keep_or_fail(site, &shared, "missing".to_owned(), strictness, notice);
+    }
+    let run = run_file(site, &shared);
+    let member = match member_file(site, &shared) {
+        Ok(member) => member,
+        Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
+    };
+    let mut rows = match ingest(&shared) {
+        Ok(rows) => rows,
+        Err(reason) => return keep_or_fail(site, &shared, reason, strictness, notice),
+    };
+    let mut pattern_err = pattern_problem(&rows);
+    for layer in [member.as_deref(), run.as_deref()].into_iter().flatten() {
+        let name = relative_name(site, layer);
+        let layer_rows = match ingest(layer) {
+            Ok(layer_rows) => layer_rows,
+            Err(reason) => {
+                let reason = format!("{name}: {reason}");
+                return keep_or_fail(site, &shared, reason, strictness, notice);
+            }
+        };
+        if pattern_err.is_none() {
+            pattern_err = pattern_problem(&layer_rows).map(|p| format!("{name}: {p}"));
+        }
+        rows = overlay(&layer_rows, &rows);
+    }
+    if let Some(problem) = pattern_err {
+        if strictness == Strictness::Strict {
+            return Err(problem);
+        }
+        if let Some(last) = use_last(site, &shared, &problem, notice) {
+            return Ok(last);
+        }
+        return Ok(Rules { rows });
+    }
+    if keep {
+        remember(site, &shared, member.as_deref(), run.as_deref());
+    }
+    Ok(Rules { rows })
+}

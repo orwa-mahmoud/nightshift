@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-run.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--plan",
+    "Night Work"
+  ],
+  "stdout": {
+    "text": "ok run night-work\nrefuse run night-work already holds another punch list\nrepair pick another plan name, or file that run with Archive first\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

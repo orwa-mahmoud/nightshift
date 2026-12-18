@@ -1,0 +1,129 @@
+{
+  "table": "Schedules",
+  "onlyWhileOpen": "Schedules run only while this app is running. A time that passes while it is closed is recorded as missed.",
+  "problems": "These schedule files could not be read:",
+  "empty": "No schedules yet.",
+  "add": "Add a schedule",
+  "columns": {
+    "name": "Schedule",
+    "where": "Belongs to",
+    "kind": "Does",
+    "repeats": "Repeats",
+    "next": "Next run",
+    "state": "State",
+    "agent": "Runs on"
+  },
+  "defaultAgent": "The schedule default",
+  "person": "You, across projects",
+  "cadence": {
+    "minutes": "Every few minutes",
+    "hours": "Every few hours",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "once": "Once"
+  },
+  "state": {
+    "running": "Running",
+    "active": "Active",
+    "paused": "Paused"
+  },
+  "noNext": "Not again",
+  "whenResumed": "When resumed",
+  "kind": {
+    "prompt": "A prompt",
+    "plan": "A plan",
+    "cleanPreview": "Cleanup, preview",
+    "cleanApply": "Cleanup, apply"
+  },
+  "cleanMode": {
+    "preview": "Preview",
+    "apply": "Apply"
+  },
+  "runs": {
+    "title": "Last runs",
+    "none": "It has not run yet.",
+    "started": "Started",
+    "outcome": "Ended",
+    "took": "Took",
+    "tokens": "Tokens",
+    "link": "Opened",
+    "session": "Session {{id}}",
+    "shift": "Shift {{id}}",
+    "unfinished": "Still running"
+  },
+  "outcome": {
+    "done": "Done",
+    "stopped": "Stopped",
+    "skipped": "Skipped",
+    "missed": "Missed",
+    "failed": "Failed"
+  },
+  "actions": {
+    "runNow": "Run now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "The schedule and the record of its runs are deleted. This cannot be undone.",
+    "started": "Started."
+  },
+  "form": {
+    "title": "Add a schedule",
+    "name": "Name",
+    "where": "Belongs to",
+    "repeats": "Repeats",
+    "every": "Every",
+    "everyMinutes": "minutes",
+    "everyHours": "hours",
+    "time": "At",
+    "weekdays": "On",
+    "monthday": "Day of the month",
+    "date": "On",
+    "what": "What to do",
+    "prompt": "A prompt",
+    "plan": "A plan",
+    "clean": "Cleanup",
+    "promptLabel": "Prompt",
+    "promptPlaceholder": "What should the agent do each time?",
+    "promptPlaceholderOnce": "What should the agent do?",
+    "planLabel": "Plan",
+    "planOnlyProject": "A plan runs in a project. Pick a project above to start one.",
+    "cleanMode": "Each time",
+    "cleanHint": {
+      "preview": "Cleaner records what it would remove and changes nothing. No agent runs.",
+      "apply": "Cleaner removes the leftovers whose results are safe and records the pass in each run's shift log. No agent runs."
+    },
+    "more": "More options",
+    "less": "Fewer options",
+    "skill": "Skill",
+    "context": "Context",
+    "host": "Agent",
+    "hostDefault": "Left empty, it runs on the schedule default: {{seat}}.",
+    "hostDefaultInstalled": "Left empty, it runs on the first installed agent that can. Set a schedule default on the Agents page to choose.",
+    "hostNoChat": "{{agent}} holds no conversation with the app, so it cannot run a prompt. Choose another agent.",
+    "hostNoWorker": "{{agent}} cannot work a plan unattended. Choose an agent that can.",
+    "model": "Model",
+    "effort": "Effort",
+    "effortNone": "{{agent}} takes no effort here: it runs each model at its own level, so leave this empty.",
+    "effortInModel": "{{agent}} carries the effort in the model's id, so an effort needs a model.",
+    "overlap": "If it is still running",
+    "overlapSkip": "Skip the new run",
+    "overlapQueue": "Run it after",
+    "missed": "If a time is missed",
+    "missedRun": "Run once when the app opens",
+    "missedSkip": "Skip it",
+    "limit": "Time limit (minutes)",
+    "timezone": "Time zone",
+    "save": "Add the schedule"
+  },
+  "weekdays": {
+    "sun": "Sun",
+    "mon": "Mon",
+    "tue": "Tue",
+    "wed": "Wed",
+    "thu": "Thu",
+    "fri": "Fri",
+    "sat": "Sat"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_read_cursor \"$1\"",
+    "bash",
+    "{\"input_tokens\":120,\"output_tokens\":30,\"cache_read_tokens\":400,\"cache_write_tokens\":9,\"model\":\"grok-4.7\",\"generation_id\":\"g-1\"}"
+  ],
+  "stdout": {
+    "text": "input=120,cache_write=9,cache_read=400,output=30\t0\tgrok-4.7\tg-1"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

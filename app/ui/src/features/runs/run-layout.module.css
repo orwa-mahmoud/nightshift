@@ -1,0 +1,37 @@
+/* The run's page below its figures: its records beside the review, the review kept in view. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-areas: "main aside";
+  gap: var(--mantine-spacing-lg);
+  align-items: start;
+}
+
+.main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.aside {
+  grid-area: aside;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-lg);
+  position: sticky;
+  top: calc(var(--mantine-spacing-xl) * 2.5);
+  min-width: 0;
+}
+
+/* On a narrow screen the review comes first, above the records. */
+@media (max-width: 75em) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "aside"
+      "main";
+  }
+
+  .aside {
+    position: static;
+  }
+}

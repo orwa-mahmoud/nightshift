@@ -1,0 +1,20 @@
+ns start-preflight — the Start skill's one preflight. Prints one verdict per line.
+
+  ns start-preflight --project DIR [--host claude|codex|cursor]
+                     [--phase preflight|snapshot|worktree|bind] [--dry-run]
+
+Verdict grammar, one per line. The verdict sentence is byte-identical on POSIX and native
+Windows; only interpolated paths and a parser's own diagnostic tail differ.
+
+  ok <topic> <detail>      a resolved fact the skill may report
+  warn <topic> <detail>    arm anyway, but say this to the owner
+  refuse <topic> <detail>  do not arm
+  repair <text>            the exact repair for the refusal above it
+
+Phase preflight covers everything before `.shift-armed`; phase snapshot records the plain Start's
+shift policy right before arming; phase worktree gives a shift.isolation worktree shift its own
+worktree and branch, after the snapshot and before arming; phase bind checks that one plugin copy
+answers the session and classifies the Codex identity, after the binding probe and before the
+watchman.
+
+Exit: 0 may arm · 1 refused · 2 usage

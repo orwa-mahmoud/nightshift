@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/hooks/run.sh",
+    "claude",
+    "prompt-submit"
+  ],
+  "stdout": {
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"nightshift: the plan room is open in this conversation. Explore, research and plan freely; write only the plan, into .nightshift/staging/. Build nothing: no edits to the project and no commits. The owner leaves with /nightshift:plan-exit, or approves the plan and types /nightshift:start.\"}}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/run/hook-copies",
+      "bytes": {
+        "text": "1797086485\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

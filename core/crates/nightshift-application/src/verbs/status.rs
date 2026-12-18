@@ -1,0 +1,89 @@
+//! `ns status`: the shift's status for the Status skill. In a workspace that keeps runs, every run
+//! gets one line, then the facts of the run named with `--run`, by `NIGHTSHIFT_RUN`, or the only
+//! one; with several runs and none named, the run lines are the report. Exit 0 report printed, 1
+//! usage.
+
+use std::path::PathBuf;
+
+use nightshift_infra::site::Site;
+use nightshift_infra::status;
+use nightshift_infra::workspace::workspace_root;
+
+const USAGE: &str = include_str!("../../usage/status.txt");
+
+fn fail(message: &str) -> u8 {
+    eprintln!("status: {message}");
+    1
+}
+
+/// `ns status --project DIR [--run NAME]`.
+pub fn run(args: &[String]) -> u8 {
+    let (project, named) = match parse(args) {
+        Ok(parsed) => parsed,
+        Err(code) => return code,
+    };
+    let Ok(host) = nightshift_infra::paths::resolved(&project) else {
+        return fail(&format!("cannot cd to {}", project.display()));
+    };
+    let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
+    if !workspace
+        .join(nightshift_domain::layout::STATE_FOLDER)
+        .is_dir()
+    {
+        print!("{}", status::missing(&workspace));
+        return 0;
+    }
+    let site = match Site::open(&workspace, None) {
+        Ok(site) => site,
+        Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
+    };
+    if !site.keeps_runs() {
+        print!("{}", status::report(&site));
+        return 0;
+    }
+    let named = if named.is_empty() {
+        super::named_run().unwrap_or_default()
+    } else {
+        named
+    };
+    if !named.is_empty() {
+        if let Err(e) = super::known_run(&site, &named) {
+            return fail(&e);
+        }
+        print!("{}", status::report(&site.for_run(&named)));
+        return 0;
+    }
+    match site.selected_run() {
+        Some(only) => print!("{}", status::report(&site.for_run(&only))),
+        None => print!("{}", status::runs_only(&site)),
+    }
+    0
+}
+
+/// The project and the run the arguments name; the exit status when they ask for the usage or
+/// are not ones the verb takes.
+fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
+    let (mut project, mut named) = (super::default_project(), String::new());
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            a @ ("--project" | "--run") => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(fail(&format!("{a} needs a value")));
+                };
+                if a == "--project" {
+                    project = v.into();
+                } else {
+                    v.clone_into(&mut named);
+                }
+                i += 2;
+            }
+            "-h" | "--help" => {
+                print!("{USAGE}");
+                return Err(1);
+            }
+            other => return Err(fail(&format!("unknown argument: {other}"))),
+        }
+    }
+    Ok((project, named))
+}

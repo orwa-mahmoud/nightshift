@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "item=2",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipts-database-rows.awk",
+    "<root0>/2.md"
+  ],
+  "stdout": {
+    "text": "2\tapp\tusers\tchanged\temail\tcitext\tcase-insensitive\t\n2\tapp\torders\tremoved\t\t\t\t\n2\tapp\tscratch\tnew\t\t\t\t\n2\tapp\tscratch\tremoved\t\t\t\t\n2\t\tnotes\tnew\t\t\t\t\n2\t\tnotes\tadded\tbody\ttext\t\torders\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

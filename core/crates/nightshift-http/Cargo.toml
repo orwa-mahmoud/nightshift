@@ -1,0 +1,19 @@
+[package]
+name = "nightshift-http"
+description = "The app's local HTTP server: the transport adapter over Nightshift's application layer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nightshift-application = { path = "../nightshift-application" }
+nightshift-domain = { path = "../nightshift-domain" }
+nightshift-infra = { path = "../nightshift-infra" }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tiny_http = "0.12.0"
+
+[lints]
+workspace = true

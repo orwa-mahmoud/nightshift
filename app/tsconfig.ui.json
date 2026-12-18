@@ -1,0 +1,44 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "types": [
+      "vite/client"
+    ],
+    "noEmit": true,
+    "paths": {
+      "@contracts/*": [
+        "./contracts/*"
+      ],
+      "@app/*": [
+        "./ui/src/app/*"
+      ],
+      "@features/*": [
+        "./ui/src/features/*"
+      ],
+      "@shared/*": [
+        "./ui/src/shared/*"
+      ],
+      "@core/*": [
+        "./ui/src/core/*"
+      ]
+    }
+  },
+  "include": [
+    "contracts/**/*.ts",
+    "ui/src/**/*.ts",
+    "ui/src/**/*.tsx",
+    "ui/src/**/*.json"
+  ],
+  "exclude": [
+    "ui/src/**/*.test.ts",
+    "ui/src/**/*.test.tsx"
+  ]
+}

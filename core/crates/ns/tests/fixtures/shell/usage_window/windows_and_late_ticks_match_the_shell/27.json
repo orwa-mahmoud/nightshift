@@ -1,0 +1,36 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_usage_apply_limits \"$1\" \"$2\" \"$3\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "1796033100",
+    "1796038200"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "bytes": {
+        "text": "1796034600\tusage limit\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/run/usage/resumes.tsv",
+      "bytes": {
+        "text": "1796036400\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

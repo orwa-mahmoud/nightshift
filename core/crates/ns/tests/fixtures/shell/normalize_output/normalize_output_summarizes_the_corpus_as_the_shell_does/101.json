@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "lcov",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/lcov/unmeasured.info",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"linesCovered\":9,\"linesTotal\":20},\"digest\":\"b10f0c727ae5b6fb267ca60dc2006b11c2efb70e18db92be4707d75ab100f55d\",\"files\":2,\"format\":\"lcov\",\"headline\":\"lcov: 45.00% lines covered, 9/20 in 2 files\",\"input\":\"unmeasured.info\",\"items\":[{\"code\":\"lines\",\"file\":\"src/lib/read.js\",\"line\":null,\"message\":\"9/20 lines covered (45.00%)\",\"severity\":\"error\"},{\"code\":\"lines\",\"file\":\"src/generated/schema.js\",\"line\":null,\"message\":\"0/0 lines covered (unmeasured)\",\"severity\":\"info\"}],\"shown\":2,\"source\":\"25615897bc7a1921f5759a0fb4c2be6e751bd72879fdfc5d30b1a7d951888147\",\"total\":2,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

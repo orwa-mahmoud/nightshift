@@ -1,0 +1,23 @@
+ns retain-history — preview, apply, export or restore Nightshift history retention.
+
+Archive-only. Hooks, start, status, Doctor, recovery, Cleaner and Organize History never invoke it.
+Default is a preview that writes nothing: storage by category, each candidate the rules file's
+`retention` block expires with its rule, reason, bytes, the records that link to it, Git tracking
+and recoverability, and each item kept anyway with why. Pins and protections come first, then
+exclusions, then the strictest policy; 0 or no limit keeps everything.
+
+  ns retain-history [--project DIR] [--json]
+  ns retain-history --apply --approve FINGERPRINT:PATH ... [--export DIR] [--json]
+  ns retain-history --export DIR [--approve FINGERPRINT:PATH ...] [--json]
+  ns retain-history --restore ARCHIVE [--json]
+
+--apply removes only the candidates named with --approve, as the preview prints them, while no
+run is armed. Under the site lock each is judged again; one that changed, is protected now or is
+no longer eligible is skipped with its reason. Every removal, skip and already-missing candidate
+is recorded in the archive's retention log. Removal is local: it never runs git rm and never
+rewrites Git history, so tracked copies stay in history and in other clones.
+--export writes the candidates to a .tar.gz with a SHA-256 manifest, reads it back and verifies
+it before it counts as an export; with --apply nothing is removed unless that export verifies.
+--restore checks an export against its manifest and puts its files back, never overwriting one.
+
+Exit: 0 done · 1 usage · 2 armed / refused · 3 a removal failed or an export or restore did not verify

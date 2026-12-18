@@ -1,0 +1,179 @@
+//! `ns decide` answers as `runtime/decide.sh` does: every answer kind, a follow-up that starts a
+//! plan and one that adds to it, an id nothing matches, a notice, a project-inbox decision, and the
+//! usage errors. Answer times and new item ids are compared as placeholders.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use regex::Regex;
+
+use crate::support::Fixture;
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn site(f: &Fixture) {
+    f.file("state-version", "3\n");
+    f.file(
+        "runs/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+    );
+    for (name, title) in [
+        ("which-db-qq11", "Which database?"),
+        ("ship-it-rr22", "Ship it?"),
+        ("rename-ss33", "Rename the flag?"),
+        ("later-tt44", "Do it later?"),
+        ("again-uu55", "Another later?"),
+    ] {
+        f.file(&format!("runs/night/inbox/decisions/{name}.md"), &format!("---\nkind: decision\nrun: night\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# {title}\n\nSome context.\n"));
+    }
+    f.file("runs/night/inbox/decisions/notice-vv66.md", "---\nkind: notice\nstatus: open\ncreated: 2026-12-10 09:00 (UTC+04:00)\n---\n# [notice] revived the shift\n");
+    f.file("inbox/decisions/carried-ww77.md", "---\nkind: decision\nstatus: open\ncreated: 2026-12-02 10:00 (UTC+04:00)\n---\n# A carried choice\n");
+}
+
+fn normal(text: &str) -> String {
+    let time =
+        Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \(UTC[+-][0-9]{2}:[0-9]{2}\)")
+            .expect("compiles");
+    let id = Regex::new(r"<!-- id: [a-z0-9]{4} -->").expect("compiles");
+    let linked = Regex::new(r"\.md#[a-z0-9]{4}\)").expect("compiles");
+    let text = linked.replace_all(text, ".md#<id>)");
+    id.replace_all(&time.replace_all(&text, "<time>"), "<!-- id: <id> -->")
+        .into_owned()
+}
+
+fn tree(root: &Path) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d)
+            .expect("the folder reads")
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if !path.to_string_lossy().contains(".lock") {
+                let rel = path
+                    .strip_prefix(root)
+                    .expect("inside")
+                    .display()
+                    .to_string();
+                out.push((
+                    rel,
+                    normal(&crate::support::dated(
+                        &std::fs::read_to_string(&path).unwrap_or_default(),
+                    )),
+                ));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn call(command: &mut Command, project: &Path) -> (String, String, i32) {
+    command
+        .env("NIGHTSHIFT_PLUGIN_ROOT", repo().join("plugins/nightshift"))
+        .env_remove("NIGHTSHIFT_RUN")
+        .current_dir(project);
+    let run = std::mem::replace(command, Command::new("true"));
+    let (out, err, code) = crate::support::execute(run, None);
+    let p = project.display().to_string();
+    let scrub = |t: &str| normal(t).replace(&p, "<project>");
+    (scrub(&out), scrub(&err), code)
+}
+
+#[test]
+fn decisions_are_answered_as_the_shell_answers_them() {
+    let (theirs, ours) = (Fixture::new("decide-shell"), Fixture::new("decide-native"));
+    site(&theirs);
+    site(&ours);
+    // An answer is timed to the minute and the newest sorts first; the recorded run gave every
+    // answer one minute, so the calls start where they fit in one.
+    let second = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the clock is past 1970")
+        .as_secs()
+        % 60;
+    if second > 30 {
+        std::thread::sleep(std::time::Duration::from_secs(60 - second));
+    }
+    let calls: [&[&str]; 12] = [
+        &["qq11", "approve", "--by", "Ana"],
+        &["rr22", "reject", "--by", "Ana", "--note", "Not this week."],
+        &["ss33", "ignore", "--by", "Bo"],
+        &["tt44", "follow-up", "--by", "Ana", "--plan", "Later work"],
+        &[
+            "uu55",
+            "follow-up",
+            "--by",
+            "Ana",
+            "--plan",
+            "Later work",
+            "--note",
+            "Same plan.",
+        ],
+        &["qq11", "reject", "--by", "Bo"],
+        &["zz00", "approve", "--by", "Ana"],
+        &["vv66", "approve", "--by", "Ana"],
+        &["ww77", "approve", "--by", "Ana"],
+        &["qq11", "maybe"],
+        &["qq11", "follow-up", "--by", "Ana"],
+        &["qq11", "approve", "--by", "A · B"],
+    ];
+    for args in calls {
+        let mut shell = Command::new("bash");
+        shell
+            .arg(repo().join("plugins/nightshift/runtime/decide.sh"))
+            .arg("--project")
+            .arg(&theirs.project)
+            .args(args);
+        let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+        native
+            .arg("decide")
+            .arg("--project")
+            .arg(&ours.project)
+            .args(args);
+        // The core takes more answers than the shell did, and names them all when it knows none.
+        let (out, err, code) = call(&mut shell, &theirs.project);
+        let err = err.replace(
+            "approve, reject, follow-up or ignore",
+            "approve, reject, answer, follow-up, later, ignore, wait or label",
+        );
+        assert_eq!(
+            call(&mut native, &ours.project),
+            (out, err, code),
+            "{args:?}"
+        );
+        assert_eq!(
+            tree(&ours.project),
+            tree(&theirs.project),
+            "the files after {args:?}"
+        );
+    }
+    for args in [&[][..], &["--by"][..], &["--bogus"][..]] {
+        let mut shell = Command::new("bash");
+        shell
+            .arg(repo().join("plugins/nightshift/runtime/decide.sh"))
+            .args(args);
+        let mut native = Command::new(env!("CARGO_BIN_EXE_ns"));
+        native.arg("decide").args(args);
+        assert_eq!(
+            call(&mut native, &ours.project),
+            call(&mut shell, &theirs.project),
+            "{args:?}"
+        );
+    }
+    let plan = std::fs::read_to_string(
+        theirs
+            .project
+            .join(".nightshift/staging/plans/later-work.md"),
+    )
+    .unwrap_or_default();
+    assert!(
+        plan.contains("Do it later?") && plan.contains("Another later?"),
+        "the shell's plan: {plan}"
+    );
+}

@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/doctor.sh",
+    "--project",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "Nightshift Doctor\nHost:        <root0.c>\nWorkspace:   <root0.c>\nLink:        absent\nNightshift:  missing\n\nFacts\ntask root is the workspace: <root0.c>\n\nresolved policy\nnone\n\nWarnings\nno .nightshift/ at <root0.c>\n\nActions (Doctor does not perform these)\n[confirm] run Nightshift setup from the project you want to change (not a ChatGPT scratch workspace)\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

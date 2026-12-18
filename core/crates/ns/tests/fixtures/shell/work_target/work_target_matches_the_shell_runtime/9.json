@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-target.sh",
+    "--help"
+  ],
+  "stdout": {
+    "text": "ns work-target — records the folder a project's shifts work in, and its work mode.\n\n  ns work-target --project DIR --path TARGET [--mode repository|artifact]\n\nWrites TARGET's absolute canonical path to the project's work-target record and the mode\n(default repository) to its work-mode record, then prints `work-target <path> mode <mode>`. In\nrepository mode TARGET is the top of the Git repository that holds it; in artifact mode it is\nTARGET itself, which must be a folder.\n\nExit: 0 recorded · 1 usage, or TARGET is not a repository (or, in artifact mode, not a folder),\n      or the records could not be written · 2 TARGET is a disposable scratch path\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

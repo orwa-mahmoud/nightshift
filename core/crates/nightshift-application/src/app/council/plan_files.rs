@@ -1,0 +1,119 @@
+//! A council's way to a plan's text: read it, and write an edit through `ns plan-write`.
+
+use std::path::Path;
+
+use super::super::{plans, verbs};
+
+/// A plan's text and the revision it is at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanText {
+    pub text: String,
+    pub revision: String,
+}
+
+/// How a write went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Written {
+    /// Written, at this revision.
+    Saved(String),
+    /// The plan had moved on from the revision the write was made on; this is it now.
+    Stale(PlanText),
+}
+
+/// Where a council reads and writes its plan, and records the owner's decisions.
+pub trait PlanFiles: Send + Sync {
+    /// # Errors
+    /// No such plan, or it cannot be read.
+    fn read(&self, project: &Path, key: &str) -> Result<PlanText, String>;
+    /// Replace the plan's text, only while it is still at `base`.
+    ///
+    /// # Errors
+    /// The write cannot be made for any reason but a newer revision.
+    fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String>;
+    /// Record the decision `by` made on the plan's record.
+    ///
+    /// # Errors
+    /// The record cannot be written.
+    fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String>;
+}
+
+/// The plan files as `ns` keeps them: read from the plans folder, written through `plan-write`,
+/// and decisions recorded through `plan-record`.
+pub struct NsPlans;
+
+impl PlanFiles for NsPlans {
+    fn read(&self, project: &Path, key: &str) -> Result<PlanText, String> {
+        let rel = plans::plan_path(project, key).map_err(|e| format!("{e:?}"))?;
+        let text = std::fs::read_to_string(project.join(&rel))
+            .map_err(|e| format!("reading the plan {rel} failed: {e}"))?;
+        Ok(PlanText {
+            revision: nightshift_infra::plan_record::revision(&text),
+            text,
+        })
+    }
+
+    fn write(&self, project: &Path, key: &str, base: &str, text: &str) -> Result<Written, String> {
+        let from = std::env::temp_dir().join(format!(
+            "ns-council-{}-{}.md",
+            std::process::id(),
+            nightshift_infra::ids::random_id()
+        ));
+        std::fs::write(&from, text)
+            .map_err(|e| format!("writing {} failed: {e}", from.display()))?;
+        let args = [
+            "plan-write".to_owned(),
+            "--project".to_owned(),
+            project.display().to_string(),
+            "--plan".to_owned(),
+            key.to_owned(),
+            "--revision".to_owned(),
+            base.to_owned(),
+            "--from".to_owned(),
+            from.display().to_string(),
+        ];
+        let ran = verbs::run_accepted(project, &args, &[], |c| c == 0 || c == 1);
+        if let Err(e) = std::fs::remove_file(&from) {
+            eprintln!("ns ui: the council's draft {} stayed: {e}", from.display());
+        }
+        let out = ran.map_err(|e| format!("{e:?}"))?;
+        if let Some(rev) = out
+            .lines()
+            .find_map(|l| l.strip_prefix("ok written revision "))
+        {
+            return Ok(Written::Saved(rev.trim().to_owned()));
+        }
+        if out.lines().any(|l| l.starts_with("current ")) {
+            return self.read(project, key).map(Written::Stale);
+        }
+        Err(format!("ns plan-write refused: {}", out.trim()))
+    }
+
+    fn decide(&self, project: &Path, key: &str, by: &str, note: &str) -> Result<(), String> {
+        // The person at the app is the project's Git user when it has one.
+        let named = nightshift_infra::site::Site::open(project, None).map_or_else(
+            |_| String::new(),
+            |site| nightshift_infra::git::user_name(&site),
+        );
+        let by = if named.trim().is_empty() {
+            by.to_owned()
+        } else {
+            named
+        };
+        let args = [
+            "plan-record".to_owned(),
+            "--project".to_owned(),
+            project.display().to_string(),
+            "--plan".to_owned(),
+            key.to_owned(),
+            "--action".to_owned(),
+            "decided".to_owned(),
+            "--by".to_owned(),
+            by,
+            "--note".to_owned(),
+            note.to_owned(),
+        ];
+        verbs::run_accepted(project, &args, &[], |c| c == 0)
+            .map(drop)
+            .map_err(|e| format!("{e:?}"))
+    }
+}

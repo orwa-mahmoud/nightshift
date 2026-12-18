@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; _ns_catalog_index test \"$1\" \"$3\" \"$2\" 2>/dev/null",
+    "bash",
+    "<repo.c>/plugins/nightshift",
+    "<root0.c>",
+    "gates"
+  ],
+  "stdout": {
+    "text": "infrastructure/docker\tDocker\ta Dockerfile or a Compose file\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/infrastructure/docker/general.md\ninfrastructure/helm\tHelm or kustomize\tChart.yaml or a kustomize directory\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/infrastructure/helm/general.md\nlanguages/go\tGo\tgo.mod\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/go/general.md\nlanguages/javascript\tJavaScript\tpackage.json with a lint or test script, no tsconfig.json\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/javascript/general.md\nlanguages/javascript/node\tNode\ta Node server, no React and no TypeScript\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/javascript/node/general.md\nlanguages/javascript/react\tReact\treact in package.json, no TypeScript\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/javascript/react/general.md\nlanguages/php\tPHP\tcomposer.json\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/php/general.md\nlanguages/php/laravel\tLaravel\tartisan and laravel/framework\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/php/laravel/general.md\nlanguages/python\tPython\tpyproject.toml or requirements.txt\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/python/general.md\nlanguages/python/django\tDjango\tmanage.py\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/python/django/general.md\nlanguages/python/fastapi\tFastAPI\tfastapi in the project dependencies\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/python/fastapi/general.md\nlanguages/ruby\tRuby\tGemfile or *.gemspec\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/ruby/general.md\nlanguages/ruby/rails\tRails\ta Gemfile that requires rails\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/ruby/rails/general.md\nlanguages/rust\tRust\tCargo.toml\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/rust/general.md\nlanguages/swift\tSwift Package Manager\tPackage.swift\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/swift/general.md\nlanguages/typescript\tTypeScript\tpackage.json and tsconfig.json\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/languages/typescript/general.md\nrust\tRust\t\tproject\t\t<root0.c>/.nightshift/catalogs/gates/rust.md\nnightshift\tClaude or Codex plugin\ta plugin manifest\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/nightshift/general.md\ninfrastructure/make\tMakefile\ta Makefile when nothing else matched\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/infrastructure/make/general.md\nnone\tNothing detected\tno stack, plugin, or Makefile\tplugin\t\t<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/none/general.md\nzig\tZig\t\tstacks\t\t<root0.c>/stacks/zig.md\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

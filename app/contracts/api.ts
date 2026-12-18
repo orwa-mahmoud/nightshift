@@ -1,0 +1,71 @@
+/** Paths the local server serves; the UI and the server read them from here only. */
+export const API_PATHS = {
+  projects: "/api/projects",
+  plugin: "/api/plugin",
+  events: "/api/events",
+  usage: "/api/usage",
+  projectHistory: "/api/projects/:projectId/history",
+} as const;
+
+/** The HTTP statuses the server answers with, by name. */
+export const HTTP_STATUS = {
+  ok: 200,
+  created: 201,
+  accepted: 202,
+  noContent: 204,
+  seeOther: 303,
+  badRequest: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  notFound: 404,
+  methodNotAllowed: 405,
+  conflict: 409,
+  payloadTooLarge: 413,
+  unsupportedMediaType: 415,
+  internalError: 500,
+} as const;
+
+/** The private key reaches the browser once, in this query parameter, and lives on in a cookie. */
+export const AUTH = {
+  queryParam: "key",
+  cookieName: "nightshift_key",
+  headerName: "x-nightshift-key",
+} as const;
+
+/** Codes the server sends instead of words; the UI turns each into a sentence from its locale files. */
+export const ERROR_CODES = {
+  unauthorized: "unauthorized",
+  forbiddenOrigin: "forbidden-origin",
+  forbiddenHost: "forbidden-host",
+  notFound: "not-found",
+  internal: "internal",
+  invalidSettings: "invalid-settings",
+  unsupportedImage: "unsupported-image",
+  imageTooLarge: "image-too-large",
+  invalidRequest: "invalid-request",
+  noScreen: "no-screen",
+  unknownProject: "unknown-project",
+  pluginMissing: "plugin-missing",
+  nsRefused: "ns-refused",
+  /** Someone else's answer to the decision took effect first; the body carries the decision as it stands. */
+  decisionAnswered: "decision-answered",
+  planChanged: "plan-changed",
+  /** A conversation's line of waiting messages changed since the window last read it; the body carries the line as it stands. */
+  lineChanged: "line-changed",
+  /** A message carries an attachment that is gone or that its agent cannot take; the body lists each, and nothing was sent. */
+  attachmentsRefused: "attachments-refused",
+  /** `ns catalog` refused a change; the body names why. */
+  catalogRefused: "catalog-refused",
+  /** An entry's text fails its catalog's check and was not saved; the body lists the problems. */
+  catalogBroken: "catalog-broken",
+  /** Newer screens could not be fetched or checked; the ones served stay. */
+  updateFailed: "update-failed",
+} as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+
+export interface ErrorBody {
+  readonly error: ErrorCode;
+  /** For a refused request, what was wrong with it, in English for logs and agents. */
+  readonly detail?: string;
+}

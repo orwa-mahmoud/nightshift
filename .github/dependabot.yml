@@ -3,7 +3,10 @@ updates:
   # The workflows pin every action to a commit SHA, which is what stops a repointed tag changing
   # what CI runs. A pin only stays safe if something moves it, so Dependabot owns that.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/setup-app
+      - /.github/actions/setup-core
     schedule:
       interval: weekly
     commit-message:

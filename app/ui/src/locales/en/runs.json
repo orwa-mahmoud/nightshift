@@ -1,0 +1,408 @@
+{
+  "table": "Runs",
+  "columns": {
+    "title": "Run",
+    "state": "State",
+    "items": "Items",
+    "working": "Working",
+    "tokens": "Tokens",
+    "models": "Models",
+    "when": "Filed"
+  },
+  "state": {
+    "armed": "Running",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "not-armed": "Not started"
+  },
+  "item": {
+    "open": "Open",
+    "ticked": "Done",
+    "stopped": "Stopped",
+    "working": "Working",
+    "since": "since {{time}}"
+  },
+  "itemCount": "{{ticked}} of {{total}} done",
+  "liveNow": "Live",
+  "notFiled": "Not filed yet",
+  "timeAndTokens": "{{time}} working · {{tokens}} tokens",
+  "timeNoTokens": "{{time}} working · tokens not recorded",
+  "empty": "No runs in this project yet.",
+  "sections": {
+    "items": "Items",
+    "receipts": "Receipts",
+    "evidence": "Evidence",
+    "snags": "Snags",
+    "log": "Shift log",
+    "messages": "Messages",
+    "changes": "What changed",
+    "gates": "Gates"
+  },
+  "changes": {
+    "range": "{{branch}} since {{base}}",
+    "none": "Nothing changed on the branch.",
+    "noBranch": "This run did not record a branch, so there is nothing to compare.",
+    "unreadable": "Git could not read the branch {{branch}} in {{folder}}. Check that the folder is a Git repository and that the branch still exists."
+  },
+  "from": {
+    "owner": "You",
+    "worker": "The shift"
+  },
+  "actions": {
+    "stop": "Stop the shift",
+    "stopReason": "Why (optional)",
+    "message": "Message the shift",
+    "messagePlaceholder": "What should the shift know?",
+    "send": "Send",
+    "openReceipt": "Open the receipt",
+    "stopBody": "The agent finishes the step it is on and stops. Open items stay open, and the shift can be started again."
+  },
+  "filed": "Filed {{date}}",
+  "none": "None",
+  "floor": {
+    "open": "Show on the floor",
+    "back": "Back to the lists",
+    "play": "Play",
+    "pause": "Pause",
+    "live": "Follow live",
+    "speed": "Speed",
+    "speeds": {
+      "slow": "Slow",
+      "normal": "Normal",
+      "fast": "Fast"
+    },
+    "noWebgl": "This browser cannot draw the floor. Everything it shows is in the lists.",
+    "empty": "This shift has no recorded moments yet.",
+    "paused": "Waiting out a usage limit",
+    "ended": "Clocked out",
+    "moments": "Moments",
+    "item": "Item {{number}}",
+    "noReceipt": "This item has no receipt yet.",
+    "onItem": "{{who}} on item {{number}}",
+    "openHelper": "Open this worker's run",
+    "camera": "Follow action",
+    "planBoard": "Punch list",
+    "parkingBoard": "Parking lot",
+    "noHelperRun": "The records hold no run of its own for this worker yet.",
+    "kinds": {
+      "start": "Shift started",
+      "item-started": "Item started",
+      "item-finished": "Item finished",
+      "helper-joined": "Helper joined",
+      "helper-ended": "Helper ended",
+      "item-stopped": "Item stopped",
+      "usage-limit": "Usage limit",
+      "revival": "Brought back",
+      "decision-parked": "Decision parked",
+      "decision-answered": "Decision answered",
+      "clock-out": "Clocked out"
+    },
+    "roles": {
+      "coordinator": "Coordinator",
+      "helper": "Helper",
+      "review": "Reviewer",
+      "attempt": "Attempt {{lane}}",
+      "judge": "Judge {{lane}}"
+    },
+    "glance": {
+      "workers": "Who works on what",
+      "active": "Working",
+      "blocked": "Waiting on another item",
+      "review": "In review",
+      "returned": "Back from review",
+      "decisions": "Waiting for you",
+      "failed": "Failed",
+      "retried": "Tried again",
+      "finished": "Finished",
+      "nothing": "Nothing is in hand at this moment."
+    },
+    "atOnce_one": "{{count}} item in hand",
+    "atOnce_other": "{{count}} items in hand at once",
+    "betweenItems": "between items",
+    "waitingOnHelpers": "waiting on its helpers",
+    "noItem": "no item",
+    "waitsOn": "waits on {{items}}",
+    "returns_one": "handed back once",
+    "returns_other": "handed back {{count}} times",
+    "tries_one": "first try",
+    "tries_other": "try {{count}}",
+    "lastRecord": "last record {{time}}",
+    "noRecord": "nothing recorded yet",
+    "failedExit": "exited with a failure",
+    "decision": "Decision {{id}}",
+    "left": {
+      "out-of-usage": "Out of usage",
+      "signed-out": "Signed out",
+      "crashed": "Crashed",
+      "stuck": "Stuck",
+      "taken-off": "Taken off"
+    },
+    "departed": {
+      "out-of-usage": "{{who}} ran out of usage on item {{number}}.",
+      "signed-out": "{{who}} was signed out on item {{number}}.",
+      "crashed": "{{who}} crashed on item {{number}}.",
+      "stuck": "{{who}} got stuck on item {{number}}.",
+      "taken-off": "{{who}} was taken off item {{number}}."
+    },
+    "tookOver": "{{who}} took it over.",
+    "subagent": "{{name}} (subagent)",
+    "nobodyYet": "Nobody has taken it over yet."
+  },
+  "hero": {
+    "items": "Items",
+    "allDone": "All done",
+    "toGo": "{{count}} to go",
+    "ticked": "{{ticked}} of {{total}} done",
+    "rest": "{{stopped}} stopped · {{open}} open",
+    "time": "Time",
+    "atOnce": "up to {{count}} items at once",
+    "sideBySide": "Side by side",
+    "oneAfterAnother": "One after another",
+    "saved": "{{percent}} less time",
+    "agents": "Agents",
+    "out": "{{amount}} out",
+    "coordinator": "coordinator",
+    "notStarted": "Not started yet",
+    "noAgent": "No agent has worked on it yet.",
+    "startToFinish": "From start to finish"
+  },
+  "meta": {
+    "crew": "{{coordinator}} coordinating",
+    "helpers": "helpers on {{hosts}}",
+    "decisions_one": "{{answered}} of {{count}} decision answered",
+    "decisions_other": "{{answered}} of {{count}} decisions answered"
+  },
+  "tabs": {
+    "timeline": "Timeline",
+    "decisions": "Decisions"
+  },
+  "noDecisions": "No decision was parked in this shift.",
+  "noMoments": "No moments recorded yet.",
+  "modelNotRecorded": "Model not recorded",
+  "receipt": {
+    "when": "When",
+    "time": "Time",
+    "workers": "Worked by",
+    "worked": "{{time}} working",
+    "paused": "{{time}} paused",
+    "commit": "Commit",
+    "tokens": {
+      "input": "Input",
+      "cacheWrite": "Cache write",
+      "cacheRead": "Cache read",
+      "output": "Output",
+      "reasoning": "Reasoning"
+    },
+    "parts": {
+      "summary": "Approach and result",
+      "gates": "Gate results",
+      "sessions": "Sessions",
+      "ran": "What ran",
+      "criteria": "What was promised"
+    },
+    "evidence": {
+      "before": "Before",
+      "after": "After",
+      "measure": "Measure",
+      "change": "Change",
+      "missing": "Missing"
+    },
+    "ran": {
+      "note": "Recorded from the commands the agent's host reported. A command that ended well does not prove every test passed.",
+      "outcomes": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "unknown": "Not reported"
+      },
+      "exit": "exit {{code}}",
+      "in": "in {{scope}}",
+      "attempts_one": "{{count}} attempt",
+      "attempts_other": "{{count}} attempts",
+      "afterFailures_one": "Passed after {{count}} failed attempt.",
+      "afterFailures_other": "Passed after {{count}} failed attempts.",
+      "failing": "Failing:",
+      "appeared": "Newly failing:",
+      "cleared": "No longer failing:",
+      "persisted": "Still failing:",
+      "showOutput": "Show output",
+      "hideOutput": "Hide output",
+      "loading": "Reading the output…",
+      "unavailable": "The output is not available: the session it ran in is not on this computer, or no longer keeps it.",
+      "cutByHost": "The agent's host kept only part of this output.",
+      "more": "Show more",
+      "shown": "{{shown}} of {{total}} characters",
+      "discrepancy": "The receipt disagrees with what was observed: {{command}} last ended as {{outcome}}."
+    },
+    "criteria": {
+      "met": "Met",
+      "not-met": "Not met",
+      "not-checked": "Not checked",
+      "numbered": "Criterion {{number}}"
+    },
+    "ended": {
+      "ticked": "done",
+      "switched-away": "moved to another item",
+      "stopped": "stopped",
+      "interrupted": "interrupted",
+      "limit": "stopped at a usage limit",
+      "ended": "ended"
+    }
+  },
+  "checks": {
+    "results": {
+      "passed": "Passed",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "pending": "Pending",
+      "unavailable": "Unavailable",
+      "not-verified": "Not verified"
+    },
+    "categories": {
+      "formatLint": "Format and lint",
+      "types": "Types",
+      "tests": "Tests",
+      "build": "Build",
+      "coverage": "Coverage",
+      "deadCode": "Dead code",
+      "security": "Security",
+      "other": "Other checks"
+    },
+    "attempt": "Attempt {{number}}",
+    "exit": "exit {{code}}",
+    "noAttempt": "No attempt is recorded for this check.",
+    "none": "This run records no gate checks.",
+    "wholeShift": "The whole shift",
+    "stated": "What the receipt says; no recorded attempt backs it.",
+    "showOutput": "Show the output",
+    "hideOutput": "Hide the output",
+    "notYet": "Not run yet.",
+    "lastRan": "Last ran {{when}}.",
+    "due": "Due now",
+    "left": "Items until the next: {{number}}"
+  },
+  "review": {
+    "progress": "Progress so far",
+    "morning": "Morning review",
+    "first": "Review first",
+    "recordedOrder": "the run's own order",
+    "suggestedOrder": "suggested order",
+    "nothingYet": "No receipt to read yet.",
+    "kinds": {
+      "failed": "Failed",
+      "needs-decision": "Needs a decision",
+      "unverified": "Not verified",
+      "finished": "Finished"
+    }
+  },
+  "log": {
+    "empty": "The shift log has no lines yet."
+  },
+  "itemReview": {
+    "title": "Review",
+    "standings": {
+      "waiting": "Waiting for review",
+      "reviewed": "Reviewed",
+      "sent-back": "Sent back"
+    },
+    "openComments_one": "{{count}} comment waits for the agent",
+    "openComments_other": "{{count}} comments wait for the agent",
+    "accept": "Accept",
+    "sendBack": "Send back",
+    "sendBackConfirm": "Send it back",
+    "cancel": "Cancel",
+    "acceptedBy": "Accepted by {{who}}, {{when}}.",
+    "sentBackBy": "Sent back by {{who}}, {{when}}: {{reason}} Revision {{revision}} went to {{to}}.",
+    "reason": "Why it goes back",
+    "reasonHint": "The revision carries this as one more thing that must be true when it is done. The finished receipt stays as it is.",
+    "where": "Where the revision goes",
+    "places": {
+      "next": "First for the next shift",
+      "plan": "Into a plan",
+      "now": "Into the shift that is running"
+    },
+    "plan": "Plan",
+    "position": "Place in the plan",
+    "positionHint": "Counted from 1. Empty puts it last.",
+    "comment": "Comment",
+    "commentOn": "Comment on {{section}}",
+    "about": "About: {{on}}",
+    "kind": "What it is",
+    "kindChoices": {
+      "note": "A note, kept as it is",
+      "question": "A question for the agent",
+      "request": "A request: work on this item"
+    },
+    "kinds": {
+      "note": "Note",
+      "question": "Question",
+      "request": "Request"
+    },
+    "states": {
+      "open": "Waiting",
+      "resolved": "Resolved",
+      "kept": "Kept"
+    },
+    "text": "Your comment",
+    "send": "Add comment",
+    "reply": "Reply",
+    "resolvedBy": "resolved by",
+    "counts": {
+      "open_one": "{{count}} comment open",
+      "open_other": "{{count}} comments open",
+      "reviewed": "{{count}} reviewed",
+      "sentBack": "{{count}} sent back",
+      "waiting": "{{count}} waiting for review"
+    }
+  },
+  "attempts": {
+    "title": "Several attempts",
+    "asked": "{{count}} attempts, {{pace}}, judged by {{judge}}",
+    "pace": {
+      "together": "all at once",
+      "groups": "a few at a time",
+      "sequential": "one after the other"
+    },
+    "judge": {
+      "person": "you",
+      "coordinator": "the coordinator",
+      "personAfter": "you, after {{others}}"
+    },
+    "lane": "Attempt {{number}}",
+    "judgeLane": "Judge {{number}}",
+    "ownWorker": "the item's own worker",
+    "states": {
+      "waiting": "Not started",
+      "running": "Working",
+      "ended": "Ended",
+      "stopped": "Stopped"
+    },
+    "columns": {
+      "attempt": "Attempt",
+      "by": "Worked by",
+      "state": "State",
+      "branch": "Branch",
+      "commits": "Commits",
+      "account": "Its account"
+    },
+    "account": "Read its account",
+    "noAccount": "None written",
+    "taken": "Attempt {{take}} was taken",
+    "takenWith": "Attempt {{take}} was taken, with parts of {{with}}",
+    "recommended": "Attempt {{take}} is recommended",
+    "recommendedWith": "Attempt {{take}} is recommended, with parts of {{with}}",
+    "by": "By {{by}} · {{at}}",
+    "noVerdict": "No verdict yet.",
+    "waitsForYou": "This item waits for your choice.",
+    "earlier": "Other verdicts, in the order given",
+    "choose": "Choose an attempt",
+    "take": "Take",
+    "with": "Combine parts of",
+    "why": "Why",
+    "whyHelp": "The shift merges the attempt you take. Say what to bring over from the others.",
+    "confirm": "Record my choice",
+    "cancel": "Cancel",
+    "chosen": "Your choice is recorded. The shift is told and merges it.",
+    "failed": "The choice was not recorded."
+  }
+}

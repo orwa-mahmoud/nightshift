@@ -1,33 +1,39 @@
 # Maintainer verification matrix
 
 Where each shipped surface lives and which tests hold it. Run the rows a change touches; the full
-program is `tests/run-parallel.sh` or `bats -r tests/`, and the [CI workflow](../.github/workflows/ci.yaml) defines the Ubuntu and macOS
-shards and the native Windows PowerShell 5.1 and 7 jobs.
+program is `tests/ci-local.sh`, which runs every pull request check that runs off GitHub. The
+[CI workflow](../.github/workflows/ci.yaml) runs the core's tests on Ubuntu, macOS and native
+Windows (PowerShell 5.1 and 7), the Bats suite on Ubuntu and macOS, the app's checks, and a
+packaged release installed in clean containers.
+
+Behaviour the core implements once for every platform is tested in the core's Rust suite. Bats
+and `tests/windows/` hold the tests that need a real process, shell, package or host.
+
+The contract suite (`core/crates/ns/tests/contract/`) replays the recorded behaviour of every verb
+and hook from `core/crates/ns/tests/fixtures/shell/`: what each prints, exits with and writes.
 
 ## Policy and shift lifecycle
 
-| Surface | Runtime | Tests |
+| Surface | Code | Tests |
 | --- | --- | --- |
-| Rules reader (no `jq`, no `python3`) | `plugins/nightshift/lib/rules-read.sh`, `plugins/nightshift/lib/rules-read.awk` | `tests/rules-read.bats`, `tests/rules-schema.bats`, `tests/armed-no-python-jq.bats` |
-| Three-layer policy | `plugins/nightshift/lib/policy.sh`, `plugins/nightshift/runtime/shift-policy.sh`, `plugins/nightshift/runtime/apply-profile.sh` | `tests/shift-policy.bats`, `tests/precedence.bats`, `tests/policy-matrix.bats`, `tests/rule-profiles.bats`, `tests/windows-shift-policy.bats` |
-| Start preflight verdicts | `plugins/nightshift/runtime/start-preflight.sh`, `plugins/nightshift/runtime/windows/start-preflight.ps1` | `tests/start-preflight.bats`, `tests/shift-arming.bats` |
-| Resolved policy view | `plugins/nightshift/runtime/doctor.sh`, `plugins/nightshift/runtime/status.sh`, `plugins/nightshift/runtime/export-support.sh` | `tests/doctor.bats`, `tests/status.bats`, `tests/support-bundle.bats` |
-| Permission preflight and parking | `plugins/nightshift/runtime/preflight-needs.sh`, `plugins/nightshift/runtime/park-needs.sh` | `tests/preflight-needs.bats`, `tests/windows-preflight-needs.bats` |
-| Auto-add seatbelt | `plugins/nightshift/runtime/provision.sh`, `plugins/nightshift/runtime/provision-recover.sh` | `tests/provisioning.bats`, `tests/provision-recover.bats`, `tests/windows-provision-recover.bats` |
-| State version and migration | `plugins/nightshift/lib/state.sh`, `plugins/nightshift/runtime/migrate-state.sh` | `tests/state-version.bats`, `tests/state-counts.bats`, `tests/state-file-roles.bats` |
-| Stop, reset, purge, control | `plugins/nightshift/lib/control.sh`, `plugins/nightshift/runtime/stop-shift.sh`, `plugins/nightshift/runtime/reset-shift.sh`, `plugins/nightshift/runtime/purge-workspace.sh` | `tests/control.bats`, `tests/windows-control.bats` |
+| Rules reader | `core/crates/nightshift-domain/src/rules.rs`, `core/crates/nightshift-infra/src/rules_loader.rs` | `core/crates/ns/tests/contract/rules_read.rs`, `core/crates/ns/tests/contract/rules_load.rs`, `tests/rules-schema.bats` |
+| Three-layer policy | `core/crates/nightshift-domain/src/policy.rs`, `core/crates/ns/src/verbs/shift_policy.rs`, `core/crates/nightshift-infra/src/policy_write.rs` | `core/crates/ns/tests/contract/shift_policy.rs`, `tests/policy-contract.bats` |
+| Start preflight verdicts | `core/crates/ns/src/verbs/start_preflight/`, `core/crates/nightshift-infra/src/verdicts.rs` | `core/crates/ns/tests/contract/start_preflight.rs`, `core/crates/ns/tests/contract/start_run.rs` |
+| Resolved policy view | `core/crates/ns/src/verbs/doctor.rs`, `core/crates/ns/src/verbs/status.rs`, `core/crates/ns/src/verbs/export_support.rs` | `core/crates/ns/tests/contract/doctor.rs`, `core/crates/ns/tests/contract/status.rs`, `core/crates/ns/tests/contract/export_support.rs` |
+| Permission preflight and parking | `core/crates/ns/src/verbs/preflight_needs.rs`, `core/crates/ns/src/verbs/park_needs.rs` | `core/crates/ns/tests/contract/preflight_needs.rs` |
+| Auto-add seatbelt | `core/crates/ns/src/verbs/provision.rs`, `core/crates/nightshift-infra/src/provision.rs` | `core/crates/ns/tests/contract/provision.rs`, `core/crates/ns/tests/contract/provision_diagnose.rs` |
+| State version and migration | `core/crates/nightshift-domain/src/migrate.rs`, `core/crates/nightshift-infra/src/migrate.rs`, `core/crates/ns/src/verbs/migrate_state.rs` | `core/crates/ns/tests/contract/migrate_state.rs` |
+| Stop, reset, purge, control | `core/crates/nightshift-infra/src/control.rs`, `core/crates/ns/src/verbs/stop_shift.rs` | `core/crates/ns/tests/contract/control.rs` |
 
 ## Evidence and receipts
 
-| Surface | Runtime | Tests |
+| Surface | Code | Tests |
 | --- | --- | --- |
-| Findings ledger | `plugins/nightshift/runtime/evidence.sh`, `plugins/nightshift/runtime/windows/evidence.ps1` | `tests/evidence.bats`, `tests/windows-evidence.bats` |
-| Comparison | `plugins/nightshift/runtime/evidence-compare.sh`, `plugins/nightshift/runtime/evidence-compare.jq` | `tests/evidence-compare.bats`, `tests/windows-evidence-compare.bats` |
-| Morning receipt | `plugins/nightshift/runtime/morning-receipt.sh`, `plugins/nightshift/runtime/windows/morning-receipt.ps1` | `tests/morning-receipt.bats`, `tests/morning-receipt-docs.bats`, `tests/windows-morning-receipt.bats` |
-| Artifact receipts and archive | `plugins/nightshift/runtime/archive-receipts.sh`, `plugins/nightshift/runtime/evidence-archive.sh` | `tests/artifact-receipts.bats`, `tests/archive-receipts.bats`, `tests/work-mode.bats` |
-| Cited reports | `plugins/nightshift/runtime/check-report.sh` | `tests/cited-research.bats`, `tests/redaction-malicious.bats` |
-| Cross-host handoff | `plugins/nightshift/runtime/continuity-handoff.sh` | `tests/continuity-handoff.bats` |
-| Receipt templates the model writes from | `plugins/nightshift/skills/nightshift/references/receipts/cycle-specialist-evidence.md` | `tests/quality-workflow.bats`, `tests/coverage-risk.bats`, `tests/defect-cycle.bats`, `tests/history-context.bats`, `tests/shift-planner.bats`, `tests/source-policy-evidence.bats`, `tests/specialist-evidence.bats` |
+| Findings ledger | `core/crates/nightshift-domain/src/evidence_ledger.rs`, `core/crates/ns/src/verbs/evidence.rs` | `core/crates/ns/tests/contract/evidence_ledger.rs`, `core/crates/ns/tests/contract/evidence.rs` |
+| Comparison | `core/crates/nightshift-domain/src/evidence_compare.rs`, `core/crates/ns/src/verbs/evidence_compare.rs` | `core/crates/ns/tests/contract/evidence_compare.rs` |
+| Morning receipt | `core/crates/nightshift-infra/src/morning.rs`, `core/crates/ns/src/verbs/morning_receipt.rs` | `core/crates/ns/tests/contract/morning_receipt.rs`, `core/crates/ns/tests/contract/morning_read.rs`, `tests/morning-receipt-docs.bats` |
+| Artifact receipts and archive | `core/crates/ns/src/verbs/archive_receipts.rs`, `core/crates/ns/src/verbs/evidence_archive.rs`, `core/crates/nightshift-infra/src/archive.rs` | `core/crates/ns/tests/contract/archive_receipts.rs`, `core/crates/ns/tests/contract/archive_files.rs`, `core/crates/ns/tests/contract/archive_index.rs` |
+| Cross-host handoff | `core/crates/ns/src/verbs/continuity_handoff.rs` | `core/crates/ns/tests/contract/continuity_handoff.rs` |
 
 Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.
 
@@ -35,44 +41,53 @@ Schemas: `plugins/nightshift/config/schemas/v1/`. Fixtures: `tests/fixtures/`.
 
 | Surface | Tests |
 | --- | --- |
-| Catalog contracts, one file per entry | `tests/catalog-index.bats`, `tests/catalog.bats` |
-| Every path a skill names resolves | `tests/skill-refs.bats`, `tests/skill-paths.bats` |
+| Catalog contracts, one file per entry | `tests/catalog.bats`, `core/crates/ns/tests/contract/catalog_index.rs` |
+| Every path and verb a skill names resolves | `tests/skill-refs.bats` |
 | Every path the docs name resolves | `tests/doc-refs.bats` |
-| Selection and launch modes | `tests/walkthroughs.bats`, `tests/shift-planner.bats` |
 | Contract schema and size budgets | `evals/run.sh`, `evals/validate.sh`, `tests/evals.bats` |
-| Public pages show only real commands and references | `tests/workspace-docs.bats` |
 
 ## Host parity and recovery
 
-| Host | Watchman | Hooks and gate | Lifecycle |
-| --- | --- | --- | --- |
-| Claude Code (POSIX) | `plugins/nightshift/runtime/claude/watchman.sh` | `plugins/nightshift/hooks/`, `tests/hardhat.bats`, `tests/clock-out-gate.bats` | `tests/e2e-lifecycle.bats`, `tests/watchman.bats` |
-| Codex | `plugins/nightshift/runtime/codex/watchman.sh` | `plugins/nightshift/hooks/codex/`, `tests/codex/` | `tests/e2e-lifecycle.bats`, `tests/codex/watchman.bats` |
-| Cursor | `plugins/nightshift/runtime/cursor/watchman.sh` | `plugins/nightshift/hooks/cursor/`, `tests/cursor/` | `tests/cursor/watchman.bats` |
-| Native Windows | `plugins/nightshift/runtime/windows/watchman.ps1` | `plugins/nightshift/hooks/windows/`, `tests/windows-hardhat.bats` | `tests/windows/run.ps1` (Windows CI) |
+| Host | Watchman | Hooks and gate |
+| --- | --- | --- |
+| Claude Code | `core/crates/ns/src/watchman/claude.rs` | `plugins/nightshift/hooks/`, `core/crates/ns/src/hooks/` |
+| Codex | `core/crates/ns/src/watchman/codex.rs` | `plugins/nightshift/hooks/`, `core/crates/ns/src/hooks/` |
+| Cursor | `core/crates/ns/src/watchman/cursor.rs` | `plugins/nightshift/hooks/`, `core/crates/ns/src/hooks/` |
+| Antigravity | `core/crates/ns/src/watchman/antigravity.rs` | `plugins/nightshift/hooks/`, `core/crates/ns/src/hooks/` |
 
-Shared hook cores: `plugins/nightshift/hooks/shared/gate-core.sh`,
-`plugins/nightshift/hooks/shared/hardhat-core.sh` — `tests/shared-hook-cores.bats`,
-`tests/hook-replay.bats`, `tests/hook-fuzz.bats`.
+Host data: `plugins/nightshift/hosts/<host>.conf`; host behaviour:
+`core/crates/nightshift-infra/src/host_adapter.rs`. Tests: `core/crates/ns/tests/contract/watchman.rs`,
+`core/crates/ns/tests/contract/hooks.rs`, `core/crates/ns/tests/contract/hosts.rs`.
 
 ## Safety boundaries
 
 | Boundary | Enforced by | Tests |
 | --- | --- | --- |
-| Clock-out with open boxes | `plugins/nightshift/hooks/clock-out-gate.sh` | `tests/clock-out-gate.bats`, `tests/windows-clock-out.bats` |
-| Five elevation categories | `plugins/nightshift/lib/policy.sh` patterns, matched by hardhat and the preflight | `tests/hardhat.bats`, `tests/precedence.bats`, `tests/preflight-needs.bats` |
-| One process owns the shift | `plugins/nightshift/lib/process.sh` | `tests/process-lease.bats`, `tests/process-evidence.bats` |
-| Repository vs artifact mode | `plugins/nightshift/runtime/archive-receipts.sh` | `tests/work-mode.bats`, `tests/artifact-receipts.bats` |
-| An armed shift with neither `jq` nor `python3` | rules reader, hooks | `tests/armed-no-python-jq.bats` |
-| Hook sources stay free of Python invocations | `plugins/nightshift/hooks/` | `tests/armed-no-python-jq.bats` |
+| Clock-out with open boxes | `core/crates/ns/src/hooks/clock_out_gate.rs` | `core/crates/ns/tests/contract/clock_out_gate.rs`, `core/crates/ns/tests/contract/gate_inert.rs` |
+| Five elevation categories | `core/crates/nightshift-domain/src/elevation.rs`, `core/crates/nightshift-infra/src/elevation.rs` | `core/crates/ns/tests/contract/hardhat.rs`, `core/crates/ns/tests/contract/preflight_needs.rs`, the unit tests in `core/crates/nightshift-infra/src/elevation.rs` |
+| One process owns the shift | `core/crates/nightshift-infra/src/lease.rs`, `core/crates/nightshift-infra/src/process.rs` | `core/crates/ns/tests/contract/watchman.rs`, `core/crates/ns/tests/contract/start_watchman.rs` |
+| Repository vs artifact mode | `core/crates/ns/src/verbs/work_mode.rs`, `core/crates/ns/src/verbs/archive_receipts.rs` | `core/crates/ns/tests/contract/work_mode.rs`, `core/crates/ns/tests/contract/archive_receipts.rs` |
+| Hook manifests reach the core | `plugins/nightshift/hooks/` | `tests/hooks-json.bats` |
+
+## Installation, packaging and environments
+
+| Surface | Code | Tests |
+| --- | --- | --- |
+| Core installer and launchers | `plugins/nightshift/runtime/install-core`, `plugins/nightshift/runtime/ns`, `plugins/nightshift/runtime/windows/` | `tests/install-core.bats`, `tests/install-core-windows.bats`, `tests/windows/install-core.ps1` (native Windows, in CI) |
+| Packaged release: npm and native archive | `app/tools/package.ts`, `launcher/` | `tests/packed-install.sh`, `tests/packed-install/` |
+| The app and its server | `app/ui/`, `app/contracts/`, `core/crates/nightshift-http/` | `app/ui/src/**/*.test.tsx`, `app/server-tests/` |
+| Remote SSH and devcontainer | `tests/environments/` | `tests/environments/run-remote-ssh.sh`, `tests/environments/probe.sh`, `tests/environment-compatibility.bats` |
+| CI tooling | `tests/ci-paths.sh`, `tests/ci-verdict.sh`, `tests/tested-tree.sh`, `tests/run-shard.sh`, `tests/run-parallel.sh` | `tests/ci-paths.bats`, `tests/shard.bats`, `tests/run-parallel.bats`, `tests/workflow-checkout.bats` |
 
 ## Quick smoke
 
 ```text
+cargo test --manifest-path core/Cargo.toml --workspace --locked
 evals/run.sh
-bats tests/evals.bats
+bats tests/evals.bats tests/hooks-json.bats
 claude plugin validate . --strict
 tests/lint-shell.sh
+tests/ci-local.sh --list
 ```
 
 ## Non-goals

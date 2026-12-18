@@ -404,6 +404,14 @@
             "paths": { "type": "array", "items": { "type": "string" } },
             "template": { "type": "string" }
           }
+        },
+        "receipts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "paths": { "type": "array", "items": { "type": "string" } },
+            "template": { "type": "string" }
+          }
         }
       }
     },

@@ -1,0 +1,12 @@
+ns shift-estimate — size a shift from the owner's own history: the Time and Tokens totals of every
+ticked item's receipt, live and archived.
+
+  ns shift-estimate --project DIR [--items N]
+
+Prints per-item figures — the median and the range of working time and of tokens (input plus
+output), and how many items each comes from — or says there are too few to estimate from. A
+receipt with no reading for a figure is counted as missing, never as zero. With --items N it adds
+the total for N items, a suggested deadline and a suggested item budget in the punch list's
+`Budget:` syntax. Every figure is an estimate from past receipts, never a limit. Read-only.
+
+Exit: 0 printed · 1 usage/resolve

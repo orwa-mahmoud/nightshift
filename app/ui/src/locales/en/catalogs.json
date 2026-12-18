@@ -1,0 +1,192 @@
+{
+  "title": "Catalogs",
+  "names": {
+    "shifts": "Shifts",
+    "evidence": "Evidence",
+    "gates": "Gates",
+    "edge-cases": "Edge cases",
+    "receipts": "Receipt templates",
+    "priorities": "Priorities",
+    "tags": "Tags"
+  },
+  "about": {
+    "shifts": "Ready pieces of work a shift can take on.",
+    "evidence": "What to collect so a result can be judged without running it again.",
+    "gates": "The checks that must pass, for each kind of project.",
+    "edge-cases": "Situations worth a test, grouped by the kind of work.",
+    "receipts": "The shapes an item's receipt can take; one of them is the shape in force.",
+    "priorities": "How much something matters, most urgent first. Every decision and draft can carry one.",
+    "tags": "What something is about. A decision or a draft can carry several."
+  },
+  "sources": {
+    "shipped": "Shipped",
+    "team": "The team's",
+    "person": "Yours",
+    "folder": "From a folder"
+  },
+  "sourceHelp": {
+    "shipped": "Comes with Nightshift. Copy it to change it, or hide it.",
+    "team": "Kept in the project, shared through Git.",
+    "person": "Kept on your computer, for every project of yours.",
+    "folder": "From the folder {{name}} the project's rules name."
+  },
+  "scopes": {
+    "team": "The team's catalog",
+    "me": "Your own catalog"
+  },
+  "filter": {
+    "sources": "Show",
+    "hidden": "Show hidden",
+    "none": "Nothing in this catalog matches.",
+    "empty": "This folder holds nothing yet."
+  },
+  "topLevel": "Top level",
+  "count_one": "{{count}} entry",
+  "count_other": "{{count}} entries",
+  "replaces": "Replaces the {{sources}} entry",
+  "hiddenFor": {
+    "team": "Hidden for the team",
+    "me": "Hidden for you"
+  },
+  "card": {
+    "open": "Open {{title}}",
+    "use": "Use",
+    "hours": "{{hours}} hours",
+    "earlier": "Move {{title}} earlier",
+    "later": "Move {{title}} later"
+  },
+  "facts": {
+    "title": "What Nightshift reads from it",
+    "ending": "Ending",
+    "match": "Matched as",
+    "files": "Files it collects",
+    "min": "At least",
+    "type": "Kind of file",
+    "color": "Colour"
+  },
+  "factValues": {
+    "finite": "Finite: ends when its item is done",
+    "open-ended": "Open-ended: runs until the time is up",
+    "stack": "A stack, found by its files",
+    "plugin": "A plugin's own checks",
+    "fallback": "The fallback when nothing else matches",
+    "image": "Images",
+    "text": "Text",
+    "json": "JSON",
+    "any": "Any file"
+  },
+  "problems": {
+    "title_one": "{{count}} entry is broken and is not in the catalog",
+    "title_other": "{{count}} entries are broken and are not in the catalog",
+    "line": "Line {{line}}",
+    "whole": "The entry",
+    "open": "Open it to fix it",
+    "inEntry": "This entry is not in the catalog until this is fixed:"
+  },
+  "add": {
+    "menu": "Add",
+    "folder": "New folder",
+    "entry": "New entry from the template"
+  },
+  "folder": {
+    "actions": "Folder {{title}}",
+    "newInside": "New entry in this folder",
+    "newFolderInside": "New folder inside",
+    "rename": "Rename or move",
+    "hide": "Hide",
+    "show": "Show again",
+    "delete": "Delete the folder",
+    "shippedNote": "A folder that comes with Nightshift keeps its place; yours and the team's can be renamed and moved."
+  },
+  "entry": {
+    "where": "Its file",
+    "edit": "Edit",
+    "copy": "Copy to change it",
+    "move": "Move or rename",
+    "hide": "Hide",
+    "show": "Show again",
+    "delete": "Delete",
+    "use": "Put into a plan",
+    "hunt": "Start a hunt from it",
+    "failed": "The entry could not be read.",
+    "preview": "How it lands in a plan",
+    "receiptUse": "To make this the shape every receipt takes, put its file in the project's rules.json:"
+  },
+  "form": {
+    "title": "Title",
+    "description": "What it is for",
+    "text": "The entry's text",
+    "saveTo": "Save to",
+    "copyNote": "This entry is not yours to change where it is. Saving writes a copy that takes its place.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "keep": "Leave as it is"
+  },
+  "dialog": {
+    "where": "Where",
+    "folderKey": "Inside",
+    "name": "Name",
+    "nameHelp": "Lowercase words joined by hyphens.",
+    "groupTitle": "Title",
+    "groupDescription": "What the folder is for",
+    "plan": "Plan",
+    "planHelp": "A plan's name. One that does not exist is started.",
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "newFolder": "New folder",
+    "newEntry": "New entry",
+    "moveEntry": "Move {{title}}",
+    "moveFolder": "Move the folder {{title}}",
+    "copyEntry": "Copy {{title}}",
+    "useEntry": "Put {{title}} into a plan",
+    "deleteEntry": "Delete {{title}}?",
+    "deleteEntryBody": "Its file is removed from {{scope}}. If Nightshift ships an entry at the same place, that one is used again.",
+    "deleteShipped": "Hide {{title}}?",
+    "deleteShippedBody": "This entry comes with Nightshift, so it cannot be deleted. It can be hidden, and shown again later.",
+    "deleteFolder": "Delete the folder {{title}}?",
+    "deleteFolderBody": "Only an empty folder can be deleted.",
+    "delete": "Delete",
+    "hideInstead": "Hide it",
+    "project": "Project"
+  },
+  "refused": {
+    "key": "That name cannot be used. Use lowercase words joined by hyphens, with / between folders.",
+    "taken": "Something is already at that place. Choose another name, or open the one that is there.",
+    "holds": "The folder still holds something. Move or delete what is in it first.",
+    "missing": "That entry or folder is not in the catalog you chose, so there is nothing to change there.",
+    "refused": "Nightshift did not make the change: {{detail}}"
+  },
+  "done": {
+    "used": "Added to the plan {{plan}}.",
+    "huntStarted": "A session is composing the shift. It is open in the panel.",
+    "needsAgent": "No agent with the Nightshift plugin is installed, so a hunt cannot start from the app. Install one from the Agents page."
+  },
+  "hunt": {
+    "message": "Use the Nightshift Hunt skill to compose a shift for this project from the catalog entry `{{key}}`. Show me the shift before you start it."
+  },
+  "pluginMissing": "The catalogs come with the Nightshift plugin, and no copy of it is installed. Install it from the Agents page.",
+  "page": {
+    "intro": "Everything a shift draws on, in one place for every project: ready work, what to collect, the checks to pass, the cases worth a test and the shapes receipts take. A plan takes what it needs from here.",
+    "kinds": "Kinds of catalog"
+  },
+  "search": {
+    "everywhere": "Search every catalog",
+    "results_one": "{{count}} match across every catalog",
+    "results_other": "{{count}} matches across every catalog"
+  },
+  "sort": {
+    "order": "As ordered",
+    "label": "Order",
+    "name": "By name",
+    "source": "Yours and the team's first"
+  },
+  "editor": {
+    "sections": "Sections",
+    "raw": "Edit the raw Markdown",
+    "intro": "Before the first section",
+    "heading": "Heading",
+    "body": "Text of {{heading}}",
+    "removeSection": "Remove the section {{heading}}",
+    "addSection": "Add a section"
+  }
+}

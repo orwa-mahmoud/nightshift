@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/preflight-needs.sh",
+    "--project"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "ns preflight-needs — which elevation categories tonight's work will need, and which it has.\n\n  ns preflight-needs --project DIR [--json]\n\nReads the open items under `## Items` in punch-list.md and every open item in\nwork-orders.md, under any heading, matches each item's own text against the same\nelevation patterns the guard uses, and reports per item what it needs, what the resolver\nallows, and the gap between them. A ticked item is finished work and is never scanned. Only a\ncategory the resolver reports as `allow` is allowed outright; a denial and an exact-plan\nnarrowing are both gaps, because the preflight reads words and cannot know the command.\n\nThis is a filter for surprises, not a guarantee: it reads words, not intent. Anything it misses\nis discovered mid-shift and parked under the red-tag rule. It reports and never refuses, so the\nexit status is always 0 — 1 for a usage error, 2 when no JSON parser is installed.\n"
+  },
+  "code": 1,
+  "changes": []
+}

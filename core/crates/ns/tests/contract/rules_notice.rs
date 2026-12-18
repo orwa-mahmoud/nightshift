@@ -1,0 +1,114 @@
+//! A broken rules file on an armed shift: the read keeps the last rules that read, and the first
+//! such read logs one line and parks one notice, as the shell does. A second read stays quiet.
+//! Decision ids and times are compared as placeholders.
+
+use std::path::Path;
+use std::process::Command;
+
+use crate::support::Fixture;
+use nightshift_infra::decisions::ParkNotice;
+use nightshift_infra::rules_loader::{load, Strictness};
+use nightshift_infra::site::Site;
+use regex::Regex;
+
+fn normal(text: &str) -> String {
+    let id = Regex::new(r"-[a-z][a-z0-9]{3}\.md").expect("compiles");
+    let time = Regex::new(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?( ?[+-][0-9]{2}:?[0-9]{2}|Z)?",
+    )
+    .expect("compiles");
+    // A notice's file name carries the second it was parked, written with dashes.
+    let named =
+        Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}").expect("compiles");
+    let text = named.replace_all(text, "<time>");
+    time.replace_all(&id.replace_all(&text, "-<id>.md"), "<time>")
+        .into_owned()
+}
+
+fn tree(site: &Fixture) -> Vec<(String, String)> {
+    let ns = site.project.join(".nightshift");
+    let mut out = Vec::new();
+    let mut stack = vec![ns.clone()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir)
+            .expect("the folder reads")
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let rel = crate::support::fixture_path(path.strip_prefix(&ns).expect("under the site"));
+            if path.extension().is_some_and(|e| e == "lock") || rel.contains("/.lock") {
+                continue;
+            }
+            out.push((
+                normal(&rel),
+                normal(&crate::support::dated(
+                    &std::fs::read_to_string(&path).unwrap_or_default(),
+                )),
+            ));
+        }
+    }
+    out.sort();
+    out
+}
+
+fn shell_hours(site: &Fixture) -> String {
+    let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
+    let ns = site.project.join(".nightshift");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; ns_rules_get_in \"$1/rules.json\" shift hours",
+                lib.display()
+            ))
+            .arg("bash")
+            .arg(&ns)
+            .env("NIGHTSHIFT_RUN", "night")
+            .current_dir(&site.project);
+        crate::recorded::shell(&mut command)
+    };
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+#[test]
+fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
+    let shell_site = Fixture::new("notice-shell");
+    let native_site = Fixture::new("notice-native");
+    for site in [&shell_site, &native_site] {
+        site.file("state-version", "3\n");
+        site.file(
+            "runs/night/punch-list.md",
+            "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
+        );
+        site.file("runs/night/run/.shift-armed", "");
+        site.file(
+            "runs/night/run/last-rules.json",
+            "{\"shift\": {\"hours\": 4}}\n",
+        );
+        site.file("rules.json", "{\"shift\": {\"hours\": 2,}}\n");
+    }
+    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    let native =
+        Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
+    for _ in 0..2 {
+        let expected = shell_hours(&shell_site);
+        let ours = load(&native, Strictness::Lenient, &ParkNotice)
+            .ok()
+            .and_then(|r| r.get_in("shift", "hours"))
+            .unwrap_or_default();
+        assert_eq!(ours, expected, "the hours the read keeps");
+    }
+    let parked = tree(&shell_site);
+    assert!(
+        parked
+            .iter()
+            .any(|(path, _)| path.contains("inbox/decisions/")),
+        "the shell parked a notice: {parked:?}"
+    );
+    assert_eq!(tree(&native_site), parked);
+}

@@ -1,0 +1,43 @@
+/* The view switch: the chosen view a raised pill, each label with its icon. */
+.root {
+  padding: 4px;
+  gap: 2px;
+}
+
+/* On its own over the page: a glass bar. */
+.glass {
+  border-radius: calc(14px * var(--app-corner-scale, 1));
+  background: var(--surface-glass);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+/* Inside the page bar, which is glass already: a flat well. */
+.bar {
+  padding: 3px;
+  border-radius: calc(12px * var(--app-corner-scale, 1));
+  background: var(--bar-well);
+}
+
+.indicator {
+  border-radius: calc(10px * var(--app-corner-scale, 1));
+  background: var(--well-pill);
+  box-shadow: var(--well-pill-shadow);
+}
+
+.label {
+  padding: 6px 12px;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+  color: var(--mantine-color-dimmed);
+}
+
+.icon {
+  padding: 6px 8px;
+}
+
+.label[data-active] { color: var(--mantine-color-text); }
+
+.control::before { display: none; }

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/evidence-compare.sh",
+    "--project",
+    "<root0.c>",
+    "--baseline"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "usage: ns evidence-compare --project DIR --baseline ID [--json|--md]\n"
+  },
+  "code": 1,
+  "changes": []
+}

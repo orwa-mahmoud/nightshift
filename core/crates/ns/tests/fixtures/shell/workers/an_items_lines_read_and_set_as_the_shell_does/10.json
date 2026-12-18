@@ -1,0 +1,22 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/workers.sh",
+    "--project",
+    "<root0.c>",
+    "--run",
+    "night",
+    "--plan",
+    "later",
+    "--item",
+    "aa11"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "workers: pass --plan or --run, not both\n"
+  },
+  "code": 1,
+  "changes": []
+}

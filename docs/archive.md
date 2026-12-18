@@ -81,6 +81,27 @@ adjusted in the filed page so it still reaches it; the filed page is the only co
 verification, evidence locations, and continuation context, so later shifts can revisit earlier
 work without reconstructing every conversation. Missing information stays marked as missing.
 
+## Finish an archive that was cut short
+
+An archive notes its run and the folder it files into before its first record moves, and clears
+the note when nothing it meant to file is left behind. If a crash, a full disk or a closed
+terminal stops it part way, the note stays, Doctor reports it, and the app's Health page shows it
+with its fix.
+
+```bash
+"<plugin folder>/runtime/ns" repair archive --run <name> --check   # compare only
+"<plugin folder>/runtime/ns" repair archive --run <name>           # finish it
+```
+
+The repair compares the archive folder with what is still live, record by record. A record already
+filed stays as filed, one still live is filed, and one that differs on the two sides is kept on
+both and named for you to choose. The result is the archive an uninterrupted run leaves, and
+running the repair again changes nothing.
+
+It only finishes an archive you asked for. With nothing interrupted it says so and stops; it never
+starts an archive, applies retention or deletes an original. It is refused while the run is armed,
+while a process still holds its lease, and under a stop-work order.
+
 ## File automatically at clock-out
 
 Set `archive.automatic=true` if you want filing included in the end-of-shift flow. It is off by

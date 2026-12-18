@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_decision_parse \"$1\"",
+    "bash",
+    "- T · ANSWERED BY Bo"
+  ],
+  "stdout": {
+    "text": "T\tT\nS\tapproved\nB\tBo\nR\tANSWERED BY Bo\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,20 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "ids=",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/punch-list.md"
+  ],
+  "stdout": {
+    "text": "# Punch List — Count the lines\n\nDate: 2026-10-02\n\nOne finite shift. Commit locally, one conventional commit per item.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nCount the lines in each note and write the count next to the title.\n\n## Items\n\n- [x] **1. Count the lines in each note.** <!-- id: c0un -->\n  - Write the line count next to the title.\n  - Verify: a three-line note is counted as three.\n  - Commit: `feat: count the lines in each note`\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

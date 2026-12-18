@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "eslint-json",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/eslint-json/notjson.json",
+    "--json"
+  ],
+  "stdout": {
+    "text": "unavailable eslint-json: the input is not readable JSON\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 3,
+  "changes": []
+}

@@ -10,7 +10,7 @@ SKILLS="$PLUGIN/skills"
 # Files under .nightshift/ that the owner's workspace holds, not the plugin.
 STATE_FILES="punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
-index.md database.md"
+index.md database.md retention-log.md"
 
 # Names the references quote in order to forbid them: the model is told these are not Nightshift
 # commands and must not look for them. A name here must never become a shipped helper.
@@ -80,15 +80,18 @@ owned_skills() {
 }
 
 @test "every backticked path in a shipped skill or reference exists" {
-  local dead=""
+  local dead="" f ref refs skills
+  # Captured first: bash 3.2 under Bats spins on a process substitution read in a loop.
+  skills="$(owned_skills)"
   while read -r f; do
     [ -f "$f" ] || { echo "missing skill file: $f"; return 1; }
+    refs="$(backticked_paths "$f")"
     while read -r ref; do
       [ -n "$ref" ] || continue
       resolves "$ref" || dead="$dead
   $(basename "$(dirname "$f")")/$(basename "$f"): $ref"
-    done < <(backticked_paths "$f")
-  done < <(owned_skills)
+    done <<<"$refs"
+  done <<<"$skills"
 
   [ -z "$dead" ] || { echo "dead references:$dead"; return 1; }
 }
@@ -104,7 +107,7 @@ provision-preflight.sh provision-preflight.ps1"
       ! grep -qF "$helper" "$f" \
         || { echo "$f still names $helper"; return 1; }
     done
-  done < <(owned_skills)
+  done <<<"$(owned_skills)"
 }
 
 # Receipts stay out of commit messages, the morning page is rendered, and fetched text is data. A
@@ -116,7 +119,7 @@ provision-preflight.sh provision-preflight.ps1"
       'instructional text' 'model is the boundary'; do
       ! grep -qiF "$phrase" "$f" || { echo "$f says: $phrase"; return 1; }
     done
-  done < <(owned_skills)
+  done <<<"$(owned_skills)"
 }
 
 # A name the references forbid must stay unshipped, and must never reappear as an instruction.
@@ -174,8 +177,12 @@ documented_pages() {
 }
 
 @test "every helper subcommand and flag named in a skill, reference or doc is one the parser takes" {
-  local bad="" f span tok script labels flags skip taken one
+  local bad="" f span spans tok script labels flags skip taken one pages
+  # Captured first: bash 3.2 under Bats spins on a process substitution read in a loop.
+  pages="$(documented_pages)"
   while read -r f; do
+    spans="$(grep -o '`[^`]*`' "$f" | tr -d '`' | grep -F '.sh' || true)"
+    [ -n "$spans" ] || continue
     while IFS= read -r span; do
       # shellcheck disable=SC2086
       set -- $span
@@ -230,8 +237,8 @@ documented_pages() {
         printf '%s\n' "$labels" | grep -qxF "$tok" || bad="$bad
   ${f#"$ROOT/"}: $(basename "$script") $tok"
       done
-    done < <(grep -o '`[^`]*`' "$f" | tr -d '`' | grep -F '.sh')
-  done < <(documented_pages)
+    done <<<"$spans"
+  done <<<"$pages"
 
   [ -z "$bad" ] || { echo "unknown subcommands or flags:$bad"; return 1; }
 }
@@ -281,22 +288,16 @@ documented_pages() {
   done
 }
 
-@test "every ns verb a skill names resolves to a helper that ships" {
-  runtime="$PLUGIN/runtime"
+@test "every ns verb a skill names resolves to a verb the core runs" {
+  verbs="$("$PLUGIN/runtime/ns" help --project "$BATS_TEST_TMPDIR")"
   for f in "$SKILLS"/*/SKILL.md; do
     # `ns <verb>` in a command line or in prose, but not the two built-ins.
     for verb in $(grep -oE '(runtime/ns"|`ns) [a-z][a-z0-9-]+' "$f" | awk '{print $2}' | sort -u); do
       case "$verb" in
         bind | help) continue ;;
       esac
-      found=no
-      for candidate in "$runtime/$verb.sh" "$runtime"/*/"$verb.sh" "$runtime/windows/$verb.ps1"; do
-        [ -f "$candidate" ] && found=yes && break
-      done
-      if [ "$found" = no ]; then
-        echo "$f names 'ns $verb', which resolves to no helper"
-        return 1
-      fi
+      printf '%s\n' "$verbs" | grep -qxF "  $verb" \
+        || { echo "$f names 'ns $verb', which the core does not run"; return 1; }
     done
   done
 }
@@ -366,12 +367,12 @@ documented_pages() {
   grep -qF 'reimplement liveness' "$status"
 }
 
-@test "every fact Status renders is one the helper prints" {
-  helper="$PLUGIN/runtime/status.sh"
+@test "every fact Status renders is one the core prints" {
+  report="$(tr '\n' ' ' <"$ROOT/core/crates/nightshift-infra/src/status.rs")"
   for label in 'open item' 'parked' 'staged' 'snag' 'opportunities' 'deadline' 'stop' \
     'session' 'lease' 'watch reason' 'watchman' 'work mode' 'work target' 'artifact receipts' 'transition'; do
-    grep -qF "fact \"$label\"" "$helper" || grep -qF "fact \"$label " "$helper" \
-      || { echo "the helper prints no '$label' fact"; return 1; }
+    printf '%s' "$report" | grep -qE "fact\\([[:space:]]*out,[[:space:]]*\"$label\"" \
+      || { echo "the status report prints no '$label' fact"; return 1; }
   done
 }
 
@@ -531,10 +532,14 @@ documented_pages() {
   grep -qF '## Every file, and who writes it' "$map"
   # Each state file the scaffold writes has a row under the path the current layout gives it, a
   # file of one run under its run folder, written `runs/<run>/`.
+  ws="$BATS_TEST_TMPDIR/ws"
+  mkdir -p "$ws" && git -C "$ws" init -q
+  ws="$(cd "$ws" && pwd -P)"
+  "$PLUGIN/runtime/ns" scaffold --project "$ws" >/dev/null
   for key in punch-list parking-lot snag-log drafting-table work-orders opportunity-map product-research shift-log; do
-    rel="$(bash -c '. "$1"; ns_layout_rel_at r "$NS_LAYOUT_VERSION" "$2"; printf %s "$r"' _ \
-      "$SKILLS/../lib/layout.sh" "$key")"
-    rel="${rel/runs\/\*\//runs/<run>/}"
+    rel="$("$PLUGIN/runtime/ns" path "$key" --project "$ws")"
+    rel="${rel#"$ws/.nightshift/"}"
+    rel="$(printf '%s' "$rel" | sed 's#^runs/[^/]*/#runs/<run>/#')"
     grep -qF "| \`$rel\` |" "$map" || { echo "state-map.md has no row for $rel"; return 1; }
   done
   for f in rules.json 'runs/<run>/run/shift-policy.json' state-version 'runs/<run>/run/deadline' \
@@ -567,8 +572,6 @@ documented_pages() {
   ! grep -qF 'Promote owner-approved work from' "$m" || false
   grep -qF 'marked in progress in' "$m"
   ! grep -qF 'or an artifact receipt (artifact mode)' "$m" || false
-  grep -qF 'the page' "$m"
-  grep -qF 'for source, cycle and specialist receipts' "$m"
   [ "$(grep -c 'From the table you already read' "$m")" -eq 2 ]
   [ "$(grep -c 'Read the resolved policy once' "$m")" -eq 1 ]
   ! grep -qF 'Read the `report.*` rows of the resolved policy once' "$m" || false
@@ -581,8 +584,10 @@ documented_pages() {
 @test "baseline and checkpoint evidence pages are tracked and reachable" {
   [ -f "$SKILLS/nightshift/references/evidence/baseline.md" ]
   [ -f "$SKILLS/nightshift/references/evidence/checkpoint.md" ]
-  grep -qF 'skills/nightshift/references/evidence/baseline.md' "$SKILLS/nightshift/SKILL.md"
-  grep -qF 'skills/nightshift/references/evidence/checkpoint.md' "$SKILLS/nightshift/SKILL.md"
+  local writing="skills/nightshift/references/receipts/writing.md"
+  grep -qF "$writing" "$SKILLS/nightshift/SKILL.md"
+  grep -qF 'skills/nightshift/references/evidence/baseline.md' "$PLUGIN/$writing"
+  grep -qF 'skills/nightshift/references/evidence/checkpoint.md' "$PLUGIN/$writing"
   grep -qF 'skills/nightshift/references/evidence/baseline.md' \
     "$SKILLS/nightshift/references/receipts/evidence-ledger.md"
 }
@@ -594,5 +599,15 @@ documented_pages() {
   cd "$ROOT" || return 1
   for f in $(find plugins/nightshift/skills/nightshift/references -type f | sort); do
     git ls-files --error-unmatch "$f" >/dev/null 2>&1 || { echo "not tracked: $f"; return 1; }
+  done
+}
+
+# Antigravity loads the first 24,000 bytes of a skill's body and drops the rest without a word, so
+# a longer skill loses its last rules there. What is read only in some situations goes in a reference.
+@test "every skill body loads whole on the host with the smallest limit" {
+  local f size
+  for f in "$SKILLS"/*/SKILL.md; do
+    size="$(awk 'fences >= 2 { print } /^---$/ && fences < 2 { fences++ }' "$f" | wc -c)"
+    [ "$size" -le 24000 ] || { echo "$f: the body is $size bytes"; return 1; }
   done
 }

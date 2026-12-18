@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "add",
+    "work/plain"
+  ],
+  "stdout": {
+    "text": "added\t<root0.c>/home/work/plain\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "path": "config-shell/nightshift/projects.md",
+      "bytes": {
+        "text": "<root0.c>/home/work/beta\n<root0.c>/home/work/plain\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

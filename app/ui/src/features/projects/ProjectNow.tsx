@@ -1,0 +1,138 @@
+import type { ProjectOverview, ProjectsOverview } from "@contracts/projects";
+import { PROJECT_PATHS } from "@contracts/projects";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Anchor, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { getJson } from "@shared/api/client";
+import { useFormat } from "@shared/format";
+import { projectTabPath } from "@shared/project-tabs";
+import { IconAlertTriangle, IconBug, IconClipboardList, IconGavel, IconHistory, IconNotes, IconPlayerPlay } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useCallback, useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+
+const ICON = 14;
+
+/** How many drafts, ideas and timed orders wait in a project. */
+export const waitingDrafts = (now: ProjectOverview | undefined): number => (now === undefined ? 0 : now.draftsWaiting.drafts + now.draftsWaiting.ideas + now.draftsWaiting.orders);
+
+/** What goes on in each ready project, by its id; `pending` while it is first read. */
+export const useProjectsNow = () => {
+  const overview = useQuery({ queryKey: QUERY_KEYS.projectsOverview, queryFn: ({ signal }) => getJson<ProjectsOverview>(PROJECT_PATHS.overview, signal) });
+  const byId = useMemo(() => new Map((overview.data?.projects ?? []).map((project) => [project.projectId, project])), [overview.data]);
+  const of = useCallback((projectId: string) => byId.get(projectId), [byId]);
+  const unreadable = useCallback((projectId: string) => (overview.data?.unreadable ?? []).some((project) => project.projectId === projectId), [overview.data]);
+  return { of, unreadable, pending: overview.isPending };
+};
+
+/** One thing a project has going on: an icon, then a link to it. Its row or card opens the project, so a press here stays the link's own. */
+const Line = ({ icon, to, strong = false, children }: Readonly<{ icon: ReactNode; to: string; strong?: boolean; children: ReactNode }>) => (
+  <Group gap={6} wrap="nowrap" {...(strong ? {} : { c: "dimmed" })}>
+    {icon}
+    <Anchor component={Link} to={to} size="xs" c="inherit" fw={strong ? 600 : 400} truncate onClick={(event) => { event.stopPropagation(); }}>
+      {children}
+    </Anchor>
+  </Group>
+);
+
+/** The shifts running in a project, or when its last one worked. */
+export const ProjectRuns = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const format = useFormat();
+  if (now.running.length > 0) {
+    return now.running.map((run) => (
+      <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
+        {t("now.running", { run: run.run, done: run.itemsDone, total: run.items })}
+      </Line>
+    ));
+  }
+  if (now.lastRun === null) return null;
+  return (
+    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastRun.link}>
+      {[now.lastRun.lastActivityAt === null ? null : format.dateTime(now.lastRun.lastActivityAt), now.lastRun.run].filter((part) => part !== null).join(" · ")}
+    </Line>
+  );
+};
+
+/** The decisions a project has waiting. */
+export const ProjectDecisions = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.openDecisions.total === 0) return null;
+  return (
+    <Line strong icon={<IconGavel size={ICON} color="var(--mantine-color-blue-6)" style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "decisions")}>
+      {t("now.decisions", { count: now.openDecisions.total })}
+    </Line>
+  );
+};
+
+/** The findings a project's snag logs leave open. */
+export const ProjectFindings = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.openFindings.total === 0) return null;
+  return (
+    <Line icon={<IconBug size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "findings")}>
+      {t("now.findings", { count: now.openFindings.total })}
+    </Line>
+  );
+};
+
+/** The plans a project has ready to start. */
+export const ProjectPlans = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  if (now.plansWaiting.length === 0) return null;
+  return (
+    <Line icon={<IconClipboardList size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "plans")}>
+      {t("now.plans", { count: now.plansWaiting.length })}
+    </Line>
+  );
+};
+
+/** The drafts, ideas and timed orders a project keeps for later. */
+export const ProjectDrafts = ({ now }: Readonly<{ now: ProjectOverview }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const waiting = waitingDrafts(now);
+  if (waiting === 0) return null;
+  return (
+    <Line icon={<IconNotes size={ICON} style={{ flex: "none" }} />} to={projectTabPath(now.projectId, "drafts")}>
+      {t("now.drafts", { count: waiting })}
+    </Line>
+  );
+};
+
+/** What goes on in a ready project, on its card. */
+export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.projects);
+  const projects = useProjectsNow();
+  const now = projects.of(projectId);
+  if (now === undefined) {
+    if (projects.unreadable(projectId)) {
+      return (
+        <Line strong icon={<IconAlertTriangle size={ICON} color="var(--mantine-color-orange-6)" style={{ flex: "none" }} />} to={projectTabPath(projectId, "health")}>
+          {t("now.unreadable")}
+        </Line>
+      );
+    }
+    if (!projects.pending) return null;
+    return (
+      <Stack gap={6} aria-hidden>
+        <Skeleton h={12} w="80%" />
+        <Skeleton h={12} w="55%" />
+      </Stack>
+    );
+  }
+  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  return (
+    <Stack gap={4} data-testid="project-now">
+      <ProjectRuns now={now} />
+      <ProjectDecisions now={now} />
+      <ProjectFindings now={now} />
+      <ProjectPlans now={now} />
+      <ProjectDrafts now={now} />
+      {quiet && (
+        <Text size="xs" c="dimmed">
+          {t("now.nothing")}
+        </Text>
+      )}
+    </Stack>
+  );
+};

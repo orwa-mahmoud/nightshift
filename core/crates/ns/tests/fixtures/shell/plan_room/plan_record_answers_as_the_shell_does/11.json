@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-record.sh",
+    "--project",
+    "<root0.c>",
+    "--help"
+  ],
+  "stdout": {
+    "text": "ns plan-record — who did what to a plan, at which revision.\n\n  ns plan-record [--project DIR] --plan NAME\n  ns plan-record [--project DIR] --plan NAME --action proposed|approved|reviewed|decided [--by NAME] [--run RUN] [--note TEXT]\n\nWith no action, prints the plan's revision and every line of its record with the name on it\n(`unknown` for a line written without one). With an action, appends one attributed line to\nstaging/records/<key>.md at the plan's current revision. The name is --by, or the Git user name of\nthe work target. `decided` records the owner's answer to a planning question, with what each participant held in\n--note. A record gates nothing: approving a plan is reviewing it in Git.\n\nPrints one verdict per line: `ok`, or `refuse` followed by its `repair`.\nExit: 0 printed or recorded · 1 refused · 2 usage\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 2,
+  "changes": []
+}

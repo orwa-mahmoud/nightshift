@@ -1,0 +1,10 @@
+# Where the published versions are looked up, read by the core: the app offers newer screens and
+# names the agents whose copy of the plugin is behind. Rows are tab-separated:
+#   index    the address that answers with a package's tags as JSON, {"latest": "1.2.3", ...}, with
+#            {package} in place of the package; NIGHTSHIFT_UPDATES_INDEX replaces it
+#   plugin   the package a release of the plugin publishes, tagged latest
+#   screens  the package a release of the app's screens publishes, with one tag for each core
+#            contract: contract- and the first 16 characters of its digest
+index	https://registry.npmjs.org/-/package/{package}/dist-tags
+plugin	nightshift-agents
+screens	nightshift-ui

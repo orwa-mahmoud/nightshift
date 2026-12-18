@@ -1,0 +1,17 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "op=interruptions",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt-read.awk"
+  ],
+  "stdout": {
+    "text": "- 02:10 · the API down, waiting\n- 02:11 · a stall seen\n- 02:30 · usage limit until 03:00\n- 03:00 · stopped by owner\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

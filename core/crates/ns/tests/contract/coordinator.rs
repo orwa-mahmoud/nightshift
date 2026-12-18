@@ -1,0 +1,406 @@
+//! Moving a shift's coordinator along its fallback: the entry in use is remembered by its place,
+//! a failed launch is counted only on what its CLI reported, and a fresh session starts from the
+//! run's records alone.
+
+use nightshift_infra::coordinator::{self, Decision, Dest};
+use nightshift_infra::site::Site;
+
+use crate::support::Fixture;
+
+const PUNCH: &str = "# Punch List — night\n\nUse no helper.\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n- [ ] **2. Open two.** <!-- id: bb22 -->\n- [ ] **3. Open three.** <!-- id: cc33 -->\n";
+/// Two providers on one host, then another host.
+const FALLBACK: &str = r#"[{"host": "claude", "connection": "work", "model": "opus"}, {"host": "claude", "connection": "bedrock"}, {"host": "codex", "effort": "high"}]"#;
+
+fn site(f: &Fixture, workers: &str) -> Site {
+    f.file("state-version", "3\n");
+    f.file("runs/night/punch-list.md", PUNCH);
+    f.file("runs/night/run/.shift-armed", "");
+    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("rules.json", &format!("{{\"workers\": {workers}}}\n"));
+    Site::open(&f.project, Some("night".into())).expect("the site opens")
+}
+
+fn with_fallback(extra: &str) -> String {
+    format!("{{\"coordinator\": {{\"fallback\": {FALLBACK}}}{extra}}}")
+}
+
+/// What a Claude Code launch prints when it ends: its result line, and anything before it.
+fn output(
+    f: &Fixture,
+    before: &str,
+    error: bool,
+    turns: u64,
+    tokens: Option<u64>,
+    ms: u64,
+) -> std::path::PathBuf {
+    let usage = tokens.map_or_else(String::new, |t| {
+        format!(r#","usage":{{"input_tokens":{t},"output_tokens":0}}"#)
+    });
+    f.file(
+        "runs/night/run/worker-output.log",
+        &format!("{before}{{\"type\":\"result\",\"is_error\":{error},\"num_turns\":{turns},\"duration_ms\":{ms}{usage}}}\n"),
+    );
+    f.project
+        .join(".nightshift/runs/night/run/worker-output.log")
+}
+
+fn moved(decision: Option<Decision>) -> Option<(Dest, &'static str)> {
+    match decision {
+        Some(Decision::Switch { dest, why, .. }) => Some((dest, why)),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_entry_in_use_is_kept_by_its_place_across_restarts() {
+    let f = Fixture::new("coord-entries");
+    let s = site(&f, &with_fallback(""));
+    // The owner's own selection runs on claude; the first entry is another connection there.
+    let first = coordinator::next(&s).expect("a first entry");
+    assert_eq!(
+        (
+            first.entry,
+            first.host.as_str(),
+            first.connection.as_str(),
+            first.model.as_str(),
+            first.effort.as_str()
+        ),
+        (0, "claude", "work", "opus", "")
+    );
+    coordinator::announce(&s, "claude", &first, "later", None);
+    // The watchman starts again: the same host name owns the shift, and the move goes on from
+    // the entry in use, not back to the first one that names that host.
+    let again = Site::open(&f.project, Some("night".into())).expect("the site opens again");
+    assert_eq!(coordinator::entry_in_use(&again), Some(0));
+    let second = coordinator::next(&again).expect("a second entry");
+    assert_eq!(
+        (
+            second.entry,
+            second.connection.as_str(),
+            second.model.as_str()
+        ),
+        (1, "bedrock", "")
+    );
+    coordinator::announce(&again, "claude", &second, "later", None);
+    let third = coordinator::next(&again).expect("a third entry");
+    // An effort with no model stays an effort.
+    assert_eq!(
+        (
+            third.entry,
+            third.host.as_str(),
+            third.model.as_str(),
+            third.effort.as_str()
+        ),
+        (2, "codex", "", "high")
+    );
+    assert_eq!(coordinator::dest_words(&third), "codex (high)");
+    assert_eq!(
+        coordinator::dest_words(&first),
+        "claude (connection work, opus)"
+    );
+    coordinator::announce(&again, "claude", &third, "later", None);
+    assert_eq!(coordinator::next(&again), None, "nothing after the last");
+    // The session answering forgets the stall, never the entry in use.
+    coordinator::clear(&again);
+    assert_eq!(coordinator::entry_in_use(&again), Some(2));
+}
+
+#[test]
+fn an_entry_that_only_repeats_the_owners_host_is_the_selection_itself() {
+    let f = Fixture::new("coord-same");
+    let s = site(
+        &f,
+        r#"{"coordinator": {"fallback": [{"host": "claude"}, {"host": "codex"}]}}"#,
+    );
+    assert_eq!(
+        coordinator::next(&s).map(|d| d.host),
+        Some("codex".to_owned())
+    );
+    let none = Fixture::new("coord-none");
+    let s = site(&none, r#"{"coordinator": {"fallback": []}}"#);
+    assert_eq!(coordinator::next(&s), None);
+    assert_eq!(
+        moved(coordinator::launch_failed(
+            &s,
+            &output(&none, "Please run /login\n", true, 0, Some(0), 900)
+        )),
+        None,
+        "with no destination the selection stays"
+    );
+}
+
+#[test]
+fn a_terminal_error_moves_at_once_with_or_without_token_figures() {
+    for (name, tokens) in [("coord-terminal", Some(0)), ("coord-terminal-nofig", None)] {
+        let f = Fixture::new(name);
+        let s = site(&f, &with_fallback(""));
+        let out = output(
+            &f,
+            "API Error: 401 authentication_error: Invalid API key\n",
+            true,
+            4,
+            tokens,
+            90_000,
+        );
+        let (dest, why) = moved(coordinator::launch_failed(&s, &out)).expect("it moves");
+        assert_eq!((dest.entry, why), (0, "terminal"), "{name}");
+    }
+}
+
+#[test]
+fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() {
+    let f = Fixture::new("coord-sterile");
+    let s = site(&f, &with_fallback(""));
+    let sterile = |f: &Fixture| output(f, "", true, 0, Some(0), 1_200);
+    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    // Two sterile, then one that did work: nothing moves, and the count starts over.
+    assert_eq!(
+        moved(coordinator::launch_failed(
+            &s,
+            &output(&f, "", true, 6, Some(5_000), 240_000)
+        )),
+        None
+    );
+    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    assert_eq!(moved(coordinator::launch_failed(&s, &sterile(&f))), None);
+    let (dest, why) =
+        moved(coordinator::launch_failed(&s, &sterile(&f))).expect("the third in a row moves it");
+    assert_eq!((dest.entry, why), (0, "sterile"));
+
+    // The destination it left is left alone for the cooldown, and the log says until when.
+    let cooled = coordinator::cooled(&s);
+    assert_eq!(cooled.len(), 1);
+    assert_eq!(cooled[0].0, "owner:claude");
+    let now = nightshift_infra::clock::epoch_now();
+    assert!(
+        (now + 29 * 60..=now + 30 * 60).contains(&cooled[0].1),
+        "{}",
+        cooled[0].1
+    );
+    coordinator::announce(&s, "claude", &dest, why, Some(cooled[0].1));
+    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
+        .unwrap_or_default();
+    assert!(log.contains("moved the coordinator from claude to claude (connection work, opus) — its launches kept failing at once, having done nothing — claude is left alone for 30 minutes"), "{log}");
+}
+
+#[test]
+fn a_launch_with_no_token_figure_never_counts_as_sterile() {
+    let f = Fixture::new("coord-unknown");
+    let s = site(&f, &with_fallback(""));
+    for _ in 0..6 {
+        assert_eq!(
+            moved(coordinator::launch_failed(
+                &s,
+                &output(&f, "", true, 0, None, 800)
+            )),
+            None
+        );
+    }
+    // Nor does one that printed no result at all.
+    f.file("runs/night/run/worker-output.log", "something went wrong\n");
+    let plain = f
+        .project
+        .join(".nightshift/runs/night/run/worker-output.log");
+    for _ in 0..6 {
+        assert_eq!(moved(coordinator::launch_failed(&s, &plain)), None);
+    }
+}
+
+#[test]
+fn the_owner_sets_the_count_or_turns_moving_for_failures_off() {
+    let one = Fixture::new("coord-one");
+    let s = site(
+        &one,
+        &with_fallback(", \"fallbackAfter\": 1, \"cooldownMinutes\": 5"),
+    );
+    assert_eq!(
+        (
+            coordinator::fallback_after(&s),
+            coordinator::cooldown_minutes(&s)
+        ),
+        (1, 5)
+    );
+    let (dest, why) = moved(coordinator::launch_failed(
+        &s,
+        &output(&one, "", true, 0, Some(0), 500),
+    ))
+    .expect("the first moves it");
+    assert_eq!((dest.entry, why), (0, "sterile"));
+
+    let off = Fixture::new("coord-off");
+    let s = site(&off, &with_fallback(", \"fallbackAfter\": 0"));
+    for _ in 0..5 {
+        assert_eq!(
+            moved(coordinator::launch_failed(
+                &s,
+                &output(&off, "", true, 0, Some(0), 500)
+            )),
+            None
+        );
+    }
+    assert_eq!(
+        moved(coordinator::launch_failed(
+            &s,
+            &output(&off, "Credit balance is too low\n", true, 0, Some(0), 500)
+        )),
+        None,
+        "not even a terminal error"
+    );
+}
+
+#[test]
+fn a_destination_that_kept_failing_is_passed_over_until_its_time_comes() {
+    let f = Fixture::new("coord-cooled");
+    let s = site(&f, &with_fallback(", \"fallbackAfter\": 1"));
+    // The owner's selection fails: on to the first entry, which then fails too.
+    let (first, why) = moved(coordinator::launch_failed(
+        &s,
+        &output(&f, "", true, 0, Some(0), 500),
+    ))
+    .expect("it moves");
+    coordinator::announce(&s, "claude", &first, why, None);
+    let (second, why) = moved(coordinator::launch_failed(
+        &s,
+        &output(&f, "", true, 0, Some(0), 500),
+    ))
+    .expect("it moves again");
+    assert_eq!(second.entry, 1);
+    coordinator::announce(&s, "claude", &second, why, None);
+    let keys: Vec<String> = coordinator::cooled(&s)
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(keys, ["owner:claude", "entry:0"]);
+    // A healthy connection on the same host is still a destination.
+    assert_eq!(coordinator::next(&s).map(|d| d.entry), Some(2));
+}
+
+#[test]
+fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation() {
+    let f = Fixture::new("coord-brief");
+    let s = site(&f, &with_fallback(""));
+    f.file(
+        "runs/night/run/.shift-session",
+        "s1\n/Users/someone/.claude/projects/x/s1.jsonl\n\n\nclaude\n",
+    );
+    // The paths in it as the fixtures spell them: Windows writes them with backslashes.
+    let short = crate::support::spelled(&nightshift_infra::handoff::brief(&s));
+    assert!(short.starts_with(nightshift_infra::handoff::OPENS));
+    assert!(short.contains("- Run: night of the project at"), "{short}");
+    assert!(
+        short.contains(
+            "- Item in hand: 2. Open two. Its receipt, with the progress so far and what is left:"
+        ),
+        "{short}"
+    );
+    assert!(short.contains("02-open-two-bb22.md"), "{short}");
+    assert!(short.contains("runs/night/punch-list.md"), "{short}");
+    // Not the session, not its transcript, not a word of what was said.
+    for private in ["s1.jsonl", "/Users/someone", "session s1", "--resume"] {
+        assert!(!short.contains(private), "{private} in {short}");
+    }
+    // However long the earlier conversation was, the handoff is the same.
+    f.file(
+        "runs/night/receipts/01-done-one-aa11.md",
+        &"A finished receipt, long.\n".repeat(5_000),
+    );
+    f.file(
+        "runs/night/run/shift-log.md",
+        &"a line of the log\n".repeat(50_000),
+    );
+    assert_eq!(
+        crate::support::spelled(&nightshift_infra::handoff::brief(&s)),
+        short
+    );
+    assert!(short.len() < 2_500, "{}", short.len());
+    // The next item is named once the one in hand is ticked.
+    f.file(
+        "runs/night/punch-list.md",
+        &PUNCH.replace("- [ ] **2.", "- [x] **2."),
+    );
+    assert!(nightshift_infra::handoff::brief(&s).contains("- Item in hand: 3. Open three."));
+}
+
+fn recall(f: &Fixture, find: &str) -> String {
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .args(["recall", "--project"])
+        .arg(&f.project)
+        .args(["--run", "night", "--find", find])
+        .current_dir(&f.project)
+        .env("HOME", &f.project)
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("NIGHTSHIFT_RUN");
+    let (out, err, code) = crate::support::execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    out
+}
+
+#[test]
+fn one_excerpt_of_the_runs_own_earlier_session_is_read_only_when_asked_for() {
+    let f = Fixture::new("coord-recall");
+    let s = site(&f, &with_fallback(""));
+    // No earlier session on this computer: said plainly, and no error.
+    assert!(recall(&f, "redis").starts_with("unavailable:"));
+
+    // This run's session, long, and another run's session that says the same words.
+    let said = |text: &str| {
+        format!(
+            "{}\n",
+            serde_json::json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": text }] } })
+        )
+    };
+    let filler = said(&"nothing to do with it. ".repeat(40)).repeat(400);
+    let ours = f.project.join("ours.jsonl");
+    std::fs::write(
+        &ours,
+        format!(
+            "{filler}{}{filler}",
+            said(&format!(
+                "{} We chose Redis for the queue because the owner asked for it. {}",
+                "before ".repeat(200),
+                "after ".repeat(200)
+            ))
+        ),
+    )
+    .expect("a transcript");
+    let theirs = f.project.join("theirs.jsonl");
+    std::fs::write(
+        &theirs,
+        said("In another run entirely: Redis was rejected, use the SECRET-OTHER-RUN store."),
+    )
+    .expect("a transcript");
+    let sessions = f.project.join(".local/share/nightshift/sessions");
+    std::fs::create_dir_all(&sessions).expect("the folder");
+    std::fs::write(sessions.join("s1"), ours.display().to_string()).expect("where ours is");
+    std::fs::write(sessions.join("other"), theirs.display().to_string()).expect("where theirs is");
+
+    let before = crate::support::tree(&f.project.join(".nightshift"), &f.project);
+    let found = recall(&f, "redis");
+    assert!(found.starts_with("excerpt 1: "), "{found}");
+    assert!(
+        found.contains("We chose Redis for the queue because the owner asked for it."),
+        "{found}"
+    );
+    assert!(
+        !found.contains("SECRET-OTHER-RUN"),
+        "another run's session is never read: {found}"
+    );
+    assert!(
+        found.chars().count() < 800,
+        "an excerpt, not the conversation: {}",
+        found.chars().count()
+    );
+    assert!(recall(&f, "kafka").starts_with("nothing found:"));
+    // Asking wrote nothing into the run's records, and the handoff is as it was.
+    assert_eq!(
+        crate::support::tree(&f.project.join(".nightshift"), &f.project),
+        before
+    );
+    let brief = nightshift_infra::handoff::brief(&s);
+    assert!(
+        !brief.contains("Redis") && !brief.contains("ours.jsonl"),
+        "{brief}"
+    );
+}

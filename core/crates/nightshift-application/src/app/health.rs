@@ -1,0 +1,207 @@
+//! The health of the projects: what `ns doctor --json` finds in each, and the repairs its findings
+//! name. Doctor is run for one project at a time, so one that cannot be read leaves the others
+//! answering, and a repair is run only when the project's own findings name it, by the same `ns`
+//! command a person would type.
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use super::contract::value;
+use super::projects::{self, State, Summary};
+use super::verbs;
+
+/// Why a repair was not run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HealthError {
+    /// No such project.
+    NotFound,
+    /// The request names no fix the project's findings offer.
+    Invalid(String),
+    /// The project list cannot be read.
+    Unreadable(String),
+}
+
+fn failed(p: &Summary, why: &str) -> Value {
+    eprintln!("ns ui: the health of {} could not be read: {why}", p.path);
+    json!({ "projectId": p.id, "name": p.name, "state": value("HEALTH_STATES", "failed"), "reports": [], "detail": why })
+}
+
+/// One project's health: Doctor's reports, or that it is not set up, or why Doctor did not run.
+#[must_use]
+pub fn of(p: &Summary) -> Value {
+    if p.state != State::Ready {
+        return json!({ "projectId": p.id, "name": p.name, "state": value("HEALTH_STATES", "notSetUp"), "reports": [], "detail": null });
+    }
+    let folder = Path::new(&p.path);
+    let args: Vec<String> = ["doctor", "--project", &p.path, "--json"]
+        .map(str::to_owned)
+        .into();
+    match verbs::run(folder, &args, &[]) {
+        Ok(ran) if ran.code == Some(0) => match serde_json::from_str::<Value>(ran.stdout.trim()) {
+            Ok(reports) if reports.is_array() => json!({
+                "projectId": p.id, "name": p.name, "state": value("HEALTH_STATES", "read"),
+                "reports": reports, "detail": null,
+            }),
+            _ => failed(
+                p,
+                "ns doctor --json printed something that is not its report",
+            ),
+        },
+        Ok(ran) => failed(p, ran.stderr.trim()),
+        Err(verbs::VerbError::PluginMissing) => {
+            failed(p, "no Nightshift runtime is installed for the app")
+        }
+        Err(verbs::VerbError::Refused { stderr, .. }) => failed(p, &stderr),
+    }
+}
+
+/// Every listed project's health, each read on its own.
+///
+/// # Errors
+/// The project list cannot be read.
+pub fn all() -> Result<Value, HealthError> {
+    let (_, listed) = projects::list().map_err(HealthError::Unreadable)?;
+    Ok(
+        json!({ "projects": listed.iter().filter(|p| p.state != State::Missing).map(of).collect::<Vec<_>>() }),
+    )
+}
+
+fn project(id: &str) -> Result<Summary, HealthError> {
+    projects::by_id(id)
+        .map_err(HealthError::Unreadable)?
+        .filter(|p| p.state != State::Missing)
+        .ok_or(HealthError::NotFound)
+}
+
+/// One project's health.
+///
+/// # Errors
+/// No such project, or the project list cannot be read.
+pub fn one(id: &str) -> Result<Value, HealthError> {
+    project(id).map(|p| of(&p))
+}
+
+/// Run the fix `body` names, when one of the project's findings names exactly that, and answer
+/// what it said with the project's health after it.
+///
+/// # Errors
+/// No such project, or a fix none of its findings offers.
+pub fn repair(id: &str, body: &Value) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let asked: Vec<String> = body
+        .get("fix")
+        .and_then(Value::as_array)
+        .and_then(|words| {
+            words
+                .iter()
+                .map(|w| w.as_str().map(str::to_owned))
+                .collect()
+        })
+        .filter(|words: &Vec<String>| !words.is_empty())
+        .ok_or_else(|| HealthError::Invalid("the request names no fix".into()))?;
+    // Only what Doctor itself offers for this project, as it stands now, is ever run.
+    let before = of(&p);
+    let offered = before["reports"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|r| r["findings"].as_array().into_iter().flatten())
+        .any(|f| {
+            f["fix"].as_array().is_some_and(|fix| {
+                fix.iter()
+                    .map(|w| w.as_str().unwrap_or(""))
+                    .eq(asked.iter().map(String::as_str))
+            })
+        });
+    if !offered {
+        return Err(HealthError::Invalid(
+            "none of the project's findings offers that fix; read its health again".into(),
+        ));
+    }
+    let mut args = asked;
+    args.extend(["--project".to_owned(), p.path.clone()]);
+    let (done, said) = match verbs::run(Path::new(&p.path), &args, &[]) {
+        Ok(ran) => (
+            ran.code == Some(0),
+            format!("{}{}", ran.stdout, ran.stderr)
+                .lines()
+                .filter(|l| !l.starts_with("workspace "))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        Err(verbs::VerbError::PluginMissing) => (
+            false,
+            "no Nightshift runtime is installed for the app".to_owned(),
+        ),
+        Err(verbs::VerbError::Refused { stderr, .. }) => (false, stderr),
+    };
+    Ok(json!({ "done": done, "said": said, "health": of(&p) }))
+}
+
+/// What Cleaner would take in a project, or in one run of it, as `ns clean --json` prints it.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn clean_preview(id: &str, run: Option<&str>) -> Result<Value, HealthError> {
+    clean(id, run, false)
+}
+
+/// Take what Cleaner finds, as `ns clean --apply --json` does: the pass and what it removed.
+///
+/// # Errors
+/// No such project, or the verb refused.
+pub fn clean_apply(id: &str, run: Option<&str>) -> Result<Value, HealthError> {
+    clean(id, run, true)
+}
+
+fn clean(id: &str, run: Option<&str>, apply: bool) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let path = std::path::Path::new(&p.path);
+    let mut args = vec![
+        "clean".to_owned(),
+        "--project".to_owned(),
+        p.path.clone(),
+        "--json".to_owned(),
+    ];
+    if let Some(r) = run {
+        args.extend(["--run".to_owned(), r.to_owned()]);
+    }
+    if apply {
+        args.push("--apply".to_owned());
+    }
+    // A pass with a removal that failed still answers what it did.
+    let out = super::verbs::run_accepted(path, &args, &[], |c| c == 0 || c == 3)
+        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    // The dispatcher names the workspace a writing verb changes on a line of its own first.
+    let printed = out.lines().find(|l| l.starts_with('{')).unwrap_or_default();
+    serde_json::from_str(printed)
+        .map_err(|e| HealthError::Unreadable(format!("ns clean printed no JSON: {e}: {out}")))
+}
+
+/// Every Cleaner pass the project's runs recorded in their shift logs, newest first.
+///
+/// # Errors
+/// No such project, or its runs cannot be read.
+pub fn clean_history(id: &str) -> Result<Value, HealthError> {
+    let p = project(id)?;
+    let runs = super::runs::all(std::path::Path::new(&p.path))
+        .map_err(|e| HealthError::Unreadable(format!("{e:?}")))?;
+    let mut entries: Vec<(String, String, String)> = Vec::new();
+    for run in &runs {
+        for line in run.shift_log.iter().flat_map(|log| log.lines.iter()) {
+            if let Some((at, text)) = line.split_once(" · ") {
+                if text.starts_with(CLEANER_LINE) {
+                    entries.push((at.to_owned(), run.run_name.clone(), text.to_owned()));
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(serde_json::json!({
+        "entries": entries.into_iter().map(|(at, run, text)| serde_json::json!({ "run": run, "at": at, "text": text })).collect::<Vec<_>>(),
+    }))
+}
+
+/// How a Cleaner pass opens its line in a run's shift log.
+const CLEANER_LINE: &str = "cleaner: ";

@@ -2,13 +2,16 @@
 #
 # name      the catalog's name: --catalog <name>, catalogs.<name> in rules.json, and the owner
 #           folder catalogs/<name> in the project and in the user folder
-# shipped   the shipped entries, relative to the plugin root
+# shipped   the shipped entries, relative to the plugin root; a tree, like every folder of the
+#           catalog: an entry is <name>.md or <name>/general.md, its key is its path below the
+#           folder, and a folder's README.md names its group
 # template  the shipped template, relative to the plugin root; a starting point for a new entry;
 #           its headings are not required
-# order     alpha, or match (gates: stack, then plugin, then fallback)
+# order     alpha, match (gates: stack, then plugin, then fallback), or listed: the order the last
+#           folder that holds an .order file gives, one key a line, then the rest by name
 # rule      the one check the template cannot express: shift (an ending and an item block),
 #           fence:<lang> (a fence of that language with files, min and type), match (one Match
-#           line), or -
+#           line), label (a Color line that is a colour name or #rrggbb), or -
 # legacy    the owner folder, user folder, paths key and template key an earlier version read,
 #           still honoured; - when there were none
 #
@@ -17,3 +20,6 @@ shifts	skills/nightshift/references/compose/shifts	skills/nightshift/references/
 evidence	skills/nightshift/references/evidence/kinds	skills/nightshift/references/templates/evidence-kind.md	alpha	fence:evidence-check	evidence-kinds	evidence/kinds	receipts.evidence.kindsPaths	receipts.evidence.kindTemplatePath
 gates	skills/nightshift/references/compose/gates	skills/nightshift/references/templates/gates-stack.md	match	match	gates-stacks	gates/stacks	gates.stacksPaths	gates.stackTemplatePath
 edge-cases	skills/nightshift/references/plan/edge-cases	skills/nightshift/references/templates/edge-case-pack.md	alpha	-	edge-case-packs	edge-cases/packs	edgeCases.packsPaths	edgeCases.packTemplatePath
+receipts	skills/nightshift/references/receipts/templates	skills/nightshift/references/templates/receipt-template.md	alpha	-	-	-	-	-
+priorities	skills/nightshift/references/labels/priorities	skills/nightshift/references/templates/label.md	listed	label	-	-	-	-
+tags	skills/nightshift/references/labels/tags	skills/nightshift/references/templates/label.md	listed	label	-	-	-	-

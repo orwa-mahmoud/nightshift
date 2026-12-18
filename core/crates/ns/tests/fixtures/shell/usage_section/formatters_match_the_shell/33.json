@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_turn_words \"$1\"",
+    "bash",
+    "input=1200,output=30000"
+  ],
+  "stdout": {
+    "text": "input 1.2k · output 30.0k"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,77 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/scaffold.sh",
+    "--project",
+    "<root0.c>",
+    "work-orders",
+    "product",
+    "plan-record",
+    "shared"
+  ],
+  "stdout": {
+    "text": "wrote staging/work-orders.md\nwrote product/opportunity-map.md\nwrote product/product-research.md\nwrote staging/plan-record.md\nwrote .gitignore\nwrote .gitattributes\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/product"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/staging"
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.gitattributes",
+      "bytes": {
+        "text": "# A plan's record is only ever appended to, so teammates' lines merge side by side.\nstaging/records/*.md merge=union\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/.gitignore",
+      "bytes": {
+        "text": "# What Git sees of .nightshift/ when a team keeps its project records in the repository. Edit it\n# like any .gitignore: what it lets in is shared, and Nightshift reads what Git sees.\n#\n# Everything here is private unless a line below lets it in.\n/*\n!/.gitignore\n!/.gitattributes\n!/state-version\n\n# The team's rules, and each member's settings.\n!/rules.json\n!/settings/\n\n# Plans, their records and the planning decisions.\n!/staging/\n/staging/*\n!/staging/plans/\n!/staging/records/\n!/staging/decisions/\n# Drafts and ideas stay the runner's. Take the # off these two lines to share them.\n#!/staging/drafts/\n#!/staging/drafting-table.md\n\n# Each run's punch list, rules, receipts, parking lot, snag log and overview. Raw evidence beside a receipt,\n# private messages and the run's runtime folder stay with the runner.\n!/runs/\n/runs/*/*\n!/runs/*/README.md\n!/runs/*/.shift-id\n!/runs/*/punch-list.md\n!/runs/*/rules.json\n!/runs/*/receipts/\n/runs/*/receipts/*/\n!/runs/*/inbox/\n/runs/*/inbox/messages.md\n\n# Filed shifts, with the same parts private. Evidence the team chose to share is filed in each\n# shift's evidence/ folder. The history index and the condensed history stay each clone's own;\n# delete these two lines to share them.\n!/archive/\n/archive/history-index.md\n/archive/history/\n/archive/*/run/\n/archive/*/receipts/*/\n/archive/*/inbox/messages.md\n/archive/*/runs/*/run/\n/archive/*/runs/*/receipts/*/\n/archive/*/runs/*/inbox/messages.md\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/product/opportunity-map.md",
+      "bytes": {
+        "text": "# Opportunity map\n\nRank opportunities by user value, evidence/confidence, differentiation, effort, reversibility, and\nregression risk. Every entry carries one status: candidate, building, shipped, rejected, or parked.\n\nOnly one opportunity may be `building` at a time. Its entry is the live continuation record for a\nlong product-evolution cycle: keep it precise enough that a resumed session can take the stated\nnext action without reconstructing the work from conversation history. Refresh it at meaningful\nboundaries, not after every command.\n\n## Opportunities\n\n<!-- Candidate / shipped / rejected / parked entries:\n\n### <title>\nStatus: candidate | shipped | rejected | parked\nEvidence: <repository facts and research links>\nValue: <user outcome>\nConfidence: <high / medium / low and why>\nDifferentiation: <why this belongs in this product>\nEffort: <small / medium / substantial>\nReversibility: <rollback boundary>\nRisk: <regression and product risks>\nReference: <commit, spec, or decision when applicable>\n\nThe single active entry additionally carries:\n\n### <title>\nStatus: building\nEvidence: <why it was selected>\nScope: <the complete improvement being built>\nAcceptance: <observable conditions that make it finished>\nCurrent phase: <research / design / build / verify>\nCompleted: <meaningful finished steps and commit ids>\nDecisions: <stable conclusions that must survive resume>\nRejected: <approaches not to repeat and why>\nNext: <one exact concrete action>\nVerify remaining: <checks still required>\nEffort: <small / medium / substantial>\nReversibility: <rollback boundary>\nRisk: <regression and product risks>\n-->\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/product/product-research.md",
+      "bytes": {
+        "text": "# Product research\n\nAppend-only evidence for product-evolution shifts. Never put secrets, private code, customer data,\nor unpublished plans in a web query.\n\n## Research\n\n<!-- Per shift: date, current product promise and audience, work-target evidence, dated public source\n     URLs with observations, competitor/alternative notes, and explicit limits when browsing was\n     unavailable. Research supports decisions; it does not make owner decisions. -->\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/plan-record.md",
+      "bytes": {
+        "text": "# Plan Record\n\n> The plan room's notebook. The planning conversation keeps it current as the discussion moves, so\n> compaction, a closed tab or a new day loses nothing: entering the plan room reads it first and\n> resumes from it. It records how a plan was reached; the plan itself is its own file under\n> `staging/plans/`, each item written there on the owner's yes.\n\n**Each entry** is one `- ` bullet below the rule, one per plan, with its notes indented under it:\n\n```text\n  - **<topic>** · open since <local time>\n    - Where we are: <the exact point the conversation reached, and the next question>\n    - Decided: <decision> — <why>\n    - Rejected: <option> — <the reason; not proposed again without new evidence>\n    - Open: <a question still waiting for an answer>\n```\n\nAn entry stays open while its plan is being worked out. It closes by appending ` · captured: <the\nplan's file>` once the owner says the plan is complete, or ` · dropped: <why>` when the owner sets\nit aside. Archive files closed entries with their shift and leaves open ones here.\n\nA `Filed:` line points at plans already filed — follow it and search that file by topic.\n\n---\n\n(empty)\n"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/staging/work-orders.md",
+      "bytes": {
+        "text": "# Work Orders\n\n> Timed catalog work composed only through Nightshift: Hunt. Each pending order records the chosen\n> catalog shift, scope, ending, and hours before Start moves it into `punch-list.md`.\n> Known later work is a draft (`ns draft new`); active owner-approved work belongs in\n> `punch-list.md`; unresolved owner decisions are decision files.\n\n---\n\n(empty — use Hunt to compose an order)\n"
+      },
+      "keptTime": false
+    }
+  ]
+}

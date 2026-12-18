@@ -1,0 +1,837 @@
+//! The punch list: the contract above `## Items`, and the items below it, each a checkbox line with
+//! a label and, once Start has given it one, a permanent id in a trailing `<!-- id: … -->`.
+
+use sha2::{Digest, Sha256};
+
+/// Where an item stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemState {
+    Open,
+    Ticked,
+    /// Closed at its hard budget: `- [-]`.
+    Stopped,
+}
+
+impl ItemState {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Ticked => "ticked",
+            Self::Stopped => "stopped",
+        }
+    }
+}
+
+/// One top-level item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    pub state: ItemState,
+    pub label: String,
+    pub id: String,
+}
+
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{b}' | '\u{c}')
+}
+
+fn strip_cr(line: &str) -> &str {
+    line.strip_suffix('\r').unwrap_or(line)
+}
+
+/// The checkbox at the start of an item line, `- [ ]`, `- [x]`, `- [X]` or `- [-]`.
+pub(crate) fn checkbox(line: &str) -> Option<ItemState> {
+    let rest = line.strip_prefix("- [")?;
+    let mut chars = rest.chars();
+    let state = match chars.next()? {
+        ' ' => ItemState::Open,
+        'x' | 'X' => ItemState::Ticked,
+        '-' => ItemState::Stopped,
+        _ => return None,
+    };
+    (chars.next()? == ']').then_some(state)
+}
+
+/// The trailing `<!-- id: … -->` of a line: the byte where it starts (its leading spaces
+/// included) and the id.
+fn id_comment(line: &str) -> Option<(usize, String)> {
+    let body = line.trim_end_matches(is_space);
+    let body = body.strip_suffix("-->")?;
+    let body = body.trim_end_matches(is_space);
+    let id_start = body.rfind(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit()))? + 1;
+    let id = &body[id_start..];
+    if id.is_empty() {
+        return None;
+    }
+    let before = body[..id_start].trim_end_matches(is_space);
+    let before = before.strip_suffix("id:")?;
+    let before = before.trim_end_matches(is_space);
+    let open = before.strip_suffix("<!--")?;
+    let start = open.trim_end_matches(is_space).len();
+    Some((start, id.to_owned()))
+}
+
+/// The state an item line's checkbox gives it, when the line opens with one.
+#[must_use]
+pub fn box_state(line: &str) -> Option<ItemState> {
+    checkbox(line)
+}
+
+/// The line without its trailing `<!-- id: … -->` and the spaces before it.
+#[must_use]
+pub fn without_id(line: &str) -> &str {
+    id_comment(line).map_or(line, |(start, _)| &line[..start])
+}
+
+/// The id an item line carries, or empty.
+#[must_use]
+pub fn item_id(line: &str) -> String {
+    id_comment(strip_cr(line)).map_or_default(|(_, id)| id)
+}
+
+/// An item line's state, id and title: the text after its checkbox, without the id comment or
+/// the bold around a whole title. A staged item carries no id yet.
+#[must_use]
+pub fn item_line(line: &str) -> Option<(ItemState, Option<String>, String)> {
+    let state = box_state(line)?;
+    let body = line[5..].trim_start_matches([' ', '\t']);
+    let id = Some(item_id(body)).filter(|i| !i.is_empty());
+    let raw = without_id(body).trim();
+    let title = raw
+        .strip_prefix("**")
+        .and_then(|t| t.strip_suffix("**"))
+        .map_or(raw, str::trim);
+    Some((state, id, title.to_owned()))
+}
+
+/// Whether `id` has an item id's shape: lowercase letters and digits, at least one.
+#[must_use]
+pub fn is_item_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+/// The index just past a whitespace run starting at `at`, when there is at least one.
+fn after_spaces(s: &str, at: usize) -> usize {
+    at + s[at..]
+        .chars()
+        .take_while(|c| is_space(*c))
+        .map(char::len_utf8)
+        .sum::<usize>()
+}
+
+/// The leading number that numbers an item, as in `1 — Fix it` or `1 - Fix it`, with its dash.
+fn numbering(line: &str) -> usize {
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return 0;
+    }
+    let spaced = after_spaces(line, digits);
+    let rest = &line[spaced..];
+    for dash in ['—', '–'] {
+        if let Some(tail) = rest.strip_prefix(dash) {
+            let at = line.len() - tail.len();
+            return after_spaces(line, at);
+        }
+    }
+    if spaced > digits {
+        if let Some(tail) = rest.strip_prefix('-') {
+            let at = line.len() - tail.len();
+            let end = after_spaces(line, at);
+            if end > at {
+                return end;
+            }
+        }
+    }
+    0
+}
+
+/// Cut `line` at the first whitespace run that `follows` matches right after.
+fn cut_before(line: &str, follows: impl Fn(&str) -> bool) -> &str {
+    let mut i = 0;
+    while i < line.len() {
+        let c = line[i..].chars().next().unwrap_or(' ');
+        if is_space(c) {
+            let end = after_spaces(line, i);
+            if follows(&line[end..]) {
+                return &line[..i];
+            }
+            i = end;
+        } else {
+            i += c.len_utf8();
+        }
+    }
+    line
+}
+
+/// An item's label: its number and title, without checkbox, emphasis, id or the explanation after
+/// a dash.
+#[must_use]
+pub fn item_label(line: &str) -> String {
+    let mut line = strip_cr(line).to_owned();
+    if let Some((start, _)) = id_comment(&line) {
+        line.truncate(start);
+    }
+    if checkbox(&line).is_some() {
+        let after = after_spaces(&line, 5);
+        let rest = line[after..]
+            .strip_prefix("**")
+            .unwrap_or(&line[after..])
+            .to_owned();
+        line = rest;
+    }
+    let lead_end = numbering(&line);
+    let lead = line[..lead_end].to_owned();
+    let mut rest = line[lead_end..].to_owned();
+    rest = cut_before(&rest, |tail| tail.starts_with('—')).to_owned();
+    rest = cut_before(&rest, |tail| {
+        tail.strip_prefix('-')
+            .is_some_and(|t| t.starts_with(is_space))
+    })
+    .to_owned();
+    if let Some(at) = rest.find("**") {
+        rest.truncate(at);
+    }
+    let rest = rest.trim_end_matches(is_space);
+    format!("{lead}{rest}")
+}
+
+/// The lines from the `## Items` heading to the end, as Nightshift reads its items.
+/// The lines from `## Items` to the end of the file.
+pub fn items_section(text: &str) -> impl Iterator<Item = &str> {
+    let mut on = false;
+    text.lines().filter(move |line| {
+        if !on {
+            let head = line
+                .strip_prefix("## Items")
+                .is_some_and(|t| t.chars().all(is_space));
+            on = head;
+        }
+        on
+    })
+}
+
+/// Every top-level item with a label, in list order.
+#[must_use]
+pub fn items(text: &str) -> Vec<Item> {
+    items_section(text)
+        .filter_map(|line| {
+            let state = checkbox(line)?;
+            let label = item_label(line);
+            (!label.is_empty()).then(|| Item {
+                state,
+                label,
+                id: item_id(line),
+            })
+        })
+        .collect()
+}
+
+/// Every id the list's items carry.
+#[must_use]
+pub fn item_ids(text: &str) -> Vec<String> {
+    items_section(text)
+        .filter(|line| checkbox(line).is_some())
+        .map(item_id)
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+fn is_items_heading(line: &str) -> bool {
+    line.strip_prefix("##")
+        .map(|t| t.trim_start_matches(is_space))
+        .and_then(|t| t.strip_prefix("Items"))
+        .is_some_and(|t| t.chars().all(is_space))
+}
+
+/// The item lines and their sub-bullets: everything between the `## Items` heading and the next
+/// `## ` heading, line endings flattened.
+#[must_use]
+pub fn item_lines(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut on = false;
+    for line in text.lines() {
+        let line = strip_cr(line);
+        if !on {
+            on = is_items_heading(line);
+            continue;
+        }
+        if line.starts_with("## ") {
+            break;
+        }
+        out.push(line.to_owned());
+    }
+    out
+}
+
+/// Everything above `## Items` except the gates block: the contract nobody edits while a shift is
+/// armed.
+#[must_use]
+pub fn contract_lines(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut skip = false;
+    for line in text.lines() {
+        let line = strip_cr(line);
+        let heading_rest = |name: &str| {
+            line.strip_prefix("## ")
+                .and_then(|t| t.strip_prefix(name))
+                .is_some_and(|t| t.chars().all(is_space))
+        };
+        if heading_rest("Items") {
+            break;
+        }
+        if heading_rest("Gates") {
+            skip = true;
+            continue;
+        }
+        if skip && line.starts_with("## ") {
+            skip = false;
+        }
+        if !skip {
+            out.push(line.to_owned());
+        }
+    }
+    out
+}
+
+/// The items with every checkbox flattened to open and stopped items' `Stopped:` notes left out,
+/// so a tick or a stop changes nothing and any other edit changes everything.
+#[must_use]
+pub fn items_normalised(text: &str) -> Vec<String> {
+    item_lines(text)
+        .into_iter()
+        .filter(|line| {
+            let indent = line.len() - line.trim_start_matches(is_space).len();
+            let rest = line.trim_start_matches(is_space);
+            !(indent > 0
+                && rest.strip_prefix('-').is_some_and(|t| {
+                    t.starts_with(is_space)
+                        && t.trim_start_matches(is_space).starts_with("Stopped:")
+                }))
+        })
+        .map(|line| match checkbox(&line) {
+            Some(ItemState::Ticked | ItemState::Stopped) => format!("- [ ]{}", &line[5..]),
+            _ => line,
+        })
+        .collect()
+}
+
+/// The `## Gates` block as written, its heading through the line before the next `## ` heading,
+/// each line ended by a newline.
+#[must_use]
+pub fn gates_block(text: &str) -> String {
+    let mut out = String::new();
+    let mut on = false;
+    for line in text.split_terminator('\n') {
+        if !on {
+            on = line
+                .strip_prefix("## Gates")
+                .is_some_and(|t| t.chars().all(is_space));
+            if !on {
+                continue;
+            }
+        } else if line.starts_with("## ") {
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The number an item is called by: its leading digits, or a code such as `P03`.
+#[must_use]
+pub fn item_number(label: &str) -> &str {
+    let digits = label.bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0 {
+        return &label[..digits];
+    }
+    let letters = label.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let numbers = label[letters..]
+        .bytes()
+        .take_while(u8::is_ascii_digit)
+        .count();
+    if letters > 0 && numbers > 0 {
+        return &label[..letters + numbers];
+    }
+    ""
+}
+
+/// One item with its indented lines, as written: the first still-open item when `want` is `None`,
+/// else the first item whose label, id or number is `want`. Trailing blank lines are left out.
+#[must_use]
+pub fn item_text(text: &str, want: Option<&str>) -> Option<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in item_lines(text) {
+        if out.is_empty() {
+            let Some(state) = checkbox(&line) else {
+                continue;
+            };
+            let wanted = match want {
+                None => state == ItemState::Open,
+                Some(want) => {
+                    let label = item_label(&line);
+                    label == want || item_id(&line) == want || item_number(&label) == want
+                }
+            };
+            if wanted {
+                out.push(line);
+            }
+            continue;
+        }
+        if !line.is_empty() && !line.starts_with(is_space) {
+            break;
+        }
+        out.push(line);
+    }
+    while out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    (!out.is_empty()).then(|| out.join("\n"))
+}
+
+/// The whole title of the item carrying `id`: its bold text, or the line after its checkbox, without
+/// the id comment, trailing spaces trimmed.
+#[must_use]
+pub fn item_title_for(text: &str, id: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = strip_cr(line);
+        if checkbox(line).is_none() {
+            continue;
+        }
+        let Some((start, found)) = id_comment(line) else {
+            continue;
+        };
+        if found != id {
+            continue;
+        }
+        let head = &line[..start];
+        let rest = &head[after_spaces(head, 5)..];
+        let rest = match rest.strip_prefix("**") {
+            Some(bold) => bold.find("**").map_or(bold, |end| &bold[..end]),
+            None => rest,
+        };
+        return Some(rest.trim_end_matches(is_space).to_owned());
+    }
+    None
+}
+
+/// The SHA-256 of bytes, as 64 lowercase hex characters.
+#[must_use]
+pub fn digest_bytes(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            use std::fmt::Write as _;
+            put!(out, "{byte:02x}");
+            out
+        })
+}
+
+/// The SHA-256 of lines, each ended by a newline, as 64 lowercase hex characters.
+#[must_use]
+pub fn digest(lines: &[String]) -> String {
+    let mut hasher = Sha256::new();
+    for line in lines {
+        hasher.update(line.as_bytes());
+        hasher.update(b"\n");
+    }
+    hasher
+        .finalize()
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            use std::fmt::Write as _;
+            put!(out, "{byte:02x}");
+            out
+        })
+}
+
+/// How many items under `## Items` still need an id.
+#[must_use]
+pub fn items_without_id(text: &str) -> usize {
+    item_lines(text)
+        .iter()
+        .filter(|line| checkbox(line).is_some() && item_id(line).is_empty())
+        .count()
+}
+
+/// The list with each item that has no id given the next of `ids`, in order; every other line as
+/// it was, line endings included.
+#[must_use]
+pub fn assign_ids(text: &str, ids: &[String]) -> String {
+    let mut out = String::with_capacity(text.len() + ids.len() * 16);
+    let mut pool = ids.iter();
+    let (mut on, mut done) = (false, false);
+    for raw in text.split_inclusive('\n') {
+        let (body, newline) = raw.strip_suffix('\n').map_or((raw, ""), |b| (b, "\n"));
+        let (line, cr) = body.strip_suffix('\r').map_or((body, ""), |l| (l, "\r"));
+        if !on {
+            on = is_items_heading(line);
+            out.push_str(raw);
+            continue;
+        }
+        if line.starts_with("## ") {
+            on = false;
+            done = true;
+        }
+        if !done && checkbox(line).is_some() && item_id(line).is_empty() {
+            if let Some(id) = pool.next() {
+                use std::fmt::Write as _;
+                put!(out, "{line} <!-- id: {id} -->{cr}{newline}");
+                continue;
+            }
+        }
+        out.push_str(raw);
+    }
+    out
+}
+
+/// A fresh id from four random bytes: a letter, then three letters or digits.
+#[must_use]
+pub fn id_from_bytes(bytes: [u8; 4]) -> String {
+    const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
+    const BOTH: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+    let mut id = String::with_capacity(4);
+    id.push(char::from(LETTERS[usize::from(bytes[0]) % 26]));
+    for b in &bytes[1..] {
+        id.push(char::from(BOTH[usize::from(*b) % 36]));
+    }
+    id
+}
+
+static TITLE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"^#\s+Punch\s+List\s*(—|–|-|:)\s*(.*\S)\s*$").expect("compiles")
+});
+
+/// The shift's name from the list's title, `# Punch List — <name>`: the first line that is not
+/// blank, a quote or a comment.
+#[must_use]
+pub fn shift_name(text: &str) -> String {
+    let mut in_comment = false;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if in_comment {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        let lead = line.trim_start();
+        if lead.is_empty() || lead.starts_with('>') {
+            continue;
+        }
+        if lead.starts_with("<!--") {
+            in_comment = !line.contains("-->");
+            continue;
+        }
+        return TITLE.captures(line).map_or_default(|c| c[2].to_owned());
+    }
+    String::new()
+}
+
+/// The id of the item called `label`, or empty.
+#[must_use]
+pub fn item_id_for(text: &str, label: &str) -> String {
+    items(text)
+        .into_iter()
+        .find(|i| i.label == label)
+        .map_or_default(|i| i.id)
+}
+
+/// The budget an item states for itself on an indented `- Budget:` line, or empty.
+#[must_use]
+pub fn item_budget(text: &str, label: &str) -> String {
+    item_field(text, label, "Budget")
+}
+
+/// The evidence an item asks for on an indented `- Evidence:` line, or empty.
+#[must_use]
+pub fn item_evidence(text: &str, label: &str) -> String {
+    item_field(text, label, "Evidence")
+}
+
+/// The value of an item's first indented `- <name>:` line, or empty.
+#[must_use]
+pub fn item_field(text: &str, label: &str, name: &str) -> String {
+    let tag = format!("{name}:");
+    let mut inside = false;
+    for line in items_section(text) {
+        if checkbox(line).is_some() {
+            inside = item_label(line) == label;
+            continue;
+        }
+        if line.chars().next().is_some_and(|c| !c.is_whitespace()) {
+            inside = false;
+        }
+        if !inside {
+            continue;
+        }
+        if let Some(value) = bullet_value(line, &tag) {
+            return value;
+        }
+    }
+    String::new()
+}
+
+/// The value of a `- <tag>` bullet line, at any indent.
+fn bullet_value(line: &str, tag: &str) -> Option<String> {
+    let plain = line.strip_suffix('\r').unwrap_or(line);
+    let rest = plain.trim_start().strip_prefix('-')?;
+    if !rest.starts_with(|c: char| c.is_whitespace()) {
+        return None;
+    }
+    let value = rest.trim_start().strip_prefix(tag)?;
+    Some(value.trim_start().to_owned())
+}
+
+/// The list with the box of the item called `label` set to `mark` (` `, `x` or `-`).
+#[must_use]
+pub fn set_box(text: &str, label: &str, mark: char) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            if checkbox(line).is_some() && item_label(line) == label {
+                format!("- [{mark}]{}", &line[5..])
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
+/// Every top-level item in list order: whether it is closed (ticked or stopped), and its label,
+/// empty when the label cannot be read.
+#[must_use]
+pub fn items_any(text: &str) -> Vec<(bool, String)> {
+    items_section(text)
+        .filter_map(|line| {
+            let state = checkbox(line)?;
+            Some((state != ItemState::Open, item_label(line)))
+        })
+        .collect()
+}
+
+/// How many lines of the items section are boxes in a state: `' '` open, `'x'` ticked (either
+/// case), `'-'` stopped. Indented sub-boxes count, as the shell's count does.
+#[must_use]
+pub fn count_boxes(text: &str, state: char) -> usize {
+    items_section(text)
+        .filter(|line| {
+            let rest = line.trim_start();
+            let Some(rest) = rest.strip_prefix('-') else {
+                return false;
+            };
+            let rest = rest.trim_start();
+            let mut c = rest.chars();
+            if c.next() != Some('[') {
+                return false;
+            }
+            let mark = c.next();
+            let close = c.next() == Some(']');
+            close
+                && match state {
+                    ' ' => mark.is_some_and(char::is_whitespace),
+                    'x' => matches!(mark, Some('x' | 'X')),
+                    other => mark == Some(other),
+                }
+        })
+        .count()
+}
+
+/// The list as the clock-out gate records it, so a later reading can name what moved:
+/// `contract<TAB><digest>`, then `item<TAB><key><TAB><label><TAB><text>` per item. The key is the
+/// item's id, or its label when it has none; the text is the item and its sub-bullets with ticks
+/// flattened, lines joined by a unit separator, without the blank lines that trail it.
+#[must_use]
+pub fn list_view(text: &str) -> Vec<String> {
+    let mut out = vec![format!("contract\t{}", digest(&contract_lines(text)))];
+    let mut current: Option<(String, String, String)> = None;
+    let flush = |cur: &mut Option<(String, String, String)>, out: &mut Vec<String>| {
+        if let Some((key, label, mut body)) = cur.take() {
+            while let Some(at) = body
+                .rfind('\u{1f}')
+                .filter(|at| body[at + 1..].chars().all(char::is_whitespace))
+            {
+                body.truncate(at);
+            }
+            out.push(format!("item\t{key}\t{label}\t{body}"));
+        }
+    };
+    let box_line = |l: &str| {
+        let b = l.as_bytes();
+        l.starts_with("- [")
+            && b.len() >= 5
+            && matches!(b[3], b' ' | b'x' | b'X' | b'-')
+            && b[4] == b']'
+    };
+    for line in items_normalised(text) {
+        if box_line(&line) {
+            flush(&mut current, &mut out);
+            let label = item_label(&line).replace('\t', " ");
+            let id = item_id(&line);
+            let key = if id.is_empty() { label.clone() } else { id };
+            let body = ID_TAIL.replace(&line, "").replace('\t', " ");
+            current = Some((key, label, body));
+        } else if let Some((_, _, body)) = current.as_mut() {
+            body.push('\u{1f}');
+            body.push_str(&line.replace('\t', " "));
+        }
+    }
+    flush(&mut current, &mut out);
+    out
+}
+
+static ID_TAIL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"[[:space:]]*<!--[[:space:]]*id:[[:space:]]*[a-z0-9]+[[:space:]]*-->[[:space:]]*$",
+    )
+    .expect("the id comment pattern compiles")
+});
+
+/// What moved between two views: `contract`, or `added`, `removed` or `reworded` with the label,
+/// items in the later list's order, then the removed ones. An item is the same item by its key,
+/// or by its label when its id was added or dropped.
+#[must_use]
+pub fn list_changes(before: &[String], after: &[String]) -> Vec<(String, String)> {
+    let fields = |l: &str| l.split('\t').map(str::to_owned).collect::<Vec<_>>();
+    let mut before_contract = String::new();
+    let mut items: Vec<(String, String, String)> = Vec::new();
+    for l in before {
+        let f = fields(l);
+        match f.first().map(String::as_str) {
+            Some("contract") => before_contract = f.get(1).cloned().unwrap_or_default(),
+            Some("item") => items.push(view_item(&f)),
+            _ => {}
+        }
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for l in after {
+        let f = fields(l);
+        match f.first().map(String::as_str) {
+            Some("contract") => {
+                let now = f.get(1).cloned().unwrap_or_default();
+                if !before_contract.is_empty() && now != before_contract {
+                    out.push(("contract".to_owned(), String::new()));
+                }
+            }
+            Some("item") => out.extend(item_change(&items, &mut seen, view_item(&f))),
+            _ => {}
+        }
+    }
+    for (key, label, _) in &items {
+        if !seen.contains(key) {
+            out.push(("removed".to_owned(), label.clone()));
+        }
+    }
+    out
+}
+
+/// A view's item line as `(key, label, text)`.
+fn view_item(f: &[String]) -> (String, String, String) {
+    (
+        f.get(1).cloned().unwrap_or_default(),
+        f.get(2).cloned().unwrap_or_default(),
+        f.get(3).cloned().unwrap_or_default(),
+    )
+}
+
+/// What moved for one item of the later view against the earlier `items`: added or reworded.
+/// An item whose key the earlier view lacks is matched by label; `seen` gathers the keys found.
+fn item_change(
+    items: &[(String, String, String)],
+    seen: &mut Vec<String>,
+    (mut key, label, body): (String, String, String),
+) -> Option<(String, String)> {
+    if !items.iter().any(|i| i.0 == key) {
+        if let Some(k) = items
+            .iter()
+            .find(|i| i.1 == label)
+            .map(|i| i.0.clone())
+            .filter(|k| !seen.contains(k))
+        {
+            key = k;
+        }
+    }
+    let Some(earlier) = items.iter().rev().find(|i| i.0 == key) else {
+        return Some(("added".to_owned(), label));
+    };
+    seen.push(key);
+    (earlier.2 != body).then(|| ("reworded".to_owned(), label))
+}
+
+/// Whether a line is an open box, `- [ ]`, at any indent.
+fn open_box(line: &str) -> bool {
+    let rest = line.trim_start();
+    let Some(rest) = rest.strip_prefix('-') else {
+        return false;
+    };
+    let mut c = rest.trim_start().chars();
+    c.next() == Some('[') && c.next().is_some_and(char::is_whitespace) && c.next() == Some(']')
+}
+
+/// Every open box in a file with no `## Items` heading: a work order.
+#[must_use]
+pub fn open_boxes_anywhere(text: &str) -> usize {
+    text.lines().filter(|l| open_box(l)).count()
+}
+
+/// The open drafts on a drafting table: the boxes below its first `---` rule, since the fenced
+/// item-shape example sits above it.
+#[must_use]
+pub fn open_drafts(text: &str) -> usize {
+    text.lines()
+        .skip_while(|l| l.trim_end() != "---")
+        .skip(1)
+        .filter(|l| open_box(l))
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_is_the_number_and_title_without_its_explanation() {
+        assert_eq!(
+            item_label("- [ ] **1. Fix the resolver.** <!-- id: ab12 -->"),
+            "1. Fix the resolver."
+        );
+        assert_eq!(
+            item_label("- [x] 3 — Ship it — after review"),
+            "3 — Ship it"
+        );
+        assert_eq!(item_label("- [-] P03 - Trim the log - later"), "P03");
+        assert_eq!(item_id("- [ ] x <!--  id:  k7q2  -->  \r"), "k7q2");
+        assert_eq!(item_id("- [ ] x <!-- id: K7 -->"), "");
+    }
+
+    #[test]
+    fn ids_go_only_to_items_without_one() {
+        let list = "# T\n\n## Items\n\n- [ ] **1. A.**\r\n- [x] **2. B.** <!-- id: bb22 -->\n  - sub\n## Later\n- [ ] C\n";
+        assert_eq!(items_without_id(list), 1);
+        let next = assign_ids(list, &["aa11".to_owned()]);
+        assert!(next.contains("- [ ] **1. A.** <!-- id: aa11 -->\r\n"));
+        assert!(next.ends_with("## Later\n- [ ] C\n"));
+        assert_eq!(
+            items(&next)
+                .iter()
+                .map(|i| i.id.as_str())
+                .collect::<Vec<_>>(),
+            ["aa11", "bb22", ""]
+        );
+    }
+
+    #[test]
+    fn a_tick_does_not_move_the_items_digest() {
+        let open = "## Items\n- [ ] A <!-- id: aa11 -->\n";
+        let ticked = "## Items\n- [x] A <!-- id: aa11 -->\n";
+        assert_eq!(
+            digest(&items_normalised(open)),
+            digest(&items_normalised(ticked))
+        );
+        assert_eq!(
+            digest(&[]),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+    }
+}

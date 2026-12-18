@@ -1,0 +1,457 @@
+//! A project's waiting plans, its decisions, the role defaults and the contract template.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use nightshift_application::app::contract::{error, path_match, status, value};
+use nightshift_application::app::plan_edits;
+use nightshift_application::app::plans::{self, PlansError};
+use nightshift_application::app::{projects, who_works};
+use nightshift_domain::plan_edit;
+use nightshift_domain::plan_records::{Decision, HostSeat, Plan, Review, RoleSeat, Roles};
+use nightshift_infra::record_index::{Query, Sort};
+
+use super::{internal, item_state, Call};
+use crate::Answer;
+
+/// The one contract template there is, and where it comes from, as the contract types them.
+const TEMPLATE_ID: &str = "punch-list";
+const TEMPLATE_SOURCE: &str = "shipped";
+
+pub(super) fn failed(what: &str, e: PlansError) -> Answer {
+    let (code, key) = match e {
+        PlansError::NotFound => ("notFound", "notFound"),
+        PlansError::Invalid => ("badRequest", "invalidRequest"),
+        PlansError::PluginMissing => ("conflict", "pluginMissing"),
+        PlansError::Refused(why) => {
+            return Answer::error(status("conflict"), error("nsRefused"), why.as_deref())
+        }
+        PlansError::Answered(now) => {
+            // The window that lost is shown the answer that took effect.
+            return Answer::json(
+                status("conflict"),
+                &json!({ "error": error("decisionAnswered"), "decision": decision_json(&now) }),
+            );
+        }
+        PlansError::Changed(now) => {
+            // Whoever wrote over an older reading is shown what it says now.
+            return Answer::json(
+                status("conflict"),
+                &json!({ "error": error("planChanged"), "now": now }),
+            );
+        }
+        PlansError::Unreadable(why) => return internal(what, &why),
+    };
+    Answer::error(status(code), error(key), None)
+}
+
+pub(super) fn project(id: &str) -> Result<PathBuf, Answer> {
+    match projects::by_id(id) {
+        Ok(Some(p)) if p.state == projects::State::Ready => Ok(PathBuf::from(p.path)),
+        Ok(_) => Err(Answer::error(
+            status("notFound"),
+            error("unknownProject"),
+            None,
+        )),
+        Err(e) => Err(internal("reading the project list", &e)),
+    }
+}
+
+pub(super) fn seat_json(s: &HostSeat) -> Value {
+    let mut out = json!({ "host": s.host });
+    if let Some(m) = &s.model {
+        out["model"] = json!(m);
+    }
+    if let Some(e) = &s.effort {
+        out["effort"] = json!(e);
+    }
+    out
+}
+
+fn roles_json(r: &Roles) -> Value {
+    json!({
+        "worker": r.worker.as_ref().map(seat_json),
+        "review": r.review.as_ref().map(|r| match r {
+            Review::None => json!("none"),
+            Review::Seat(s) => seat_json(s),
+        }),
+        "fallback": r.fallback.iter().map(seat_json).collect::<Vec<_>>(),
+    })
+}
+
+fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
+    let priorities = super::drafts::priorities(project);
+    // The key of the label an item names; its own words when the catalog holds no such label.
+    let priority =
+        |said: &str| (!said.is_empty()).then(|| priorities.key_of(said).unwrap_or(said).to_owned());
+    let extras = plan_edits::extras(project, &p.key)
+        .map_err(|e| eprintln!("ns ui: the plan {} could not be read whole: {e:?}", p.key))
+        .ok();
+    let text = extras.as_ref().map_or("", |e| e.text.as_str());
+    let written = |id: &Option<String>| {
+        let part = id.as_ref().and_then(|id| plan_edit::item_written(text, id));
+        plan_edits::revision(&part.unwrap_or_default())
+    };
+    json!({
+        "key": p.key,
+        "path": plans::plan_path(project, &p.key).ok(),
+        "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
+        "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
+        "run": extras.as_ref().map(|e| e.run.clone()),
+        "team": extras.as_ref().map_or_else(|| json!({ "main": null, "helpers": null }), |e| e.team.clone()),
+        "name": p.name,
+        "contract": p.contract,
+        "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
+        "roles": roles_json(&p.roles),
+        "items": p.items.iter().map(|i| (i, roles_json(&i.roles), plan_edit::parts(&i.body))).map(|(i, roles, parts)| json!({
+            "id": i.id,
+            "number": i.number,
+            "title": i.title,
+            "body": plan_edit::body_text(&i.body),
+            "what": parts.what,
+            "verify": parts.verify,
+            "evidence": parts.evidence,
+            "commit": parts.commit,
+            "revision": written(&i.id),
+            "priority": priority(&i.priority),
+            "state": item_state(i.state),
+            "worker": roles["worker"],
+            "review": roles["review"],
+            "fallback": roles["fallback"],
+            "attempts": i.attempts.as_ref().map(|a| json!({
+                "count": a.count,
+                "pace": a.pace.word(),
+                "paceWords": a.pace.words(),
+                "lanes": a.lanes,
+                "judge": a.judge.words(),
+            })),
+        })).collect::<Vec<_>>(),
+        "record": p.record,
+    })
+}
+
+fn decision_json(d: &Decision) -> Value {
+    json!({
+        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "run": d.run, "item": d.item,
+        "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
+        "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
+        "text": d.text, "path": d.path, "receipt": d.receipt,
+        "ask": d.card.map(|c| json!({ "until": c.until, "onTimeout": c.on_timeout.word(), "state": c.state.word() })),
+        "followUp": d.follow_up,
+        "priority": (!d.priority.is_empty()).then_some(&d.priority),
+        "tags": d.tags,
+    })
+}
+
+/// The decisions a request's address asks for: `state` (several, comma-separated), `kind`
+/// (`decision` or `notice`), `run`, `item`, `by`, `parkedFrom`, `parkedTo`, `answeredFrom`,
+/// `answeredTo` (days), `q` (words), `sort` and `order` (`asc` or `desc`). `None` for a value no
+/// decision can have, so a mistyped filter is refused instead of answering with nothing.
+fn decision_query(url: &str) -> Option<Query> {
+    use nightshift_domain::decision::State;
+    use nightshift_domain::url_text::query_value;
+    let text = |name: &str| query_value(url, name).unwrap_or_default();
+    let day = |name: &str| {
+        let value = text(name);
+        let shaped = value.len() == 10
+            && value.char_indices().all(|(i, c)| match i {
+                4 | 7 => c == '-',
+                _ => c.is_ascii_digit(),
+            });
+        (value.is_empty() || shaped).then_some(value)
+    };
+    let states: Vec<String> = text("state")
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if states.iter().any(|s| State::of(s).word() != s) {
+        return None;
+    }
+    let notice = match text("kind").as_str() {
+        "" => None,
+        "decision" => Some(false),
+        "notice" => Some(true),
+        _ => return None,
+    };
+    let sort = match text("sort").as_str() {
+        "" => Sort::default(),
+        named => Sort::named(named)?,
+    };
+    let descending = match text("order").as_str() {
+        "" | "asc" => false,
+        "desc" => true,
+        _ => return None,
+    };
+    Some(Query {
+        states,
+        notice,
+        run: text("run"),
+        item: text("item"),
+        by: text("by"),
+        parked_from: day("parkedFrom")?,
+        parked_to: day("parkedTo")?,
+        answered_from: day("answeredFrom")?,
+        answered_to: day("answeredTo")?,
+        words: text("q"),
+        sort,
+        descending,
+    })
+}
+
+fn role_seat_json(s: &RoleSeat) -> Value {
+    json!({ "host": s[0], "model": s[1], "effort": s[2] })
+}
+
+fn start_options_json(o: &plans::StartOptions) -> Value {
+    json!({
+        "branch": o.branch,
+        "branches": o.branches,
+        "settings": o.settings,
+        "coordinator": role_seat_json(&o.coordinator),
+        "planRoomOpen": o.plan_room_open,
+    })
+}
+
+fn workers_json(seats: &[RoleSeat; 3]) -> Value {
+    let one = role_seat_json;
+    json!({
+        "workers": {
+            value("WORKER_ROLES", "coordinator"): one(&seats[0]),
+            value("WORKER_ROLES", "helper"): one(&seats[1]),
+            value("WORKER_ROLES", "reviewer"): one(&seats[2]),
+        }
+    })
+}
+
+fn body(call: &Call) -> Result<Value, Answer> {
+    serde_json::from_slice(call.body)
+        .map_err(|_| Answer::error(status("badRequest"), error("invalidRequest"), None))
+}
+
+pub(super) fn ok(v: &Value) -> Answer {
+    Answer::json(status("ok"), v)
+}
+
+/// How the owner is asked about a parked decision: read with GET, changed with POST. `run` names
+/// one run of the project; without it the project's own settings answer.
+fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
+    let run = match nightshift_domain::url_text::query_value(call.url, "run") {
+        None => None,
+        Some(id) => match nightshift_application::app::runs::action_name(p, &id) {
+            Ok(name) => Some(name),
+            Err(_) => return Answer::not_found(),
+        },
+    };
+    let change = match call.method {
+        "GET" => None,
+        "POST" => match body(call) {
+            Ok(b) => Some(b),
+            Err(a) => return a,
+        },
+        _ => return Answer::not_found(),
+    };
+    plans::ask_owner(p, run.as_deref(), change.as_ref()).map_or_else(
+        |e| failed("reading how the owner is asked", e),
+        |settings| {
+            let mut out = serde_json::Map::new();
+            for s in settings {
+                let value = s
+                    .value
+                    .parse::<u64>()
+                    .map_or(Value::String(s.value.clone()), Value::from);
+                out.insert(s.key, json!({ "value": value, "source": s.source }));
+            }
+            ok(&Value::Object(out))
+        },
+    )
+}
+
+fn answer_for(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    let (get, post) = (call.method == "GET", call.method == "POST");
+    let with = |id: &str, work: &dyn Fn(PathBuf) -> Answer| match project(id) {
+        Ok(p) => work(p),
+        Err(a) => a,
+    };
+    if let Some(h) = at("plans") {
+        return Some(with(&h[0], &|p| plans_answer(call, &p)));
+    }
+    if let (true, Some(h)) = (get, at("plan")) {
+        return Some(with(&h[0], &|p| {
+            plans::plan(&p, &h[1]).map_or_else(
+                |e| failed("reading a plan", e),
+                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
+            )
+        }));
+    }
+    if let (true, Some(h)) = (get, at("templates")) {
+        return Some(with(&h[0], &|_| templates_answer()));
+    }
+    if let (true, Some(h)) = (get, at("decisions")) {
+        return Some(with(&h[0], &|p| decisions_answer(call, &p)));
+    }
+    if let (true, Some(h)) = (post, at("decision")) {
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                plans::answer(&p, &h[1], &b).map_or_else(
+                    |e| failed("answering a decision", e),
+                    |d| ok(&json!({ "decision": decision_json(&d) })),
+                )
+            })
+        }));
+    }
+    if let (true, Some(h)) = (post, at("decisionLabels")) {
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                plans::label(&p, &h[1], &b).map_or_else(
+                    |e| failed("labelling a decision", e),
+                    |d| ok(&json!({ "decision": decision_json(&d) })),
+                )
+            })
+        }));
+    }
+    if let Some(h) = at("askOwner") {
+        return Some(with(&h[0], &|p| ask_owner(call, &p)));
+    }
+    if let Some(h) = at("workers") {
+        return Some(with(&h[0], &|p| workers_answer(call, &p)));
+    }
+    if let Some(h) = at("planWork") {
+        return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
+    }
+    if let (true, Some(h)) = (post, at("planEdit")) {
+        return Some(with(&h[0], &|p| edit_answer(call, &p, &h[1])));
+    }
+    if let (true, Some(h)) = (post, at("assignment")) {
+        return Some(with(&h[0], &|p| {
+            with_body(call, |b| {
+                who_works::assign(&p, &h[0], &h[1], &h[2], &b).map_or_else(
+                    |e| failed("assigning an item", e),
+                    |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
+                )
+            })
+        }));
+    }
+    None
+}
+
+/// Who could work on what in a plan, or that after a change to what is suggested.
+fn work_answer(call: &Call, p: &Path, id: &str, key: &str) -> Answer {
+    let said = |r: Result<Value, PlansError>| {
+        r.map_or_else(
+            |e| failed("reading who works on what", e),
+            |work| ok(&json!({ "work": work })),
+        )
+    };
+    if call.method == "GET" {
+        return said(who_works::of(p, id, key));
+    }
+    with_body(call, |b| said(who_works::change(p, id, key, &b)))
+}
+
+/// The plan after one edit, with the item it wrote.
+fn edit_answer(call: &Call, p: &Path, key: &str) -> Answer {
+    with_body(call, |b| {
+        plan_edits::edit(p, key, &b).map_or_else(
+            |e| failed("editing a plan", e),
+            |done| ok(&json!({ "plan": plan_json(p, &done.plan), "itemId": done.item })),
+        )
+    })
+}
+
+/// The answer `work` gives the request's body, or the refusal of a body that is not one.
+pub(super) fn with_body(call: &Call, work: impl FnOnce(Value) -> Answer) -> Answer {
+    match body(call) {
+        Ok(b) => work(b),
+        Err(a) => a,
+    }
+}
+
+/// The project's plans, or a plan started from the request's body.
+fn plans_answer(call: &Call, p: &Path) -> Answer {
+    match call.method {
+        "GET" => plans::plans(p).map_or_else(
+            |e| failed("reading plans", e),
+            |all| ok(&json!({ "plans": all.iter().map(|plan| plan_json(p, plan)).collect::<Vec<_>>() })),
+        ),
+        "POST" => with_body(call, |b| {
+            plans::create(p, &b).map_or_else(
+                |e| failed("starting a plan", e),
+                |plan| ok(&json!({ "plan": plan_json(p, &plan) })),
+            )
+        }),
+        _ => Answer::not_found(),
+    }
+}
+
+/// The contract template a plan starts from, when there is one.
+fn templates_answer() -> Answer {
+    match plans::template() {
+        Ok(Some(text)) => ok(
+            &json!({ "templates": [{ "id": TEMPLATE_ID, "source": TEMPLATE_SOURCE, "text": text }] }),
+        ),
+        Ok(None) => ok(&json!({ "templates": [] })),
+        Err(e) => failed("reading the contract template", e),
+    }
+}
+
+/// The project's decisions the request's query asks for.
+fn decisions_answer(call: &Call, p: &Path) -> Answer {
+    let Some(query) = decision_query(call.url) else {
+        return failed("reading decisions", PlansError::Invalid);
+    };
+    plans::decisions(p, &query).map_or_else(
+        |e| failed("reading decisions", e),
+        |all| ok(&json!({ "decisions": all.iter().map(decision_json).collect::<Vec<_>>() })),
+    )
+}
+
+/// The project's role defaults, or one set from the request's body.
+fn workers_answer(call: &Call, p: &Path) -> Answer {
+    match call.method {
+        "GET" => plans::workers(p).map_or_else(
+            |e| failed("reading the role defaults", e),
+            |w| ok(&workers_json(&w)),
+        ),
+        "POST" => with_body(call, |b| {
+            plans::set_workers(p, &b).map_or_else(
+                |e| failed("setting a role default", e),
+                |w| ok(&workers_json(&w)),
+            )
+        }),
+        _ => Answer::not_found(),
+    }
+}
+
+/// What Start reads before it runs a plan, and giving a staged plan's items their ids.
+fn start_answer(call: &Call, path: &str) -> Option<Answer> {
+    let at = |key: &str| path_match(value("PLAN_PATHS", key), path);
+    if let (true, Some(h)) = (call.method == "GET", at("startOptions")) {
+        return Some(match project(&h[0]) {
+            Ok(p) => plans::start_options(&p).map_or_else(
+                |e| failed("reading the start choices", e),
+                |o| ok(&start_options_json(&o)),
+            ),
+            Err(a) => a,
+        });
+    }
+    if let (true, Some(h)) = (call.method == "POST", at("itemIds")) {
+        return Some(match project(&h[0]) {
+            Ok(p) => plans::assign_ids(&p, &h[1]).map_or_else(
+                |e| failed("giving a plan's items their ids", e),
+                |plan| ok(&json!({ "plan": plan_json(&p, &plan) })),
+            ),
+            Err(a) => a,
+        });
+    }
+    None
+}
+
+/// The answer when `call` is a plans route; `None` when it is not one.
+#[must_use]
+pub fn route(call: &Call) -> Option<Answer> {
+    let path = crate::path_of(call.url);
+    answer_for(call, path).or_else(|| start_answer(call, path))
+}

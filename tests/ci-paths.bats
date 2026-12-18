@@ -75,24 +75,139 @@ flags() {
   [ "$status" -eq 1 ]
 }
 
-@test "the workflow can read a fork pull request and a failed classification fails the required jobs" {
-  grep -q 'pull-requests: read' "$WF"
-  for job in shellcheck bats bats-macos windows-native validate; do
-    awk -v job="$job" '
-      $0 ~ "^  " job ":" { on = 1 }
-      on && /^  [a-z]/ && $0 !~ "^  " job ":" { exit }
-      on && /Require a successful change classification/ { found = 1 }
-      on && /always\(\) && !cancelled\(\)/ { armed = 1 }
-      END { exit !(found && armed) }
-    ' "$WF" || { echo "$job does not fail closed"; return 1; }
+@test "the screens select the app's checks and the packaged install, not the suite" {
+  run flags 'app/ui/src/app/App.tsx'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'app=true'
+  printf '%s\n' "$output" | grep -qx 'package=true'
+  printf '%s\n' "$output" | grep -qx 'suite=false'
+}
+
+@test "what the core compiles in from the app selects the suite too" {
+  for path in app/contracts/api.ts app/fixtures/chat/claude-hello.jsonl; do
+    run flags "$path"
+    [ "$status" -eq 0 ] || return 1
+    printf '%s\n' "$output" | grep -qx 'suite=true' || { echo "$path skips the suite"; return 1; }
+    printf '%s\n' "$output" | grep -qx 'app=true' || { echo "$path skips the app"; return 1; }
   done
 }
 
-@test "docs and skills contracts share the two overlapping files" {
-  grep -q 'doc-refs.bats' "$BATS_TEST_DIRNAME/run-docs-contract.sh"
-  grep -q 'skill-refs.bats' "$BATS_TEST_DIRNAME/run-docs-contract.sh"
+@test "the core and its toolchain select every check that runs it" {
+  for path in core/crates/ns/src/main.rs core/Cargo.lock rust-toolchain.toml; do
+    run flags "$path"
+    [ "$status" -eq 0 ] || return 1
+    for class in suite lint app package; do
+      printf '%s\n' "$output" | grep -qx "$class=true" || { echo "$path skips $class"; return 1; }
+    done
+  done
+}
+
+@test "plugin code selects the app and the packaged install; skill prose does not" {
+  run flags 'plugins/nightshift/runtime/install-core'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'app=true'
+  printf '%s\n' "$output" | grep -qx 'package=true'
+  run flags 'plugins/nightshift/skills/nightshift/SKILL.md'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'app=false'
+  printf '%s\n' "$output" | grep -qx 'package=false'
+}
+
+@test "the packaged-install checks select themselves and not the suite" {
+  run flags $'tests/packed-install.sh\ntests/packed-install/in-container.sh'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'package=true'
+  printf '%s\n' "$output" | grep -qx 'lint=true'
+  printf '%s\n' "$output" | grep -qx 'suite=false'
+  printf '%s\n' "$output" | grep -qx 'app=false'
+}
+
+@test "a component's changelog is release metadata" {
+  run flags $'app/CHANGELOG.md\ncore/CHANGELOG.md'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'validate=true'
+  for class in suite app package; do
+    printf '%s\n' "$output" | grep -qx "$class=false" || { echo "a changelog selects $class"; return 1; }
+  done
+}
+
+@test "the build workflow, its targets and the shared actions select every check" {
+  for path in .github/workflows/build-core.yaml .github/core-targets.json \
+    .github/actions/setup-core/action.yml; do
+    run flags "$path"
+    [ "$status" -eq 0 ] || return 1
+    for class in suite lint validate app package; do
+      printf '%s\n' "$output" | grep -qx "$class=true" || { echo "$path skips $class"; return 1; }
+    done
+  done
+}
+
+@test "an unknown path selects the app and the packaged install with the suite" {
+  run flags 'somewhere/new-tool.py'
+  [ "$status" -eq 0 ]
+  printf '%s\n' "$output" | grep -qx 'app=true'
+  printf '%s\n' "$output" | grep -qx 'package=true'
+}
+
+# A platform the launcher installs a core for, and no target that builds it, ships without one.
+@test "every asset the launcher installs has one build target, and no target builds another" {
+  targets="$BATS_TEST_DIRNAME/../.github/core-targets.json"
+  platforms="$BATS_TEST_DIRNAME/../launcher/platforms.json"
+  [ "$(jq -r '.[].asset' "$targets" | LC_ALL=C sort)" = "$(jq -r '.[].asset' "$platforms" | LC_ALL=C sort -u)" ]
+}
+
+@test "the workflow can read a fork pull request" {
+  grep -q 'pull-requests: read' "$WF"
+}
+
+# all-checks is the one check main requires. A job it does not need could fail unseen.
+@test "the required check always runs and needs every other job" {
+  ruby -ryaml -e '
+    jobs = YAML.load_file(ARGV[0])["jobs"]
+    gate = jobs["all-checks"] or abort "no all-checks job"
+    abort "all-checks does not always run" unless gate["if"] == "always()"
+    missing = jobs.keys - ["all-checks"] - gate["needs"]
+    abort "all-checks does not need: #{missing.join(", ")}" unless missing.empty?
+  ' "$WF"
+}
+
+verdict() {
+  printf '%s' "$1" | bash "$BATS_TEST_DIRNAME/ci-verdict.sh"
+}
+
+@test "the verdict passes when every job passed or was skipped after a classification" {
+  run verdict '{"changes":{"result":"success"},"linux":{"result":"success"},"app":{"result":"skipped"}}'
+  [ "$status" -eq 0 ]
+}
+
+@test "a failed or cancelled job fails the verdict and is named" {
+  run verdict '{"changes":{"result":"success"},"linux":{"result":"failure"},"app":{"result":"skipped"}}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not passed: linux (failure)"* ]] || false
+  run verdict '{"changes":{"result":"success"},"macos":{"result":"cancelled"}}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"macos (cancelled)"* ]] || false
+}
+
+@test "skipped jobs are no pass without a successful classification" {
+  run verdict '{"changes":{"result":"failure"},"linux":{"result":"skipped"}}'
+  [ "$status" -eq 1 ]
+  run verdict '{"changes":{"result":"skipped"},"linux":{"result":"skipped"}}'
+  [ "$status" -eq 1 ]
+  run verdict '{"linux":{"result":"success"}}'
+  [ "$status" -eq 1 ]
+  run verdict ''
+  [ "$status" -eq 1 ]
+}
+
+# A lane that names a file which is gone fails every docs or prose pull request.
+@test "the docs and skills contracts name only files that exist, and share theirs once" {
+  for lane in run-docs-contract.sh run-skills-contract.sh; do
+    while IFS= read -r file; do
+      [ -e "$BATS_TEST_DIRNAME/../$file" ] || { echo "$lane names $file, which does not exist"; return 1; }
+    done < <(grep -o 'tests/[A-Za-z0-9._/-]*' "$BATS_TEST_DIRNAME/$lane" | grep -v '^tests/run-')
+  done
   grep -q -- '--skip-shared' "$BATS_TEST_DIRNAME/run-skills-contract.sh"
-  grep -q 'doc-refs.bats' "$BATS_TEST_DIRNAME/run-skills-contract.sh"
   grep -q -- '--skip-shared' "$WF"
 }
 

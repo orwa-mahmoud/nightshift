@@ -1,0 +1,13 @@
+ns plan-record — who did what to a plan, at which revision.
+
+  ns plan-record [--project DIR] --plan NAME
+  ns plan-record [--project DIR] --plan NAME --action proposed|approved|reviewed|decided [--by NAME] [--run RUN] [--note TEXT]
+
+With no action, prints the plan's revision and every line of its record with the name on it
+(`unknown` for a line written without one). With an action, appends one attributed line to
+staging/records/<key>.md at the plan's current revision. The name is --by, or the Git user name of
+the work target. `decided` records the owner's answer to a planning question, with what each participant held in
+--note. A record gates nothing: approving a plan is reviewing it in Git.
+
+Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
+Exit: 0 printed or recorded · 1 refused · 2 usage

@@ -1,0 +1,417 @@
+//! `ns catalog`: every change to a catalog's own folders. The team's folder is in the project
+//! and travels through Git; the person's is in their user folder. A change is to plain files in
+//! one of the two, the shipped catalog is never written, and a text is checked against what the
+//! catalog reads before it is saved. Exit 0 done, 1 usage or refused, 2 nothing at that key, 3
+//! the text fails its check.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::catalog as cat;
+use nightshift_domain::plan;
+use nightshift_domain::punch;
+use nightshift_infra::catalog::{self, Reach, Scope};
+use nightshift_infra::catalog_shape::{self as shape, Stop};
+use nightshift_infra::labels::{PRIORITIES, TAGS};
+use nightshift_infra::lock::PidLock;
+use nightshift_infra::site::Site;
+use nightshift_infra::{ids, write};
+
+const USAGE: &str = include_str!("../../usage/catalog.txt");
+const PREFIX: &str = "catalog";
+const LOCK_TRIES: u32 = 50;
+
+#[derive(Default)]
+struct Args {
+    action: String,
+    catalog: String,
+    scope: String,
+    project: String,
+    root: Option<PathBuf>,
+    key: String,
+    to: String,
+    from: String,
+    plan: String,
+    title: Option<String>,
+    description: Option<String>,
+    set: Vec<(String, String)>,
+    keys: Option<Vec<String>>,
+    folder: bool,
+}
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let mut a = Args {
+        catalog: "shifts".into(),
+        scope: "team".into(),
+        ..Args::default()
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let word = args[i].as_str();
+        if word == "--folder" {
+            a.folder = true;
+            i += 1;
+            continue;
+        }
+        if !word.starts_with("--") && a.action.is_empty() {
+            word.clone_into(&mut a.action);
+            i += 1;
+            continue;
+        }
+        let Some(v) = args.get(i + 1).cloned() else {
+            return Err(format!("{word} needs a value"));
+        };
+        match word {
+            "--catalog" => a.catalog = v,
+            "--for" => a.scope = v,
+            "--project" => a.project = v,
+            "--plugin-root" => a.root = Some(v.into()),
+            "--key" => a.key = v,
+            "--to" => a.to = v,
+            "--from" => a.from = v,
+            "--plan" => a.plan = v,
+            "--keys" => {
+                a.keys = Some(
+                    v.split(',')
+                        .map(str::trim)
+                        .filter(|k| !k.is_empty())
+                        .map(str::to_owned)
+                        .collect(),
+                );
+            }
+            "--title" => a.title = Some(v),
+            "--description" => a.description = Some(v),
+            "--set" => {
+                let (name, value) = v
+                    .split_once('=')
+                    .ok_or_else(|| format!("--set takes NAME=VALUE, not {v}"))?;
+                a.set.push((name.to_owned(), value.to_owned()));
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 2;
+    }
+    Ok(a)
+}
+
+/// What one call works with: the catalog's row, the plugin root, the project and the folder of
+/// the scope it writes.
+struct Ground {
+    row: cat::Catalog,
+    root: PathBuf,
+    site: Option<Site>,
+    scope: Scope,
+    dir: PathBuf,
+}
+
+/// The project the call names, when it names one that has records.
+fn site_of(a: &Args) -> Option<Site> {
+    (!a.project.is_empty())
+        .then(|| Site::open(Path::new(&a.project), super::named_run()).ok())
+        .flatten()
+}
+
+fn ground(a: &Args) -> Result<Ground, Stop> {
+    let row = catalog::row(&a.catalog)
+        .ok_or_else(|| Stop::Refused(format!("unknown catalog: {}", a.catalog)))?;
+    let scope = Scope::named(&a.scope)
+        .ok_or_else(|| Stop::Refused(format!("--for is team or me, not {}", a.scope)))?;
+    let root = a
+        .root
+        .clone()
+        .or_else(nightshift_infra::plugin::root)
+        .unwrap_or_default();
+    let root = nightshift_infra::paths::resolved(&root).unwrap_or(root);
+    let site = site_of(a);
+    let dir = catalog::scope_dir(site.as_ref(), &a.catalog, scope).ok_or_else(|| {
+        Stop::Refused(match scope {
+            Scope::Team => "the team's folder needs a project: pass --project".to_owned(),
+            Scope::Person => "this computer has no user folder to write".to_owned(),
+        })
+    })?;
+    Ok(Ground {
+        row,
+        root,
+        site,
+        scope,
+        dir,
+    })
+}
+
+/// The entry in force for the call's key, from whichever source holds it.
+fn in_force(a: &Args, g: &Ground) -> Result<catalog::Entry, Stop> {
+    catalog::lookup(
+        PREFIX,
+        &g.root,
+        g.site.as_ref(),
+        &a.catalog,
+        &a.key,
+        Reach::Named,
+    )
+    .map_err(|shared| {
+        if shared.is_empty() {
+            Stop::Missing(format!("no entry {} in the {} catalog", a.key, a.catalog))
+        } else {
+            Stop::Refused(format!(
+                "{} names several entries: {}",
+                a.key,
+                shared.join(", ")
+            ))
+        }
+    })
+}
+
+fn read(file: &Path) -> Result<String, Stop> {
+    fs::read_to_string(file)
+        .map_err(|e| Stop::Refused(format!("reading {} failed: {e}", file.display())))
+}
+
+fn save(a: &Args, g: &Ground) -> Result<String, Stop> {
+    if a.from.is_empty() {
+        return Err(Stop::Refused("save needs --from FILE".into()));
+    }
+    let mut text = read(Path::new(&a.from))?;
+    if a.title.is_some() || a.description.is_some() || !a.set.is_empty() {
+        let allowed = cat::fact_names(&g.row.rule);
+        if let Some((name, _)) = a.set.iter().find(|(n, _)| !allowed.contains(&n.as_str())) {
+            return Err(Stop::Refused(format!(
+                "the {} catalog reads no {name}; it reads: {}",
+                a.catalog,
+                if allowed.is_empty() {
+                    "the heading alone".to_owned()
+                } else {
+                    allowed.join(", ")
+                }
+            )));
+        }
+        let (title, description) = cat::heading(&text).unwrap_or_default();
+        text = cat::revised(
+            &text,
+            &g.row.rule,
+            a.title.as_deref().unwrap_or(&title),
+            a.description.as_deref().unwrap_or(&description),
+            &a.set,
+        );
+    }
+    let file = shape::save(&g.dir, &a.key, &text, &g.row.rule)?;
+    Ok(format!("wrote {}", file.display()))
+}
+
+/// Put a catalog's entries in the order the call names.
+fn order(a: &Args, g: &Ground) -> Result<String, Stop> {
+    if g.row.order != "listed" {
+        return Err(Stop::Refused(format!(
+            "the {} catalog keeps its own order",
+            a.catalog
+        )));
+    }
+    let keys = a
+        .keys
+        .as_ref()
+        .ok_or_else(|| Stop::Refused("order needs --keys KEY,KEY".into()))?;
+    let held = catalog::survey(&g.root, g.site.as_ref(), &a.catalog)
+        .tree
+        .entries;
+    if let Some(key) = keys.iter().find(|k| !held.iter().any(|e| e.key == **k)) {
+        return Err(Stop::Missing(format!(
+            "no entry {key} in the {} catalog",
+            a.catalog
+        )));
+    }
+    let file = shape::set_order(&g.dir, keys)?;
+    Ok(format!(
+        "{} {}",
+        if keys.is_empty() { "removed" } else { "wrote" },
+        file.display()
+    ))
+}
+
+/// Add a shift entry's ready item to a plan, under the site lock.
+fn use_in_plan(a: &Args, g: &Ground) -> Result<String, Stop> {
+    if g.row.rule != "shift" {
+        return Err(Stop::Refused(format!(
+            "only a shift entry carries a ready item; {} entries are applied by the agent that writes the plan",
+            a.catalog
+        )));
+    }
+    if a.plan.trim().is_empty() {
+        return Err(Stop::Refused("use needs --plan NAME".into()));
+    }
+    let site = g
+        .site
+        .as_ref()
+        .ok_or_else(|| Stop::Refused("a plan needs a project: pass --project".into()))?;
+    let entry = in_force(a, g)?;
+    let source = read(&entry.file)?;
+    let _lock = site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| Stop::Refused("the lock is busy; run this again".into()))?;
+    let started = nightshift_infra::plans::start_named(site, &a.plan)
+        .map_err(|why| Stop::Refused(format!("plan {} cannot take the item: {why}", a.plan)))?;
+    let file = started.file().to_path_buf();
+    let text = read(&file)?;
+    let id = ids::fresh(site, &punch::item_ids(&text))
+        .ok_or_else(|| Stop::Refused("no free item id; run this again".into()))?;
+    let item = cat::shift_item(&source, &id).ok_or_else(|| {
+        Stop::Refused(format!(
+            "{} holds no ready item: a text block with a box",
+            entry.file.display()
+        ))
+    })?;
+    write::replace(&file, &plan::insert_items(&text, &item))
+        .map_err(|e| Stop::Refused(format!("writing {} failed: {e}", file.display())))?;
+    Ok(format!("added {id} {}", file.display()))
+}
+
+fn work(a: &Args) -> Result<String, Stop> {
+    let g = ground(a)?;
+    let need_key = || {
+        if a.key.is_empty() {
+            Err(Stop::Refused(format!("{} needs --key", a.action)))
+        } else {
+            Ok(())
+        }
+    };
+    match a.action.as_str() {
+        "folder" => {
+            need_key()?;
+            let made = shape::new_folder(
+                &g.dir,
+                &a.key,
+                a.title.as_deref().unwrap_or(""),
+                a.description.as_deref().unwrap_or(""),
+            )?;
+            Ok(format!("wrote {}", made.display()))
+        }
+        "move" => {
+            need_key()?;
+            if a.to.is_empty() {
+                return Err(Stop::Refused("move needs --to KEY".into()));
+            }
+            let (was, now) = shape::move_key(&g.dir, &a.key, &a.to, a.folder)?;
+            Ok(format!("moved {} {}", was.display(), now.display()))
+        }
+        "copy" => {
+            need_key()?;
+            let entry = in_force(a, &g)?;
+            let to = if a.to.is_empty() { &entry.key } else { &a.to };
+            let file = shape::create(&g.dir, to, &read(&entry.file)?)?;
+            Ok(format!("wrote {}", file.display()))
+        }
+        "new" => {
+            need_key()?;
+            let template = catalog::template(&g.root, g.site.as_ref(), &a.catalog)
+                .filter(|t| t.is_file())
+                .ok_or_else(|| Stop::Refused("the catalog's template is not a file".into()))?;
+            let file = shape::create(&g.dir, &a.key, &read(&template)?)?;
+            Ok(format!("wrote {}", file.display()))
+        }
+        "save" => {
+            need_key()?;
+            save(a, &g)
+        }
+        "hide" | "show" => {
+            need_key()?;
+            let hide = a.action == "hide";
+            shape::set_hidden(&g.dir, &a.key, hide)?;
+            Ok(format!(
+                "{} {} {}",
+                if hide { "hidden" } else { "shown" },
+                a.key,
+                g.scope.word()
+            ))
+        }
+        "delete" => {
+            need_key()?;
+            let gone = shape::delete(&g.dir, &a.key, a.folder)?;
+            Ok(format!("removed {}", gone.display()))
+        }
+        "use" => {
+            need_key()?;
+            use_in_plan(a, &g)
+        }
+        "order" => order(a, &g),
+        "" => Err(Stop::Refused("an action is required".into())),
+        other => Err(Stop::Refused(format!("unknown action: {other}"))),
+    }
+}
+
+/// Say why a change was refused: the verdict line names the kind, for a caller that reads it.
+fn refusal(kind: &str, why: &str) -> u8 {
+    println!("refuse {kind} {why}");
+    eprintln!("{PREFIX}: {why}");
+    1
+}
+
+/// The pages that list records by their labels follow a change to the priorities or the tags: the
+/// project's, and for a person's own labels those of every project on their list.
+fn redraw(a: &Args) {
+    if ![PRIORITIES, TAGS].contains(&a.catalog.as_str()) {
+        return;
+    }
+    let mut sites: Vec<Site> = site_of(a).into_iter().collect();
+    if Scope::named(&a.scope) == Some(Scope::Person) {
+        // With no list there is no other project to bring up to date.
+        let listed = nightshift_infra::projects::paths().unwrap_or_default();
+        let here = sites.first().map(|s| s.workspace().to_path_buf());
+        sites.extend(
+            listed
+                .iter()
+                .map(PathBuf::from)
+                .filter(|p| here.as_ref() != Some(p))
+                .filter_map(|p| Site::open(&p, None).ok())
+                .filter(|s| s.state().root().is_dir()),
+        );
+    }
+    for site in sites {
+        let built = nightshift_infra::decision_pages::build(&site)
+            .and_then(|()| nightshift_infra::drafts::build(&site));
+        if let Err(why) = built {
+            eprintln!(
+                "{PREFIX}: the labels changed, but the pages of {} that show them were not rebuilt; run ns pages there: {why}",
+                site.workspace().display()
+            );
+        }
+    }
+}
+
+/// `ns catalog <action> ...`.
+pub fn run(args: &[String]) -> u8 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        print!("{USAGE}");
+        return 1;
+    }
+    let parsed = match parse(args) {
+        Ok(a) => a,
+        Err(why) => {
+            eprintln!("{PREFIX}: {why}");
+            return 1;
+        }
+    };
+    match work(&parsed) {
+        Ok(line) => {
+            println!("{line}");
+            redraw(&parsed);
+            0
+        }
+        Err(Stop::Refused(why)) => refusal("refused", &why),
+        Err(Stop::Key(why)) => refusal("key", &why),
+        Err(Stop::Taken(why)) => refusal("taken", &why),
+        Err(Stop::Holds(why)) => refusal("holds", &why),
+        Err(Stop::Missing(why)) => {
+            eprintln!("{PREFIX}: {why}");
+            2
+        }
+        Err(Stop::Broken(problems)) => {
+            for (line, what) in problems {
+                println!(
+                    "problem\t{}\t{what}",
+                    line.map_or_else(String::new, |n| n.to_string())
+                );
+            }
+            eprintln!("{PREFIX}: the text fails its check and was not written");
+            3
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_usage_section \"$1\"",
+    "bash",
+    "s-3 1797000000 1797000600 600 0 0 ticked cw=0 cr=0 rea=0 paused=0 host=claude/- run=night\ns-4 1797000600 1797001200 500 800 40 ticked cw=- cr=- rea=- paused=0 host=claude/opus run=night-helper-x"
+  ],
+  "stdout": {
+    "text": "<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 800 (partial) |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | 40 (partial) |\n| reasoning | unavailable |\n\n<!-- tokens 800 - - 40 - -->\nclaude; claude opus · 2 sessions. Overlap between the dimensions is unknown for this host.\n\n| Time | |\n| --- | --- |\n| working | 18m 20s |\n| wall | 20m 0s |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 19:00 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | s-3 | claude · unavailable · unavailable | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 18:50 (UTC+04:00) | 10m 0s | — | unavailable | unavailable | unavailable | unavailable | unavailable | ticked |\n| 2 | s-4 | claude · opus · unavailable | 2026-12-11 18:50 (UTC+04:00) | 2026-12-11 19:00 (UTC+04:00) | 8m 20s | — | 800 | 40 | unavailable | unavailable | unavailable | ticked |\n| **Total** | 2 sessions | claude · unavailable · unavailable, claude · opus · unavailable |  |  | **18m 20s** | **—** | **800 (partial)** | **40 (partial)** | **unavailable** | **unavailable** | **unavailable** |  |\n\n**Handoffs**\n\n- 2026-12-11 18:50 (UTC+04:00) · claude → claude · opus · outgoing commits: none\n\n<!-- session-data\ns-3 1797000000 1797000600 600 0 0 ticked cw=0 cr=0 rea=0 paused=0 host=claude/- run=night\ns-4 1797000600 1797001200 500 800 40 ticked cw=- cr=- rea=- paused=0 host=claude/opus run=night-helper-x\n-->\n<!-- /usage -->\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

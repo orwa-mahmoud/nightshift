@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_turns_for \"$@\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "1. One; with @ and /",
+    "2"
+  ],
+  "stdout": {
+    "text": "t1/input=9/1.%20One%3B%20with%20%40%20and%20%2F;2.%20Two\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

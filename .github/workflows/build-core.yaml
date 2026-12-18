@@ -1,0 +1,192 @@
+name: build-core
+
+# Builds the core for the targets a caller names and uploads one artifact per target. The pull
+# request checks call it for the Linux core every Linux job shares; a release calls it for every
+# target it ships.
+#
+# .github/core-targets.json maps a release asset name (the ones launcher/platforms.json and
+# the plugin's core manifest use) to the runner that builds it and its Rust target. Linux cores
+# are static musl binaries, which run on glibc and musl systems alike.
+#
+# Each target's artifact is named core-<asset> and holds two files:
+#
+#   ns-<asset>[.exe]           the executable (artifacts drop the executable bit: chmod +x it)
+#   ns-<asset>[.exe].sha256    its SHA-256, lowercase hex, one line
+#
+# A target whose build fails fails its own matrix entry and leaves the others running, so a
+# rerun of the failed entries rebuilds only what is missing.
+on:
+  workflow_call:
+    inputs:
+      targets:
+        description: JSON array of asset names from .github/core-targets.json, e.g. ["linux-x64","darwin-arm64"], or all for every one.
+        required: true
+        type: string
+      profile:
+        description: Cargo profile, release or dev.
+        required: false
+        type: string
+        default: release
+      version:
+        description: The version the core reports (ns version). Empty builds the workspace's own.
+        required: false
+        type: string
+        default: ""
+      ref:
+        description: The commit to build. Empty builds the caller's.
+        required: false
+        type: string
+        default: ""
+      cache:
+        description: >-
+          none builds from source alone, as a release does. restore reads the dependencies main
+          compiled. save writes them, and is for runs on main only.
+        required: false
+        type: string
+        default: none
+      retention-days:
+        description: Days the artifacts are kept.
+        required: false
+        type: number
+        default: 7
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: .github/core-targets.json
+          sparse-checkout-cone-mode: false
+      - name: Select the targets
+        id: plan
+        env:
+          TARGETS: ${{ inputs.targets }}
+          PROFILE: ${{ inputs.profile }}
+          CACHE: ${{ inputs.cache }}
+        run: |
+          set -eu
+          case "$PROFILE" in
+            release | dev) ;;
+            *)
+              echo "build-core: profile must be release or dev, got '$PROFILE'" >&2
+              exit 1
+              ;;
+          esac
+          case "$CACHE" in
+            none | restore | save) ;;
+            *)
+              echo "build-core: cache must be none, restore or save, got '$CACHE'" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$TARGETS" = all ]; then
+            TARGETS="$(jq -c '[.[].asset]' .github/core-targets.json)"
+          fi
+          unknown="$(jq -nr --argjson want "$TARGETS" --slurpfile table .github/core-targets.json \
+            '$want - [$table[0][].asset] | join(" ")')"
+          if [ -n "$unknown" ]; then
+            echo "build-core: .github/core-targets.json names no target for: $unknown" >&2
+            exit 1
+          fi
+          matrix="$(jq -c --argjson want "$TARGETS" \
+            '{include: [.[] | select(.asset as $a | $want | index($a))]}' .github/core-targets.json)"
+          if [ "$(printf '%s' "$matrix" | jq '.include | length')" -eq 0 ]; then
+            echo "build-core: no target was named" >&2
+            exit 1
+          fi
+          printf 'matrix=%s\n' "$matrix" >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    name: build (${{ matrix.asset }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      BINARY: ns-${{ matrix.asset }}${{ matrix.exe }}
+      EXE: ${{ matrix.exe }}
+      TARGET: ${{ matrix.target }}
+      PROFILE_DIR: ${{ inputs.profile == 'dev' && 'debug' || 'release' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Set up the toolchain
+        id: core
+        uses: ./.github/actions/setup-core
+        with:
+          target: ${{ matrix.target }}
+          cache-kind: ${{ matrix.target }}-${{ inputs.profile }}
+          restore: ${{ inputs.cache == 'restore' }}
+      # The core compiles SQLite in, which is C: a musl target needs musl's own C compiler.
+      - name: Install the C compiler a static Linux build needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build the core for ${{ matrix.target }}
+        env:
+          NIGHTSHIFT_CORE_VERSION: ${{ inputs.version }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          set -eu
+          # An empty version is no version: the core then reports the workspace's own.
+          [ -n "$NIGHTSHIFT_CORE_VERSION" ] || unset NIGHTSHIFT_CORE_VERSION
+          cargo build --locked --manifest-path core/Cargo.toml --profile "$PROFILE" --target "$TARGET" --bin ns
+          mkdir -p out
+          cp "core/target/$TARGET/$PROFILE_DIR/ns$EXE" "out/$BINARY"
+      - name: Save compiled dependencies
+        if: inputs.cache == 'save' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.core.outputs.cache-path }}
+          key: ${{ steps.core.outputs.cache-key }}
+      - name: Require a static Linux executable
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          if readelf --program-headers "out/$BINARY" | grep -q 'INTERP'; then
+            echo "build-core: out/$BINARY asks for a dynamic loader; a Linux core is static" >&2
+            exit 1
+          fi
+      - name: Run the built core
+        if: matrix.runs
+        env:
+          WANT: ${{ inputs.version }}
+        run: |
+          set -eu
+          said="$("out/$BINARY" version)"
+          echo "$BINARY reports $said"
+          if [ -n "$WANT" ] && [ "$said" != "$WANT" ]; then
+            echo "build-core: $BINARY reports $said, not $WANT" >&2
+            exit 1
+          fi
+      - name: Record the digest
+        run: |
+          set -eu
+          cd out
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$BINARY" | cut -d' ' -f1 >"$BINARY.sha256"
+          else
+            shasum -a 256 "$BINARY" | cut -d' ' -f1 >"$BINARY.sha256"
+          fi
+          printf '%s  %s\n' "$(cat "$BINARY.sha256")" "$BINARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-${{ matrix.asset }}
+          path: out/
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}

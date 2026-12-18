@@ -1,0 +1,8 @@
+ns reset-shift — abandon current runtime mechanics. Preserves punch list, rules, and history.
+
+  ns reset-shift --project DIR
+
+Performs Stop, then removes the deadline and leftover STOP/reason markers.
+--project is required. Does not use the current working directory.
+
+Exit: 0 reset · 1 usage/resolve · 2 watchman pid unverified (runtime still reset)

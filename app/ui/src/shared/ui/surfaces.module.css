@@ -1,0 +1,23 @@
+/* Soft glass surfaces, a small lift on hover, quick and quiet motion. */
+.glass {
+  background: var(--surface-glass);
+  backdrop-filter: var(--surface-blur);
+  -webkit-backdrop-filter: var(--surface-blur);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
+.lift {
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.lift:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--surface-shadow-lifted);
+}
+
+/* A surface that holds reading matter over the page, such as the chat panel: nearly opaque. */
+.solid {
+  composes: glass;
+  background: var(--surface-solid);
+}

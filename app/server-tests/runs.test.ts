@@ -1,0 +1,463 @@
+import { appendFile, cp, mkdir, readdir, readFile, readlink, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { AUTH } from "../contracts/api.js";
+import { EVENT_TYPES } from "../contracts/events.js";
+import { DIFF_PROBLEMS, ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
+import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
+import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
+import { nextEvent, nsChildEnv, nsExit, pluginRoot, projectIdOf, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
+
+const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
+const WATCH_START_MS = 300;
+
+const headers = (app: RunningServer): Record<string, string> => ({
+  [AUTH.headerName]: app.key,
+  "content-type": "application/json",
+});
+
+const normalize = (text: string): string =>
+  text
+    .replace(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/g, "TIME")
+    .replace(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, "TIME")
+    .replace(/\b\d{10}\b/g, "EPOCH")
+    // Working seconds sit after the two epochs and move with the clock between the two stops.
+    .replace(/EPOCH EPOCH \d+/g, "EPOCH EPOCH WORK")
+    // So do the receipt's spans up to the stop, a minute apart when the two stops straddle one.
+    .replace(/\b\d+h(?: \d+m)?\b|\b\d+m\b/g, "SPAN")
+    // An event's id is random, so the same event written twice carries two ids.
+    .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
+
+/** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
+const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
+
+const listing = async (root: string): Promise<[string, string][]> => {
+  const out: [string, string][] = [];
+  const walk = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.name === ".DS_Store") continue;
+      const abs = join(dir, entry.name);
+      const path = normalizePath(relative(root, abs).split(sep).join("/"));
+      if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
+      else if (entry.isDirectory()) await walk(abs);
+      else if (entry.isFile()) out.push([path, normalize(await readFile(abs, "utf8"))]);
+    }
+  };
+  await walk(root);
+  return out.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0));
+};
+
+const startListed = async (root: string, projectPath: string, envExtra: Record<string, string> = {}): Promise<RunningServer> => {
+  const config = join(root, "config");
+  await mkdir(join(config, "nightshift"), { recursive: true });
+  const env = { HOME: root, XDG_CONFIG_HOME: config, ...envExtra };
+  await writeFile(join(config, "nightshift", "projects.md"), `${projectPath}\n`);
+  return startServer(env);
+};
+
+describe("runs over HTTP", () => {
+  let root: string | undefined;
+  let app: RunningServer | undefined;
+
+  afterEach(async () => {
+    await app?.close();
+    if (root !== undefined) await removeFolder(root);
+  });
+
+  it("reviews a finished item over HTTP: a comment, an acceptance, and sending it back for the next shift", async () => {
+    root = await temporaryFolder("nightshift-review-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const server = await startListed(root, project, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    app = server;
+    const base = `${server.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+    const act = (body: unknown) => fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify(body) });
+    const detail = async () => (await (await fetch(base, { headers: headers(server) })).json()) as RunDetail;
+    expect((await detail()).reviews.find((review) => review.itemId === "t1dy")).toMatchObject({ standing: "waiting", open: 0, comments: [] });
+
+    const commented = await act({ action: "comment", kind: "question", on: "Verification", text: "Was the sample two lines?", by: "Mina" });
+    expect(commented.status).toBe(200);
+    expect(((await commented.json()) as ReviewResponse).review).toMatchObject({ open: 1, comments: [{ kind: "question", by: "Mina", on: "Verification", open: true }] });
+    expect((await act({ action: "accept", by: "Mina" })).status).toBe(200);
+    const sentBack = await act({ action: "send-back", reason: "Blank lines at the end are still kept.", by: "Mina" });
+    expect(sentBack.status).toBe(200);
+    const review = (await detail()).reviews.find((candidate) => candidate.itemId === "t1dy");
+    expect(review?.standing).toBe("sent-back");
+    expect(review?.verdicts.map((verdict) => verdict.verdict)).toEqual(["accepted", "sent-back"]);
+    // The record sits beside the receipt, and the revision is a draft of its own.
+    const record = await readFile(join(project, ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review.md"), "utf8");
+    expect(record).toContain("Was the sample two lines?");
+    const drafts = join(project, ".nightshift/staging/drafts");
+    const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
+    const draft = await readFile(join(drafts, revision ?? ""), "utf8");
+    expect(draft).toContain("# Revision of 1. Drop empty log lines\n");
+    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
+    expect(draft).toContain("1. Blank lines at the end are still kept.");
+    // An item still open has nothing to accept, and an action the route does not know is refused.
+    expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
+  });
+
+  it("lists what an item's host reported ran, and reads one command's output from its session on request", async () => {
+    root = await temporaryFolder("nightshift-commands-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const command = (id: string, at: number, outcome: string, call: string) =>
+      JSON.stringify({ id, at, kind: "command", worker: "s1", item: "1. Drop empty log lines.", reason: "npm test", data: { tool: "Bash", shown: "npm test", scope: "", outcome, result: outcome === "failed" ? "1 failed" : "3 passed", call, bytes: 9 } });
+    const events = join(project, ".nightshift/runs/tidy-logs/run/events");
+    await mkdir(events, { recursive: true });
+    await writeFile(join(events, "session-s1-laptop.jsonl"), `${command("command-t1", 1796148100, "failed", "t1")}\n${command("command-t2", 1796148200, "passed", "t2")}\n`);
+    const data = join(root, "data");
+    await mkdir(join(data, "nightshift", "sessions"), { recursive: true });
+    const transcript = join(root, "s1.jsonl");
+    await writeFile(transcript, `${JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t2", content: "0123456789" }] } })}\n`);
+    await writeFile(join(data, "nightshift", "sessions", "s1"), transcript);
+    app = await startListed(root, project, { XDG_DATA_HOME: data });
+    const base = `${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+
+    const listed = await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/commands`, { headers: headers(app) });
+    expect(listed.status).toBe(200);
+    const commands = (await listed.json()) as ReceiptCommands;
+    expect(commands.groups).toHaveLength(1);
+    expect(commands.groups[0]?.attempts.map((attempt) => [attempt.outcome, attempt.call])).toEqual([["failed", "t1"], ["passed", "t2"]]);
+
+    const portion = await fetch(`${base}/commands/t2/output?offset=4&limit=3`, { headers: headers(app) });
+    expect((await portion.json()) as CommandOutput).toEqual({ available: true, text: "456", offset: 4, total: 10, cutByHost: false });
+    // The session keeps no result for the first call: its output is unavailable, never empty.
+    const gone = await fetch(`${base}/commands/t1/output`, { headers: headers(app) });
+    expect(((await gone.json()) as CommandOutput).available).toBe(false);
+    // A call the run never made is not served, whatever a session holds.
+    expect((await fetch(`${base}/commands/other/output`, { headers: headers(app) })).status).toBe(404);
+    expect((await fetch(`${base}/commands/t2/output?limit=many`, { headers: headers(app) })).status).toBe(400);
+  });
+
+  it("leaves out the empty list setup creates, until it holds an item", async () => {
+    root = await temporaryFolder("nightshift-runs-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const empty = join(project, ".nightshift", "runs", "2026-12-14");
+    await mkdir(empty, { recursive: true });
+    await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n");
+    const server = await startListed(root, project);
+    app = server;
+    const ids = async () => ((await (await fetch(`${server.url}/api/projects/${projectIdOf(project)}/runs`, { headers: headers(server) })).json()) as RunsResponse).runs.map((run) => run.id);
+    expect(await ids()).not.toContain("2026-12-14");
+    expect(await ids()).toContain("tidy-logs");
+    await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n- [ ] **1. Rename the export.** <!-- id: r3nm -->\n");
+    expect(await ids()).toContain("2026-12-14");
+  });
+
+  it("returns the fixture run, its receipt and a finding", async () => {
+    root = await temporaryFolder("nightshift-runs-");
+    app = await startListed(root, harbor);
+    const projectId = projectIdOf(harbor);
+    const list = await fetch(`${app.url}/api/projects/${projectId}/runs`, { headers: headers(app) });
+    expect(list.status).toBe(200);
+    const listed = (await list.json()) as RunsResponse;
+    expect(listed.runs.find((run) => run.id === "tidy-logs")?.tokens).toEqual({
+      input: 500,
+      cacheWrite: 50,
+      cacheRead: 1000,
+      output: 200,
+      reasoning: 20,
+    });
+
+    const detail = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs`, { headers: headers(app) });
+    expect(detail.status).toBe(200);
+    const tidy = (await detail.json()) as RunDetail;
+    expect(tidy.snags?.entries[0]?.text).toBe(
+      "A blank log line was counted as an entry · a two-line sample · fixed in the tidy pass · 2026-12-01",
+    );
+    expect(tidy.items.map((item) => item.id)).toEqual(["t1dy", "r0un"]);
+    // An item written as prose lists no criteria.
+    expect(tidy.items.map((item) => item.criteria)).toEqual([[], []]);
+
+    const receipt = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy`, {
+      headers: headers(app),
+    });
+    expect(receipt.status).toBe(200);
+    expect(((await receipt.json()) as ReceiptDocument).markdown.startsWith("# 1. Drop empty log lines.")).toBe(true);
+
+    const image = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/images/timeline.svg`, { headers: headers(app) });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/svg+xml");
+    expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/runs/tidy-logs/receipts/timeline.svg"), "utf8"));
+    for (const refused of ["01-drop-empty-log-lines-t1dy.md", "..%2Frules.json", "%2E%2E/%2E%2E/rules.json", "missing.svg"]) {
+      const response = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/images/${refused}`, { headers: headers(app) });
+      expect(response.status, refused).toBe(404);
+    }
+
+    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const exported = (await (await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}`, { headers: headers(app) })).json()) as RunDetail;
+    expect(exported.evidence.find((item) => item.id === "b-notes")?.kind).toBe("finding");
+
+    const missing = await fetch(`${app.url}/api/projects/${projectId}/runs/no-such-run`, { headers: headers(app) });
+    expect(missing.status).toBe(404);
+    const empty = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/messages`, {
+      method: "POST",
+      headers: headers(app),
+      body: JSON.stringify({ text: " " }),
+    });
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({ error: RUN_ERROR_CODES.invalidAction });
+  });
+
+  it("explains a diff Git cannot read in plain words, and logs Git's own report", async () => {
+    root = await temporaryFolder("nightshift-runs-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const response = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/${filed}/diff`, { headers: headers(app) });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as RunDiffResponse;
+    expect(body.diff).toBeNull();
+    expect(body.problem).toMatchObject({ kind: DIFF_PROBLEMS.unreadable, folder: project });
+    expect(app.log()).toMatch(/fatal:/);
+  });
+
+  it("shows progress and receipts for an armed run with unnumbered items", async () => {
+    root = await temporaryFolder("nightshift-runs-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const punchList = join(project, ".nightshift", "runs", "tidy-logs", "punch-list.md");
+    await writeFile(punchList, [
+      "# Punch List — Tidy the logs",
+      "## Contract",
+      "- [ ] A checkbox outside the item section",
+      "## Items",
+      "- [x] **Drop empty log lines.** <!-- id: t1dy -->",
+      "- [ ] Leave the running shift a note. <!-- id: r0un -->",
+      "  - [ ] An item detail",
+      "## Notes",
+      "- [ ] A checkbox after the item section",
+    ].join("\r\n"));
+    const active = await startListed(root, project);
+    app = active;
+    const path = `${active.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`;
+    const read = async (): Promise<RunDetail> => {
+      const response = await fetch(path, { headers: headers(active) });
+      expect(response.status).toBe(200);
+      return await response.json() as RunDetail;
+    };
+
+    const before = await read();
+    expect(before).toMatchObject({ open: 1, ticked: 1, openItemId: "r0un" });
+    expect(before.items).toEqual([
+      { number: 1, id: "t1dy", title: "Drop empty log lines.", state: ITEM_STATES.ticked, receiptId: "01-drop-empty-log-lines-t1dy", criteria: [], worker: null },
+      { number: 2, id: "r0un", title: "Leave the running shift a note.", state: ITEM_STATES.open, receiptId: null, criteria: [], worker: null },
+    ]);
+    const initial = await readFile(punchList, "utf8");
+    await writeFile(punchList, initial.replace("- [ ] Leave the running shift", "- [x] Leave the running shift"));
+    expect(await read()).toMatchObject({ open: 0, ticked: 2, openItemId: null });
+  });
+
+  it("tells a live subscriber when a run changes, and the next read has the change", async () => {
+    root = await temporaryFolder("nightshift-runs-live-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const changed = ".nightshift/runs/tidy-logs/run/shift-log.md";
+    const stream = await nextEvent(
+      app,
+      (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed),
+    );
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+    const line = "2026-12-06 06:00 (UTC+04:00) · note added during the run";
+    await appendFile(join(project, changed), `\n${line}\n`);
+    const event = await stream.event;
+    stream.close();
+    expect(event.type).toBe(EVENT_TYPES.recordsChanged);
+
+    const detail = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs`, { headers: headers(app) });
+    const tidy = (await detail.json()) as RunDetail;
+    expect(tidy.shiftLog?.lines).toContain(line);
+  });
+
+  it("returns the fixture shift's timeline in the order the records give", async () => {
+    root = await temporaryFolder("nightshift-timeline-");
+    app = await startListed(root, harbor);
+    const projectId = projectIdOf(harbor);
+    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const response = await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}/timeline`, { headers: headers(app) });
+    expect(response.status).toBe(200);
+    const timeline = (await response.json()) as TimelineResponse;
+    expect(timeline.runId).toBe("2026-11-18~export-notes");
+    expect(timeline.events.map((event) => [event.kind, event.at, event.itemId])).toEqual([
+      ["start", "2026-11-18T06:00:00+04:00", null],
+      ["item-started", "2026-11-18T06:00:00+04:00", "w1ex"],
+      ["item-finished", "2026-11-18T07:00:00+04:00", "w1ex"],
+      ["decision-parked", "2026-11-18T07:05:00+04:00", "n2co"],
+      ["item-started", "2026-11-18T07:10:00+04:00", "n2co"],
+      ["usage-limit", "2026-11-18T07:10:00+04:00", null],
+      ["helper-joined", "2026-11-18T07:12:00+04:00", "n2co"],
+      ["revival", "2026-11-18T07:30:00+04:00", "n2co"],
+      ["helper-ended", "2026-11-18T08:05:00+04:00", "n2co"],
+      ["item-finished", "2026-11-18T08:15:00+04:00", "n2co"],
+      ["clock-out", "2026-11-18T08:20:00+04:00", null],
+    ]);
+    const missing = await fetch(`${app.url}/api/projects/${projectId}/runs/no-such-run/timeline`, { headers: headers(app) });
+    expect(missing.status).toBe(404);
+  });
+
+  it("sends a record written mid-run to a live subscriber as the next timeline event", async () => {
+    root = await temporaryFolder("nightshift-timeline-live-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    app = await startListed(root, project);
+    const changed = ".nightshift/runs/tidy-logs/run/shift-log.md";
+    const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+    const line = "2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues";
+    await appendFile(join(project, changed), `\n${line}\n`);
+    const event = await stream.event;
+    stream.close();
+    expect(event.type).toBe(EVENT_TYPES.timeline);
+    if (event.type !== EVENT_TYPES.timeline) return;
+    const moment: TimelineEvent = event.event;
+    expect(moment.kind).toBe("revival");
+    expect(moment.at).toBe("2026-12-01T22:45:00+04:00");
+
+    const timeline = (await (
+      await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs/timeline`, { headers: headers(app) })
+    ).json()) as TimelineResponse;
+    expect(timeline.events.at(-1)).toMatchObject({ kind: "revival", at: "2026-12-01T22:45:00+04:00" });
+  });
+});
+
+describe("run actions", () => {
+  const roots: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(roots.splice(0).map((path) => removeFolder(path)));
+  });
+
+  const copies = async (): Promise<{ root: string; left: string; right: string }> => {
+    const root = await temporaryFolder("nightshift-runs-act-");
+    roots.push(root);
+    const left = join(root, "left");
+    const right = join(root, "right");
+    await cp(harbor, left, { recursive: true });
+    await cp(harbor, right, { recursive: true });
+    return { root, left, right };
+  };
+
+  const acted = async (
+    argsFor: (projectPath: string) => readonly string[],
+    call: (app: RunningServer, projectId: string) => Promise<Response>,
+    accept: (code: number) => boolean,
+  ): Promise<void> => {
+    const { root, left, right } = await copies();
+    const direct = await nsExit(argsFor(left), { cwd: left, env: nsChildEnv() });
+    const app = await startListed(root, right, { NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
+    try {
+      const response = await call(app, projectIdOf(right));
+      expect(response.status).toBe(accept(direct.code) ? 200 : 409);
+      expect(await listing(left)).toEqual(await listing(right));
+    } finally {
+      await app.close();
+    }
+  };
+
+  it("sends a message by the same ns verb, and the files match", async () => {
+    const text = "Leave the next note in the shift log.";
+    await acted(
+      (projectPath) => ["send-message", "--project", projectPath, "--run", "tidy-logs", "--text", text],
+      (app, projectId) =>
+        fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/messages`, {
+          method: "POST",
+          headers: headers(app),
+          body: JSON.stringify({ text }),
+        }),
+      (code) => code === 0,
+    );
+  }, 60_000);
+
+  it("stops a shift by the same ns verb, and the files match", async () => {
+    const reason = "paused until morning";
+    await acted(
+      (projectPath) => ["stop-shift", "--project", projectPath, "--run", "tidy-logs", "--reason", reason],
+      async (app, projectId) => {
+        const response = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/stop`, {
+          method: "POST",
+          headers: headers(app),
+          body: JSON.stringify({ reason }),
+        });
+        if (response.status === 200) {
+          expect(((await response.json()) as RunActionReceipt).outcome).toBe(RUN_OUTCOMES.stopped);
+        }
+        return response;
+      },
+      (code) => code === 0 || code === 2,
+    );
+  }, 60_000);
+
+  it("starts a plan by the same ns verb, and the files match", async () => {
+    await acted(
+      (projectPath) => ["start-run", "--project", projectPath, "--plan", "label-the-folders", "--host", "claude"],
+      (app, projectId) =>
+        fetch(`${app.url}/api/projects/${projectId}/runs`, {
+          method: "POST",
+          headers: headers(app),
+          body: JSON.stringify({ plan: "label-the-folders", host: "claude" }),
+        }),
+      (code) => code === 0,
+    );
+  }, 90_000);
+
+  it("refuses to start a plan while the project's plan room is open, and writes nothing", async () => {
+    const { root, right } = await copies();
+    await writeFile(join(right, ".nightshift", "run", "plan-room"), "host=codex\n");
+    const before = await listing(right);
+    const app = await startListed(root, right);
+    try {
+      const response = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/runs`, {
+        method: "POST",
+        headers: headers(app),
+        body: JSON.stringify({ plan: "label-the-folders", host: "claude" }),
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: RUN_ERROR_CODES.planRoomOpen });
+      expect(await listing(right)).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("leaves the plan room on the person's request, and the start options say it is closed", async () => {
+    const { root, right } = await copies();
+    const marker = join(right, ".nightshift", "run", "plan-room");
+    await writeFile(marker, "host=codex\n");
+    const app = await startListed(root, right);
+    try {
+      const projectId = projectIdOf(right);
+      const options = async () => ((await (await fetch(`${app.url}/api/projects/${projectId}/start-options`, { headers: headers(app) })).json()) as { planRoomOpen: boolean }).planRoomOpen;
+      expect(await options()).toBe(true);
+      const left = await fetch(`${app.url}/api/projects/${projectId}/plan-room/leave`, { method: "POST", headers: headers(app), body: "{}" });
+      expect(await left.json()).toEqual({ left: true });
+      await expect(readFile(marker)).rejects.toThrow();
+      expect(await options()).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("refuses an action when the plugin is not installed, and writes nothing", async () => {
+    const { root, right } = await copies();
+    const before = await listing(right);
+    const app = await startListed(root, right);
+    try {
+      const response = await fetch(`${app.url}/api/projects/${projectIdOf(right)}/runs/tidy-logs/stop`, {
+        method: "POST",
+        headers: headers(app),
+        body: "{}",
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: RUN_ERROR_CODES.pluginMissing });
+      expect(await listing(right)).toEqual(before);
+    } finally {
+      await app.close();
+    }
+  });
+});

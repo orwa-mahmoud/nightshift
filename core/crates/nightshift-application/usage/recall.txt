@@ -1,0 +1,12 @@
+ns recall — one short excerpt of this run's earlier session, when a question is left that the run's records cannot answer.
+
+  ns recall [--project DIR] [--run NAME] --find TEXT [--max N] [--around CHARS]
+
+Looks only in the sessions this run's own records name, and only where this
+computer still keeps them. Prints up to N excerpts (3 when not named) of what
+was said around TEXT, CHARS characters on each side (300 when not named), and
+writes nothing.
+A run with no earlier session on this computer prints `unavailable` and is no
+error: a shift never needs its earlier conversation to carry on.
+
+Exit: 0 done, found or not · 2 usage

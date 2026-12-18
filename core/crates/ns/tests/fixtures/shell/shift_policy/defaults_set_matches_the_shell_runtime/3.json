@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--project",
+    "<root0.c>",
+    "defaults-set",
+    "--verificationProfile",
+    "slow"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-policy: verificationProfile must be fast, balanced, strict, or custom\n"
+  },
+  "code": 2,
+  "changes": []
+}

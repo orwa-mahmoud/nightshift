@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/morning-receipt.sh",
+    "--project",
+    "<root0.c>",
+    "--view",
+    "release"
+  ],
+  "stdout": {
+    "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: accepted\n\n## How it ended\n\n- Shift: 9f2c40ab77e51d63\n- Host: claude\n- Work target: <root0.c>\n- Started: 2026-12-11 18:40:00 (UTC+04:00)\n- Ended: 2026-12-11 19:10:00 (UTC+04:00)\n- Ending: unknown\n- Items: 1 ticked, 1 open, 1 stopped at their hard budget\n- List changed: added 3. Three.\n- Commits: 3\n- Policy: profile fast, verification final, tooling existing-tools\n- Allowance: containers (category, one-shift)\n- Allowance: daemons (category, rules)\n- Verified: eslint .\n- Disabled by owner: none\n- Unavailable: axe\n\n## What changed\n\n| ID | Class | Digest | Sources | Locator |\n| --- | --- | --- | --- | --- |\n| r1 | regressed | dr2 | eslint | src/b.js:1 |\n\nSummary: new 0, cleared 0, unchanged 0, regressed 1, unavailable 0, rejected-duplicate 0, parked 0, human-only 0\n\n- c1: removed the import — src/a.js:3 — dc1-01234567\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

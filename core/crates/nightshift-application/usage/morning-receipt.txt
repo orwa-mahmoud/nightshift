@@ -1,0 +1,25 @@
+ns morning-receipt — the compact receipt for one shift, in Markdown.
+
+  ns morning-receipt --project DIR [--view owner|reviewer|release|artifact] [--out PATH]
+
+Without --view, the owner's handoff.view decides; handoff.sections picks and orders the
+documented sections when it is not empty. Presentation only: a section the owner dropped
+changes what the page shows, never what was measured.
+
+Renders from records only: the findings ledger, the shift policy that ran (the live file or the
+archived snapshot), the resolved policy, the punch list, the usage marks, the shift log, the
+parking lot, the snag log, the opportunity map, the work target's history and the shift markers.
+It measures nothing, reruns nothing, and never renders a check the owner disabled as one that
+passed. Twelve sections in a fixed order, each omitted when it is empty; the view chooses which
+of them a reader gets:
+
+  owner     every section
+  reviewer  review first, baseline, what changed
+  release   how it ended, and what changed filtered to regressions
+  artifact  every section but baseline and what changed, in the vocabulary of a site rather
+            than a repository
+
+Without --out the Markdown goes to stdout; with it the file is written by rename and its path
+is printed. NIGHTSHIFT_COMPARE_HELPER overrides the comparison helper's path —
+a session lever for the suite, never policy.
+Exit: 0 ok · 1 usage · 2 contract failure

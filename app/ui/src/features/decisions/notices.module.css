@@ -1,0 +1,47 @@
+.panel {
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--mantine-color-body) 85%, transparent);
+}
+
+/* The panel's heading opens and folds it; it shows it can be pressed. */
+.header {
+  display: block;
+  width: 100%;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  transition: background-color 150ms ease;
+}
+
+.header:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/* The panel clips what overflows its rounded edge, so the ring sits just inside the heading. */
+.header:focus-visible {
+  outline-offset: -2px;
+}
+
+.chevron {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+  transition: transform 200ms ease;
+}
+
+.chevron[data-opened="true"] {
+  transform: rotate(180deg);
+}
+
+.list {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.row {
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+}
+
+.row + .row {
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.message {
+  overflow-wrap: anywhere;
+}

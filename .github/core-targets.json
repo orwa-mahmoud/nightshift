@@ -1,0 +1,8 @@
+[
+  { "asset": "darwin-arm64", "runner": "macos-latest", "target": "aarch64-apple-darwin", "exe": "", "runs": true },
+  { "asset": "darwin-x64", "runner": "macos-latest", "target": "x86_64-apple-darwin", "exe": "", "runs": false },
+  { "asset": "linux-x64", "runner": "ubuntu-latest", "target": "x86_64-unknown-linux-musl", "exe": "", "runs": true },
+  { "asset": "linux-arm64", "runner": "ubuntu-24.04-arm", "target": "aarch64-unknown-linux-musl", "exe": "", "runs": true },
+  { "asset": "windows-x64", "runner": "windows-latest", "target": "x86_64-pc-windows-msvc", "exe": ".exe", "runs": true },
+  { "asset": "windows-arm64", "runner": "windows-latest", "target": "aarch64-pc-windows-msvc", "exe": ".exe", "runs": false }
+]

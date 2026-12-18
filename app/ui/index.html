@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nightshift</title>
+    <style>
+      /* What shows until the app's code runs: its ground and the shape of a page, so a slow start is never a blank window. */
+      #boot { position: fixed; inset: 0; background: linear-gradient(160deg, #b9c3fb, #dfe1fc 55%, #f7dfe9); }
+      #boot i { position: absolute; border-radius: 14px; background: rgb(255 255 255 / 70%); animation: boot 1.6s ease-in-out infinite; }
+      #boot i:nth-child(1) { top: 10px; left: max(24px, 50% - 615px); width: 260px; height: 38px; border-radius: 19px; }
+      #boot i:nth-child(n + 2) { top: 74px; width: min(300px, 40vw); height: 124px; }
+      #boot i:nth-child(2) { left: max(24px, 50% - 615px); }
+      #boot i:nth-child(3) { left: calc(max(24px, 50% - 615px) + min(312px, 40vw + 12px)); animation-delay: 0.15s; }
+      #boot i:nth-child(4) { left: calc(max(24px, 50% - 615px) + min(624px, 80vw + 24px)); animation-delay: 0.3s; }
+      @keyframes boot { 50% { opacity: 0.45; } }
+      @media (prefers-color-scheme: dark) {
+        #boot { background: #16181f; }
+        #boot i { background: rgb(255 255 255 / 7%); }
+      }
+      @media (prefers-reduced-motion: reduce) { #boot i { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><output id="boot" aria-label="Nightshift"><i></i><i></i><i></i><i></i></output></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

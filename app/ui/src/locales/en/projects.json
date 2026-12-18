@@ -1,0 +1,118 @@
+{
+  "title": "Projects",
+  "empty": "No projects yet. Add a project folder, or run Nightshift's setup in one, and it appears here.",
+  "found": {
+    "title": "Projects you already work in",
+    "body": "Claude Code, Codex or Cursor has worked in these Nightshift projects. Add the ones you want here.",
+    "add": "Add selected",
+    "failed": "Could not look for the projects you already work in."
+  },
+  "listFile": "Read from {{path}}",
+  "state": {
+    "ready": "Ready",
+    "missing": "Folder missing",
+    "not-set-up": "Not set up"
+  },
+  "plugin": {
+    "installed": "Nightshift {{version}} found",
+    "installedNoVersion": "Nightshift found",
+    "missing": "The Nightshift plugin is not installed yet.",
+    "install": "How to install it"
+  },
+  "columns": {
+    "name": "Project",
+    "path": "Folder",
+    "state": "State",
+    "runs": "Shifts",
+    "waiting": "Waiting for you",
+    "plans": "Plans",
+    "drafts": "Drafts"
+  },
+  "add": {
+    "open": "Add a project",
+    "title": "Add a project",
+    "path": "Folder",
+    "pathHint": "Paste a folder's path, or pick one below.",
+    "go": "Open",
+    "up": "Up one folder",
+    "home": "Home",
+    "here": "Add this folder",
+    "pick": "Add",
+    "hasNightshift": "Nightshift",
+    "empty": "No folders here.",
+    "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~.",
+    "added": "{{name}} is on your list.",
+    "setUp": "Set up Nightshift in {{name}}",
+    "settingUp": "A setup session for {{name}} is open in the panel.",
+    "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
+    "toAgents": "Open the agents screen",
+    "setUpDone": "{{name}} is set up and ready."
+  },
+  "remove": "Remove from the list",
+  "removeHint": "Its folder and records stay where they are.",
+  "setup": {
+    "title": "Set up Nightshift in {{name}}",
+    "intro": "Every choice starts on the value Nightshift ships with. Change what you want, or set up as it is; each one can be changed later.",
+    "mode": {
+      "label": "What the folder is",
+      "hint": "A repository gets one commit per finished item. A folder of notes gets a receipt per item and no commits.",
+      "options": {
+        "by-folder": "Let the folder decide",
+        "repository": "A code repository",
+        "artifact": "A folder of notes or documents"
+      }
+    },
+    "verificationProfile": {
+      "label": "How often the checks run",
+      "hint": "The project's own checks, such as its tests. Fast never runs them, balanced runs them once before the shift ends, strict runs them before every finished item and once at the end.",
+      "options": {
+        "fast": "Fast",
+        "balanced": "Balanced",
+        "strict": "Strict"
+      }
+    },
+    "execution": {
+      "label": "When a composed shift starts",
+      "hint": "A shift put together from the catalog can start at once, or wait for you to read it first.",
+      "options": {
+        "run-direct": "Start at once",
+        "review-first": "Wait for my review"
+      }
+    },
+    "toolingPolicy": {
+      "label": "Missing tooling",
+      "hint": "What a shift does when the project has no linter, formatter or test runner for the work.",
+      "options": {
+        "auto-add": "Add what is missing",
+        "review-missing": "Propose it and wait",
+        "existing-tools": "Use only what is there"
+      }
+    },
+    "hours": {
+      "label": "Hours a composed shift runs",
+      "hint": "Leave empty for a shift that ends when its list is done.",
+      "none": "Until the list is done"
+    },
+    "worktree": {
+      "label": "Give each shift its own worktree",
+      "hint": "The shift works in a separate checkout on its own branch, so your open files are never touched."
+    },
+    "later": "The project's checks are not detected on this screen. Their place stays empty until you fill it in, or ask an agent to propose them in a chat.",
+    "go": "Set up",
+    "chat": "Set up in a chat with an agent instead",
+    "refused": "Setup did not finish. This is what it said:"
+  },
+  "now": {
+    "running": "{{run}} is running · {{done}} of {{total}} done",
+    "decisions_one": "{{count}} decision waits for you",
+    "decisions_other": "{{count}} decisions wait for you",
+    "findings_one": "{{count}} open finding",
+    "findings_other": "{{count}} open findings",
+    "plans_one": "{{count}} plan ready to start",
+    "plans_other": "{{count}} plans ready to start",
+    "drafts_one": "{{count}} draft waiting",
+    "drafts_other": "{{count}} drafts waiting",
+    "nothing": "Nothing here yet",
+    "unreadable": "Its records could not be read. See Health"
+  }
+}

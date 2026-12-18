@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/shift-policy.sh",
+    "--project",
+    "<root0.c>",
+    "set",
+    "--from-json",
+    "<root0.c>/.nightshift/candidate.json"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "shift-policy: refuse to write the shift policy while the shift is armed — park the need\n"
+  },
+  "code": 4,
+  "changes": []
+}

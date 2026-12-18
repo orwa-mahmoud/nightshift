@@ -1,0 +1,21 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "eslint-json",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/eslint-json/strings.json",
+    "--top",
+    "0",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":1,\"warnings\":1},\"digest\":\"85c62f80f2a854543ef0501b5ed48d04aef6a2ef473121cebc0128ce11c80a81\",\"files\":1,\"format\":\"eslint-json\",\"headline\":\"eslint: 1 error, 1 warning in 1 file\",\"input\":\"strings.json\",\"items\":[],\"shown\":0,\"source\":\"b9ff23a0772be93738ae4179e0e229e8ede0ef567ba26df67d80db9fba9cea35\",\"total\":3,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

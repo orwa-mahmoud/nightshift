@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_record_header_get '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/inbox/decisions/keep-a-copy-of-the-old-index-j8wl.md' 'answered'"
+  ],
+  "stdout": {
+    "text": "2026-12-02 10:20 (UTC+04:00)"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

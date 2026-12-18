@@ -1,0 +1,33 @@
+[package]
+name = "nightshift-infra"
+description = "Nightshift's adapters: the file system, workspace links and platform behaviour."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10.4"
+getrandom = "0.4.4"
+notify = "9.0.0"
+nightshift-domain = { path = "../nightshift-domain" }
+regex = "1.13.2"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+
+keyring-core = "1.1.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1.0"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
+
+[lints]
+workspace = true

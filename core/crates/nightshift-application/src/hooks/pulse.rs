@@ -1,0 +1,183 @@
+//! The post-tool pulse: the liveness pulse, the usage reading, the item marks, and any notice due
+//! to the model. Silent when there is nothing to say. For an event the host ignores the output of
+//! (its descriptor's silent events), the pulse finishes detached and the hook returns at once.
+
+use std::path::Path;
+
+use nightshift_domain::state_kind::StateKind;
+use nightshift_infra::site::Site;
+use nightshift_infra::{hook_io, hosts, process, pulse, state_dir};
+
+use super::Hook;
+
+/// Whether this pulse was started detached, with its payload in a file.
+fn detached() -> bool {
+    std::env::var("NS_PULSE_DETACHED").as_deref() == Ok("1")
+}
+
+/// Hand an event the host does not wait on to a detached pulse; `true` once it is handed over.
+fn hand_off(hook: &Hook) -> bool {
+    let silent = hosts::field(hook.host, "SILENT_EVENTS").unwrap_or_default();
+    if detached() || silent.is_empty() {
+        return false;
+    }
+    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
+        .ok()
+        .map_or_default(|d| hook_io::field(&d, ".hook_event_name"));
+    if event.is_empty() || !silent.split_whitespace().any(|e| e == event) {
+        return false;
+    }
+    let held = std::env::temp_dir().join(format!(
+        "ns-pulse.{}.{}",
+        std::process::id(),
+        nightshift_infra::ids::random_hex(6)
+    ));
+    if std::fs::write(&held, &hook.input.raw).is_err() {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let payload = held.display().to_string();
+    let argv = [
+        exe.display().to_string(),
+        "hook".to_owned(),
+        hook.host.to_owned(),
+        "pulse".to_owned(),
+    ];
+    let here = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
+    let env = [
+        ("NS_PULSE_DETACHED", "1"),
+        ("NS_PULSE_PAYLOAD", payload.as_str()),
+    ];
+    if process::detach(&here, None, &argv, &env).is_ok() {
+        return true;
+    }
+    if let Err(e) = std::fs::remove_file(&held) {
+        eprintln!("nightshift: {} was not removed: {e}", held.display());
+    }
+    false
+}
+
+/// The payload a detached pulse was handed, removed once read.
+pub fn detached_payload() -> Option<String> {
+    if !detached() {
+        return None;
+    }
+    let file = std::env::var("NS_PULSE_PAYLOAD")
+        .ok()
+        .filter(|f| !f.is_empty())?;
+    let text = std::fs::read_to_string(&file).ok()?;
+    if let Err(e) = std::fs::remove_file(&file) {
+        eprintln!("nightshift: {file} was not removed: {e}");
+    }
+    Some(text)
+}
+
+fn report(result: std::io::Result<()>, what: &str) {
+    if let Err(e) = result {
+        eprintln!("nightshift: the pulse's {what} was not recorded: {e}");
+    }
+}
+
+pub fn run(hook: &Hook) -> u8 {
+    if hand_off(hook) {
+        return 0;
+    }
+    let session = hook.input.session_id.as_str();
+    let Some(workspace) = hook.workspace() else {
+        return 0;
+    };
+    if !super::revival() && !super::live_or_planning(&workspace) {
+        return 0;
+    }
+    if matches!(
+        state_dir::kind(&workspace),
+        StateKind::Malformed | StateKind::Future
+    ) {
+        return 0;
+    }
+    let Some(site) = hook.site(&workspace) else {
+        return 0;
+    };
+    // A host plugin loaded inside another host's conversation would only stamp a stale reading
+    // onto records the other host's own copy keeps.
+    if hook.adapter.stands_down(&site, &hook.input.transcript) {
+        return 0;
+    }
+    super::note_copy(hook, &site);
+    report(pulse::emit(&site, session), "liveness pulse");
+    record_usage(hook, &site, session);
+    // After the marks, so a command is charged to the item its own pulse just started.
+    let repeated = observe(hook, &site, session);
+    let notices = [
+        pulse::notices_for(&site, session, hook.host),
+        repeated.clone(),
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join("\n");
+    let reply = hook_io::context(
+        hook.host,
+        failed_event(hook).as_deref().unwrap_or("PostToolUse"),
+        &notices,
+    );
+    // The warning counts as said only when the host takes a reply to this event; otherwise it
+    // stays owed and goes out with the next one that does.
+    if !repeated.is_empty() && !reply.is_empty() {
+        nightshift_infra::loop_guard::said(session);
+    }
+    Hook::say(&reply);
+    0
+}
+
+/// Takes the usage reading, when one is wanted, and the item marks, each from the transcript
+/// when the host keeps its usage there, otherwise from the hook's own payload.
+fn record_usage(hook: &Hook, site: &Site, session: &str) {
+    let from_transcript = hosts::field(hook.host, "USAGE_SOURCE").as_deref() == Some("transcript");
+    let source = if from_transcript {
+        hook.input.transcript.as_str()
+    } else {
+        hook.input.raw.as_str()
+    };
+    if !source.is_empty() && pulse::usage_wanted(site, session) {
+        report(
+            hook.adapter.read_usage(site, session, source),
+            "usage reading",
+        );
+    }
+    let transcript = (from_transcript && !hook.input.transcript.is_empty())
+        .then(|| Path::new(&hook.input.transcript));
+    report(pulse::marks(site, session, transcript), "item marks");
+}
+
+/// Records what the shift's own conversation did and its launch record; answers the warning
+/// about a repeated call, when there is one.
+fn observe(hook: &Hook, site: &Site, session: &str) -> String {
+    let mut repeated = String::new();
+    if pulse::owner_ok(site, session) {
+        nightshift_infra::observed::record(site, hook.host, session, &hook.input.raw);
+        nightshift_infra::observed::remember_transcript(session, &hook.input.transcript);
+        repeated = nightshift_infra::loop_guard::observe(site, hook.host, session, &hook.input.raw);
+    }
+    if pulse::owner_ok(site, session) {
+        report(hook.adapter.after_pulse(site), "launch record");
+    }
+    repeated
+}
+
+/// The event a host that sends a failed call as an event of its own named this one, when it
+/// is one of those: the reply goes out under that name.
+fn failed_event(hook: &Hook) -> Option<String> {
+    let event = serde_json::from_str::<serde_json::Value>(&hook.input.raw)
+        .ok()
+        .map_or_default(|d| {
+            hook_io::field(&d, &hosts::field(hook.host, "IN_EVENT").unwrap_or_default())
+        });
+    hosts::field(hook.host, "FAILED_EVENTS")
+        .unwrap_or_default()
+        .split_whitespace()
+        .any(|e| e == event)
+        .then_some(event)
+}

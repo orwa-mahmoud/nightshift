@@ -1,0 +1,17 @@
+ns provision — thin auto-add seatbelt. No recipe engine.
+
+  ns provision --project DIR baseline --surface PATH [PATH ...]
+  ns provision --project DIR baseline --surface PATH [--surface PATH ...]
+  ns provision --project DIR diff
+  ns provision --project DIR rollback
+  ns provision --project DIR recover
+
+The skill tells the model to inspect the package manager, choose a compatible tool,
+install, smoke, and record. This helper only captures a write-surface baseline,
+prints the diff, and restores. Refuse symlink or reparse escape. Unknown flags
+do not mutate. A failed tooling commit is the model's job to keep consistent:
+write the inventory row only after git commit succeeds; on failure run rollback
+and leave capabilities.json untouched.
+
+recover of a leftover provision-transaction.json still settles that file.
+Exit: 0 ok · 1 usage/runtime · 2 refused (escape or locked path) · 3 unproven restore

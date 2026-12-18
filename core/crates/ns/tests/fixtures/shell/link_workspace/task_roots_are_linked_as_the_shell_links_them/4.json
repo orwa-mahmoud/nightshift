@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/link-workspace.sh",
+    "--what"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "link-workspace: unknown argument: --what\n"
+  },
+  "code": 2,
+  "changes": []
+}

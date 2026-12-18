@@ -1,0 +1,99 @@
+/** Every key the query cache uses, so a live event can mark exactly what it changed as stale. */
+export const QUERY_KEYS = {
+  projects: ["projects"],
+  projectsOverview: ["projects", "overview"],
+  plugin: ["plugin"],
+  settings: ["settings"],
+  agents: ["agents"],
+  updates: ["updates"],
+  agent: (host: string) => ["agents", host] as const,
+  runs: (projectId: string) => ["runs", projectId] as const,
+  run: (projectId: string, runId: string) => ["runs", projectId, runId] as const,
+  receipt: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId] as const,
+  receiptCommands: (projectId: string, runId: string, receiptId: string) => ["runs", projectId, runId, "receipt", receiptId, "commands"] as const,
+  commandOutput: (projectId: string, runId: string, callId: string) => ["runs", projectId, runId, "command-output", callId] as const,
+  plans: (projectId: string) => ["plans", projectId] as const,
+  plan: (projectId: string, planKey: string) => ["plans", projectId, planKey] as const,
+  planWork: (projectId: string, planKey: string) => ["plans", projectId, planKey, "work"] as const,
+  councils: (projectId: string) => ["councils", projectId] as const,
+  council: (councilId: string) => ["council", councilId] as const,
+  /** Every council read so far, and every project's list of them. */
+  everyCouncil: ["council"],
+  everyCouncilList: ["councils"],
+  findings: (projectId: string) => ["findings", projectId] as const,
+  drafts: (projectId: string) => ["drafts", projectId] as const,
+  labels: (projectId: string) => ["labels", projectId] as const,
+  /** A plan's proposal board. */
+  board: (projectId: string, planKey: string) => ["boards", projectId, planKey] as const,
+  contractTemplates: (projectId: string) => ["contract-templates", projectId] as const,
+  workers: (projectId: string) => ["workers", projectId] as const,
+  startOptions: (projectId: string) => ["start-options", projectId] as const,
+  decisions: (projectId: string) => ["decisions", projectId] as const,
+  askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
+  askOwner: (projectId: string, runId: string | null) => ["ask-owner", projectId, runId ?? ""] as const,
+  history: (projectId: string) => ["history", projectId] as const,
+  health: ["health"],
+  projectHealth: (projectId: string) => ["health", projectId] as const,
+  cleanPreview: (projectId: string, run: string | null) => ["health", projectId, "clean", run ?? ""] as const,
+  cleanHistory: (projectId: string) => ["health", projectId, "clean-history"] as const,
+  sharing: (projectId: string) => ["health", projectId, "sharing"] as const,
+  room: (projectId: string) => ["health", projectId, "room"] as const,
+  allCatalogs: ["catalogs"],
+  catalogs: (place: string) => ["catalogs", place] as const,
+  catalogEntry: (place: string, catalog: string, key: string) => ["catalogs", place, catalog, key] as const,
+  usage: ["usage"],
+  schedules: ["schedules"],
+  runDiff: (projectId: string, runId: string) => ["runs", projectId, runId, "diff"] as const,
+  timeline: (projectId: string, runId: string) => ["runs", projectId, runId, "timeline"] as const,
+  chatSessions: ["chat", "sessions"],
+  folders: (path: string | null) => ["folders", path ?? "~"] as const,
+  foundProjects: ["projects", "found"],
+  chatSession: (sessionId: string) => ["chat", "sessions", sessionId] as const,
+  characters: ["characters"],
+  characterWork: (characterId: string) => ["characters", characterId, "work"] as const,
+  delegations: ["delegations"],
+  /** Every signed action in a project as verification classifies it; the alerts and keys sit under it, so one change marks all three stale. */
+  attestation: (projectId: string) => ["attestation", projectId] as const,
+  attestationAlerts: (projectId: string) => ["attestation", projectId, "alerts"] as const,
+  attestationKeys: (projectId: string) => ["attestation", projectId, "keys"] as const,
+  scheduleRuns: (scope: string, projectId: string | null, id: string) => ["schedules", "runs", scope, projectId ?? "", id] as const,
+} as const;
+
+/**
+ * The first parts of the query keys that read no project records: the person's settings, the
+ * agents on the computer, the plugin, conversations and schedules (which have their own events),
+ * folders, characters and delegations. A change to a project's records leaves these as they are.
+ */
+export const NOT_RECORD_KEYS: ReadonlySet<string> = new Set([QUERY_KEYS.settings[0], QUERY_KEYS.agents[0], QUERY_KEYS.updates[0], QUERY_KEYS.plugin[0], QUERY_KEYS.chatSessions[0], QUERY_KEYS.schedules[0], QUERY_KEYS.characters[0], QUERY_KEYS.delegations[0], QUERY_KEYS.folders(null)[0]]);
+
+/** Word files: one per feature area, plus `common`. */
+export const NAMESPACES = {
+  common: "common",
+  projects: "projects",
+  settings: "settings",
+  runs: "runs",
+  plans: "plans",
+  decisions: "decisions",
+  approval: "approval",
+  drafts: "drafts",
+  findings: "findings",
+  history: "history",
+  catalogs: "catalogs",
+  health: "health",
+  agents: "agents",
+  schedules: "schedules",
+  chat: "chat",
+  characters: "characters",
+  delegation: "delegation",
+  attestation: "attestation",
+} as const;
+
+export const LAYOUT = {
+  /** Below this width the dock stays at the bottom. */
+  phoneMaxWidth: 600,
+  /** The pointer this close to the edge brings an auto-hidden dock back. */
+  revealEdgePx: 8,
+  /** The grip has to travel this far before a press becomes a drag, so a click leaves the dock in place. */
+  dragStartPx: 4,
+  contentMaxWidth: 1440,
+} as const;

@@ -1,0 +1,191 @@
+{
+  "table": "代理",
+  "hosts": {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "cursor": "Cursor",
+    "antigravity": "Antigravity"
+  },
+  "columns": {
+    "agent": "代理",
+    "installed": "安装情况",
+    "connection": "连接方式",
+    "models": "模型",
+    "plugin": "Nightshift"
+  },
+  "installed": {
+    "no": "未安装",
+    "version": "版本 {{version}}",
+    "noVersion": "已安装"
+  },
+  "connection": {
+    "subscription": "订阅",
+    "api-key": "API 密钥",
+    "none": "未连接",
+    "unknown": "无法查看登录状态",
+    "custom": "自有连接"
+  },
+  "plugin": {
+    "current": "{{version}}",
+    "currentNoVersion": "已安装",
+    "old": "请更新到 {{min}} 或更高版本",
+    "missing": "未安装",
+    "installedLine": "已安装 Nightshift {{version}}。",
+    "oldLine": "Nightshift {{version}} 低于这个应用的要求（需要 {{min}} 或更高版本）。",
+    "missingLine": "{{agent}} 里没有安装 Nightshift。",
+    "install": "安装 Nightshift",
+    "update": "更新 Nightshift",
+    "manual": "应用无法把 Nightshift 安装到 {{agent}}。请按它自己的步骤操作。",
+    "confirmTitle": "把 Nightshift 安装到 {{agent}}？",
+    "confirmBody": "应用会运行 {{agent}} 自己的插件命令，从它的市场安装最新的 Nightshift。",
+    "confirm": "安装",
+    "skillsOnly": "仅技能",
+    "unusable": "需要更新",
+    "unknown": "无法判断",
+    "skillsOnlyLine": "{{agent}} 里只安装了 Nightshift 的技能。技能会回答，在完整插件安装之前，没有东西监督班次。",
+    "unusableLine": "{{agent}} 里的 Nightshift 太旧，不能运行班次。请在 {{agent}} 里更新它。",
+    "unknownLine": "应用看不出 Nightshift 是否安装在 {{agent}} 里。",
+    "behind": "有更新"
+  },
+  "steps": {
+    "title": "步骤",
+    "install": "这台电脑上没有安装 {{agent}}。",
+    "signIn": "{{agent}} 尚未登录。用它自己的命令登录，或在下面提供 API 密钥。",
+    "guide": "打开 {{agent}} 的步骤"
+  },
+  "key": {
+    "saved": "已为 {{agent}} 保存 API 密钥。它会代替登录使用。",
+    "label": "{{agent}} 的 API 密钥",
+    "hint": "一行，8 到 512 个字符，不能有空格。它保存在这台电脑的密钥库里，并且只交给 {{agent}}。",
+    "save": "保存密钥",
+    "remove": "移除密钥",
+    "noKeychain": "这台电脑没有应用能使用的密钥库，所以无法保存 API 密钥。"
+  },
+  "models": {
+    "title": "模型",
+    "count_other": "{{count}} 个模型",
+    "none": "没有列出模型",
+    "ownDefault": "使用它自己的默认模型",
+    "of": "{{connection}} 的模型",
+    "cannotList": "{{agent}} 没有办法列出它的模型。请加上你用的那些。",
+    "add": "添加模型",
+    "addHint": "{{agent}} 没有列出的模型，在 {{agent}} 接受它的地方仍然可用。",
+    "id": "模型标识",
+    "alias": "你给它的名字",
+    "window": "上下文窗口，以词元计",
+    "capabilities": "能力",
+    "efforts": "力度级别",
+    "listHint": "用逗号分隔。",
+    "save": "保存模型",
+    "edit": "编辑",
+    "showIds": "显示每个 ID",
+    "hideIds": "隐藏 ID",
+    "forget": "忘记你的设置",
+    "configured": "手工添加",
+    "windowOf": "{{tokens}} 个词元",
+    "isDefault": "默认"
+  },
+  "status": {
+    "title": "在这台电脑上",
+    "cli": "命令行",
+    "signIn": "登录",
+    "signedIn": {
+      "yes": "已登录",
+      "no": "未登录",
+      "unknown": "无法判断"
+    },
+    "runtime": "其中的 Nightshift",
+    "hooks": "钩子",
+    "hooksState": {
+      "on": "正在运行",
+      "off": "未运行",
+      "unknown": "无法判断"
+    }
+  },
+  "offers": {
+    "title": "它能做什么",
+    "chat": "应用里的对话",
+    "worker": "无人值守的班次",
+    "schedule": "由系统日程启动",
+    "yes": "是",
+    "no": "不提供",
+    "needsNightshift": "需要 Nightshift",
+    "why": {
+      "needsNightshift": "{{agent}} 用自己的 Nightshift 副本运行班次，而它还无法运行：请在上方安装或更新。",
+      "chat": "{{agent}} 和应用没有对话。",
+      "worker": "在 {{agent}} 上没有东西监督或恢复班次，所以不会在它上面开始无人值守的计划。",
+      "schedule": "{{agent}} 没有系统日程可以启动的命令。应用自己的日程仍会在它能对话的地方运行。"
+    }
+  },
+  "connections": {
+    "title": "连接",
+    "default": "默认连接",
+    "defaultHint": "没有指名连接的对话、计划或日程在这个连接上运行。",
+    "isDefault": "默认",
+    "kind": {
+      "sign-in": "它自己的登录",
+      "api-key": "API 密钥",
+      "custom": "自有连接"
+    },
+    "provider": "提供方：{{provider}}",
+    "providerUnknown": "未说明提供方",
+    "keyVariable": "它的密钥通过 {{variable}} 传递",
+    "settings": "设置：{{names}}",
+    "add": "添加连接",
+    "addTitle": "你自己的连接",
+    "id": "标识",
+    "idHint": "小写字母、数字和连字符。",
+    "label": "名称",
+    "providerLabel": "提供方",
+    "keyVariableLabel": "密钥传递所用的变量",
+    "keyVariableHint": "连接不需要密钥时留空。",
+    "settingsLabel": "设置",
+    "settingsHint": "一行一个 NAME=value。密钥或令牌从不放在这里：把它存成连接的密钥，保存在钥匙串里。",
+    "save": "保存连接",
+    "remove": "移除连接",
+    "keySaved": "已为这个连接保存了密钥。",
+    "keyLabel": "{{connection}} 的密钥"
+  },
+  "runtime": {
+    "missing": "应用没有找到 Nightshift 运行时，所以不能读取记录，也不能驾驭运行。每个代理的命令行、登录和模型仍然显示。",
+    "unusable": "应用找到的 Nightshift 运行时无法运行。",
+    "incompatible": "应用找到的 Nightshift 运行时比这个应用需要的更旧。"
+  },
+  "scheduleDefault": {
+    "title": "日程默认",
+    "hint": "没有指名代理的日程在什么上运行：一个代理，然后在选了的时候是一个模型和力度。留空时，它是第一个能做日程所要求之事的已安装代理。",
+    "save": "保存",
+    "first": "第一个能胜任的已安装智能体"
+  },
+  "configProblem": "你的代理配置无法使用，所以应用在没有它的情况下显示代理。",
+  "done": "完成",
+  "refused": {
+    "unknown-agent": "应用不认识那个代理。",
+    "config": "读不到你的代理文件。打开它，修好它指出的地方，然后再试。",
+    "plugin-install-unsupported": "应用无法把插件安装到这个代理里。请按代理自己的指南操作。",
+    "unknown-connection": "这个代理没有那个名字的连接。",
+    "connection-takes-no-key": "这个连接还不能接受密钥。请先写出密钥传递所用的变量。",
+    "no-keychain": "这台电脑没有应用能用的钥匙串，所以它不能保存 API 密钥。",
+    "key-shape": "API 密钥是一行，8 到 512 个字符，没有空格。",
+    "connection-id": "连接的名字使用小写字母、数字、连字符、下划线和点。",
+    "model-id": "模型标识是一个词，没有空格。",
+    "fields": "有一个字段里放了它不能接受的东西。请检查每一项后再试。",
+    "seat-text": "写一个代理，或写成 agent/connection 的代理和连接，或者在其后跟上模型和力度。"
+  },
+  "asksFirst": "{{agent}} 在运行命令前会先询问。班次在后台运行，没有人能回答，因此它的命令会被拒绝。请先在它的设置文件中允许：",
+  "try": {
+    "answered": "{{agent}} 已回应，可以使用。",
+    "action": "试一下",
+    "again": "再试一次",
+    "all": "试用此计划的所有代理",
+    "standing": {
+      "ready": "{{agent}} 已登录。",
+      "unknown": "Nightshift 无法得知 {{agent}} 是否已登录。发送一个很小的请求即可确认，会消耗少量用量。",
+      "missing": "{{agent}} 未安装在此处。",
+      "silent": "{{agent}} 未在时限内回应。",
+      "failed": "{{agent}} 无法回应。",
+      "signed-out": "{{agent}} 未登录。",
+      "out-of-usage": "{{agent}} 的用量已用完。"
+    }
+  }
+}

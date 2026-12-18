@@ -1,0 +1,15 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/projects.sh",
+    "remove"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "projects: remove needs a folder\n"
+  },
+  "code": 1,
+  "changes": []
+}

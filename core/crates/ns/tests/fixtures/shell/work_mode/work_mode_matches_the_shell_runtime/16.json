@@ -1,0 +1,16 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/work-mode.sh",
+    "--project",
+    "/workspace/scratch/x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "work-mode: /workspace/scratch/x is a disposable scratch path - create nothing there\n"
+  },
+  "code": 2,
+  "changes": []
+}

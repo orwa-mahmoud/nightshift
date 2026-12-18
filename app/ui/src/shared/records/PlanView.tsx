@@ -1,0 +1,162 @@
+import type { ItemState, Plan, PlanItem, Seat } from "@contracts/plans";
+import { ITEM_STATES } from "@contracts/plans";
+import { NAMESPACES } from "@core/constants";
+import { Accordion, Badge, Button, Code, Group, Stack, Text } from "@mantine/core";
+import { Blocks } from "@shared/markdown/Blocks";
+import { InlineText } from "@shared/markdown/InlineText";
+import type { Block, RecordSection } from "@shared/markdown/parse";
+import { recordParts, sectionKey } from "@shared/markdown/parse";
+import { useMemo } from "react";
+import { useTranslation } from "react-i18next";
+import { byCategory } from "./check-categories";
+import { RecordPart } from "./RecordPart";
+
+/** The contract section that holds a plan's gates. */
+const GATES_SECTION = "gates";
+
+export const ITEM_STATE_COLOURS: Readonly<Record<ItemState, string>> = {
+  [ITEM_STATES.open]: "gray",
+  [ITEM_STATES.ticked]: "teal",
+  [ITEM_STATES.stopped]: "orange",
+};
+
+/** A plan's contract taken apart: what it opens with, its gates section, and its other sections in order. */
+export const planContractParts = (contract: string): { readonly sections: readonly RecordSection[]; readonly gates: RecordSection | null } => {
+  const parts = recordParts(contract);
+  const lead: RecordSection[] = parts.lead.length === 0 ? [] : [{ heading: "", blocks: parts.lead }];
+  const gates = parts.sections.find((section) => sectionKey(section.heading) === GATES_SECTION) ?? null;
+  return { sections: [...lead, ...parts.sections.filter((section) => section !== gates)], gates };
+};
+
+/** Whether `block` is a list of commands that `commands` already holds, each item one code span. */
+const listsOnly = (block: Block, commands: readonly string[]): boolean =>
+  block.kind === "list" &&
+  block.items.every((item) => item.children.length === 0 && item.inline.length === 1 && item.inline[0]?.kind === "code" && commands.includes(item.inline[0].text));
+
+/** A plan's gates: what the contract says about them, and each command it names by category. */
+export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tRuns } = useTranslation(NAMESPACES.runs);
+  const { gates } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
+  // What the gates section says beyond the commands, which are listed below by category.
+  const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
+  return (
+    <Stack gap="sm" data-testid="plan-gates">
+      {said.length > 0 && <Blocks blocks={said} />}
+      {plan.gates.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          {t("gates.none")}
+        </Text>
+      ) : (
+        byCategory(plan.gates, (command) => command).map(([category, commands]) => (
+          <Group key={category} gap="xs" align="flex-start" wrap="nowrap" data-category={category}>
+            <Text size="xs" c="dimmed" tt="uppercase" fw={500} w={120} style={{ flex: "none" }}>
+              {tRuns(`checks.categories.${category}`)}
+            </Text>
+            <Stack gap={4}>
+              {commands.map((command) => (
+                <Code key={command} dir="ltr" data-testid="plan-gate" style={{ overflowWrap: "anywhere" }}>
+                  {command}
+                </Code>
+              ))}
+            </Stack>
+          </Group>
+        ))
+      )}
+    </Stack>
+  );
+};
+
+/** A plan's contract as its sections, each opened on its own, read as text and never as Markdown; with `onEdit`, each can be changed. */
+export const PlanContract = ({ plan, onEdit }: Readonly<{ plan: Plan; onEdit?: ((heading: string) => void) | undefined }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { sections } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
+  const keyOf = (section: RecordSection, index: number) => `${String(index)}-${section.heading}`;
+  if (sections.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t("contractEmpty")}
+      </Text>
+    );
+  }
+  return (
+    <Accordion multiple variant="separated" defaultValue={[]} data-testid="plan-contract">
+      {sections.map((section, index) => (
+        <Accordion.Item key={keyOf(section, index)} value={keyOf(section, index)}>
+          <Accordion.Control>{section.heading === "" ? t("contractOpening") : section.heading}</Accordion.Control>
+          <Accordion.Panel>
+            <Blocks blocks={section.blocks} />
+            {onEdit !== undefined && section.heading !== "" && (
+              <Group justify="flex-end">
+                <Button size="compact-xs" variant="subtle" aria-label={`${t("changeRoles")}: ${section.heading}`} onClick={() => { onEdit(section.heading); }}>
+                  {t("changeRoles")}
+                </Button>
+              </Group>
+            )}
+          </Accordion.Panel>
+        </Accordion.Item>
+      ))}
+    </Accordion>
+  );
+};
+
+/** A seat as the screens show it: its host, model and effort joined by dots. */
+export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.effort].filter((part) => part !== undefined && part !== "").join(" · ");
+
+/** Who reviews an item: its seat, or `none` in words when the plan names no review. */
+const reviewText = (review: NonNullable<PlanItem["review"]>, none: string): string => (review === "none" ? none : seatLabel(review));
+
+/** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
+export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  const { t: tRuns } = useTranslation(NAMESPACES.runs);
+  return (
+    <Stack gap="xs" component="ol" m={0} p={0} style={{ listStyle: "none" }} data-testid="plan-items">
+      {items.map((item) => (
+        <Group key={item.number} component="li" gap="sm" wrap="nowrap" align="flex-start" data-testid="plan-item-line">
+          <Text size="sm" c="dimmed" w={28} ta="end" style={{ flex: "none", fontVariantNumeric: "tabular-nums" }}>
+            {item.number}
+          </Text>
+          <Stack gap={2} miw={0} style={{ flex: 1 }}>
+            <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>
+              <InlineText text={item.title} />
+            </Text>
+            <Text size="xs" c="dimmed">
+              {[
+                item.worker === null ? null : `${t("worker")}: ${seatLabel(item.worker)}`,
+                item.review === null ? null : `${t("review")}: ${reviewText(item.review, t("reviewNone"))}`,
+                item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatLabel).join(", ")}`,
+                item.attempts === null ? null : t("attempts", { count: item.attempts.count, pace: item.attempts.paceWords }),
+                item.attempts === null ? null : t("attemptLanes", { lanes: item.attempts.lanes.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
+                item.attempts === null ? null : t("attemptJudge", { judge: item.attempts.judge }),
+              ]
+                .filter((part) => part !== null)
+                .join(" · ")}
+            </Text>
+          </Stack>
+          <Badge variant="light" color={ITEM_STATE_COLOURS[item.state]} style={{ flex: "none" }}>
+            {tRuns(`item.${item.state}`)}
+          </Badge>
+        </Group>
+      ))}
+    </Stack>
+  );
+};
+
+/** A plan laid out by its parts: its gates, its items and its contract. */
+export const PlanView = ({ plan }: Readonly<{ plan: Plan }>) => {
+  const { t } = useTranslation(NAMESPACES.plans);
+  return (
+    <Stack gap="md" data-testid="plan-view">
+      <RecordPart title={t("gates.label")} part="gates">
+        <PlanGates plan={plan} />
+      </RecordPart>
+      <RecordPart title={t("items")} part="items">
+        <PlanItems items={plan.items} />
+      </RecordPart>
+      <RecordPart title={t("contract")} part="contract">
+        <PlanContract plan={plan} />
+      </RecordPart>
+    </Stack>
+  );
+};

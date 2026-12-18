@@ -1,0 +1,18 @@
+{
+  "args": [
+    "awk",
+    "-v",
+    "blockfile=<root0>",
+    "-f",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/morning-2026-11-18-a11ce001e9701101.md"
+  ],
+  "stdout": {
+    "text": "# Morning receipt\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nReceipts:\n- [index](./README.md)\n\n## How it ended\n\n- Shift: a11ce001e9701101\n- Host: claude\n- Work target: harbor\n- Started: 2026-11-18 06:00 (UTC+04:00)\n- Ended: 2026-11-18 08:20 (UTC+04:00)\n- Ending: done\n- Items: 2 ticked, 0 open\n- Commits: 2\n- Verified: the item checks named on the punch list\n- Disabled by owner: the gates block was empty\n\n## Time and tokens\n\n- Working: 1h 45m\n- Paused: 20m\n  - usage limit: 20m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | 1800 |\n| cache write | 300 |\n| cache read | 5000 |\n| output | 700 |\n| reasoning | 90 |\n\n## Items\n\n- [1. Write the folder export.](./01-write-the-folder-export-w1ex.md) — ticked\n- [2. Keep the column heading.](./02-keep-the-column-heading-n2co.md) — ticked · paused 20m (usage limit)\n\n## Interruptions\n\n- The session stopped on a usage limit, and the watchman revived it.\n\n## Decisions for you\n\n- Keep the column name. Default: keep the heading. The decision is still open and was carried forward.\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

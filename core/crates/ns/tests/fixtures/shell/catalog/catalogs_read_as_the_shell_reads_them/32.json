@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/plugins/nightshift/lib/lib.sh'; ns_catalog_file test \"$1\" \"$3\" \"$2\" \"$4\"",
+    "bash",
+    "<repo.c>/plugins/nightshift",
+    "<root0.c>",
+    "gates",
+    "none"
+  ],
+  "stdout": {
+    "text": "<repo.c>/plugins/nightshift/skills/nightshift/references/compose/gates/none/general.md"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

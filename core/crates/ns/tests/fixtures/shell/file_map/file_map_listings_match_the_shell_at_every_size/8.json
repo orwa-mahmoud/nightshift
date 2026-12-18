@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_filemap_render \"$1\" \"$2\"",
+    "bash",
+    "<root0>/rows.tsv",
+    "git"
+  ],
+  "stdout": {
+    "text": "90 files changed, +9045 -3015, folders collapsed\n\n```text\na/b/  23 files  +3105 -1035\na/b0/  3 files  +378 -126\na/b1/  3 files  +450 -150\na/b2/  4 files  +528 -176\na/b3/  3 files  +342 -114\na/b4/  3 files  +414 -138\na/b5/  3 files  +486 -162\na/b6/  3 files  +306 -102\nM top0.txt  +0 -0\nM top12.txt  +36 -12\nM top16.txt  +48 -16\nM top20.txt  +60 -20\nM top24.txt  +72 -24\nM top28.txt  +84 -28\nM top32.txt  +96 -32\nM top36.txt  +108 -36\nM top4.txt  +12 -4\nM top40.txt  +120 -40\nM top44.txt  +132 -44\nM top48.txt  +144 -48\nM top52.txt  +156 -52\nM top56.txt  +168 -56\nM top60.txt  +180 -60\nM top64.txt  +192 -64\nM top68.txt  +204 -68\nM top72.txt  +216 -72\nM top76.txt  +228 -76\nM top8.txt  +24 -8\nM top80.txt  +240 -80\nM top84.txt  +252 -84\nM top88.txt  +264 -88\nz/0/  8 files  +0 -0\nz/1/  7 files  +0 -0\nz/2/  7 files  +0 -0\n```\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

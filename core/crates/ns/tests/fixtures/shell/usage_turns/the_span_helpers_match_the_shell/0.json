@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_usage_turn_enc \"$2\"",
+    "bash",
+    "<root0.c>/.nightshift",
+    "a %b/c;d@e\tf"
+  ],
+  "stdout": {
+    "text": "a%20%25b%2Fc%3Bd%40e%09f"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,125 @@
+import { ACTION_KINDS } from "@contracts/catalog";
+import { DecisionsPanel } from "@features/decisions/DecisionsPanel";
+import { DraftsPanel } from "@features/drafts/DraftsPanel";
+import { CATALOGS_PAGE_PATHS } from "@features/catalogs/paths";
+import { FindingsPanel } from "@features/findings/FindingsPanel";
+import { HealthPanel } from "@features/health/HealthPanel";
+import { HistoryPanel } from "@features/history/HistoryPanel";
+import { PlansPanel } from "@features/plans/PlansPanel";
+import { RunsPanel } from "@features/runs/RunsPanel";
+import { Stack } from "@mantine/core";
+import { SESSION_PURPOSES, type SessionPurpose } from "@contracts/chat";
+import { NAMESPACES } from "@core/constants";
+import { useChatPanel } from "@shared/chat/panel";
+import { clickCall, useAction, useCatalog } from "@shared/catalog/context";
+import { reportError } from "@shared/api/report-error";
+import { InPageBar, PageAction, PageHeading } from "@shared/ui/PageActions";
+import { FORMER_CATALOGS_TAB, isProjectTab, PROJECT_TAB_PARAM, PROJECT_TABS, PROJECTS_LIST_PATH, type ProjectTab } from "@shared/project-tabs";
+import { IconBug, IconStethoscope, IconClipboardList, IconGavel, IconHistory, IconListCheck, IconMessagePlus, IconNotes } from "@tabler/icons-react";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { QueryState } from "@shared/ui/QueryState";
+import { StateView } from "@shared/ui/StateView";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Navigate, useParams, useSearchParams } from "react-router";
+import { projectById, useProjects } from "@shared/projects/use-projects";
+
+const TAB_ICONS: Readonly<Record<ProjectTab, ReactNode>> = {
+  runs: <IconListCheck size={16} />,
+  plans: <IconClipboardList size={16} />,
+  drafts: <IconNotes size={16} />,
+  decisions: <IconGavel size={16} />,
+  findings: <IconBug size={16} />,
+  history: <IconHistory size={16} />,
+  health: <IconStethoscope size={16} />,
+};
+
+/** One project: its runs, plans, drafts, decisions, open findings, history and health, one view at a time; its catalogs have a page of their own. */
+export const ProjectPage = () => {
+  const { t } = useTranslation();
+  const { projectId = "" } = useParams();
+  const [search, setSearch] = useSearchParams();
+  const requested = search.get(PROJECT_TAB_PARAM);
+  const tab: ProjectTab = isProjectTab(requested) ? requested : "runs";
+  const projects = useProjects();
+  const project = projectById(projects.data, projectId);
+  const show = (next: ProjectTab) => { setSearch((current) => ({ ...Object.fromEntries(current), [PROJECT_TAB_PARAM]: next }), { replace: true }); };
+  const { t: tChat } = useTranslation(NAMESPACES.chat);
+  const panel = useChatPanel();
+  const catalog = useCatalog();
+  const purposes = [SESSION_PURPOSES.plan, SESSION_PURPOSES.run, SESSION_PURPOSES.review] as const;
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.session",
+        kind: ACTION_KINDS.navigate,
+        description: "Open a new session about the open project in the panel: to plan work, run a plan, or review a finished run.",
+        arguments: {
+          type: "object",
+          properties: { purpose: { type: "string", enum: [...purposes], description: "What the session is for." } },
+          required: ["purpose"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => project !== undefined,
+      run: (args) => { panel.open({ sessionId: null, purpose: args.purpose as SessionPurpose, projectId }); },
+    }),
+    [projectId, project !== undefined, panel.open],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "project.tab",
+        kind: ACTION_KINDS.navigate,
+        description: "Show one part of the open project: its runs, plans, drafts, decisions, open findings, history or health. Its catalogs open on the catalogs page.",
+        arguments: {
+          type: "object",
+          properties: { tab: { type: "string", enum: [...PROJECT_TABS], description: "The part to show." } },
+          required: ["tab"],
+          additionalProperties: false,
+        },
+      },
+      run: (args) => { show(args.tab as ProjectTab); },
+    }),
+    [setSearch],
+  );
+
+  // A saved link to the project's old catalogs tab opens the catalogs page.
+  if (requested === FORMER_CATALOGS_TAB) return <Navigate to={CATALOGS_PAGE_PATHS.all} replace />;
+  return (
+    <QueryState isPending={projects.isPending} error={projects.error} hasData={projects.data !== undefined} onRetry={() => void projects.refetch()}>
+      {project === undefined ? (
+        <StateView state={{ kind: "failed", message: t("project.missing") }} />
+      ) : (
+        <Stack gap="lg">
+          <PageHeading
+            name={project.name}
+            trail={[{ label: t("nav.projects"), to: PROJECTS_LIST_PATH }]}
+            info={<span dir="ltr" style={{ fontFamily: "var(--mantine-font-family-monospace)" }}>{project.path}</span>}
+          />
+          <InPageBar slot="sections">
+            <ViewSwitch inBar label={project.name} value={tab} onChange={show} options={PROJECT_TABS.map((value) => ({ value, label: t(`project.tabs.${value}`), icon: TAB_ICONS[value] }))} />
+          </InPageBar>
+          {purposes.map((purpose) => (
+            <PageAction
+              key={purpose}
+              group={tChat("projectSession.start")}
+              label={tChat(`projectSession.${purpose}`)}
+              icon={<IconMessagePlus size={16} />}
+              onClick={() => { void catalog.execute(clickCall("project.session", { purpose })).catch((error: unknown) => { reportError(error, "project.session"); }); }}
+            />
+          ))}
+          {tab === "runs" && <RunsPanel projectId={projectId} />}
+          {tab === "plans" && <PlansPanel projectId={projectId} />}
+          {tab === "drafts" && <DraftsPanel projectId={projectId} />}
+          {tab === "decisions" && <DecisionsPanel projectId={projectId} />}
+          {tab === "findings" && <FindingsPanel projectId={projectId} />}
+          {tab === "history" && <HistoryPanel projectId={projectId} />}
+          {tab === "health" && <HealthPanel projectId={projectId} />}
+        </Stack>
+      )}
+    </QueryState>
+  );
+};

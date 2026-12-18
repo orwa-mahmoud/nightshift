@@ -1,0 +1,145 @@
+import { FilterPopover, SearchField, ShapeTools, SortMenu } from "@shared/table/TableTools";
+import { InPageBar } from "@shared/ui/PageActions";
+import { DECISION_STATES } from "@contracts/plans";
+import type { LabelsResponse } from "@contracts/drafts";
+import { NAMESPACES } from "@core/constants";
+import { LabelFilters } from "@shared/labels/LabelFilters";
+import { keysOf, keysText, type Labelled } from "@shared/labels/use-labels";
+import { Button, Chip, Group, Select, SimpleGrid, Stack, TextInput } from "@mantine/core";
+import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { IconLayoutGrid, IconTable, IconX } from "@tabler/icons-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import styles from "./decisions.module.css";
+import { DEFAULT_FILTERS, type DecisionFilters, GROUPS, narrowedBy, SORTS, STATE_CHOICES, VIEWS } from "./filters";
+
+/** What each narrowing filter can be set to, from the decisions there are. */
+export interface FilterOptions {
+  readonly projects: readonly { readonly value: string; readonly label: string }[];
+  readonly runs: readonly string[];
+  readonly items: readonly string[];
+  readonly people: readonly string[];
+  /** The labels a decision can carry, and the decisions there are. */
+  readonly labels: LabelsResponse;
+  readonly records: readonly Labelled[];
+}
+
+/** How long the search box waits after the last key before it asks. */
+const SEARCH_PAUSE_MS = 250;
+
+const VIEW_ICONS = { cards: <IconLayoutGrid size={16} />, table: <IconTable size={16} /> } as const;
+
+/** The filters about an answer, let go of when only open decisions show. */
+const NO_ANSWER = { by: "", answeredFrom: "", answeredTo: "" } as const;
+
+interface Props {
+  readonly filters: DecisionFilters;
+  readonly onChange: (change: Partial<DecisionFilters>) => void;
+  readonly onClear: () => void;
+  readonly options: FilterOptions;
+  /** Whether the list spans projects, so a project can be chosen and grouped by. */
+  readonly showProject: boolean;
+}
+
+/**
+ * The Decisions page's controls: the state over the list, and the order, the grouping, the narrowing
+ * filters, the layout and the search in the page's bar, as on every list. Every choice goes to the page's address.
+ */
+export const DecisionFilterBar = ({ filters, onChange, onClear, options, showProject }: Readonly<Props>) => {
+  const { t } = useTranslation(NAMESPACES.decisions);
+  const [words, setWords] = useState(filters.words);
+  // The box follows the address when that changes under it: Back, a link, or Clear.
+  useEffect(() => { setWords(filters.words); }, [filters.words]);
+  useEffect(() => {
+    if (words === filters.words) return undefined;
+    const waiting = setTimeout(() => { onChange({ words }); }, SEARCH_PAUSE_MS);
+    return () => { clearTimeout(waiting); };
+  }, [words, filters.words, onChange]);
+  const narrowed = narrowedBy(filters);
+  const changed = (Object.keys(DEFAULT_FILTERS) as (keyof DecisionFilters)[]).some((name) => name !== "view" && filters[name] !== DEFAULT_FILTERS[name]);
+  const pick = (name: "run" | "item" | "by" | "project", choices: readonly (string | { readonly value: string; readonly label: string })[]) => (
+    <Select
+      label={t(`filters.${name}`)}
+      placeholder={t("filters.any")}
+      data={[...choices]}
+      value={filters[name] === "" ? null : filters[name]}
+      onChange={(value) => {
+        // A run belongs to a project and an item to a run, so a wider choice lets go of the narrower ones.
+        onChange({ [name]: value ?? "", ...(name === "project" ? { run: "", item: "" } : {}), ...(name === "run" ? { item: "" } : {}) });
+      }}
+      clearable
+      searchable
+      comboboxProps={{ withinPortal: false }}
+    />
+  );
+  const day = (name: "parkedFrom" | "parkedTo" | "answeredFrom" | "answeredTo") => (
+    <TextInput type="date" label={t(`filters.${name}`)} value={filters[name]} onChange={(event) => { onChange({ [name]: event.currentTarget.value }); }} />
+  );
+  return (
+    <Stack gap="sm" data-testid="decision-filters">
+      <Chip.Group value={filters.state} onChange={(value) => { onChange({ state: value, ...(value === DECISION_STATES.open ? NO_ANSWER : {}) }); }}>
+        <Group gap={6} role="group" aria-label={t("filters.state")}>
+          {STATE_CHOICES.map((state) => (
+            <Chip key={state} value={state} size="sm" variant="light">
+              {t(`state.${state}`)}
+            </Chip>
+          ))}
+          {changed && (
+            <Button size="compact-sm" variant="subtle" leftSection={<IconX size={14} />} onClick={onClear}>
+              {t("filters.clear")}
+            </Button>
+          )}
+        </Group>
+      </Chip.Group>
+      <InPageBar slot="tools">
+        <ShapeTools>
+          <SortMenu
+            options={SORTS.map((sort) => ({ value: sort, label: t(`sort.${sort}`) }))}
+            value={filters.sort}
+            direction={filters.order}
+            onChange={(sort, order) => { onChange({ sort: SORTS.find((each) => each === sort) ?? DEFAULT_FILTERS.sort, order }); }}
+            group={{
+              options: GROUPS.filter((group) => showProject || group !== "project").map((group) => ({ value: group, label: t(`group.${group}`) })),
+              value: filters.group,
+              onChange: (group) => { onChange({ group: GROUPS.find((each) => each === group) ?? DEFAULT_FILTERS.group }); },
+            }}
+          />
+          <FilterPopover active={narrowed > 0}>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" w={{ base: 260, sm: 460 }}>
+              {showProject && <div className={styles.wide}>{pick("project", options.projects)}</div>}
+              {pick("run", options.runs)}
+              {pick("item", options.items)}
+              <LabelFilters
+                labels={options.labels}
+                records={options.records}
+                filter={{ priorities: keysOf(filters.priorities), tags: keysOf(filters.tags) }}
+                onChange={(filter) => { onChange({ priorities: keysText(filter.priorities), tags: keysText(filter.tags) }); }}
+              />
+              {day("parkedFrom")}
+              {day("parkedTo")}
+              {/* An open decision has no answer, so who and when are asked only of the others. */}
+              {filters.state !== DECISION_STATES.open && (
+                <>
+                  <div className={styles.wide}>{pick("by", options.people)}</div>
+                  {day("answeredFrom")}
+                  {day("answeredTo")}
+                </>
+              )}
+            </SimpleGrid>
+          </FilterPopover>
+        </ShapeTools>
+        <ViewSwitch
+          inBar
+          iconsOnly
+          label={t("filters.view")}
+          value={filters.view}
+          onChange={(view) => { onChange({ view }); }}
+          options={VIEWS.map((view) => ({ value: view, label: t(`view.${view}`), icon: VIEW_ICONS[view] }))}
+        />
+      </InPageBar>
+      <InPageBar slot="search">
+        <SearchField label={t("filters.search")} value={words} onChange={setWords} standing />
+      </InPageBar>
+    </Stack>
+  );
+};

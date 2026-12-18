@@ -1,0 +1,17 @@
+{
+  "args": [
+    "bash",
+    "-c",
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_archive_root \"$1\"",
+    "bash",
+    "<root0.c>"
+  ],
+  "stdout": {
+    "text": "<root0.c>/.nightshift/frozen-history"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

@@ -1,0 +1,19 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/nested.xml",
+    "--json"
+  ],
+  "stdout": {
+    "text": "{\"counts\":{\"errors\":0,\"failures\":1,\"skipped\":1,\"tests\":5},\"digest\":\"3ef8b82a74b4d60356274c03e8dc297cfac6ed79e1a8d4d59758ee5c2e85915e\",\"files\":2,\"format\":\"junit\",\"headline\":\"junit: 5 tests, 1 failure, 0 errors, 1 skipped in 2 suites\",\"input\":\"nested.xml\",\"items\":[{\"code\":\"failure\",\"file\":\"com.example.AlphaTest\",\"line\":null,\"message\":\"rejects a short header (AssertionError)\",\"severity\":\"error\"}],\"shown\":1,\"source\":\"6d2eb20dcc967d87703c6138e477eabfac296021cc89abdebda8db0320f46ce3\",\"total\":1,\"version\":1}\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

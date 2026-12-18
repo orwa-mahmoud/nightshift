@@ -1,0 +1,77 @@
+import type { OpenFinding } from "@contracts/findings";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubFetch } from "../../../test/fetch-stub";
+import { renderWithProviders } from "../../../test/render";
+import { FindingActions } from "./FindingActions";
+import { FindingsPanel } from "./FindingsPanel";
+
+const LAMP: OpenFinding = { id: "25e6eff9", title: "The lamp flickers", evidence: "seen twice in the hall", day: "2026-12-10", run: "night", runId: "r1", item: { id: "bb22", title: "2. Fix the lamp." }, path: ".nightshift/runs/night/inbox/snag-log.md" };
+const DOOR: OpenFinding = { ...LAMP, id: "0aa1bb2c", title: "A door sticks", evidence: "", day: "", run: "", runId: null, item: null, path: ".nightshift/inbox/snag-log.md" };
+
+let left: readonly OpenFinding[];
+let sent: { url: string; body: unknown }[];
+
+const card = async (title: string) => {
+  const found = (await screen.findAllByTestId("finding-card")).find((each) => each.textContent.includes(title));
+  if (found === undefined) throw new Error(`no card for ${title}`);
+  return within(found);
+};
+
+describe("a project's open findings", () => {
+  beforeEach(() => {
+    left = [LAMP, DOOR];
+    sent = [];
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        left = left.filter((finding) => !url.includes(finding.id));
+        return Response.json(url.endsWith("/draft") ? { draftId: "m3yr" } : { findings: left });
+      }
+      return Response.json({ findings: left });
+    });
+  });
+
+  const show = (path = "/") => {
+    renderWithProviders(<RouterProvider router={createMemoryRouter([{ path: "/", element: <><FindingActions /><FindingsPanel projectId="p1" /></> }], { initialEntries: [path] })} />);
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("names the run and the item each was found in, and what was seen", async () => {
+    show();
+    const lamp = await card(LAMP.title);
+    expect(lamp.getByRole("link", { name: "night" })).toHaveAttribute("href", "/projects/p1/runs/r1");
+    expect(lamp.getByText(/2\. Fix the lamp\./)).toBeInTheDocument();
+    expect(lamp.getByText("seen twice in the hall")).toBeInTheDocument();
+    expect((await card(DOOR.title)).getByText("Carried over from a finished shift")).toBeInTheDocument();
+  });
+
+  it("closes one with what became of it, asking for the reason the log keeps", async () => {
+    show();
+    await userEvent.click((await card(LAMP.title)).getByRole("button", { name: "Close" }));
+    const dialog = within(await screen.findByTestId("close-finding"));
+    expect(dialog.getByRole("button", { name: "Close it" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("radio", { name: "Not a problem" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Why" }), "It is a candle.");
+    await userEvent.click(dialog.getByRole("button", { name: "Close it" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/findings/25e6eff9/close", body: { as: "rejected-because", note: "It is a candle." } }]); });
+    await waitFor(() => { expect(screen.queryByText(LAMP.title)).toBeNull(); });
+  });
+
+  it("keeps one for later in one click, and says where it went", async () => {
+    show();
+    await userEvent.click((await card(DOOR.title)).getByRole("button", { name: "Keep for later" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Kept as a draft");
+    expect(screen.getByRole("link", { name: "See the drafts" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
+    expect(sent.map(({ url }) => url)).toEqual(["/api/projects/p1/findings/0aa1bb2c/draft"]);
+    await waitFor(() => { expect(screen.queryByText(DOOR.title)).toBeNull(); });
+  });
+
+  it("opens the finding a link names", async () => {
+    show("/?highlight=finding%3A25e6eff9");
+    expect(await screen.findByTestId("finding-view")).toHaveTextContent("seen twice in the hall");
+  });
+});

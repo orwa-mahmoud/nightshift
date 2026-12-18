@@ -1,0 +1,18 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "sarif",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/wide.sarif"
+  ],
+  "stdout": {
+    "text": "sarif: 0 errors, 2 warnings, 0 notes in 2 files\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| warning | src/caf .ts | 3 | i18n.path.accented | Two paths differ only by an accent. |\n| warning | src/caf .ts | 4 | i18n.path.accented | Two paths differ only by an accent. |\n\nshowing 2 of 2 items\nresult: sha256:b1b07f83aadf64589cc34fb2d3d12dd01417021f520d2eae2191aadaf80dc21f\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/sarif/wide.sarif sha256:0027b5f2a198dc9d2d4f20127eeea90d311f6f7354bd698b8cd78e101e1549ce\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

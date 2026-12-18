@@ -1,0 +1,149 @@
+//! A plan's record: one line per action, appended and never rewritten, saying who proposed it,
+//! who approved which revision, who started a run from it and who reviewed the outcome.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::punch::{contract_lines, digest, gates_block, items_normalised, shift_name};
+
+use crate::clock::{local_now, Precision};
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::write;
+
+/// The actions a plan's record holds, in the order a plan goes through them.
+pub const ACTIONS: [&str; 4] = ["proposed", "approved", "started", "reviewed"];
+
+/// The revision a plan is at, `<contract>.<gates>.<items>`: twelve hex digits of each part's
+/// digest. Ticking a box changes no part.
+#[must_use]
+pub fn revision(plan: &str) -> String {
+    let gates: Vec<String> = gates_block(plan).lines().map(str::to_owned).collect();
+    let part = |d: String| d.chars().take(12).collect::<String>();
+    format!(
+        "{}.{}.{}",
+        part(digest(&contract_lines(plan))),
+        part(digest(&gates)),
+        part(digest(&items_normalised(plan)))
+    )
+}
+
+/// The staged record of the plan `key`.
+#[must_use]
+pub fn file(site: &Site, key: &str) -> Option<PathBuf> {
+    site.path("plan-records")
+        .map(|d| d.join(format!("{key}.md")))
+}
+
+/// Append one attributed line to `record`, at `plan`'s revision, creating the record under the
+/// plan's heading.
+///
+/// # Errors
+/// The record could not be written.
+pub fn append(
+    record: &std::path::Path,
+    plan: &str,
+    action: &str,
+    name: &str,
+    extras: &[String],
+) -> io::Result<()> {
+    let mut line = format!(
+        "- {action} · {name} · {} · revision {}",
+        local_now(Precision::Minute),
+        revision(plan)
+    );
+    for extra in extras {
+        line.push_str(" · ");
+        line.push_str(extra);
+    }
+    if let Some(dir) = record.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let mut text = if record.is_file() {
+        fs::read_to_string(record)?
+    } else {
+        format!("# Record — {}\n\n", shift_name(plan))
+    };
+    text.push_str(&line);
+    text.push('\n');
+    fs::write(record, text)
+}
+
+/// Move the plan's staged record into the run the site names, as that run's plan record, and
+/// return where it now lives. A run that already holds one gains the staged action lines.
+///
+/// # Errors
+/// The layout keeps no run record, the run's record is not a plain file, or the move failed.
+pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
+    let run = site
+        .path("run-plan-record")
+        .ok_or_else(|| io::Error::other("this layout keeps no run plan record"))?;
+    let staged =
+        file(site, key).ok_or_else(|| io::Error::other("this layout keeps no plan records"))?;
+    if !is_plain_file(&staged) {
+        return Ok(run);
+    }
+    if let Some(dir) = run.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    if fs::symlink_metadata(&run).is_ok() {
+        if !is_plain_file(&run) {
+            return Err(io::Error::other(format!(
+                "{} is not a plain file",
+                run.display()
+            )));
+        }
+        let mut text = fs::read_to_string(&run)?;
+        for line in fs::read_to_string(&staged)?
+            .lines()
+            .filter(|l| l.starts_with("- "))
+        {
+            text.push_str(line);
+            text.push('\n');
+        }
+        write::replace(&run, &text)?;
+        fs::remove_file(&staged)?;
+    } else {
+        fs::rename(&staged, &run)?;
+    }
+    Ok(run)
+}
+
+/// The record's action lines: `(action, name, revision)`; `unknown` for a line without a name.
+#[must_use]
+pub fn lines(file: &Path) -> Vec<(String, String, String)> {
+    if !is_plain_file(file) {
+        return Vec::new();
+    }
+    fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l
+                .strip_suffix('\r')
+                .unwrap_or(l)
+                .strip_prefix("- ")?
+                .split(" · ")
+                .collect();
+            let action = (*f.first()?).to_owned();
+            if !ACTIONS.contains(&action.as_str()) {
+                return None;
+            }
+            let is_rev = |s: &str| s.starts_with("revision ");
+            let name = if f.len() >= 4 && !is_rev(f[1]) && !is_rev(f[2]) {
+                f[1].to_owned()
+            } else {
+                "unknown".to_owned()
+            };
+            let rev = f
+                .iter()
+                .skip(1)
+                .filter_map(|p| p.strip_prefix("revision "))
+                .next_back()
+                .unwrap_or_default()
+                .to_owned();
+            Some((action, name, rev))
+        })
+        .collect()
+}

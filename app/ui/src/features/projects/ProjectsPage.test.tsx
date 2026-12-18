@@ -1,0 +1,216 @@
+import type { AgentsOverview } from "@contracts/agents";
+import type { FolderListing, ProjectsResponse } from "@contracts/projects";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "../../../test/render";
+import { stubFetch } from "../../../test/fetch-stub";
+import { ProjectsPage } from "./ProjectsPage";
+import { overviewOf } from "../../../test/agents";
+
+const PROJECTS: ProjectsResponse = {
+  listPath: "/home/ana/.config/nightshift/projects.md",
+  projects: [
+    { id: "p1", name: "harbor", path: "/work/harbor", state: "ready" },
+    { id: "p2", name: "fresh", path: "/work/fresh", state: "not-set-up" },
+    { id: "p3", name: "gone", path: "/work/gone", state: "missing" },
+  ],
+};
+const FOLDERS: FolderListing = {
+  path: "/work",
+  parent: "/",
+  home: "/home/ana",
+  entries: [
+    { name: "harbor", path: "/work/harbor", hasNightshift: true },
+    { name: "third", path: "/work/third", hasNightshift: false },
+  ],
+};
+const NO_PLUGIN: AgentsOverview = overviewOf([], { runtime: { state: "missing", source: null, root: null, version: null, detail: null } });
+const FOUND = {
+  projects: [
+    { name: "harbor", path: "/work/harbor" },
+    { name: "keel", path: "/work/keel" },
+  ],
+};
+
+let posts: { url: string; body: unknown }[];
+let listed: ProjectsResponse;
+let foundAnswer: () => Response | Promise<Response>;
+let setupAnswer: { done: boolean; said: string };
+
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+const start = () => {
+  const catalog = new ActionCatalog();
+  renderWithProviders(
+    <MemoryRouter>
+      <ProjectsPage />
+    </MemoryRouter>,
+    { catalog },
+  );
+  return catalog;
+};
+
+describe("the projects screen", () => {
+  beforeEach(() => {
+    posts = [];
+    listed = PROJECTS;
+    foundAnswer = () => json(FOUND);
+    setupAnswer = { done: true, said: "ok setup /work/fresh" };
+    stubFetch(({ url, method, body }) => {
+      if (method === "POST") {
+        posts.push({ url, body });
+        if (url === "/api/projects/add") return json({ project: { id: "p4", name: "third", path: "/work/third", state: "ready" } });
+        if (url === "/api/projects/setup") {
+          const state = setupAnswer.done ? "ready" : "not-set-up";
+          return json({ ...setupAnswer, project: { id: "p2", name: "fresh", path: "/work/fresh", state } });
+        }
+        return new Response(null, { status: 204 });
+      }
+      if (url.startsWith("/api/projects/folders")) return json(FOLDERS);
+      if (url === "/api/projects/found") return foundAnswer();
+      if (url === "/api/agents") return json(NO_PLUGIN);
+      if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      return json(listed);
+    });
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("adds a folder picked from the server's listing", async () => {
+    start();
+    await userEvent.hover(await screen.findByRole("button", { name: "About this page" }));
+    expect(await screen.findByText("Nightshift 0.53.0 found")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a project" }));
+    const third = (await screen.findAllByTestId("folder-row")).find((row) => row.textContent.includes("third"));
+    if (third === undefined) throw new Error("the third folder is not listed");
+    await userEvent.click(third.querySelector("button:last-of-type") ?? third);
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/add", body: { path: "/work/third" } }); });
+    expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
+  });
+
+  it("keeps a path typed before the listing arrives, and says plainly when that folder cannot be opened", async () => {
+    let arrive: (answer: Response) => void = () => undefined;
+    const late = new Promise<Response>((resolve) => { arrive = resolve; });
+    stubFetch(({ url }) => {
+      if (url === "/api/projects/folders") return late;
+      if (url.startsWith("/api/projects/folders?path=")) return new Response(JSON.stringify({ error: "invalid-request", detail: "the folder /work/nope cannot be read" }), { status: 400 });
+      if (url === "/api/agents") return json(NO_PLUGIN);
+      if (url === "/api/plugin") return json({ installed: true, root: "/p", version: "0.53.0" });
+      return json(listed);
+    });
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a project" }));
+    const box = await screen.findByRole("textbox", { name: /Folder/ });
+    await userEvent.type(box, "/work/nope");
+    arrive(json(FOLDERS));
+    await screen.findAllByTestId("folder-row");
+    expect(box).toHaveValue("/work/nope");
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByText(/Nightshift cannot open that folder/)).toBeInTheDocument();
+    expect(box).toHaveValue("/work/nope");
+  });
+
+  it("sends a person to the agents screen when no agent can set a project up", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Set up in a chat with an agent instead" }));
+    expect(await screen.findByText(/None of your agents has the Nightshift plugin yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the agents screen" })).toHaveAttribute("href", "/agents");
+  });
+
+  it("a project not set up completes setup from the screen", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    const dialog = await screen.findByRole("dialog");
+    // Every choice is on the one screen, each on its shipped value.
+    for (const label of ["What the folder is", "How often the checks run", "When a composed shift starts", "Missing tooling"]) {
+      expect(within(dialog).getAllByLabelText(label).length).toBeGreaterThan(0);
+    }
+    expect(within(dialog).getByLabelText("Hours a composed shift runs")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift its own worktree/ }));
+    await userEvent.type(within(dialog).getByLabelText("Hours a composed shift runs"), "4");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
+    // Only what was changed is sent; the command keeps its shipped value for the rest.
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true } }); });
+    expect(await screen.findByText("fresh is set up and ready.")).toBeInTheDocument();
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+  });
+
+  it("keeps the setup screen open with what the command said when a step refuses", async () => {
+    setupAnswer = { done: false, said: "refuse setup scaffold refused (exit 2)" };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Set up Nightshift in fresh" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Set up" }));
+    expect(await screen.findByTestId("project-setup-refused")).toHaveTextContent("refuse setup scaffold refused (exit 2)");
+    expect(screen.queryByText("fresh is set up and ready.")).not.toBeInTheDocument();
+  });
+
+  it("offers the projects the agents already worked in when the list is empty, and adds the ticked ones", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    start();
+    const found = await screen.findByTestId("found-projects");
+    expect(found).toHaveTextContent("Projects you already work in");
+    await userEvent.click(screen.getByRole("checkbox", { name: /keel/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add selected" }));
+    await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/add", body: { path: "/work/harbor" } }]); });
+  });
+
+  it("shows the hint's shape while the agents' records are read, then what they hold", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    let answer: (response: Response) => void = () => undefined;
+    foundAnswer = () => new Promise<Response>((resolve) => { answer = resolve; });
+    start();
+    expect(await screen.findByTestId("found-projects-loading")).toBeInTheDocument();
+    answer(json(FOUND));
+    expect(await screen.findByTestId("found-projects")).toHaveTextContent("keel");
+    expect(screen.queryByTestId("found-projects-loading")).not.toBeInTheDocument();
+  });
+
+  it("says so when it cannot look for the projects", async () => {
+    listed = { listPath: PROJECTS.listPath, projects: [] };
+    foundAnswer = () => new Response(JSON.stringify({ error: "internal" }), { status: 500 });
+    start();
+    expect(await screen.findByText("Could not look for the projects you already work in.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("offers nothing found once the list holds a project", async () => {
+    start();
+    await screen.findByText("harbor");
+    expect(screen.queryByTestId("found-projects")).not.toBeInTheDocument();
+  });
+
+  it("removes a missing project from the list", async () => {
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Remove from the list" }));
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/remove", body: { projectId: "p3" } }); });
+  });
+
+  it("says on a project's card what runs, what waits for the person and which plans are ready", async () => {
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      input === "/api/projects/overview"
+        ? Promise.resolve(Response.json({ projects: [{ projectId: "p1", running: [{ run: "Harbor lights", itemsDone: 2, items: 5, workingOn: "Wire it", lastActivityAt: null, link: "/projects/p1/runs/lights" }], openDecisions: { total: 3, link: "/projects/p1?tab=decisions" }, openFindings: { total: 1, link: "/projects/p1?tab=findings" }, draftsWaiting: { drafts: 2, ideas: 1, orders: 1, link: "/projects/p1?tab=drafts" }, plansWaiting: [{ plan: "Tidy", link: "/projects/p1/plans/tidy" }], lastRun: null }], unreadable: [] }))
+        : fetched(input, init),
+    );
+    start();
+    const now = await screen.findByTestId("project-now");
+    await waitFor(() => { expect(now).toHaveTextContent("Harbor lights is running · 2 of 5 done"); });
+    expect(screen.getByRole("link", { name: "3 decisions wait for you" })).toHaveAttribute("href", "/projects/p1?tab=decisions");
+    expect(screen.getByRole("link", { name: "1 open finding" })).toHaveAttribute("href", "/projects/p1?tab=findings");
+    expect(screen.getByRole("link", { name: "1 plan ready to start" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "4 drafts waiting" })).toHaveAttribute("href", "/projects/p1?tab=drafts");
+  });
+
+  it("says which project could not be read, and where to look, while the others answer", async () => {
+    const fetched = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      input === "/api/projects/overview" ? Promise.resolve(Response.json({ projects: [], unreadable: [{ projectId: "p1", project: "harbor" }] })) : fetched(input, init),
+    );
+    start();
+    expect(await screen.findByRole("link", { name: "Its records could not be read. See Health" })).toHaveAttribute("href", "/projects/p1?tab=health");
+  });
+});

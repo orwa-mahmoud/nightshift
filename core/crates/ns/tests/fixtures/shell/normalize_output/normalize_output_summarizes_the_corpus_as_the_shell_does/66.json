@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/normalize-output.sh",
+    "--format",
+    "junit",
+    "--input",
+    "<repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/nested.xml",
+    "--top",
+    "1"
+  ],
+  "stdout": {
+    "text": "junit: 5 tests, 1 failure, 0 errors, 1 skipped in 2 suites\n\n| severity | file | line | code | detail |\n| --- | --- | --- | --- | --- |\n| error | com.example.AlphaTest | - | failure | rejects a short header (AssertionError) |\n\nshowing 1 of 1 items\nresult: sha256:3ef8b82a74b4d60356274c03e8dc297cfac6ed79e1a8d4d59758ee5c2e85915e\nsource: <repo.c>/core/crates/ns/../../../tests/fixtures/normalize/junit/nested.xml sha256:6d2eb20dcc967d87703c6138e477eabfac296021cc89abdebda8db0320f46ce3\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

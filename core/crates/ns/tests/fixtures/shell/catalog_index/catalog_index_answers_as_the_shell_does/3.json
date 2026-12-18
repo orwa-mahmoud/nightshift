@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/catalog-index.sh",
+    "--plugin-root",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift",
+    "--project",
+    "<root0.c>",
+    "--catalog",
+    "edge-cases"
+  ],
+  "stdout": {
+    "text": "concurrency\tConcurrency\tan item that shares a file or a record with another session\tplugin\t\ndata-pipelines\tData pipelines\tan item that loads or transforms data in batches\tplugin\t\nenvironment\tEnvironment\tan item that depends on the machine it runs on\tplugin\t\nfailure\tFailure\tan item that can stop partway through a change\tplugin\t\ninput\tInput\tan item that reads text, a file, a list, or a path\tplugin\t\nnumbers\tNumbers\tan item that calculates, rounds, converts or stores a number\tplugin\t\nsecurity\tSecurity\tan item that handles input or output it does not fully trust\tplugin\t\nstate\tState\tan item that writes something the next run will find\tplugin\t\ntime\tTime\tan item that reads the clock, stores a date, or schedules something\tplugin\t\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

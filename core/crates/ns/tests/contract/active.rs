@@ -1,0 +1,118 @@
+//! The item being worked is chosen as the shell runtime chooses it.
+
+use std::fs::File;
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+use crate::support::Fixture;
+use nightshift_infra::active::item;
+use nightshift_infra::site::Site;
+
+const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n- [ ] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third.** <!-- id: cc33 -->\n- [ ] **4. Fourth.**\n";
+
+fn touch(site: &Fixture, rel: &str, seconds_ago: u64) {
+    let path = site.project.join(".nightshift").join(rel);
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder is created");
+    if !path.exists() {
+        std::fs::write(&path, "x\n").expect("the file is written");
+    }
+    let when = SystemTime::now() - Duration::from_secs(seconds_ago);
+    File::options()
+        .write(true)
+        .open(&path)
+        .expect("opens")
+        .set_modified(when)
+        .expect("the time is set");
+}
+
+fn shell(site: &Fixture) -> String {
+    let lib = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../plugins/nightshift/lib/lib.sh");
+    let out = {
+        let mut command = Command::new("bash");
+        command
+            .arg("-c")
+            .arg(format!(
+                ". '{}'; ns_active_item '{}'",
+                lib.display(),
+                site.project.display()
+            ))
+            .env("NIGHTSHIFT_RUN", "night");
+        crate::recorded::shell(&mut command)
+    };
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn native(site: &Fixture) -> String {
+    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    let s = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");
+    item(&s).unwrap_or_default()
+}
+
+fn base(name: &str) -> Fixture {
+    let site = Fixture::new(name);
+    site.file("state-version", "3\n");
+    site.file("runs/night/punch-list.md", LIST);
+    site
+}
+
+#[test]
+fn the_active_item_matches_the_shell_runtime() {
+    let none = base("active-none");
+    assert_eq!(native(&none), shell(&none), "no receipts");
+
+    let newer = base("active-newer");
+    touch(&newer, "runs/night/receipts/02-second-bb22.md", 300);
+    touch(&newer, "runs/night/receipts/03-third-cc33.md", 100);
+    assert_eq!(native(&newer), shell(&newer), "the newest receipt");
+
+    let reference = base("active-reference");
+    touch(&reference, "runs/night/receipts/03-third-cc33.md", 600);
+    touch(&reference, "runs/night/run/usage/item-start", 60);
+    reference.file("runs/night/run/usage/active", "4. Fourth.\n");
+    assert_eq!(
+        native(&reference),
+        shell(&reference),
+        "a receipt older than Start, the active span"
+    );
+
+    let legacy = base("active-legacy");
+    touch(&legacy, "runs/night/receipts/04-fourth.md", 10);
+    assert_eq!(native(&legacy), shell(&legacy), "a receipt named by label");
+
+    let held = base("active-held");
+    let mut sleeper = crate::support::helper_at_work(&held);
+    touch(&held, "runs/night/receipts/02-second-bb22.md", 10);
+    assert_eq!(
+        native(&held),
+        shell(&held),
+        "an item a running helper holds"
+    );
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+}
+
+#[test]
+fn an_item_given_to_a_worker_is_not_the_coordinators_while_a_helper_runs() {
+    let site = base("active-given");
+    site.file(
+        "runs/night/punch-list.md",
+        &LIST.replace(
+            "<!-- id: cc33 -->\n",
+            "<!-- id: cc33 -->\n  - Worker: codex\n",
+        ),
+    );
+    let mut sleeper = crate::support::helper_at_work(&site);
+    assert_eq!(native(&site), "4. Fourth.", "the next one nobody was given");
+    touch(&site, "runs/night/receipts/03-third-cc33.md", 10);
+    assert_eq!(native(&site), "3. Third.", "its receipt says it took it on");
+    let receipt = ".nightshift/runs/night/receipts/03-third-cc33.md";
+    std::fs::remove_file(site.project.join(receipt)).expect("removed");
+    sleeper.kill().expect("the sleeper is stopped");
+    sleeper.wait().expect("the sleeper is reaped");
+    assert_eq!(
+        native(&site),
+        "2. Second.",
+        "with nobody at work, the first"
+    );
+}
