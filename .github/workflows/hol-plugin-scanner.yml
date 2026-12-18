@@ -3,24 +3,12 @@ name: HOL Plugin Scanner
 # Listing gate for the Codex plugin directory: this filename, Action, score, and
 # severity threshold are what the directory checks for. It is a separate workflow
 # because SARIF upload needs security-events, which the rest of CI does not.
+# It runs on every change, with no path filter: GitHub matches a pull request's paths against its
+# first 300 changed files only, so a filter skips the scan on a large one.
 on:
   push:
     branches: [main]
-    paths:
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - '.cursor-plugin/**'
-      - '.github/workflows/hol-plugin-scanner.yml'
-      - '.github/scanner-findings.sh'
   pull_request:
-    paths:
-      - 'plugins/**'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - '.cursor-plugin/**'
-      - '.github/workflows/hol-plugin-scanner.yml'
-      - '.github/scanner-findings.sh'
 
 permissions:
   contents: read
@@ -33,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: HOL Plugin Scanner
         id: hol
-        uses: hashgraph-online/ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28 # v1.2.824
+        uses: hashgraph-online/ai-plugin-scanner-action@a422069fd3541d5c0572bf75f93ea9d54eadef64 # v1.2.826
         with:
           plugin_dir: "."
           mode: scan
@@ -51,7 +39,7 @@ jobs:
       # write security events, and the summary above already lists its findings.
       - name: Upload the scanner findings to code scanning
         if: ${{ !cancelled() && hashFiles('hol-plugin-scanner.sarif') != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: hol-plugin-scanner.sarif
           category: ai-plugin-scanner

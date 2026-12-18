@@ -67,5 +67,6 @@ EOF
   grep -q 'skill-scan-report.py' "$WF"
   grep -q 'min_score: 80' "$HOL"
   grep -q 'fail_on_severity: high' "$HOL"
-  grep -q 'hol-plugin-scanner.yml' "$HOL"
+  # A path filter would skip the scan on a pull request of over 300 files.
+  ! grep -q '^ *paths:' "$HOL" || false
 }

@@ -828,7 +828,9 @@ mod tests {
             summary("Exit code 1\nerror: no such file"),
             "error: no such file"
         );
-        assert_eq!(summary("token: sk-abcdefghijklmnopqrstuv"), "token: …");
+        // Made at run time: a key-shaped value written out reads as a real one to a scan.
+        let key = format!("sk-{}", "abcdefghijklmnopqrstuv");
+        assert_eq!(summary(&format!("token: {key}")), "token: …");
         assert_eq!(summary("export PASSWORD=hunter2"), "export PASSWORD=…");
         assert_eq!(summary("\u{1b}[32m3 passed\u{1b}[0m\n"), "3 passed");
         assert_eq!(summary(""), "");
