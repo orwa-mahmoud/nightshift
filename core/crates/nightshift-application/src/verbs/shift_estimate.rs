@@ -37,7 +37,7 @@ fn archived(dir: &Path) -> Vec<PathBuf> {
             if t.is_dir() {
                 walk(&path, out);
             } else if t.is_file()
-                && path.to_string_lossy().contains("/receipts/")
+                && path.components().any(|part| part.as_os_str() == "receipts")
                 && item_receipt(&e.file_name().to_string_lossy())
             {
                 out.push(path);

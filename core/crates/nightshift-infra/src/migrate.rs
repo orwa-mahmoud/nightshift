@@ -663,7 +663,7 @@ fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
             .strip_prefix(root)
             .unwrap_or(&path)
             .to_string_lossy()
-            .into_owned();
+            .replace(std::path::MAIN_SEPARATOR, "/");
         let Ok(t) = e.file_type() else { continue };
         visit(&rel, t.is_file());
         // A repository of its own, such as a run's worktree, holds that repository's files.
