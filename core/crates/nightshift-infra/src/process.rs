@@ -121,6 +121,19 @@ pub fn posix_shell(name: &str) -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::PathBuf::from(name))
 }
 
+/// A Windows file time, 100-nanosecond ticks since 1601, as the process list writes a start:
+/// UTC, round trip, to the microsecond.
+#[cfg(any(windows, test))]
+fn filetime_text(ticks: u64) -> String {
+    const TICKS_PER_SECOND: u64 = 10_000_000;
+    const UNIX_FROM_1601: i64 = 11_644_473_600;
+    let seconds = i64::try_from(ticks / TICKS_PER_SECOND).unwrap_or(i64::MAX) - UNIX_FROM_1601;
+    let micros = ticks % TICKS_PER_SECOND / 10;
+    chrono::DateTime::from_timestamp(seconds, 0).map_or_else(String::new, |at| {
+        format!("{}.{micros:06}0Z", at.format("%Y-%m-%dT%H:%M:%S"))
+    })
+}
+
 /// The program a process runs, without its folder; `None` when the system cannot say.
 #[must_use]
 pub fn name(pid: &str) -> Option<String> {
@@ -758,8 +771,8 @@ mod sys {
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     /// The fields one WMI row prints, tab separated: pid, parent, name, CPU in 100 ns units,
-    /// start time (UTC, round trip), command line.
-    const ROW: &str = "ForEach-Object { $c = if ($_.CreationDate) { [Management.ManagementDateTimeConverter]::ToDateTime($_.CreationDate).ToUniversalTime().ToString('o') } else { '' }; \"{0}`t{1}`t{2}`t{3}`t{4}`t{5}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), $c, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
+    /// command line.
+    const ROW: &str = "ForEach-Object { \"{0}`t{1}`t{2}`t{3}`t{4}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
     fn powershell(script: &str) -> Command {
         let mut cmd = Command::new(super::windows_powershell());
@@ -772,7 +785,6 @@ mod sys {
         parent: u32,
         name: String,
         cpu: Option<i64>,
-        start: String,
         command: String,
     }
 
@@ -794,7 +806,7 @@ mod sys {
             format!(" WHERE {filter}")
         };
         let script = format!(
-            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, ParentProcessId, Name, KernelModeTime, UserModeTime, CreationDate, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
+            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, ParentProcessId, Name, KernelModeTime, UserModeTime, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
         );
         let out = match powershell(&script).stdin(Stdio::null()).output() {
             Ok(out) => out,
@@ -815,8 +827,8 @@ mod sys {
             String::from_utf8_lossy(&out.stdout)
                 .lines()
                 .filter_map(|line| {
-                    let f: Vec<&str> = line.trim_end_matches('\r').splitn(6, '\t').collect();
-                    let [pid, parent, name, cpu, start, command] = f.as_slice() else {
+                    let f: Vec<&str> = line.trim_end_matches('\r').splitn(5, '\t').collect();
+                    let [pid, parent, name, cpu, command] = f.as_slice() else {
                         return None;
                     };
                     Some(Cim {
@@ -824,7 +836,6 @@ mod sys {
                         parent: parent.parse().ok()?,
                         name: program(name),
                         cpu: cpu.parse::<i64>().ok().map(|t| t / 100_000),
-                        start: (*start).to_owned(),
                         command: (*command).to_owned(),
                     })
                 })
@@ -832,38 +843,113 @@ mod sys {
         )
     }
 
-    /// What CIM says about one pid.
-    enum Lookup {
-        Found(Cim),
-        Gone,
-        Unreadable,
-    }
-
-    fn lookup(pid: &str) -> Lookup {
-        match cim(&format!("ProcessId={pid}")).map(|rows| rows.into_iter().next()) {
-            Some(Some(row)) => Lookup::Found(row),
-            Some(None) => Lookup::Gone,
-            None => Lookup::Unreadable,
-        }
-    }
-
+    /// What the process list says about one pid; `None` when it lists none or cannot be read.
     fn one(pid: &str) -> Option<Cim> {
-        match lookup(pid) {
-            Lookup::Found(row) => Some(row),
-            Lookup::Gone | Lookup::Unreadable => None,
-        }
+        cim(&format!("ProcessId={pid}")).and_then(|rows| rows.into_iter().next())
     }
 
     pub fn alive(pid: &str) -> Alive {
-        match lookup(pid) {
-            Lookup::Found(_) => Alive::Yes,
-            Lookup::Gone => Alive::No,
-            Lookup::Unreadable => Alive::Unknown,
-        }
+        pid.parse().map_or(Alive::Invalid, native::alive)
     }
 
     pub fn start_time(pid: &str) -> String {
-        one(pid).map_or_default(|r| r.start)
+        pid.parse()
+            .ok()
+            .and_then(native::start_time)
+            .unwrap_or_default()
+    }
+
+    /// The checks Windows answers itself, through a handle to the process opened, read and
+    /// closed: no program is started, so a check takes microseconds. Each `unsafe` block is one
+    /// call into the Windows API, with arguments this module owns for the length of the call.
+    #[allow(unsafe_code)]
+    mod native {
+        use super::super::{filetime_text, Alive};
+        use windows_sys::Win32::Foundation::{
+            CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+
+        /// An open process handle, closed when dropped.
+        struct Opened(HANDLE);
+
+        impl Drop for Opened {
+            fn drop(&mut self) {
+                // SAFETY: the handle came from `OpenProcess` and is closed only here, once.
+                unsafe { CloseHandle(self.0) };
+            }
+        }
+
+        /// What opening a process found.
+        enum Open {
+            Handle(Opened),
+            /// No process has the id.
+            Gone,
+            /// It exists, or the system would not say: another user's, say.
+            Unreadable,
+        }
+
+        fn open(pid: u32) -> Open {
+            // SAFETY: `OpenProcess` takes plain values and answers a handle or null.
+            let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if !handle.is_null() {
+                return Open::Handle(Opened(handle));
+            }
+            // SAFETY: reads this thread's last error, which `OpenProcess` just set.
+            if unsafe { GetLastError() } == ERROR_INVALID_PARAMETER {
+                Open::Gone
+            } else {
+                Open::Unreadable
+            }
+        }
+
+        pub fn alive(pid: u32) -> Alive {
+            let process = match open(pid) {
+                Open::Handle(process) => process,
+                Open::Gone => return Alive::No,
+                Open::Unreadable => return Alive::Unknown,
+            };
+            let mut code = 0_u32;
+            // SAFETY: the handle is open, and `code` outlives the call that writes it.
+            if unsafe { GetExitCodeProcess(process.0, &raw mut code) } == 0 {
+                return Alive::Unknown;
+            }
+            // A process that ended stays openable while a handle to it is held elsewhere.
+            if code == STILL_ACTIVE.unsigned_abs() {
+                Alive::Yes
+            } else {
+                Alive::No
+            }
+        }
+
+        pub fn start_time(pid: u32) -> Option<String> {
+            let Open::Handle(process) = open(pid) else {
+                return None;
+            };
+            let empty = || FILETIME {
+                dwLowDateTime: 0,
+                dwHighDateTime: 0,
+            };
+            let (mut created, mut exited, mut kernel, mut user) =
+                (empty(), empty(), empty(), empty());
+            // SAFETY: the handle is open, and the four times outlive the call that writes them.
+            let read = unsafe {
+                GetProcessTimes(
+                    process.0,
+                    &raw mut created,
+                    &raw mut exited,
+                    &raw mut kernel,
+                    &raw mut user,
+                )
+            };
+            (read != 0).then(|| {
+                filetime_text(
+                    (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime),
+                )
+            })
+        }
     }
 
     pub fn name(pid: &str) -> Option<String> {
@@ -1088,7 +1174,15 @@ mod sys {
 
 #[cfg(test)]
 mod tests {
-    use super::{centiseconds, program};
+    use super::{centiseconds, filetime_text, program};
+
+    #[test]
+    fn a_windows_file_time_reads_as_the_process_list_writes_a_start() {
+        assert_eq!(
+            filetime_text(134_420_444_481_234_567),
+            "2026-12-18T05:14:08.1234560Z"
+        );
+    }
 
     #[test]
     fn cpu_time_counts_days() {

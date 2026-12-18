@@ -10,7 +10,8 @@ repository = "https://github.com/orwa-mahmoud/nightshift"
 publish = false
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Denied everywhere; the one module that calls the Windows API allows it for those calls.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
