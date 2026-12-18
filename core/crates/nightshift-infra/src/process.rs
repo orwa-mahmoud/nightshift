@@ -776,6 +776,13 @@ mod sys {
         command: String,
     }
 
+    /// Say once, on the error stream, why Windows could not list processes: every check of a
+    /// process reads as unknown until it can.
+    fn told(why: &str) {
+        static TOLD: std::sync::Once = std::sync::Once::new();
+        TOLD.call_once(|| eprintln!("ns: Windows could not list its processes: {why}"));
+    }
+
     /// The processes CIM lists under `filter` (empty for every process); `None` when the query
     /// failed.
     fn cim(filter: &str) -> Option<Vec<Cim>> {
@@ -787,12 +794,19 @@ mod sys {
         let script = format!(
             "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process{select} | {ROW}"
         );
-        let out = powershell(&script)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
+        let out = match powershell(&script).stdin(Stdio::null()).output() {
+            Ok(out) => out,
+            Err(e) => {
+                told(&format!("PowerShell could not start: {e}"));
+                return None;
+            }
+        };
         if !out.status.success() {
+            told(&format!(
+                "Get-CimInstance Win32_Process{select} exited {}: {}",
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
             return None;
         }
         Some(
