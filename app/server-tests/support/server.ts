@@ -39,12 +39,19 @@ export const temporaryFolder = async (prefix: string): Promise<string> => {
  */
 export const removeFolder = (folder: string): Promise<void> => rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 
-/** What every Windows program needs from its environment to start. */
-const WINDOWS_ESSENTIALS = ["SystemRoot", "ComSpec", "PATHEXT", "TEMP", "TMP"];
+/**
+ * The system's own variables, which Windows gives every process and PowerShell's process queries
+ * and OpenSSH read; none names a person's folder or an agent.
+ */
+const WINDOWS_ESSENTIALS = [
+  "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP", "OS",
+  "COMPUTERNAME", "USERNAME", "USERDOMAIN", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION",
+  "ProgramData", "ALLUSERSPROFILE", "PUBLIC", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "PSModulePath",
+];
 
 /**
  * `env` as this system reads it. Tests name a person's folders the XDG way; on Windows the same
- * folders are handed over as `APPDATA` and `LOCALAPPDATA`.
+ * folders are handed over as `USERPROFILE`, `APPDATA` and `LOCALAPPDATA`.
  */
 export const personEnv = (env: Readonly<Record<string, string>>): Record<string, string> => {
   if (!WINDOWS) return { ...env };
@@ -52,7 +59,7 @@ export const personEnv = (env: Readonly<Record<string, string>>): Record<string,
   const home = env.HOME;
   const config = env.XDG_CONFIG_HOME ?? (home === undefined ? undefined : join(home, ".config"));
   const data = env.XDG_DATA_HOME ?? (home === undefined ? undefined : join(home, ".local", "share"));
-  return { ...Object.fromEntries(essentials), ...env, ...(config === undefined ? {} : { APPDATA: config }), ...(data === undefined ? {} : { LOCALAPPDATA: data }) };
+  return { ...Object.fromEntries(essentials), ...env, ...(home === undefined ? {} : { USERPROFILE: home }), ...(config === undefined ? {} : { APPDATA: config }), ...(data === undefined ? {} : { LOCALAPPDATA: data }) };
 };
 
 const RUNNING_LINE = /^Nightshift is running at (http:\/\/\S+)$/m;
@@ -63,6 +70,8 @@ export interface RunningServer {
   readonly url: string;
   readonly openUrl: string;
   readonly port: number;
+  /** The server's process id. */
+  readonly pid: number | undefined;
   readonly key: string;
   /** Everything the server wrote to its error stream so far. */
   log(): string;
@@ -86,6 +95,22 @@ const stopped = (child: ChildProcess): Promise<void> =>
       return;
     }
     child.kill();
+  });
+
+/**
+ * The processes started under each of `pids`, one line each: id, parent, name and command line.
+ * Windows only, where it reads them from CIM; elsewhere nothing.
+ */
+export const processesUnder = (pids: readonly number[]): Promise<string> =>
+  new Promise((resolve) => {
+    if (!WINDOWS || pids.length === 0) {
+      resolve("");
+      return;
+    }
+    const script = `$all = Get-CimInstance Win32_Process; $seen = @(${pids.join(",")}); do { $more = @($all | Where-Object { $seen -contains $_.ParentProcessId -and $seen -notcontains $_.ProcessId }); $seen += $more.ProcessId } while ($more.Count -gt 0); $all | Where-Object { $seen -contains $_.ProcessId } | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.Name): $($_.CommandLine)" }`;
+    execFile(join(windowsFolder, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 30_000 }, (error, stdout, stderr) => {
+      resolve(error === null ? stdout : `the processes could not be listed: ${error.message}\n${stderr}`);
+    });
   });
 
 /** Every server the current test started, closed or not, so a failed test can show what each said. */
@@ -129,6 +154,7 @@ export const startServer = (env: Readonly<Record<string, string>>, args: readonl
         openUrl,
         key,
         port: Number(new URL(url).port),
+        pid: child.pid,
         log: () => err,
         printed: () => out,
         close: () => stopped(child),
