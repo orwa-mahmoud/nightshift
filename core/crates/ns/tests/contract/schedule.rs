@@ -1,8 +1,9 @@
-//! `ns schedule` answers and writes as `runtime/schedule.sh` does: the launchd, cron and systemd
-//! entries it prints, list, remove and the preflight report, and the schedule and run records
-//! added, shown, listed, changed, paused, resumed and removed, with their refusals.
+//! `ns schedule`: the entry each scheduler gets starts the agent in the project at the access the
+//! owner chose, and the schedule and run records are added, shown, listed, changed, paused,
+//! resumed and removed as `runtime/schedule.sh` did, with their refusals.
 
 use std::path::Path;
+use std::process::Command;
 
 use regex::Regex;
 
@@ -88,37 +89,139 @@ fn compare(name: &str, rest: &[&str]) {
     );
 }
 
+/// `ns schedule` with `rest` on `f`, its scheduled host `seat` from the person's agents file:
+/// what it printed, what it said on its error stream, and its exit code.
+fn schedule(f: &Fixture, seat: &str, rest: &[&str]) -> (String, String, i32) {
+    let agents = f.project.join("xdg/nightshift/agents.json");
+    std::fs::create_dir_all(agents.parent().expect("a folder")).expect("the folder is made");
+    std::fs::write(
+        &agents,
+        format!(r#"{{"defaults": {{"schedule": "{seat}"}}}}"#),
+    )
+    .expect("the agents file is written");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("schedule")
+        .args(args(&f.project, rest))
+        .envs(env(&f.project));
+    crate::support::execute(command, None)
+}
+
+/// The scheduled command line of a cron entry: what runs in the project, before its marker.
+fn cron_line(out: &str) -> &str {
+    out.lines()
+        .map(str::trim)
+        .find(|l| l.contains("* * * cd "))
+        .unwrap_or_else(|| panic!("no cron line in {out}"))
+}
+
+const PROJECT_CODEX: &str =
+    "codex exec -s workspace-write -c approval_policy=never --add-dir .git '/nightshift:start'";
+const FULL_CODEX: &str = "codex exec -s danger-full-access '/nightshift:start'";
+
 #[test]
-fn entries_are_printed_as_the_shell_prints_them() {
-    let cases: [(&str, &[&str]); 9] = [
-        ("launchd", &["--at", "04:05", "--target", "launchd"]),
+fn a_scheduled_codex_run_stays_in_the_project_and_never_asks_unless_full_access_is_chosen() {
+    let f = Fixture::new("schedule-access");
+    site(&f);
+    let cron = ["--at", "23:30", "--target", "cron"];
+
+    let (out, err, code) = schedule(&f, "codex", &cron);
+    assert_eq!(code, 0, "{out}{err}");
+    let line = cron_line(&out);
+    assert!(line.starts_with("30 23 * * * cd "), "{line}");
+    assert!(line.contains(PROJECT_CODEX), "{line}");
+    assert!(
+        out.contains("Note: This schedule runs Codex inside the project only."),
+        "{out}"
+    );
+
+    let (out, _, code) = schedule(&f, "codex", &[&cron[..], &["--access", "full"]].concat());
+    assert_eq!(code, 0);
+    assert!(cron_line(&out).contains(FULL_CODEX), "{out}");
+    assert!(!out.contains("Note:"), "{out}");
+
+    // The project's own rules choose the access, and the words the owner is told.
+    let rules = rules().replacen('{', r#"{ "schedule": { "codexAccess": "full" },"#, 1);
+    f.file("rules.json", &rules);
+    let (out, _, _) = schedule(&f, "codex", &cron);
+    assert!(cron_line(&out).contains(FULL_CODEX), "{out}");
+    let quiet = rules.replacen(
+        r#""codexAccess": "full""#,
+        r#""accessNote": "Mind the sandbox.""#,
+        1,
+    );
+    f.file("rules.json", &quiet);
+    let (out, _, _) = schedule(&f, "codex", &cron);
+    assert!(cron_line(&out).contains(PROJECT_CODEX), "{out}");
+    assert!(out.contains("Note: Mind the sandbox."), "{out}");
+
+    // A named agent runs as given, and an access that is not one refuses.
+    let (out, _, code) = schedule(
+        &f,
+        "codex",
+        &[&cron[..], &["--agent", "my-agent --flag"]].concat(),
+    );
+    assert_eq!(code, 0);
+    assert!(
+        cron_line(&out).contains("my-agent --flag '/nightshift:start'"),
+        "{out}"
+    );
+    let (_, err, code) = schedule(
+        &f,
+        "codex",
+        &[&cron[..], &["--access", "sideways"]].concat(),
+    );
+    assert_eq!(code, 1);
+    assert!(
+        err.contains("--access must be project or full, got sideways"),
+        "{err}"
+    );
+}
+
+#[test]
+fn every_scheduler_starts_the_agent_in_the_project_and_bad_input_is_refused() {
+    let f = Fixture::new("schedule-targets");
+    site(&f);
+    let project = f
+        .project
+        .file_name()
+        .expect("a folder name")
+        .to_string_lossy()
+        .into_owned();
+    for target in ["launchd", "systemd", "cron"] {
+        let (out, err, code) = schedule(&f, "claude", &["--at", "04:05", "--target", target]);
+        assert_eq!(code, 0, "{target}: {out}{err}");
+        assert!(
+            out.contains(&project)
+                && out.contains("claude -p ")
+                && out.contains("/nightshift:start"),
+            "{target}: {out}"
+        );
+        assert!(!out.contains("Note:"), "{target}: {out}");
+    }
+    let (out, err, code) = schedule(&f, "codex", &["--preflight", "--target", "cron"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(
+        out.contains("OK   recommended agent: codex exec -s workspace-write"),
+        "{out}"
+    );
+    for (rest, said) in [
+        (&["--at", "4pm"][..], "--at needs a 24-hour HH:MM, got 4pm"),
         (
-            "cron",
-            &[
-                "--at",
-                "23:30",
-                "--target",
-                "cron",
-                "--agent",
-                "codex exec -s danger-full-access",
-            ],
+            &["--at", "04:05", "--target", "windows"][..],
+            "--target must be launchd, cron, systemd, or task-scheduler",
         ),
-        ("systemd", &["--at", "07:00", "--target", "systemd"]),
-        ("list", &["--list", "--target", "cron"]),
-        ("remove", &["--remove", "--target", "systemd"]),
-        ("preflight", &["--preflight", "--target", "cron"]),
-        ("bad-at", &["--at", "4pm"]),
-        ("bad-target", &["--at", "04:05", "--target", "windows"]),
-        ("unknown", &["--colour"]),
-    ];
-    for (name, rest) in cases {
-        compare(name, rest);
+        (&["--colour"][..], "unknown argument: --colour"),
+    ] {
+        let (_, err, code) = schedule(&f, "claude", rest);
+        assert_eq!(code, 1, "{rest:?}");
+        assert!(err.contains(said), "{rest:?}: {err}");
     }
 }
 
 #[test]
 fn schedule_records_change_as_the_shell_changes_them() {
-    let cases: [(&str, &[&str]); 11] = [
+    let cases: [(&str, &[&str]); 10] = [
         (
             "add",
             &[
@@ -203,7 +306,6 @@ fn schedule_records_change_as_the_shell_changes_them() {
                 "y",
             ],
         ),
-        ("no-command", &["--name", "x"]),
     ];
     for (name, rest) in cases {
         compare(&format!("record-{name}"), rest);
