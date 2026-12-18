@@ -68,7 +68,7 @@ pub fn spelled(text: &str) -> String {
         .into_owned()
 }
 
-fn fixture_path(path: &Path) -> String {
+pub fn fixture_path(path: &Path) -> String {
     path.to_string_lossy()
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
@@ -78,9 +78,22 @@ fn fixture_path(path: &Path) -> String {
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
-    path.contains("/run/events/")
+    // PowerShell can write its startup timings to the isolated fixture profile.
+    (cfg!(windows)
+        && path == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
+        || path.contains("/run/events/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
+}
+
+#[test]
+fn parity_ignores_only_the_powershell_startup_file() {
+    let profile = Path::new(".home/AppData/Local/Microsoft/Windows/PowerShell");
+    assert_eq!(
+        native_only(&profile.join("StartupProfileData-NonInteractive")),
+        cfg!(windows)
+    );
+    assert!(!native_only(&profile.join("other-file")));
 }
 
 /// Copy the tree `from` into `to`, keeping each file's modification time, and leaving out every
