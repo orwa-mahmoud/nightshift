@@ -495,7 +495,10 @@ impl HostAdapter for Codex {
         let recommended = crate::hosts::field("codex", "SCHEDULE_AGENT").unwrap_or_default();
         let mut lines = vec![format!("OK   recommended agent: {recommended}")];
         if agent.contains("codex") {
-            lines.push(if agent.contains("danger-full-access") || agent.contains("bypass") {
+            let full = agent.contains("danger-full-access") || agent.contains("bypass");
+            let project =
+                agent.contains("workspace-write") && agent.contains("approval_policy=never");
+            lines.push(if full || project {
                 "OK   --agent carries a headless sandbox grant".to_owned()
             } else {
                 "WARN --agent names Codex without a headless grant; the run may stall on the first tool".to_owned()
@@ -588,7 +591,7 @@ impl HostAdapter for Codex {
     }
 
     fn permissions(&self, _site: &Site, _target: &Path, v: &mut Verdicts) -> bool {
-        v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access, and the workspace-write sandbox blocks git commit; a contract that only ticks needs only workspace-write");
+        v.warn("permissions approvals are per launch - an unattended shift is started codex -a never -s danger-full-access; a scheduled one runs in the workspace-write sandbox with the project's .git writable and never asks, unless schedule.codexAccess is full");
         true
     }
 

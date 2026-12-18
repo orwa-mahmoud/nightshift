@@ -84,6 +84,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "edgeCases",
     "runs",
     "askOwner",
+    "schedule",
     "loopGuard",
     "cleanup",
     "signing",

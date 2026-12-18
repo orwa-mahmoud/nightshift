@@ -14,6 +14,7 @@ use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::host_adapter;
 use nightshift_infra::hosts;
+use nightshift_infra::prefs;
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_mode::WorkMode;
@@ -40,7 +41,10 @@ enum Os {
 struct Args {
     project: PathBuf,
     at: String,
+    /// The agent `--agent` names; empty for the scheduled host's own at the chosen access.
     agent: String,
+    /// `--access`: `project` or `full`; empty for the project's `schedule.codexAccess`.
+    access: String,
     target: String,
     mode: Mode,
 }
@@ -60,7 +64,8 @@ fn parse(args: &[String]) -> Result<Args, u8> {
     let mut a = Args {
         project: std::env::current_dir().unwrap_or_default(),
         at: String::new(),
-        agent: hosts::default_schedule_agent(),
+        agent: String::new(),
+        access: String::new(),
         target: String::new(),
         mode: Mode::Generate,
     };
@@ -68,7 +73,7 @@ fn parse(args: &[String]) -> Result<Args, u8> {
     while i < args.len() {
         let flag = args[i].as_str();
         match flag {
-            "--project" | "--at" | "--agent" | "--target" => {
+            "--project" | "--at" | "--agent" | "--access" | "--target" => {
                 let value = args
                     .get(i + 1)
                     .cloned()
@@ -77,6 +82,7 @@ fn parse(args: &[String]) -> Result<Args, u8> {
                     "--project" => a.project = PathBuf::from(value),
                     "--at" => a.at = value,
                     "--agent" => a.agent = value,
+                    "--access" => a.access = value,
                     _ => a.target = value,
                 }
                 i += 2;
@@ -131,6 +137,8 @@ struct Entry {
     task: String,
     run_name: String,
     agent: String,
+    /// What the owner is told of the access a narrowed scheduled agent runs with; empty for none.
+    note: String,
 }
 
 fn home() -> PathBuf {
@@ -154,6 +162,50 @@ fn os_for(target: &str) -> Result<Os, u8> {
     })
 }
 
+/// The owner's own `schedule.accessNote`, empty included; `None` when the rules set none.
+fn owner_note(site: &Site) -> Option<String> {
+    let rules = site.path("rules")?;
+    let doc: serde_json::Value = serde_json::from_str(&fs::read_to_string(rules).ok()?).ok()?;
+    doc.get("schedule")?
+        .get("accessNote")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// The agent the entry starts and the note on its access: `--agent` as given, else the scheduled
+/// host's own at the access `--access` or the project's `schedule.codexAccess` names, `project`
+/// when neither does. A host whose access that narrows carries the owner's `schedule.accessNote`,
+/// else the note the host ships.
+fn scheduled_agent(a: &Args, site: &Site) -> Result<(String, String), u8> {
+    if !a.agent.is_empty() {
+        return Ok((a.agent.clone(), String::new()));
+    }
+    let access = if a.access.is_empty() {
+        prefs::pref(site, "schedule", "codexAccess")
+    } else {
+        a.access.clone()
+    };
+    let full = match access.as_str() {
+        "" | "project" => false,
+        "full" => true,
+        other => {
+            return Err(fail(&format!(
+                "--access must be project or full, got {other}"
+            )))
+        }
+    };
+    let Some(host) = hosts::schedule_host() else {
+        return Ok((String::new(), String::new()));
+    };
+    let note = if !full && hosts::schedule_access_narrowed(host) {
+        owner_note(site)
+            .unwrap_or_else(|| hosts::field(host, "SCHEDULE_ACCESS_NOTE").unwrap_or_default())
+    } else {
+        String::new()
+    };
+    Ok((hosts::schedule_agent(host, full), note))
+}
+
 fn entry(a: &Args) -> Result<Entry, u8> {
     let host = nightshift_infra::paths::resolved(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
@@ -171,6 +223,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         shell_quote(&log),
     );
     let default_agent = hosts::default_schedule_agent();
+    let (agent, note) = scheduled_agent(a, &site)?;
     let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
     let systemd_dir = std::env::var_os("XDG_CONFIG_HOME")
@@ -178,10 +231,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         .join("systemd/user");
     let unit = format!("nightshift-{id}");
     Ok(Entry {
-        run: format!(
-            "cd {qproject} && {run_env}{} {qstart} >> {qlog} 2>&1",
-            a.agent
-        ),
+        run: format!("cd {qproject} && {run_env}{agent} {qstart} >> {qlog} 2>&1"),
         sample: format!("cd {qproject} && {default_agent} {qstart} >> {qlog} 2>&1"),
         plist: home().join(format!("Library/LaunchAgents/{label}.plist")),
         service: systemd_dir.join(format!("{unit}.service")),
@@ -189,7 +239,8 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         marker: format!("# nightshift:{id}"),
         task: nightshift_domain::schedule::task_name(&project.display().to_string()),
         run_name,
-        agent: a.agent.clone(),
+        agent,
+        note,
         host,
         project,
         site,
@@ -422,7 +473,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Mode::Remove => remove(&e),
-        Mode::Preflight => preflight(&e, &a.agent),
+        Mode::Preflight => preflight(&e, &e.agent),
         Mode::Generate => generate(&e, &a.at),
     }
 }
@@ -805,6 +856,9 @@ fn generate(e: &Entry, at: &str) -> u8 {
         println!();
     }
     print!("Scheduled start for {} at {at}\n\n", e.project.display());
+    if !e.note.is_empty() {
+        print!("Note: {}\n\n", e.note);
+    }
     let (h, m) = (
         hh.strip_prefix('0').unwrap_or(hh),
         mm.strip_prefix('0').unwrap_or(mm),

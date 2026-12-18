@@ -161,30 +161,56 @@ pub fn bound_session() -> String {
         .unwrap_or_default()
 }
 
-/// The headless command a scheduled entry runs when the owner names none: the configured
-/// schedule default's when that host has one, else the first installed host's that has one, else
-/// the first registered host's that has one.
+/// The host a scheduled entry starts when the owner names no agent: the configured schedule
+/// default when that host has a scheduled entry, else the first installed host that has one, else
+/// the first registered host that has one.
 #[must_use]
-pub fn default_schedule_agent() -> String {
-    let agent = |host: &str| field(host, "SCHEDULE_AGENT").filter(|a| !a.is_empty());
+pub fn schedule_host() -> Option<&'static str> {
+    let has_entry = |host: &str| field(host, "SCHEDULE_AGENT").is_some_and(|a| !a.is_empty());
     let configured = crate::agents_config::read_or_empty()
         .schedule_default
         .map(|seat| seat.host);
     if let Some(host) = &configured {
-        if let Some(found) = agent(host) {
-            return found;
+        if let Some(found) = names().into_iter().find(|h| h == host && has_entry(h)) {
+            return Some(found);
         }
         eprintln!(
             "ns: the configured schedule default {host} has no scheduled entry of its own; the entry uses an installed host that has one, or name another with --agent"
         );
     }
-    let with_entry: Vec<&str> = names().into_iter().filter(|h| agent(h).is_some()).collect();
+    let with_entry: Vec<&'static str> = names().into_iter().filter(|h| has_entry(h)).collect();
     with_entry
         .iter()
         .find(|h| field(h, "BIN").is_some_and(|bin| on_path(&bin).is_some()))
         .or(with_entry.first())
-        .and_then(|h| agent(h))
+        .copied()
+}
+
+/// The headless command `host`'s scheduled entry runs: with `full` access its
+/// `SCHEDULE_AGENT_FULL` when it has one, else its `SCHEDULE_AGENT`, the access it ships with.
+#[must_use]
+pub fn schedule_agent(host: &str, full: bool) -> String {
+    let full_agent = full
+        .then(|| field(host, "SCHEDULE_AGENT_FULL"))
+        .flatten()
+        .filter(|a| !a.is_empty());
+    full_agent
+        .or_else(|| field(host, "SCHEDULE_AGENT"))
         .unwrap_or_default()
+}
+
+/// Whether `host`'s scheduled entry runs with less than full access unless full is chosen: it has
+/// a `SCHEDULE_AGENT_FULL` apart from its `SCHEDULE_AGENT`.
+#[must_use]
+pub fn schedule_access_narrowed(host: &str) -> bool {
+    field(host, "SCHEDULE_AGENT_FULL").is_some_and(|a| !a.is_empty())
+}
+
+/// The headless command a scheduled entry runs when the owner names none, at the access the host
+/// ships with.
+#[must_use]
+pub fn default_schedule_agent() -> String {
+    schedule_host().map_or_else(String::new, |host| schedule_agent(host, false))
 }
 
 /// The variables that name a project under any registered host, each once, in host order: the

@@ -232,6 +232,22 @@
       "type": "string",
       "description": "Unrestricted owner-provided shell run at shift-end or unrecoverable outage. Empty is silent."
     },
+    "schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional. The access a scheduled entry from ns schedule gives Codex, and what the owner is told of it. A missing block is project access with no note.",
+      "properties": {
+        "codexAccess": {
+          "type": "string",
+          "enum": ["project", "full"],
+          "description": "project lets a scheduled Codex run edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
+        },
+        "accessNote": {
+          "type": "string",
+          "description": "What ns schedule tells the owner of a schedule that runs with project access. Empty says nothing."
+        }
+      }
+    },
     "askOwner": {
       "type": "object",
       "additionalProperties": false,
