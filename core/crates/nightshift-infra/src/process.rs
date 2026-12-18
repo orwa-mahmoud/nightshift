@@ -757,9 +757,9 @@ mod sys {
 
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    /// The fields one CIM row prints, tab separated: pid, parent, name, CPU in 100 ns units,
+    /// The fields one WMI row prints, tab separated: pid, parent, name, CPU in 100 ns units,
     /// start time (UTC, round trip), command line.
-    const ROW: &str = "ForEach-Object { $c = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') } else { '' }; \"{0}`t{1}`t{2}`t{3}`t{4}`t{5}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), $c, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
+    const ROW: &str = "ForEach-Object { $c = if ($_.CreationDate) { [Management.ManagementDateTimeConverter]::ToDateTime($_.CreationDate).ToUniversalTime().ToString('o') } else { '' }; \"{0}`t{1}`t{2}`t{3}`t{4}`t{5}\" -f $_.ProcessId, $_.ParentProcessId, $_.Name, ($_.KernelModeTime + $_.UserModeTime), $c, ($_.CommandLine -replace '[\\r\\n\\t]', ' ') }";
 
     fn powershell(script: &str) -> Command {
         let mut cmd = Command::new(super::windows_powershell());
@@ -783,16 +783,18 @@ mod sys {
         TOLD.call_once(|| eprintln!("ns: Windows could not list its processes: {why}"));
     }
 
-    /// The processes CIM lists under `filter` (empty for every process); `None` when the query
-    /// failed.
+    /// The processes WMI lists under the WQL condition `filter` (empty for every process); `None`
+    /// when the query failed. The query goes through the `[wmisearcher]` accelerator, which loads
+    /// no module: a cmdlet's module would be looked up in an analysis cache that a fresh profile
+    /// rebuilds on every start, slowly, and that starts at the same moment collide on.
     fn cim(filter: &str) -> Option<Vec<Cim>> {
         let select = if filter.is_empty() {
             String::new()
         } else {
-            format!(" -Filter \"{filter}\"")
+            format!(" WHERE {filter}")
         };
         let script = format!(
-            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); Get-CimInstance Win32_Process{select} | {ROW}"
+            "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ([wmisearcher]\"SELECT ProcessId, ParentProcessId, Name, KernelModeTime, UserModeTime, CreationDate, CommandLine FROM Win32_Process{select}\").Get() | {ROW}"
         );
         let out = match powershell(&script).stdin(Stdio::null()).output() {
             Ok(out) => out,
@@ -803,7 +805,7 @@ mod sys {
         };
         if !out.status.success() {
             told(&format!(
-                "Get-CimInstance Win32_Process{select} exited {}: {}",
+                "the Win32_Process query{select} exited {}: {}",
                 out.status.code().unwrap_or(-1),
                 String::from_utf8_lossy(&out.stderr).trim()
             ));
