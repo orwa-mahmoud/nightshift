@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.57.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.56.0...core-v0.57.0) (2026-12-18)
+
+
+### Features
+
+* **app:** run a scheduled prompt unattended at the access the schedule names ([332585c](https://github.com/orwa-mahmoud/nightshift/commit/332585cb2c4bea41892104cc9957922c2b16ecc0))
+* download the app's screens in the core, never in the plugin ([f268da2](https://github.com/orwa-mahmoud/nightshift/commit/f268da284f8875bf11923d2eb0485d15c7480edb))
+* run a scheduled Codex shift inside the project unless full access is chosen ([eab1f86](https://github.com/orwa-mahmoud/nightshift/commit/eab1f8636283d9ebee6fc90fddd31600fa03837c))
+
+
+### Bug Fixes
+
+* end a Cursor shift whose worker finishes before its pid is recorded ([2fc769f](https://github.com/orwa-mahmoud/nightshift/commit/2fc769fd5ecc32c82cdf68da46f55371bae84412))
+* start Windows PowerShell with its own module path ([2a14c3d](https://github.com/orwa-mahmoud/nightshift/commit/2a14c3d29150c598a7526a7a1e99dec7d016f2cb))
+
 ## [0.56.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.55.0...core-v0.56.0) (2026-12-18)
 
 
