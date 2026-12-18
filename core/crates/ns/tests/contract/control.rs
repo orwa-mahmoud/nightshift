@@ -5,7 +5,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use crate::support::{compare_writes_as, Fixture};
+use crate::support::{compare_writes_as, compare_writes_env, Fixture};
 
 fn normal(text: &str) -> String {
     let rules = [
@@ -176,15 +176,19 @@ fn purge_matches_the_shell() {
         },
         &normal,
     );
-    compare_writes_as(
+    // Windows keeps the folder that holds a person's home, as `C:\Users`, from a purge, so the
+    // fixture's home sits one folder below the project rather than right in it.
+    compare_writes_env(
         "purge-workspace",
         "purge-right",
+        None,
         armed,
         |r| {
             let ns = nightshift_infra::paths::resolved(r.join(".nightshift"))
                 .expect("the state resolves");
             vec!["--project".into(), p(r), "--confirm-path".into(), p(&ns)]
         },
+        &|r| vec![("HOME".to_owned(), p(&r.join(".home/person")))],
         &normal,
     );
 }

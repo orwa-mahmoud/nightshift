@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::support::{execute, without_worker_marks, Fixture};
+use crate::support::{execute, spelled, without_worker_marks, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -56,7 +56,10 @@ fn a_project_is_set_up_with_every_default_and_a_second_run_keeps_what_is_there()
     let (out, err, code) = ns(&home, &["setup-project", "--project", &at]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("wrote rules.json"), "{out}");
-    assert!(out.trim_end().ends_with(&format!("ok setup {at}")), "{out}");
+    assert!(
+        spelled(out.trim_end()).ends_with(&format!("ok setup {}", spelled(&at))),
+        "{out}"
+    );
     let state = f.project.join(".nightshift");
     assert!(state.join("state-version").is_file());
     // The rules file is the shipped template, with the composition defaults stored in it.

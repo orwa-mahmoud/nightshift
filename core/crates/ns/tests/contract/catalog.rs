@@ -72,6 +72,8 @@ fn catalogs_read_as_the_shell_reads_them() {
     let user = f.project.join("user-config");
     site(&f, &user);
     std::env::set_var("XDG_CONFIG_HOME", &user);
+    // On Windows the person's folder is `%APPDATA%\nightshift`.
+    std::env::set_var("APPDATA", &user);
     let native = Site::open(&f.project, None).expect("the site opens");
     for name in ["evidence", "shifts", "gates", "edge-cases"] {
         let (out, _) = shell(

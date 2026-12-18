@@ -72,6 +72,14 @@ fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
 
 const WT: &[&str] = &["--phase", "worktree"];
 
+/// A prepare command that writes `prepared` to `prepared.txt` in the owner's shell: PowerShell on
+/// Windows, whose `>` would write UTF-16.
+const PREPARE: &str = if cfg!(windows) {
+    "Set-Content -NoNewline -Path prepared.txt -Value prepared"
+} else {
+    "printf prepared > prepared.txt"
+};
+
 #[test]
 fn the_worktree_phase_matches_the_shell() {
     case("wt-none", repo, args(WT));
@@ -87,7 +95,9 @@ fn the_worktree_phase_matches_the_shell() {
         repo(f);
         rules(
             f,
-            r#"{"isolation": "worktree", "copyIn": ["env.local", "../escape", "missing.txt"], "prepare": "printf prepared > prepared.txt"}"#,
+            &format!(
+                r#"{{"isolation": "worktree", "copyIn": ["env.local", "../escape", "missing.txt"], "prepare": "{PREPARE}"}}"#
+            ),
         );
     };
     case("wt-make", isolated, args(WT));
@@ -207,7 +217,7 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
     repo(&f);
     rules(
         &f,
-        r#"{"isolation": "worktree", "copyIn": ["env.local"], "prepare": "printf prepared > prepared.txt"}"#,
+        &format!(r#"{{"isolation": "worktree", "copyIn": ["env.local"], "prepare": "{PREPARE}"}}"#),
     );
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
         .arg("start-preflight")

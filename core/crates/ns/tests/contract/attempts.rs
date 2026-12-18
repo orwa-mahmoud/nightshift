@@ -114,6 +114,45 @@ fn helpers(f: &Fixture) -> Vec<String> {
     names
 }
 
+/// Every worker record and output under the fixture's runs, and whether each helper reads as
+/// running from this process, for a failure to show.
+fn worker_records(f: &Fixture) -> String {
+    let site = nightshift_infra::site::Site::open(&f.project, Some("night".to_owned()))
+        .expect("the site opens");
+    let mut out = String::new();
+    for helper in nightshift_infra::helpers::of(&site, "night") {
+        let pid =
+            nightshift_infra::helpers::worker_result(&site, &helper, "pid").unwrap_or_default();
+        let line = format!(
+            "\n{helper}: running {} (pid {pid}: {:?})",
+            nightshift_infra::helpers::running(&site, &helper),
+            nightshift_infra::process::pid_alive(&pid)
+        );
+        out.push_str(&line);
+    }
+    let mut stack = vec![f.project.join(".nightshift/runs")];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+        {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                stack.push(path);
+            } else if name.starts_with("worker-") {
+                let text = fs::read_to_string(&path).unwrap_or_default();
+                out.push_str("\n--- ");
+                out.push_str(&path.display().to_string());
+                out.push('\n');
+                out.push_str(&text);
+            }
+        }
+    }
+    out
+}
+
 /// Wait until `show` reports no attempt running.
 fn settled(f: &Fixture) -> String {
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -343,7 +382,11 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
     let (out, err, code) = attempts(&f, &["start"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(out.contains("ok attempt 1 started on slow"), "{out}");
-    assert!(out.contains("ok attempts 1 of 3 started now, 1 running, 0 ended, 2 waiting their turn (one after the other)"), "{out}");
+    assert!(
+        out.contains("ok attempts 1 of 3 started now, 1 running, 0 ended, 2 waiting their turn (one after the other)"),
+        "{out}{err}{}",
+        worker_records(&f)
+    );
     assert_eq!(helpers(&f), ["attempt1-aa11"]);
     // While the first still works, nothing else starts.
     let (held, _, _) = attempts(&f, &["start"]);

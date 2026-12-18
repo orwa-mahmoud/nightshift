@@ -127,7 +127,7 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
     let mut temps: Vec<String> = Vec::new();
     for base in throwaway_bases() {
         temps.push(spelled(&base.display().to_string()));
-        if let Ok(c) = fs::canonicalize(&base) {
+        if let Ok(c) = nightshift_infra::paths::resolved(&base) {
             temps.push(spelled(&c.display().to_string()));
         }
     }
@@ -144,7 +144,7 @@ fn roots(cmd: &Command) -> Vec<PathBuf> {
     found.sort_by_key(|(t, at, _)| (*t, *at));
     let mut out: Vec<PathBuf> = Vec::new();
     for (_, _, p) in found {
-        let canon = fs::canonicalize(&p).unwrap_or(p);
+        let canon = nightshift_infra::paths::resolved(&p).unwrap_or(p);
         if !out.contains(&canon) {
             out.push(canon);
         }
@@ -170,7 +170,9 @@ impl Tokens {
                 .and_then(|n| {
                     throwaway_bases()
                         .into_iter()
-                        .find(|b| fs::canonicalize(b).is_ok_and(|c| root.starts_with(c)))
+                        .find(|b| {
+                            nightshift_infra::paths::resolved(b).is_ok_and(|c| root.starts_with(c))
+                        })
                         .map(|b| b.join(n))
                 })
                 .unwrap_or_else(|| root.clone());
@@ -185,7 +187,7 @@ impl Tokens {
         }
         let (mut replace, mut restore) = (Vec::new(), Vec::new());
         for (name, given) in bases {
-            let canon = fs::canonicalize(&given).unwrap_or_else(|_| given.clone());
+            let canon = nightshift_infra::paths::resolved(&given).unwrap_or_else(|_| given.clone());
             let (g, c) = (normal_path(&given), canon.display().to_string());
             restore.push((format!("<{name}.c>"), c.clone()));
             restore.push((format!("<{name}>"), g.clone()));
@@ -325,11 +327,16 @@ fn replay(file: &Path, roots: &[PathBuf], tokens: &Tokens, args: &[String]) -> R
             .collect()
     });
     // A folder and its canonical path are one spelling where no link stands in front of it (no
-    // `/var` to `/private/var` as on macOS), so the two forms of a token compare as one.
+    // `/var` to `/private/var` as on macOS), so the two forms of a token compare as one; a drive
+    // path in the recorded call reads as the fixtures spell it, as the call's own do.
     let one = |a: &[String]| -> Vec<String> {
         let token = regex::Regex::new(r"<(root[0-9]+|repo|home)\.c>").expect("compiles");
         a.iter()
-            .map(|x| token.replace_all(x, "<$1>").into_owned())
+            .map(|x| {
+                token
+                    .replace_all(&crate::support::spelled(x), "<$1>")
+                    .into_owned()
+            })
             .collect()
     };
     assert_eq!(
