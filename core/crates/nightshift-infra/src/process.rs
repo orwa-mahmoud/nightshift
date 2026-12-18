@@ -1214,7 +1214,8 @@ mod sys {
         if !run.is_empty() {
             nightshift_domain::put!(
                 script,
-                "& {}; $rc = $LASTEXITCODE; ",
+                // A command PowerShell runs itself sets no exit code; its success says it.
+                "& {}; $ok = $?; $rc = if ($null -ne $LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($ok) {{ 0 }} else {{ 1 }}; ",
                 call(run.iter().map(String::as_str))
             );
         }
