@@ -5,7 +5,7 @@
 #   ns <verb> [args…]     run <verb> for this host, in this conversation's workspace
 #   ns bind               the six resolved facts
 #   ns help               the verbs
-#   ns install-core       install the core this copy runs (runtime/install-core), with no core
+#   ns install-core       install the core this copy runs from a file, or check it (runtime/install-core)
 #   ns install-ui         install, pin or remove a release of the app's screens (runtime/install-ui)
 #
 # Every verb is implemented by the core executable. This finds it where runtime/core-locations
@@ -14,9 +14,11 @@
 # status untouched. Hook, watchman and worker verbs run as given; every other verb goes through the
 # core's dispatcher, which resolves the host, the workspace and the run.
 #
-# A verb finding no core installs it first. A hook never downloads: it names what is missing.
+# Nothing here downloads. With no core installed, a verb says what is missing and where the README
+# says to install it, and a hook or the watchman ends quietly, so the host carries on as without
+# Nightshift.
 #
-# Exit: the verb's own status. 1 when the core is not installed.
+# Exit: the verb's own status. 1 when a verb finds no core; 0 for a hook that finds none.
 set -u
 
 case "$0" in
@@ -45,14 +47,11 @@ if [ -z "$ns_bin" ]; then
   ns_bin="$(ns_store_core)" || ns_bin=""
   if [ -z "$ns_bin" ] || [ ! -x "$ns_bin" ]; then
     case "${1:-}" in
-      hook | watchman | worker-done | custom-done)
-        printf 'ns: the Nightshift core this plugin runs is not installed%s\n' "${ns_bin:+ at $ns_bin}" >&2
-        printf 'ns: install it with: "%s/runtime/ns" install-core\n' "$ns_root" >&2
-        exit 1
-        ;;
+      hook | watchman | worker-done | custom-done) exit 0 ;;
     esac
-    "$ns_root/runtime/install-core" >&2 || exit 1
-    ns_bin="$(ns_store_core)" || exit 1
+    printf 'ns: the Nightshift core this plugin runs is not installed%s\n' "${ns_bin:+ at $ns_bin}" >&2
+    printf 'ns: install it as the Install section of %s/README.md says, then run this again\n' "$ns_root" >&2
+    exit 1
   fi
 fi
 
