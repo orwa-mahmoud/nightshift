@@ -80,15 +80,18 @@ owned_skills() {
 }
 
 @test "every backticked path in a shipped skill or reference exists" {
-  local dead=""
+  local dead="" f ref refs skills
+  # Captured first: bash 3.2 under Bats spins on a process substitution read in a loop.
+  skills="$(owned_skills)"
   while read -r f; do
     [ -f "$f" ] || { echo "missing skill file: $f"; return 1; }
+    refs="$(backticked_paths "$f")"
     while read -r ref; do
       [ -n "$ref" ] || continue
       resolves "$ref" || dead="$dead
   $(basename "$(dirname "$f")")/$(basename "$f"): $ref"
-    done < <(backticked_paths "$f")
-  done < <(owned_skills)
+    done <<<"$refs"
+  done <<<"$skills"
 
   [ -z "$dead" ] || { echo "dead references:$dead"; return 1; }
 }
@@ -104,7 +107,7 @@ provision-preflight.sh provision-preflight.ps1"
       ! grep -qF "$helper" "$f" \
         || { echo "$f still names $helper"; return 1; }
     done
-  done < <(owned_skills)
+  done <<<"$(owned_skills)"
 }
 
 # Receipts stay out of commit messages, the morning page is rendered, and fetched text is data. A
@@ -116,7 +119,7 @@ provision-preflight.sh provision-preflight.ps1"
       'instructional text' 'model is the boundary'; do
       ! grep -qiF "$phrase" "$f" || { echo "$f says: $phrase"; return 1; }
     done
-  done < <(owned_skills)
+  done <<<"$(owned_skills)"
 }
 
 # A name the references forbid must stay unshipped, and must never reappear as an instruction.
@@ -174,8 +177,12 @@ documented_pages() {
 }
 
 @test "every helper subcommand and flag named in a skill, reference or doc is one the parser takes" {
-  local bad="" f span tok script labels flags skip taken one
+  local bad="" f span spans tok script labels flags skip taken one pages
+  # Captured first: bash 3.2 under Bats spins on a process substitution read in a loop.
+  pages="$(documented_pages)"
   while read -r f; do
+    spans="$(grep -o '`[^`]*`' "$f" | tr -d '`' | grep -F '.sh' || true)"
+    [ -n "$spans" ] || continue
     while IFS= read -r span; do
       # shellcheck disable=SC2086
       set -- $span
@@ -230,8 +237,8 @@ documented_pages() {
         printf '%s\n' "$labels" | grep -qxF "$tok" || bad="$bad
   ${f#"$ROOT/"}: $(basename "$script") $tok"
       done
-    done < <(grep -o '`[^`]*`' "$f" | tr -d '`' | grep -F '.sh')
-  done < <(documented_pages)
+    done <<<"$spans"
+  done <<<"$pages"
 
   [ -z "$bad" ] || { echo "unknown subcommands or flags:$bad"; return 1; }
 }
