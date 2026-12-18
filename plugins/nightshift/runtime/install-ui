@@ -309,12 +309,12 @@ fi
 [ -f "$incoming_ui/$page" ] || fail "the screens hold no $page; nothing was installed" "the file is not a release of the screens"
 [ -f "$incoming_ui/$manifest" ] ||
   fail "the screens hold no $manifest, so their version and contract are not known; nothing was installed" \
-    "build them with npm run build in app/, or download the release again"
+    "download the release again, or pass a folder of screens built from it"
 said="$(manifest_field "$incoming_ui/$manifest" version)"
 contract="$(manifest_field "$incoming_ui/$manifest" contract)"
 { [ -n "$said" ] && [ -n "$contract" ] && is_version "$said"; } ||
   fail "the screens' $manifest names no version and contract a core can read; nothing was installed" \
-    "build them with npm run build in app/, or download the release again"
+    "download the release again, or pass a folder of screens built from it"
 [ -z "$version" ] || [ "$said" = "$version" ] ||
   fail "the screens' $manifest names version $said, not $version; nothing was installed" \
     "install them as what they are with: $ns_cmd install-ui --version $said"
