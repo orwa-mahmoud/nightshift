@@ -950,11 +950,49 @@ mod sys {
         format!("'{}'", s.replace('\'', "''"))
     }
 
+    /// One argument to a program Windows PowerShell starts, as a literal. PowerShell drops an
+    /// empty argument and passes a `"` inside one as it is, quoting only one with a space in it,
+    /// so the argument is escaped as the program's runtime reads a command line: `""` for an
+    /// empty one, a quote as `\"` with the backslashes before it doubled, and the backslashes
+    /// ending one that gets quoted doubled.
+    fn native_arg(s: &str) -> String {
+        if s.is_empty() {
+            return literal("\"\"");
+        }
+        let mut out = String::with_capacity(s.len());
+        let mut slashes = 0;
+        for c in s.chars() {
+            match c {
+                '\\' => slashes += 1,
+                '"' => {
+                    out.push_str(&"\\".repeat(slashes));
+                    out.push('\\');
+                    slashes = 0;
+                }
+                _ => slashes = 0,
+            }
+            out.push(c);
+        }
+        if s.contains(char::is_whitespace) {
+            out.push_str(&"\\".repeat(slashes));
+        }
+        literal(&out)
+    }
+
+    /// A PowerShell call of `words`: the program first, then its arguments.
+    fn call<'a>(words: impl IntoIterator<Item = &'a str>) -> String {
+        words
+            .into_iter()
+            .enumerate()
+            .map(|(i, w)| if i == 0 { literal(w) } else { native_arg(w) })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     pub fn after(pid: u32, argv: &[String]) -> (String, Vec<String>) {
-        let call: Vec<String> = argv.iter().map(|a| literal(a)).collect();
         let script = format!(
             "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; & {}; exit $LASTEXITCODE",
-            call.join(" ")
+            call(argv.iter().map(String::as_str))
         );
         (
             super::windows_powershell(),
@@ -991,16 +1029,22 @@ mod sys {
         }
         script.push_str("$rc = 127; ");
         if !run.is_empty() {
-            let call: Vec<String> = run.iter().map(|a| literal(a)).collect();
-            nightshift_domain::put!(script, "& {}; $rc = $LASTEXITCODE; ", call.join(" "));
+            nightshift_domain::put!(
+                script,
+                "& {}; $rc = $LASTEXITCODE; ",
+                call(run.iter().map(String::as_str))
+            );
         }
         let after: Vec<String> = then
             .iter()
-            .map(|w| {
+            .enumerate()
+            .map(|(i, w)| {
                 if w == super::EXIT_STATUS {
                     "$rc".to_owned()
-                } else {
+                } else if i == 0 {
                     literal(w)
+                } else {
+                    native_arg(w)
                 }
             })
             .collect();
