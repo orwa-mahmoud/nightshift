@@ -156,13 +156,13 @@ pull_snapshot() {
 }
 
 # report_merge_authorization — posts the authorization status on the commit the triggering run
-# checked. The rosters are read from main, never from the pull request.
+# checked, or the pull request's head commit when it was opened or pushed. The rosters are read from main, never from the pull request.
 report_merge_authorization() {
   set -euo pipefail
   local head numbers number repo pull files reviews verdict current token state description
   local maintainers releasers result=""
   require_gate_app
-  head=$(jq -er '.workflow_run.head_sha' "$GITHUB_EVENT_PATH")
+  head=$(jq -er '.workflow_run.head_sha // .pull_request.head.sha' "$GITHUB_EVENT_PATH")
   maintainers=$(roster .github/MAINTAINERS)
   releasers=$(roster .github/RELEASERS)
   files=$(mktemp)
