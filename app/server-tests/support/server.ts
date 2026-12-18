@@ -26,6 +26,11 @@ export const pluginRoot = fileURLToPath(new URL("../../../plugins/nightshift", i
  * no screens and offers no update. A test that needs published versions passes its own.
  */
 const unpublished = `${new URL("./registry/", import.meta.url).href}{package}`;
+/**
+ * Where an app started by a test looks for a release of the screens: a folder that holds none, so
+ * the screens its plugin names are not downloaded as it starts.
+ */
+const noReleases = `${new URL("./registry/releases/", import.meta.url).href}app-v{version}`;
 
 const WINDOWS = process.platform === "win32";
 const windowsFolder = process.env.SystemRoot ?? "C:\\Windows";
@@ -126,7 +131,7 @@ export const startedServers = new Set<RunningServer>();
 export const startServer = (env: Readonly<Record<string, string>>, args: readonly string[] = []): Promise<RunningServer> =>
   new Promise((resolve, reject) => {
     const child = spawn(coreBinary(), ["ui", "--port", "0", "--no-open", ...args], {
-      env: { PATH: process.env.PATH ?? "", NIGHTSHIFT_UPDATES_INDEX: unpublished, ...personEnv(env) },
+      env: { PATH: process.env.PATH ?? "", NIGHTSHIFT_UPDATES_INDEX: unpublished, NIGHTSHIFT_UI_MIRROR: noReleases, ...personEnv(env) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let out = "";
