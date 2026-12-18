@@ -90,6 +90,16 @@ fn decisions_are_answered_as_the_shell_answers_them() {
     let (theirs, ours) = (Fixture::new("decide-shell"), Fixture::new("decide-native"));
     site(&theirs);
     site(&ours);
+    // An answer is timed to the minute and the newest sorts first; the recorded run gave every
+    // answer one minute, so the calls start where they fit in one.
+    let second = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("the clock is past 1970")
+        .as_secs()
+        % 60;
+    if second > 30 {
+        std::thread::sleep(std::time::Duration::from_secs(60 - second));
+    }
     let calls: [&[&str]; 12] = [
         &["qq11", "approve", "--by", "Ana"],
         &["rr22", "reject", "--by", "Ana", "--note", "Not this week."],
