@@ -867,8 +867,11 @@ mod sys {
     mod native {
         use super::super::{filetime_text, Alive};
         use windows_sys::Win32::Foundation::{
-            CloseHandle, GetLastError, ERROR_INVALID_PARAMETER, FILETIME, HANDLE,
-            INVALID_HANDLE_VALUE, STILL_ACTIVE,
+            CloseHandle, GetLastError, SetHandleInformation, ERROR_INVALID_PARAMETER, FILETIME,
+            HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, STILL_ACTIVE,
+        };
+        use windows_sys::Win32::System::Console::{
+            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
         };
         use windows_sys::Win32::System::Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -877,6 +880,24 @@ mod sys {
         use windows_sys::Win32::System::Threading::{
             GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
         };
+
+        /// Mark this process's standard input, output and error as not inherited. Windows hands
+        /// every inheritable handle to each process started, so one started to outlive this
+        /// process would keep its output open; the standard library still gives each child its
+        /// own copies where it asks for them.
+        pub fn keep_own_handles() {
+            for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+                // SAFETY: `GetStdHandle` takes a plain value and answers this process's handle,
+                // or null or invalid when it has none.
+                let handle = unsafe { GetStdHandle(which) };
+                if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+                    continue;
+                }
+                // SAFETY: the handle is this process's own and stays open; only its inherit flag
+                // changes. A handle that is no pipe or file refuses, and stays as it was.
+                unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+            }
+        }
 
         /// One process in a snapshot of the process list.
         pub struct Listed {
@@ -1101,6 +1122,9 @@ mod sys {
         );
         cmd.args(args)
             .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+        // A detached process outlives this one: it must not hold this one's output open, or
+        // whoever reads that output waits for it to end.
+        native::keep_own_handles();
         cmd
     }
 
