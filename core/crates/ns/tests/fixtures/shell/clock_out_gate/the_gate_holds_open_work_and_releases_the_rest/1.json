@@ -61,7 +61,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.stall",
       "bytes": {
-        "text": "1:nohead:none\n1\n"
+        "text": "{\"read\":{\"items\":[\"aa11\"],\"checkpoints\":[],\"snags\":[],\"log\":[],\"receipt/aa11\":[],\"receipt/bb22\":[]},\"unread\":{\"branch/night/\":\"the work target of <root0.c> could not be found; run Setup to record it again\"}}\n1\n"
       },
       "keptTime": false
     },
@@ -70,6 +70,14 @@
       "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"clockOutMessage\":\"DO NOT STOP — keep working the punch list at ${punch}.\",\"stallMax\":0,\"stallWarnEvery\":3}"
+      },
+      "keptTime": false
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
+      "bytes": {
+        "text": "2026-12-12 15:42:57 (UTC+04:00) · progress could not be read in full: the commits of night — the work target of <root0.c> could not be found; run Setup to record it again; until it can, no stop attempt counts as stuck\n"
       },
       "keptTime": false
     }

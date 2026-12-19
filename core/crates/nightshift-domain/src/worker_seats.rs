@@ -1,6 +1,10 @@
 //! Who does an item's work: its `Builder`, `Review` and `Fallback` lines. A seat is a host with an
 //! optional model and effort (`cursor model grok effort xhigh`); a review may be `none`; a
-//! fallback is one or more seats joined by `;` or the word `then`.
+//! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
+//! character and the skills its agent works with, as [`Assignment`] reads them.
+
+use crate::assignment::{self, Assignment, Unreadable};
+use crate::plan_records::HostSeat;
 
 /// One seat, as written after its line's colon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,43 +17,29 @@ pub enum Seat {
     },
 }
 
-/// Read a seat. `known` says whether a host is one this plugin knows, `name_ok` whether a model
-/// or effort is a name a host accepts. An effort with no model is refused.
+impl From<&HostSeat> for Seat {
+    fn from(seat: &HostSeat) -> Self {
+        Self::Host {
+            host: seat.host.clone(),
+            model: seat.model.clone().unwrap_or_default(),
+            effort: seat.effort.clone().unwrap_or_default(),
+        }
+    }
+}
+
+/// Read the seat a line names. `known` says whether a host is one this plugin knows, `name_ok`
+/// whether a model or effort is a name a host accepts. `None` for a line that cannot be read, or
+/// that leaves the agent to a wider one.
 pub fn parse(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<Seat> {
-    let spec = spec.trim();
-    if spec.is_empty() || spec.contains(['\n', '\r']) {
-        return None;
-    }
-    if spec == "none" {
+    if spec.trim() == "none" {
         return Some(Seat::None);
     }
-    let mut words = spec.split_whitespace();
-    let host = words.next()?.to_owned();
-    if !known(&host) {
-        return None;
-    }
-    let (mut model, mut effort) = (String::new(), String::new());
-    while let Some(word) = words.next() {
-        let slot = match word {
-            "model" => &mut model,
-            "effort" => &mut effort,
-            _ => return None,
-        };
-        let value = words.next().filter(|v| name_ok(v))?;
-        value.clone_into(slot);
-    }
-    if !effort.is_empty() && model.is_empty() {
-        return None;
-    }
-    Some(Seat::Host {
-        host,
-        model,
-        effort,
-    })
+    let said = Assignment::read(spec, known, name_ok).ok()?;
+    said.seat.as_ref().map(Seat::from)
 }
 
 /// The seat as its line writes it.
@@ -76,41 +66,59 @@ pub fn render(seat: &Seat) -> String {
     }
 }
 
-/// A Builder's seat in its written form; `none` is not one.
+/// A Builder's line in its written form; `none` is not one.
 pub fn canon_builder(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    match parse(spec, known, name_ok)? {
-        Seat::None => None,
-        seat @ Seat::Host { .. } => Some(render(&seat)),
-    }
+    let said = Assignment::read(spec, known, name_ok).ok()?;
+    Some(said.to_string())
 }
 
-/// A review seat in its written form, `none` included.
+/// A review line in its written form, `none` included.
 pub fn canon_review(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    parse(spec, known, name_ok).map(|s| render(&s))
+    if spec.trim() == "none" {
+        return Some(render(&Seat::None));
+    }
+    canon_builder(spec, known, name_ok)
 }
 
-/// A fallback list in its written form: Builders' seats joined by `; `.
+/// The entries of a fallback line, in order, each read on its own. An entry names its agent: it
+/// takes over from one that is gone, so there is no other to leave the choice to.
+pub fn fallbacks(
+    spec: &str,
+    known: &dyn Fn(&str) -> bool,
+    name_ok: &dyn Fn(&str) -> bool,
+) -> Vec<Result<Assignment, Unreadable>> {
+    assignment::split(spec, &[';'], &[" then "])
+        .into_iter()
+        .filter(|entry| !entry.trim().is_empty())
+        .map(|entry| {
+            let said = Assignment::read(entry, known, name_ok)?;
+            if said.seat.is_none() {
+                return Err(Unreadable::WithoutAgent(entry.trim().to_owned()));
+            }
+            Ok(said)
+        })
+        .collect()
+}
+
+/// A fallback list in its written form: its entries joined by `; `.
 pub fn canon_fallback(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
 ) -> Option<String> {
-    let spec = spec.replace(" then ", ";");
-    let seats = spec
-        .split(';')
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(|p| canon_builder(p, known, name_ok))
+    let entries = fallbacks(spec, known, name_ok)
+        .into_iter()
+        .map(|said| said.ok().map(|a| a.to_string()))
         .collect::<Option<Vec<String>>>()?;
-    (!seats.is_empty()).then(|| seats.join("; "))
+    (!entries.is_empty()).then(|| entries.join("; "))
 }
 
 /// The word an earlier plan's line gives an item's Builder.
@@ -308,6 +316,28 @@ mod tests {
             Some("cursor model a; claude; codex")
         );
         assert_eq!(canon_fallback(" ; ", &known, &name_ok), None);
+    }
+
+    #[test]
+    fn a_character_stays_on_its_line_and_its_seat_is_read_apart() {
+        let line = r#"claude model opus as "Ada; then" (k3x9) without personal/pdf"#;
+        let canon = [canon_builder, canon_review, canon_fallback]
+            .map(|canon| canon(&format!("  {line} "), &known, &name_ok));
+        assert_eq!(canon, [(); 3].map(|()| Some(line.to_owned())));
+        assert_eq!(
+            parse(line, &known, &name_ok).map(|s| render(&s)).as_deref(),
+            Some("claude model opus")
+        );
+        assert_eq!(
+            canon_fallback(&format!("{line} then codex"), &known, &name_ok),
+            Some(format!("{line}; codex"))
+        );
+        assert_eq!(
+            canon_fallback("codex; as no character", &known, &name_ok),
+            None,
+            "a fallback names its agent"
+        );
+        assert_eq!(canon_review("none as no character", &known, &name_ok), None);
     }
 
     #[test]

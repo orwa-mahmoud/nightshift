@@ -62,6 +62,7 @@ mod plan_item;
 mod plan_new;
 mod plan_room;
 mod preflight_needs;
+mod progress;
 mod projects;
 mod provision;
 mod provision_diagnose;

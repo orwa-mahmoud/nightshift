@@ -1,6 +1,7 @@
 //! The Antigravity watchman: it watches the transcript the session record names, resumes the
 //! recorded conversation with `agy --conversation` first and starts a fresh `agy` otherwise.
 
+use nightshift_infra::progress;
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
@@ -25,7 +26,7 @@ fn transcript(w: &Watch) -> String {
 impl Antigravity {
     fn spawn_rung(w: &mut Watch, rung: usize) -> Spawned {
         w.link_work_target();
-        let open_before = w.open_boxes();
+        let before = progress::read(&w.site).snapshot;
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "antigravity");
         if scope != "host-default" {
             w.refuse_scope(&scope, true);
@@ -80,7 +81,7 @@ impl Antigravity {
             );
             return Spawned::Failed;
         }
-        if watch::revival_proved(&w.site, w.interval_min, open_before, false) {
+        if watch::revival_proved(&w.site, w.interval_min, &before, false) {
             return Spawned::Revived;
         }
         w.log("watchman: revival child returned without moving the shift — not counting it as a resume");

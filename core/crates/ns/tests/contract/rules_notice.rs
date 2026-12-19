@@ -43,6 +43,9 @@ fn tree(site: &Fixture) -> Vec<(String, String)> {
             if path.extension().is_some_and(|e| e == "lock") || rel.contains("/.lock") {
                 continue;
             }
+            if crate::support::native_only(Path::new(&rel)) {
+                continue;
+            }
             out.push((
                 normal(&rel),
                 normal(&crate::support::dated(

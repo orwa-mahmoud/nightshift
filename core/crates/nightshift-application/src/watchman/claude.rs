@@ -8,6 +8,7 @@ use std::process::{Command, Stdio};
 
 use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
+use nightshift_infra::progress;
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
@@ -231,7 +232,7 @@ impl Claude {
             return Spawned::Failed;
         }
         w.log(&format!("watchman: reviving under launch scope {scope}"));
-        let open_before = w.open_boxes();
+        let before = progress::read(&w.site).snapshot;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         if w.agent_is_default {
             // The default rung ends in `-p`; the project goes in before it, the order after it.
@@ -265,7 +266,7 @@ impl Claude {
         let t = Self::resolve_transcript(w);
         let limited = limits::claude_limit_turn(Path::new(&t), false)
             || limits::claude_api_usage_limited(Path::new(&t));
-        if watch::revival_proved(&w.site, w.interval_min, open_before, limited) {
+        if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
         w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
