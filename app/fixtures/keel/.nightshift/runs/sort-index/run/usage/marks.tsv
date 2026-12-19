@@ -1,2 +1,0 @@
-1796191200	arm				d44ef004e9704404
-1796192100	1. Sort the index by title.	input=120,cache_write=10,cache_read=240,output=60,reasoning=8	tick	claude/claude-haiku:input=120,cache_write=10,cache_read=240,output=60,reasoning=8

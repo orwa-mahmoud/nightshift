@@ -14,13 +14,13 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: no plan named gone in .nightshift/staging/plans\nplan-item: list the waiting plans with ns plan-enter\n"
+    "text": "plan-item: no plan named gone in .nightshift/plans\nplan-item: list the waiting plans with ns plan-enter\n"
   },
   "code": 2,
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     }
   ]
 }

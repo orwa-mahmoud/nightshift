@@ -70,7 +70,7 @@ fn record_ending(site: &Site, id: &str) {
         let record = format!(
             "shiftId={id}\narchiveRoot={}\narchiveLayout={}\nshiftName={name}\narchiveFolder={folder}\nhost={host}\nendedAt={}\n",
             pref(site, "archive", "root"),
-            pref(site, "archive", "layout"),
+            archive::layout(site),
             epoch_now()
         );
         if let Err(e) = crate::write::marker(&ended, &record) {
@@ -100,7 +100,7 @@ fn run_verb(site: &Site, args: &[&str]) -> Result<(), String> {
         .current_dir(site.workspace())
         .stdin(Stdio::null());
     // The verb reads which run it is for from here: whoever ends the shift may hold no run itself.
-    if let Some(run) = site.selected_run() {
+    if let Some(run) = site.selected_shift() {
         verb.env("NIGHTSHIFT_RUN", run);
     }
     let out = verb.output().map_err(|e| e.to_string())?;
@@ -293,7 +293,7 @@ fn end_watchman(site: &Site) {
 /// Clock out a helper run: its contract, deadline and policy belong to the parent, which ends
 /// them; the helper closes its own run and logs in its parent's shift log.
 fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
-    let helper = site.selected_run().unwrap_or_default();
+    let helper = site.selected_shift().unwrap_or_default();
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;
     };
@@ -318,7 +318,7 @@ fn helper_end(site: &Site, parent: &str, summary: &str) -> bool {
     }
     release_lease(site);
     shift_log::note(
-        &site.for_run(parent),
+        &site.for_shift(parent),
         &format!("helper {helper} clocked out: {summary}"),
     );
     is_plain_file(&ended) && !armed.exists()
@@ -331,8 +331,8 @@ pub fn end(site: &Site, summary: &str) -> bool {
     if !site.state().root().is_dir() {
         return false;
     }
-    let run = site.selected_run().unwrap_or_default();
-    if let Some(parent) = site.parent_run() {
+    let run = site.selected_shift().unwrap_or_default();
+    if let Some(parent) = site.parent_shift() {
         return helper_end(site, &parent, summary);
     }
     // Whatever ends the shift ends its helpers.

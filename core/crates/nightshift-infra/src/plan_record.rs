@@ -29,9 +29,17 @@ pub fn revision(plan: &str) -> String {
     )
 }
 
-/// The staged record of the plan `key`.
+/// The record of the waiting plan `key`, inside its folder.
 #[must_use]
 pub fn file(site: &Site, key: &str) -> Option<PathBuf> {
+    let folder = crate::plans::find(site, key).map_or_else(|| key.to_owned(), |w| w.key);
+    crate::plans::path_in(site, "plan-history", &folder)
+}
+
+/// The record an earlier layout kept for the plan `key` outside its folder, under
+/// `staging/records/`.
+#[must_use]
+pub fn staged_file(site: &Site, key: &str) -> Option<PathBuf> {
     site.path("plan-records")
         .map(|d| d.join(format!("{key}.md")))
 }
@@ -70,20 +78,19 @@ pub fn append(
     fs::write(record, text)
 }
 
-/// Move the plan's staged record into the run the site names, as that run's plan record, and
-/// return where it now lives. A run that already holds one gains the staged action lines.
+/// Fold the record an earlier layout staged for the plan `key` into the shift the site names, and
+/// return the shift's record. A plan whose record already lives in its folder has nothing staged,
+/// and the shift's record is returned as it is.
 ///
 /// # Errors
-/// The layout keeps no run record, the run's record is not a plain file, or the move failed.
+/// The layout keeps no shift record, the shift's record is not a plain file, or the move failed.
 pub fn take(site: &Site, key: &str) -> io::Result<PathBuf> {
     let run = site
-        .path("run-plan-record")
-        .ok_or_else(|| io::Error::other("this layout keeps no run plan record"))?;
-    let staged =
-        file(site, key).ok_or_else(|| io::Error::other("this layout keeps no plan records"))?;
-    if !is_plain_file(&staged) {
+        .path("shift-plan-record")
+        .ok_or_else(|| io::Error::other("this layout keeps no shift plan record"))?;
+    let Some(staged) = staged_file(site, key).filter(|s| is_plain_file(s)) else {
         return Ok(run);
-    }
+    };
     if let Some(dir) = run.parent() {
         fs::create_dir_all(dir)?;
     }

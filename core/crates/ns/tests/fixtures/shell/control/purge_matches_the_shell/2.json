@@ -17,57 +17,57 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/punch-list.md",
+      "path": ".nightshift/shifts/night/punch-list.md",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/02-two-bb22.md",
+      "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-armed",
+      "path": ".nightshift/shifts/night/runtime/.shift-armed",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.watchman",
+      "path": ".nightshift/shifts/night/runtime/.watchman",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.watchman-tick",
+      "path": ".nightshift/shifts/night/runtime/.watchman-tick",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/deadline",
+      "path": ".nightshift/shifts/night/runtime/deadline",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-policy.json",
+      "path": ".nightshift/shifts/night/runtime/shift-policy.json",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "removed": true
     },
     {
@@ -82,27 +82,27 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs",
+      "dir": ".nightshift/shifts",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night",
+      "dir": ".nightshift/shifts/night",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts",
+      "dir": ".nightshift/shifts/night/receipts",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run",
+      "dir": ".nightshift/shifts/night/runtime",
       "removed": true
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/usage",
+      "dir": ".nightshift/shifts/night/runtime/usage",
       "removed": true
     }
   ]

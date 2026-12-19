@@ -142,7 +142,8 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" archive-rece
 That one command carries the open records and then files the rest:
 
 - Open items go to a plan, through `plan-new --from-run`. The plan is named from the punch list's
-  title and holds that run's contract, gates and open items, under `staging/plans/`. Those items
+  title and holds that run's contract, gates and open items, in a folder of its own under `plans/`,
+  with an identity that names the shift it came from. Those items
   leave the run's list. Stopped items (`- [-]`) are not copied into the plan; they stay on the
   list and keep the run folder. `plan-new` refuses an armed run and writes nothing. A plan that
   already has the key is kept, and the run's list is left as it is.
@@ -301,9 +302,10 @@ files.
 ## Shared records
 
 When `.nightshift/` sits in the project's repository and its `.gitignore` lets the records in, the
-site is shared. Archive files a run exactly as above and never touches the plans in
-`staging/plans/`, their records or the decision threads in `staging/decisions/`: they are the
-team's record, and teammates may have edited them since the run took its copy. Each filed shift's
+site is shared. Archive files a run exactly as above and never touches the plans waiting under
+`plans/`, or the records and decision threads an earlier layout kept under `staging/`: they are the
+team's record. The started plan's record, discussion and threads moved with it into the shift's
+folder, and are filed with it. Each filed shift's
 folder ends in a tag of its own, so teammates' clones never file into the same folder.
 
 Raw evidence stays private until the owner chooses to share it. After filing a shift whose receipts

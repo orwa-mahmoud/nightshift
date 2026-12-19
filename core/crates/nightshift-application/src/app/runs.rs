@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    LayoutTable, FINDINGS_FILE, HELPERS_FOLDER, SEGMENTS_FILE, STATE_FOLDER,
+    LayoutTable, AGENTS_FOLDER, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER,
 };
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{
@@ -413,7 +413,7 @@ fn shift_and_helpers(
         run_name: name.to_owned(),
     };
     out.push(load(table, project, dir, who, &sessions)?);
-    let helpers = dir.join(HELPERS_FOLDER);
+    let helpers = dir.join(AGENTS_FOLDER);
     let (folders, _) = record_files::entries(&helpers).map_err(|e| unreadable(&helpers, &e))?;
     for folder in folders {
         let Some((role, item)) = records::helper_dir_parts(&folder) else {
@@ -445,7 +445,7 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
     if !record_files::is_folder(&root).map_err(|e| unreadable(&root, &e))? {
         return Ok(out);
     }
-    let live = root.join(shared(&table, "runs")?);
+    let live = root.join(shared(&table, "shifts")?);
     for name in record_files::entries(&live)
         .map_err(|e| unreadable(&live, &e))?
         .0
@@ -547,7 +547,7 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = nightshift_infra::site::Site::open(project, None)
         .map_err(|e| RunError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_run(&run.run_name);
+        .for_shift(&run.run_name);
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
@@ -707,7 +707,7 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
     let (run, _) = one(project, run_id)?;
     let table = layout()?;
     let worktree = text(&run.dir.join(in_run(&table, "shift-worktree")?))?;
-    let branch = text(&run.dir.join(in_run(&table, "run-branch")?))?;
+    let branch = text(&run.dir.join(in_run(&table, "shift-branch")?))?;
     let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
         return Ok(Err(NoDiff::NoBranch));
     };

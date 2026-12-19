@@ -210,7 +210,7 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     let host = nightshift_infra::paths::resolved(&a.project)
         .map_err(|_| fail(&format!("cannot cd to {}", a.project.display())))?;
     let project = workspace_of(&host)?;
-    let site = Site::open(&project, super::named_run())
+    let site = Site::open(&project, super::named_shift())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}")))?;
     let id = schedule_id(&project);
     let (run_env, run_name) = run_of(&site, a.mode)?;
@@ -300,13 +300,13 @@ fn schedule_id(project: &Path) -> String {
 /// The run the entry starts, as the environment its command sets and by name; none for a
 /// workspace without runs. Generating an entry with several runs and none named is refused.
 fn run_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         return Ok((String::new(), String::new()));
     }
-    if let Some(run) = site.selected_run() {
+    if let Some(run) = site.selected_shift() {
         return Ok((format!("NIGHTSHIFT_RUN={} ", shell_quote(&run)), run));
     }
-    let runs = nightshift_domain::layout::runs(site.state());
+    let runs = nightshift_domain::layout::shifts(site.state());
     if mode == Mode::Generate && !runs.is_empty() {
         let list: String = runs.iter().fold(String::new(), |l, r| l + r + " ");
         return Err(fail(&format!(
@@ -577,7 +577,7 @@ fn rules_lines(e: &Entry, out: &mut Vec<String>) -> bool {
             e.site.table(),
             &e.project.display().to_string(),
             nightshift_domain::layout::layout_version(e.site.state()),
-            &e.site.selected_run().unwrap_or_default(),
+            &e.site.selected_shift().unwrap_or_default(),
             t,
         )
     };

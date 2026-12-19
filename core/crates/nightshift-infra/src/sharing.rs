@@ -408,8 +408,8 @@ mod tests {
     fn a_worktree_inside_the_state_folder_is_listed_but_not_walked() {
         let state = std::env::temp_dir().join(format!("ns-sharing-tree-{}", std::process::id()));
         let _ = fs::remove_dir_all(&state);
-        fs::create_dir_all(state.join("runs/r1")).expect("the run folder is made");
-        fs::write(state.join("runs/r1/punch-list.md"), "# r1\n")
+        fs::create_dir_all(state.join("shifts/r1")).expect("the run folder is made");
+        fs::write(state.join("shifts/r1/punch-list.md"), "# r1\n")
             .expect("the punch list is written");
         fs::create_dir_all(state.join("worktrees/w1/src")).expect("the worktree is made");
         fs::write(state.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
@@ -420,7 +420,10 @@ mod tests {
         let found = tree(&state).expect("the tree is read");
         fs::remove_dir_all(&state).expect("the scratch folder is removed");
 
-        assert_eq!(found.files, ["runs/r1/punch-list.md"]);
-        assert_eq!(found.dirs, ["runs", "runs/r1", "worktrees", "worktrees/w1"]);
+        assert_eq!(found.files, ["shifts/r1/punch-list.md"]);
+        assert_eq!(
+            found.dirs,
+            ["shifts", "shifts/r1", "worktrees", "worktrees/w1"]
+        );
     }
 }

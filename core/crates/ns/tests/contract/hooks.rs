@@ -36,15 +36,18 @@ const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.*
 
 /// An armed run whose session record names conversation `s1`.
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
 }
 
 fn room(f: &Fixture, bound: &str) {
-    f.file("state-version", "3\n");
-    f.file("run/plan-room", &format!("{bound}\nclaude\n1797000000\n"));
+    f.file("state-version", "4\n");
+    f.file(
+        "runtime/plan-room",
+        &format!("{bound}\nclaude\n1797000000\n"),
+    );
 }
 
 fn call<'a>(
@@ -116,7 +119,7 @@ fn a_compaction_reloads_the_contract() {
     let with_receipt = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/receipts/01-open-one-aa11.md",
+            "shifts/night/receipts/01-open-one-aa11.md",
             "# 1. Open one.\n",
         );
     };
@@ -166,7 +169,7 @@ fn a_compaction_reloads_the_contract() {
     );
     compare_hook(
         "start-unarmed",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         &call(
             "claude",
             "session-start",
@@ -299,7 +302,7 @@ fn only_the_owner_ends_the_session() {
     let done = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done.**\n",
         );
     };

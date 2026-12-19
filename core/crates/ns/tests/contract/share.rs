@@ -99,21 +99,21 @@ fn records(project: &Path) {
         repo_root().join("plugins/nightshift/skills/nightshift/references/templates/gitignore.txt");
     fs::create_dir_all(&ns).expect("the state folder is made");
     fs::copy(template, ns.join(".gitignore")).expect("the shipped ignore file is copied");
-    write(&ns.join("state-version"), "3\n");
+    write(&ns.join("state-version"), "4\n");
     write(
-        &ns.join("staging/plans/harbor.md"),
+        &ns.join("plans/harbor/punch-list.md"),
         "# Harbor\n\nBuild the pier.\n",
     );
     write(
-        &ns.join("runs/night/punch-list.md"),
+        &ns.join("shifts/night/punch-list.md"),
         "# Punch List — night\n\n## Items\n\n- [x] **1. Pier.** <!-- id: aa11 -->\n",
     );
     write(
-        &ns.join("runs/night/receipts/01-pier-aa11.md"),
-        "# 1. Pier\n\n[the shot](../run/evidence/pier.png) and [the log](../run/evidence/gone.txt) and [the host](../../../../../../etc/hosts)\n",
+        &ns.join("shifts/night/receipts/01-pier-aa11.md"),
+        "# 1. Pier\n\n[the shot](../runtime/evidence/pier.png) and [the log](../runtime/evidence/gone.txt) and [the host](../../../../../../etc/hosts)\n",
     );
-    write(&ns.join("runs/night/run/evidence/pier.png"), "png\n");
-    write(&ns.join("runs/night/run/.shift-pulse"), "pulse\n");
+    write(&ns.join("shifts/night/runtime/evidence/pier.png"), "png\n");
+    write(&ns.join("shifts/night/runtime/.shift-pulse"), "pulse\n");
 }
 
 fn category<'a>(state: &'a Value, name: &str) -> &'a Value {
@@ -184,7 +184,7 @@ fn solo_then_shared_evidence(c: &Clones) {
     let preview = ns(a, home_a, &["share", "--set", "evidence=shared"]);
     assert_eq!(
         strings(&preview["sharing"]),
-        ["runs/night/run/evidence/pier.png"]
+        ["shifts/night/runtime/evidence/pier.png"]
     );
     assert_eq!(
         fs::read_to_string(a.join(".nightshift/.gitignore")).unwrap(),
@@ -204,7 +204,7 @@ fn solo_then_shared_evidence(c: &Clones) {
     assert_eq!(staged(a), "", "Nightshift stages nothing");
     let visible = git(a, &["status", "--porcelain", "-uall"]);
     assert!(
-        visible.contains(".nightshift/runs/night/run/evidence/pier.png"),
+        visible.contains(".nightshift/shifts/night/runtime/evidence/pier.png"),
         "{visible}"
     );
     assert!(
@@ -229,16 +229,19 @@ fn solo_then_shared_evidence(c: &Clones) {
     assert_eq!(
         links,
         [
-            ("../run/evidence/gone.txt".to_owned(), "missing".to_owned()),
+            (
+                "../runtime/evidence/gone.txt".to_owned(),
+                "missing".to_owned()
+            ),
             (
                 "../../../../../../etc/hosts".to_owned(),
                 "outside".to_owned()
             ),
         ]
     );
-    assert!(strings(&state["reconstructable"]).contains(&"staging/plans/harbor.md".to_owned()));
+    assert!(strings(&state["reconstructable"]).contains(&"plans/harbor/punch-list.md".to_owned()));
     assert!(!strings(&state["reconstructable"])
-        .contains(&"runs/night/receipts/01-pier-aa11.md".to_owned()));
+        .contains(&"shifts/night/receipts/01-pier-aa11.md".to_owned()));
 }
 
 fn room_with_history(c: &Clones) -> PathBuf {
@@ -287,9 +290,11 @@ fn publish_pull_and_accept(c: &Clones) {
         ],
     );
     assert!(b
-        .join(".nightshift/runs/night/run/evidence/pier.png")
+        .join(".nightshift/shifts/night/runtime/evidence/pier.png")
         .is_file());
-    assert!(!b.join(".nightshift/runs/night/run/.shift-pulse").exists());
+    assert!(!b
+        .join(".nightshift/shifts/night/runtime/.shift-pulse")
+        .exists());
 
     // Pulled instructions are data until the person accepts them.
     let pulled = ns(b, home_b, &["share"]);
@@ -299,7 +304,7 @@ fn publish_pull_and_accept(c: &Clones) {
         .iter()
         .map(|p| p["path"].as_str().unwrap())
         .collect();
-    assert!(named.contains(&"staging/plans/harbor.md"), "{pulled}");
+    assert!(named.contains(&"plans/harbor/punch-list.md"), "{pulled}");
     let (out, _, _) = ns_raw(b, home_b, &["start-preflight", "--dry-run"]);
     assert!(
         out.contains("refuse pulled"),
@@ -313,13 +318,13 @@ fn reconcile_a_conflict(c: &Clones, room_dir: &Path) {
     let Clones { a, b, home_b, .. } = c;
     // Both edit the plan; the second reconciles with plain Git and keeps both sides' work.
     write(
-        &a.join(".nightshift/staging/plans/harbor.md"),
+        &a.join(".nightshift/plans/harbor/punch-list.md"),
         "# Harbor\n\nBuild the pier.\nPaint it red.\n",
     );
     git(a, &["commit", "-q", "-am", "paint"]);
     git(a, &["push", "-q", "origin", "HEAD:main"]);
     write(
-        &b.join(".nightshift/staging/plans/harbor.md"),
+        &b.join(".nightshift/plans/harbor/punch-list.md"),
         "# Harbor\n\nBuild the pier.\nAdd a light.\n",
     );
     git(b, &["commit", "-q", "-am", "light"]);
@@ -330,25 +335,29 @@ fn reconcile_a_conflict(c: &Clones, room_dir: &Path) {
         .unwrap();
     assert!(!merged.status.success(), "the edits conflict");
     write(
-        &b.join(".nightshift/staging/plans/harbor.md"),
+        &b.join(".nightshift/plans/harbor/punch-list.md"),
         "# Harbor\n\nBuild the pier.\nPaint it red.\nAdd a light.\n",
     );
     git(b, &["commit", "-q", "-am", "both"]);
-    let plan = fs::read_to_string(b.join(".nightshift/staging/plans/harbor.md")).unwrap();
+    let plan = fs::read_to_string(b.join(".nightshift/plans/harbor/punch-list.md")).unwrap();
     assert!(
         plan.contains("Paint it red.") && plan.contains("Add a light."),
         "{plan}"
     );
     let changed = ns(b, home_b, &["share"]);
     assert_eq!(
-        changed["pulled"][0]["path"], "staging/plans/harbor.md",
+        changed["pulled"][0]["path"], "plans/harbor/punch-list.md",
         "{changed}"
     );
     assert!(
         changed["pulled"][0]["accepted"].is_string(),
         "a revision was accepted before: {changed}"
     );
-    ns(b, home_b, &["share", "--accept", "staging/plans/harbor.md"]);
+    ns(
+        b,
+        home_b,
+        &["share", "--accept", "plans/harbor/punch-list.md"],
+    );
     assert_eq!(
         ns(b, home_b, &["share"])["pulled"],
         Value::Array(Vec::new())
@@ -363,26 +372,29 @@ fn still_tracked_then_follow(c: &Clones) {
     let keep = ns(
         a,
         home_a,
-        &["share", "--set", "staging/plans/harbor.md=personal"],
+        &["share", "--set", "plans/harbor/punch-list.md=personal"],
     );
-    assert_eq!(strings(&keep["stillTracked"]), ["staging/plans/harbor.md"]);
+    assert_eq!(
+        strings(&keep["stillTracked"]),
+        ["plans/harbor/punch-list.md"]
+    );
     let kept = ns(
         a,
         home_a,
         &[
             "share",
             "--set",
-            "staging/plans/harbor.md=personal",
+            "plans/harbor/punch-list.md=personal",
             "--apply",
         ],
     );
     assert_eq!(
         strings(&kept["unexpected"]),
-        ["staging/plans/harbor.md"],
+        ["plans/harbor/punch-list.md"],
         "the index is checked again"
     );
     let now = ns(a, home_a, &["share"]);
-    let entry = path_entry(&now, "staging/plans/harbor.md");
+    let entry = path_entry(&now, "plans/harbor/punch-list.md");
     assert_eq!(
         (&entry["git"], &entry["choice"], &entry["ownChoice"]),
         (
@@ -400,18 +412,18 @@ fn still_tracked_then_follow(c: &Clones) {
         &[
             "share",
             "--set",
-            "staging/plans/harbor.md=category",
+            "plans/harbor/punch-list.md=category",
             "--apply",
         ],
     );
     assert!(
         !strings(&follow["managedAfter"])
             .iter()
-            .any(|l| l.contains("harbor.md")),
+            .any(|l| l.contains("plans/harbor")),
         "{follow}"
     );
     assert_eq!(
-        path_entry(&ns(a, home_a, &["share"]), "staging/plans").get("choice"),
+        path_entry(&ns(a, home_a, &["share"]), "plans").get("choice"),
         Some(&Value::from("shared"))
     );
     let (_, err, code) = ns_raw(a, home_a, &["share", "--set", "plans=category"]);
@@ -469,7 +481,7 @@ fn sharing_works_offline_with_no_repository() {
     assert_eq!(applied["applied"], true);
     assert_eq!(
         strings(&applied["sharing"]),
-        ["runs/night/run/evidence/pier.png"]
+        ["shifts/night/runtime/evidence/pier.png"]
     );
     let after = ns(&project, &home, &["share"]);
     assert_eq!(after["solo"], false);

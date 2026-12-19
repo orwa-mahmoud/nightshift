@@ -93,8 +93,9 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
 }
 
 /// The keys Setup leaves behind; with none of them there is no site to run.
-const SITE_KEYS: [&str; 6] = [
+const SITE_KEYS: [&str; 7] = [
     "punch-list",
+    "plans",
     "rules",
     "work-orders",
     "drafting-table",
@@ -171,7 +172,7 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
     let ns = ws.join(nightshift_domain::layout::STATE_FOLDER);
     let is_link = std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink());
     let site = (!is_link && ns.is_dir())
-        .then(|| Site::open(ws, super::named_run()).ok())
+        .then(|| Site::open(ws, super::named_shift()).ok())
         .flatten();
     let Some(site) = site else {
         v.refuse(&format!(

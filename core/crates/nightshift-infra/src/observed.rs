@@ -141,10 +141,10 @@ pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
         .find(|i| i.label == label)
         .map(|i| i.id)
         .filter(|id| !id.is_empty());
-    if let (Some(id), Some(run)) = (id, site.selected_run()) {
+    if let (Some(id), Some(run)) = (id, site.selected_shift()) {
         for helper in crate::helpers::of(site, &run) {
             if site.layout().helper_field(&helper, "item").as_deref() == Some(id.as_str()) {
-                found.extend(all(&crate::events::read(&site.for_run(&helper)).events));
+                found.extend(all(&crate::events::read(&site.for_shift(&helper)).events));
             }
         }
         found.sort_by_key(|o| o.at);

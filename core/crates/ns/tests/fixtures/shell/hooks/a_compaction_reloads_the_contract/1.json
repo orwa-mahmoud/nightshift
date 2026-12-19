@@ -6,7 +6,7 @@
     "session-start"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"nightshift: context was compacted — reload the nightshift skill, the contract in punch-list.md, and the active receipt under receipts/ before continuing. Receipts: one file per item under .nightshift/runs/night/receipts/; the current item is 1. Open one. → 01-open-one-aa11.md.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"nightshift: context was compacted — reload the nightshift skill, the contract in punch-list.md, and the active receipt under receipts/ before continuing. Receipts: one file per item under .nightshift/shifts/night/receipts/; the current item is 1. Open one. → 01-open-one-aa11.md.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -15,7 +15,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.context-reset",
+      "path": ".nightshift/shifts/night/runtime/.context-reset",
       "bytes": {
         "text": ""
       },

@@ -11,7 +11,7 @@
     "filed=<root0.c>",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/inbox-entries.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/inbox/snag-log.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/shifts/sort-index/inbox/snag-log.md"
   ],
   "stdout": {
     "text": "# Snag log\n\n---\n\n- The index sorted titles with the case folded · a title pair that differed only by case · fixed in the sort · 2026-12-02\n"

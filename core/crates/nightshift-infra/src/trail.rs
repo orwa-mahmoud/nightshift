@@ -18,7 +18,11 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
 /// Folders that hold no record a person reads: the runtime's own, worktrees and exports.
-const SKIPPED: [&str; 3] = ["run", "worktrees", "support"];
+const SKIPPED: [&str; 3] = [
+    nightshift_domain::layout::RUNTIME_FOLDER,
+    "worktrees",
+    "support",
+];
 
 /// Which record a page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +58,8 @@ struct Item {
 /// Every page under the records folder, and what is found by id.
 struct Records {
     root: PathBuf,
+    /// The archive root, relative to the records folder.
+    archive: String,
     pages: Vec<Page>,
     items: BTreeMap<String, Item>,
     /// Each decision, draft and receipt by its file's name.
@@ -121,6 +127,7 @@ pub fn moved(site: &Site, text: &str, from: &Path, to: &Path) -> String {
     let moved = Relocation {
         back: "../".repeat(to.components().count()),
         dir: from.to_string_lossy().replace('\\', "/"),
+        live: from.to_string_lossy().replace('\\', "/"),
         moved: &HashSet::new(),
     }
     .relocate(text);
@@ -161,7 +168,7 @@ impl Places {
         let filed = rel
             .strip_prefix(&self.archive)
             .is_some_and(|r| r.starts_with('/'));
-        if folder == self.plans {
+        if folder_of(folder) == self.plans && name_of(rel) == "punch-list.md" {
             Kind::List(0)
         } else if name_of(rel) == "punch-list.md" {
             Kind::List(if filed { 1 } else { 2 })
@@ -188,6 +195,7 @@ impl Records {
             items: BTreeMap::new(),
             named: HashMap::new(),
             lists: HashMap::new(),
+            archive: places.archive.clone(),
             root,
         };
         let mut stack = vec![String::new()];
@@ -267,7 +275,7 @@ impl Records {
         } else {
             called
         };
-        let plan = format!("{}.md", slug(&place));
+        let plan = slug(&place);
         if self.lists.get(&plan).is_none_or(|known| known.0 < stage) {
             self.lists.insert(plan, (stage, page.rel.clone()));
         }
@@ -349,15 +357,30 @@ impl Records {
         if filed.is_some() {
             return filed;
         }
-        // A plan that became a run, linked with no item.
-        if name_of(folder_of(path)) == "plans" {
-            if let Some((_, rel)) = self.lists.get(name_of(path)) {
-                return Some(rel.clone());
-            }
+        // A plan that became a shift, linked with no item: its folder, or a plan file of an
+        // earlier layout.
+        let plan_dir = folder_of(path);
+        let plan = if name_of(folder_of(plan_dir)) == nightshift_domain::layout::PLANS_FOLDER {
+            Some(name_of(plan_dir))
+        } else if name_of(plan_dir) == nightshift_domain::layout::PLANS_FOLDER {
+            name_of(path).strip_suffix(".md")
+        } else {
+            None
+        };
+        if let Some((_, rel)) = plan.and_then(|key| self.lists.get(key)) {
+            return Some(rel.clone());
         }
-        // A filed page that names its own run where it was live.
-        let (group, _) = page.rel.split_once("/runs/")?;
-        Some(format!("{group}/{path}")).filter(there)
+        // A filed page that names its own shift where it was live: the shift's records sit
+        // directly in its archive folder.
+        let group = page
+            .rel
+            .strip_prefix(&format!("{}/", self.archive))?
+            .split('/')
+            .next()?;
+        let inside = nightshift_domain::layout::filed_rel(path);
+        (inside != path)
+            .then(|| format!("{}/{group}/{inside}", self.archive))
+            .filter(there)
     }
 
     fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &Page> {
@@ -462,7 +485,9 @@ impl Listed {
 /// Whether the list at `rel` belongs to a run that has started: its contract and items are on
 /// record then, and only its boxes change.
 fn started(root: &Path, rel: &str) -> bool {
-    let run = root.join(folder_of(rel)).join("run");
+    let run = root
+        .join(folder_of(rel))
+        .join(nightshift_domain::layout::RUNTIME_FOLDER);
     ["shift-policy.json", ".shift-armed"]
         .iter()
         .any(|f| run.join(f).exists())
@@ -638,10 +663,14 @@ pub fn elsewhere(site: &Site, page: &Path) -> String {
         }
     }
     let filed = crate::archive::root(site).is_some_and(|root| page.starts_with(root));
-    let plans = site
-        .path("plans")
-        .filter(|_| !filed)
-        .map_or_default(|d| crate::named_files::files(&d));
+    let plans: Vec<PathBuf> = if filed {
+        Vec::new()
+    } else {
+        crate::plans::waiting(site)
+            .iter()
+            .map(|w| w.list(site))
+            .collect()
+    };
     for plan in plans {
         let name = fs::read_to_string(&plan).map_or_default(|t| punch::shift_name(&t));
         if !name.is_empty() {

@@ -9,7 +9,7 @@ use nightshift_infra::usage;
 fn read(site: &Fixture, name: &str) -> String {
     std::fs::read_to_string(
         site.project
-            .join(".nightshift/runs/night/run/usage")
+            .join(".nightshift/shifts/night/runtime/usage")
             .join(name),
     )
     .unwrap_or_default()
@@ -48,10 +48,13 @@ fn pauses_match_the_shell() {
     let native_site = Fixture::new("pauses-native");
     let marks = "900\tarm\t\t\t\tgen-1\n1100\t1. One\tinput=10\ttick\t\n2500\t2. Two\tinput=40,output=3\ttick\t\n3500\t3. Three\tinput=90,output=8\tswitch\t\n";
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
-        site.file("runs/night/run/usage/marks.tsv", marks);
-        site.file("runs/night/run/usage/pauses.tsv", "1300\t\n1300\tdouble\n");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
+        site.file("shifts/night/runtime/usage/marks.tsv", marks);
+        site.file(
+            "shifts/night/runtime/usage/pauses.tsv",
+            "1300\t\n1300\tdouble\n",
+        );
     }
     std::env::set_var("NIGHTSHIFT_RUN", "night");
     let native =

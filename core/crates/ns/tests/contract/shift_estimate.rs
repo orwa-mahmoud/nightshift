@@ -21,13 +21,13 @@ fn receipt(work: &str, tokens: Option<(u64, u64)>) -> String {
 }
 
 fn site(f: &Fixture, n: usize) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     let mut list = String::from("## Items\n\n");
     for i in 1..=n {
         nightshift_domain::put!(list, "- [x] **{i}. Item {i}.** <!-- id: a{i:03} -->\n");
     }
     list.push_str("- [ ] **9. Open.**\n");
-    f.file("runs/night/punch-list.md", &list);
+    f.file("shifts/night/punch-list.md", &list);
 }
 
 fn case(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
@@ -51,11 +51,11 @@ fn shift_estimate_answers_as_the_shell_does() {
     let few = |f: &Fixture| {
         site(f, 2);
         f.file(
-            "runs/night/receipts/01-item-1-a001.md",
+            "shifts/night/receipts/01-item-1-a001.md",
             &receipt("10m 0s", Some((1000, 500))),
         );
         f.file(
-            "runs/night/receipts/02-item-2-a002.md",
+            "shifts/night/receipts/02-item-2-a002.md",
             &receipt("20m 0s", None),
         );
     };
@@ -63,33 +63,27 @@ fn shift_estimate_answers_as_the_shell_does() {
     let many = |f: &Fixture| {
         site(f, 4);
         f.file(
-            "runs/night/receipts/01-item-1-a001.md",
+            "shifts/night/receipts/01-item-1-a001.md",
             &receipt("10m 0s", Some((100_000, 20_000))),
         );
         f.file(
-            "runs/night/receipts/02-item-2-a002.md",
+            "shifts/night/receipts/02-item-2-a002.md",
             &receipt("1h 5m", Some((900_000, 400_000))),
         );
         f.file(
-            "runs/night/receipts/03-item-3-a003.md",
+            "shifts/night/receipts/03-item-3-a003.md",
             &receipt("30m 10s", None),
         );
         f.file(
-            "runs/night/receipts/04-item-4-a004.md",
+            "shifts/night/receipts/04-item-4-a004.md",
             &receipt("45s", Some((5000, 1000))),
         );
         f.file(
-            "archive/2026-01-01/runs/old/receipts/01-old-b001.md",
+            "archive/2026-01-01/receipts/01-old-b001.md",
             &receipt("2h 0m", Some((2_000_000, 100_000))),
         );
-        f.file(
-            "archive/2026-01-01/runs/old/receipts/README.md",
-            "# index\n",
-        );
-        f.file(
-            "archive/2026-01-01/runs/old/receipts/morning-x.md",
-            "# morning\n",
-        );
+        f.file("archive/2026-01-01/receipts/README.md", "# index\n");
+        f.file("archive/2026-01-01/receipts/morning-x.md", "# morning\n");
     };
     case("se-many", &many, &[]);
     case("se-items", &many, &["--items", "12"]);

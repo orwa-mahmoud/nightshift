@@ -139,10 +139,10 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .map_err(|e| refuse(format!("run {e}"), "name a run of this project with --run"))?;
     // An attempt and a judge speak of their shift's item, not of a list of their own.
     let site = match attempts::role_of(&own) {
-        Some((_, parent, _)) => own.for_run(&parent),
+        Some((_, parent, _)) => own.for_shift(&parent),
         None => own,
     };
-    let run = site.selected_run().unwrap_or_default();
+    let run = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())

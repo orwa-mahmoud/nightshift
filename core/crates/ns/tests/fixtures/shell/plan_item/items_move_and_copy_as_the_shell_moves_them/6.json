@@ -14,13 +14,13 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: no item zz99 in .nightshift/staging/plans/later.md\n"
+    "text": "plan-item: no item zz99 in .nightshift/plans/later/punch-list.md\n"
   },
   "code": 2,
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     }
   ]
 }

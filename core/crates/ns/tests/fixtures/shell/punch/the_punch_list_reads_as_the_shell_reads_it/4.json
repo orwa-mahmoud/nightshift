@@ -7,7 +7,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/punch-list.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/punch-list.md"
   ],
   "stdout": {
     "text": "# Punch List — Export notes to a folder\n\nDate: 2026-11-18\n\nOne finite shift. Commit locally, one conventional commit per item. Helpers may use Cursor. Use at most one helper.\n\nThe work target is this project. Pushing waits for the owner.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nExport each note into its own file, and keep the column heading the files already use.\n\n## Items\n\n- [x] **1. Write the folder export.** <!-- id: w1ex -->\n  - Write one file per note, named from its title.\n  - Verify: a note with a title becomes one file of that name.\n  - Commit: `feat: write one file per note`\n\n- [x] **2. Keep the column heading.** <!-- id: n2co -->\n  - Worker: cursor\n  - Keep the heading \"Title\". The notes already use it.\n  - Verify: the written file's first line is Title.\n  - Commit: `fix: keep the Title column heading`\n"

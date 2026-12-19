@@ -10,7 +10,7 @@
     "x"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/day/inbox/messages.md\n"
+    "text": "<root0.c>/.nightshift/shifts/day/inbox/messages.md\n"
   },
   "stderr": {
     "text": ""
@@ -19,11 +19,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/day/inbox"
+      "dir": ".nightshift/shifts/day/inbox"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/day/inbox/messages.md",
+      "path": ".nightshift/shifts/day/inbox/messages.md",
       "bytes": {
         "text": "# Messages\n\n## Owner · 2026-12-12 18:41:28 (UTC+04:00)\n\nx\n"
       },

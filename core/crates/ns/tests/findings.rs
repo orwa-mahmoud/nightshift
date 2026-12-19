@@ -30,10 +30,13 @@ impl Place {
             writeln!(log, "- Closed number {n} · seen · {end} · 2026-12-01").unwrap();
         }
         log.push_str("- The lamp of item 2 flickers · see [the log](../receipts/02-lamp-bb22.md) · 2026-12-10\n- A door sticks · only at night · 2026-12-11\n");
-        place.file("state-version", "3\n");
-        place.file("runs/night/inbox/snag-log.md", &log);
-        place.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. Paint.** <!-- id: aa11 -->\n- [ ] **2. Fix the lamp.** <!-- id: bb22 -->\n");
-        place.file("runs/night/receipts/02-lamp-bb22.md", "# 2. Fix the lamp\n");
+        place.file("state-version", "4\n");
+        place.file("shifts/night/inbox/snag-log.md", &log);
+        place.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. Paint.** <!-- id: aa11 -->\n- [ ] **2. Fix the lamp.** <!-- id: bb22 -->\n");
+        place.file(
+            "shifts/night/receipts/02-lamp-bb22.md",
+            "# 2. Fix the lamp\n",
+        );
         place.file(
             "inbox/snag-log.md",
             "# Snag Log\n\n---\n\n- Carried from before · still there\n",
@@ -105,7 +108,7 @@ fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
             ["", "", "", "Carried from before"],
         ]
     );
-    let before = place.read("runs/night/inbox/snag-log.md");
+    let before = place.read("shifts/night/inbox/snag-log.md");
     let id = &open[1][0];
     assert_eq!(
         place.ns(&["snag", "close", id]).0,
@@ -122,7 +125,7 @@ fn only_the_open_findings_show_and_closing_one_writes_its_disposition() {
         "It is an old door.",
     ]);
     assert_eq!((code, out), (0, format!("ok close {id}\n")));
-    let after = place.read("runs/night/inbox/snag-log.md");
+    let after = place.read("shifts/night/inbox/snag-log.md");
     let added = after.lines().last().unwrap();
     assert!(
         added.starts_with(
@@ -153,12 +156,12 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
     let draft = std::fs::read_to_string(&drafts[0]).unwrap();
     assert!(
         draft.contains(&format!(
-            "from: [Snag log of night, finding {id}](../../runs/night/inbox/snag-log.md)"
+            "from: [Snag log of night, finding {id}](../../shifts/night/inbox/snag-log.md)"
         )),
         "{draft}"
     );
     assert!(
-        draft.contains("see [the log](../../runs/night/receipts/02-lamp-bb22.md)"),
+        draft.contains("see [the log](../../shifts/night/receipts/02-lamp-bb22.md)"),
         "{draft}"
     );
     let name = drafts[0]
@@ -166,7 +169,7 @@ fn a_finding_kept_twice_is_one_draft_linked_both_ways() {
         .unwrap()
         .to_string_lossy()
         .into_owned();
-    let log = place.read("runs/night/inbox/snag-log.md");
+    let log = place.read("shifts/night/inbox/snag-log.md");
     assert!(
         log.contains(&format!("· answered: kept for later as the draft [The lamp of item 2 flickers](../../../staging/drafts/{name}) · 20")),
         "{log}"

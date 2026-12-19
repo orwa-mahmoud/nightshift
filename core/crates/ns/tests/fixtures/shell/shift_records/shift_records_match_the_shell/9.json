@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/budget.tsv",
+      "path": ".nightshift/shifts/night/runtime/budget.tsv",
       "bytes": {
         "text": "2. Two.\tsoft\t1797000200\tbb22\n"
       },

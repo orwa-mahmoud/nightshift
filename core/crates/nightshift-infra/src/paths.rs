@@ -129,18 +129,18 @@ mod tests {
         assert_eq!(
             relative_in(
                 r"C:\Temp\harbor\.nightshift\staging\drafts",
-                r"\\?\C:\Temp\harbor\.nightshift\runs\tidy-logs\receipts\01-a.md",
+                r"\\?\C:\Temp\harbor\.nightshift\shifts\tidy-logs\receipts\01-a.md",
                 true
             ),
-            "../../runs/tidy-logs/receipts/01-a.md"
+            "../../shifts/tidy-logs/receipts/01-a.md"
         );
         assert_eq!(
             relative_in(
                 "/work/harbor/.nightshift/staging/drafts",
-                "/work/harbor/.nightshift/runs/tidy-logs/receipts/01-a.md",
+                "/work/harbor/.nightshift/shifts/tidy-logs/receipts/01-a.md",
                 false
             ),
-            "../../runs/tidy-logs/receipts/01-a.md"
+            "../../shifts/tidy-logs/receipts/01-a.md"
         );
     }
 }

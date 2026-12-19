@@ -45,7 +45,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail("--item is required");
     }
     let project = project.strip_suffix('/').unwrap_or(&project);
-    let applied = Site::open(Path::new(project), super::named_run())
+    let applied = Site::open(Path::new(project), super::named_shift())
         .ok()
         .and_then(|site| evidence::unavailable(&site, &item, &reason));
     match applied {

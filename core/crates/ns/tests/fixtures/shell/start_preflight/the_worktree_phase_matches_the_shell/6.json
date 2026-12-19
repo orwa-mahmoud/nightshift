@@ -19,30 +19,6 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".git/logs/refs/heads/feature"
-    },
-    {
-      "root": 0,
-      "dir": ".git/refs/heads/feature"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63/logs"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63/refs"
-    },
-    {
-      "root": 0,
       "dir": ".nightshift/worktrees"
     },
     {
@@ -51,99 +27,31 @@
     },
     {
       "root": 0,
-      "path": ".git/logs/refs/heads/feature/x",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086540 +0400\tbranch: Created from 98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/refs/heads/feature/x",
-      "bytes": {
-        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/HEAD",
-      "bytes": {
-        "text": "ref: refs/heads/feature/x\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/ORIG_HEAD",
-      "bytes": {
-        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/commondir",
-      "bytes": {
-        "text": "../..\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/gitdir",
-      "bytes": {
-        "text": "<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63/.git\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/index",
-      "bytes": {
-        "hex": "4449524300000002000000016b1d5d4c20f5c84e6b1d5d4c20f5c84e010000100e81fbe5000081a4000001f5000000140000000dc730541adef63786b57d5a74012f5e3fde4c27e1000a2e67697469676e6f726500000000000000005452454500000019003120300ae2556eda8b166d408e983d59b820dcd52ac754012770659f4a3261cda7277130e977f82a7df0e655"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63/logs/HEAD",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086540 +0400\n98e69d11b9374020a440234e17d25ad88c1cd017 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086540 +0400\treset: moving to HEAD\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"shift\": {\"isolation\": \"worktree\"}}\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-worktree",
+      "path": ".nightshift/shifts/night/runtime/shift-worktree",
       "bytes": {
         "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nbranch=feature/x\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63/.git",
       "bytes": {
         "text": "gitdir: <root0.c>/.git/worktrees/9f2c40ab77e51d63\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63/.gitignore",
       "bytes": {
         "text": ".nightshift/\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

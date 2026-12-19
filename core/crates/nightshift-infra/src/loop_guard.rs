@@ -155,7 +155,7 @@ fn log(site: &Site, line: &str) {
 /// The run and the item a session's calls belong to.
 fn scope(site: &Site) -> (String, String) {
     (
-        site.selected_run().unwrap_or_default(),
+        site.selected_shift().unwrap_or_default(),
         crate::usage::active(site).unwrap_or_default(),
     )
 }

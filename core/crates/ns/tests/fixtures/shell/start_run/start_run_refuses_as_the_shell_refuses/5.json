@@ -10,7 +10,7 @@
     "Night Work"
   ],
   "stdout": {
-    "text": "refuse layout this workspace keeps one shift at a time\nrepair preview the move to run folders with ns migrate-state, make it with --apply, then run this again\n"
+    "text": "refuse layout this project is on layout 2; move it to layout 4 with ns migrate-state --apply, then run this again\n"
   },
   "stderr": {
     "text": ""

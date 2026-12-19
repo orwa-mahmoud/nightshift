@@ -89,7 +89,9 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
         // A site that keeps runs has no punch list between them: the last one is filed.
         let current = crate::state_dir::kind(site.workspace())
             == nightshift_domain::state_kind::StateKind::Current;
-        if current && site.keeps_runs() && nightshift_domain::layout::runs(site.state()).is_empty()
+        if current
+            && site.keeps_shifts()
+            && nightshift_domain::layout::shifts(site.state()).is_empty()
         {
             r.fact("no run on the site");
             return;

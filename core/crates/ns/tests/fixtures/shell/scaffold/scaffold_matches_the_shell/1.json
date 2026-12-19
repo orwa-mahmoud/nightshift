@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "kept runs/night/punch-list.md\nwrote runs/night/inbox/parking-lot.md\nkept runs/night/inbox/snag-log.md\nwrote staging/drafting-table.md\nwrote runs/night/run/shift-log.md\n"
+    "text": "kept shifts/night/punch-list.md\nwrote shifts/night/inbox/parking-lot.md\nkept shifts/night/inbox/snag-log.md\nwrote staging/drafting-table.md\nwrote shifts/night/runtime/shift-log.md\n"
   },
   "stderr": {
     "text": ""
@@ -23,7 +23,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
@@ -34,32 +34,28 @@
       "path": ".home/.config/nightshift/projects.md",
       "bytes": {
         "text": "<root0.c>\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
         "text": "# Parking lot\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n---\n\n(empty)\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "# Shift Log\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/staging/drafting-table.md",
       "bytes": {
         "text": "# Drafting table\n\nKnown work for a later shift, one file each. Change a draft in its own file, in the app, or with\n`ns draft`. Below the line, a box (`- [ ]`) becomes a draft and a bullet (`- `) becomes an idea.\n\n---\n\n(empty)\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

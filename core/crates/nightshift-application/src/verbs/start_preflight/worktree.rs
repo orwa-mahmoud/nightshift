@@ -127,7 +127,7 @@ impl Phase<'_> {
     /// named after the shift. `None` when the run works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
         let site = self.site;
-        let run = super::super::named_run().unwrap_or_default();
+        let run = super::super::named_shift().unwrap_or_default();
         let helper_item = (!run.is_empty())
             .then(|| site.layout().helper_field(&run, "item"))
             .flatten();
@@ -135,7 +135,7 @@ impl Phase<'_> {
             return self.helper(v, &run, &item, wt).map(Some);
         }
         let chosen = site
-            .path("run-branch")
+            .path("shift-branch")
             .filter(|p| p.is_file())
             .and_then(|p| records::first_line(&p))
             .filter(|b| !b.is_empty());
@@ -165,7 +165,7 @@ impl Phase<'_> {
     fn helper(&self, v: &mut Verdicts, run: &str, item: &str, wt: &Path) -> Result<Plan, u8> {
         let layout = self.site.layout();
         let parent = layout.helper_field(run, "parent").unwrap_or_default();
-        let parent_wt = work_target::work_target(&self.site.for_run(&parent)).ok();
+        let parent_wt = work_target::work_target(&self.site.for_shift(&parent)).ok();
         let parent_branch = parent_wt.as_deref().map_or_default(current_branch);
         let base = parent_wt
             .as_deref()
@@ -184,7 +184,7 @@ impl Phase<'_> {
         // reviewer, each attempt and each judge of one item have a worktree and a branch apart.
         let role = layout
             .helper_field(run, "role")
-            .filter(|r| nightshift_domain::layout::helper_role_ok(r))
+            .filter(|r| nightshift_domain::layout::agent_role_ok(r))
             .unwrap_or_else(|| "helper".to_owned());
         let (branch, wt) = if role == "helper" {
             (
@@ -571,7 +571,7 @@ fn kept(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> Option<u8> {
         ));
         return Some(1);
     }
-    let run = super::super::named_run().unwrap_or_default();
+    let run = super::super::named_shift().unwrap_or_default();
     if !run.is_empty() && site.layout().helper_field(&run, "item").is_some() {
         v.ok(&format!(
             "worktree already done - {} was already this helper's worktree",

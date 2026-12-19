@@ -35,12 +35,15 @@ const PUNCH: &str =
 
 /// An armed run owned by conversation `s1`.
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", RULES);
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
-    f.file("runs/night/inbox/parking-lot.md", "# Parking lot\n\n---\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file(
+        "shifts/night/inbox/parking-lot.md",
+        "# Parking lot\n\n---\n",
+    );
 }
 
 fn bash(session: &str, command: &str) -> String {
@@ -69,14 +72,14 @@ fn ordinary_work_passes() {
     case(
         "hh-lease-ls",
         armed,
-        &bash("s1", "ls -la .nightshift/runs/night/run/.shift-lease"),
+        &bash("s1", "ls -la .nightshift/shifts/night/runtime/.shift-lease"),
     );
     case(
         "hh-parking-note",
         armed,
         &bash(
             "s1",
-            "echo '- a note' >> .nightshift/runs/night/inbox/parking-lot.md",
+            "echo '- a note' >> .nightshift/shifts/night/inbox/parking-lot.md",
         ),
     );
     case(
@@ -86,7 +89,7 @@ fn ordinary_work_passes() {
     );
     case(
         "hh-unarmed",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         &bash("s1", "rm -rf .nightshift"),
     );
     case(
@@ -106,22 +109,22 @@ fn protected_files_are_refused() {
     case(
         "hh-control-delete",
         armed,
-        &bash("s1", "rm .nightshift/runs/night/run/.shift-armed"),
+        &bash("s1", "rm .nightshift/shifts/night/runtime/.shift-armed"),
     );
     case(
         "hh-control-stop",
         armed,
-        &bash("s1", "touch .nightshift/runs/night/STOP"),
+        &bash("s1", "touch .nightshift/shifts/night/STOP"),
     );
     case(
         "hh-punch-delete",
         armed,
-        &bash("s1", "rm .nightshift/runs/night/punch-list.md"),
+        &bash("s1", "rm .nightshift/shifts/night/punch-list.md"),
     );
     case(
         "hh-lease-read",
         armed,
-        &bash("s1", "cat .nightshift/runs/night/run/.shift-lease"),
+        &bash("s1", "cat .nightshift/shifts/night/runtime/.shift-lease"),
     );
     case(
         "hh-write-rules",
@@ -164,7 +167,10 @@ fn owner_rules_refuse_commands_and_tools() {
 fn the_binding_probe_claims_the_shift() {
     let fresh = |f: &Fixture| {
         armed(f);
-        crate::support::clean(&f.project.join(".nightshift/runs/night/run/.shift-session"));
+        crate::support::clean(
+            &f.project
+                .join(".nightshift/shifts/night/runtime/.shift-session"),
+        );
     };
     case(
         "hh-probe-claims",
@@ -183,7 +189,7 @@ fn a_spent_hard_budget_leaves_only_wrap_up() {
     let spent = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/run/budget.tsv",
+            "shifts/night/runtime/budget.tsv",
             "1. Open one.\thard\t1700000000\taa11\n",
         );
     };
@@ -198,8 +204,8 @@ fn a_spent_hard_budget_leaves_only_wrap_up() {
 #[test]
 fn the_plan_room_holds_its_conversation() {
     let room = |f: &Fixture| {
-        f.file("state-version", "3\n");
-        f.file("run/plan-room", "s1\nclaude\n1797000000\n");
+        f.file("state-version", "4\n");
+        f.file("runtime/plan-room", "s1\nclaude\n1797000000\n");
     };
     case(
         "hh-room-edit",
@@ -211,11 +217,11 @@ fn the_plan_room_holds_its_conversation() {
     case(
         "hh-room-marker",
         room,
-        &bash("s1", "rm .nightshift/run/plan-room"),
+        &bash("s1", "rm .nightshift/runtime/plan-room"),
     );
     let unbound = |f: &Fixture| {
-        f.file("state-version", "3\n");
-        f.file("run/plan-room", "\nclaude\n1797000000\n");
+        f.file("state-version", "4\n");
+        f.file("runtime/plan-room", "\nclaude\n1797000000\n");
     };
     case(
         "hh-room-probe",

@@ -57,7 +57,7 @@ pub fn run(args: &[String]) -> u8 {
     let Some(dir) = dir else {
         return die(&format!("cannot read {project}"), 2);
     };
-    let Ok(site) = Site::open(&dir, super::named_run()) else {
+    let Ok(site) = Site::open(&dir, super::named_shift()) else {
         return die(&format!("cannot read {project}"), 2);
     };
     match compare(&site, &baseline) {

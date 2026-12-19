@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "1796033100",
     "input=1000,cache_write=0,cache_read=0,output=100,reasoning=0",
     "codex/gpt-5.5:input=1000,cache_write=0,cache_read=0,output=100,reasoning=0"
@@ -21,7 +21,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
         "text": "1796032740\tarm\t\tarm\t\n1796033100\t1. First item.\tinput=1000,cache_write=0,cache_read=0,output=100,reasoning=0\ttick\tcodex/gpt-5.5:input=1000,cache_write=0,cache_read=0,output=100,reasoning=0\n"
       },

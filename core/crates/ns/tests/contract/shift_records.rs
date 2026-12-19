@@ -30,28 +30,28 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Budget: soft 30m, hard 1h\n\n  - note\n- [ ] **2. Two.** <!-- id: bb22 -->\n- [ ] **3. Old.**\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", "{\"receipts\": {\"enabled\": true, \"usage\": \"off\"}, \"shift\": {\"itemBudget\": \"soft 2h\"}}\n");
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/budget.tsv", "1. One.\tsoft\t1797000000\taa11\n3. Old.\thard\t1797000100\t\n2. Two.\tsoft\t1797000200\tbb22\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/budget.tsv", "1. One.\tsoft\t1797000000\taa11\n3. Old.\thard\t1797000100\t\n2. Two.\tsoft\t1797000200\tbb22\n");
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         "# Parking lot\n\n---\n\n- First? · why\n- Second? · why\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         "# Snag Log\n\n---\n\n- A snag · seen · open\n",
     );
     f.file(
-        "runs/night/run/usage/inbox-seen",
+        "shifts/night/runtime/usage/inbox-seen",
         "parking-lot\tFirst? · why\n",
     );
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         "sid\n/t/s.jsonl\n3\n4\ncodex\n",
     );
     f.file(
-        "runs/night/run/worker-result",
+        "shifts/night/runtime/worker-result",
         "host=cursor\neffort=low\neffort=xhigh\n",
     );
 }
@@ -101,12 +101,12 @@ fn shift_records_match_the_shell() {
         records::budget_forget(&s, label).expect("the budget is forgotten");
     }
     let read = |f: &Fixture, rel: &str| {
-        std::fs::read_to_string(f.project.join(".nightshift/runs/night").join(rel))
+        std::fs::read_to_string(f.project.join(".nightshift/shifts/night").join(rel))
             .unwrap_or_default()
     };
     assert_eq!(
-        read(&ours, "run/budget.tsv"),
-        read(&theirs, "run/budget.tsv")
+        read(&ours, "runtime/budget.tsv"),
+        read(&theirs, "runtime/budget.tsv")
     );
     for kind in ["parking-lot", "snag-log"] {
         let expected = shell(&theirs, "_ns_inbox_unseen_keys \"$1\" \"$3\"", &[kind]);
@@ -126,8 +126,8 @@ fn shift_records_match_the_shell() {
         records::remember(&s, kind, &keys).expect("the keys are remembered");
     }
     assert_eq!(
-        read(&ours, "run/usage/inbox-seen"),
-        read(&theirs, "run/usage/inbox-seen")
+        read(&ours, "runtime/usage/inbox-seen"),
+        read(&theirs, "runtime/usage/inbox-seen")
     );
     assert_eq!(
         records::session_line(&s, 2),
@@ -153,7 +153,7 @@ fn shift_records_match_the_shell() {
     );
     records::record_reason(&s, "owner-stop", "by\tme  ").expect("the reason is written");
     assert_eq!(
-        read(&ours, "run/.watch-reason"),
-        read(&theirs, "run/.watch-reason")
+        read(&ours, "runtime/.watch-reason"),
+        read(&theirs, "runtime/.watch-reason")
     );
 }

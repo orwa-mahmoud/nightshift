@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 
 use crate::support::{compare_writes_named, Fixture};
 
-const TX: &str = "runs/night/run/provision-transaction.json";
-const STORE: &str = "runs/night/run/provision-baseline";
+const TX: &str = "shifts/night/runtime/provision-transaction.json";
+const STORE: &str = "shifts/night/runtime/provision-baseline";
 
 fn normal(t: &str) -> String {
     let t = Regex::new(r"\b[0-9a-f]{40}\b")
@@ -27,8 +27,8 @@ fn normal(t: &str) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "## Items\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "## Items\n");
 }
 
 fn write(f: &Fixture, rel: &str, bytes: &[u8]) {
@@ -158,7 +158,7 @@ fn record(f: &Fixture) {
     )
     .expect("recipe");
     f.file(
-        "run/capabilities.json",
+        "runtime/capabilities.json",
         "{\"items\": [{\"capability\": \"lint-tool\", \"old\": true}, {\"capability\": \"other\"}]}",
     );
     tx(

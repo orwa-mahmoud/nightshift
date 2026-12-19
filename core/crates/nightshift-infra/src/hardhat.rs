@@ -232,7 +232,7 @@ impl<'a> Guard<'a> {
     }
 
     fn run_rel(&self) -> Option<String> {
-        self.site.layout().relative("run", "")
+        self.site.layout().relative("runtime", "")
     }
 
     fn shell_tool(&self, tool: &str) -> bool {
@@ -379,11 +379,11 @@ impl<'a> Guard<'a> {
     /// Every run whose control files are guarded: each run folder of a workspace that keeps runs,
     /// and the run this session works on; the one place of an earlier layout.
     fn guarded_runs(&self) -> Vec<Option<String>> {
-        if !self.site.keeps_runs() {
+        if !self.site.keeps_shifts() {
             return vec![None];
         }
-        let mut runs: Vec<String> = nightshift_domain::layout::runs(self.site.state());
-        if let Some(r) = self.site.selected_run() {
+        let mut runs: Vec<String> = nightshift_domain::layout::shifts(self.site.state());
+        if let Some(r) = self.site.selected_shift() {
             runs.push(r);
         }
         runs.sort();
@@ -399,7 +399,9 @@ impl<'a> Guard<'a> {
         }
         let shared = [
             self.run_rel().map(|rel| ns.join(rel)),
-            self.site.keeps_runs().then(|| ns.join("runs")),
+            self.site
+                .keeps_shifts()
+                .then(|| ns.join(nightshift_domain::layout::SHIFTS_FOLDER)),
         ];
         c.dirs.extend(
             shared
@@ -413,7 +415,7 @@ impl<'a> Guard<'a> {
     /// The control files, session prefixes and run folders of one guarded run, `None` being the
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
-        let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_run(r));
+        let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));
         for key in CONTROL_KEYS.iter().chain(std::iter::once(&"item-sessions")) {
             let Some(canon) = site
                 .path(key)
@@ -430,9 +432,13 @@ impl<'a> Guard<'a> {
         let Some(run) = run else {
             return;
         };
-        let dir = nightshift_domain::layout::run_dir(self.site.state(), run)
-            .unwrap_or_else(|| format!("runs/{run}"));
-        for d in [ns.join(&dir), ns.join(&dir).join("run")] {
+        let dir = nightshift_domain::layout::shift_dir(self.site.state(), run)
+            .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
+        for d in [
+            ns.join(&dir),
+            ns.join(&dir)
+                .join(nightshift_domain::layout::RUNTIME_FOLDER),
+        ] {
             if let Some(canon) = self.canon(&d.display().to_string()) {
                 c.dirs.push(canon);
             }
@@ -475,7 +481,7 @@ impl<'a> Guard<'a> {
     fn control_prefilter(&self, cmd: &str) -> bool {
         CONTROL_PREFILTER.is_match(cmd)
             || ((self.control_dir_word_in(cmd)
-                || (self.site.keeps_runs() && RUNS_WORD.is_match(cmd)))
+                || (self.site.keeps_shifts() && RUNS_WORD.is_match(cmd)))
                 && DELETE_VERB.is_match(cmd))
     }
 
@@ -751,8 +757,8 @@ impl<'a> Guard<'a> {
         }
     }
 
-    /// The places a restricted mode may write: wrap-up's receipts and inbox, the plan room's plan
-    /// place and record.
+    /// The places a restricted mode may write: wrap-up's receipts and inbox, the plan room's plans
+    /// folder, its staging and its record.
     fn restricted_places(&self, mode: &str) -> Option<Vec<String>> {
         let mut out = Vec::new();
         let keys: &[&str] = match mode {
@@ -769,6 +775,9 @@ impl<'a> Guard<'a> {
                     .path("staging")
                     .or_else(|| self.site.path("drafting-table"))?;
                 out.push(self.canon_or_raw(&place));
+                if let Some(plans) = crate::plans::root(self.site) {
+                    out.push(self.canon_or_raw(&plans));
+                }
                 &["plan-record", "parking-lot", "parked", "snag-log"]
             }
             _ => return None,

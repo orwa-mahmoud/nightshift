@@ -8,7 +8,7 @@
     "Read .nightshift/punch-list.md and .nightshift/shift-log.md, then $NS/STOP."
   ],
   "stdout": {
-    "text": "Read <root0.c>/.nightshift/runs/night/punch-list.md and <root0.c>/.nightshift/runs/night/run/shift-log.md, then <root0.c>/.nightshift/STOP."
+    "text": "Read <root0.c>/.nightshift/shifts/night/punch-list.md and <root0.c>/.nightshift/shifts/night/runtime/shift-log.md, then <root0.c>/.nightshift/STOP."
   },
   "stderr": {
     "text": ""

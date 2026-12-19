@@ -42,12 +42,12 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// A workspace that is its own repository, with one commit, a list and a policy.
 fn repo(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — Night Work: Ünïcode & more\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("runs/night/run/shift-policy.json", POLICY);
+    f.file("shifts/night/runtime/shift-policy.json", POLICY);
     std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
     std::fs::write(f.project.join("env.local"), "SECRET=1\n").expect("a local file");
     git(&f.project, &["init", "-q", "-b", "main"]);
@@ -147,7 +147,7 @@ fn the_worktree_phase_matches_the_shell() {
         |f| {
             repo(f);
             rules(f, r#"{"isolation": "worktree"}"#);
-            f.file("runs/night/run/branch", "feature/x\n");
+            f.file("shifts/night/runtime/branch", "feature/x\n");
         },
         args(WT),
     );
@@ -156,7 +156,7 @@ fn the_worktree_phase_matches_the_shell() {
         |f| {
             repo(f);
             rules(f, r#"{"isolation": "worktree"}"#);
-            f.file("runs/night/run/branch", "main\n");
+            f.file("shifts/night/runtime/branch", "main\n");
         },
         args(WT),
     );
@@ -167,7 +167,7 @@ fn the_worktree_phase_matches_the_shell() {
             rules(f, r#"{"isolation": "worktree"}"#);
             std::fs::remove_file(
                 f.project
-                    .join(".nightshift/runs/night/run/shift-policy.json"),
+                    .join(".nightshift/shifts/night/runtime/shift-policy.json"),
             )
             .expect("the policy goes");
         },
@@ -177,7 +177,7 @@ fn the_worktree_phase_matches_the_shell() {
         "wt-artifact",
         |f| {
             repo(f);
-            f.file("runs/night/run/work-mode", "artifact\n");
+            f.file("shifts/night/runtime/work-mode", "artifact\n");
         },
         args(WT),
     );
@@ -188,7 +188,7 @@ fn the_workspace_checks_match_the_shell() {
     compare_writes(
         "start-preflight",
         "sp-no-site",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         args(WT),
     );
     compare_writes(
@@ -256,9 +256,11 @@ fn a_made_worktree_holds_the_copied_file_and_what_prepare_wrote() {
             .as_deref(),
         Some("prepared")
     );
-    let record =
-        std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-worktree"))
-            .expect("the record");
+    let record = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-worktree"),
+    )
+    .expect("the record");
     assert!(record.contains("shift=9f2c40ab77e51d63\n") && record.contains("branch=shift/"));
 }
 
@@ -273,12 +275,12 @@ fn the_snapshot_phase_matches_the_shell() {
     };
     let snap: &'static [&'static str] = &["--phase", "snapshot"];
     let open = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.**\n",
         );
-        f.file("runs/night/run/deadline", "1797003600\n");
+        f.file("shifts/night/runtime/deadline", "1797003600\n");
     };
     compare_writes_as("start-preflight", "snap-record", open, args(snap), &normal);
     compare_writes_as(
@@ -305,9 +307,9 @@ fn the_snapshot_phase_matches_the_shell() {
         "start-preflight",
         "snap-none",
         |f| {
-            f.file("state-version", "3\n");
+            f.file("state-version", "4\n");
             f.file(
-                "runs/night/punch-list.md",
+                "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
             );
         },
@@ -319,9 +321,9 @@ fn the_snapshot_phase_matches_the_shell() {
         "snap-composed",
         |f| {
             open(f);
-            f.file("runs/night/run/shift-policy.json", POLICY);
+            f.file("shifts/night/runtime/shift-policy.json", POLICY);
             f.file(
-                "runs/night/run/.list-seen",
+                "shifts/night/runtime/.list-seen",
                 "contract\tabc\nitem\taa11\t1. One.\t- [ ] **1. Uno.**\nitem\tgone\tGone.\t- [ ] **Gone.**\n",
             );
         },
@@ -335,17 +337,20 @@ fn the_bind_phase_matches_the_shell() {
     let bind: &'static [&'static str] = &["--phase", "bind"];
     let session = |sid: &'static str, host: &'static str| {
         move |f: &Fixture| {
-            f.file("state-version", "3\n");
+            f.file("state-version", "4\n");
             f.file(
-                "runs/night/punch-list.md",
+                "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
             );
-            f.file("runs/night/run/.shift-armed", "");
+            f.file("shifts/night/runtime/.shift-armed", "");
             f.file(
-                "runs/night/run/.shift-session",
+                "shifts/night/runtime/.shift-session",
                 &format!("{sid}\n/t.jsonl\n\n\n{host}\n"),
             );
-            f.file("runs/night/run/.shift-lease", "sid\nclaude\n1\n\n\n\n");
+            f.file(
+                "shifts/night/runtime/.shift-lease",
+                "sid\nclaude\n1\n\n\n\n",
+            );
         }
     };
     let uuid = "0199f0a1-1c2b-7d3e-8f40-a1b2c3d4e5f6";
@@ -401,7 +406,7 @@ fn the_bind_phase_matches_the_shell() {
         move |f: &Fixture| {
             session("abc", "claude")(f);
             f.file(
-                "run/hook-copies",
+                "runtime/hook-copies",
                 &format!(
                     "{}\tclaude\told\t/x/old\t0.1.0\n{now}\tclaude\tabc\t/x/one\t0.55.0\n{now}\tclaude\tabc\t/x/two\t0.54.0\n{now}\tcodex\tabc\t/x/three\t0.1.0\n",
                     now - 60
@@ -416,14 +421,14 @@ fn the_bind_phase_matches_the_shell() {
 #[test]
 fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
     let f = Fixture::new("bind-two");
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("runs/night/run/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-armed", "");
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         "abc\n/t.jsonl\n\n\nclaude\n",
     );
     let now = std::time::SystemTime::now()
@@ -431,7 +436,7 @@ fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
         .expect("after the epoch")
         .as_secs();
     f.file(
-        "run/hook-copies",
+        "runtime/hook-copies",
         &format!("{now}\tclaude\tabc\t/x/one\t0.55.0\n{now}\tclaude\tabc\t/x/two\t0.54.0\n"),
     );
     let out = Command::new(env!("CARGO_BIN_EXE_ns"))
@@ -447,7 +452,7 @@ fn two_copies_answering_refuse_the_bind_and_take_the_start_back() {
     assert!(text.contains("refuse copies 2 Nightshift copies answer this claude session: /x/one (0.55.0) and /x/two (0.54.0)"), "{text}");
     assert!(!f
         .project
-        .join(".nightshift/runs/night/run/.shift-armed")
+        .join(".nightshift/shifts/night/runtime/.shift-armed")
         .exists());
 }
 
@@ -510,7 +515,7 @@ fn the_preflight_phase_matches_the_shell() {
         |f| {
             pf_site(f);
             f.file(
-                "runs/day/punch-list.md",
+                "shifts/day/punch-list.md",
                 "# Punch List — day\n\n## Items\n\n- [ ] **1. Day.** <!-- id: dd11 -->\n",
             );
         },
@@ -525,7 +530,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
         |f| {
             pf_site(f);
             f.file(
-                "runs/night/run/shift-policy.json",
+                "shifts/night/runtime/shift-policy.json",
                 "{\"schemaVersion\": 2}\n",
             );
         },
@@ -536,7 +541,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
         |f| {
             pf_site(f);
             f.file("archive/2026-12-01/.shift-id", "9f2c40ab77e51d63\n");
-            f.file("archive/2026-12-01/run/shift-policy.json", POLICY);
+            f.file("archive/2026-12-01/runtime/shift-policy.json", POLICY);
         },
         &[],
     );
@@ -546,10 +551,10 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
             pf_site(f);
             std::fs::remove_file(
                 f.project
-                    .join(".nightshift/runs/night/run/shift-policy.json"),
+                    .join(".nightshift/shifts/night/runtime/shift-policy.json"),
             )
             .expect("the policy goes");
-            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Walk.** <!-- id: aa11 -->\n  - Ending: open-ended\n");
+            f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Walk.** <!-- id: aa11 -->\n  - Ending: open-ended\n");
         },
         &[],
     );
@@ -558,7 +563,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
         |f| {
             pf_site(f);
             f.file(
-                "runs/night/punch-list.md",
+                "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
             );
             f.file(
@@ -570,7 +575,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
                 "- [ ] **Example.**\n\n---\n\n- [ ] **Draft.**\n- [ ] **Draft two.**\n",
             );
             f.file(
-                "staging/plans/next.md",
+                "plans/next/punch-list.md",
                 "# Punch List — next\n\n## Items\n\n- [ ] **1. Next.**\n",
             );
         },
@@ -580,7 +585,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
         "pf-provision",
         |f| {
             pf_site(f);
-            f.file("runs/night/run/provision-transaction.json", r#"{"stage":"apply","capabilityId":"c","baseline":{"a.txt":{"existed":true,"digest":"0000","content":"aGkK"}}}"#);
+            f.file("shifts/night/runtime/provision-transaction.json", r#"{"stage":"apply","capabilityId":"c","baseline":{"a.txt":{"existed":true,"digest":"0000","content":"aGkK"}}}"#);
         },
         &[],
     );
@@ -592,7 +597,7 @@ fn the_preflight_reads_tonights_policy_and_work_as_the_shell_does() {
                 "rules.json",
                 &TEMPLATE.replacen('{', "{\n  \"baselineGates\": true,", 1),
             );
-            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Gates\n\n- `true`\n- `exit 3`\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n");
+            f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Gates\n\n- `true`\n- `exit 3`\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n");
         },
         &[],
     );
@@ -604,8 +609,8 @@ fn the_preflight_resets_as_the_shell_does() {
         "pf-paused-deadline",
         |f| {
             pf_site(f);
-            f.file("runs/night/run/STOP", "deadline\n");
-            f.file("runs/night/run/deadline", "1000000000\n");
+            f.file("shifts/night/runtime/STOP", "deadline\n");
+            f.file("shifts/night/runtime/deadline", "1000000000\n");
         },
         &[],
     );
@@ -614,10 +619,10 @@ fn the_preflight_resets_as_the_shell_does() {
         |f| {
             pf_site(f);
             f.file(
-                "runs/night/punch-list.md",
+                "shifts/night/punch-list.md",
                 "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
             );
-            f.file("runs/night/run/.ended", "shiftId=9f2c40ab77e51d63\n");
+            f.file("shifts/night/runtime/.ended", "shiftId=9f2c40ab77e51d63\n");
         },
         &[],
     );
@@ -627,18 +632,21 @@ fn the_preflight_resets_as_the_shell_does() {
             pf_site(f);
             std::fs::remove_file(
                 f.project
-                    .join(".nightshift/runs/night/run/shift-policy.json"),
+                    .join(".nightshift/shifts/night/runtime/shift-policy.json"),
             )
             .expect("the policy goes");
             f.file(
-                "runs/night/run/.ended",
+                "shifts/night/runtime/.ended",
                 "shiftId=9f2c40ab77e51d63\narchiveFolder=2026-12-11\n",
             );
             f.file("archive/2026-12-11/.shift-id", "9f2c40ab77e51d63\n");
-            f.file("archive/2026-12-11/run/shift-policy.json", POLICY);
-            f.file("runs/night/run/usage/marks.tsv", "1797000000\tarm\t\t\t\n");
-            f.file("runs/night/run/.pulse", "1797000500 working\n");
-            f.file("runs/night/run/.shift-armed", "");
+            f.file("archive/2026-12-11/runtime/shift-policy.json", POLICY);
+            f.file(
+                "shifts/night/runtime/usage/marks.tsv",
+                "1797000000\tarm\t\t\t\n",
+            );
+            f.file("shifts/night/runtime/.pulse", "1797000500 working\n");
+            f.file("shifts/night/runtime/.shift-armed", "");
         },
         &[],
     );
@@ -646,8 +654,11 @@ fn the_preflight_resets_as_the_shell_does() {
         "pf-set-aside",
         |f| {
             pf_site(f);
-            f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n");
-            f.file("runs/night/run/usage/marks.tsv", "1797000000\tarm\t\t\t\n");
+            f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n");
+            f.file(
+                "shifts/night/runtime/usage/marks.tsv",
+                "1797000000\tarm\t\t\t\n",
+            );
         },
         &[],
     );

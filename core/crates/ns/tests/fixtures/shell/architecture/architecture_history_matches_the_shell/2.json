@@ -18,11 +18,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts/03-three-cc33"
+      "dir": ".nightshift/shifts/night/receipts/03-three-cc33"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/03-three-cc33.md",
+      "path": ".nightshift/shifts/night/receipts/03-three-cc33.md",
       "bytes": {
         "text": "# 03-three-cc33\n\n* Diagram: updated — split the store\n\n<!-- nightshift:architecture -->\n**Architecture after this item:** [architecture.md](./03-three-cc33/architecture.md)\n<!-- /nightshift:architecture -->\n"
       },
@@ -30,7 +30,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/03-three-cc33/architecture.md",
+      "path": ".nightshift/shifts/night/receipts/03-three-cc33/architecture.md",
       "bytes": {
         "text": "```mermaid\ngraph TD; A-->B; B-->C\n```\n"
       },
@@ -38,7 +38,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/architecture",
+      "path": ".nightshift/shifts/night/runtime/architecture",
       "bytes": {
         "text": "shift=\nlast=03-three-cc33\n"
       },

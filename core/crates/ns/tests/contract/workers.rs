@@ -15,10 +15,10 @@ fn rules() -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: claude\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", &rules());
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("staging/plans/later.md", LIST);
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("plans/later/punch-list.md", LIST);
 }
 
 fn args(project: &Path, rest: &[&str]) -> Vec<String> {
@@ -59,7 +59,7 @@ fn a_default_is_not_changed_while_a_shift_is_armed() {
         "workers-armed",
         |f| {
             site(f);
-            f.file("runs/night/run/.shift-armed", "");
+            f.file("shifts/night/runtime/.shift-armed", "");
         },
         |p| args(p, &["--role", "helper", "--host", "codex"]),
     );

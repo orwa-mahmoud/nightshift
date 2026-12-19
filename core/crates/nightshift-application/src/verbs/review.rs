@@ -126,7 +126,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
     })?;
     let site = Site::choose(&workspace, Some(a.run.clone()))
         .map_err(|e| refuse(format!("run {e}"), "name a run of this project with --run"))?;
-    let run = site.selected_run().unwrap_or_default();
+    let run = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())

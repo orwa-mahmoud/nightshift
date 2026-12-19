@@ -23,15 +23,14 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/punch-list.md",
+      "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
         "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: codex model gpt\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

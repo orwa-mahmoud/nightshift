@@ -87,13 +87,13 @@ pub fn run(args: &[String]) -> u8 {
             1,
         );
     };
-    let Ok(site) = Site::open(&ws, super::named_run()) else {
+    let Ok(site) = Site::open(&ws, super::named_shift()) else {
         return fail(&format!("no .nightshift at {}", ws.display()), 1);
     };
     let mut run = String::new();
-    if site.keeps_runs() {
-        let Some(r) = site.selected_run() else {
-            let runs = nightshift_domain::layout::runs(site.state())
+    if site.keeps_shifts() {
+        let Some(r) = site.selected_shift() else {
+            let runs = nightshift_domain::layout::shifts(site.state())
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(

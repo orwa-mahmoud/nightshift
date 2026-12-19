@@ -19,11 +19,10 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"shift\": {\"isolation\": \"worktree\"}}\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

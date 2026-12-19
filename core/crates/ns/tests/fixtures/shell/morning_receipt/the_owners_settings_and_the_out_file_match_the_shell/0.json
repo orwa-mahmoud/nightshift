@@ -15,7 +15,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"handoff\": {\"view\": \"reviewer\", \"sections\": [\"next\", \"items\", \"snags\"]}}"
       },

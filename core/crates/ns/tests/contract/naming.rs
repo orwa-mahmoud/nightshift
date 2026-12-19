@@ -47,8 +47,13 @@ fn naming_matches_the_shell_runtime() {
         "Fix: the (big) thing".into(),
         "2) Two".into(),
     ];
+    // The shifts' punch lists, live and filed, which the recording was made from; a waiting
+    // plan's document has the same name and is left out.
     let lists = crate::support::record_files(&crate::support::sample_states(), &|p| {
         p.file_name().is_some_and(|n| n == "punch-list.md")
+            && !p
+                .components()
+                .any(|c| c.as_os_str() == nightshift_domain::layout::PLANS_FOLDER)
     });
     for list in lists {
         let text = std::fs::read_to_string(&list).unwrap_or_default();

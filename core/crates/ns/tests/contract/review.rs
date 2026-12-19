@@ -14,18 +14,18 @@ const DONE: &str = "# Punch List — done\n\n## Items\n\n- [x] **1. Keep the hea
 const NEXT: &str = "# Punch List — next\n\n## Items\n\n- [x] **1. Warm up.** <!-- id: cc33 -->\n- [ ] **2. The night's work.** <!-- id: dd44 -->\n- [ ] **3. More of it.** <!-- id: ee55 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", "{}\n");
-    f.file("runs/done/punch-list.md", DONE);
-    f.file("runs/done/receipts/01-keep-the-heading-aa11.md", "# 1. Keep the heading.\n\n## Evidence\n\n![The export](./01-keep-the-heading-aa11/export.png)\n\n<!-- item: 1. Keep the heading. -->\n");
-    f.file("runs/next/punch-list.md", NEXT);
-    f.file("runs/next/run/.shift-armed", "");
-    f.file("runs/next/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("shifts/done/punch-list.md", DONE);
+    f.file("shifts/done/receipts/01-keep-the-heading-aa11.md", "# 1. Keep the heading.\n\n## Evidence\n\n![The export](./01-keep-the-heading-aa11/export.png)\n\n<!-- item: 1. Keep the heading. -->\n");
+    f.file("shifts/next/punch-list.md", NEXT);
+    f.file("shifts/next/runtime/.shift-armed", "");
+    f.file("shifts/next/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file(
-        "runs/next/run/usage/marks.tsv",
+        "shifts/next/runtime/usage/marks.tsv",
         "1700000000\t\t\tarm\t\n1700000060\t1. Warm up.\t\ttick\t\n",
     );
-    f.file("staging/plans/later.md", "# Punch List — later\n\n## Items\n\n- [ ] **First planned.** <!-- id: p1p1 -->\n- [ ] **Second planned.** <!-- id: p2p2 -->\n\n## Notes\n\nKept.\n");
+    f.file("plans/later/punch-list.md", "# Punch List — later\n\n## Items\n\n- [ ] **First planned.** <!-- id: p1p1 -->\n- [ ] **Second planned.** <!-- id: p2p2 -->\n\n## Notes\n\nKept.\n");
 }
 
 fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
@@ -50,7 +50,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
 fn record(f: &Fixture) -> review::Review {
     review::parse(&read(
         f,
-        "runs/done/receipts/01-keep-the-heading-aa11/review.md",
+        "shifts/done/receipts/01-keep-the-heading-aa11/review.md",
     ))
 }
 
@@ -71,7 +71,7 @@ fn with<'a>(first: &'a str, rest: &[&'a str]) -> Vec<&'a str> {
 fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
     let f = Fixture::new("review-comment");
     site(&f);
-    let receipt = read(&f, "runs/done/receipts/01-keep-the-heading-aa11.md");
+    let receipt = read(&f, "shifts/done/receipts/01-keep-the-heading-aa11.md");
     let (out, err, code) = ns(
         &f,
         &with(
@@ -126,7 +126,7 @@ fn a_comment_reaches_the_next_shift_once_and_its_reply_shows_under_it() {
         (Kind::Question, "Evidence — The export", 1)
     );
     assert_eq!(
-        read(&f, "runs/done/receipts/01-keep-the-heading-aa11.md"),
+        read(&f, "shifts/done/receipts/01-keep-the-heading-aa11.md"),
         receipt,
         "the receipt is as it was"
     );
@@ -294,7 +294,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
     let at = format!("drafts/revision-of-1-keep-the-heading-{first}.md");
     assert!(table.contains(&format!("]({at})")), "{table}");
     let draft = nightshift_domain::nav::without(&read(&f, &format!("staging/{at}")));
-    assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of run done](../../runs/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
+    assert!(draft.contains("# Revision of 1. Keep the heading\n\n- Revises [item aa11 of run done](../../shifts/done/receipts/01-keep-the-heading-aa11.md).\n- Sent back by Sam: The PDF still shows the old heading.\n- Done when:\n  1. The export keeps its heading.\n  2. The old file still opens.\n  3. The PDF still shows the old heading.\n"), "{draft}");
 
     // To a place in a plan.
     let (out, _, code) = ns(
@@ -316,7 +316,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
         ),
     );
     assert_eq!(code, 0, "{out}");
-    let plan = read(&f, "staging/plans/later.md");
+    let plan = read(&f, "plans/later/punch-list.md");
     let order: Vec<&str> = plan.lines().filter(|l| l.starts_with("- [ ]")).collect();
     assert!(
         order[0].contains("First planned")
@@ -331,7 +331,7 @@ fn sending_back_opens_a_revision_where_the_person_chose_and_keeps_every_one() {
 fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
     let f = Fixture::new("review-now");
     site(&f);
-    let receipt = read(&f, "runs/done/receipts/01-keep-the-heading-aa11.md");
+    let receipt = read(&f, "shifts/done/receipts/01-keep-the-heading-aa11.md");
     let first = ns(
         &f,
         &with(
@@ -380,7 +380,7 @@ fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
     );
     assert_eq!(code, 1, "{out}");
     assert!(out.starts_with("refuse run done has no shift on"), "{out}");
-    f.file("runs/next/receipts/01-warm-up-cc33.md", "# 1. Warm up.\n");
+    f.file("shifts/next/receipts/01-warm-up-cc33.md", "# 1. Warm up.\n");
     let (out, _, code) = ns(
         &f,
         &[
@@ -398,7 +398,7 @@ fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
         ],
     );
     assert_eq!(code, 0, "{out}");
-    let running: Vec<String> = read(&f, "runs/next/punch-list.md")
+    let running: Vec<String> = read(&f, "shifts/next/punch-list.md")
         .lines()
         .filter(|l| l.starts_with("- ["))
         .map(str::to_owned)
@@ -428,7 +428,7 @@ fn a_revision_goes_into_a_running_shift_and_the_record_keeps_each_in_order() {
     );
     assert_eq!(places[1].0, "plan later");
     assert_eq!(
-        read(&f, "runs/done/receipts/01-keep-the-heading-aa11.md"),
+        read(&f, "shifts/done/receipts/01-keep-the-heading-aa11.md"),
         receipt
     );
 }

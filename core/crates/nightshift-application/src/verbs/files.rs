@@ -16,7 +16,7 @@ fn fail(message: &str) -> u8 {
 /// `ns files [--project DIR] [--run NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut named, mut as_json) =
-        (super::default_project(), super::named_run(), false);
+        (super::default_project(), super::named_shift(), false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {

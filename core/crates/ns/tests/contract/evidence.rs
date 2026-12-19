@@ -23,9 +23,9 @@ const LIST: &str = "# Punch List — night\n\n## Items\n\n\
 - [ ] **9. Note.** <!-- id: ii99 -->\n  - Evidence: check: report\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
-    let r = "runs/night/receipts";
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    let r = "shifts/night/receipts";
     f.file(&format!("{r}/01-shots-aa11.md"), "# 1. Shots\n");
     f.file(&format!("{r}/01-shots-aa11/b.json"), "{not json");
     std::fs::write(
@@ -67,7 +67,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
             .arg("bash")
             .arg(f.project.join(".nightshift"))
             .arg(&f.project)
-            .arg(f.project.join(".nightshift/runs/night/punch-list.md"))
+            .arg(f.project.join(".nightshift/shifts/night/punch-list.md"))
             .args(args)
             .env("NIGHTSHIFT_RUN", "night");
         crate::recorded::shell(&mut command)
@@ -79,7 +79,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
 }
 
 fn tree(f: &Fixture) -> Vec<(String, String)> {
-    let root = f.project.join(".nightshift/runs/night");
+    let root = f.project.join(".nightshift/shifts/night");
     let mut out = Vec::new();
     let mut stack = vec![root.clone()];
     while let Some(d) = stack.pop() {
@@ -117,7 +117,7 @@ fn evidence_is_checked_as_the_shell_checks_it() {
     site(&theirs);
     site(&ours);
     let native = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
-    let list = std::fs::read_to_string(ours.project.join(".nightshift/runs/night/punch-list.md"))
+    let list = std::fs::read_to_string(ours.project.join(".nightshift/shifts/night/punch-list.md"))
         .expect("the list");
     for label in [
         "1. Shots.",

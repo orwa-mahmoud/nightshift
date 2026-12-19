@@ -22,7 +22,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "<root0.c>/.nightshift/rollout.jsonl\tcodex\t\trollout\t0\tinput=1000,cache_write=0,cache_read=0,output=100,reasoning=0\tinput=5000,cache_write=0,cache_read=0,output=500,reasoning=0\t\n<root0.c>/.nightshift/session.jsonl\tclaude\topus\ttranscript-incremental\t10\tinput=0,output=0\tinput=40,output=6\t\n"
       },

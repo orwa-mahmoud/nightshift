@@ -11,7 +11,7 @@ use regex::Regex;
 fn file(site: &Fixture, name: &str) -> String {
     let text = std::fs::read_to_string(
         site.project
-            .join(".nightshift/runs/night/run/usage")
+            .join(".nightshift/shifts/night/runtime/usage")
             .join(name),
     )
     .unwrap_or_default();
@@ -111,9 +111,9 @@ fn usage_records_match_the_shell() {
     let shell_site = Fixture::new("usage-shell");
     let native_site = Fixture::new("usage-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
-        site.file("runs/night/run/shift-log.md", "");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
+        site.file("shifts/night/runtime/shift-log.md", "");
     }
     std::env::set_var("NIGHTSHIFT_RUN", "night");
     let native =

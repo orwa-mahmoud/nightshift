@@ -471,7 +471,7 @@
             "name",
             "date-name"
           ],
-          "description": "How a shift's archive folder is named: date by the day (YYYY-MM-DD, then YYYY-MM-DD-shift-2 for a later shift that day), shift by its id (shift-<id>), name by the name on the punch list's title line, and date-name by both (YYYY-MM-DD-<name>). A shift with no name files by date under name and date-name. Every shift gets a folder of its own either way, laid out like the live site."
+          "description": "How a shift's archive folder is named: name by the name on the punch list's title line (the default), date by the day (YYYY-MM-DD, then YYYY-MM-DD-shift-2 for a later shift that day), shift by its id (shift-<id>), and date-name by both (YYYY-MM-DD-<name>). A shift with no name files by date under name and date-name. Each shift's folder moves into the archive whole, holding its punch list, receipts, agents and runtime files directly."
         },
         "templatePath": {
           "type": "string",
@@ -483,10 +483,10 @@
         }
       }
     },
-    "runs": {
+    "shifts": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where each shift's live state is kept while it runs: one folder per run under .nightshift/runs/.",
+      "description": "Where each shift is kept from Start until it is filed: one folder per shift under .nightshift/shifts/, the plan's own folder moved there whole.",
       "properties": {
         "layout": {
           "type": "string",
@@ -496,7 +496,7 @@
             "name",
             "date-name"
           ],
-          "description": "How a run's folder is named, with the same choices as archive.layout: name by the name on the plan's title line (the default), date by the day (then -shift-2 for a later run that day), shift by its id, and date-name by both. A run with no name is named by date."
+          "description": "How a shift's folder is named, with the same choices as archive.layout: name by the name on the plan's title line (the default), date by the day (then -shift-2 for a later shift that day), shift by its id, and date-name by both. A shift with no name is named by date."
         }
       }
     },

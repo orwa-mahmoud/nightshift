@@ -8,7 +8,7 @@
     "Is the flag ready?\n\nTwo lines."
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/night/inbox/messages.md\n"
+    "text": "<root0.c>/.nightshift/shifts/night/inbox/messages.md\n"
   },
   "stderr": {
     "text": ""
@@ -17,11 +17,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox"
+      "dir": ".nightshift/shifts/night/inbox"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/messages.md",
+      "path": ".nightshift/shifts/night/inbox/messages.md",
       "bytes": {
         "text": "# Messages\n\n## Owner · 2026-12-12 18:41:27 (UTC+04:00)\n\nIs the flag ready?\n\nTwo lines.\n"
       },

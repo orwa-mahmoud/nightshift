@@ -8,7 +8,7 @@
     "night"
   ],
   "stdout": {
-    "text": "kept .nightshift/staging/plans/night-work.md\n"
+    "text": "kept .nightshift/plans/night-work/punch-list.md\n"
   },
   "stderr": {
     "text": ""

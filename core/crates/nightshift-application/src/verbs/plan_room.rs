@@ -41,7 +41,7 @@ fn site_of(verb: &str, project: &Path, setup_hint: &str) -> Result<Site, u8> {
             1,
         ));
     }
-    Site::open(&ws, super::named_run())
+    Site::open(&ws, super::named_shift())
         .map_err(|e| fail(verb, &format!("the layout table cannot be read: {e}"), 1))
 }
 
@@ -84,10 +84,17 @@ fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
 /// What entering resumes from: the record, its open plans, the decision threads, the waiting
 /// plans and what waits for review.
 fn record(site: &Site) {
-    if scaffold::scaffold(site, &["plan-record".to_owned()]).is_err() {
-        eprintln!("plan-enter: could not create {}", site.name("plan-record"));
+    if nightshift_infra::plans::root(site).is_some() {
+        println!(
+            "plan folder {}<name>/ from the first planning session: start it with ns plan-new --name <working title>, keep the discussion in its discussion.md and its decision threads in its decisions/, one file each",
+            plan_room::place_name(site)
+        );
+    } else {
+        if scaffold::scaffold(site, &["plan-record".to_owned()]).is_err() {
+            eprintln!("plan-enter: could not create {}", site.name("plan-record"));
+        }
+        println!("plan record {}", site.name("plan-record"));
     }
-    println!("plan record {}", site.name("plan-record"));
     let open = plan_room::record_open(site);
     if open.is_empty() {
         println!("open plan: none");
@@ -95,7 +102,7 @@ fn record(site: &Site) {
     for line in open {
         println!("open plan: {line}");
     }
-    if archive::site_shares(site, "decisions") {
+    if archive::site_shares(site, "decisions") && nightshift_infra::plans::root(site).is_none() {
         println!(
             "decision threads go in {}, one file each",
             site.name("decisions")
@@ -104,7 +111,7 @@ fn record(site: &Site) {
     for thread in plan_room::threads_open(site) {
         println!("open thread: {thread}");
     }
-    if site.path("plans").is_some() {
+    if nightshift_infra::plans::root(site).is_some() {
         let plans = plan_room::plans(site);
         if plans.is_empty() {
             println!("plan file: none");
@@ -185,14 +192,17 @@ pub fn run_exit(args: &[String]) -> u8 {
         println!("plan room was not open");
         return 0;
     }
-    if plan_room::leave(&site, "ran plan-exit in a terminal").is_err() {
+    let Ok(renamed) = plan_room::leave(&site, "ran plan-exit in a terminal") else {
         return fail(
             "plan-exit",
             &format!("could not remove {}", site.name("plan-room")),
             1,
         );
-    }
+    };
     println!("plan room closed: nothing is fenced any more");
+    for line in renamed {
+        println!("plan {line}");
+    }
     0
 }
 
@@ -223,7 +233,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let site = match Site::open(&ws, super::named_run()) {
+    let site = match Site::open(&ws, super::named_shift()) {
         Ok(site) => site,
         Err(e) => {
             return Err(refuse(
@@ -245,10 +255,7 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
             Some("preview the move to run folders with ns migrate-state, make it with --apply"),
         ));
     };
-    let plan_file = site
-        .path("plans")
-        .unwrap_or_default()
-        .join(format!("{key}.md"));
+    let plan_file = nightshift_infra::plans::list_of(&site, plan).unwrap_or_default();
     let Some(text) = fs::read_to_string(&plan_file)
         .ok()
         .filter(|_| is_plain_file(&plan_file))

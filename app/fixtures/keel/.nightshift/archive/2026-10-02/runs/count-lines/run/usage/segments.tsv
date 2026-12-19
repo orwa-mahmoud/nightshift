@@ -1,1 +1,0 @@
-sess-count	claude	claude-sonnet	payload	0	input=0,cache_write=0,cache_read=0,output=0,reasoning=0	input=100,cache_write=10,cache_read=200,output=40,reasoning=5

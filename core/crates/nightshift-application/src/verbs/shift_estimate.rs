@@ -103,7 +103,7 @@ pub fn run(args: &[String]) -> u8 {
     if !is_plain_folder(&ws.join(nightshift_domain::layout::STATE_FOLDER)) {
         return fail(&format!("no .nightshift/ at {}", ws.display()));
     }
-    let site = match Site::open(&ws, super::named_run()) {
+    let site = match Site::open(&ws, super::named_shift()) {
         Ok(s) => s,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };

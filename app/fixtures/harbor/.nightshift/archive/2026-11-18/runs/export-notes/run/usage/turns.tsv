@@ -1,2 +1,0 @@
-sess-mina	1	input=1000,cache_write=200,cache_read=3000,output=400,reasoning=50	w1ex
-sess-helper	2	input=800,cache_write=100,cache_read=2000,output=300,reasoning=40	n2co

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{LayoutTable, HELPERS_FOLDER, LAYOUT_VERSION, STATE_FOLDER};
+use nightshift_domain::layout::{LayoutTable, AGENTS_FOLDER, LAYOUT_VERSION, STATE_FOLDER};
 use nightshift_domain::run_records::{self as records, RunId};
 use nightshift_infra::record_files;
 
@@ -34,7 +34,7 @@ pub fn unreadable(path: &Path, e: &std::io::Error) -> RunError {
 pub fn in_run(table: &LayoutTable, key: &str) -> Result<String, RunError> {
     table
         .path_at(LAYOUT_VERSION, key)
-        .and_then(|p| p.strip_prefix("runs/*/"))
+        .and_then(nightshift_domain::layout::shift_tail)
         .map(str::to_owned)
         .ok_or_else(|| RunError::Unreadable(format!("the layout keeps no per-run {key}")))
 }
@@ -91,9 +91,10 @@ fn is_folder(path: &Path) -> Result<bool, RunError> {
     record_files::is_folder(path).map_err(|e| unreadable(path, &e))
 }
 
-/// The folder of the shift `name` filed in the archive folder `archive`: `archive/<archive>/
-/// runs/<name>`, when it holds the shift's punch list. A folder that holds only some of a
-/// shift's files, the rest filed elsewhere, is not a run of its own.
+/// The folder of the shift filed as `archive/<archive>/`, when it holds the shift's punch list. A
+/// filed shift's folder is the shift's own, so its name is the folder's: `name` names the same
+/// folder. A folder that holds only some of a shift's files, the rest filed elsewhere, is not a
+/// shift of its own.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout keeps no archive.
@@ -103,15 +104,13 @@ pub fn filed_shift(
     archive: &str,
     name: &str,
 ) -> Result<Option<PathBuf>, RunError> {
-    if !records::is_archive_folder(archive) || !records::is_run_name(name) {
+    if !records::is_archive_folder(archive) || !records::is_run_name(name) || name != archive {
         return Ok(None);
     }
     let dir = project
         .join(STATE_FOLDER)
         .join(shared(table, "archive")?)
-        .join(archive)
-        .join(shared(table, "runs")?)
-        .join(name);
+        .join(archive);
     if !is_folder(&dir)? {
         return Ok(None);
     }
@@ -126,17 +125,14 @@ pub fn filed_shift(
 /// A folder cannot be listed, or the layout keeps no archive.
 pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, RunError> {
     let archive_root = project.join(STATE_FOLDER).join(shared(table, "archive")?);
-    let runs = shared(table, "runs")?;
     let mut out = Vec::new();
     for archive in folder_names(&archive_root)? {
-        for name in folder_names(&archive_root.join(&archive).join(&runs))? {
-            if let Some(dir) = filed_shift(table, project, &archive, &name)? {
-                out.push(Filed {
-                    archive: archive.clone(),
-                    name,
-                    dir,
-                });
-            }
+        if let Some(dir) = filed_shift(table, project, &archive, &archive)? {
+            out.push(Filed {
+                name: archive.clone(),
+                archive,
+                dir,
+            });
         }
     }
     out.sort_by(|a, b| (&a.archive, &a.name).cmp(&(&b.archive, &b.name)));
@@ -164,7 +160,7 @@ pub fn shift_dir(
         }
         let dir = project
             .join(STATE_FOLDER)
-            .join(shared(table, "runs")?)
+            .join(shared(table, "shifts")?)
             .join(shift);
         Ok(is_folder(&dir)?.then_some(dir))
     };
@@ -202,7 +198,7 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
         };
         if let Some(owner_dir) = of_owner {
             let helper = owner_dir
-                .join(HELPERS_FOLDER)
+                .join(AGENTS_FOLDER)
                 .join(format!("{}-{item}", role.word()));
             if is_folder(&helper)? {
                 return Ok(Some(helper));
@@ -281,23 +277,23 @@ pub fn has_extension(name: &str, ext: &str) -> bool {
 /// Only these are watched: worktrees and saved evidence can hold whole code trees.
 pub const RECORD_FOLDERS: [&str; 20] = [
     "",
-    "runs",
-    "runs/*",
-    "runs/*/inbox",
-    "runs/*/inbox/decisions",
-    "runs/*/receipts",
-    "runs/*/run",
+    "shifts",
+    "shifts/*",
+    "shifts/*/inbox",
+    "shifts/*/inbox/decisions",
+    "shifts/*/receipts",
+    "shifts/*/runtime",
+    "plans",
+    "plans/*",
+    "plans/*/decisions",
     "staging",
-    "staging/plans",
     "inbox",
     "inbox/decisions",
     "archive",
     "archive/*",
-    "archive/*/runs",
-    "archive/*/runs/*",
-    "archive/*/runs/*/inbox",
-    "archive/*/runs/*/inbox/decisions",
-    "archive/*/runs/*/receipts",
+    "archive/*/inbox",
+    "archive/*/inbox/decisions",
+    "archive/*/receipts",
     "schedules",
     "schedules/runs/*",
 ];

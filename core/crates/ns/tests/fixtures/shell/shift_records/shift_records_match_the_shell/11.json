@@ -19,7 +19,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/inbox-seen",
+      "path": ".nightshift/shifts/night/runtime/usage/inbox-seen",
       "bytes": {
         "text": "parking-lot\tFirst? · why\nparking-lot\tFirst?\nparking-lot\tSecond?\n"
       },

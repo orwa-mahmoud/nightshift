@@ -34,10 +34,10 @@ fn get_matches_the_shell_runtime() {
     ];
     for (name, policy) in cases {
         let site = Fixture::new(name);
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(text) = policy {
-            site.file("runs/night/run/shift-policy.json", &text);
+            site.file("shifts/night/runtime/shift-policy.json", &text);
         }
         let dir = site.project.to_string_lossy().into_owned();
         compare(
@@ -80,13 +80,13 @@ fn resolve_matches_the_shell_runtime() {
     ];
     for (name, rules, snapshot) in cases {
         let site = Fixture::new(&format!("resolve-{name}"));
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(rules) = rules {
             site.file("rules.json", rules);
         }
         if let Some(snapshot) = snapshot {
-            site.file("runs/night/run/shift-policy.json", snapshot);
+            site.file("shifts/night/runtime/shift-policy.json", snapshot);
         }
         compare("shift-policy", &site, Some("night"), &["resolve"]);
         compare(
@@ -130,8 +130,8 @@ fn defaults_get_matches_the_shell_runtime() {
     ];
     for (name, legacy, rules) in cases {
         let site = Fixture::new(&format!("defaults-{name}"));
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if let Some(legacy) = legacy {
             site.file("shift-defaults.json", legacy);
         }
@@ -147,13 +147,13 @@ fn defaults_set_matches_the_shell_runtime() {
     use crate::support::compare_writes;
     let site = |rules: Option<&'static str>, armed: bool| {
         move |f: &Fixture| {
-            f.file("state-version", "3\n");
-            f.file("runs/night/punch-list.md", "# Punch List — night\n");
+            f.file("state-version", "4\n");
+            f.file("shifts/night/punch-list.md", "# Punch List — night\n");
             if let Some(rules) = rules {
                 f.file("rules.json", rules);
             }
             if armed {
-                f.file("runs/night/run/.shift-armed", "");
+                f.file("shifts/night/runtime/.shift-armed", "");
             }
         }
     };
@@ -224,8 +224,8 @@ fn set_writes_the_policy_the_shell_writes() {
     let candidate = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","createdAt":"2026-12-12T00:00:00Z","source":"composition","deadlineEpoch":null,"verificationLevel":"final","toolingPolicy":"existing-tools"}"#;
     let site = |list: &'static str, rules: bool, armed: bool, cand: &'static str| {
         move |f: &Fixture| {
-            f.file("state-version", "3\n");
-            f.file("runs/night/punch-list.md", list);
+            f.file("state-version", "4\n");
+            f.file("shifts/night/punch-list.md", list);
             f.file("candidate.json", cand);
             if rules {
                 f.file(
@@ -234,7 +234,7 @@ fn set_writes_the_policy_the_shell_writes() {
                 );
             }
             if armed {
-                f.file("runs/night/run/.shift-armed", "");
+                f.file("shifts/night/runtime/.shift-armed", "");
             }
         }
     };

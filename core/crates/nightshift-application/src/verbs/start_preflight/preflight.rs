@@ -84,19 +84,7 @@ impl Main<'_> {
         }
         let orders = self.count("work-orders", nightshift_domain::punch::open_boxes_anywhere);
         let drafts = nightshift_infra::drafts::waiting(&self.site).drafts;
-        let plans = self
-            .site
-            .path("plans")
-            .filter(|d| state_dir::is_plain_folder(d))
-            .and_then(|d| fs::read_dir(d).ok())
-            .map_or(0, |e| {
-                e.filter_map(Result::ok)
-                    .filter(|e| {
-                        e.path().extension().is_some_and(|x| x == "md")
-                            && state_dir::is_plain_file(&e.path())
-                    })
-                    .count()
-            });
+        let plans = nightshift_infra::plans::waiting(&self.site).len();
         v.ok(&format!(
             "staged orders={orders} drafts={drafts} plans={plans}"
         ));

@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/turns.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/turns.tsv",
       "bytes": {
         "text": "t1\t4\tinput=9\t1.%20One%3B%20with%20%40%20and%20%2F@2;2.%20Two@4\nt2\t4\tinput=7\t\nt3\t4\toutput=1\t\n"
       },

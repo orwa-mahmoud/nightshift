@@ -97,7 +97,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     let named = (!asked.run.is_empty())
         .then_some(asked.run.clone())
-        .or_else(super::named_run);
+        .or_else(super::named_shift);
     let site = match Site::choose(&workspace, named) {
         Ok(site) => site,
         Err(e) => return usage(&e),

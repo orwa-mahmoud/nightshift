@@ -10,7 +10,7 @@
     "claude"
   ],
   "stdout": {
-    "text": "refuse item no open item with id zz99 in .nightshift/runs/night/punch-list.md\nrepair pass the id of an open item, from its <!-- id: --> comment\n"
+    "text": "refuse item no open item with id zz99 in .nightshift/shifts/night/punch-list.md\nrepair pass the id of an open item, from its <!-- id: --> comment\n"
   },
   "stderr": {
     "text": ""

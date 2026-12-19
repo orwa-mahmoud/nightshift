@@ -20,12 +20,12 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "3\n");
+        place.file("state-version", "4\n");
         place.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n",
         );
-        place.file("runs/night/receipts/01-names-aa11.md", "# 1. Names\n");
+        place.file("shifts/night/receipts/01-names-aa11.md", "# 1. Names\n");
         place
     }
 
@@ -80,7 +80,7 @@ impl Place {
 #[test]
 fn a_decision_put_off_waits_as_one_draft_and_keeps_its_default() {
     let place = Place::new("one");
-    let file = "runs/night/inbox/decisions/keep-the-old-names-ab12.md";
+    let file = "shifts/night/inbox/decisions/keep-the-old-names-ab12.md";
     place.file(file, ASKED);
     let mut windows: Vec<_> = (0..2)
         .map(|_| {
@@ -98,11 +98,11 @@ fn a_decision_put_off_waits_as_one_draft_and_keeps_its_default() {
 
     let draft = place.read(&format!("staging/drafts/{}", drafts[0]));
     assert!(
-        draft.contains("priority: high\ntags: docs, privacy\nfrom: [Keep the old names?](../../runs/night/inbox/decisions/keep-the-old-names-ab12.md)\n"),
+        draft.contains("priority: high\ntags: docs, privacy\nfrom: [Keep the old names?](../../shifts/night/inbox/decisions/keep-the-old-names-ab12.md)\n"),
         "{draft}"
     );
     assert!(
-        draft.ends_with("# Keep the old names?\n\nThe folders are read by [one script](../../runs/night/receipts/01-names-aa11.md).\n\n- Keep them.\n- Rename them and the script.\n\n**Default:** keep them.\n**Rollback:** rename later.\n"),
+        draft.ends_with("# Keep the old names?\n\nThe folders are read by [one script](../../shifts/night/receipts/01-names-aa11.md).\n\n- Keep them.\n- Rename them and the script.\n\n**Default:** keep them.\n**Rollback:** rename later.\n"),
         "{draft}"
     );
     let answered = place.read(file);
@@ -128,7 +128,7 @@ fn a_decision_put_off_waits_as_one_draft_and_keeps_its_default() {
 fn a_follow_up_item_carries_the_question_and_its_default() {
     let place = Place::new("follow");
     place.file(
-        "runs/night/inbox/decisions/keep-the-old-names-ab12.md",
+        "shifts/night/inbox/decisions/keep-the-old-names-ab12.md",
         ASKED,
     );
     place.done(&[
@@ -140,13 +140,13 @@ fn a_follow_up_item_carries_the_question_and_its_default() {
         "--by",
         "Mina",
     ]);
-    let plan = place.read("staging/plans/tidy-names.md");
+    let plan = place.read("plans/tidy-names/punch-list.md");
     let item = plan.split("- [ ] **Keep the old names?**").nth(1).unwrap();
     for line in [
-        "[one script](../../runs/night/receipts/01-names-aa11.md)",
+        "[one script](../../shifts/night/receipts/01-names-aa11.md)",
         "  - Rename them and the script.",
         "**Default:** keep them.",
-        "  - Decision: [ab12](../../runs/night/inbox/decisions/keep-the-old-names-ab12.md)",
+        "  - Decision: [ab12](../../shifts/night/inbox/decisions/keep-the-old-names-ab12.md)",
     ] {
         assert!(item.contains(line), "{line} is not in\n{item}");
     }
@@ -156,7 +156,7 @@ fn a_follow_up_item_carries_the_question_and_its_default() {
 fn a_live_question_put_off_after_its_default_shipped_still_tells_the_shift() {
     let place = Place::new("live");
     place.file(
-        "runs/night/inbox/decisions/keep-the-old-names-ab12.md",
+        "shifts/night/inbox/decisions/keep-the-old-names-ab12.md",
         &ASKED.replace(
             "status: open\n",
             "status: open\nask-until: 1700000600\non-timeout: default\nask-state: applied\n",
@@ -171,7 +171,7 @@ fn a_live_question_put_off_after_its_default_shipped_still_tells_the_shift() {
         "--submission",
         "press-1",
     ]);
-    let told = place.read("runs/night/inbox/messages.md");
+    let told = place.read("shifts/night/inbox/messages.md");
     assert!(told.contains("your default stands"), "{told}");
     assert_eq!(place.drafts().len(), 1);
 }

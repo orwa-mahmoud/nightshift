@@ -137,11 +137,7 @@ fn draft(site: &Site, p: &Value) -> Result<(), String> {
 fn plan(site: &Site, p: &Value) -> Result<(), String> {
     for one in list(p, "plans") {
         let name = text(one, "name");
-        start_named(site, name)?;
-        let file = site
-            .path("plans")
-            .ok_or("the layout keeps no plans folder")?
-            .join(format!("{}.md", nightshift_domain::naming::slug(name)));
+        let file = start_named(site, name)?.file().to_path_buf();
         let mut plan = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         let mut edits = vec![Edit::Gates {
             commands: words(one, "gates"),

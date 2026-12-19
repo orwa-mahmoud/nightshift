@@ -73,10 +73,10 @@ fn run_active(site: &Site) -> bool {
 }
 
 fn active(site: &Site) -> bool {
-    if site.keeps_runs() && site.selected_run().is_none() {
-        return nightshift_domain::layout::runs(site.state())
+    if site.keeps_shifts() && site.selected_shift().is_none() {
+        return nightshift_domain::layout::shifts(site.state())
             .iter()
-            .any(|r| run_active(&site.for_run(r)));
+            .any(|r| run_active(&site.for_shift(r)));
     }
     run_active(site)
 }
@@ -285,7 +285,7 @@ pub fn run(hook: &Hook) -> u8 {
         let reason = hook
             .workspace()
             .and_then(|w| {
-                Site::open(&w, crate::verbs::named_run())
+                Site::open(&w, crate::verbs::named_shift())
                     .ok()
                     .map(|s| (w, s))
             })
@@ -295,7 +295,7 @@ pub fn run(hook: &Hook) -> u8 {
                     site.table(),
                     &w.display().to_string(),
                     nightshift_domain::layout::layout_version(site.state()),
-                    &site.selected_run().unwrap_or_default(),
+                    &site.selected_shift().unwrap_or_default(),
                     &reason,
                 )
             });

@@ -18,11 +18,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence"
+      "dir": ".nightshift/shifts/night/runtime/evidence"
     }
   ]
 }

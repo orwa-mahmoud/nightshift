@@ -151,7 +151,7 @@ pub(super) fn report_due(site: &Site) -> Option<String> {
     let label = active::item(site).filter(|l| !l.is_empty())?;
     let receipt = receipt_paths::path(site, &label, None);
     if !receipt.is_file()
-        && !helpers::held_items(site, &site.selected_run().unwrap_or_default()).is_empty()
+        && !helpers::held_items(site, &site.selected_shift().unwrap_or_default()).is_empty()
     {
         return None;
     }

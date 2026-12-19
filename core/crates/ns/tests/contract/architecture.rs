@@ -27,30 +27,30 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
         "rules.json",
         "{\"receipts\": {\"evidence\": {\"architecture\": \"on\"}}}\n",
     );
-    f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n- [x] **3. Three.** <!-- id: cc33 -->\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n- [x] **3. Three.** <!-- id: cc33 -->\n");
     for (name, line) in [
         ("01-one-aa11", "- Diagram: updated — added the queue"),
         ("02-two-bb22", "Diagram: unchanged — docs"),
         ("03-three-cc33", "* Diagram: updated — split the store"),
     ] {
         f.file(
-            &format!("runs/night/receipts/{name}.md"),
+            &format!("shifts/night/receipts/{name}.md"),
             &format!("# {name}\n\n{line}\n"),
         );
     }
     f.file(
-        "runs/night/receipts/architecture.md",
+        "shifts/night/receipts/architecture.md",
         "```mermaid\ngraph TD; A-->B\n```\n",
     );
 }
 
 fn tree(f: &Fixture) -> Vec<(String, String)> {
-    let root = f.project.join(".nightshift/runs/night");
+    let root = f.project.join(".nightshift/shifts/night");
     let mut out = Vec::new();
     let mut stack = vec![root.clone()];
     while let Some(d) = stack.pop() {
@@ -84,7 +84,7 @@ fn architecture_history_matches_the_shell() {
         if change {
             for f in [&theirs, &ours] {
                 f.file(
-                    "runs/night/receipts/architecture.md",
+                    "shifts/night/receipts/architecture.md",
                     "```mermaid\ngraph TD; A-->B; B-->C\n```\n",
                 );
             }

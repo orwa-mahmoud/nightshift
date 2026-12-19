@@ -127,11 +127,11 @@ fn live_run(site: &Site, key: &str) -> Option<String> {
             .and_then(|p| fs::read_to_string(p).ok())
             .is_some_and(|t| slug(&shift_name(&t)) == key)
     };
-    if site.keeps_runs() {
-        return nightshift_domain::layout::runs(site.state())
+    if site.keeps_shifts() {
+        return nightshift_domain::layout::shifts(site.state())
             .into_iter()
             .find(|r| {
-                let run = site.for_run(r);
+                let run = site.for_shift(r);
                 run.is_live() && names(&run)
             });
     }
@@ -189,8 +189,8 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
     // A live run is found among every run, whichever one the caller names.
     let site = Site::open(&workspace, None)
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
-    let dir = site.path("plans").ok_or_else(|| {
-        die(2, "this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files")
+    let dir = nightshift_infra::plans::root(&site).ok_or_else(|| {
+        die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply")
     })?;
     let plans = site.name("plans");
     if dir.is_symlink() || (dir.exists() && !dir.is_dir()) {
@@ -215,11 +215,23 @@ fn resolve(a: &Args) -> Result<Plans, Die> {
             "pass a different plan",
         ));
     }
+    let list = |name: &str, key: &str| {
+        nightshift_infra::plans::list_of(&site, name)
+            .or_else(|| nightshift_infra::plans::path_in(&site, "plan-list", key))
+            .unwrap_or_else(|| dir.join(key).join("punch-list.md"))
+    };
+    let (src, dst) = (list(&a.from, &from_key), list(&a.to, &to_key));
+    let shown = |f: &Path| {
+        f.strip_prefix(site.state().root()).map_or_else(
+            |_| f.display().to_string(),
+            |r| format!(".nightshift/{}", r.to_string_lossy().replace('\\', "/")),
+        )
+    };
     Ok(Plans {
-        src_rel: format!("{plans}/{from_key}.md"),
-        dst_rel: format!("{plans}/{to_key}.md"),
-        src: dir.join(format!("{from_key}.md")),
-        dst: dir.join(format!("{to_key}.md")),
+        src_rel: shown(&src),
+        dst_rel: shown(&dst),
+        src,
+        dst,
         site,
         folder: plans,
         from_key,

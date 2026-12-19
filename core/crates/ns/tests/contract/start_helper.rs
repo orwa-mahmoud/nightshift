@@ -18,10 +18,10 @@ fn normal(t: &str) -> String {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", &TEMPLATE.replacen('{', "{\n  \"workers\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}},", 1));
-    f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
-    f.file("runs/night/run/.shift-armed", "");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
+    f.file("shifts/night/runtime/.shift-armed", "");
     std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
     let ok = Command::new("git")
         .args(["init", "-q", "-b", "main"])
@@ -78,8 +78,11 @@ fn start_helper_refuses_as_the_shell_refuses() {
         "sh-not-on-shift",
         |f| {
             site(f);
-            std::fs::remove_file(f.project.join(".nightshift/runs/night/run/.shift-armed"))
-                .expect("disarmed");
+            std::fs::remove_file(
+                f.project
+                    .join(".nightshift/shifts/night/runtime/.shift-armed"),
+            )
+            .expect("disarmed");
         },
         &["--item", "aa11", "--host", "claude"],
     );
@@ -87,7 +90,7 @@ fn start_helper_refuses_as_the_shell_refuses() {
         "sh-stopped",
         |f| {
             site(f);
-            f.file("runs/night/STOP", "owner\n");
+            f.file("shifts/night/STOP", "owner\n");
         },
         &["--item", "aa11", "--host", "claude"],
     );
@@ -103,7 +106,7 @@ fn start_helper_refuses_as_the_shell_refuses() {
         "sh-several",
         |f| {
             site(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         &["--item", "aa11", "--host", "claude"],
     );
@@ -129,7 +132,7 @@ fn a_helper_that_gets_no_worktree_is_taken_back() {
         "{text}"
     );
     assert!(
-        !f.project.join(".nightshift/runs/night/helpers").exists(),
+        !f.project.join(".nightshift/shifts/night/agents").exists(),
         "{text}"
     );
 }
@@ -139,7 +142,7 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
     let start = |name: &str, pid: u32, result: &str| {
         let f = Fixture::new(name);
         site(&f);
-        let run = "runs/night-helper-aa11/run";
+        let run = "shifts/night-helper-aa11/runtime";
         f.file(&format!("{run}/helper"), "parent=night\nitem=aa11\n");
         f.file(&format!("{run}/.shift-armed"), "");
         f.file(
@@ -184,13 +187,13 @@ fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
         let f = Fixture::new(name);
         site(&f);
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             &format!("# Punch List — night\n\n## Run\n\n- Helpers: {line}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n"),
         );
-        f.file("runs/night/run/shift-log.md", log);
+        f.file("shifts/night/runtime/shift-log.md", log);
         for (at, (host, model)) in working.iter().enumerate() {
             let item = format!("cc1{at}");
-            let run = format!("runs/night/helpers/helper-{item}/run");
+            let run = format!("shifts/night/agents/helper-{item}/runtime");
             f.file(
                 &format!("{run}/helper"),
                 &format!("parent=night\nitem={item}\n"),

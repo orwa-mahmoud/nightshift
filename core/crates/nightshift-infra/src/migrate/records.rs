@@ -1,8 +1,8 @@
 //! Migrating the catalogs and plan records: where each now belongs, and the links that follow it.
 
 use super::{
-    carried_first, entry, fs, is_plain_file, is_plain_folder, ls, record_run, run_dir, Path, Plan,
-    Record, LAYOUT_VERSION,
+    carried_first, entry, fs, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Path,
+    Plan, Record, LAYOUT_VERSION,
 };
 
 impl Plan<'_> {
@@ -58,9 +58,9 @@ impl Plan<'_> {
         let table = self.site.table();
         let (Some(dir), Some(to), Some(plans), Some(page_rel)) = (
             table.path_at(LAYOUT_VERSION, "plan-records"),
-            table.path_at(LAYOUT_VERSION, "run-plan-record"),
+            table.path_at(LAYOUT_VERSION, "shift-plan-record"),
             table.path_at(LAYOUT_VERSION, "plans"),
-            table.path_at(LAYOUT_VERSION, "run-page"),
+            table.path_at(LAYOUT_VERSION, "shift-page"),
         ) else {
             return;
         };
@@ -68,8 +68,8 @@ impl Plan<'_> {
             return;
         }
         let rests = (
-            to.strip_prefix("runs/*/").unwrap_or(to),
-            page_rel.strip_prefix("runs/*/").unwrap_or(page_rel),
+            nightshift_domain::layout::shift_tail(to).unwrap_or(to),
+            nightshift_domain::layout::shift_tail(page_rel).unwrap_or(page_rel),
         );
         for name in ls(&self.abs(dir))
             .into_iter()
@@ -94,7 +94,7 @@ impl Plan<'_> {
         if !is_plain_file(&file) || entry(&self.abs(&format!("{plans}/{key}.md"))) {
             return;
         }
-        let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::run_name_ok(r))
+        let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::shift_name_ok(r))
         else {
             return;
         };
@@ -123,7 +123,7 @@ impl Plan<'_> {
         run: &str,
         (to_rest, page_rest): (&str, &str),
     ) -> Option<(String, String)> {
-        if let Some(rdir) = run_dir(self.site.state(), run).filter(|d| self.abs(d).is_dir()) {
+        if let Some(rdir) = shift_dir(self.site.state(), run).filter(|d| self.abs(d).is_dir()) {
             return Some((format!("{rdir}/{to_rest}"), format!("{rdir}/{page_rest}")));
         }
         let root = self.archive_root();

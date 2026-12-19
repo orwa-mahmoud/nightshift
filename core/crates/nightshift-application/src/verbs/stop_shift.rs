@@ -110,7 +110,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         eprintln!("ns: the stand-down reason was not recorded: {e}");
     }
     shift_log::note(&site, reason);
-    let helpers = site.selected_run().map_or(Ok(String::new()), |run| {
+    let helpers = site.selected_shift().map_or(Ok(String::new()), |run| {
         control::stop_run_helpers(&site, &run, "stopped with its shift")
     });
     let helpers = helpers.unwrap_or_else(|lines| {
@@ -122,8 +122,8 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         .and_then(|p| fs::read_to_string(p).ok())
         .map_or(0, |t| punch::count_boxes(&t, ' '));
     println!("stopped {}", ns.display());
-    if site.keeps_runs() {
-        println!("run {}", site.selected_run().unwrap_or_default());
+    if site.keeps_shifts() {
+        println!("run {}", site.selected_shift().unwrap_or_default());
     }
     println!("workspace {}", r.workspace.display());
     if r.host != r.workspace {
@@ -203,10 +203,10 @@ fn wait_worker(pid: &str) -> bool {
 
 /// When the stopped run is a helper, end its recorded worker and wait until it is gone.
 fn stop_named_helper(site: &Site, reason: &str) -> bool {
-    let Some(run) = site.selected_run() else {
+    let Some(run) = site.selected_shift() else {
         return true;
     };
-    if !site.keeps_runs() || site.layout().helper_field(&run, "parent").is_none() {
+    if !site.keeps_shifts() || site.layout().helper_field(&run, "parent").is_none() {
         return true;
     }
     let pid = nightshift_infra::lease::load(site)
@@ -229,7 +229,7 @@ fn stop_named_helper(site: &Site, reason: &str) -> bool {
 /// up on one that is stuck, and the person takes any other off. A coordinator that ends a helper
 /// whose work is done gives no reason, and none is told.
 fn taken_off(site: &Site, reason: &str) {
-    let Some(run) = site.selected_run() else {
+    let Some(run) = site.selected_shift() else {
         return;
     };
     let Some(parent) = site.layout().helper_field(&run, "parent") else {
@@ -300,7 +300,7 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
         return (rc, None);
     };
     control::drop_runtime_markers(&site);
-    let helper = site.parent_run().is_some();
+    let helper = site.parent_shift().is_some();
     for key in ["stop", "deadline", "watch-reason", "shift-policy"] {
         if helper && site.table().reads_from_parent(key) {
             continue;

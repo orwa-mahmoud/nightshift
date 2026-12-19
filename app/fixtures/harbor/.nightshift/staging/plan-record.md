@@ -4,7 +4,7 @@ How each plan was reached. One bullet per plan, below the rule.
 
 ---
 
-- **Label the folders** · captured: staging/plans/label-the-folders.md
+- **Label the folders** · captured: plans/label-the-folders.md
   - Where we are: the plan is written and waiting for a shift.
   - Decided: one file per note — a reader can open one note without the rest.
   - Rejected: one combined file — a partial failure would rewrite every note.

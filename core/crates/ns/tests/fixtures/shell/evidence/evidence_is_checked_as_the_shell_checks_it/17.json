@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "6. Db."
   ],
   "stdout": {
@@ -19,7 +19,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/06-db-ff66.md",
+      "path": ".nightshift/shifts/night/receipts/06-db-ff66.md",
       "bytes": {
         "text": "# 6. Db\n\n## Database changes\n\nA column.\n\n<!-- nightshift:evidence-check -->\nNothing mechanical to check.\nmissing database.md\n<!-- /nightshift:evidence-check -->\n"
       },

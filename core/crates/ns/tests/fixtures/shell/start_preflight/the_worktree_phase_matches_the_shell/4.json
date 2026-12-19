@@ -19,143 +19,56 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".git/worktrees"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63-2"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63-2/logs"
-    },
-    {
-      "root": 0,
-      "dir": ".git/worktrees/9f2c40ab77e51d63-2/refs"
-    },
-    {
-      "root": 0,
       "dir": ".nightshift/worktrees/9f2c40ab77e51d63-2"
     },
     {
       "root": 0,
-      "path": ".git/logs/refs/heads/shift/2026-12-12-night-work-n-code-more-2",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086536 +0400\tbranch: Created from 98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/refs/heads/shift/2026-12-12-night-work-n-code-more-2",
-      "bytes": {
-        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/HEAD",
-      "bytes": {
-        "text": "ref: refs/heads/shift/2026-12-12-night-work-n-code-more-2\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/ORIG_HEAD",
-      "bytes": {
-        "text": "98e69d11b9374020a440234e17d25ad88c1cd017\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/commondir",
-      "bytes": {
-        "text": "../..\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/gitdir",
-      "bytes": {
-        "text": "<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2/.git\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/index",
-      "bytes": {
-        "hex": "4449524300000002000000016b1d5d482f3927b76b1d5d482f3927b7010000100e81f537000081a4000001f5000000140000000dc730541adef63786b57d5a74012f5e3fde4c27e1000a2e67697469676e6f726500000000000000005452454500000019003120300ae2556eda8b166d408e983d59b820dcd52ac75401878840d64316df0fb62b08c98ee7478a5e8c318b"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/worktrees/9f2c40ab77e51d63-2/logs/HEAD",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086536 +0400\n98e69d11b9374020a440234e17d25ad88c1cd017 98e69d11b9374020a440234e17d25ad88c1cd017 Nightshift Test <test@example.invalid> 1797086536 +0400\treset: moving to HEAD\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"shift\": {\"isolation\": \"worktree\", \"copyIn\": [\"env.local\", \"../escape\", \"missing.txt\"], \"prepare\": \"printf prepared > prepared.txt\"}}\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:42:16 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
-      },
-      "keptTime": false
+        "text": "2026-12-12 01:57:47 (UTC+04:00) · worktree: shift/2026-12-12-night-work-n-code-more or <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63 already exists - using <root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2 on shift/2026-12-12-night-work-n-code-more-2 and leaving the old work in place\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-worktree",
+      "path": ".nightshift/shifts/night/runtime/shift-worktree",
       "bytes": {
         "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63-2\nbranch=shift/2026-12-12-night-work-n-code-more-2\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63-2/.git",
       "bytes": {
         "text": "gitdir: <root0.c>/.git/worktrees/9f2c40ab77e51d63-2\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63-2/.gitignore",
       "bytes": {
         "text": ".nightshift/\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63-2/env.local",
       "bytes": {
         "text": "SECRET=1\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/worktrees/9f2c40ab77e51d63-2/prepared.txt",
       "bytes": {
         "text": "prepared"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

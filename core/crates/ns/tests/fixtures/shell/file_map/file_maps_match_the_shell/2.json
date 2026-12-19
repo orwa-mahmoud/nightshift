@@ -17,11 +17,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/file-map",
+      "path": ".nightshift/shifts/night/runtime/file-map",
       "bytes": {
         "text": "shift=\nbase=c8b46ab41bdebb9851beded906b43978b0821248\nlast=c8b46ab41bdebb9851beded906b43978b0821248\n"
       },

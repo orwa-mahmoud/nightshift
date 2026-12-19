@@ -8,7 +8,7 @@
     "Already absolute: /x/.nightshift/punch-list.md and C:\\w\\.nightshift\\run\\x."
   ],
   "stdout": {
-    "text": "Already absolute: /x/.nightshift/punch-list.md and C:\\w\\.nightshift\\run\\x."
+    "text": "Already absolute: /x/.nightshift/punch-list.md and C:\\w\\.nightshift\\runtime\\x."
   },
   "stderr": {
     "text": ""

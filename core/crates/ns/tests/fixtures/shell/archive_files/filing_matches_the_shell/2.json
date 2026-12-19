@@ -20,23 +20,23 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/g/runs/night"
+      "dir": ".nightshift/archive/g"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/g/runs/night/inbox"
+      "dir": ".nightshift/archive/g/inbox"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/g/runs/night/inbox/decisions"
+      "dir": ".nightshift/archive/g/inbox/decisions"
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/g/runs/night/run"
+      "dir": ".nightshift/archive/g/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/g/runs/night/inbox/decisions/one.md",
+      "path": ".nightshift/archive/g/inbox/decisions/one.md",
       "bytes": {
         "text": "---\nstatus: answered\n---\n# One\n\nA.\n"
       },
@@ -44,7 +44,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/g/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/archive/g/inbox/parking-lot.md",
       "bytes": {
         "text": "# Parking Lot\n\n---\n\n- a choice · answered with A\n"
       },
@@ -52,7 +52,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/g/runs/night/inbox/snag-log.md",
+      "path": ".nightshift/archive/g/inbox/snag-log.md",
       "bytes": {
         "text": "# Snag Log\n\nHow to use it.\n\n---\n\n- a flake · seen twice · fixed in abc123 · 2026-12-12\n- ignored thing · ignored, harmless\n"
       },
@@ -60,7 +60,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/g/runs/night/run/shift-log.md",
+      "path": ".nightshift/archive/g/runtime/shift-log.md",
       "bytes": {
         "text": "# Shift Log\n- 01:00 shift started\n- 02:00 item 1 ticked\n"
       },
@@ -84,23 +84,23 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking Lot\n\n---\n\n- still open · waiting\n\nFiled: [parked](../../../archive/g/runs/night/inbox/parking-lot.md)\n"
+        "text": "# Parking Lot\n\n---\n\n- still open · waiting\n\nFiled: [parked](../../../archive/g/inbox/parking-lot.md)\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/snag-log.md",
+      "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snag Log\n\nHow to use it.\n\n---\n\nFiled: [gone](../../../archive/nowhere/snag-log.md)\n\nFiled: [snags](../../../archive/g/runs/night/inbox/snag-log.md)\n"
+        "text": "# Snag Log\n\nHow to use it.\n\n---\n\nFiled: [gone](../../../archive/nowhere/snag-log.md)\n\nFiled: [snags](../../../archive/g/inbox/snag-log.md)\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "# Shift Log\n"
       },
@@ -108,17 +108,17 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/one.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/one.md",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/three.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/three.md",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/two.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/two.md",
       "removed": true
     }
   ]

@@ -171,7 +171,7 @@ fn table(columns: &[&str], rows: &Rows) -> String {
 /// The import or the page write failed.
 pub fn run_page(site: &Site) -> Result<(), String> {
     let (Some(_run), Some(lot), Some(dir)) = (
-        site.selected_run(),
+        site.selected_shift(),
         site.path("parking-lot"),
         site.path("parked"),
     ) else {
@@ -237,7 +237,10 @@ fn project_rows(site: &Site) -> Option<Rows> {
     let root_rel = root
         .strip_prefix(ns)
         .map_or_default(|p| p.to_string_lossy().into_owned());
-    let mut under = vec!["runs".to_owned(), root_rel];
+    let mut under = vec![
+        nightshift_domain::layout::SHIFTS_FOLDER.to_owned(),
+        root_rel,
+    ];
     if crate::state_dir::is_plain_folder(&ns.join("inbox")) {
         under.push("inbox".to_owned());
     }

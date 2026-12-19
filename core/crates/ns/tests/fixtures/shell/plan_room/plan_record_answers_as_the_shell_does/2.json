@@ -19,11 +19,10 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/staging/records/fast-start.md",
+      "path": ".nightshift/plans/fast-start/plan-record.md",
       "bytes": {
-        "text": "# Record — Fast start\n\n- proposed · Ana · 2026-12-01 10:00 · revision abc.def.123\n- approved · revision abc.def.124\n- started · Bo · 2026-12-02 · run night · revision r1\n- noted · x · y · z\n- reviewed · Owner Name · 2026-12-12 18:41 (UTC+04:00) · revision 3515a8cbf83b.e3b0c44298fc.55d640789442\n"
-      },
-      "keptTime": false
+        "text": "# Record — Fast start\n\n- proposed · Ana · 2026-12-01 10:00 · revision abc.def.123\n- approved · revision abc.def.124\n- started · Bo · 2026-12-02 · run night · revision r1\n- noted · x · y · z\n- reviewed · Owner Name · 2026-12-12 01:35 (UTC+04:00) · revision 3515a8cbf83b.e3b0c44298fc.55d640789442\n"
+      }
     }
   ]
 }

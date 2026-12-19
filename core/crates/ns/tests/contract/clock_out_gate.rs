@@ -45,13 +45,13 @@ const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.*
 
 /// An armed run owned by conversation `s1`, its ticked item already marked.
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", RULES);
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
     );
 }
@@ -76,7 +76,7 @@ fn the_gate_holds_open_work_and_releases_the_rest() {
     let env = claude;
     compare_hook(
         "gate-unarmed",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         &gate("claude", S1, &env),
         &normal,
     );
@@ -101,7 +101,7 @@ fn the_gate_holds_open_work_and_releases_the_rest() {
     let x = codex;
     let codex_site = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/run/.shift-session", "s1\n\n\n\ncodex\n");
+        f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\ncodex\n");
     };
     compare_hook(
         "gate-hold-codex",
@@ -116,20 +116,20 @@ fn the_gate_ends_the_shift() {
     let env = claude;
     let stopped = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/STOP", "owner\n");
+        f.file("shifts/night/STOP", "owner\n");
     };
     compare_hook("gate-stop", stopped, &gate("claude", S1, &env), &normal);
     let done = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done one.** <!-- id: aa11 -->\n",
         );
     };
     compare_hook("gate-done", done, &gate("claude", S1, &env), &normal);
     let late = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/run/deadline", "1700000000\n");
+        f.file("shifts/night/runtime/deadline", "1700000000\n");
     };
     compare_hook("gate-deadline", late, &gate("claude", S1, &env), &normal);
     let stalled = |f: &Fixture| {
@@ -138,7 +138,7 @@ fn the_gate_ends_the_shift() {
             "rules.json",
             r#"{"clockOutMessage":"DO NOT STOP.","stallMax":2,"stallWarnEvery":3}"#,
         );
-        f.file("runs/night/run/.stall", "x\n1\n");
+        f.file("shifts/night/runtime/.stall", "x\n1\n");
     };
     compare_hook(
         "gate-stall-new",
@@ -156,7 +156,7 @@ fn a_turn_at_its_usage_limit_is_let_go() {
         // The conversation as binding records it: its transcript named, so the record reads the
         // same whether or not a host process runs above the tests.
         f.file(
-            "runs/night/run/.shift-session",
+            "shifts/night/runtime/.shift-session",
             &format!(
                 "s1\n{}\n\n\nclaude\n",
                 f.project.join(".nightshift/t.jsonl").display()
@@ -180,7 +180,7 @@ fn a_turn_at_its_usage_limit_is_let_go() {
 fn coordinating(f: &Fixture, last: &str) {
     armed(f);
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         &format!(
             "s1\n{}\n\n\nclaude\n",
             f.project.join(".nightshift/t.jsonl").display()
@@ -212,15 +212,15 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
     armed(&f);
     let me = std::process::id();
     f.file(
-        "runs/night/run/.shift-lease",
+        "shifts/night/runtime/.shift-lease",
         &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
     );
     f.file(
-        "runs/night-helper-bb22/run/helper",
+        "shifts/night-helper-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     f.file(
-        "runs/night-helper-bb22/run/.shift-lease",
+        "shifts/night-helper-bb22/runtime/.shift-lease",
         &format!("h\ncodex\n1\nn2\n{me}\n\n"),
     );
     let worker = |project: &Path| {
@@ -233,13 +233,16 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
     for _ in 0..4 {
         assert!(!holds().contains("DO NOT STOP"));
     }
-    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default();
     assert!(
         log.contains("waiting on 1 helper") && !log.contains("blocked worker"),
         "{log}"
     );
-    f.file("runs/night-helper-bb22/run/.ended", "shiftId=x\n");
+    f.file("shifts/night-helper-bb22/runtime/.ended", "shiftId=x\n");
     assert!(holds().contains("DO NOT STOP"));
 }
 
@@ -251,12 +254,15 @@ fn a_coordinator_waiting_on_its_own_subagents_is_let_go() {
         !held(&f),
         "a subagent still at work lets the coordinator's turn end"
     );
-    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default();
     assert!(log.contains("waiting on 1 subagent"), "{log}");
     assert!(
         f.project
-            .join(".nightshift/runs/night/run/.shift-armed")
+            .join(".nightshift/shifts/night/runtime/.shift-armed")
             .is_file(),
         "the shift stays armed"
     );
@@ -287,7 +293,7 @@ fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
 fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
     let f = Fixture::new("gate-helper-waits");
     armed(&f);
-    let run = "runs/night-helper-bb22/run";
+    let run = "shifts/night-helper-bb22/runtime";
     f.file(&format!("{run}/helper"), "parent=night\nitem=bb22\n");
     f.file(&format!("{run}/.shift-armed"), "");
     f.file(&format!("{run}/.shift-session"), "a1\n\n\n\nantigravity\n");

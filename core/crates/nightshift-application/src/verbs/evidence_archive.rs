@@ -56,7 +56,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     let ws = workspace_root(&project).unwrap_or_else(|_| project.clone());
-    let Ok(site) = Site::open(&ws, super::named_run()) else {
+    let Ok(site) = Site::open(&ws, super::named_shift()) else {
         return 0;
     };
     let Some(ledger) = evidence_compare::ledger_path(&site) else {

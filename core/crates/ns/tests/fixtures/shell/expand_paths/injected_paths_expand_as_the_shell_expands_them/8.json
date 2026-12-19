@@ -8,7 +8,7 @@
     "Two lines .nightshift/run/shift-policy.json\nand .nightshift/parking-lot.md"
   ],
   "stdout": {
-    "text": "Two lines <root0.c>/.nightshift/run/shift-policy.jsonand <root0.c>/.nightshift/inbox/parking-lot.md"
+    "text": "Two lines <root0.c>/.nightshift/run/shift-policy.jsonand <root0.c>/.nightshift/parking-lot.md"
   },
   "stderr": {
     "text": ""

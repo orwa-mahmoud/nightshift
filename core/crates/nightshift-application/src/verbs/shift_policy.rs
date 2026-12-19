@@ -121,7 +121,7 @@ pub fn run(args: &[String]) -> u8 {
             }
         }
     }
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(error) => return die(&error.to_string(), 2),
     };

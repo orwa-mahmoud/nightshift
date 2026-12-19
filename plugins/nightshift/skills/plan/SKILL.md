@@ -56,10 +56,10 @@ $null = 'nightshift-plan-probe'
 An open room bound to this conversation (after compaction, say) needs no new entry: run
 `plan-enter` and the probe again, and both pass.
 
-**Resume before anything else.** `plan-enter` also prints `plan record <path>` and one
-`open plan: <entry>` line for each plan the record still holds open (`open plan: none` when there is
-none). With an open plan, read the record first and pick up exactly where its `Where we are` line
-left off: say in a sentence or two what was decided and what comes next, so the owner never repeats
+**Resume before anything else.** `plan-enter` also prints `plan folder <path>` and one
+`open plan: <plan> · <entry>` line for each plan whose discussion is open (`open plan: none` when
+there is none). With an open plan, read its discussion first and pick up exactly where its
+`Where we are` line left off: say in a sentence or two what was decided and what comes next, so the owner never repeats
 themselves. With more than one open plan, ask which one this conversation continues.
 
 ## 2. Review what the last shift left
@@ -102,14 +102,14 @@ through them, one at a time, in this order:
   the review continues.
 
 Nothing is written without the owner's answer to that entry. The decision files, the snag log, the
-drafts, the plan files and the plan record are the only files the room writes, apart from a
+drafts and the plan folders are the only files the room writes, apart from a
 yes that sends open items back to a plan and then files the run. An archived shift reads the
 same way, from what Archive left live.
 
 ## 3. Choose the plan, and how deep — once
 
-Each plan is its own file: a complete punch list with its own contract, gates and items, waiting
-its turn. `plan-enter` prints one `plan file: <key> · <name> · <n> open` line per plan, or
+Each plan is its own folder under `.nightshift/plans/`: a complete punch list with its own
+contract, gates and items, its record, its discussion and its decision threads, waiting its turn. `plan-enter` prints one `plan file: <key> · <name> · <n> open` line per plan, or
 `plan file: none`. Before the discussion starts, ask one question that covers: continue one of
 those plans or start a new one, and for a new one, its name; what the owner wants to plan; how they
 want to brainstorm it (an edge-case pass, a pre-mortem, an ordering and risk check, research); and
@@ -121,21 +121,25 @@ When a choice names a host or a model — who reviews, who builds, what it falls
 `ns hosts` first and offer only what it shows. A host that reads `not installed` is not offered.
 Offer a model only when that host lists it. A host whose only model line is `model default` is
 offered with no model name, so the CLI keeps its own default. Sign-in `unknown` means the CLI
-cannot say; say so when you offer that host. For a new plan, create its file:
+cannot say; say so when you offer that host. For a new plan, create its folder at this first
+planning session, under a working title when the final one is not known yet:
 
 ```bash
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --name "<the owner's name for it>"
 ```
 
-It writes the shipped contract and an empty gates block into `$NS/staging/plans/<key>.md` under
-`# Punch List — <name>`, and keeps a plan that already has that key. Write this plan's own
+It makes `$NS/plans/<key>/` with a lasting identity and writes the shipped contract and an empty
+gates block into its `punch-list.md` under `# Punch List — <name>`; a plan that already has that
+key is kept. Change the title line when the name settles: leaving the room renames each folder to
+its title, identity and all, and Start moves the whole folder into the shift. Write this plan's own
 contract and gates there from the planning conversation: its branch, what it may commit or push,
 and the checks it runs. The last shift's punch list is not this plan's contract; read an archived
 punch list only when the owner asks to reuse a decision from it. Everything this plan writes
-goes into that one file, so plans never mix. A draft the plan takes up goes in with
+goes into that one folder, so plans never mix. A draft the plan takes up goes in with
 `ns draft plan <id> --plan <name>`, and something worth keeping that this plan leaves out becomes a
-draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the workspace keeps plans in its
-drafting table, write the plan there under a `## Plan: <title>` heading instead.
+draft or an idea with `ns draft new`, on the owner's yes. When `plan-new` says the project keeps its
+plans in an older layout, tell the owner the migration command it names, and plan nothing until the
+owner has moved the project.
 
 That same question also asks who builds an item, who reviews it, and what takes over when that
 worker gets stuck, errors or runs out of usage. Offer only a host `ns hosts` shows as installed.
@@ -163,7 +167,7 @@ item, and under no other:
 A lane left out is worked by the item's own worker. With no item named, write no such line: every
 item is worked once.
 
-Take one answer and do not follow up. Record it in the plan record as
+Take one answer and do not follow up. Record it in the plan's discussion as
 `Decided: planning depth — none` or one `Decided:` line per option picked, and
 `Decided: workers — <the lines, or none>` and `Decided: attempts — <the items and their lanes, or
 none>`. Skip the question when resuming an open plan whose
@@ -202,14 +206,15 @@ templates or a checklist while discussing.
 
 When the owner says "just do it" or "implement it": the room still holds. Say plainly that nothing
 can be built in this conversation while the plan room is open, and give the exits (section 6). Build
-nothing through any tool, the shell included: no code written into the staging folder to copy out
+nothing through any tool, the shell included: no code written into the plans folder to copy out
 later, no scripts that change the project, and no handing the change to another conversation.
 
-## 5. Keep the plan record current
+## 5. Keep the plan's discussion current
 
-The plan record (`ns path plan-record`) is the room's notebook. Write it as the discussion moves —
-it needs no permission, and it is what lets compaction, a closed tab or a new day lose nothing. Keep
-one entry per plan, below the record's rule, in the shape its header shows:
+Each plan's `plans/<key>/discussion.md` is the room's notebook for that plan. Write it as
+the discussion moves — it needs no permission, and it is what lets compaction, a closed tab or a new
+day lose nothing. Start it under `# Discussion — <name>` and a `---` rule, one entry per topic below
+the rule:
 
 ```text
 - **<topic>** · open since <YYYY-MM-DD HH:MM (UTC±HH:MM)>
@@ -226,15 +231,15 @@ one entry per plan, below the record's rule, in the shape its header shows:
   name the evidence and the earlier reason together.
 - When the owner sets a plan aside, append ` · dropped: <why>` to the entry's first line.
 
-**On a site that shares its decisions**, `plan-enter` prints `decision threads go in <folder>`.
-There each independent question gets a thread file of its own in that folder, named by the plan's
-key and the topic (the CSV export's separator question is export-csv-separator.md), holding one
-entry in the shape above under the plan record's header, instead of an entry in the plan record. Related questions and their answers stay in one thread; an
+Each independent question gets a thread file of its own in the plan's `decisions/` folder, named by
+the topic (the CSV export's separator question is separator.md), holding one entry in the shape
+above under a `# Decision thread — <question>` heading and a `---` rule, instead of an entry in the
+discussion. Related questions and their answers stay in one thread; an
 unrelated question opens a new file, so teammates working on separate branches never edit the same
 file for different questions. Save a question to its thread the moment it is raised and an answer
 the moment it arrives, so a teammate who pulls sees it before the plan is approved. `plan-enter`
 lists every open thread from the files themselves (`open thread:`), so no index needs an edit. The
-plan's `Record:` line names its threads.
+plan's `Record:` line names its discussion and its threads.
 
 ## 6. Draft as you go — each write on the owner's yes
 
@@ -263,7 +268,7 @@ Why: <the problem, and why now>
 Scope: <what this plan covers>
 Non-goals: <what it deliberately leaves out>
 Design notes: <the decisions taken, and the options rejected with the reason>
-Record: `staging/plan-record.md` — <topic>
+Record: `plans/<key>/discussion.md` — <topic>
 Estimate: <the shift-estimate figures for these items, or "no history yet">
 
 - [ ] **1. <title>.**
@@ -323,10 +328,10 @@ item's receipt should take a shape other than the shift's.
   or an approach the plan could not settle. Say why that item is at risk, propose limits from the
   estimate, and write the line only if the owner takes it.
 
-When the owner says the plan is complete, close the record's entry by appending
-` · captured: <the plan's file>` to its first line; Archive files it with the shift. The `Record:`
-line names the record by its path inside `.nightshift/`, so it stays right when Start moves the
-plan into place as the punch list.
+When the owner says the plan is complete, close the discussion's entry by appending
+` · captured: punch-list.md` to its first line. The `Record:` line names the discussion by its path
+inside the plan's folder, so it stays right when Start moves the folder into the shift and Archive
+moves it on.
 
 Before naming the way to build it, read the plan's items once more and name, per item, a missing or
 empty `Verify:`, a `Verify:` that names nothing checkable (a question, since a plain sentence can

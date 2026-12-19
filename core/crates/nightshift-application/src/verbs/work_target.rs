@@ -52,7 +52,7 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let site = match Site::open(Path::new(&project), super::named_run()) {
+    let site = match Site::open(Path::new(&project), super::named_shift()) {
         Ok(site) => site,
         Err(error) => {
             eprintln!("work-target: {error}");

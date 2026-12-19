@@ -29,10 +29,10 @@ pub struct Found {
 
 /// Each live snag log with the run it belongs to, the project's own last.
 fn logs(site: &Site) -> Vec<(String, PathBuf)> {
-    let mut out: Vec<(String, PathBuf)> = crate::runs::names(site)
+    let mut out: Vec<(String, PathBuf)> = crate::shifts::names(site)
         .into_iter()
         .filter_map(|run| {
-            let file = site.for_run(&run).path("snag-log")?;
+            let file = site.for_shift(&run).path("snag-log")?;
             Some((run, file))
         })
         .collect();
@@ -47,7 +47,7 @@ fn logs(site: &Site) -> Vec<(String, PathBuf)> {
 
 /// The item numbered `number` in the run's list: its id and title.
 fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
-    let list = fs::read_to_string(site.for_run(run).path("punch-list")?).ok()?;
+    let list = fs::read_to_string(site.for_shift(run).path("punch-list")?).ok()?;
     let items = punch::items(&list);
     let item = items
         .iter()

@@ -21,7 +21,7 @@ destination before replacing anything, keeps a lossless backup of what it read, 
 the second time. Two explicit values that disagree are the owner's to settle: it names both and
 changes neither. --dry-run prints the same report and writes nothing.
 
-Writes only .nightshift/run/shift-policy.json, .nightshift/shift-defaults.json, and the dated
+Writes only .nightshift/shifts/<shift>/runtime/shift-policy.json, .nightshift/shift-defaults.json, and the dated
 archive directory the clock-out gate files the snapshot into. Both writes are refused while the
 shift is armed: composition writes before arming, and hardhat guards the files after.
 Exit: 0 ok · 1 usage · 2 contract failure, naming the field · 3 nothing to read or archive

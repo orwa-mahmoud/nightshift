@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "1796032740"
   ],
   "stdout": {
@@ -19,15 +19,15 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/usage"
+      "dir": ".nightshift/shifts/night/runtime/usage"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
         "text": "1796032740\tarm\t\tarm\t\n"
       },

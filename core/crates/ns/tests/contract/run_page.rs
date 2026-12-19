@@ -30,7 +30,7 @@ fn run_pages_match_the_shell() {
     for (n, ws) in crate::support::sample_workspaces().iter().enumerate() {
         let label = ws.display();
         let state = ws.join(".nightshift");
-        let Ok(runs) = std::fs::read_dir(state.join("runs")) else {
+        let Ok(runs) = std::fs::read_dir(state.join("shifts")) else {
             continue;
         };
         let (theirs, ours) = (
@@ -58,8 +58,8 @@ fn run_pages_match_the_shell() {
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");
             assert_eq!(write_page(&site).is_ok(), status.success(), "{label} {run}");
-            for rel in ["README.md", "run/.parking-entries"] {
-                let path = |root: &Path| root.join(".nightshift/runs").join(&run).join(rel);
+            for rel in ["README.md", "runtime/.parking-entries"] {
+                let path = |root: &Path| root.join(".nightshift/shifts").join(&run).join(rel);
                 assert_eq!(
                     read(&path(&ours)),
                     read(&path(&theirs)),
@@ -68,8 +68,13 @@ fn run_pages_match_the_shell() {
             }
             compared += 1;
             written += usize::from(
-                read(&theirs.join(".nightshift/runs").join(&run).join("README.md"))
-                    .is_some_and(|t| t.contains("- State: ")),
+                read(
+                    &theirs
+                        .join(".nightshift/shifts")
+                        .join(&run)
+                        .join("README.md"),
+                )
+                .is_some_and(|t| t.contains("- State: ")),
             );
         }
     }

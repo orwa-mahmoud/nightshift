@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-new: this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files\n"
+    "text": "plan-new: this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply\n"
   },
   "code": 2,
   "changes": []

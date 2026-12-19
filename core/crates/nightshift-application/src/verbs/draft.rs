@@ -104,7 +104,7 @@ fn site_of(a: &Args) -> Result<Site, Stop> {
     let project = a.project.clone().unwrap_or_else(super::host_project);
     let site = workspace_root(&project)
         .ok()
-        .and_then(|w| Site::open(&w, super::named_run()).ok())
+        .and_then(|w| Site::open(&w, super::named_shift()).ok())
         .filter(|s| s.state().root().is_dir());
     let site = site.ok_or_else(|| {
         refuse(
@@ -354,7 +354,7 @@ fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
             )
         })?;
     let name = site
-        .selected_run()
+        .selected_shift()
         .map_or_else(|| "the punch list".to_owned(), |run| format!("run {run}"));
     let id = drafts::put_in(site, kept, &file, &name).map_err(unwritten)?;
     Ok((id, file))

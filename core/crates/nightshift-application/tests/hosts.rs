@@ -1908,14 +1908,14 @@ fn a_restart_keeps_the_line_and_never_resends_a_message_it_cannot_vouch_for() {
 fn project_with_a_run(computer: &Computer) -> String {
     let project = computer.root.join("harbor");
     let state = project.join(".nightshift");
-    std::fs::create_dir_all(state.join("runs/night/run")).unwrap();
-    std::fs::write(state.join("state-version"), "3\n").unwrap();
+    std::fs::create_dir_all(state.join("shifts/night/runtime")).unwrap();
+    std::fs::write(state.join("state-version"), "4\n").unwrap();
     std::fs::write(
-        state.join("runs/night/punch-list.md"),
+        state.join("shifts/night/punch-list.md"),
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Keep the heading.** <!-- id: aa11 -->\n",
     )
     .unwrap();
-    std::fs::write(state.join("runs/night/run/.shift-armed"), "").unwrap();
+    std::fs::write(state.join("shifts/night/runtime/.shift-armed"), "").unwrap();
     nightshift_application::app::projects::add(&project.display().to_string())
         .expect("the project is listed")
         .id
@@ -2596,7 +2596,9 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     let computer = Computer::new("attach-record");
     computer.install_all();
     let project_id = project_with_a_run(&computer);
-    let receipts = computer.root.join("harbor/.nightshift/runs/night/receipts");
+    let receipts = computer
+        .root
+        .join("harbor/.nightshift/shifts/night/receipts");
     std::fs::create_dir_all(&receipts).unwrap();
     std::fs::write(
         receipts.join("1-keep-the-heading.md"),
@@ -2615,7 +2617,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         .attach_record(
             &id,
             "receipt",
-            ".nightshift/runs/night/receipts/1-keep-the-heading.md",
+            ".nightshift/shifts/night/receipts/1-keep-the-heading.md",
         )
         .expect("the receipt is attached");
     assert_eq!(
@@ -2624,7 +2626,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
     );
     assert_eq!(receipt["delivery"], "path");
     let evidence = chat
-        .attach_record(&id, "evidence", "runs/night")
+        .attach_record(&id, "evidence", "shifts/night")
         .expect("a folder is attached");
     assert_eq!(evidence["bytes"], 0);
     for outside in ["../secret.env", ".nightshift/../secret.env", "/etc/hosts"] {
@@ -2660,7 +2662,7 @@ fn a_projects_record_goes_by_its_own_path_and_only_from_its_records_folder() {
         chat.attach_record(
             &assistant,
             "receipt",
-            "runs/night/receipts/1-keep-the-heading.md"
+            "shifts/night/receipts/1-keep-the-heading.md"
         ),
         Err(ChatError::Invalid(_))
     ));
@@ -4906,7 +4908,7 @@ fn a_conversations_agent_reads_what_runs_and_what_waits_with_the_apps_links() {
     let project = project_with_a_run(&computer);
     let state = computer.root.join("harbor/.nightshift");
     std::fs::write(
-        state.join("runs/night/run/shift-log.md"),
+        state.join("shifts/night/runtime/shift-log.md"),
         "# Shift Log\n2026-12-15 23:16:06 (UTC+04:00) · item 1 started\n",
     )
     .unwrap();
@@ -4979,7 +4981,7 @@ fn six_projects(computer: &Computer) {
     };
     project_with_a_run(computer);
     for name in ["pier", "cove", "reef", "dune", "wreck"] {
-        write(name, "state-version", b"3\n");
+        write(name, "state-version", b"4\n");
     }
     write(
         "pier",
@@ -5007,9 +5009,9 @@ fn six_projects(computer: &Computer) {
         "# Snag Log\n\n---\n\n- The bell rings twice · at night\n- Old · fixed in abc1234\n"
             .as_bytes(),
     );
-    write("reef", "runs/dusk/punch-list.md", list("dusk").as_bytes());
-    write("reef", "runs/dusk/STOP", b"");
-    write("reef", "runs/dusk/inbox/messages.md", "# Messages\n\n## Owner · 2026-12-15 10:00:00 (UTC+04:00)\n\nCarry on.\n\n## Worker · 2026-12-15 11:00:00 (UTC+04:00)\n\nWhich colour should the buoy be?\n".as_bytes());
+    write("reef", "shifts/dusk/punch-list.md", list("dusk").as_bytes());
+    write("reef", "shifts/dusk/STOP", b"");
+    write("reef", "shifts/dusk/inbox/messages.md", "# Messages\n\n## Owner · 2026-12-15 10:00:00 (UTC+04:00)\n\nCarry on.\n\n## Worker · 2026-12-15 11:00:00 (UTC+04:00)\n\nWhich colour should the buoy be?\n".as_bytes());
     write(
         "wreck",
         "inbox/snag-log.md",
@@ -5290,9 +5292,9 @@ fn a_plan_is_edited_on_what_it_says_now_and_never_over_a_change_made_elsewhere()
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin);
     let project = computer.root.join("harbor");
-    let file = project.join(".nightshift/staging/plans/evening-work.md");
+    let file = project.join(".nightshift/plans/evening-work/punch-list.md");
     std::fs::create_dir_all(project.join(".nightshift")).unwrap();
-    std::fs::write(project.join(".nightshift/state-version"), "3\n").unwrap();
+    std::fs::write(project.join(".nightshift/state-version"), "4\n").unwrap();
     plans::create(&project, &json!({ "name": "Evening work" })).expect("the plan starts");
     let made = |body: Value| edit(&project, "evening-work", &body).expect("the edit is made");
 

@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/archive/2026-12-12"
+      "dir": ".nightshift/archive/night"
     },
     {
       "root": 0,
@@ -27,11 +27,11 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts"
+      "dir": ".nightshift/shifts/night/receipts"
     },
     {
       "root": 0,
-      "path": ".nightshift/archive/2026-12-12/.shift-id",
+      "path": ".nightshift/archive/night/.shift-id",
       "bytes": {
         "text": "unknown\n"
       },
@@ -39,7 +39,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086474\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -47,7 +47,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/README.md",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
         "text": "# night\n\n- State: ended\n- Started: 2023-11-15 02:13 (UTC+04:00)\n- Ended: 2026-12-12 18:41 (UTC+04:00)\n- Items: 1 done, 1 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. Done one. | ticked |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Morning page](receipts/morning-2026-12-12.md)\n"
       },
@@ -55,7 +55,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/README.md",
+      "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
         "text": "# Receipts — 2026-12-12\n\nShift summary: [morning-2026-12-12.md](./morning-2026-12-12.md)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Done one. | ticked | — | **—** | **—** | `01-done-one-aa11.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
@@ -63,7 +63,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/morning-2026-12-12.md",
+      "path": ".nightshift/shifts/night/receipts/morning-2026-12-12.md",
       "bytes": {
         "text": "# Morning receipt\nReceipts:\n- [index](./README.md)\n- Policy record: absent — the shift wrote no policy\n\n## How it ended\n\n- Host: claude\n- Started: 2023-11-15 02:13:20 (UTC+04:00)\n- Ended: 2026-12-12 18:41:14 (UTC+04:00)\n- Ending: done\n- Items: 1 ticked, 0 open\n- Policy: profile fast, verification none, tooling auto-add\n- Verified: none — no shift policy was written\n- Disabled by owner: none\n- Unavailable: none\n\n## Time and tokens\n\n- Span: 2023-11-15 02:13:20 (UTC+04:00) → 2026-12-12 18:41:14 (UTC+04:00)\n- Working: 26968h 27m\n- Paused: none\n- Wall: 26968h 27m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | unavailable |\n| cache write | unavailable |\n| cache read | unavailable |\n| output | unavailable |\n| reasoning | unavailable |\n\nunknown · 0 segments. Overlap between the dimensions is unknown for this host.\n\n## Items\n\n- 1. Done one. — ticked\n"
       },
@@ -71,15 +71,15 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.ended",
+      "path": ".nightshift/shifts/night/runtime/.ended",
       "bytes": {
-        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=\nshiftName=night\narchiveFolder=2026-12-12\nhost=claude\nendedAt=1797086474\n"
+        "text": "shiftId=unknown\narchiveRoot=\narchiveLayout=name\nshiftName=night\narchiveFolder=night\nhost=claude\nendedAt=1797086474\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.list-seen",
+      "path": ".nightshift/shifts/night/runtime/.list-seen",
       "bytes": {
         "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\n"
       },
@@ -87,7 +87,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
         "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
       },
@@ -95,7 +95,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"clockOutMessage\":\"DO NOT STOP — keep working the punch list at ${punch}.\",\"stallMax\":0,\"stallWarnEvery\":3}"
       },
@@ -103,7 +103,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-armed",
+      "path": ".nightshift/shifts/night/runtime/.shift-armed",
       "removed": true
     }
   ]

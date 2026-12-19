@@ -10,7 +10,7 @@ SKILLS="$PLUGIN/skills"
 # Files under .nightshift/ that the owner's workspace holds, not the plugin.
 STATE_FILES="punch-list.md drafting-table.md parking-lot.md work-orders.md snag-log.md
 shift-log.md shift-report.md product-research.md opportunity-map.md shipped.md history-index.md
-index.md database.md retention-log.md"
+index.md database.md retention-log.md discussion.md"
 
 # Names the references quote in order to forbid them: the model is told these are not Nightshift
 # commands and must not look for them. A name here must never become a shipped helper.
@@ -517,7 +517,7 @@ documented_pages() {
 @test "the state map is one file; the skills that stage, promote or file point at it" {
   map="$SKILLS/nightshift/references/shift/state-map.md"
   [ -f "$map" ]
-  for f in 'runs/<run>/punch-list.md' staging/drafting-table.md 'runs/<run>/inbox/parking-lot.md' staging/work-orders.md; do
+  for f in 'shifts/<shift>/punch-list.md' staging/drafting-table.md 'shifts/<shift>/inbox/parking-lot.md' staging/work-orders.md; do
     grep -qF "\`$f\` →" "$map" || { echo "state-map.md omits $f"; return 1; }
   done
   for name in archive doctor import-issues setup; do
@@ -531,7 +531,7 @@ documented_pages() {
   map="$SKILLS/nightshift/references/shift/state-map.md"
   grep -qF '## Every file, and who writes it' "$map"
   # Each state file the scaffold writes has a row under the path the current layout gives it, a
-  # file of one run under its run folder, written `runs/<run>/`.
+  # file of one run under its run folder, written `shifts/<shift>/`.
   ws="$BATS_TEST_TMPDIR/ws"
   mkdir -p "$ws" && git -C "$ws" init -q
   ws="$(cd "$ws" && pwd -P)"
@@ -539,13 +539,13 @@ documented_pages() {
   for key in punch-list parking-lot snag-log drafting-table work-orders opportunity-map product-research shift-log; do
     rel="$("$PLUGIN/runtime/ns" path "$key" --project "$ws")"
     rel="${rel#"$ws/.nightshift/"}"
-    rel="$(printf '%s' "$rel" | sed 's#^runs/[^/]*/#runs/<run>/#')"
+    rel="$(printf '%s' "$rel" | sed 's#^shifts/[^/]*/#shifts/<shift>/#')"
     grep -qF "| \`$rel\` |" "$map" || { echo "state-map.md has no row for $rel"; return 1; }
   done
-  for f in rules.json 'runs/<run>/run/shift-policy.json' state-version 'runs/<run>/run/deadline' \
-    'runs/<run>/receipts/<NN>-<slug>-<id>.md' 'runs/<run>/receipts/README.md' \
-    'runs/<run>/receipts/morning-<date>-<shiftId>.md' 'runs/<run>/run/evidence/findings.jsonl' archive/ \
-    'runs/<run>/run/.shift-armed' 'runs/<run>/run/.ended' 'runs/<run>/STOP' 'runs/<run>/run/.pending-filing'; do
+  for f in rules.json 'shifts/<shift>/runtime/shift-policy.json' state-version 'shifts/<shift>/runtime/deadline' \
+    'shifts/<shift>/receipts/<NN>-<slug>-<id>.md' 'shifts/<shift>/receipts/README.md' \
+    'shifts/<shift>/receipts/morning-<date>-<shiftId>.md' 'shifts/<shift>/runtime/evidence/findings.jsonl' archive/ \
+    'shifts/<shift>/runtime/.shift-armed' 'shifts/<shift>/runtime/.ended' 'shifts/<shift>/STOP' 'shifts/<shift>/runtime/.pending-filing'; do
     grep -qF "\`$f\`" "$map" || { echo "state-map.md does not name $f"; return 1; }
   done
 }

@@ -34,18 +34,18 @@ const PLAN: &str = "# Punch List — Fast start\n\n## Shift contract\n\n- Work.\
 
 /// A site with a run, staged plans, decision threads and things to review.
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n- [-] **2. Stopped.**\n  - Stopped: no\n- [x] **3. Done.**\n",
     );
-    f.file("staging/plans/fast-start.md", PLAN);
+    f.file("plans/fast-start/punch-list.md", PLAN);
     f.file(
-        "staging/plans/b-plan.md",
+        "plans/b-plan/punch-list.md",
         "no title\n\n## Items\n\n- [ ] x\n",
     );
     f.file(
-        "staging/records/fast-start.md",
+        "plans/fast-start/plan-record.md",
         "# Record — Fast start\n\n- proposed · Ana · 2026-12-01 10:00 · revision abc.def.123\n- approved · revision abc.def.124\n- started · Bo · 2026-12-02 · run night · revision r1\n- noted · x · y · z\n",
     );
     f.file(
@@ -53,13 +53,13 @@ fn site(f: &Fixture) {
         "# Flags\n\n- Which flag name? · captured in item 3\n- Keep the old one?\n",
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         "# Parking lot\n\n---\n\n- **Pick a name**\n- Answered · fixed in abc\n",
     );
-    f.file("runs/night/inbox/snag-log.md", "# Snags\n\n- one snag\n");
-    f.file("runs/night/receipts/morning-2026-12-11.md", "# Morning\n");
-    f.file("runs/night/receipts/morning-2026-12-12.md", "# Morning\n");
-    f.file("runs/night/receipts/README.md", "# Receipts\n");
+    f.file("shifts/night/inbox/snag-log.md", "# Snags\n\n- one snag\n");
+    f.file("shifts/night/receipts/morning-2026-12-11.md", "# Morning\n");
+    f.file("shifts/night/receipts/morning-2026-12-12.md", "# Morning\n");
+    f.file("shifts/night/receipts/README.md", "# Receipts\n");
     f.file(".gitignore", "run/\n");
     git(f, &["init", "-q", "-b", "main"]);
     git(f, &["config", "user.name", "Owner Name"]);
@@ -82,16 +82,16 @@ fn plan_enter_and_exit_answer_as_the_shell_does() {
     night("plan-enter", "pe-codex", &site, &["--host", "codex"]);
     let open = |f: &Fixture| {
         site(f);
-        f.file("run/plan-room", "conv-9\nclaude\n1\n");
+        f.file("runtime/plan-room", "conv-9\nclaude\n1\n");
     };
     night("plan-enter", "pe-open", &open, &[]);
     let waiting = |f: &Fixture| {
         site(f);
-        f.file("run/plan-room", "\nclaude\n1\n");
-        f.file("runs/night/run/.shift-armed", "");
+        f.file("runtime/plan-room", "\nclaude\n1\n");
+        f.file("shifts/night/runtime/.shift-armed", "");
     };
     night("plan-enter", "pe-waiting", &waiting, &[]);
-    let bare = |f: &Fixture| f.file("state-version", "3\n");
+    let bare = |f: &Fixture| f.file("state-version", "4\n");
     night("plan-enter", "pe-bare", &bare, &[]);
     night("plan-exit", "px-open", &open, &[]);
     night("plan-exit", "px-closed", &site, &[]);
@@ -213,7 +213,7 @@ fn plan_write(f: &Fixture, rest: &[&str]) -> (String, i32) {
 fn plan_write_replaces_the_plan_only_from_the_revision_it_was_read_at() {
     let f = Fixture::new("plan-write");
     site(&f);
-    let plan = f.project.join(".nightshift/staging/plans/fast-start.md");
+    let plan = f.project.join(".nightshift/plans/fast-start/punch-list.md");
     let read = nightshift_infra::plan_record::revision(PLAN);
     let first = f.project.join("first.md");
     let second = f.project.join("second.md");

@@ -30,7 +30,7 @@ fn session(f: &Fixture, agents: &[(&str, &str, serde_json::Value)]) -> PathBuf {
         .expect("a subagent transcript");
     }
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         &format!("s1\n{}\n\n\nclaude\n", transcript.display()),
     );
     transcript

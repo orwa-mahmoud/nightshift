@@ -61,6 +61,9 @@ pub struct Filing {
     pub removed: usize,
     /// Whether a record of a finished run could not be filed, so its folder stays.
     pub blocked: bool,
+    /// The names of hidden files that are records all the same, such as a plan's identity, which
+    /// a finished shift's folder files with the rest.
+    pub hidden_records: Vec<String>,
 }
 
 impl Filing {
@@ -99,7 +102,7 @@ impl Filing {
                 format!("archive-receipts: receipt redraw failed: {base}"),
             ));
         }
-        if base.is_empty() || base.starts_with('.') {
+        if base.is_empty() || (base.starts_with('.') && !self.hidden_records.contains(&base)) {
             return Ok(false);
         }
         Self::ensure_dir(dir)?;
@@ -297,7 +300,7 @@ impl Filing {
         snag: Option<&Path>,
         park: Option<&Path>,
     ) -> Result<(), Fatal> {
-        for f in ordinary_files(run_dir) {
+        for f in ordinary_files(run_dir, &self.hidden_records) {
             if !is_plain_file(&f) {
                 continue;
             }
@@ -310,7 +313,11 @@ impl Filing {
             if snag == Some(f.as_path()) || (park == Some(f.as_path()) && has_entries()) {
                 continue;
             }
-            let Ok(rel) = f.strip_prefix(&self.ns).map(Path::to_path_buf) else {
+            let Ok(rel) = f.strip_prefix(&self.ns).map(|r| {
+                PathBuf::from(nightshift_domain::layout::filed_rel(
+                    &r.to_string_lossy().replace('\\', "/"),
+                ))
+            }) else {
                 continue;
             };
             if rel.ends_with("receipts/README.md") && rel.components().count() > 2 {
@@ -344,7 +351,7 @@ impl Filing {
             p.strip_prefix(&self.ns)
                 .map_or_default(|r| r.display().to_string())
         };
-        for f in ordinary_files(run_dir) {
+        for f in ordinary_files(run_dir, &self.hidden_records) {
             if page_stub(&f) {
                 drop_file(&f);
                 continue;
@@ -378,8 +385,8 @@ fn hidden_or_staging(name: &str) -> bool {
 }
 
 /// A run's ordinary files, in path order: hidden files and folders, and `*.tmp.*` staging, are
-/// not records.
-fn ordinary_files(run_dir: &Path) -> Vec<PathBuf> {
+/// not records, except a hidden file `records` names.
+fn ordinary_files(run_dir: &Path, records: &[String]) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![run_dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -389,7 +396,8 @@ fn ordinary_files(run_dir: &Path) -> Vec<PathBuf> {
             .filter_map(Result::ok)
         {
             let p = e.path();
-            if hidden_or_staging(&name_of(&p)) {
+            let name = name_of(&p);
+            if hidden_or_staging(&name) && !records.contains(&name) {
                 continue;
             }
             match e.file_type() {

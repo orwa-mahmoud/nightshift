@@ -17,13 +17,13 @@ fn plugin() {
 }
 
 fn runs(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
     f.file(
-        "runs/busy/punch-list.md",
+        "shifts/busy/punch-list.md",
         "# Punch List — Busy\n\n## Items\n\n- [ ] **1. A.** <!-- id: ee55 -->\n",
     );
-    f.file("runs/busy/run/.shift-armed", "");
+    f.file("shifts/busy/runtime/.shift-armed", "");
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn plans_are_started_as_the_shell_starts_them() {
         |f| {
             runs(f);
             f.file(
-                "staging/plans/night-work.md",
+                "plans/night-work/punch-list.md",
                 "# Punch List — Night work\n\nmine\n",
             );
         },

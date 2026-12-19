@@ -17,16 +17,18 @@ A started run is written to the plan's record with the runner's Git user name.
 are laid over the team's rules.json, beneath the run's own rules file, and reach every helper the
 run starts.
 
-In a workspace that keeps runs, a plan waiting in staging/plans/ becomes a run. Its folder under
-runs/ is claimed first, named by runs.layout from the plan's title; the plan's punch list is
-written into it with the run's own paths; in repository mode the run is set to work in a git
-worktree of its own (a run rules file holding shift.isolation, unless the run already has one),
-and the Start preflight, snapshot and worktree phases run for it. Only when every step has
-succeeded does the plan leave staging, so a failed step leaves the plan staged and the owner's
-checkout and index as they were, and running this again finishes the run instead of making a
-second one. On a site that shares its plans through Git the plan stays staged as the team's record
-and the run works from its own copy; a teammate's run of the same plan, pulled through Git, is
-never taken over.
+A plan waiting in its own folder under plans/ becomes a shift by moving that whole folder, once,
+into shifts/, under the name shifts.layout gives it from the plan's title; the plan becomes the
+shift's punch list in place, and its record, discussion and decision threads stay beside it. The
+Start preflight runs first, writing nothing, on the plan as read; the move then runs under the
+site lock only while the plan still reads that way, and is one rename, or a copy journaled and
+verified before the plan's folder goes when it cannot be. A move an interruption left part way is
+finished or rolled back before anything else. In repository mode the shift is set to work in a
+git worktree of its own (a shift rules file holding shift.isolation, unless it already has one),
+and the Start preflight, snapshot and worktree phases run for it. A failed step leaves the
+owner's checkout and index as they were, and running this again with the plan's name or its
+identity finishes that shift instead of making a second one. A project on an earlier layout is
+refused with the migration command.
 
 Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_RUN set to
 the run printed here. With --background, this arms the run, takes its lease for a headless worker

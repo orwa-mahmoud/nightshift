@@ -92,7 +92,7 @@ fn open_site(project: &Path, run: Option<String>) -> Result<(PathBuf, Site), u8>
         eprintln!("watchman: no .nightshift at {}", project.display());
         return Err(1);
     }
-    let Ok(site) = Site::open(&project, run.or_else(crate::verbs::named_run)) else {
+    let Ok(site) = Site::open(&project, run.or_else(crate::verbs::named_shift)) else {
         eprintln!("watchman: the layout table cannot be read");
         return Err(1);
     };
@@ -151,7 +151,7 @@ fn knobs(
             site.table(),
             &project.display().to_string(),
             nightshift_domain::layout::layout_version(site.state()),
-            &site.selected_run().unwrap_or_default(),
+            &site.selected_shift().unwrap_or_default(),
             t,
         )
     };

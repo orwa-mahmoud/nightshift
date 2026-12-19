@@ -63,12 +63,12 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
         full(f);
         let me = std::process::id();
         f.file(
-            "runs/night/run/.watchman",
+            "shifts/night/runtime/.watchman",
             &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\n"),
         );
-        f.file("runs/night/run/.watch-reason", "clock-out-failed\n");
+        f.file("shifts/night/runtime/.watch-reason", "clock-out-failed\n");
         f.file(
-            "runs/night/run/.shift-lease",
+            "shifts/night/runtime/.shift-lease",
             &format!("sid-1\nclaude\n3\n\n{me}\n\n"),
         );
     };
@@ -76,25 +76,25 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
     let recovery = |f: &Fixture| {
         full(f);
         f.file(
-            "runs/night/run/.shift-lease",
+            "shifts/night/runtime/.shift-lease",
             "sid-1\ncodex\n2\nn0nce\n999999\nx\n",
         );
         f.file(
-            "runs/night/run/.shift-session",
+            "shifts/night/runtime/.shift-session",
             "019a-not-a-uuid\n/nowhere/rollout.jsonl\n999999\n\ncodex\n",
         );
         f.file(
-            "runs/night/run/.watchman",
+            "shifts/night/runtime/.watchman",
             &format!("{}\n", std::process::id()),
         );
     };
     night("dr-recovery", &recovery);
     let broken_lease = |f: &Fixture| {
         full(f);
-        f.file("runs/night/run/.shift-lease", "nonsense\n");
-        f.file("runs/night/run/.ended", "shiftId=s\n");
-        f.file("runs/night/run/.session-end", "");
-        f.file("runs/night/run/deadline", "soon\n");
+        f.file("shifts/night/runtime/.shift-lease", "nonsense\n");
+        f.file("shifts/night/runtime/.ended", "shiftId=s\n");
+        f.file("shifts/night/runtime/.session-end", "");
+        f.file("shifts/night/runtime/deadline", "soon\n");
     };
     night("dr-broken-lease", &broken_lease);
     let bad_rules = |f: &Fixture| {
@@ -108,14 +108,17 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
             .replacen("\"fileMap\": \"off\"", "\"fileMap\": \"maybe\"", 1)
             .replacen("\"watchMinutes\": 10", "\"watchMinutes\": \"often\"", 1);
         f.file("rules.json", &rules);
-        f.file("runs/night/run/provision-transaction.json", "{not json\n");
+        f.file(
+            "shifts/night/runtime/provision-transaction.json",
+            "{not json\n",
+        );
     };
     night("dr-bad-rules", &bad_rules);
     let no_rules = |f: &Fixture| {
         full(f);
         std::fs::remove_file(f.project.join(".nightshift/rules.json")).expect("removed");
         f.file(
-            "runs/night/inbox/snag-log.md",
+            "shifts/night/inbox/snag-log.md",
             "# Snags\n\nNot a bullet\n- open one\n- done · fixed in abc\n",
         );
     };
@@ -126,15 +129,15 @@ fn doctor_diagnoses_a_run_as_the_shell_does() {
     };
     night("dr-torn-rules", &torn);
     let quiet = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file("rules.json", TEMPLATE);
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "## Items\n\n- [x] **1. Done.**\n",
         );
         f.file("staging/work-orders.md", "- [ ] an order\n");
-        f.file("staging/plans/p.md", "# Punch List — p\n");
-        f.file("runs/night/STOP", "");
+        f.file("plans/p/punch-list.md", "# Punch List — p\n");
+        f.file("shifts/night/STOP", "");
     };
     night("dr-quiet", &quiet);
 }
@@ -169,11 +172,11 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
         &[],
     );
     let two = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file("rules.json", TEMPLATE);
-        f.file("runs/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
-        f.file("runs/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
-        f.file("runs/b/run/deadline", &format!("{}\n", now() + 600));
+        f.file("shifts/a/punch-list.md", "## Items\n\n- [ ] **1. a.**\n");
+        f.file("shifts/b/punch-list.md", "## Items\n\n- [ ] **1. b.**\n");
+        f.file("shifts/b/runtime/deadline", &format!("{}\n", now() + 600));
     };
     for (name, rest) in [
         ("dr-two", &[][..]),
@@ -183,8 +186,8 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
         plain(name, &two, rest);
     }
     let tracked = |f: &Fixture| {
-        f.file("state-version", "3\n");
-        f.file("runs/night/punch-list.md", "## Items\n");
+        f.file("state-version", "4\n");
+        f.file("shifts/night/punch-list.md", "## Items\n");
         f.file(".gitignore", "STOP\n");
         f.file("STOP", "");
         let git = |a: &[&str]| {

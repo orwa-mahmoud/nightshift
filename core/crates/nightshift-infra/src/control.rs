@@ -145,7 +145,7 @@ pub fn write_stop(site: &Site, reason: &str) -> std::io::Result<()> {
 /// # Errors
 /// The recorded worker could not be shown to be the helper's.
 pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, String> {
-    let one = site.for_run(helper);
+    let one = site.for_shift(helper);
     let stop = one.path("stop").ok_or("no stop path")?;
     if !stop.exists() || is_link(&stop) {
         if let Err(e) = crate::write::drop_path(&stop) {
@@ -192,7 +192,7 @@ pub fn helper_stop(site: &Site, helper: &str, reason: &str) -> Result<String, St
 /// # Errors
 /// The ending could not be written.
 pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
-    let one = site.for_run(helper);
+    let one = site.for_shift(helper);
     let (Some(ended), Some(armed)) = (one.path("ended"), one.path("armed")) else {
         return Err(std::io::Error::other("no run paths"));
     };
@@ -212,7 +212,11 @@ pub fn helper_close(site: &Site, helper: &str) -> std::io::Result<()> {
 pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, String> {
     let (mut out, mut ok) = (String::new(), true);
     for h in crate::helpers::of(site, run) {
-        if site.for_run(&h).path("ended").is_some_and(|e| e.is_file()) {
+        if site
+            .for_shift(&h)
+            .path("ended")
+            .is_some_and(|e| e.is_file())
+        {
             continue;
         }
         let state = helper_stop(site, &h, reason).unwrap_or_else(|s| {
@@ -222,9 +226,10 @@ pub fn stop_run_helpers(site: &Site, run: &str, reason: &str) -> Result<String, 
         if (state == "stopped" || state == "absent") && helper_close(site, &h).is_err() {
             ok = false;
         }
-        if let Err(e) =
-            crate::shift_log::append(&site.for_run(run), &format!("helper {h} {state}: {reason}"))
-        {
+        if let Err(e) = crate::shift_log::append(
+            &site.for_shift(run),
+            &format!("helper {h} {state}: {reason}"),
+        ) {
             eprintln!("ns: the shift log was not written: {e}");
         }
         let item = site.layout().helper_field(&h, "item").unwrap_or_default();

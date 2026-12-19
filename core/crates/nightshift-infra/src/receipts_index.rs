@@ -107,7 +107,7 @@ pub fn owner_run(dir: &Path) -> String {
         && parent
             .and_then(Path::parent)
             .and_then(Path::file_name)
-            .is_some_and(|n| n == "runs");
+            .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER);
     if shaped {
         parent
             .and_then(Path::file_name)

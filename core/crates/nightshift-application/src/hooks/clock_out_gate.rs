@@ -69,7 +69,7 @@ impl Gate<'_> {
             self.site.table(),
             &self.workspace.display().to_string(),
             nightshift_domain::layout::layout_version(self.site.state()),
-            &self.site.selected_run().unwrap_or_default(),
+            &self.site.selected_shift().unwrap_or_default(),
             text,
         )
     }
@@ -79,7 +79,7 @@ impl Gate<'_> {
     /// releases either way.
     fn end_and_stop(&self, summary: &str) -> Answer {
         let _ = shift_end::end(&self.site, summary);
-        if let Some(run) = self.site.selected_run() {
+        if let Some(run) = self.site.selected_shift() {
             crate::verbs::clean::after(
                 &self.workspace,
                 &run,
@@ -521,7 +521,7 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
         return Some(Answer::Release);
     }
     // A helper run is let go at its first stop; its coordinator ticks the item.
-    let run = gate.site.selected_run()?;
+    let run = gate.site.selected_shift()?;
     if gate.site.layout().helper_field(&run, "parent").is_some() {
         let _ = shift_end::end(&gate.site, "helper stopped");
         return Some(Answer::Release);
@@ -770,7 +770,7 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
 /// ends instead is resumed by the watchman, with the shift still armed.
 fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
     std::env::var_os("NIGHTSHIFT_LEASE_NONCE").filter(|nonce| !nonce.is_empty())?;
-    let held = nightshift_infra::helpers::held_items(&gate.site, &gate.site.selected_run()?);
+    let held = nightshift_infra::helpers::held_items(&gate.site, &gate.site.selected_shift()?);
     let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
     let waits = nightshift_domain::punch::items(&list)
         .iter()

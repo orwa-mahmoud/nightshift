@@ -34,27 +34,27 @@ fn normal(text: &str) -> String {
 const LIST: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: bb22 -->\n  - [ ] a sub-box\n";
 
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/deadline", "1797000000\n");
-    f.file("runs/night/run/.shift-session", "sid\n/t.jsonl\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/deadline", "1797000000\n");
+    f.file("shifts/night/runtime/.shift-session", "sid\n/t.jsonl\n");
     f.file(
-        "runs/night/run/.watchman",
+        "shifts/night/runtime/.watchman",
         "999999\nstart:Thu Jan  1 00:00:00 1970\n",
     );
-    f.file("runs/night/run/.watchman-tick", "");
-    f.file("runs/night/run/shift-policy.json", "{}\n");
+    f.file("shifts/night/runtime/.watchman-tick", "");
+    f.file("shifts/night/runtime/shift-policy.json", "{}\n");
     // Item 1's tick is already marked, so the stop only closes the open item's span, which ends at
     // the stop itself: nothing depends on which second each run reads.
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n",
     );
-    f.file("runs/night/run/usage/segments.tsv", "");
-    f.file("runs/night/run/usage/active", "2. Two.\n");
+    f.file("shifts/night/runtime/usage/segments.tsv", "");
+    f.file("shifts/night/runtime/usage/active", "2. Two.\n");
     f.file(
-        "runs/night/receipts/02-two-bb22.md",
+        "shifts/night/receipts/02-two-bb22.md",
         "# 2. Two\n\nWorking.\n",
     );
 }
@@ -84,7 +84,7 @@ fn stop_matches_the_shell() {
         "stop-several",
         |f| {
             armed(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         |r| vec!["--project".into(), p(r)],
         &normal,
@@ -94,7 +94,7 @@ fn stop_matches_the_shell() {
         "stop-named",
         |f| {
             armed(f);
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
         |r| vec!["--project".into(), p(r), "--run".into(), "night".into()],
         &normal,
@@ -145,7 +145,7 @@ fn reset_matches_the_shell() {
         "reset-txn",
         |f| {
             armed(f);
-            f.file("runs/night/run/provision-transaction.json", "{}\n");
+            f.file("shifts/night/runtime/provision-transaction.json", "{}\n");
         },
         |r| vec!["--project".into(), p(r)],
         &normal,

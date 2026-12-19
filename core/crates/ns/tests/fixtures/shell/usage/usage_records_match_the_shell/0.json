@@ -23,11 +23,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/usage"
+      "dir": ".nightshift/shifts/night/runtime/usage"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "a.jsonl\tcodex\tgpt-5\trollout\t\tinput=100,output=10\tinput=100,output=10\t\n"
       },

@@ -11,7 +11,7 @@
     "later"
   ],
   "stdout": {
-    "text": "moved dd44 .nightshift/staging/plans/later.md\n"
+    "text": "moved dd44 .nightshift/plans/later/punch-list.md\n"
   },
   "stderr": {
     "text": ""
@@ -20,15 +20,14 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/staging/plans/other.md",
+      "path": ".nightshift/plans/other/punch-list.md",
       "bytes": {
         "text": "# Punch List — Other\n\n## Items\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

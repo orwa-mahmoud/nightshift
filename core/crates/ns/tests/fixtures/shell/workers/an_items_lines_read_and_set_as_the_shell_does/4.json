@@ -21,15 +21,14 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/staging/plans/later.md",
+      "path": ".nightshift/plans/later/punch-list.md",
       "bytes": {
         "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Worker: codex\n  - Done when: it works.\n- [ ] **2. Two.** <!-- id: bb22 -->\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

@@ -53,23 +53,23 @@ fn native_check(project: &Path, run: Option<&str>) -> String {
 #[test]
 fn layered_rules_read_as_the_shell_reads_them() {
     let site = Fixture::new("layers");
-    site.file("state-version", "3\n");
+    site.file("state-version", "4\n");
     site.file(
         "rules.json",
         "{\n  \"shift\": {\"hours\": 2, \"copyIn\": [\".env\", \"a\"]},\n  \"receipts\": {\"progressMinutes\": 20},\n  \"workers\": {\"coordinator\": {\"model\": \"\", \"fallback\": [{\"host\": \"cursor\"}]}}\n}\n",
     );
     site.file("settings/alice.json", "{\"shift\": {\"hours\": 3}, \"workers\": {\"coordinator\": {\"model\": \"opus\", \"fallback\": []}}}\n");
-    site.file("runs/night/punch-list.md", "# Punch List — night\n");
-    site.file("runs/night/run/member-settings", "alice\n");
+    site.file("shifts/night/punch-list.md", "# Punch List — night\n");
+    site.file("shifts/night/runtime/member-settings", "alice\n");
     site.file(
-        "runs/night/rules.json",
+        "shifts/night/rules.json",
         "{\"shift\": {\"copyIn\": [\"b\"]}}\n",
     );
-    site.file("runs/day/punch-list.md", "# Punch List — day\n");
-    site.file("runs/gone/punch-list.md", "# Punch List — gone\n");
-    site.file("runs/gone/run/member-settings", "bob\n");
-    site.file("runs/bad/punch-list.md", "# Punch List — bad\n");
-    site.file("runs/bad/rules.json", "{\"shift\": {\"hours\": 1,}}\n");
+    site.file("shifts/day/punch-list.md", "# Punch List — day\n");
+    site.file("shifts/gone/punch-list.md", "# Punch List — gone\n");
+    site.file("shifts/gone/runtime/member-settings", "bob\n");
+    site.file("shifts/bad/punch-list.md", "# Punch List — bad\n");
+    site.file("shifts/bad/rules.json", "{\"shift\": {\"hours\": 1,}}\n");
 
     let rules = site.project.join(".nightshift/rules.json");
     let rules = rules.to_string_lossy();

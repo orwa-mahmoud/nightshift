@@ -47,7 +47,7 @@ fn write(path: &Path, text: &str) {
 /// A live run with one item, one receipt whose work ended half an hour after `at`, and one gate
 /// check at `at` that passed or failed.
 fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, passed: bool) {
-    let dir = project.join(".nightshift/runs").join(name);
+    let dir = project.join(".nightshift/shifts").join(name);
     let (id, item_title) = item;
     let mark = if passed { "x" } else { " " };
     write(
@@ -65,7 +65,7 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
     );
     let exit = i32::from(!passed);
     write(
-        &dir.join("run/events/worker-test.jsonl"),
+        &dir.join("runtime/events/worker-test.jsonl"),
         &format!(
             "{{\"id\":\"{name}-check\",\"at\":{at},\"kind\":\"check\",\"item\":\"{id}\",\"reason\":\"gate\",\"data\":{{\"command\":\"make inspect\",\"exit\":{exit}}}}}\n"
         ),
@@ -74,7 +74,7 @@ fn run(project: &Path, name: &str, title: &str, item: (&str, &str), at: i64, pas
 
 fn plant(folder: &Folder) -> Sources {
     let project = folder.0.join("plant");
-    write(&project.join(".nightshift/state-version"), "3\n");
+    write(&project.join(".nightshift/state-version"), "4\n");
     run(
         &project,
         "nightly-inspection",

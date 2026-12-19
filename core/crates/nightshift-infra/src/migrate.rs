@@ -15,7 +15,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{run_dir, runs, Row, RowKind, LAYOUT_VERSION};
+use nightshift_domain::layout::{shift_dir, shifts, Row, RowKind, LAYOUT_VERSION};
 use nightshift_domain::migrate::{Change, Links, Mode, Record};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use serde_json::Value;
@@ -87,7 +87,7 @@ impl<'a> Plan<'a> {
         let per_run = site
             .table()
             .path_at(LAYOUT_VERSION, "punch-list")
-            .is_some_and(|p| p.starts_with("runs/*/"));
+            .is_some_and(nightshift_domain::layout::is_per_shift);
         let (run, several) = if per_run {
             match run_name(site, &rows) {
                 Some(r) => (Some(r), false),
@@ -139,29 +139,27 @@ impl Plan<'_> {
         out
     }
 
-    /// `key`'s current path, the run this move fills written for `runs/*/`.
+    /// `key`'s current path, the shift this move fills written for its `*`.
     fn cur(&self, key: &str) -> Option<String> {
         let rel = self.site.table().path_at(LAYOUT_VERSION, key)?;
-        Some(match rel.strip_prefix("runs/*/") {
-            Some(rest) => format!("runs/{}/{rest}", self.run.as_deref().unwrap_or("*")),
-            None => rel.to_owned(),
-        })
+        Some(filled(rel, self.run.as_deref().unwrap_or("*")))
     }
 
-    /// A table path as this move sees it: a per-run file names the run it goes into, or each run.
+    /// A table path as this move sees it: a per-shift file names the shift it goes into, or each
+    /// shift.
     fn concrete(&self, path: &str) -> Vec<String> {
-        let Some(rest) = path.strip_prefix("runs/*/") else {
+        let Some(rest) = nightshift_domain::layout::shift_tail(path) else {
             return vec![path.to_owned()];
         };
         if let Some(run) = &self.run {
-            return vec![format!("runs/{run}/{rest}")];
+            return vec![filled(path, run)];
         }
         if !self.several {
             return Vec::new();
         }
-        runs(self.site.state())
+        shifts(self.site.state())
             .iter()
-            .filter_map(|r| run_dir(self.site.state(), r))
+            .filter_map(|r| shift_dir(self.site.state(), r))
             .map(|d| format!("{d}/{rest}"))
             .collect()
     }
@@ -265,7 +263,13 @@ impl Plan<'_> {
     /// The first file at an earlier path of a per-run key, outside `runs/`.
     fn leftover(&self, key: &str, cur: &str) -> Option<String> {
         for p in self.paths(key) {
-            if p.is_empty() || p == cur || p.starts_with("runs/") {
+            let in_a_shift = [
+                nightshift_domain::layout::SHIFTS_FOLDER,
+                nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER,
+            ]
+            .iter()
+            .any(|root| p.starts_with(&format!("{root}/")));
+            if p.is_empty() || p == cur || in_a_shift {
                 continue;
             }
             if p.contains('*') {
@@ -366,7 +370,7 @@ impl Plan<'_> {
         let mut moves: Vec<(String, String)> = Vec::new();
         for key in self.keys() {
             let Some(cur) = self.cur(&key) else { continue };
-            if self.several && cur.starts_with("runs/*/") {
+            if self.several && nightshift_domain::layout::is_per_shift(&cur) {
                 if let Some(p) = self.leftover(&key, &cur) {
                     out.push(Record::Note(format!(
                         "{p} stays: runs/ holds several runs, so it has no single run to move into"
@@ -504,7 +508,7 @@ impl Plan<'_> {
 
     /// An `ignore` record when the state `.gitignore` does not yet leave out the run folder.
     fn ignore(&self, out: &mut Vec<Record>) {
-        let (Some(f), Some(d)) = (self.cur("gitignore"), self.cur("run")) else {
+        let (Some(f), Some(d)) = (self.cur("gitignore"), self.cur("runtime")) else {
             return;
         };
         let file = self.abs(&f);
@@ -734,7 +738,7 @@ fn drop_key(doc: &mut Value, dotted: &str) {
 }
 
 /// The run folder a live shift moves into: the only run, or the name `runs.layout` gives it.
-/// `None` when `runs/` already holds several runs.
+/// `None` when the shifts folder already holds several shifts.
 /// Every key of `rows` that names a file or folder, each once, table order.
 fn resolving_keys(rows: &[Row]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -747,7 +751,7 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
 }
 
 fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
-    let all = runs(site.state());
+    let all = shifts(site.state());
     match all.as_slice() {
         [one] => return Some(one.clone()),
         [] => {}
@@ -948,4 +952,16 @@ fn replace_schema(text: &str, old: &str, new: &str) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+/// A per-shift layout path with its shift's `*` filled with `shift`, in the folder of the layout
+/// the row belongs to; any other path as it is.
+fn filled(path: &str, shift: &str) -> String {
+    match nightshift_domain::layout::shift_tail(path) {
+        Some(rest) => {
+            let root = &path[..path.len() - rest.len() - "/*/".len()];
+            format!("{root}/{shift}/{rest}")
+        }
+        None => path.to_owned(),
+    }
 }

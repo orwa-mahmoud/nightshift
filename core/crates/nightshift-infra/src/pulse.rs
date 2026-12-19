@@ -414,7 +414,7 @@ fn start_line(site: &Site, label: &str) -> String {
         );
     }
     let helper_run = site
-        .selected_run()
+        .selected_shift()
         .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
     if contract_allows_helpers(&text) && !helper_run {
         strip_dot(&mut sections);
@@ -575,7 +575,7 @@ fn notices(site: &Site) -> String {
     let receipts_part = receipts_notice(site).unwrap_or_default();
     let budget_part = budget_check(site).unwrap_or_default();
     let helper = site
-        .selected_run()
+        .selected_shift()
         .is_some_and(|run| site.layout().helper_field(&run, "parent").is_some());
     let checks_part = if armed(site) && !helper && !exists(site.path("stop")) {
         checks::notice(site)

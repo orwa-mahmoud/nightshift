@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nightshift_domain::layout::runs;
+use nightshift_domain::layout::shifts;
 use nightshift_infra::doctor::{self, Finding, Origin};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -82,12 +82,12 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         out.one(None, doctor::examine(&site, &origin));
         return out.done();
     }
     let named = if named.is_empty() {
-        super::named_run().unwrap_or_default()
+        super::named_shift().unwrap_or_default()
     } else {
         named
     };
@@ -182,20 +182,20 @@ fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u
         if let Err(e) = super::known_run(site, named) {
             return fail(&e);
         }
-        out.one(Some(named), doctor::examine(&site.for_run(named), origin));
+        out.one(Some(named), doctor::examine(&site.for_shift(named), origin));
         return out.done();
     }
-    if let Some(only) = site.selected_run() {
-        out.one(Some(&only), doctor::examine(&site.for_run(&only), origin));
+    if let Some(only) = site.selected_shift() {
+        out.one(Some(&only), doctor::examine(&site.for_shift(&only), origin));
         return out.done();
     }
-    let all = runs(site.state());
+    let all = shifts(site.state());
     if all.len() > 1 {
         if !out.json {
             println!("Nightshift Doctor: {} runs, one report each", all.len());
         }
         for (r, report) in all.iter().zip(side_by_side(&all, |r| {
-            doctor::examine(&site.for_run(r), origin)
+            doctor::examine(&site.for_shift(r), origin)
         })) {
             if !out.json {
                 println!("\n== run {r}");

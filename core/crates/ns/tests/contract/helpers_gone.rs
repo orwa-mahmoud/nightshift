@@ -11,12 +11,12 @@ const STARTED: &str =
 #[test]
 fn a_helper_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so() {
     let fixture = Fixture::new("helper-gone");
-    fixture.file("state-version", "3\n");
-    fixture.file("runs/night/punch-list.md", "# Punch List — night\n");
+    fixture.file("state-version", "4\n");
+    fixture.file("shifts/night/punch-list.md", "# Punch List — night\n");
     let mut sleeper = helper_at_work(&fixture);
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let helper = of(&site, "night").into_iter().next().expect("the helper");
-    let run = site.for_run(&helper);
+    let run = site.for_shift(&helper);
     for key in ["armed", "worker-output"] {
         std::fs::write(run.path(key).expect("its path"), "x\n").expect("written");
     }
@@ -54,15 +54,15 @@ fn a_helper_is_told_as_gone_once_its_process_is_and_only_until_the_log_says_so()
 #[test]
 fn the_coordinator_is_told_once_who_takes_over() {
     let fixture = Fixture::new("helper-takes-over");
-    fixture.file("state-version", "3\n");
+    fixture.file("state-version", "4\n");
     fixture.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [ ] **One.** <!-- id: bb22 -->\n  - Worker: antigravity model hydrogen\n  - Fallback: cursor model grok-4.7-low; codex\n",
     );
     let mut sleeper = helper_at_work(&fixture);
     let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
     let helper = of(&site, "night").into_iter().next().expect("the helper");
-    let run = site.for_run(&helper);
+    let run = site.for_shift(&helper);
     let put = |site: &Site, key: &str, text: &str| {
         let path = site.path(key).expect("its path");
         std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");

@@ -47,7 +47,7 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "3\n");
+        place.file("state-version", "4\n");
         place.file("archive/old/handover.md", "# Handover\n");
         place
     }
@@ -275,7 +275,7 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
         "--plan",
         "Next week",
     ]);
-    let plan = place.read("staging/plans/next-week.md");
+    let plan = place.read("plans/next-week/punch-list.md");
     let items = plan.split("## Items").nth(1).unwrap();
     assert!(
         items.contains("- [ ] **Test native Windows.** <!-- id: "),
@@ -284,7 +284,7 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
     assert!(items.contains("  - One real shift, then\n    kill the session. See [the handover](../../archive/old/handover.md).\n  - Verify: a recorded result.\n  - Priority: High\n"), "{items}");
     assert!(items.find("Test native Windows").unwrap() < items.find("Measure runs").unwrap());
     let back = items
-        .split("](../drafts/")
+        .split("](../../staging/drafts/")
         .nth(1)
         .unwrap()
         .split(')')
@@ -293,7 +293,7 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
     let draft = place.read(&format!("staging/drafts/{back}"));
     assert!(
         draft.contains("status: planned\n")
-            && draft.contains("plan: [Next week](../plans/next-week.md#"),
+            && draft.contains("plan: [Next week](../../plans/next-week/punch-list.md#"),
         "{draft}"
     );
     assert_eq!(place.titles(), ["A place for ideas"]);
@@ -301,7 +301,7 @@ fn drafts_join_a_plan_that_is_started_for_them_whole_and_linked_both_ways() {
     let (code, out) = place.ns(&["draft", "plan", &windows, "--plan", "Another"]);
     assert_eq!(code, 1);
     assert!(out.contains("is in [Next week]"), "{out}");
-    assert!(!place.state().join("staging/plans/another.md").exists());
+    assert!(!place.state().join("plans/another/punch-list.md").exists());
 }
 
 #[test]
@@ -311,11 +311,11 @@ fn drafts_go_straight_into_the_run_in_hand_when_asked() {
     let (code, out) = place.ns(&["draft", "plan", &id, "--punch-list"]);
     assert_eq!(code, 1, "{out}");
     place.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n",
     );
     place.done(&["draft", "plan", &id, "--punch-list"]);
-    let list = place.read("runs/night/punch-list.md");
+    let list = place.read("shifts/night/punch-list.md");
     assert!(
         list.contains("- [ ] **Fix the resolver.** <!-- id: "),
         "{list}"
@@ -326,7 +326,7 @@ fn drafts_go_straight_into_the_run_in_hand_when_asked() {
     );
     assert!(place
         .done(&["draft", "show", &id])
-        .contains("plan: [run night](../../runs/night/punch-list.md#"));
+        .contains("plan: [run night](../../shifts/night/punch-list.md#"));
 }
 
 #[test]

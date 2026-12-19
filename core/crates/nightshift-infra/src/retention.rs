@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::attestation::{ACTION_TARGET, DISPUTE};
 use nightshift_domain::events::Kind as EventKind;
 use nightshift_domain::layout::{
-    runs, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
+    shifts, HISTORY_INDEX_FILE, HISTORY_SUBJECTS_FOLDER, LAYOUT_VERSION, LEGACY_HISTORY_INDEX_FILE,
     STATE_FOLDER,
 };
 use nightshift_domain::lifecycle::{Lifecycle, Writer};
@@ -173,9 +173,9 @@ pub fn armed_run(site: &Site) -> Option<String> {
         "armed",
     )?;
     let ns = site.state().root();
-    if let Some(rest) = rel.strip_prefix("runs/*/") {
-        return runs(site.state()).into_iter().find(|r| {
-            nightshift_domain::layout::run_dir(site.state(), r)
+    if let Some(rest) = nightshift_domain::layout::shift_tail(rel) {
+        return shifts(site.state()).into_iter().find(|r| {
+            nightshift_domain::layout::shift_dir(site.state(), r)
                 .is_some_and(|d| ns.join(d).join(rest).is_file())
         });
     }
@@ -404,8 +404,9 @@ fn measure(
     })
 }
 
-/// Where a key resolves inside a filed shift folder, laid out like the live site: the newest row
-/// of the layout that names a present path there, a run's `*` filled with each filed run.
+/// Where a key resolves inside a filed shift folder: the newest row of the layout that names a
+/// present path there, a shift's own record directly in the folder, as it was inside the shift's
+/// folder live.
 fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
     let mut rows: Vec<&nightshift_domain::layout::Row> = site
         .table()
@@ -414,40 +415,14 @@ fn filed_paths(site: &Site, dir: &Path, key: &str) -> Vec<PathBuf> {
         .filter(|r| r.key == key && r.kind.resolves())
         .collect();
     rows.sort_by_key(|r| std::cmp::Reverse(r.since));
-    let run_names = |folder: &Path| -> Vec<String> {
-        let mut names: Vec<String> = fs::read_dir(folder).map_or_default(|e| {
-            e.filter_map(Result::ok)
-                .filter(|e| is_plain_folder(&e.path()))
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        });
-        names.sort();
-        names
-    };
     for row in rows {
-        let found: Vec<PathBuf> = if let Some(rest) = row.path.strip_prefix("runs/*/") {
-            if rest.contains('*') {
-                continue;
-            }
-            let runs_folder = site
-                .table()
-                .path_at(LAYOUT_VERSION, "runs")
-                .unwrap_or("runs");
-            run_names(&dir.join(runs_folder))
-                .into_iter()
-                .map(|run| dir.join(runs_folder).join(run).join(rest))
-                .filter(|p| fs::symlink_metadata(p).is_ok())
-                .collect()
-        } else if row.path.contains('*') {
+        let inside = nightshift_domain::layout::shift_tail(&row.path).unwrap_or(&row.path);
+        if inside.contains('*') {
             continue;
-        } else {
-            Some(dir.join(&row.path))
-                .filter(|p| fs::symlink_metadata(p).is_ok())
-                .into_iter()
-                .collect()
-        };
-        if !found.is_empty() {
-            return found;
+        }
+        let path = dir.join(inside);
+        if fs::symlink_metadata(&path).is_ok() {
+            return vec![path];
         }
     }
     Vec::new()
@@ -524,7 +499,7 @@ fn runtime_logs(site: &Site, out: &mut Vec<Unit>) {
         let shared = site
             .table()
             .path_at(LAYOUT_VERSION, &class.key)
-            .is_some_and(|p| !p.starts_with("runs/"));
+            .is_some_and(|p| !nightshift_domain::layout::is_per_shift(p));
         if class.lifecycle != Lifecycle::Historical || class.writer != Writer::Host || !shared {
             continue;
         }
@@ -951,15 +926,15 @@ fn expiries(
 /// The filed folders a live shift files into, each with the run it belongs to.
 fn live_folders(site: &Site) -> Vec<(String, String)> {
     let ns = site.state().root();
-    let mut out: Vec<(String, String)> = runs(site.state())
+    let mut out: Vec<(String, String)> = shifts(site.state())
         .into_iter()
         .filter_map(|run| {
-            let id = crate::work_target::policy_shift_id(&site.for_run(&run))?;
+            let id = crate::work_target::policy_shift_id(&site.for_shift(&run))?;
             let folder = crate::archive::folder_of(site, &id)?;
             Some((rel_of(ns, &folder)?, run))
         })
         .collect();
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         out.extend(
             crate::work_target::policy_shift_id(site)
                 .and_then(|id| crate::archive::folder_of(site, &id))
@@ -1071,8 +1046,8 @@ mod tests {
     fn the_record_walk_passes_a_worktree_and_the_size_walk_counts_it() {
         let ns = std::env::temp_dir().join(format!("ns-retention-walk-{}", std::process::id()));
         let _ = fs::remove_dir_all(&ns);
-        fs::create_dir_all(ns.join("runs/r1")).expect("the run folder is made");
-        fs::write(ns.join("runs/r1/punch-list.md"), "# r1\n").expect("the punch list is written");
+        fs::create_dir_all(ns.join("shifts/r1")).expect("the run folder is made");
+        fs::write(ns.join("shifts/r1/punch-list.md"), "# r1\n").expect("the punch list is written");
         fs::create_dir_all(ns.join("worktrees/w1/docs")).expect("the worktree is made");
         fs::write(ns.join("worktrees/w1/.git"), "gitdir: elsewhere\n")
             .expect("the worktree's link is written");
@@ -1091,11 +1066,11 @@ mod tests {
         let sized = read(Nested::Walked);
         fs::remove_dir_all(&ns).expect("the scratch folder is removed");
 
-        assert_eq!(records, ["runs/r1/punch-list.md"]);
+        assert_eq!(records, ["shifts/r1/punch-list.md"]);
         assert_eq!(
             sized,
             [
-                "runs/r1/punch-list.md",
+                "shifts/r1/punch-list.md",
                 "worktrees/w1/.git",
                 "worktrees/w1/docs/readme.md"
             ]

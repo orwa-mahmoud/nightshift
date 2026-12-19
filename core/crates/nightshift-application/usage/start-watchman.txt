@@ -4,7 +4,7 @@ ns start-watchman — launch this host's watchman in the background and confirm 
 
 The watchman is given the workspace explicitly, never the working directory, and runs in a
 session of its own so the host's process cleanup cannot end it. Its own output is appended to
-run/watchman.log. Success means the watchman's pid file names the launched process
+the shift's runtime/watchman.log. Success means the watchman's pid file names the launched process
 and the shift log gained its `armed` line; anything short of that is reported with the
 watchman's own words, and a launched process that did not arm is stopped.
 

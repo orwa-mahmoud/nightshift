@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{
-    layout_version, runs, selected_run, Layout, LayoutTable, TableError,
+    layout_version, selected_shift, shifts, Layout, LayoutTable, TableError,
 };
 
 use crate::state_dir::StateDir;
@@ -15,24 +15,24 @@ pub struct Site {
     workspace: PathBuf,
     state: StateDir,
     table: LayoutTable,
-    named_run: Option<String>,
+    named_shift: Option<String>,
     /// The personal keys the person's room moves out of the shared tree.
     moved: Vec<(String, PathBuf)>,
 }
 
 impl Site {
-    /// The site of `workspace`, resolving per-run keys in `named_run` (as `NIGHTSHIFT_RUN`).
+    /// The site of `workspace`, resolving per-run keys in `named_shift` (as `NIGHTSHIFT_RUN`).
     ///
     /// # Errors
     /// A row of the shipped layout table that cannot be read.
-    pub fn open(workspace: &Path, named_run: Option<String>) -> Result<Self, TableError> {
+    pub fn open(workspace: &Path, named_shift: Option<String>) -> Result<Self, TableError> {
         let table = crate::layout_table()?;
         Ok(Self {
             workspace: workspace.to_path_buf(),
             state: StateDir::new(workspace.join(nightshift_domain::layout::STATE_FOLDER)),
             moved: crate::room::moved(workspace, &table),
             table,
-            named_run,
+            named_shift,
         })
     }
 
@@ -56,7 +56,7 @@ impl Site {
         Layout {
             table: &self.table,
             view: &self.state,
-            named_run: self.named_run.as_deref(),
+            named_shift: self.named_shift.as_deref(),
         }
     }
 
@@ -74,22 +74,22 @@ impl Site {
 
     /// Whether this layout keeps each shift in its own run folder.
     #[must_use]
-    pub fn keeps_runs(&self) -> bool {
+    pub fn keeps_shifts(&self) -> bool {
         self.table
             .path_at(layout_version(&self.state), "punch-list")
-            .is_some_and(|p| p.starts_with("runs/*/"))
+            .is_some_and(nightshift_domain::layout::is_per_shift)
     }
 
     /// The run per-run keys resolve in, when one is named or is the only one.
     #[must_use]
-    pub fn selected_run(&self) -> Option<String> {
-        selected_run(&self.state, self.named_run.as_deref())
+    pub fn selected_shift(&self) -> Option<String> {
+        selected_shift(&self.state, self.named_shift.as_deref())
     }
 
     /// The shift the selected run helps, when it is a helper run; `None` for a shift's own run.
     #[must_use]
-    pub fn parent_run(&self) -> Option<String> {
-        let run = self.selected_run().filter(|r| !r.is_empty())?;
+    pub fn parent_shift(&self) -> Option<String> {
+        let run = self.selected_shift().filter(|r| !r.is_empty())?;
         self.layout().helper_field(&run, "parent")
     }
 
@@ -101,7 +101,7 @@ impl Site {
     /// and no name; the message says which and lists the runs.
     pub fn choose(ws: &Path, named: Option<String>) -> Result<Site, String> {
         let site = Self::open(ws, None).map_err(|e| e.to_string())?;
-        if !site.keeps_runs() {
+        if !site.keeps_shifts() {
             return Ok(site);
         }
         let name = named.filter(|n| !n.is_empty()).or_else(|| {
@@ -109,15 +109,15 @@ impl Site {
                 .ok()
                 .filter(|n| !n.is_empty())
         });
-        let runs = runs(site.state());
+        let runs = shifts(site.state());
         let list = runs.join(" ");
         match name {
             Some(n) => {
-                let ok = nightshift_domain::layout::run_name_ok(&n)
-                    && nightshift_domain::layout::run_dir(site.state(), &n)
+                let ok = nightshift_domain::layout::shift_name_ok(&n)
+                    && nightshift_domain::layout::shift_dir(site.state(), &n)
                         .is_some_and(|r| site.state().root().join(r).is_dir());
                 if ok {
-                    Ok(site.for_run(&n))
+                    Ok(site.for_shift(&n))
                 } else {
                     Err(format!(
                         "no run named {n}; runs: {}",
@@ -125,7 +125,7 @@ impl Site {
                     ))
                 }
             }
-            None if runs.len() == 1 => Ok(site.for_run(&runs[0])),
+            None if runs.len() == 1 => Ok(site.for_shift(&runs[0])),
             None if runs.is_empty() => Err("no runs yet; start a plan with ns start-run".into()),
             None => Err(format!(
                 "several runs and none named; name one with --run: {list}"
@@ -135,12 +135,12 @@ impl Site {
 
     /// The same workspace, resolving per-run keys in `run`.
     #[must_use]
-    pub fn for_run(&self, run: &str) -> Self {
+    pub fn for_shift(&self, run: &str) -> Self {
         Self {
             workspace: self.workspace.clone(),
             state: self.state.clone(),
             table: self.table.clone(),
-            named_run: Some(run.to_owned()),
+            named_shift: Some(run.to_owned()),
             moved: self.moved.clone(),
         }
     }
@@ -149,10 +149,10 @@ impl Site {
     /// several runs and none named, in any of them.
     #[must_use]
     pub fn is_live(&self) -> bool {
-        if self.keeps_runs() && self.selected_run().is_none() {
-            return runs(&self.state)
+        if self.keeps_shifts() && self.selected_shift().is_none() {
+            return shifts(&self.state)
                 .iter()
-                .any(|run| self.for_run(run).is_live());
+                .any(|run| self.for_shift(run).is_live());
         }
         let armed = self.path("armed").is_some_and(|a| a.is_file());
         let ended = self
@@ -168,12 +168,12 @@ impl Site {
     /// run, which leaves a hook on a workspace of several runs off every shift.
     #[must_use]
     pub fn for_session(&self, session: &str) -> Self {
-        if self.named_run.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_runs() {
+        if self.named_shift.as_deref().is_some_and(|n| !n.is_empty()) || !self.keeps_shifts() {
             return self.clone();
         }
         let mut unbound: Vec<String> = Vec::new();
-        for run in runs(&self.state) {
-            let site = self.for_run(&run);
+        for run in shifts(&self.state) {
+            let site = self.for_shift(&run);
             let (Some(record), Some(armed)) = (site.path("session"), site.path("armed")) else {
                 continue;
             };
@@ -190,7 +190,7 @@ impl Site {
             }
         }
         if let [only] = unbound.as_slice() {
-            return self.for_run(only);
+            return self.for_shift(only);
         }
         self.clone()
     }

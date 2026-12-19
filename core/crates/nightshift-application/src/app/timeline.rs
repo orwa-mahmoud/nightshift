@@ -129,7 +129,7 @@ fn read_shift(
             .into_iter()
             .filter(|(n, t)| run_field(t) == name && !own.iter().any(|(o, _)| o == n))
             .collect();
-    let helpers = dir.join(nightshift_domain::layout::HELPERS_FOLDER);
+    let helpers = dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     let mut workers = Vec::new();
     for folder in folder_names(&helpers)? {
         if records::helper_dir_parts(&folder).is_none() {
@@ -218,27 +218,21 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
 fn filed_touched(
     table: &LayoutTable,
     project: &Path,
-    runs: &str,
     filed: &str,
 ) -> Result<Option<String>, RunError> {
-    let mut parts = filed.split('/');
-    let (bucket, folder, name) = (
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-        parts.next().unwrap_or(""),
-    );
-    if format!("{folder}/") == runs && filed_shift(table, project, bucket, name)?.is_some() {
-        return Ok(Some(records::shift_run_id(Some(bucket), name)));
+    let folder = filed.split('/').next().unwrap_or("");
+    if filed_shift(table, project, folder, folder)?.is_some() {
+        return Ok(Some(records::shift_run_id(Some(folder), folder)));
     }
     Ok(None)
 }
 
-/// The shifts a carried decision `file` names, live or filed, by id. `runs` and `carried` are
-/// the runs folder and the carried decisions' folder, each with its closing slash.
+/// The shifts a carried decision `file` names, live or filed, by id. `shifts` and `carried` are
+/// the shifts folder and the carried decisions' folder, each with its closing slash.
 fn carried_touched(
     table: &LayoutTable,
     project: &Path,
-    (runs, carried): (&str, &str),
+    (shifts, carried): (&str, &str),
     file: &str,
 ) -> Result<Vec<String>, RunError> {
     let root = project.join(STATE_FOLDER);
@@ -250,7 +244,7 @@ fn carried_touched(
         return Ok(Vec::new());
     }
     let mut ids = Vec::new();
-    if folder(&root.join(runs).join(&shift))? {
+    if folder(&root.join(shifts).join(&shift))? {
         ids.push(shift.clone());
     }
     for filed in filed_shifts(table, project)? {
@@ -269,7 +263,7 @@ fn carried_touched(
 pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, RunError> {
     let table = layout()?;
     let state = format!("{STATE_FOLDER}/");
-    let runs = format!("{}/", shared(&table, "runs")?);
+    let shifts = format!("{}/", shared(&table, "shifts")?);
     let archive = format!("{}/", shared(&table, "archive")?);
     let carried = format!("{}/", shared(&table, "project-decisions")?);
     let mut ids = Vec::new();
@@ -277,18 +271,18 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
         let Some(rest) = path.strip_prefix(&state) else {
             continue;
         };
-        if let Some(live) = rest.strip_prefix(&runs) {
+        if let Some(live) = rest.strip_prefix(&shifts) {
             let name = live.split('/').next().unwrap_or("");
             if records::is_run_name(name) {
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
-            ids.extend(filed_touched(&table, project, &runs, filed)?);
+            ids.extend(filed_touched(&table, project, filed)?);
         } else if let Some(file) = rest
             .strip_prefix(&carried)
             .filter(|f| !f.contains('/') && has_extension(f, "md"))
         {
-            ids.extend(carried_touched(&table, project, (&runs, &carried), file)?);
+            ids.extend(carried_touched(&table, project, (&shifts, &carried), file)?);
         }
     }
     ids.sort();

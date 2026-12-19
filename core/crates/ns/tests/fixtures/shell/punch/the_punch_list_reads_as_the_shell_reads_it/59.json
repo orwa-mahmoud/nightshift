@@ -7,10 +7,10 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/punch-list.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/plans/rename-the-index/punch-list.md"
   ],
   "stdout": {
-    "text": "# Punch List — Sort the index\n\nDate: 2026-12-02\n\nOne finite shift, still open. Commit locally, one conventional commit per item. Jules Okonkwo is running it.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nSort the index by title, and keep the unsorted copy until the owner drops it.\n\n## Items\n\n- [x] **1. Sort the index by title.** <!-- id: s0rt -->\n  - The index lists titles in alphabetical order.\n  - Verify: two titles come out in alphabetical order.\n  - Commit: `feat: sort the index by title`\n\n- [ ] **2. Leave the unsorted copy.** <!-- id: o1pn -->\n  - Keep the previous index beside the sorted one until the owner says to drop it.\n  - Verify: the previous index is still there.\n  - Commit: `docs: keep the unsorted index until it is dropped`\n"
+    "text": "# Punch List — Rename the index\n\nDate: 2026-12-02\n\nA plan waiting its turn. Commit locally, one conventional commit per item.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nRename the index to titles.md and point the reader at that name.\n\n## Items\n\n- [ ] **1. Rename the index to titles.md.** <!-- id: t5it -->\n  - The index file is titles.md.\n  - Verify: the reader opens titles.md.\n  - Commit: `refactor: rename the index to titles.md`\n\n- [ ] **2. Point the reader at the new name.** <!-- id: p6tr -->\n  - The one reader uses titles.md.\n  - Verify: the old name is not opened.\n  - Commit: `fix: point the reader at titles.md`\n"
   },
   "stderr": {
     "text": ""

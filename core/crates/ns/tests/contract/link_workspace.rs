@@ -3,7 +3,7 @@
 use crate::support::{compare_writes, Fixture};
 
 fn host(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     std::fs::create_dir_all(f.project.join("task")).expect("the task root");
 }
 

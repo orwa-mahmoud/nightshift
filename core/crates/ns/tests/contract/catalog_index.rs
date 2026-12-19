@@ -35,8 +35,8 @@ fn args(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "## Items\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "## Items\n");
     f.file(
         "catalogs/shifts/nightly-docs.md",
         "# Nightly docs — finite\n\n<!-- a note -->\nKeep the docs in step.\n\n## When to use\n\n- [ ] **Docs.**\n  - Verify: the docs build\n",

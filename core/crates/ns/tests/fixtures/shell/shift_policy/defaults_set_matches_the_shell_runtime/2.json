@@ -19,8 +19,7 @@
       "path": ".nightshift/rules.json",
       "bytes": {
         "text": "{\n  \"alpha\": [\n    \"b\",\n    \"a\"\n  ],\n  \"shift\": {\n    \"execution\": \"run-direct\",\n    \"hours\": 2,\n    \"isolation\": \"worktree\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationProfile\": \"fast\"\n  },\n  \"watchMinutes\": 10,\n  \"zeta\": \"é\"\n}\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

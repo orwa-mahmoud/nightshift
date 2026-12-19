@@ -19,7 +19,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.watch-reason",
+      "path": ".nightshift/shifts/night/runtime/.watch-reason",
       "bytes": {
         "text": "owner-stop\nbyme\n"
       },

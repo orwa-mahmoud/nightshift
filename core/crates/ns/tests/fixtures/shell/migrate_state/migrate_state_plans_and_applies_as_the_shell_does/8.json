@@ -7,36 +7,51 @@
     "--apply"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 3 is the current layout\n  move      staging/records/p.md -> runs/night/plan-record.md\n  link      runs/night/README.md: ../../staging/records/p.md -> plan-record.md\n  marker    state-version 2 -> 3\nApplied. Nothing was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      runs -> shifts\n  move      staging/records/p.md -> runs/night/plan-record.md\n  link      runs/night/README.md: ../../staging/records/p.md -> plan-record.md\nPreview only - nothing was changed. Run it again with --apply to make these changes; nothing is deleted or overwritten.\n"
   },
   "stderr": {
-    "text": ""
+    "text": "migrate-state: No such file or directory (os error 2)\nmigrate-state: stopped part way - what finished stands and state-version is unchanged; run it again to finish\n"
   },
-  "code": 0,
+  "code": 3,
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/README.md",
-      "bytes": {
-        "text": "# night\n\n- [plan record](plan-record.md)\n"
-      },
-      "keptTime": false
+      "dir": ".nightshift/shifts"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/shifts/night"
     },
     {
       "root": 0,
       "path": ".nightshift/runs/night/plan-record.md",
       "bytes": {
         "text": "# p\n\n- started · 2026-12-12 · run night\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/state-version",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
-        "text": "3\n"
-      },
-      "keptTime": false
+        "text": "# night\n\n- [plan record](../../staging/records/p.md)\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night/punch-list.md",
+      "bytes": {
+        "text": "# Punch List — p\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/README.md",
+      "removed": true
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/runs/night/punch-list.md",
+      "removed": true
     },
     {
       "root": 0,

@@ -183,21 +183,21 @@ fn escape(s: &str) -> String {
 /// # Errors
 /// The page could not be written.
 pub fn write_page(site: &Site) -> std::io::Result<()> {
-    let Some(run) = site.selected_run() else {
+    let Some(run) = site.selected_shift() else {
         return Ok(());
     };
     if site.layout().helper_field(&run, "parent").is_some() {
         return Ok(());
     }
     let ns = site.state().root().to_path_buf();
-    let Some(run_rel) = nightshift_domain::layout::run_dir(site.state(), &run) else {
+    let Some(run_rel) = nightshift_domain::layout::shift_dir(site.state(), &run) else {
         return Ok(());
     };
     if !is_plain_folder(&ns.join(&run_rel)) {
         return Ok(());
     }
     let Some(page) = site
-        .path("run-page")
+        .path("shift-page")
         .filter(|p| p.starts_with(ns.join(&run_rel)))
     else {
         return Ok(());
@@ -221,7 +221,7 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
         .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|v| local_time(v.parse().ok()?, Precision::Minute));
     let branch = site
-        .path("run-branch")
+        .path("shift-branch")
         .filter(|b| b.is_file())
         .and_then(|b| fs::read_to_string(b).ok())
         .map(|t| {
@@ -351,15 +351,12 @@ fn record_links(
     shift: &str,
 ) -> Vec<String> {
     let plan = site
-        .path("run-plan-record")
+        .path("shift-plan-record")
         .filter(|p| p.is_file())
         .or_else(|| {
             let key = nightshift_domain::naming::slug(shift);
             (!shift.is_empty() && !key.is_empty())
-                .then(|| {
-                    site.path("plan-records")
-                        .map(|d| d.join(format!("{key}.md")))
-                })
+                .then(|| crate::plan_record::staged_file(site, &key))
                 .flatten()
         });
     let wanted = [

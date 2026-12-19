@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; _ns_parking_bullet \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/inbox/decisions/ship-the-tidy-pass-tonight-a9ns.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/inbox/decisions/ship-the-tidy-pass-tonight-a9ns.md"
   ],
   "stdout": {
     "text": "- Ship the tidy pass tonight · Drop blank lines in this pass, and leave the rest of the log format alone. · answered by Jules Okonkwo: 2026-12-01 22:20 (UTC+04:00)\n**Default:** ship the tidy pass.\n**Rollback:** put the blank lines back.\n"

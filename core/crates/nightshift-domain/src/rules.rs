@@ -82,7 +82,7 @@ const SETTINGS_BLOCKS: &[&str] = &[
     "catalogs",
     "gates",
     "edgeCases",
-    "runs",
+    "shifts",
     "askOwner",
     "schedule",
     "loopGuard",

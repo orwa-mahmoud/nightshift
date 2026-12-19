@@ -51,11 +51,13 @@ pub fn enter(site: &Site, host: &str) -> io::Result<()> {
     fs::write(&file, format!("\n{host}\n{}\n", crate::clock::epoch_now()))
 }
 
-/// Close the room, logging who closed it and how.
+/// Close the room, logging who closed it and how. Planning is over, so each waiting plan's folder
+/// takes the name its title gives, keeping its identity; the renames are returned as
+/// `<old> -> <new>`, and a rename that could not be made keeps its folder and is returned with why.
 ///
 /// # Errors
 /// The room is not open, or its marker could not be removed.
-pub fn leave(site: &Site, how: &str) -> io::Result<()> {
+pub fn leave(site: &Site, how: &str) -> io::Result<Vec<String>> {
     if !is_open(site) {
         return Err(io::Error::other("the plan room is not open"));
     }
@@ -67,12 +69,27 @@ pub fn leave(site: &Site, how: &str) -> io::Result<()> {
     } else {
         format!(" (conversation {bound})")
     };
-    crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))
+    crate::shift_log::append(site, &format!("plan room closed by the owner: {how}{tail}"))?;
+    let mut renamed = Vec::new();
+    for w in crate::plans::waiting(site) {
+        match crate::plans::follow_title(site, &w) {
+            Ok(now) if now.key != w.key => renamed.push(format!("{} -> {}", w.key, now.key)),
+            Ok(_) => {}
+            Err(e) => renamed.push(format!("{} kept its name: {e}", w.key)),
+        }
+    }
+    Ok(renamed)
 }
 
-/// Where a plan written in the room goes, as a message names it.
+/// Where a plan written in the room goes, as a message names it: the plans folder, one folder a
+/// plan, or the staging folder of an earlier layout.
 #[must_use]
 pub fn place_name(site: &Site) -> String {
+    if crate::plans::root(site).is_some() {
+        if let Some(rel) = site.layout().relative("plans", "") {
+            return format!(".nightshift/{rel}/");
+        }
+    }
     match site.layout().relative("staging", "") {
         Some(rel) => format!(".nightshift/{rel}/"),
         None => site.name("drafting-table"),
@@ -92,19 +109,47 @@ fn open_entries(path: Option<std::path::PathBuf>, dispositions: &str) -> Vec<Str
         })
 }
 
-/// The plans the record holds open.
+/// The plans whose discussion is still open: each waiting plan's own discussion, as
+/// `<plan> · <entry>`, then the open entries an earlier layout's notebook still holds.
 #[must_use]
 pub fn record_open(site: &Site) -> Vec<String> {
-    open_entries(site.path("plan-record"), RECORD_CLOSED)
+    let mut out: Vec<String> = crate::plans::waiting(site)
+        .into_iter()
+        .flat_map(|w| {
+            let file = crate::plans::path_in(site, "plan-discussion", &w.key);
+            open_entries(file, RECORD_CLOSED)
+                .into_iter()
+                .map(move |e| format!("{} · {e}", w.key))
+        })
+        .collect();
+    out.extend(open_entries(site.path("plan-record"), RECORD_CLOSED));
+    out
 }
 
-/// The open entries of every decision thread, each as `<file> · <entry>`.
+/// The open entries of every decision thread, each as `<file> · <entry>`: each waiting plan's
+/// own threads, named `<plan>/decisions/<file>`, then those an earlier layout kept in staging.
 #[must_use]
 pub fn threads_open(site: &Site) -> Vec<String> {
-    let Some(dir) = site.path("decisions").filter(|d| is_plain_folder(d)) else {
+    let mut out = Vec::new();
+    for w in crate::plans::waiting(site) {
+        if let Some(dir) = crate::plans::path_in(site, "plan-threads", &w.key) {
+            for line in threads_in(&dir) {
+                out.push(format!("{}/decisions/{line}", w.key));
+            }
+        }
+    }
+    if let Some(dir) = site.path("decisions") {
+        out.extend(threads_in(&dir));
+    }
+    out
+}
+
+/// The open entries of the decision threads in `dir`, each as `<file> · <entry>`.
+fn threads_in(dir: &std::path::Path) -> Vec<String> {
+    if !is_plain_folder(dir) {
         return Vec::new();
-    };
-    let mut names: Vec<String> = fs::read_dir(&dir).map_or_default(|e| {
+    }
+    let mut names: Vec<String> = fs::read_dir(dir).map_or_default(|e| {
         e.filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| {
@@ -152,24 +197,19 @@ pub fn open_count(text: &str) -> usize {
 /// Every plan waiting its turn: `(key, name, open items)`, in byte order.
 #[must_use]
 pub fn plans(site: &Site) -> Vec<(String, String, usize)> {
-    let Some(dir) = site.path("plans").filter(|d| is_plain_folder(d)) else {
-        return Vec::new();
-    };
-    let mut out: Vec<(String, String, usize)> = fs::read_dir(&dir).map_or_default(|e| {
-        e.filter_map(Result::ok)
-            .filter_map(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let key = name.strip_suffix(".md")?.to_owned();
-                if name.starts_with('.') || !is_plain_file(&e.path()) {
-                    return None;
-                }
-                let text = fs::read_to_string(e.path()).unwrap_or_default();
-                let title = shift_name(&text);
-                let title = if title.is_empty() { key.clone() } else { title };
-                Some((key, title, open_count(&text)))
-            })
-            .collect()
-    });
+    let mut out: Vec<(String, String, usize)> = crate::plans::waiting(site)
+        .into_iter()
+        .map(|w| {
+            let text = fs::read_to_string(w.list(site)).unwrap_or_default();
+            let title = shift_name(&text);
+            let title = if title.is_empty() {
+                w.key.clone()
+            } else {
+                title
+            };
+            (w.key, title, open_count(&text))
+        })
+        .collect();
     out.sort_unstable_by(|a, b| {
         let line = |p: &(String, String, usize)| format!("{}\t{}\t{}", p.0, p.1, p.2);
         line(a).as_bytes().cmp(line(b).as_bytes())

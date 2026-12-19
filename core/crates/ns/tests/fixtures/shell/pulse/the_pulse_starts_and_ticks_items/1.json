@@ -6,7 +6,7 @@
     "pulse"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"receipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/runs/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"receipts: item 1. Done one. is ticked — write its closing paragraph in .nightshift/shifts/night/receipts/01-done-one-aa11.md now, before starting the next item.\\nreceipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left.\"}}\n"
   },
   "stderr": {
     "text": ""
@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086514\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,15 +27,15 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.receipt-due",
+      "path": ".nightshift/shifts/night/runtime/.receipt-due",
       "bytes": {
-        "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/runs/night/receipts/02-open-two-bb22.md: where it stands, what is left."
+        "text": "receipts: progress update due for 2. Open two. — refresh the progress paragraph in .nightshift/shifts/night/receipts/02-open-two-bb22.md: where it stands, what is left."
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-pulse",
+      "path": ".nightshift/shifts/night/runtime/.shift-pulse",
       "bytes": {
         "text": "1797086514 s1\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/active",
+      "path": ".nightshift/shifts/night/runtime/usage/active",
       "bytes": {
         "text": "2. Open two.\n"
       },
@@ -51,7 +51,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/previous-pulse",
+      "path": ".nightshift/shifts/night/runtime/usage/previous-pulse",
       "bytes": {
         "text": "active\t2. Open two.\nticked\t1\n"
       },
@@ -59,7 +59,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/previous-ticked",
+      "path": ".nightshift/shifts/night/runtime/usage/previous-ticked",
       "bytes": {
         "text": "1. Done one.\n"
       },

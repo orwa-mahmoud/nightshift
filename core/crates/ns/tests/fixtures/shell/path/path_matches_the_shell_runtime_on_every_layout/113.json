@@ -7,7 +7,7 @@
     "receipts"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/.unnamed/punch-list.md\n<root0.c>/.nightshift/runs/.unnamed/run/.shift-armed\n<root0.c>/.nightshift/runs/.unnamed/receipts\n"
+    "text": "<root0.c>/.nightshift/shifts/.unnamed/punch-list.md\n<root0.c>/.nightshift/shifts/.unnamed/runtime/.shift-armed\n<root0.c>/.nightshift/shifts/.unnamed/receipts\n"
   },
   "stderr": {
     "text": ""

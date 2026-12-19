@@ -127,5 +127,5 @@ fn site(project: &str) -> Result<Site, u8> {
     if !ns.is_dir() || std::fs::symlink_metadata(&ns).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(no_state());
     }
-    Site::open(&workspace, super::named_run()).map_err(|_| no_state())
+    Site::open(&workspace, super::named_shift()).map_err(|_| no_state())
 }

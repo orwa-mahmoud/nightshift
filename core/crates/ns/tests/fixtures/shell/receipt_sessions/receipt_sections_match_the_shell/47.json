@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md"
   ],
   "stdout": {
     "text": "A blank line is no longer kept as a log entry. One real entry beside a blank line is kept. This item is ticked. The next item is still open.\n"

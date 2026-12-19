@@ -15,7 +15,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"forbiddenCommands\":\"git .*push\",\"toolDeny\":{\"AskUserQuestion\":\"BLOCKED: park the question instead.\",\"WebFetch\":\"\"}}"
       },
@@ -23,7 +23,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:29 (UTC+04:00) · hardhat: the host sent a hook payload that is not a JSON object, and the call was refused\n"
       },

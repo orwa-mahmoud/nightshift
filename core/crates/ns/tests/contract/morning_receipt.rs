@@ -52,11 +52,11 @@ const LEDGER: &str = concat!(
 );
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/shift-policy.json", POLICY);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/shift-policy.json", POLICY);
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         &format!(
             "{T0}\tarm\t\t\t\n{}\t1. One.\t\ttick\t\n{}\t2. Two.\t\tswitch\t\n",
             T0 + 600,
@@ -64,14 +64,14 @@ fn site(f: &Fixture) {
         ),
     );
     f.file(
-        "runs/night/run/.ended",
+        "shifts/night/runtime/.ended",
         &format!(
             "shiftId=9f2c40ab77e51d63\nendedAt={}\nhost=claude\n",
             T0 + 1800
         ),
     );
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         "# Shift Log\n2026-12-11 23:00 · shift started\n2026-12-11 23:10 · revived the session\n\
 2026-12-12 00:00 · shift started\n2026-12-12 00:05 · revived the session\n\
 2026-12-12 00:06 · revived the session\n2026-12-13 00:06 · revived the session\n\
@@ -79,19 +79,22 @@ fn site(f: &Fixture) {
 2026-12-12 00:20:11 (UTC+04:00) · usage limit until 01:00\n2026-12-12 00:25 · handover: left at item 2\n",
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         "# Parking Lot\n\n---\n\n- Keep the export · waiting\n  - Default: CSV\n  - Rollback: drop it\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         "# Snag Log\n\n---\n\n- flake · seen · ignored, harmless · 2026-12-12\n- open one · evidence · 2026-12-12\n- old · ev · 2026-01-01\n",
     );
     f.file(
         "product/opportunity-map.md",
         "# Map\n\n### Faster start\nStatus: building\nCurrent phase: verify\nNext: ship the cache\n",
     );
-    f.file("runs/night/run/evidence/findings.jsonl", LEDGER);
-    f.file("runs/night/receipts/01-one-aa11.md", "# 1. One\n\nDone.\n");
+    f.file("shifts/night/runtime/evidence/findings.jsonl", LEDGER);
+    f.file(
+        "shifts/night/receipts/01-one-aa11.md",
+        "# 1. One\n\nDone.\n",
+    );
     git(&f.project, &["init", "-q"], T0);
     commit(&f.project, "a.txt", "one\n", T0 - 100, "before the shift");
     commit(
@@ -138,7 +141,10 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
         "mr-stopped",
         |f| {
             site(f);
-            f.file("runs/night/run/STOP", "deadline — the clock ran out\n");
+            f.file(
+                "shifts/night/runtime/STOP",
+                "deadline — the clock ran out\n",
+            );
         },
         project_args(&["--view", "owner"]),
     );
@@ -147,7 +153,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
             "--project".into(),
             p.display().to_string(),
             "--out".into(),
-            p.join(".nightshift/runs/night/receipts/morning-x.md")
+            p.join(".nightshift/shifts/night/receipts/morning-x.md")
                 .display()
                 .to_string(),
         ]
@@ -158,7 +164,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
         |f| {
             site(f);
             f.file(
-                "runs/night/run/evidence/findings.jsonl",
+                "shifts/night/runtime/evidence/findings.jsonl",
                 &format!("{LEDGER}not json\n"),
             );
         },
@@ -167,7 +173,7 @@ fn the_owners_settings_and_the_out_file_match_the_shell() {
     compare_writes(
         "morning-receipt",
         "mr-bare",
-        |f| f.file("state-version", "3\n"),
+        |f| f.file("state-version", "4\n"),
         project_args(&["--view", "owner"]),
     );
 }

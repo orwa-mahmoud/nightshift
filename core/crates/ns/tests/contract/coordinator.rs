@@ -12,10 +12,10 @@ const PUNCH: &str = "# Punch List — night\n\nUse no helper.\n\n## Items\n\n- [
 const FALLBACK: &str = r#"[{"host": "claude", "connection": "work", "model": "opus"}, {"host": "claude", "connection": "bedrock"}, {"host": "codex", "effort": "high"}]"#;
 
 fn site(f: &Fixture, workers: &str) -> Site {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file("rules.json", &format!("{{\"workers\": {workers}}}\n"));
     Site::open(&f.project, Some("night".into())).expect("the site opens")
 }
@@ -37,11 +37,11 @@ fn output(
         format!(r#","usage":{{"input_tokens":{t},"output_tokens":0}}"#)
     });
     f.file(
-        "runs/night/run/worker-output.log",
+        "shifts/night/runtime/worker-output.log",
         &format!("{before}{{\"type\":\"result\",\"is_error\":{error},\"num_turns\":{turns},\"duration_ms\":{ms}{usage}}}\n"),
     );
     f.project
-        .join(".nightshift/runs/night/run/worker-output.log")
+        .join(".nightshift/shifts/night/runtime/worker-output.log")
 }
 
 fn moved(decision: Option<Decision>) -> Option<(Dest, &'static str)> {
@@ -179,8 +179,11 @@ fn three_sterile_launches_move_it_and_a_productive_one_starts_the_count_again() 
         cooled[0].1
     );
     coordinator::announce(&s, "claude", &dest, why, Some(cooled[0].1));
-    let log = std::fs::read_to_string(f.project.join(".nightshift/runs/night/run/shift-log.md"))
-        .unwrap_or_default();
+    let log = std::fs::read_to_string(
+        f.project
+            .join(".nightshift/shifts/night/runtime/shift-log.md"),
+    )
+    .unwrap_or_default();
     assert!(log.contains("moved the coordinator from claude to claude (connection work, opus) — its launches kept failing at once, having done nothing — claude is left alone for 30 minutes"), "{log}");
 }
 
@@ -198,10 +201,13 @@ fn a_launch_with_no_token_figure_never_counts_as_sterile() {
         );
     }
     // Nor does one that printed no result at all.
-    f.file("runs/night/run/worker-output.log", "something went wrong\n");
+    f.file(
+        "shifts/night/runtime/worker-output.log",
+        "something went wrong\n",
+    );
     let plain = f
         .project
-        .join(".nightshift/runs/night/run/worker-output.log");
+        .join(".nightshift/shifts/night/runtime/worker-output.log");
     for _ in 0..6 {
         assert_eq!(moved(coordinator::launch_failed(&s, &plain)), None);
     }
@@ -281,7 +287,7 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
     let f = Fixture::new("coord-brief");
     let s = site(&f, &with_fallback(""));
     f.file(
-        "runs/night/run/.shift-session",
+        "shifts/night/runtime/.shift-session",
         "s1\n/Users/someone/.claude/projects/x/s1.jsonl\n\n\nclaude\n",
     );
     // The paths in it as the fixtures spell them: Windows writes them with backslashes.
@@ -295,18 +301,18 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
         "{short}"
     );
     assert!(short.contains("02-open-two-bb22.md"), "{short}");
-    assert!(short.contains("runs/night/punch-list.md"), "{short}");
+    assert!(short.contains("shifts/night/punch-list.md"), "{short}");
     // Not the session, not its transcript, not a word of what was said.
     for private in ["s1.jsonl", "/Users/someone", "session s1", "--resume"] {
         assert!(!short.contains(private), "{private} in {short}");
     }
     // However long the earlier conversation was, the handoff is the same.
     f.file(
-        "runs/night/receipts/01-done-one-aa11.md",
+        "shifts/night/receipts/01-done-one-aa11.md",
         &"A finished receipt, long.\n".repeat(5_000),
     );
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         &"a line of the log\n".repeat(50_000),
     );
     assert_eq!(
@@ -316,7 +322,7 @@ fn a_fresh_session_starts_from_the_runs_records_and_nothing_of_the_conversation(
     assert!(short.len() < 2_500, "{}", short.len());
     // The next item is named once the one in hand is ticked.
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         &PUNCH.replace("- [ ] **2.", "- [x] **2."),
     );
     assert!(nightshift_infra::handoff::brief(&s).contains("- Item in hand: 3. Open three."));

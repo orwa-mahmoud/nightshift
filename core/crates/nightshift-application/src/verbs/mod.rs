@@ -182,20 +182,20 @@ pub fn is_link(p: &std::path::Path) -> bool {
 }
 
 /// The run the caller names, as `NIGHTSHIFT_RUN`.
-pub fn named_run() -> Option<String> {
+pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_RUN").ok()
 }
 
 /// Checks that `named` is one of the runs `site` keeps; the error names it and lists the runs
 /// there are.
 pub fn known_run(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
-    let known = nightshift_domain::layout::run_name_ok(named)
-        && nightshift_domain::layout::run_dir(site.state(), named)
+    let known = nightshift_domain::layout::shift_name_ok(named)
+        && nightshift_domain::layout::shift_dir(site.state(), named)
             .is_some_and(|d| site.state().root().join(d).is_dir());
     if known {
         return Ok(());
     }
-    let all = nightshift_domain::layout::runs(site.state());
+    let all = nightshift_domain::layout::shifts(site.state());
     let list = if all.is_empty() {
         "none".to_owned()
     } else {

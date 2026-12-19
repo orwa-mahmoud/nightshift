@@ -55,7 +55,7 @@ fn times(dir: &Path) -> Vec<(String, String, Option<std::time::SystemTime>)> {
 fn folders() -> Vec<PathBuf> {
     let mut out = Vec::new();
     for ws in crate::support::sample_workspaces() {
-        let Ok(runs) = std::fs::read_dir(ws.join(".nightshift/runs")) else {
+        let Ok(runs) = std::fs::read_dir(ws.join(".nightshift/shifts")) else {
             continue;
         };
         let mut runs: Vec<PathBuf> = runs

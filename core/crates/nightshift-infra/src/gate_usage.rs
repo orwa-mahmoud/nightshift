@@ -339,7 +339,7 @@ pub fn session_row(site: &Site, label: &str, ended: &str) {
         "{sid_cell} {} {} {work} {input} {output} {ended} {extras}",
         sp.start, sp.end
     );
-    match receipt_ledger::add_session(&receipt, label, &row, site.selected_run().as_deref()) {
+    match receipt_ledger::add_session(&receipt, label, &row, site.selected_shift().as_deref()) {
         Ok(()) => {
             let remembered = records::remember(site, "parking-lot", &park_keys)
                 .and_then(|()| records::remember(site, "snag-log", &snag_keys));
@@ -655,7 +655,7 @@ pub fn sync(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
     if usage::mark_count(site) == 0 {
         mark_arm(site, transcripts)?;
     }
-    if site.parent_run().is_some() {
+    if site.parent_shift().is_some() {
         return Ok(());
     }
     let mut labels = uncharged_labels(site, true)?;

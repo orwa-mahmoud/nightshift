@@ -30,7 +30,7 @@ impl Place {
             std::fs::remove_dir_all(&root).unwrap();
         }
         let place = Self { root };
-        place.file("state-version", "3\n");
+        place.file("state-version", "4\n");
         place
     }
 
@@ -203,14 +203,14 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
     let draft = Place::follow(&asked, "Draft");
     assert_eq!(draft, place.only("staging/drafts", "rename-the-folders-"));
     assert_eq!(Place::follow(&draft, "Decision"), asked);
-    let plan = at("staging/plans/morning-work.md");
+    let plan = at("plans/morning-work/punch-list.md");
     assert_eq!(Place::follow(&asked, "In Morning work"), plan);
     assert_eq!(Place::follow(&plan, &file_id(&draft)), draft);
     place.every_link_opens();
 
     // The plan becomes a run: the same links open its punch list.
     place.done(&["start-run", "--plan", "Morning work", "--host", "claude"]);
-    let list = at("runs/morning-work/punch-list.md");
+    let list = at("shifts/morning-work/punch-list.md");
     for page in [&asked, &draft] {
         assert_eq!(Place::follow(page, "In Morning work"), list);
     }
@@ -226,19 +226,22 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
         .to_owned();
     std::fs::write(&list, text.replace("- [ ] ", "- [x] ")).unwrap();
     place.file(
-        &format!("runs/morning-work/receipts/01-rename-the-folders-{item}.md"),
+        &format!("shifts/morning-work/receipts/01-rename-the-folders-{item}.md"),
         "# 1. Rename the folders\n\n## What was delivered\n\n- The folders.\n",
     );
     place.done(&["pages"]);
     let receipt = Place::follow(&asked, "Receipt");
-    assert_eq!(receipt, place.only("runs/morning-work/receipts", "01-"));
+    assert_eq!(receipt, place.only("shifts/morning-work/receipts", "01-"));
     for (label, file) in [("Item", &list), ("Draft", &draft), ("Decision", &asked)] {
         assert_eq!(Place::follow(&receipt, label), *file);
     }
     place.every_link_opens();
 
     // The run is filed, and nothing is left where it was.
-    place.file("runs/morning-work/run/.ended", "shiftName=Morning work\n");
+    place.file(
+        "shifts/morning-work/runtime/.ended",
+        "shiftName=Morning work\n",
+    );
     place.done(&["archive-receipts", "--run", "morning-work"]);
     assert!(!receipt.exists(), "{}", receipt.display());
     let filed = Place::follow(&asked, "Receipt");
@@ -332,7 +335,7 @@ fn a_new_record_in_a_shared_project_changes_no_other_record() {
         ("second-aaa2", "Second?", "02"),
     ] {
         place.file(
-            &format!("runs/night/inbox/decisions/{name}.md"),
+            &format!("shifts/night/inbox/decisions/{name}.md"),
             &decision(title, "open", day),
         );
     }
@@ -342,7 +345,7 @@ fn a_new_record_in_a_shared_project_changes_no_other_record() {
     place.git(&["commit", "-q", "-m", "records"]);
 
     place.file(
-        "runs/night/inbox/decisions/third-aaa3.md",
+        "shifts/night/inbox/decisions/third-aaa3.md",
         &decision("Third?", "open", "03"),
     );
     place.done(&["draft", "new", "--title", "Two"]);
@@ -365,6 +368,6 @@ fn a_new_record_in_a_shared_project_changes_no_other_record() {
         said(&out).1
     );
     assert!(place
-        .read("runs/night/inbox/decisions/third-aaa3.md")
+        .read("shifts/night/inbox/decisions/third-aaa3.md")
         .contains("[Index](../../../../decisions.md)\n"));
 }

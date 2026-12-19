@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::support::{compare_writes, project_args, Fixture};
 
-const LEDGER: &str = "runs/night/run/evidence/findings.jsonl";
+const LEDGER: &str = "shifts/night/runtime/evidence/findings.jsonl";
 
 fn finding(id: &str, status: &str, digest: &str) -> String {
     format!(
@@ -63,12 +63,12 @@ const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","created
 
 fn site(ledger: String, policy: Option<(&'static str, &'static str)>) -> impl Fn(&Fixture) {
     move |f: &Fixture| {
-        f.file("state-version", "3\n");
-        f.file("runs/night/punch-list.md", "# Punch List — night\n");
+        f.file("state-version", "4\n");
+        f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         f.file(LEDGER, &ledger);
         if let Some((mode, debt)) = policy {
             f.file(
-                "runs/night/run/shift-policy.json",
+                "shifts/night/runtime/shift-policy.json",
                 &POLICY.replace("MODE", mode).replace("DEBT", debt),
             );
         }
@@ -211,8 +211,8 @@ fn refusals_match_the_shell() {
         "evidence-compare",
         "cmp-no-ledger",
         |f: &Fixture| {
-            f.file("state-version", "3\n");
-            f.file("runs/night/punch-list.md", "# Punch List — night\n");
+            f.file("state-version", "4\n");
+            f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         },
         project_args(&["--baseline", "b1"]),
     );

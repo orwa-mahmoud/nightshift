@@ -360,7 +360,7 @@ mod tests {
     fn filled(dir: &Path) -> (Index, Vec<(String, String)>) {
         let files = vec![
             (
-                "runs/night/inbox/decisions/keep-a.md".to_owned(),
+                "shifts/night/inbox/decisions/keep-a.md".to_owned(),
                 record(
                     "a",
                     "open",
@@ -370,7 +370,7 @@ mod tests {
                 ),
             ),
             (
-                "runs/night/inbox/decisions/ship-bb.md".to_owned(),
+                "shifts/night/inbox/decisions/ship-bb.md".to_owned(),
                 record(
                     "bb",
                     "approved",
@@ -380,7 +380,7 @@ mod tests {
                 ),
             ),
             (
-                "archive/2026-11-18/runs/old/inbox/decisions/note-ccc.md".to_owned(),
+                "archive/2026-11-18/inbox/decisions/note-ccc.md".to_owned(),
                 record(
                     "ccc",
                     "ignored",
