@@ -7,6 +7,7 @@ extern crate nightshift_domain;
 pub mod active;
 pub mod agent_process;
 pub mod agents_config;
+pub mod allowance;
 pub mod app_store;
 pub mod architecture;
 pub mod archive;

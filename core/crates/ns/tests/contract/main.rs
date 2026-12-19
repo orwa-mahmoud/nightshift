@@ -5,6 +5,7 @@ mod attempts;
 mod support;
 
 mod active;
+mod allowance;
 mod architecture;
 mod archive_files;
 mod archive_index;
