@@ -1,7 +1,7 @@
 import { ERROR_CODES } from "@contracts/api";
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Drawer, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Box, Button, Group, Modal, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
@@ -42,7 +42,7 @@ const FolderRow = ({ entry, onOpen, onAdd }: Readonly<{ entry: FolderEntry; onOp
  * Picks a folder the server lists, from home or a pasted path, and adds it through the catalog. A
  * browser cannot hand over a real path, so the server reads the folders.
  */
-export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened: boolean; onClose: () => void; onAdded: (project: ProjectSummary) => void }>) => {
+export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened: boolean; onClose: () => void; onAdded: (project: ProjectSummary) => void }>) => {
   const { t } = useTranslation(NAMESPACES.projects);
   const catalog = useCatalog();
   const problemOf = useReceiptProblem();
@@ -79,7 +79,7 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
   };
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="lg" title={t("add.title")}>
+    <Modal opened={opened} onClose={onClose} size="lg" title={t("add.title")}>
       <Stack gap="sm">
         <Group gap="xs" align="flex-end" wrap="nowrap">
           <TextInput
@@ -110,30 +110,33 @@ export const AddProjectDrawer = ({ opened, onClose, onAdded }: Readonly<{ opened
             {t("add.here")}
           </Button>
         </Group>
-        <QueryState
-          isPending={folders.isPending}
-          error={folders.error}
-          hasData={folders.data !== undefined}
-          onRetry={() => void folders.refetch()}
-          {...(errorCodeOf(folders.error) === ERROR_CODES.invalidRequest ? { failureMessage: t("add.unreadable") } : {})}
-        >
-          {listing !== undefined && (
-            <ScrollArea.Autosize mah="60vh">
-              <Stack gap={6}>
-                {listing.entries.length === 0 && (
-                  <Text size="sm" c="dimmed">
-                    {t("add.empty")}
-                  </Text>
-                )}
-                {listing.entries.map((entry) => (
-                  <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onAdd={() => { add(entry.path); }} />
-                ))}
-              </Stack>
-            </ScrollArea.Autosize>
-          )}
-        </QueryState>
+        {/* One height while folders load and change, so the dialog and its buttons stay where they are. */}
+        <Box h="50dvh">
+          <QueryState
+            isPending={folders.isPending}
+            error={folders.error}
+            hasData={folders.data !== undefined}
+            onRetry={() => void folders.refetch()}
+            {...(errorCodeOf(folders.error) === ERROR_CODES.invalidRequest ? { failureMessage: t("add.unreadable") } : {})}
+          >
+            {listing !== undefined && (
+              <ScrollArea h="100%">
+                <Stack gap={6}>
+                  {listing.entries.length === 0 && (
+                    <Text size="sm" c="dimmed">
+                      {t("add.empty")}
+                    </Text>
+                  )}
+                  {listing.entries.map((entry) => (
+                    <FolderRow key={entry.path} entry={entry} onOpen={() => { go(entry.path); }} onAdd={() => { add(entry.path); }} />
+                  ))}
+                </Stack>
+              </ScrollArea>
+            )}
+          </QueryState>
+        </Box>
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
-    </Drawer>
+    </Modal>
   );
 };

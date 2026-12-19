@@ -335,13 +335,13 @@ describe("the decisions list", () => {
     stubFetch(serve([DECISION, SECOND]));
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
-    const firstDrawer = await decisionDialog(DECISION.title);
-    await userEvent.type(within(firstDrawer).getByLabelText("Note (optional)"), "A note for the first decision.");
+    const firstDialog = await decisionDialog(DECISION.title);
+    await userEvent.type(within(firstDialog).getByLabelText("Note (optional)"), "A note for the first decision.");
     await userEvent.keyboard("{Escape}");
 
     await userEvent.click(screen.getByText(SECOND.title));
-    const secondDrawer = await decisionDialog(SECOND.title);
-    expect(within(secondDrawer).getByLabelText("Note (optional)")).toHaveValue("");
+    const secondDialog = await decisionDialog(SECOND.title);
+    expect(within(secondDialog).getByLabelText("Note (optional)")).toHaveValue("");
   });
 
   it("reaches every card by Tab, past the buttons of the card before it, opens it with Enter and comes back to it on Escape", async () => {
@@ -362,7 +362,7 @@ describe("the decisions list", () => {
     await waitFor(() => { expect(opener).toHaveFocus(); });
   });
 
-  it("leaves a newer drawer open when a previous decision finishes saving", async () => {
+  it("leaves a newer dialog open when a previous decision finishes saving", async () => {
     let complete: (response: Response) => void = () => { throw new Error("the answer request is missing"); };
     const response = new Promise<Response>((resolve) => { complete = resolve; });
     const reads = serve([DECISION, SECOND]);
@@ -374,18 +374,18 @@ describe("the decisions list", () => {
     });
     open("/decisions", <DecisionsList tableId="decisions-p1" projectId="p1" showProject={false} />);
     await userEvent.click(await screen.findByText(DECISION.title));
-    const firstDrawer = await decisionDialog(DECISION.title);
-    await userEvent.click(within(firstDrawer).getByRole("button", { name: "Approve" }));
+    const firstDialog = await decisionDialog(DECISION.title);
+    await userEvent.click(within(firstDialog).getByRole("button", { name: "Approve" }));
     await waitFor(() => { expect(posts).toBe(1); });
     await userEvent.keyboard("{Escape}");
     await userEvent.click(screen.getByText(SECOND.title));
-    const secondDrawer = await decisionDialog(SECOND.title);
+    const secondDialog = await decisionDialog(SECOND.title);
 
     await act(async () => {
       complete(Response.json({ decision: { ...DECISION, status: "approved", state: DECISION_STATES.approved } }));
       await response;
     });
-    expect(secondDrawer).toBeInTheDocument();
+    expect(secondDialog).toBeInTheDocument();
   });
 });
 
@@ -453,17 +453,17 @@ describe("the decisions page", () => {
     });
     open("/decisions", <DecisionsPage />);
     await userEvent.click(await screen.findByText(KEEL.title));
-    const drawer = await decisionDialog(KEEL.title);
-    await userEvent.click(within(drawer).getByRole("button", { name: "Add a follow-up to a plan" }));
-    expect(await within(drawer).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
+    const dialog = await decisionDialog(KEEL.title);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add a follow-up to a plan" }));
+    expect(await within(dialog).findByRole("button", { name: "Add the follow-up" })).toBeDisabled();
 
-    const alert = await within(drawer).findByRole("alert");
+    const alert = await within(dialog).findByRole("alert");
     plansAvailable = true;
     await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await userEvent.click(await within(drawer).findByRole("combobox", { name: "Plan for the follow-up" }));
+    await userEvent.click(await within(dialog).findByRole("combobox", { name: "Plan for the follow-up" }));
     await userEvent.click(await screen.findByRole("option", { name: "Keel maintenance" }));
     expect(planPaths).toEqual(["/api/projects/p2/plans", "/api/projects/p2/plans"]);
-    await userEvent.click(await within(drawer).findByRole("button", { name: "Add the follow-up" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Add the follow-up" }));
     await waitFor(() => { expect(answers).toEqual([{ url: "/api/projects/p2/decisions/k2aa", body: expect.objectContaining({ answer: "follow-up", plan: "Keel maintenance" }) as unknown }]); });
   });
 
