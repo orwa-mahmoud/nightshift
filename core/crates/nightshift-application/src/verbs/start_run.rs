@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
-use nightshift_domain::punch::shift_name;
+use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_domain::run_choices::Choices;
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
@@ -262,11 +262,28 @@ enum Located {
     Started(String),
 }
 
-/// Finish or roll back any move an earlier Start left part way, so every plan is in one place.
+/// The site lock a plan's folder is moved under.
+fn move_lock(site: &Site) -> Result<nightshift_infra::lock::PidLock, u8> {
+    site.path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            super::refuse(
+                "lock another change to the records holds the site lock",
+                Some("run this again in a moment"),
+            )
+        })
+}
+
+/// Finish or roll back any move an earlier Start left part way, so every plan is in one place. A
+/// journal is only settled under the site lock: until then its move may still be under way.
 fn recover_moves(site: &Site) -> Result<(), u8> {
     let Some(journals) = site.path("moves") else {
         return Ok(());
     };
+    if fs::read_dir(&journals).map_or(true, |mut e| e.next().is_none()) {
+        return Ok(());
+    }
+    let _held = move_lock(site)?;
     match folder_move::recover(&journals) {
         Ok(done) => {
             for r in done {
@@ -359,6 +376,18 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("check that the plan is readable, then run this again"),
         ));
     };
+    if !nightshift_domain::punch::items(&snapshot)
+        .iter()
+        .any(|item| item.state == ItemState::Open)
+    {
+        return Err(super::refuse(
+            &format!(
+                "plan {} has no open item, so it stays where it waits",
+                o.plan
+            ),
+            Some("add an item to the plan, then run this again"),
+        ));
+    }
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
     let dest = shifts::destination(site, &clock::today(), &name).map_err(|e| {
@@ -384,15 +413,13 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("fix what the preflight named, then run this again"),
         ));
     }
-    let _held = site
-        .path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            super::refuse(
-                "lock another change to the records holds the site lock",
-                Some("run this again in a moment"),
-            )
-        })?;
+    let _held = move_lock(site)?;
+    if !w.dir.is_dir() {
+        return Err(super::refuse(
+            &format!("plan {} was started by another Start just now", o.plan),
+            Some("see the shift with ns status"),
+        ));
+    }
     if read().as_deref() != Some(snapshot.as_str()) {
         return Err(super::refuse(
             &format!("plan {} changed while Start read it; nothing moved", o.plan),
