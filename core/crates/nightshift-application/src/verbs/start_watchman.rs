@@ -151,6 +151,8 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         argv.extend(["--run".to_owned(), run.to_owned()]);
     }
     argv.extend(extra.iter().cloned());
+    // The watchman is told its host by name; a worker it revives may run on another one.
+    std::env::remove_var(hosts::HOST_ENV);
     let dir = std::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
     let mut child = match process::detach(&dir, Some(&output), &argv, &[]) {
         Ok(c) => c,

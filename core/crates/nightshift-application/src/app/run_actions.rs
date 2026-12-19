@@ -199,7 +199,13 @@ pub fn start(
     request: &Start,
     env: &[(String, String)],
 ) -> Result<String, VerbError> {
-    let stdout = verbs::run_accepted(project, &start_args(project, request), env, |c| c == 0)?;
+    let stdout = verbs::run_accepted_for(
+        &request.host,
+        project,
+        &start_args(project, request),
+        env,
+        |c| c == 0,
+    )?;
     stdout
         .lines()
         .find_map(|l| {
@@ -316,7 +322,7 @@ pub fn stop(project: &Path, run: &str, reason: Option<&str>) -> Result<(), VerbE
     if let Some(r) = reason {
         a.extend(["--reason".to_owned(), r.to_owned()]);
     }
-    verbs::run_accepted(project, &a, &[], |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
+    verbs::run_accepted_on(run, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
 
 /// Send the shift `run` a message.
@@ -334,7 +340,7 @@ pub fn message(project: &Path, run: &str, text: &str) -> Result<(), VerbError> {
         "--text",
         text,
     ]);
-    verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
+    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
 }
 
 /// One review action on a finished item's receipt, as a request's body asks for it: `comment`
@@ -471,7 +477,7 @@ pub fn choose_attempt(
         let with: Vec<String> = choice.with.iter().map(u64::to_string).collect();
         a.extend(["--with".to_owned(), with.join(",")]);
     }
-    verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
+    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
 }
 
 /// Do one review action on the item `item` of the run `run`.
@@ -484,7 +490,7 @@ pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Resul
     a.push(action.first().cloned().unwrap_or_default());
     a.extend(args(&["--project", &path, "--run", run, "--item", item]));
     a.extend(action.iter().skip(1).cloned());
-    verbs::run_accepted(project, &a, &[], |c| c == 0).map(drop)
+    verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
 }
 
 #[cfg(test)]

@@ -136,7 +136,7 @@ pub fn run_enter(args: &[String]) -> u8 {
     };
     let host = value(&pairs, "--host")
         .or_else(|| {
-            std::env::var("NIGHTSHIFT_HOST")
+            std::env::var(hosts::HOST_ENV)
                 .ok()
                 .filter(|h| !h.is_empty())
         })

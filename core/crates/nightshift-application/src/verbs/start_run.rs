@@ -974,6 +974,8 @@ fn background(r: &Run) -> Result<(), u8> {
             Some("run ns doctor, then run this again"),
         ));
     };
+    // The worker's own session names its host: an agent it starts may run on another one.
+    std::env::remove_var(hosts::HOST_ENV);
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
     if let Err(e) = shift_log::append(
         site,
