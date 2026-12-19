@@ -359,6 +359,20 @@ fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     ))
 }
 
+/// The free folder under `shifts/` a shift called `name` takes, and the shift's own name.
+fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
+    let dest = shifts::destination(site, &clock::today(), name).map_err(|e| {
+        super::refuse(
+            &format!("shift no folder can be chosen for it: {e}"),
+            Some("check that .nightshift/shifts is a plain folder, then run this again"),
+        )
+    })?;
+    let shift = dest
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    Ok((dest, shift))
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
@@ -390,19 +404,11 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
     }
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
-    let dest = shifts::destination(site, &clock::today(), &name).map_err(|e| {
-        super::refuse(
-            &format!("shift no folder can be chosen for it: {e}"),
-            Some("check that .nightshift/shifts is a plain folder, then run this again"),
-        )
-    })?;
-    let shift = dest
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let (_, shift) = free_folder(site, &name)?;
     let probe = Run {
         o,
         site: site.for_shift(&shift),
-        name: shift.clone(),
+        name: shift,
         key: w.key.clone(),
         moved_from: None,
         snapshot: snapshot.clone(),
@@ -426,6 +432,8 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("run this again to start the plan as it reads now"),
         ));
     }
+    // Chosen again under the lock: another plan of this title may have taken the first choice.
+    let (dest, shift) = free_folder(site, &name)?;
     w.ensure_identity(site).map_err(|e| {
         super::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
