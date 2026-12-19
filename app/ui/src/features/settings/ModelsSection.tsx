@@ -11,6 +11,7 @@ import { Section } from "@shared/ui/Section";
 import { IconArrowDown, IconArrowUp, IconGripVertical } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SaveProblem } from "./SettingInputs";
 
 const ICON = 14;
 const ALL = "all";
@@ -206,11 +207,7 @@ export const ModelsSection = () => {
           {t("models.intro")}
         </Text>
         <Select label={t("models.scope.label")} data={scopes} value={scopeValue} onChange={(value) => { setScopeValue(value ?? ALL); }} allowDeselect={false} w={320} maw="100%" />
-        {update.isError && (
-          <Text size="xs" c="red" role="alert">
-            {t("models.failed")}
-          </Text>
-        )}
+        <SaveProblem error={update.error} />
         {installed.length === 0 ? (
           <Text size="sm" c="dimmed">
             {t("models.noAgents")}

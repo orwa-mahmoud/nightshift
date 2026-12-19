@@ -207,7 +207,7 @@ export const SettingsPage = () => {
                         )}
                       </FileButton>
                       {settings.data.hasOwnBackground && (
-                        <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} onConfirm={() => { removeBackground.mutate(); }} />
+                        <ConfirmButton variant="subtle" size="sm" loading={removeBackground.isPending} label={t("background.remove")} body={t("background.removeBody")} onConfirm={() => { removeBackground.mutate(); }} />
                       )}
                     </Group>
                     <MutationError error={setBackground.error ?? removeBackground.error} />
@@ -244,7 +244,11 @@ export const SettingsPage = () => {
 
             <MoreSection />
 
-            {callProblem !== null && <StateView state={{ kind: "failed", message: callProblem }} />}
+            {callProblem !== null && (
+              <div className={classes.problem}>
+                <StateView state={{ kind: "failed", message: callProblem }} />
+              </div>
+            )}
           </Stack>
         </div>
       )}

@@ -15,7 +15,7 @@
     "not-found": "That page does not exist.",
     "internal": "Something went wrong on the app's side. The details are in the terminal where it runs.",
     "network": "The app is not answering. Check that it is still running in the terminal.",
-    "invalid-settings": "That setting cannot be saved. Pick one of the choices shown.",
+    "invalid-settings": "That setting was not saved because the app does not accept the value. Choose or enter another one.",
     "unsupported-image": "Use a WebP, PNG or JPEG image.",
     "image-too-large": "That image is too large. Use one under 15 MB.",
     "page": "This page failed to show. The rest of the app still works.",
@@ -165,13 +165,13 @@
     "ready": "Update",
     "screens": {
       "name": "The app's screens",
-      "line": "Version {{newest}} is ready. You see {{version}}.",
+      "line": "Version {{newest}} is ready. You are using {{version}}.",
       "first": "Version {{newest}} is ready.",
       "update": "Update and reload"
     },
     "plugin": {
       "name": "Nightshift in {{agent}}",
-      "line": "Version {{newest}} is out. This one is {{version}}.",
+      "line": "Version {{newest}} is out. You have {{version}}.",
       "manual": "Update it in {{agent}}'s own plugin settings.",
       "update": "Update",
       "done": "Nightshift in {{agent}} is updated. New sessions use it. Start the app again to use it here too."

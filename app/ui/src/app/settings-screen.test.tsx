@@ -53,7 +53,7 @@ describe("the settings screen", () => {
     await waitFor(() => { expect(saved).toEqual([{ theme: "dark" }]); });
     await userEvent.click(screen.getByRole("radio", { name: "None" }));
     await waitFor(() => { expect(saved).toContainEqual({ background: "none" }); });
-    await userEvent.click(screen.getByRole("radio", { name: "Collapsed" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Collapsed to one button" }));
     await waitFor(() => { expect(saved).toContainEqual({ dock: { visibility: "collapsed" } }); });
     expect(screen.getByRole("button", { name: "Remove my image" })).toBeInTheDocument();
   });
@@ -93,7 +93,16 @@ describe("the settings screen", () => {
     refuse = true;
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Dark" }));
-    expect(await screen.findByText("That setting cannot be saved. Pick one of the choices shown.")).toBeInTheDocument();
+    expect(await screen.findByText(/does not accept the value/)).toBeInTheDocument();
+    expect(saved).toEqual([]);
+  });
+
+  it("says why a comment kind could not be saved, beside it", async () => {
+    refuse = true;
+    start();
+    await userEvent.click(await screen.findByRole("combobox", { name: "New comments on a receipt start as" }));
+    await userEvent.click(await screen.findByRole("option", { name: /^A question/ }));
+    expect(await screen.findByText(/does not accept the value/)).toBeInTheDocument();
     expect(saved).toEqual([]);
   });
 });

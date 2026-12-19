@@ -24,7 +24,7 @@ describe("the conversations settings", () => {
     await userEvent.clear(idle);
     await userEvent.type(idle, "0{Enter}");
     await waitFor(() => { expect(saves.map((save) => save.body)).toEqual([{ chat: { idleStopMinutes: 0 } }]); });
-    const handoff = screen.getByRole("textbox", { name: "Earlier conversation handed to a new agent" });
+    const handoff = screen.getByRole("textbox", { name: "How much a joining agent reads" });
     await userEvent.clear(handoff);
     await userEvent.type(handoff, "250000{Enter}");
     await waitFor(() => { expect(saves.at(-1)?.body).toEqual({ chat: { handoffChars: 250000 } }); });

@@ -61,6 +61,15 @@
   outline-offset: 2px;
 }
 
+/* Why a change was not saved: held in view above the dock, wherever on the page the change was made. */
+.problem {
+  position: sticky;
+  inset-block-end: var(--dock-room);
+  z-index: 1;
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+}
+
 /* The settings in one column, as wide as the rows read well. */
 .layout {
   width: 100%;
