@@ -8,4 +8,4 @@ the shift's runtime/watchman.log. Success means the watchman's pid file names th
 and the shift log gained its `armed` line; anything short of that is reported with the
 watchman's own words, and a launched process that did not arm is stopped.
 
-Exit: 0 armed, or a live watchman already watches the site · 1 usage/resolve · 2 did not arm
+Exit: 0 armed, a live watchman already watches the site, or watchMinutes is 0 · 1 usage/resolve · 2 did not arm

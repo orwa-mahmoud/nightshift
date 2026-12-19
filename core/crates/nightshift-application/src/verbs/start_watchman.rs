@@ -1,5 +1,6 @@
 //! `ns start-watchman`: launch this host's watchman in the background and confirm it armed.
-//! Exit 0 armed or a live watchman already watches the site, 1 usage or resolve, 2 did not arm.
+//! Exit 0 armed, a live watchman already watches the site or the owner turned it off, 1 usage or
+//! resolve, 2 did not arm.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +11,9 @@ use nightshift_infra::watchman_start::{holder, live_for_project, state_dir_owner
 use nightshift_infra::{clock, hosts, process, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
+
+/// What opens each of this verb's own lines.
+const SAYS: &str = "start-watchman: ";
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("start-watchman: {message}");
@@ -33,6 +37,37 @@ fn did_not_arm(message: &str, output: &Path, from: usize) -> u8 {
     }
     eprintln!("start-watchman: the full output is in {}", output.display());
     2
+}
+
+/// Why the watchman did not arm, in one line, from everything a failed `ns start-watchman` said:
+/// its refusal, else its own message with the last line the watchman wrote.
+pub(crate) fn why_not_armed(said: &str) -> String {
+    let refusal = said
+        .lines()
+        .find_map(|line| line.strip_prefix("refuse ")?.split_once(' '));
+    if let Some((_topic, why)) = refusal {
+        return why.to_owned();
+    }
+    let own = |line: &&str| line.starts_with(SAYS);
+    let why = said
+        .lines()
+        .find(own)
+        .map_or("ns start-watchman gave no reason", |line| {
+            line.trim_start_matches(SAYS)
+        });
+    match said
+        .lines()
+        .rfind(|line| !own(line) && !line.trim().is_empty())
+    {
+        Some(last) => format!("{why}: {}", last.trim()),
+        None => why.to_owned(),
+    }
+}
+
+/// Whether the owner turned the watchman off for this shift: `watchMinutes` is 0.
+pub(crate) fn turned_off(site: &Site) -> bool {
+    nightshift_infra::shift_end::rule(site, "watchMinutes", "NIGHTSHIFT_WATCH").parse::<u64>()
+        == Ok(0)
 }
 
 /// `ns start-watchman --project DIR --host HOST [-- WATCHMAN-ARGS...]`.
@@ -102,6 +137,13 @@ pub fn run(args: &[String]) -> u8 {
             );
         };
         run = r;
+    }
+    if turned_off(&site) && !extra.iter().any(|a| a == "--interval") {
+        println!(
+            "watchman off: watchMinutes is 0 in {}, so nothing revives this shift's worker",
+            site.name("rules")
+        );
+        return 0;
     }
     launch(&site, &core, &host, &run, &extra)
 }

@@ -7,8 +7,12 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
+use nightshift_domain::run_records::RunState;
 use nightshift_infra::hosts;
 
+use crate::verbs::start_watchman;
+
+use super::runs::{Role, Run};
 use super::verbs::{self, VerbError};
 
 static NAME: LazyLock<Regex> =
@@ -69,6 +73,16 @@ fn optional_name(
     }
 }
 
+fn connection_of(fields: &Map<String, Value>) -> Result<Option<String>, Invalid> {
+    match fields.get("connection") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(c)) if nightshift_domain::agent_identity::connection_id_ok(c) => {
+            Ok(Some(c.clone()))
+        }
+        Some(_) => Err(Invalid("connection".into())),
+    }
+}
+
 /// A start request, checked.
 ///
 /// # Errors
@@ -100,13 +114,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
     Ok(Start {
         plan: text("plan", &NAME)?,
         host: text("host", &HOST)?,
-        connection: match f.get("connection") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(c)) if nightshift_domain::agent_identity::connection_id_ok(c) => {
-                Some(c.clone())
-            }
-            Some(_) => return Err(Invalid("connection".into())),
-        },
+        connection: connection_of(&f)?,
         background: flag("background")?,
         model: match f.get("model") {
             None => None,
@@ -190,7 +198,15 @@ fn start_args(project: &Path, request: &Start) -> Vec<String> {
     a
 }
 
-/// Start the plan; the started run's name.
+/// A shift a start started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Started {
+    pub shift: String,
+    /// Why its watchman did not arm, so nothing revives its worker; `None` when it did.
+    pub unwatched: Option<String>,
+}
+
+/// Start the plan; the shift it became.
 ///
 /// # Errors
 /// No plugin, or the verb refused or printed no run.
@@ -198,7 +214,7 @@ pub fn start(
     project: &Path,
     request: &Start,
     env: &[(String, String)],
-) -> Result<String, VerbError> {
+) -> Result<Started, VerbError> {
     let stdout = verbs::run_accepted_for(
         &request.host,
         project,
@@ -206,7 +222,7 @@ pub fn start(
         env,
         |c| c == 0,
     )?;
-    stdout
+    let shift = stdout
         .lines()
         .find_map(|l| {
             l.strip_prefix(STARTED_PREFIX)
@@ -223,7 +239,15 @@ pub fn start(
                 code: Some(0),
                 stderr: String::new(),
             }
-        })
+        })?;
+    let unwatched = crate::verbs::start_run::unarmed(&stdout);
+    if let Some(why) = &unwatched {
+        eprintln!(
+            "ns ui: the shift {shift} in {} started without a watchman: {why}",
+            project.display()
+        );
+    }
+    Ok(Started { shift, unwatched })
 }
 
 /// Why a checked start did not start.
@@ -286,11 +310,11 @@ pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
 }
 
 /// Start the plan once its agent is known to start a worker, with the environment its
-/// connection needs; the started run's name.
+/// connection needs; the shift it became.
 ///
 /// # Errors
 /// The agent or its connection cannot start a worker, or the verb did not start it.
-pub fn checked_start(project: &Path, request: &Start) -> Result<String, StartError> {
+pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartError> {
     if nightshift_infra::site::Site::open(project, None)
         .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site))
     {
@@ -310,6 +334,58 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<String, StartErr
             _ => StartError::Verb(e),
         }
     })
+}
+
+/// A request to arm a shift's watchman, checked: the provider connection a revived worker runs
+/// on; an empty body is the host's default one.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
+    let Some(body) = body.filter(|b| !b.is_null()) else {
+        return Ok(None);
+    };
+    connection_of(&object(body, &["connection"])?)
+}
+
+/// Arm the watchman of the running shift `run`, on the host that works it.
+///
+/// # Errors
+/// No plugin copy serves that host, the shift has nothing to watch, or the watchman did not arm,
+/// each as a verb's refusal.
+pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Result<(), VerbError> {
+    let refused = |why: &str| VerbError::Refused {
+        code: None,
+        stderr: format!("refuse watchman {why}"),
+    };
+    if run.role != Role::Shift || run.state != RunState::Armed {
+        return Err(refused(
+            "only a running shift has a watchman, and this one is not running",
+        ));
+    }
+    let site = nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
+        .for_shift(&run.run_name);
+    if start_watchman::turned_off(&site) {
+        return Err(refused(
+            "watchMinutes is 0 in the project's rules, so its shifts run without a watchman",
+        ));
+    }
+    let Some(host) = nightshift_infra::shift_records::recorded_host(&site) else {
+        return Err(refused("no agent works this shift yet"));
+    };
+    let mut env = super::agents::environment_for(&host, connection).map_err(|why| refused(&why))?;
+    env.push(("NIGHTSHIFT_RUN".to_owned(), run.run_name.clone()));
+    let path = project.to_string_lossy();
+    let a = args(&["start-watchman", "--project", &path, "--host", &host]);
+    verbs::run_accepted_for(&host, project, &a, &env, |c| c == 0)
+        .map(drop)
+        .map_err(|e| match e {
+            VerbError::Refused { stderr, .. } if verbs::reason(&stderr).is_none() => {
+                refused(&start_watchman::why_not_armed(&stderr))
+            }
+            other => other,
+        })
 }
 
 /// Stop the shift `run`.

@@ -252,3 +252,56 @@ fn a_start_on_an_agent_with_no_copy_is_refused_before_the_plan_moves() {
     assert!(person.state("plans/night-work/punch-list.md").is_file());
     assert!(!person.state(SHIFT).exists());
 }
+
+#[test]
+fn a_start_whose_watchman_did_not_arm_says_why_and_can_try_again() {
+    let person = Person::new("app-unwatched", &[CLAUDE_COPY]);
+    // The watchman has nowhere to write, so it cannot start.
+    let blocked = person.state("plans/night-work/runtime/watchman.log");
+    std::fs::create_dir_all(&blocked).expect("a folder in the log's place");
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let (status, answer) = app.start("claude");
+    assert_eq!(status, 200, "{answer}");
+    let names_the_log = |why: &Value| {
+        why.as_str()
+            .is_some_and(|why| why.contains("watchman.log was not written"))
+    };
+    assert!(names_the_log(&answer["unwatched"]["reason"]), "{answer}");
+
+    let watch = format!("{}/night-work/watchman", app.shifts());
+    let (status, answer) = app.call("POST", &watch, &json!({}));
+    assert_eq!(status, 409, "{answer}");
+    assert!(names_the_log(&answer["detail"]), "{answer}");
+
+    std::fs::remove_dir(person.state(&format!("{SHIFT}/runtime/watchman.log")))
+        .expect("the log's place is free");
+    let (status, answer) = app.call("POST", &watch, &json!({}));
+    assert_eq!(status, 200, "{answer}");
+    let watchman = person.watchman();
+    assert!(watchman.is_some());
+    // Asked again, it keeps the one at work.
+    assert_eq!(app.call("POST", &watch, &json!({})).0, 200);
+    assert_eq!(person.watchman(), watchman);
+
+    let shift = watch.trim_end_matches("/watchman");
+    assert_eq!(
+        app.call("POST", &format!("{shift}/stop"), &json!({})).0,
+        200
+    );
+    let (status, answer) = app.call("POST", &watch, &json!({}));
+    assert_eq!(status, 409, "a stopped shift is never watched: {answer}");
+    assert!(person.watchman().is_none());
+}
+
+#[test]
+fn a_shift_the_owner_runs_without_a_watchman_is_not_reported_as_unwatched() {
+    let person = Person::new("app-watch-off", &[CLAUDE_COPY]);
+    let mut rules: Value = serde_json::from_str(TEMPLATE).expect("the template");
+    rules["watchMinutes"] = json!(0);
+    person.f.file("rules.json", &rules.to_string());
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let (status, answer) = app.start("claude");
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["unwatched"], Value::Null, "{answer}");
+    assert!(person.watchman().is_none());
+}

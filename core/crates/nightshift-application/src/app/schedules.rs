@@ -712,6 +712,7 @@ impl Scheduler {
                     trust_folder: false,
                 };
                 super::run_actions::start(Path::new(project), &request, &env)
+                    .map(|started| started.shift)
                     .map_err(|e| format!("{e:?}"))
             }),
             _ => Err(format!(

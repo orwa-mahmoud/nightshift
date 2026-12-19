@@ -992,6 +992,25 @@ fn background(r: &Run) -> Result<(), u8> {
     Ok(())
 }
 
+/// What a start says of a watchman that did not arm, around the shift's name.
+const UNARMED: [&str; 2] = [
+    "watchman did not arm for ",
+    ", so nothing revives its worker if it dies: ",
+];
+
+/// Why the watchman of the shift a start started did not arm, from what the start printed; `None`
+/// when it armed.
+pub(crate) fn unarmed(said: &str) -> Option<String> {
+    let [opens, because] = UNARMED;
+    said.lines().find_map(|line| {
+        let (_shift, why) = line
+            .strip_prefix("warn ")?
+            .strip_prefix(opens)?
+            .split_once(because)?;
+        Some(why.to_owned())
+    })
+}
+
 fn watchman(r: &Run) {
     let exe = std::env::current_exe().unwrap_or_default();
     let out = Command::new(exe)
@@ -1011,16 +1030,14 @@ fn watchman(r: &Run) {
                 String::from_utf8_lossy(&o.stderr)
             ),
         ),
-        Err(e) => (false, e.to_string()),
+        Err(e) => (false, format!("start-watchman: {e}")),
     };
-    let last = text.lines().last().unwrap_or("").to_owned();
     if okay {
-        ok(&last);
+        ok(text.lines().last().unwrap_or(""));
     } else {
-        warn(&format!(
-            "watchman did not arm for {}, so nothing revives its worker if it dies: {last}",
-            r.name
-        ));
+        let [opens, because] = UNARMED;
+        let why = super::start_watchman::why_not_armed(&text);
+        warn(&format!("{opens}{}{because}{why}", r.name));
         println!(
             "repair run NIGHTSHIFT_RUN={} ns start-watchman --host {}",
             r.name, r.o.host

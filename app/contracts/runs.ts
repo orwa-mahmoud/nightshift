@@ -20,6 +20,8 @@ export const RUN_PATHS = {
   /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
+  /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
+  watchman: "/api/projects/:projectId/runs/:runId/watchman",
   message: "/api/projects/:projectId/runs/:runId/messages",
   diff: "/api/projects/:projectId/runs/:runId/diff",
   image: "/api/projects/:projectId/runs/:runId/images/*",
@@ -114,6 +116,8 @@ export const RUN_OUTCOMES = {
   started: "started",
   stopped: "stopped",
   sent: "sent",
+  /** A watchman watches the shift. */
+  watched: "watched",
 } as const;
 
 export type RunOutcome = (typeof RUN_OUTCOMES)[keyof typeof RUN_OUTCOMES];
@@ -468,6 +472,13 @@ export interface RunDiffResponse {
 export interface RunActionReceipt {
   readonly outcome: RunOutcome;
   readonly runId: string;
+  /** On a shift that started and whose watchman did not arm, so nothing revives its worker if it dies: why. */
+  readonly unwatched?: { readonly reason: string };
+}
+
+/** What arming a shift's watchman takes: the connection a revived worker runs on, when it is not its agent's default. */
+export interface WatchmanRequest {
+  readonly connection?: string;
 }
 
 /** How an item's several attempts are started. */
