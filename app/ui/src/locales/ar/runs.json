@@ -158,7 +158,47 @@
     },
     "tookOver": "تولّاه {{who}}.",
     "subagent": "{{name}} (وكيل فرعي)",
-    "nobodyYet": "لم يتولّه أحد بعد."
+    "nobodyYet": "لم يتولّه أحد بعد.",
+    "competition": {
+      "presenting": "يُعرض الآن المرشّح {{candidate}}.",
+      "unpresented": "لم يُعرض بعد: {{candidates}}.",
+      "presented": "عُرض: {{candidates}}.",
+      "ballot": {
+        "none": "لم يصوّت الحكم {{judge}}.",
+        "sealed": "صوّت الحكم {{judge}}. تُكشف الأصوات بعد عرض كل المرشّحين.",
+        "stale": "صوّت الحكم {{judge}} قبل أن يتغيّر المرشّحون، وعليه أن يصوّت من جديد.",
+        "invalid": "صوت الحكم {{judge}} غير محتسب.",
+        "choice": "يصوّت الحكم {{judge}} للمرشّح {{candidate}}.",
+        "ranking": "يرتّب الحكم {{judge}} المرشّحين هكذا: {{candidates}}.",
+        "recommends": "يوصي الحكم {{judge}} بالمرشّح {{candidate}}."
+      },
+      "total": "الجولة {{round}}، المرشّح {{candidate}}، الأصوات: {{votes}}.",
+      "eliminated": "خرج المرشّح {{candidate}} بعد الجولة {{round}}.",
+      "transfer": "ينتقل صوت الحكم {{judge}} إلى المرشّح {{candidate}}.",
+      "needed": "الأصوات اللازمة للفوز: {{votes}}.",
+      "noMajority": "لا أغلبية لأي مرشّح.",
+      "tied": "تعادل في المركز الأخير: {{candidates}}. لا يمكن إخراج أيٍّ منهم.",
+      "noValidBallots": "لا يوجد صوت محتسب.",
+      "recommended": {
+        "vote": "يميل التصويت إلى المرشّح {{candidate}}.",
+        "coordinator": "يوصي المنسّق بالمرشّح {{candidate}}."
+      },
+      "recommendedCombined": "يوصي المنسّق بالجمع بين المرشّحين {{candidates}}.",
+      "pending": {
+        "vote": "لم يُسجَّل الحكم النهائي بعد.",
+        "coordinator": "بانتظار قرار المنسّق.",
+        "owner": "بانتظار اختيارك."
+      },
+      "final": {
+        "vote": "الحكم النهائي، بالتصويت.",
+        "coordinator": "الحكم النهائي، من المنسّق.",
+        "owner": "الحكم النهائي، منك."
+      },
+      "winner": "فاز المرشّح {{candidate}}.",
+      "combined": "تجمع النتيجة بين المرشّحين {{candidates}}.",
+      "noWinner": "لم يُختر أي مرشّح.",
+      "voteDiffers": "كان التصويت قد مال إلى المرشّح {{candidate}}."
+    }
   },
   "hero": {
     "items": "البنود",

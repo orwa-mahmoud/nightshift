@@ -146,7 +146,47 @@
     },
     "tookOver": "{{who}} took it over.",
     "subagent": "{{name}} (subagent)",
-    "nobodyYet": "Nobody has taken it over yet."
+    "nobodyYet": "Nobody has taken it over yet.",
+    "competition": {
+      "presenting": "Candidate {{candidate}} is being presented.",
+      "unpresented": "Still to be presented: {{candidates}}.",
+      "presented": "Presented: {{candidates}}.",
+      "ballot": {
+        "none": "Judge {{judge}} has not voted.",
+        "sealed": "Judge {{judge}} has voted. Votes open once every candidate is presented.",
+        "stale": "Judge {{judge}} voted before the candidates changed and has to vote again.",
+        "invalid": "The ballot of Judge {{judge}} does not count.",
+        "choice": "Judge {{judge}} votes for candidate {{candidate}}.",
+        "ranking": "Judge {{judge}} ranks the candidates in this order: {{candidates}}.",
+        "recommends": "Judge {{judge}} recommends candidate {{candidate}}."
+      },
+      "total": "Round {{round}}, candidate {{candidate}}, votes: {{votes}}.",
+      "eliminated": "Candidate {{candidate}} is eliminated after round {{round}}.",
+      "transfer": "The vote of Judge {{judge}} moves to candidate {{candidate}}.",
+      "needed": "Votes needed to win: {{votes}}.",
+      "noMajority": "No candidate has a majority.",
+      "tied": "Tied for last place: {{candidates}}. None of them can be eliminated.",
+      "noValidBallots": "No ballot counts.",
+      "recommended": {
+        "vote": "The vote favors candidate {{candidate}}.",
+        "coordinator": "The Coordinator recommends candidate {{candidate}}."
+      },
+      "recommendedCombined": "The Coordinator recommends combining candidates {{candidates}}.",
+      "pending": {
+        "vote": "The final verdict is not recorded yet.",
+        "coordinator": "Waiting for the Coordinator to decide.",
+        "owner": "Waiting for you to choose."
+      },
+      "final": {
+        "vote": "Final verdict, by vote.",
+        "coordinator": "Final verdict, by the Coordinator.",
+        "owner": "Final verdict, by you."
+      },
+      "winner": "Candidate {{candidate}} wins.",
+      "combined": "The result combines candidates {{candidates}}.",
+      "noWinner": "No candidate was chosen.",
+      "voteDiffers": "The vote had favored candidate {{candidate}}."
+    }
   },
   "hero": {
     "items": "Items",
