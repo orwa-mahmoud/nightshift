@@ -193,7 +193,7 @@ fn an_edit_is_checked_before_it_is_saved() {
     fs::write(&draft, "# Go\nMatch: stack\n").expect("a stack without any checks");
     let (out, err, code) = t.gates(&["--check-draft", &from]);
     assert_eq!(code, 1, "{out}{err}");
-    assert!(err.contains(&from), "{err}");
+    assert!(err.contains(&spelled(&from)), "{err}");
     let (out, err, code) = shape(&t, &["save", "--key", "languages/go", "--from", &from]);
     assert_eq!(code, 3, "{out}{err}");
     assert_eq!(
