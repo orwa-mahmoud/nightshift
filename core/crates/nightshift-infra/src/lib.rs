@@ -104,6 +104,7 @@ pub mod shift_end;
 pub mod shift_log;
 pub mod shift_records;
 pub mod site;
+pub mod skills;
 pub mod sqlite;
 pub mod state_dir;
 pub mod status;

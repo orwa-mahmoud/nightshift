@@ -60,6 +60,7 @@
     "changeCatalog": "カタログの項目を変える",
     "deleteCatalog": "カタログの項目を削除する",
     "changeCharacter": "キャラクターを変える",
+    "changeSkills": "スキルを変える",
     "showTour": "ツアーをもう一度見せる",
     "createPlan": "新しいプランを始める",
     "addItem": "プランに項目を追加する",

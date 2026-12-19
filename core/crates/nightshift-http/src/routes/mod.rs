@@ -23,6 +23,7 @@ mod retention;
 mod runs;
 mod schedules;
 mod sharing;
+mod skills;
 pub mod timeline;
 mod updates;
 use nightshift_application::app::contract::{error, status, value};
@@ -297,6 +298,7 @@ pub fn route(shared: &Shared, call: &Call) -> Answer {
         .or_else(|| council::route(shared, call))
         .or_else(|| board::route(shared, call))
         .or_else(|| characters::route(shared, call))
+        .or_else(|| skills::route(shared, call))
         .or_else(|| delegations::route(shared, call))
         .or_else(|| agents::route(call))
         .or_else(|| updates::route(shared, call))

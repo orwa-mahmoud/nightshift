@@ -1,23 +1,23 @@
 {
   "title": "Characters",
-  "intro": "Give the agents you work with a name, a way of working and a seat they prefer. None is required: a conversation without a character works as it always has.",
+  "intro": "Give the agents you work with a name, a way of thinking and working, skills and a seat they prefer. None is required: a conversation without a character works as it always has.",
   "plainNotice": "Plain view is on, so conversations and councils show agents by agent and model only. Turn it off in Settings to see characters there.",
   "list": {
     "label": "Your characters",
     "empty": "No characters yet. Make one from nothing, or start from an example.",
     "retired": "Retired",
     "retiredHint": "Retired characters are not offered for new work. Everything they did keeps their name.",
-    "specialties": "Specialties: {{list}}",
     "columns": {
       "name": "Character",
-      "description": "What it is for",
-      "specialties": "Specialties",
+      "instructions": "How it works",
+      "skills": "Skills",
       "state": "State"
     },
     "states": {
       "active": "In use",
       "retired": "Retired"
-    }
+    },
+    "skills": "Skills: {{list}}"
   },
   "new": {
     "blank": "New character",
@@ -28,55 +28,53 @@
   "examples": {
     "owner": {
       "name": "Owner",
-      "description": "Speaks for the person who owns the work: what matters, what is out of scope, and when it is good enough."
+      "instructions": "Speaks for the person who owns the work: what matters, what is out of scope, and when it is good enough."
     },
     "chiefOfStaff": {
       "name": "Chief of staff",
-      "description": "Keeps the work moving: tracks what is open, chases loose ends and summarises where things stand."
+      "instructions": "Keeps the work moving: tracks what is open, chases loose ends and summarises where things stand."
     },
     "architect": {
       "name": "Architect",
-      "description": "Thinks about structure first: boundaries, data flow and the trade-offs of each design."
+      "instructions": "Thinks about structure first: boundaries, data flow and the trade-offs of each design."
     },
     "manager": {
       "name": "Manager",
-      "description": "Breaks the work into steps, orders them and keeps the scope honest."
+      "instructions": "Breaks the work into steps, orders them and keeps the scope honest."
     },
     "engineer": {
       "name": "Engineer",
-      "description": "Builds the change, carefully and completely, and says what was done and how it was checked."
+      "instructions": "Builds the change, carefully and completely, and says what was done and how it was checked."
     },
     "inspector": {
       "name": "Inspector",
-      "description": "Reads the work closely and names what is wrong, missing or risky, with the evidence."
+      "instructions": "Reads the work closely and names what is wrong, missing or risky, with the evidence."
     },
     "tester": {
       "name": "Tester",
-      "description": "Tries the change the way a user would, including the failure paths, and reports what breaks."
+      "instructions": "Tries the change the way a user would, including the failure paths, and reports what breaks."
     },
     "archivist": {
       "name": "Archivist",
-      "description": "Keeps the record: decisions, reasons and where things live, so nothing has to be worked out twice."
+      "instructions": "Keeps the record: decisions, reasons and where things live, so nothing has to be worked out twice."
     },
     "maintenanceEngineer": {
       "name": "Maintenance engineer",
-      "description": "Looks after what already works: dependencies, upkeep and small repairs before they grow."
+      "instructions": "Looks after what already works: dependencies, upkeep and small repairs before they grow."
     },
     "watchman": {
       "name": "Watchman",
-      "description": "Keeps an eye on long work: notices when something stalls or drifts and says so early."
+      "instructions": "Keeps an eye on long work: notices when something stalls or drifts and says so early."
     }
   },
   "fields": {
     "name": "Name",
     "avatar": "Mark",
     "avatarHint": "An emoji or one or two letters, shown beside the name.",
-    "description": "Description",
-    "instructions": "How it works",
-    "instructionsHint": "What the agent is told when it acts as this character.",
-    "specialties": "Specialties",
-    "specialtiesHint": "Press Enter after each one.",
-    "style": "Style",
+    "instructions": "How it thinks and works",
+    "instructionsHint": "The one text the agent is told when it acts as this character.",
+    "skills": "Skills",
+    "skillsHint": "The agent is told each skill that is on, and where to read its instructions. A copy you make of a library's skill stays one of your skills even if you cancel.",
     "seats": "Preferred seats",
     "seatsHint": "Suggestions only. Choosing this character never moves a conversation; you apply a seat yourself.",
     "seat": "Agent and model",
@@ -145,5 +143,57 @@
     "use": "Use its seat",
     "useOf": "Use {{name}}'s seat",
     "choose": "Use one of {{name}}'s seats"
+  },
+  "skills": {
+    "title": "Skills",
+    "intro": "A skill is a SKILL.md package: a key, a one-line description, and instructions the agent reads when the work calls for them. Your own skills are kept in your app folder. A library is a folder of skill packages you add; Nightshift only reads it, and never installs or runs anything in it.",
+    "yourOwn": "Your skills",
+    "new": "New skill",
+    "create": "Make skill",
+    "listLabel": "Every skill",
+    "empty": "No skills yet. Make one of your own, or add a library.",
+    "problems": "Packages that cannot be offered",
+    "sources": "Where skills come from",
+    "states": {
+      "ready": "Ready",
+      "missing": "Folder missing",
+      "unreadable": "Cannot be read"
+    },
+    "forget": "Forget",
+    "forgetOf": "Forget the library {{name}}",
+    "libraryName": "Library name",
+    "libraryPath": "Folder",
+    "addLibrary": "Add library",
+    "libraryHint": "Give the folder's full path. Nightshift reads the SKILL.md packages in it and never changes, installs or runs anything there.",
+    "copiedFrom": "Your copy of {{key}} from {{source}}",
+    "change": "Change",
+    "changeOf": "Change the skill {{key}}",
+    "read": "Read",
+    "readOf": "Read the skill {{key}}",
+    "key": "Key",
+    "keyHint": "Lowercase letters and digits, words joined by hyphens. It cannot change later.",
+    "keyFixed": "A skill's key never changes.",
+    "keyNeeded": "Give the skill a key of lowercase letters and digits, words joined by hyphens.",
+    "description": "What it is for",
+    "descriptionHint": "One line. The agent reads it to decide when to use the skill.",
+    "descriptionNeeded": "Say in one line what the skill is for.",
+    "instructions": "Instructions",
+    "instructionsHint": "What the agent reads before it uses the skill. Files beside its SKILL.md can be named by their path.",
+    "libraryReadOnly": "A library's skill is read as it is there. Make your own copy to change it.",
+    "customize": "Make my own copy",
+    "customizeOf": "Make my own copy of {{key}}",
+    "copyKey": "Key of your copy",
+    "copyHint": "The copy is one of your skills; the library stays as it is.",
+    "makeCopy": "Make copy",
+    "makeCopyOf": "Make my copy of {{key}}",
+    "missing": "Missing",
+    "sourceGone": "Its library was removed. Add the library again, or remove the skill.",
+    "notOffered": "{{source}} no longer offers it. Bring the package back, or remove the skill.",
+    "enabled": "On",
+    "enabledOf": "Use {{key}}",
+    "removeOf": "Remove the skill {{key}}",
+    "add": "Add a skill",
+    "noneToAdd": "Every skill is already added",
+    "unreadable": "The skills could not be read."
   }
 }

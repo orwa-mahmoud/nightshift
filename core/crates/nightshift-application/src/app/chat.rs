@@ -273,6 +273,12 @@ pub trait CharacterSource: Send + Sync {
     /// # Errors
     /// They cannot be read.
     fn book(&self) -> Result<Book, String>;
+
+    /// What an agent is told when it starts to act as `c`, with the skills it is offered.
+    ///
+    /// # Errors
+    /// Its skills cannot be read.
+    fn brief(&self, c: &character::Character) -> Result<String, String>;
 }
 
 /// Something beside the screen that offers tools to some conversations' agents, such as a
@@ -530,12 +536,16 @@ impl Chat {
             .map_or(now.character.is_some(), |was| !was.same_character(&now));
         if changed {
             self.record(id, &Event::Character(now));
-            return Ok(Some(found.as_ref().map_or_else(
-                || character::NO_CHARACTER.to_owned(),
-                character::brief,
-            )));
+            return match &found {
+                None => Ok(Some(character::NO_CHARACTER.to_owned())),
+                Some(c) => self.brief_of(c).map(Some),
+            };
         }
-        Ok(found.filter(|_| afresh).as_ref().map(character::brief))
+        found
+            .filter(|_| afresh)
+            .as_ref()
+            .map(|c| self.brief_of(c))
+            .transpose()
     }
 
     /// `outgoing` as the agent is handed it: `brief` first, when there is one.

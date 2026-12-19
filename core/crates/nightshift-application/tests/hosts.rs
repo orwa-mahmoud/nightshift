@@ -3321,15 +3321,24 @@ fn the_owners_decision_goes_on_the_plans_record_with_every_position() {
 }
 
 use nightshift_application::app::characters::{CharacterError, Characters, Choice};
+use nightshift_application::app::skills::{SkillError, Skills};
 use nightshift_domain::character::{Scope, NO_CHARACTER};
 
 /// The whole app over `computer`: conversations, councils with their plans in memory, and the
 /// person's characters.
 fn characters_on(computer: &Computer) -> (Arc<Chat>, Arc<Councils>, Arc<Characters>) {
-    let (chat, councils) = councils_on(computer, MemoryPlans::new(COUNCIL_PLAN));
-    let characters = Characters::new(&chat, &councils, computer.root.join("app"));
-    characters.load().expect("the characters load");
+    let (chat, councils, characters, _skills) = skills_on(computer);
     (chat, councils, characters)
+}
+
+/// The same, with the person's skills.
+fn skills_on(computer: &Computer) -> (Arc<Chat>, Arc<Councils>, Arc<Characters>, Arc<Skills>) {
+    let (chat, councils) = councils_on(computer, MemoryPlans::new(COUNCIL_PLAN));
+    let app = computer.root.join("app");
+    let skills = Skills::new(app.clone());
+    let characters = Characters::new(&chat, &councils, &skills, app);
+    characters.load().expect("the characters load");
+    (chat, councils, characters, skills)
 }
 
 fn character(characters: &Characters, change: &Value) -> String {
@@ -3397,7 +3406,7 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
     let (chat, _councils, characters) = characters_on(&computer);
     let ada = character(
         &characters,
-        &json!({ "name": "Ada", "instructions": "Name the trade-offs.", "style": "terse" }),
+        &json!({ "name": "Ada", "instructions": "Name the trade-offs.\n\nBe terse." }),
     );
     let bo = character(&characters, &json!({ "example": "tester" }));
     let (one, two) = (probe_session(&chat), probe_session(&chat));
@@ -3413,7 +3422,7 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
         received(&one),
         [(
             "send",
-            "From here on you act as Ada. Name the trade-offs. Style: terse.\n\nhello".to_owned()
+            "From here on you act as Ada.\n\nName the trade-offs.\n\nBe terse.\n\nhello".to_owned()
         )]
     );
     assert_eq!(
@@ -3434,6 +3443,399 @@ fn two_characters_on_the_same_seat_each_brief_their_own_session() {
         .transcript(&one)
         .expect("it reads")
         .contains("- acting as Ada · "));
+}
+
+/// A `SKILL.md` package in `folder`, with a file its instructions name.
+fn skill_package(folder: &std::path::Path, key: &str, words: &str) {
+    std::fs::create_dir_all(folder).expect("the package folder is made");
+    std::fs::write(
+        folder.join("SKILL.md"),
+        format!("---\nname: {key}\ndescription: {words}\nlicense: MIT\n---\n\n# {key}\n\nFollow forms.md.\n"),
+    )
+    .expect("SKILL.md is written");
+    std::fs::write(folder.join("forms.md"), "Fill every field.\n").expect("forms.md is written");
+}
+
+fn added_library(skills: &Skills, name: &str, path: &std::path::Path) -> String {
+    let listing = skills
+        .add_library(&json!({ "name": name, "path": path.to_string_lossy() }))
+        .expect("the library is added");
+    listing["sources"]
+        .as_array()
+        .and_then(|all| all.iter().find(|s| s["name"] == name))
+        .and_then(|s| s["id"].as_str())
+        .expect("the library is listed")
+        .to_owned()
+}
+
+fn skill_ref(source: &str, key: &str) -> nightshift_domain::skill::SkillRef {
+    nightshift_domain::skill::SkillRef {
+        source: source.to_owned(),
+        key: key.to_owned(),
+    }
+}
+
+/// Two libraries, Team and Other, each with a skill called pdf: their ids and Team's `SKILL.md`.
+fn two_libraries(computer: &Computer, skills: &Skills) -> (String, String, std::path::PathBuf) {
+    let team_folder = computer.root.join("libraries/team");
+    let other_folder = computer.root.join("libraries/other");
+    skill_package(&team_folder.join("skills/pdf"), "pdf", "Fill PDF forms.");
+    skill_package(&other_folder.join("pdf"), "pdf", "Read PDFs aloud.");
+    let team = added_library(skills, "Team", &team_folder);
+    let other = added_library(skills, "Other", &other_folder);
+    let file = std::fs::canonicalize(team_folder.join("skills/pdf/SKILL.md")).expect("it is there");
+    (team, other, file)
+}
+
+#[test]
+fn two_libraries_may_share_a_skill_name_and_each_is_known_by_its_source() {
+    let computer = Computer::new("skills-two-libraries");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let (team, other, _) = two_libraries(&computer, &skills);
+    let listing = skills.list().expect("it lists");
+    let pdfs: Vec<(&str, &str)> = listing["skills"]
+        .as_array()
+        .expect("skills")
+        .iter()
+        .filter(|s| s["key"] == "pdf")
+        .map(|s| {
+            (
+                s["source"].as_str().unwrap(),
+                s["description"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pdfs,
+        [
+            (team.as_str(), "Fill PDF forms."),
+            (other.as_str(), "Read PDFs aloud.")
+        ]
+    );
+    let read = skills.get(&skill_ref(&other, "pdf")).expect("it reads");
+    assert_eq!(read["instructions"], "# pdf\n\nFollow forms.md.");
+}
+
+#[test]
+fn a_customized_library_skill_is_the_persons_own_and_leaves_its_library_and_other_characters_alone()
+{
+    let computer = Computer::new("skills-customized");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    let (team, other, library_file) = two_libraries(&computer, &skills);
+    let library_text = std::fs::read_to_string(&library_file).expect("it reads");
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "skills": [{ "source": team, "key": "pdf", "enabled": true }] }),
+    );
+    let bo = character(
+        &characters,
+        &json!({ "name": "Bo", "skills": [
+        { "source": team, "key": "pdf", "enabled": true },
+        { "source": other, "key": "pdf", "enabled": false },
+    ] }),
+    );
+    let mine = skills
+        .customize(&json!({ "source": team, "key": "pdf", "as": "my-pdf" }))
+        .expect("it is customized");
+    assert_eq!(
+        mine["origin"],
+        json!({ "source": team, "sourceName": "Team", "key": "pdf" })
+    );
+    skills
+        .change(
+            &skill_ref("personal", "my-pdf"),
+            &json!({ "instructions": "Fill every form twice." }),
+        )
+        .expect("it changes");
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": "personal", "key": "my-pdf", "enabled": true }] }),
+        )
+        .expect("Ada takes her own copy");
+
+    // Read again, the customization holds, and every file came with it.
+    let reread = skills
+        .get(&skill_ref("personal", "my-pdf"))
+        .expect("it reads");
+    assert_eq!(
+        (
+            reread["instructions"].as_str(),
+            reread["description"].as_str()
+        ),
+        (Some("Fill every form twice."), Some("Fill PDF forms."))
+    );
+    let own_folder = std::path::PathBuf::from(reread["folder"].as_str().expect("a folder"));
+    assert!(std::fs::read_to_string(own_folder.join("SKILL.md"))
+        .expect("it reads")
+        .contains("license: MIT"));
+    assert_eq!(
+        std::fs::read_to_string(own_folder.join("forms.md")).expect("it reads"),
+        "Fill every field.\n"
+    );
+    // The library and the other character are as they were.
+    assert_eq!(
+        std::fs::read_to_string(&library_file).expect("it reads"),
+        library_text
+    );
+    let book = characters.book().expect("it reads");
+    let bo_now = book.find(&bo).expect("Bo is kept");
+    let kept: Vec<(&str, bool)> = bo_now
+        .skills
+        .iter()
+        .map(|s| (s.skill.source.as_str(), s.enabled))
+        .collect();
+    assert_eq!(kept, [(team.as_str(), true), (other.as_str(), false)]);
+    // A library's skill is never changed in place.
+    assert!(matches!(
+        skills.change(&skill_ref(&team, "pdf"), &json!({ "instructions": "x" })),
+        Err(SkillError::Invalid(_))
+    ));
+}
+
+#[test]
+fn each_agent_is_offered_its_characters_enabled_skills_once_with_where_to_read_them() {
+    let computer = Computer::new("skills-offered");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let (team, other, library_file) = two_libraries(&computer, &skills);
+    let mine = skills
+        .create(&json!({ "key": "my-pdf", "description": "Fill forms my way.", "instructions": "Twice." }))
+        .expect("it is made");
+    let own_file =
+        std::path::Path::new(mine["folder"].as_str().expect("a folder")).join("SKILL.md");
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "instructions": "Plan first.", "skills": [{ "source": "personal", "key": "my-pdf", "enabled": true }] }),
+    );
+    let bo = character(
+        &characters,
+        &json!({ "name": "Bo", "skills": [
+        { "source": team, "key": "pdf", "enabled": true },
+        { "source": other, "key": "pdf", "enabled": false },
+    ] }),
+    );
+    let (one, two) = (probe_session(&chat), probe_session(&chat));
+    choose(&characters, Scope::Session, Some(&one), Some(&ada));
+    choose(&characters, Scope::Session, Some(&two), Some(&bo));
+    chat.send(&one, "hello").expect("it is sent");
+    chat.send(&two, "hello").expect("it is sent");
+    let told_ada = &received(&one)[0].1;
+    assert!(
+        told_ada.starts_with("From here on you act as Ada.\n\nPlan first.\n\n"),
+        "{told_ada}"
+    );
+    assert!(
+        told_ada.contains(&format!(
+            "- my-pdf (your own): Fill forms my way. — {}",
+            own_file.display()
+        )),
+        "{told_ada}"
+    );
+    assert_eq!(told_ada.matches("Plan first.").count(), 1, "{told_ada}");
+    let told_bo = &received(&two)[0].1;
+    assert_eq!(told_bo.matches("- pdf (").count(), 1, "{told_bo}");
+    assert!(
+        told_bo.contains(&format!(
+            "- pdf (Team): Fill PDF forms. — {}",
+            library_file.display()
+        )),
+        "{told_bo}"
+    );
+}
+
+#[test]
+fn a_missing_library_keeps_the_characters_skill_unoffered_until_its_folder_is_added_again() {
+    let computer = Computer::new("skills-missing");
+    computer.install_all();
+    let (chat, _councils, characters, skills) = skills_on(&computer);
+    let folder = computer.root.join("libraries/gone");
+    skill_package(&folder.join("lint"), "lint", "Lint the code.");
+    let gone = added_library(&skills, "Gone", &folder);
+    let ada = character(
+        &characters,
+        &json!({ "name": "Ada", "skills": [{ "source": gone, "key": "lint", "enabled": true }] }),
+    );
+    std::fs::remove_dir_all(&folder).expect("the library's folder goes");
+
+    let listing = skills.list().expect("it still lists");
+    let source = listing["sources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == gone.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(source["state"], "missing");
+    assert!(listing["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["source"] != gone.as_str()));
+    // The character keeps the skill it had; its agent is not offered what cannot be read.
+    assert_eq!(
+        characters.book().unwrap().find(&ada).unwrap().skills.len(),
+        1
+    );
+    let session = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&session), Some(&ada));
+    chat.send(&session, "hello").expect("it is sent");
+    assert_eq!(
+        received(&session),
+        [("send", format!("{}\n\nhello", brief_of("Ada")))]
+    );
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": gone, "key": "lint", "enabled": false }] }),
+        )
+        .expect("a kept skill can be switched off");
+
+    // Forgotten, then the same folder added again: the same source, offered again.
+    skills.remove_library(&gone).expect("it is forgotten");
+    assert!(matches!(
+        skills.remove_library(&gone),
+        Err(SkillError::Unknown(_))
+    ));
+    skill_package(&folder.join("lint"), "lint", "Lint the code.");
+    assert_eq!(added_library(&skills, "Back", &folder), gone);
+    characters
+        .change(
+            &ada,
+            &json!({ "skills": [{ "source": gone, "key": "lint", "enabled": true }] }),
+        )
+        .expect("it is switched on again");
+    let again = probe_session(&chat);
+    choose(&characters, Scope::Session, Some(&again), Some(&ada));
+    chat.send(&again, "hello").expect("it is sent");
+    assert!(
+        received(&again)[0]
+            .1
+            .contains("- lint (Back): Lint the code."),
+        "{:?}",
+        received(&again)
+    );
+}
+
+#[test]
+fn duplicate_names_and_skills_no_source_offers_are_refused_in_words() {
+    let computer = Computer::new("skills-duplicates");
+    computer.install_all();
+    let (_chat, _councils, characters, skills) = skills_on(&computer);
+    let folder = computer.root.join("libraries/twice");
+    skill_package(&folder.join("a"), "same", "One.");
+    skill_package(&folder.join("b"), "same", "Two.");
+    skill_package(&folder.join("c"), "fine", "Fine.");
+    let twice = added_library(&skills, "Twice", &folder);
+    // Two packages of one library under one name: neither is offered, and both are named.
+    let listing = skills.list().expect("it lists");
+    let keys: Vec<&str> = listing["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["source"] == twice.as_str())
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["fine"]);
+    let problems: Vec<&str> = listing["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["problem"].as_str().unwrap())
+        .collect();
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.contains("more than one package here is called same")),
+        "{problems:?}"
+    );
+    assert!(matches!(
+        characters.create(&json!({ "name": "Ada", "skills": [{ "source": twice, "key": "same", "enabled": true }] })),
+        Err(CharacterError::Invalid(_))
+    ));
+    // A library's name and folder, and a key of the person's own, are each taken once.
+    for taken in [
+        json!({ "name": "twice", "path": computer.root.to_string_lossy() }),
+        json!({ "name": "Again", "path": folder.to_string_lossy() }),
+        json!({ "name": "Nowhere", "path": computer.root.join("nowhere").to_string_lossy() }),
+        json!({ "name": "Relative", "path": "libraries/twice" }),
+    ] {
+        assert!(
+            matches!(skills.add_library(&taken), Err(SkillError::Invalid(_))),
+            "{taken} was added"
+        );
+    }
+    let draft =
+        json!({ "key": "review", "description": "Review a diff.", "instructions": "Read it all." });
+    skills.create(&draft).expect("it is made");
+    let again = skills.create(&draft).expect_err("the key is taken");
+    assert!(
+        matches!(&again, SkillError::Invalid(why) if why.contains("already have a skill called review")),
+        "{again:?}"
+    );
+    let copy = skills
+        .customize(&json!({ "source": "personal", "key": "review", "as": "review" }))
+        .expect_err("the key is taken");
+    assert!(
+        matches!(&copy, SkillError::Invalid(why) if why.contains("already have a skill called review")),
+        "{copy:?}"
+    );
+    for bad in [
+        json!({ "key": "Two Words", "description": "d", "instructions": "" }),
+        json!({ "key": "ok", "description": "two\nlines", "instructions": "" }),
+        json!({ "key": "ok", "description": " ", "instructions": "" }),
+    ] {
+        assert!(
+            matches!(skills.create(&bad), Err(SkillError::Invalid(_))),
+            "{bad} was made"
+        );
+    }
+}
+
+#[test]
+fn a_character_kept_before_it_had_one_text_opens_with_all_of_it_and_is_saved_in_one_text() {
+    let computer = Computer::new("characters-older");
+    computer.install_all();
+    let (_chat, _councils, characters) = characters_on(&computer);
+    let app = computer.root.join("app");
+    let older = json!({
+        "id": "older", "createdAt": "2026-12-01T00:00:00.000Z", "name": "Old",
+        "description": "A careful architect.", "instructions": "Name the trade-offs.",
+        "specialties": ["storage"], "style": "terse", "avatar": "O", "preferredSeats": [],
+        "example": null, "retired": false,
+    });
+    nightshift_infra::app_store::AppStore::open(&app)
+        .expect("the store opens")
+        .put_character("older", &older.to_string())
+        .expect("it is kept");
+    let read = characters.book().expect("it reads");
+    let old = read.find("older").expect("it is there");
+    assert_eq!(
+        old.instructions,
+        "A careful architect.\n\nName the trade-offs.\n\nSpecialties: storage.\n\nStyle: terse."
+    );
+    characters
+        .change("older", &json!({ "avatar": "OL" }))
+        .expect("it is saved");
+    let kept: Value = nightshift_infra::app_store::AppStore::open(&app)
+        .unwrap()
+        .characters()
+        .unwrap()
+        .into_iter()
+        .find(|(id, _)| id == "older")
+        .map(|(_, record)| serde_json::from_str(&record).unwrap())
+        .unwrap();
+    assert_eq!(kept["instructions"], old.instructions.as_str());
+    assert_eq!(kept["avatar"], "OL");
+    assert!(
+        ["description", "style", "specialties"]
+            .iter()
+            .all(|f| kept.get(f).is_none()),
+        "{kept}"
+    );
 }
 
 #[test]
@@ -3884,7 +4286,7 @@ fn a_representatives_call_keeps_who_asked_who_acted_under_which_delegation_and_w
         app.clone(),
         MemoryPlans::new(COUNCIL_PLAN),
     );
-    let characters = Characters::new(&chat, &councils, app.clone());
+    let characters = Characters::new(&chat, &councils, &Skills::new(app.clone()), app.clone());
     characters.load().expect("the characters load");
     let delegations = Delegations::new(&chat, app);
     let ada = character(&characters, &json!({ "name": "Ada" }));

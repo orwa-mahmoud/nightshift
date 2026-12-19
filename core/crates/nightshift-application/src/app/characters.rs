@@ -17,6 +17,7 @@ use nightshift_infra::app_store::{CharacterChoice, Lazy};
 use super::chat::{CharacterSource, Chat, ChatError};
 use super::contract::values;
 use super::council::{CouncilError, Councils, Renaming};
+use super::skills::{SkillError, Skills};
 
 /// Why a characters request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,10 +60,19 @@ pub struct Choice {
     pub character: Option<String>,
 }
 
+fn from_skills(e: SkillError) -> CharacterError {
+    match e {
+        SkillError::Unknown(what) => CharacterError::Invalid(format!("there is no skill {what}")),
+        SkillError::Invalid(why) => CharacterError::Invalid(why),
+        SkillError::Store(why) => CharacterError::Store(why),
+    }
+}
+
 /// Every character of the person.
 pub struct Characters {
     chat: Arc<Chat>,
     councils: Arc<Councils>,
+    skills: Arc<Skills>,
     store: Lazy,
 }
 
@@ -84,12 +94,19 @@ fn record(c: &Character) -> Result<String, CharacterError> {
 }
 
 impl Characters {
-    /// The characters kept in `app_folder`, read by `chat`'s conversations and by `councils`.
+    /// The characters kept in `app_folder`, read by `chat`'s conversations and by `councils`,
+    /// with the skills `skills` holds.
     #[must_use]
-    pub fn new(chat: &Arc<Chat>, councils: &Arc<Councils>, app_folder: PathBuf) -> Arc<Self> {
+    pub fn new(
+        chat: &Arc<Chat>,
+        councils: &Arc<Councils>,
+        skills: &Arc<Skills>,
+        app_folder: PathBuf,
+    ) -> Arc<Self> {
         let characters = Arc::new(Self {
             chat: Arc::clone(chat),
             councils: Arc::clone(councils),
+            skills: Arc::clone(skills),
             store: Lazy::new(app_folder),
         });
         let source: Weak<dyn CharacterSource> =
@@ -181,6 +198,7 @@ impl Characters {
         }
         let made = Character::create(&id, &nightshift_infra::clock::utc_millis(), change)
             .map_err(CharacterError::Invalid)?;
+        self.check_added_skills(None, &made)?;
         let text = record(&made)?;
         self.with_store(|store| store.put_character(&made.id, &text))?;
         Ok(made)
@@ -194,15 +212,39 @@ impl Characters {
     pub fn change(&self, id: &str, change: &Value) -> Result<Character, CharacterError> {
         check_example(change)?;
         let book = self.book()?;
-        let changed = book
+        let was = book
             .find(id)
-            .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?
-            .changed(change)
-            .map_err(CharacterError::Invalid)?;
+            .ok_or_else(|| CharacterError::Unknown(id.to_owned()))?;
+        let changed = was.changed(change).map_err(CharacterError::Invalid)?;
+        self.check_added_skills(Some(was), &changed)?;
         let text = record(&changed)?;
         self.with_store(|store| store.put_character(id, &text))?;
         self.chat.refresh_characters().map_err(from_chat)?;
         Ok(changed)
+    }
+
+    /// Every skill `now` has that `was` did not is one its source offers. One it already had is
+    /// kept as it is even when its source is gone, so the person sees it missing and decides.
+    fn check_added_skills(
+        &self,
+        was: Option<&Character>,
+        now: &Character,
+    ) -> Result<(), CharacterError> {
+        let had = |s: &&nightshift_domain::character::CharacterSkill| {
+            was.is_some_and(|w| w.skills.iter().any(|o| o.skill == s.skill))
+        };
+        let added: Vec<_> = now.skills.iter().filter(|s| !had(s)).collect();
+        if added.is_empty() {
+            return Ok(());
+        }
+        let listing = self.skills.listing().map_err(from_skills)?;
+        match added.iter().find(|s| listing.find(&s.skill).is_none()) {
+            Some(s) => Err(CharacterError::Invalid(format!(
+                "{} cannot be added: its source does not offer a skill of that key now",
+                s.skill.key
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// Retire a character: it is kept, takes no new work, and everything it did keeps its name.
@@ -333,5 +375,13 @@ impl Characters {
 impl CharacterSource for Characters {
     fn book(&self) -> Result<Book, String> {
         Self::book(self).map_err(|e| format!("{e:?}"))
+    }
+
+    fn brief(&self, c: &Character) -> Result<String, String> {
+        let offered = self
+            .skills
+            .offered(c.enabled_skills())
+            .map_err(|e| format!("reading the skills of {} failed: {e:?}", c.name))?;
+        Ok(domain::brief(c, &offered))
     }
 }

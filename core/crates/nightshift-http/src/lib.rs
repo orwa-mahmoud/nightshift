@@ -18,6 +18,7 @@ use nightshift_application::app::council::{Councils, NsPlans, PlanFiles};
 use nightshift_application::app::delegations::Delegations;
 use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
+use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, settings};
 use tiny_http::{Request, Server};
 
@@ -39,6 +40,7 @@ pub struct Shared {
     pub councils: Arc<Councils>,
     pub boards: Arc<Boards>,
     pub characters: Arc<Characters>,
+    pub skills: Arc<Skills>,
     pub delegations: Arc<Delegations>,
     /// What the conversations' agents answer from; they reach it for as long as it is kept.
     pub look_up: Arc<LookUp>,
@@ -142,6 +144,22 @@ fn options(args: &[String]) -> Result<Options<'_>, u8> {
     Ok(options)
 }
 
+/// Print every version of the screens `ns ui --screens` can serve, one a line.
+fn print_screens(screens: Option<&str>) -> u8 {
+    match ui::list(screens) {
+        Ok(lines) => {
+            for line in lines {
+                println!("{line}");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("ns ui: {e}");
+            1
+        }
+    }
+}
+
 /// `ns ui [--port N] [--no-open] [--screens V] [--list-screens]`: start the app's server and print
 /// its link, or only say which screens it would serve.
 #[must_use]
@@ -156,18 +174,7 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     if list_screens {
-        return match ui::list(screens) {
-            Ok(lines) => {
-                for line in lines {
-                    println!("{line}");
-                }
-                0
-            }
-            Err(e) => {
-                eprintln!("ns ui: {e}");
-                1
-            }
-        };
+        return print_screens(screens);
     }
     let screens = match ui::prepare(screens) {
         Ok(found) => found,
@@ -218,6 +225,7 @@ pub fn run(args: &[String]) -> u8 {
         councils: kept.councils,
         boards: kept.boards,
         characters: kept.characters,
+        skills: kept.skills,
         delegations: kept.delegations,
         look_up: kept.look_up,
         scheduler,
@@ -331,6 +339,7 @@ struct Conversations {
     councils: Arc<Councils>,
     boards: Arc<Boards>,
     characters: Arc<Characters>,
+    skills: Arc<Skills>,
     delegations: Arc<Delegations>,
     look_up: Arc<LookUp>,
 }
@@ -366,7 +375,8 @@ fn conversations(
         Arc::clone(&plans),
     );
     councils.load().map_err(|e| format!("{e:?}"))?;
-    let characters = Characters::new(&chat, &councils, app_folder.clone());
+    let skills = Skills::new(app_folder.clone());
+    let characters = Characters::new(&chat, &councils, &skills, app_folder.clone());
     characters.load().map_err(|e| format!("{e:?}"))?;
     let delegations = Delegations::new(&chat, app_folder.clone());
     let look_up = LookUp::new(&chat, &councils);
@@ -385,6 +395,7 @@ fn conversations(
         councils,
         boards,
         characters,
+        skills,
         delegations,
         look_up,
     })

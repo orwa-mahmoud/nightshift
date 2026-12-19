@@ -2,6 +2,7 @@
 //! conversation.
 
 use super::{Applied, Book, CharacterSource, Chat, ChatError, Summary, Weak};
+use nightshift_domain::character::Character;
 
 impl Chat {
     /// Read the person's characters from `source` from now on, for as long as it lives.
@@ -12,23 +13,45 @@ impl Chat {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(source);
     }
 
-    /// The person's characters and choices; none before a source is given.
+    /// The source of the person's characters, while it lives; `None` before one is given.
     ///
     /// # Errors
-    /// The source has closed, or cannot read them.
-    pub fn book(&self) -> Result<Book, ChatError> {
+    /// The source has closed.
+    fn source(&self) -> Result<Option<std::sync::Arc<dyn CharacterSource>>, ChatError> {
         let source = self
             .characters
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let Some(source) = source else {
-            return Ok(Book::default());
-        };
         source
-            .upgrade()
-            .ok_or_else(|| ChatError::Store("the characters are closing".to_owned()))?
-            .book()
+            .map(|s| {
+                s.upgrade()
+                    .ok_or_else(|| ChatError::Store("the characters are closing".to_owned()))
+            })
+            .transpose()
+    }
+
+    /// The person's characters and choices; none before a source is given.
+    ///
+    /// # Errors
+    /// The source has closed, or cannot read them.
+    pub fn book(&self) -> Result<Book, ChatError> {
+        self.source()?
+            .map_or_else(|| Ok(Book::default()), |s| s.book())
+            .map_err(ChatError::Store)
+    }
+
+    /// What an agent is told when it starts to act as `c`: from the source, which knows its
+    /// skills; with none given, as the character alone says.
+    ///
+    /// # Errors
+    /// The source has closed, or cannot read the character's skills.
+    pub(super) fn brief_of(&self, c: &Character) -> Result<String, ChatError> {
+        self.source()?
+            .map_or_else(
+                || Ok(nightshift_domain::character::brief(c, &[])),
+                |s| s.brief(c),
+            )
             .map_err(ChatError::Store)
     }
 

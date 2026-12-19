@@ -1,23 +1,23 @@
 {
   "title": "角色",
-  "intro": "给你一起工作的代理一个名字、一种工作方式和一个他们偏好的座位。都不必须：没有角色的对话仍如往常一样工作。",
+  "intro": "给与你共事的代理一个名字、一种思考和工作的方式、技能以及偏好的座位。这些都不是必需的：没有角色的对话照常工作。",
   "plainNotice": "纯视图已打开，所以对话和理事会只按代理和模型显示代理。在设置里关掉它，才能在那里看到角色。",
   "list": {
     "label": "你的角色",
     "empty": "还没有角色。从空白做一个，或从一个例子开始。",
     "retired": "已退役",
     "retiredHint": "退役的角色不再提供给新的工作。他们做过的一切仍保留他们的名字。",
-    "specialties": "专长：{{list}}",
     "columns": {
       "name": "角色",
-      "description": "用途",
-      "specialties": "专长",
+      "instructions": "工作方式",
+      "skills": "技能",
       "state": "状态"
     },
     "states": {
       "active": "使用中",
       "retired": "已停用"
-    }
+    },
+    "skills": "技能：{{list}}"
   },
   "new": {
     "blank": "新建角色",
@@ -28,55 +28,53 @@
   "examples": {
     "owner": {
       "name": "所有者",
-      "description": "为拥有这项工作的人说话：什么重要，什么超出范围，以及何时已经够好。"
+      "instructions": "为拥有这项工作的人说话：什么重要，什么超出范围，以及何时已经够好。"
     },
     "chiefOfStaff": {
       "name": "参谋长",
-      "description": "让工作继续前进：跟踪未完成的，追松散的线头，并概括事情到了哪里。"
+      "instructions": "让工作继续前进：跟踪未完成的，追松散的线头，并概括事情到了哪里。"
     },
     "architect": {
       "name": "架构师",
-      "description": "先想结构：边界、数据流，以及每种设计的取舍。"
+      "instructions": "先想结构：边界、数据流，以及每种设计的取舍。"
     },
     "manager": {
       "name": "经理",
-      "description": "把工作分成步骤，排好顺序，并让范围保持诚实。"
+      "instructions": "把工作分成步骤，排好顺序，并让范围保持诚实。"
     },
     "engineer": {
       "name": "工程师",
-      "description": "仔细而完整地做出更改，并说明做了什么、如何检查的。"
+      "instructions": "仔细而完整地做出更改，并说明做了什么、如何检查的。"
     },
     "inspector": {
       "name": "检查员",
-      "description": "细读这项工作，并指出什么是错的、缺的或有风险的，附上证据。"
+      "instructions": "细读这项工作，并指出什么是错的、缺的或有风险的，附上证据。"
     },
     "tester": {
       "name": "测试员",
-      "description": "像用户那样试用这项更改，包括失败的路径，并报告什么坏了。"
+      "instructions": "像用户那样试用这项更改，包括失败的路径，并报告什么坏了。"
     },
     "archivist": {
       "name": "档案员",
-      "description": "保管记录：决定、理由，以及东西住在哪里，这样任何事都不必推算两次。"
+      "instructions": "保管记录：决定、理由，以及东西住在哪里，这样任何事都不必推算两次。"
     },
     "maintenanceEngineer": {
       "name": "维护工程师",
-      "description": "照料已经在工作的东西：依赖、保养，以及在变大之前的小修。"
+      "instructions": "照料已经在工作的东西：依赖、保养，以及在变大之前的小修。"
     },
     "watchman": {
       "name": "看守",
-      "description": "照看长时间的工作：注意到什么卡住或偏离时，及早说出来。"
+      "instructions": "照看长时间的工作：注意到什么卡住或偏离时，及早说出来。"
     }
   },
   "fields": {
     "name": "名称",
     "avatar": "标记",
     "avatarHint": "一个表情符号或一两个字母，显示在名字旁边。",
-    "description": "描述",
-    "instructions": "它如何工作",
-    "instructionsHint": "当代理充当这个角色时，告诉它的话。",
-    "specialties": "专长",
-    "specialtiesHint": "每写一个按 Enter。",
-    "style": "风格",
+    "instructions": "思考和工作的方式",
+    "instructionsHint": "代理以这个角色行事时所收到的唯一一段文字。",
+    "skills": "技能",
+    "skillsHint": "代理会被告知每个已开启的技能，以及在哪里阅读它的说明。你从库中技能复制出的副本，即使取消也会保留在你的技能中。",
     "seats": "偏好的座位",
     "seatsHint": "只是建议。选择这个角色从不移动对话；座位由你自己应用。",
     "seat": "代理和模型",
@@ -145,5 +143,57 @@
     "use": "使用它的座位",
     "useOf": "使用 {{name}} 的座位",
     "choose": "使用 {{name}} 的一个座位"
+  },
+  "skills": {
+    "title": "技能",
+    "intro": "技能是一个 SKILL.md 包：一个键、一行描述，以及代理在工作需要时阅读的说明。你自己的技能保存在应用文件夹中。库是你添加的技能包文件夹；Nightshift 只读取它，从不安装或运行其中的任何内容。",
+    "yourOwn": "你的技能",
+    "new": "新技能",
+    "create": "创建技能",
+    "listLabel": "所有技能",
+    "empty": "还没有技能。创建你自己的技能，或添加一个库。",
+    "problems": "无法提供的包",
+    "sources": "技能来源",
+    "states": {
+      "ready": "就绪",
+      "missing": "文件夹缺失",
+      "unreadable": "无法读取"
+    },
+    "forget": "移除",
+    "forgetOf": "移除库 {{name}}",
+    "libraryName": "库名称",
+    "libraryPath": "文件夹",
+    "addLibrary": "添加库",
+    "libraryHint": "填写文件夹的完整路径。Nightshift 读取其中的 SKILL.md 包，从不在那里更改、安装或运行任何内容。",
+    "copiedFrom": "你从 {{source}} 的 {{key}} 复制的副本",
+    "change": "更改",
+    "changeOf": "更改技能 {{key}}",
+    "read": "阅读",
+    "readOf": "阅读技能 {{key}}",
+    "key": "键",
+    "keyHint": "小写字母和数字，单词用连字符连接。之后无法更改。",
+    "keyFixed": "技能的键永不改变。",
+    "keyNeeded": "请为技能设置由小写字母和数字组成、单词用连字符连接的键。",
+    "description": "用途",
+    "descriptionHint": "一行。代理据此决定何时使用该技能。",
+    "descriptionNeeded": "用一行说明这个技能的用途。",
+    "instructions": "说明",
+    "instructionsHint": "代理使用该技能前阅读的内容。可以用路径指明其 SKILL.md 旁边的文件。",
+    "libraryReadOnly": "库中的技能按原样读取。要修改它，请创建你自己的副本。",
+    "customize": "创建我的副本",
+    "customizeOf": "创建 {{key}} 的我的副本",
+    "copyKey": "副本的键",
+    "copyHint": "副本是你的技能之一；库保持原样。",
+    "makeCopy": "创建副本",
+    "makeCopyOf": "创建 {{key}} 的副本",
+    "missing": "缺失",
+    "sourceGone": "它的库已被移除。重新添加该库，或移除该技能。",
+    "notOffered": "{{source}} 不再提供它。放回该包，或移除该技能。",
+    "enabled": "开启",
+    "enabledOf": "使用 {{key}}",
+    "removeOf": "移除技能 {{key}}",
+    "add": "添加技能",
+    "noneToAdd": "所有技能都已添加",
+    "unreadable": "无法读取技能。"
   }
 }

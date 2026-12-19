@@ -34,6 +34,7 @@ pub mod runs;
 pub mod schedules;
 pub mod settings;
 pub mod sharing;
+pub mod skills;
 pub mod timeline;
 pub mod updates;
 pub mod verbs;

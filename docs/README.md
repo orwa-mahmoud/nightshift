@@ -24,6 +24,8 @@ The [website](https://nightshift.orwamahmoud.com/) also offers guides organized 
 - [Item budgets](item-budgets.md#item-budgets) — soft and hard limits that keep one stuck item from taking the shift.
 - [How Nightshift works](how-it-works.md#how-nightshift-works) — the contract, arming, session ownership, policy, and recovery.
 - [Troubleshooting](troubleshooting.md#troubleshooting) — diagnose the workspace, then choose the appropriate repair.
+- [Characters and skills](characters.md#characters-and-skills) — give the app's agents one instruction text and
+  reusable `SKILL.md` skills from your own folder or local libraries.
 
 ## Review and keep the results
 

@@ -79,6 +79,11 @@ const DOES = {
   "character.retire": "changeCharacter",
   "character.restore": "changeCharacter",
   "character.choose": "changeCharacter",
+  "skill.create": "changeSkills",
+  "skill.change": "changeSkills",
+  "skill.customize": "changeSkills",
+  "skill.library.add": "changeSkills",
+  "skill.library.remove": "changeSkills",
   "tour.open": "showTour",
 } as const;
 
