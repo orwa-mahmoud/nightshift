@@ -160,7 +160,13 @@ fn filed_once_as(f: &Fixture, group: &str) {
     assert!(!there(f, "shifts/night"), "no live folder is left");
     assert!(!there(f, "runtime/filing-night.journal"));
 
-    // Each open item is one draft, with what it needs and where it came from.
+    drafts_carried(f);
+    inbox_carried(f);
+    folder_filed(f, group);
+}
+
+/// Each open item is one draft, with what it needs and where it came from.
+fn drafts_carried(f: &Fixture) {
     let site = Site::open(&f.project, None).expect("the site opens");
     let open = drafts::open(&site);
     assert_eq!(open.len(), 3, "{open:?}");
@@ -190,12 +196,14 @@ fn filed_once_as(f: &Fixture, group: &str) {
             second.draft.body
         );
     }
-    assert!(
-        nightshift_domain::item_order::in_body(&second.draft.body.lines().collect::<Vec<_>>())
-            .is_empty()
+    let body: Vec<&str> = second.draft.body.lines().collect();
+    assert_eq!(
+        nightshift_domain::item_order::in_body(&body),
+        Vec::<u64>::new(),
+        "the numbers of the shift's list order nothing in another one"
     );
     assert!(third.draft.body.contains("stopped at its budget"));
-    assert_eq!(third.draft.after, [second.draft.id.clone()]);
+    assert_eq!(third.draft.after, std::slice::from_ref(&second.draft.id));
     let table = read(f, "staging/drafting-table.md");
     for kept in &open {
         let name = kept
@@ -209,8 +217,10 @@ fn filed_once_as(f: &Fixture, group: &str) {
         links_open(f, &format!("staging/drafts/{name}"), &[]);
     }
     assert!(read(f, "staging/drafts/other-dd44.md").contains("Unrelated."));
+}
 
-    // The open decision waits in the project's inbox; the answered one stays with the shift.
+/// The open decision and both open snags wait in the project's inbox; what was closed does not.
+fn inbox_carried(f: &Fixture) {
     let decision = read(f, "inbox/decisions/colour-ab12.md");
     assert!(decision.contains("status: open") && decision.contains("Which colour?"));
     links_open(f, "inbox/decisions/colour-ab12.md", &[]);
@@ -224,8 +234,11 @@ fn filed_once_as(f: &Fixture, group: &str) {
     assert_eq!(log.matches("  From: [night, item 2](").count(), 2, "{log}");
     assert!(!log.contains("fixed one"));
     links_open(f, "inbox/snag-log.md", &[]);
+}
 
-    // The filed records say where each went and how it stood.
+/// The filed records say where each open one went and how it stood, and everything else of the
+/// shift is there as it was.
+fn folder_filed(f: &Fixture, group: &str) {
     let list = read(f, &format!("archive/{group}/punch-list.md"));
     assert!(list.contains("- [ ] **2. Paint.**") && list.contains("- [-] **3. Paint.**"));
     assert_eq!(
