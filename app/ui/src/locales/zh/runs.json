@@ -150,6 +150,46 @@
       "limited": "已达上限",
       "resetsIn": "{{time}}后重置",
       "resetDue": "已到重置时间，尚未确认"
+    },
+    "competition": {
+      "presenting": "正在展示候选 {{candidate}}。",
+      "unpresented": "尚未展示：{{candidates}}。",
+      "presented": "已展示：{{candidates}}。",
+      "ballot": {
+        "none": "评判 {{judge}} 尚未投票。",
+        "sealed": "评判 {{judge}} 已投票。全部候选展示后才公开投票。",
+        "stale": "评判 {{judge}} 投票后候选有变动，需要重新投票。",
+        "invalid": "评判 {{judge}} 的选票不计入。",
+        "choice": "评判 {{judge}} 投给候选 {{candidate}}。",
+        "ranking": "评判 {{judge}} 的排序：{{candidates}}。",
+        "recommends": "评判 {{judge}} 推荐候选 {{candidate}}。"
+      },
+      "total": "第 {{round}} 轮，候选 {{candidate}}，票数：{{votes}}。",
+      "eliminated": "候选 {{candidate}} 在第 {{round}} 轮后被淘汰。",
+      "transfer": "评判 {{judge}} 的票转给候选 {{candidate}}。",
+      "needed": "获胜所需票数：{{votes}}。",
+      "noMajority": "没有候选获得多数。",
+      "tied": "并列末位：{{candidates}}。无法淘汰其中任何一个。",
+      "noValidBallots": "没有有效选票。",
+      "recommended": {
+        "vote": "投票倾向候选 {{candidate}}。",
+        "coordinator": "协调者推荐候选 {{candidate}}。"
+      },
+      "recommendedCombined": "协调者推荐合并候选 {{candidates}}。",
+      "pending": {
+        "vote": "最终裁定尚未记录。",
+        "coordinator": "等待协调者决定。",
+        "owner": "等待你选择。"
+      },
+      "final": {
+        "vote": "最终裁定，由投票得出。",
+        "coordinator": "最终裁定，由协调者作出。",
+        "owner": "最终裁定，由你作出。"
+      },
+      "winner": "候选 {{candidate}} 获胜。",
+      "combined": "结果合并了候选 {{candidates}}。",
+      "noWinner": "没有选出候选。",
+      "voteDiffers": "投票曾倾向候选 {{candidate}}。"
     }
   },
   "hero": {

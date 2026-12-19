@@ -150,6 +150,46 @@
       "limited": "上限に到達",
       "resetsIn": "{{time}}後にリセット",
       "resetDue": "リセット予定時刻を経過、未確認"
+    },
+    "competition": {
+      "presenting": "候補 {{candidate}} を発表しています。",
+      "unpresented": "未発表: {{candidates}}。",
+      "presented": "発表済み: {{candidates}}。",
+      "ballot": {
+        "none": "判定 {{judge}} はまだ投票していません。",
+        "sealed": "判定 {{judge}} は投票済みです。票は全候補の発表後に公開されます。",
+        "stale": "判定 {{judge}} の投票後に候補が変わったため、再投票が必要です。",
+        "invalid": "判定 {{judge}} の票は数えられません。",
+        "choice": "判定 {{judge}} は候補 {{candidate}} に投票しました。",
+        "ranking": "判定 {{judge}} の順位: {{candidates}}。",
+        "recommends": "判定 {{judge}} は候補 {{candidate}} を推奨しています。"
+      },
+      "total": "第 {{round}} 回、候補 {{candidate}}、票数: {{votes}}。",
+      "eliminated": "候補 {{candidate}} は第 {{round}} 回の後に脱落しました。",
+      "transfer": "判定 {{judge}} の票は候補 {{candidate}} に移ります。",
+      "needed": "勝つために必要な票数: {{votes}}。",
+      "noMajority": "過半数を得た候補はありません。",
+      "tied": "最下位で同数: {{candidates}}。どれも脱落させられません。",
+      "noValidBallots": "有効な票がありません。",
+      "recommended": {
+        "vote": "投票では候補 {{candidate}} が優勢です。",
+        "coordinator": "コーディネーターは候補 {{candidate}} を推奨しています。"
+      },
+      "recommendedCombined": "コーディネーターは候補 {{candidates}} の組み合わせを推奨しています。",
+      "pending": {
+        "vote": "最終判定はまだ記録されていません。",
+        "coordinator": "コーディネーターの決定を待っています。",
+        "owner": "あなたの選択を待っています。"
+      },
+      "final": {
+        "vote": "投票による最終判定。",
+        "coordinator": "コーディネーターによる最終判定。",
+        "owner": "あなたによる最終判定。"
+      },
+      "winner": "候補 {{candidate}} の勝ちです。",
+      "combined": "結果は候補 {{candidates}} を組み合わせたものです。",
+      "noWinner": "どの候補も選ばれませんでした。",
+      "voteDiffers": "投票では候補 {{candidate}} が優勢でした。"
     }
   },
   "hero": {
