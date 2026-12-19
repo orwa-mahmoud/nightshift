@@ -73,8 +73,8 @@ pub fn fixture_path(path: &Path) -> String {
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
-/// Files only the core writes and the recorded shell never did: each shift's event logs, the
-/// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
+/// Files only the core writes and the recorded shell never did: each shift's event logs, its
+/// digests of the log lines it wrote and the work as a launch found it, the machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
@@ -83,6 +83,8 @@ pub fn native_only(path: &Path) -> bool {
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
         || path.contains("/runtime/events/")
+        || path.ends_with("/runtime/.shift-log-own")
+        || path.ends_with("/runtime/.worker-mark")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
 }
@@ -507,11 +509,10 @@ pub const POLICY: &str = r#"{"schemaVersion":1,"shiftId":"9f2c40ab77e51d63","cre
 /// What marks a process as a shift's own worker. A test run from inside a shift would hand them
 /// to every command it starts, which would then answer as that shift's worker and not as the
 /// test's.
-pub const WORKER_MARKS: [&str; 6] = [
+pub const WORKER_MARKS: [&str; 5] = [
     "NIGHTSHIFT_REVIVAL",
     "NIGHTSHIFT_LEASE_NONCE",
     "NIGHTSHIFT_LEASE_GENERATION",
-    "NIGHTSHIFT_WORKER_MARK",
     "NIGHTSHIFT_WORKER_MODEL",
     "NIGHTSHIFT_WORKER_EFFORT",
 ];

@@ -1,7 +1,11 @@
-//! The shift log: one line per event, stamped to the second in local time.
+//! The shift log: one line per event, stamped to the second in local time. Agents write lines in
+//! it too, so the runtime keeps a digest of each line of its own beside the log.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
+use std::path::Path;
+
+use nightshift_domain::progress::digest;
 
 use crate::clock::{local_now, Precision};
 use crate::site::Site;
@@ -26,8 +30,22 @@ fn append_stamped(site: &Site, line: &str) -> io::Result<()> {
     if let Some(parent) = log.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut file = OpenOptions::new().create(true).append(true).open(&log)?;
-    writeln!(file, "{line}")
+    // The digest goes first: a line in the log is never taken for an agent's.
+    if let Some(own) = site.path("shift-log-own") {
+        let digests = line
+            .lines()
+            .fold(String::new(), |out, l| out + &digest(l.trim_end()) + "\n");
+        append_to(&own, &digests)?;
+    }
+    append_to(&log, &format!("{line}\n"))
+}
+
+fn append_to(path: &Path, text: &str) -> io::Result<()> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?
+        .write_all(text.as_bytes())
 }
 
 /// Append a line that opens with its own time, saying on stderr when the log could not take it.

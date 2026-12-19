@@ -111,6 +111,8 @@ shift-log	0	shift-log.md	file
 shift-log	2	run/shift-log.md	file
 shift-log	3	runs/*/run/shift-log.md	file	parent
 shift-log	4	shifts/*/runtime/shift-log.md	file	parent
+# A digest of each shift-log line the runtime wrote, so the lines agents wrote are known from its own.
+shift-log-own	4	shifts/*/runtime/.shift-log-own	file	parent
 scheduled-log	0	scheduled.log	file
 scheduled-log	2	run/scheduled.log	file
 scheduled-log	4	runtime/scheduled.log	file
@@ -221,6 +223,8 @@ worker-blocked	0	.worker-blocked	file
 worker-blocked	2	run/.worker-blocked	file
 worker-blocked	3	runs/*/run/.worker-blocked	file
 worker-blocked	4	shifts/*/runtime/.worker-blocked	file
+# The lease nonce of the shift's worker, and the work as it stood when that worker was launched.
+worker-mark	4	shifts/*/runtime/.worker-mark	file
 notified	0	.notified	file
 notified	2	run/.notified	file
 notified	3	runs/*/run/.notified	file

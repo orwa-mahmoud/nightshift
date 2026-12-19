@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use nightshift_domain::progress::Snapshot;
 use nightshift_infra::host_adapter::{self, CursorStore};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
@@ -16,7 +17,7 @@ use nightshift_infra::shift_records::session_line;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
-    evidence, idle, lease, list_history, punch_file, shift_end, shift_log, watch,
+    evidence, idle, lease, list_history, progress, punch_file, shift_end, shift_log, watch,
 };
 
 use super::{Baseline, Clocked, Spawned, Watch, WatchHost};
@@ -217,7 +218,7 @@ impl Cursor {
     }
 
     /// Whether the worker exited while the shift still has work it was making headway on.
-    fn relaunch_due(w: &Watch, open_before: Option<usize>) -> bool {
+    fn relaunch_due(w: &Watch, before: &Snapshot) -> bool {
         if !w.exists("armed")
             || w.exists("stop")
             || !w.exists("punch-list")
@@ -229,10 +230,7 @@ impl Cursor {
         if w.deadline_passed() {
             return false;
         }
-        let (Some(now), Some(before)) = (w.open_boxes(), open_before) else {
-            return false;
-        };
-        if now == 0 || now >= before {
+        if w.open_boxes().is_none_or(|open| open == 0) || !watch::moved_itself(&w.site, before) {
             return false;
         }
         lease::load(&w.site).is_some_and(|l| {
@@ -241,13 +239,13 @@ impl Cursor {
         })
     }
 
-    fn relaunch(&mut self, w: &mut Watch, mut open_before: Option<usize>) {
-        while Self::relaunch_due(w, open_before) {
-            open_before = w.open_boxes();
+    fn relaunch(&mut self, w: &mut Watch, mut before: Snapshot) {
+        while Self::relaunch_due(w, &before) {
+            before = progress::read(&w.site).snapshot;
             if Self::usable_scope(w).is_none() {
                 break;
             }
-            let open = open_before.map_or_default(|n| n.to_string());
+            let open = w.open_boxes().map_or_default(|n| n.to_string());
             w.log(&format!(
                 "watchman: CLI worker {} exited with {open} open — relaunching it",
                 self.worker
@@ -440,7 +438,7 @@ impl WatchHost for Cursor {
 
     fn spawn(&mut self, w: &mut Watch, attempt: usize, _total: usize) -> Spawned {
         w.link_work_target();
-        let open_before = w.open_boxes();
+        let before = progress::read(&w.site).snapshot;
         let Some(scope) = Self::usable_scope(w) else {
             return Spawned::Failed;
         };
@@ -472,13 +470,13 @@ impl WatchHost for Cursor {
             self.forget_fresh_worker(w);
             return Spawned::Failed;
         }
-        if !watch::revival_proved(&w.site, w.interval_min, open_before, false) {
+        if !watch::revival_proved(&w.site, w.interval_min, &before, false) {
             w.log("watchman: revival child returned without moving the shift — not counting it as a resume");
             self.forget_fresh_worker(w);
             lease::report("restored", lease::restore_interactive(&w.site));
             return Spawned::Failed;
         }
-        self.relaunch(w, open_before);
+        self.relaunch(w, before);
         Spawned::Revived
     }
 
