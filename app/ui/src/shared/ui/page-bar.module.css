@@ -8,6 +8,16 @@
   background: var(--bar-well-hover);
 }
 
+/* On a phone the path before the name keeps only the page right above, so the name has the room. */
+@media (max-width: 600px) {
+  .crumb { min-width: 2.5em; }
+
+  .crumb:has(~ .crumb),
+  .crumb:has(~ .crumb) + .slash {
+    display: none;
+  }
+}
+
 /* Tools that belong together, such as sort and filter, in one pill. */
 .pill {
   display: inline-flex;

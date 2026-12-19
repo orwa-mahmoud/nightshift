@@ -8,8 +8,11 @@ mod worktree;
 
 use std::path::{Path, PathBuf};
 
+use nightshift_infra::repositories::CANNOT_START;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
+use nightshift_infra::work_mode::WorkMode;
+use nightshift_infra::work_target::work_mode;
 use nightshift_infra::{hosts, workspace};
 
 const USAGE: &str = include_str!("../../../usage/start-preflight.txt");
@@ -23,7 +26,7 @@ pub struct Opts {
 }
 
 /// The step of Start a call runs.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Preflight,
     Snapshot,
@@ -216,6 +219,10 @@ pub fn run(args: &[String]) -> u8 {
         Ok(s) => s,
         Err(code) => return code,
     };
+    if o.phase != Phase::Preflight && work_mode(&site) == Some(WorkMode::Workspace) {
+        v.refuse(CANNOT_START);
+        return 1;
+    }
     let code = match o.phase {
         Phase::Worktree => worktree::run(&site, &o, &mut v),
         Phase::Snapshot => snapshot::run(&site, &o, &mut v),

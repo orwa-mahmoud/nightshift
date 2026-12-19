@@ -146,7 +146,14 @@
     },
     "tookOver": "{{who}} took it over.",
     "subagent": "{{name}} (subagent)",
-    "nobodyYet": "Nobody has taken it over yet."
+    "nobodyYet": "Nobody has taken it over yet.",
+    "energy": {
+      "unknown": "Not known",
+      "stale": "Old reading",
+      "limited": "At its limit",
+      "resetsIn": "Resets in {{time}}",
+      "resetDue": "Reset due, not confirmed"
+    }
   },
   "hero": {
     "items": "Items",

@@ -187,6 +187,24 @@ describe("the agents screen", () => {
     expect(calls).toHaveLength(1);
   });
 
+  it("takes Escape back from the question to the agent, with what was typed kept, then from the agent to the list", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Codex"));
+    const agent = await screen.findByRole("dialog", { name: "Codex" });
+    await userEvent.click(within(agent).getByRole("button", { name: "Add a connection" }));
+    const name = within(agent).getByLabelText(/^Id/);
+    await userEvent.type(name, "mine");
+    await userEvent.click(within(agent).getByRole("button", { name: "Remove the key" }));
+    await screen.findByRole("dialog", { name: "Remove the key?" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: "Remove the key?" })).toBeNull(); });
+    expect(agent).toBeInTheDocument();
+    expect(name).toHaveValue("mine");
+    expect(calls).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
   it("installs Nightshift into an agent after a yes", async () => {
     start();
     await userEvent.click(await screen.findByText("Claude Code"));

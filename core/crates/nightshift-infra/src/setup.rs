@@ -4,12 +4,13 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use nightshift_domain::layout::LAYOUT_VERSION;
+use nightshift_domain::repositories::{record_line, Repository};
 
 use crate::git;
 use crate::paths::is_scratch;
+use crate::repositories::{self, Chosen};
 use crate::site::Site;
 use crate::work_mode::WorkMode;
 use crate::work_target::work_target;
@@ -97,7 +98,7 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
         ));
     }
     write::replace(&host.join(LINK_FILE), &format!("{}\n", canonical.display()))?;
-    if let Some(common) = git_common_dir(&host) {
+    if let Some(common) = git::common_dir(&host) {
         let exclude = common.join("info").join("exclude");
         if let Some(parent) = exclude.parent() {
             fs::create_dir_all(parent)?;
@@ -114,27 +115,6 @@ pub fn record_workspace_link(host: &Path, target: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-fn git_common_dir(dir: &Path) -> Option<PathBuf> {
-    let out = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(["rev-parse", "--git-common-dir"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let text = String::from_utf8(out.stdout).ok()?;
-    let path = PathBuf::from(text.trim_end_matches(['\n', '\r']));
-    Some(if path.is_absolute() {
-        path
-    } else {
-        dir.join(path)
-    })
 }
 
 /// Point the work target at this workspace, so a revival started there finds `.nightshift/`.
@@ -165,9 +145,37 @@ pub enum RecordError {
     Scratch,
     /// Not a repository (or, in artifact mode, not a folder), or a write failed.
     Unusable(Option<io::Error>),
+    /// What is wrong with the repositories chosen for a workspace, in words a person reads.
+    Repositories(Vec<String>),
 }
 
-/// Record `target` as the work target and `mode` as the work mode, then link the target back.
+/// Record the repositories `chosen` in the workspace folder as what its shifts work on, and
+/// `workspace` as the work mode. The record's first line is the folder itself, relative to it, so
+/// a workspace moved whole keeps its choice.
+///
+/// # Errors
+/// A scratch path, a folder that lies in a repository itself, a choice that cannot be worked on, or
+/// a write failing.
+pub fn record_workspace(site: &Site, chosen: &[Chosen]) -> Result<Vec<Repository>, RecordError> {
+    let fail = |e| RecordError::Unusable(Some(e));
+    let folder = crate::paths::resolved(site.workspace()).map_err(fail)?;
+    if is_scratch(&folder) {
+        return Err(RecordError::Scratch);
+    }
+    let repositories = repositories::choose(&folder, chosen).map_err(RecordError::Repositories)?;
+    let mut text = String::from(".\n");
+    for repository in &repositories {
+        text.push_str(&record_line(repository));
+        text.push('\n');
+    }
+    ensure_state_dir(site).map_err(fail)?;
+    record_work_mode(site, WorkMode::Workspace).map_err(fail)?;
+    record(site, "work-target", &text).map_err(fail)?;
+    Ok(repositories)
+}
+
+/// Record `target` as the work target and `mode` as the work mode, then link the target back. A
+/// workspace is recorded by [`record_workspace`], which takes its repositories.
 ///
 /// # Errors
 /// A scratch path, a target that does not fit the mode, or a write failing.
@@ -188,6 +196,7 @@ pub fn record_work_target(
             top
         }
         WorkMode::Repository => git::toplevel(target).ok_or(RecordError::Unusable(None))?,
+        WorkMode::Workspace => return Err(RecordError::Unusable(None)),
     };
     if is_scratch(&top) {
         return Err(RecordError::Scratch);

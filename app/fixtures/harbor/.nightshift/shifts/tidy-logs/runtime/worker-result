@@ -1,5 +1,5 @@
 host=claude
 session=00000000-0000-4000-8000-0000000000b1
 model=claude-haiku
-output=runs/tidy-logs/run/worker-output.log
+output=shifts/tidy-logs/runtime/worker-output.log
 started=2026-12-01 22:00:00 (UTC+04:00)

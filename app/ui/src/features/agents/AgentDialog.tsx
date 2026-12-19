@@ -1,11 +1,12 @@
 import type { AgentInfo } from "@contracts/agents";
 import { CONNECTIONS, HOOK_STATES, PLUGIN_COMPATIBLE_FROM, PLUGIN_STATES, SIGN_IN_STATES } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Button, Code, Drawer, Group, Modal, Stack, Text } from "@mantine/core";
+import { Anchor, Badge, Button, Code, Group, Modal, Stack, Text } from "@mantine/core";
 import { TryAgent } from "@shared/agents/TryAgent";
 import { type AgentEntry, useAgentTitle } from "@shared/agents/use-agents";
 import { useClick } from "@shared/catalog/use-click";
 import { UPDATE_ACTIONS, useUpdates } from "@shared/updates/use-updates";
+import { useOwnEscape } from "@shared/hooks/use-own-escape";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
 import { type ReactNode, useState } from "react";
@@ -188,15 +189,16 @@ const AgentDetails = ({ agent, keychainAvailable, focusKey }: Readonly<{ agent: 
 };
 
 /** One agent: what it needs next, its key, the Nightshift plugin in it, and its models. */
-export const AgentDrawer = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
+export const AgentDialog = ({ entry, keychainAvailable, focusKey, onClose }: Readonly<{ entry: AgentEntry | null; keychainAvailable: boolean; focusKey: boolean; onClose: () => void }>) => {
   const title = useAgentTitle();
-  if (entry === null) return <Drawer opened={false} onClose={onClose} />;
+  const escape = useOwnEscape(entry !== null, onClose);
+  if (entry === null) return <Modal opened={false} onClose={onClose} {...escape} />;
   const { query } = entry;
   return (
-    <Drawer opened onClose={onClose} position="right" size="lg" title={title(entry.host)}>
+    <Modal opened onClose={onClose} size="lg" title={title(entry.host)} {...escape}>
       <QueryState isPending={query.isPending} error={query.error} hasData={query.data !== undefined} onRetry={() => void query.refetch()}>
-        {query.data !== undefined && <AgentDetails agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
+        {query.data !== undefined && <AgentDetails key={entry.host} agent={query.data} keychainAvailable={keychainAvailable} focusKey={focusKey} />}
       </QueryState>
-    </Drawer>
+    </Modal>
   );
 };

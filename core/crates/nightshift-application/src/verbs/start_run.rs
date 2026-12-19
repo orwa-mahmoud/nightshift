@@ -7,13 +7,14 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
-use nightshift_domain::punch::shift_name;
+use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_domain::run_choices::Choices;
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
+use nightshift_infra::repositories::CANNOT_START;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
@@ -262,11 +263,28 @@ enum Located {
     Started(String),
 }
 
-/// Finish or roll back any move an earlier Start left part way, so every plan is in one place.
+/// The site lock a plan's folder is moved under.
+fn move_lock(site: &Site) -> Result<nightshift_infra::lock::PidLock, u8> {
+    site.path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            super::refuse(
+                "lock another change to the records holds the site lock",
+                Some("run this again in a moment"),
+            )
+        })
+}
+
+/// Finish or roll back any move an earlier Start left part way, so every plan is in one place. A
+/// journal is only settled under the site lock: until then its move may still be under way.
 fn recover_moves(site: &Site) -> Result<(), u8> {
     let Some(journals) = site.path("moves") else {
         return Ok(());
     };
+    if fs::read_dir(&journals).map_or(true, |mut e| e.next().is_none()) {
+        return Ok(());
+    }
+    let _held = move_lock(site)?;
     match folder_move::recover(&journals) {
         Ok(done) => {
             for r in done {
@@ -342,6 +360,20 @@ fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     ))
 }
 
+/// The free folder under `shifts/` a shift called `name` takes, and the shift's own name.
+fn free_folder(site: &Site, name: &str) -> Result<(PathBuf, String), u8> {
+    let dest = shifts::destination(site, &clock::today(), name).map_err(|e| {
+        super::refuse(
+            &format!("shift no folder can be chosen for it: {e}"),
+            Some("check that .nightshift/shifts is a plain folder, then run this again"),
+        )
+    })?;
+    let shift = dest
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    Ok((dest, shift))
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
@@ -359,21 +391,25 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("check that the plan is readable, then run this again"),
         ));
     };
+    if !nightshift_domain::punch::items(&snapshot)
+        .iter()
+        .any(|item| item.state == ItemState::Open)
+    {
+        return Err(super::refuse(
+            &format!(
+                "plan {} has no open item, so it stays where it waits",
+                o.plan
+            ),
+            Some("add an item to the plan, then run this again"),
+        ));
+    }
     let name = shift_name(&snapshot);
     let name = if name.is_empty() { w.key.clone() } else { name };
-    let dest = shifts::destination(site, &clock::today(), &name).map_err(|e| {
-        super::refuse(
-            &format!("shift no folder can be chosen for it: {e}"),
-            Some("check that .nightshift/shifts is a plain folder, then run this again"),
-        )
-    })?;
-    let shift = dest
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let (_, shift) = free_folder(site, &name)?;
     let probe = Run {
         o,
         site: site.for_shift(&shift),
-        name: shift.clone(),
+        name: shift,
         key: w.key.clone(),
         moved_from: None,
         snapshot: snapshot.clone(),
@@ -384,21 +420,21 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("fix what the preflight named, then run this again"),
         ));
     }
-    let _held = site
-        .path("lock")
-        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
-        .ok_or_else(|| {
-            super::refuse(
-                "lock another change to the records holds the site lock",
-                Some("run this again in a moment"),
-            )
-        })?;
+    let _held = move_lock(site)?;
+    if !w.dir.is_dir() {
+        return Err(super::refuse(
+            &format!("plan {} was started by another Start just now", o.plan),
+            Some("see the shift with ns status"),
+        ));
+    }
     if read().as_deref() != Some(snapshot.as_str()) {
         return Err(super::refuse(
             &format!("plan {} changed while Start read it; nothing moved", o.plan),
             Some("run this again to start the plan as it reads now"),
         ));
     }
+    // Chosen again under the lock: another plan of this title may have taken the first choice.
+    let (dest, shift) = free_folder(site, &name)?;
     w.ensure_identity(site).map_err(|e| {
         super::refuse(
             &format!("plan could not give {} its identity: {e}", w.dir.display()),
@@ -939,6 +975,8 @@ fn background(r: &Run) -> Result<(), u8> {
             Some("run ns doctor, then run this again"),
         ));
     };
+    // The worker's own session names its host: an agent it starts may run on another one.
+    std::env::remove_var(hosts::HOST_ENV);
     let pid = launch(r, &program, &project_env, &scope, &prompt, &work)?;
     if let Err(e) = shift_log::append(
         site,
@@ -953,6 +991,25 @@ fn background(r: &Run) -> Result<(), u8> {
     r.record_start();
     watchman(r);
     Ok(())
+}
+
+/// What a start says of a watchman that did not arm, around the shift's name.
+const UNARMED: [&str; 2] = [
+    "watchman did not arm for ",
+    ", so nothing revives its worker if it dies: ",
+];
+
+/// Why the watchman of the shift a start started did not arm, from what the start printed; `None`
+/// when it armed.
+pub(crate) fn unarmed(said: &str) -> Option<String> {
+    let [opens, because] = UNARMED;
+    said.lines().find_map(|line| {
+        let (_shift, why) = line
+            .strip_prefix("warn ")?
+            .strip_prefix(opens)?
+            .split_once(because)?;
+        Some(why.to_owned())
+    })
 }
 
 fn watchman(r: &Run) {
@@ -974,16 +1031,14 @@ fn watchman(r: &Run) {
                 String::from_utf8_lossy(&o.stderr)
             ),
         ),
-        Err(e) => (false, e.to_string()),
+        Err(e) => (false, format!("start-watchman: {e}")),
     };
-    let last = text.lines().last().unwrap_or("").to_owned();
     if okay {
-        ok(&last);
+        ok(text.lines().last().unwrap_or(""));
     } else {
-        warn(&format!(
-            "watchman did not arm for {}, so nothing revives its worker if it dies: {last}",
-            r.name
-        ));
+        let [opens, because] = UNARMED;
+        let why = super::start_watchman::why_not_armed(&text);
+        warn(&format!("{opens}{}{because}{why}", r.name));
         println!(
             "repair run NIGHTSHIFT_RUN={} ns start-watchman --host {}",
             r.name, r.o.host
@@ -1038,6 +1093,9 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
+    if work_target::work_mode(&site) == Some(WorkMode::Workspace) {
+        return Err(super::refuse(CANNOT_START, None));
+    }
     let key = slug(&o.plan);
     if key.is_empty() {
         return Err(super::refuse(

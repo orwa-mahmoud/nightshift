@@ -11,6 +11,7 @@ macro_rules! put {
 
 pub mod agent_facts;
 pub mod agent_identity;
+pub mod allowance;
 pub mod archive;
 pub mod ask;
 pub mod attachment;
@@ -49,6 +50,7 @@ pub mod history_index;
 pub mod inbox;
 pub mod item_order;
 pub mod json;
+pub mod judging;
 pub mod launch;
 pub mod layout;
 pub mod leaving;
@@ -74,6 +76,7 @@ pub mod receipt_sessions;
 pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
+pub mod repositories;
 pub mod resolve;
 pub mod retention;
 pub mod review;

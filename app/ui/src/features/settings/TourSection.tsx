@@ -3,6 +3,7 @@ import { Button } from "@mantine/core";
 import { useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
+import { SaveProblem } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
 
 /** The tour of the app: shown once on the first visit, and again whenever it is asked for. */
@@ -18,6 +19,7 @@ export const TourSection = () => {
           </Button>
         )}
       </SettingRow>
+      <SaveProblem error={update.error} />
     </Section>
   );
 };

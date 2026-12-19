@@ -237,7 +237,8 @@ pub fn create(site: &Site, key: &str, text: &str, source: Option<String>) -> io:
 }
 
 /// The waiting plan under the folder name its title gives, renamed when the title changed and
-/// that name is free; its identity and every file inside go with it.
+/// that name is free; its identity and every file inside go with it. The caller refreshes the
+/// records that link to it.
 ///
 /// # Errors
 /// The rename failed.
@@ -252,7 +253,6 @@ pub fn follow_title(site: &Site, w: &Waiting) -> io::Result<Waiting> {
     }
     w.ensure_identity(site)?;
     fs::rename(&w.dir, &to)?;
-    crate::trail::refresh(site, &[]).map_err(io::Error::other)?;
     Ok(Waiting { key, dir: to })
 }
 

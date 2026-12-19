@@ -393,3 +393,72 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     );
     assert!(out.contains("ok run night-work\n"), "{out}");
 }
+
+#[test]
+fn a_plan_with_no_open_item_stays_where_it_waits() {
+    let f = Fixture::new("sr-empty");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let empty = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n";
+    f.file("plans/night-work/punch-list.md", empty);
+    let text = start(&f);
+    assert!(
+        text.contains("refuse plan Night Work has no open item"),
+        "{text}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
+        empty
+    );
+    assert!(!ns.join("shifts/night-work").exists(), "{text}");
+}
+
+#[test]
+fn starts_at_the_same_instant_move_the_plan_once() {
+    let f = Fixture::new("sr-race");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let texts: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..5).map(|_| s.spawn(|| start(&f))).collect();
+        all.into_iter()
+            .map(|h| h.join().expect("a start ends"))
+            .collect()
+    });
+    let moved = texts
+        .iter()
+        .filter(|t| t.contains("ok plan night-work moved"))
+        .count();
+    assert_eq!(moved, 1, "{texts:#?}");
+    assert!(
+        ns.join("shifts/night-work/punch-list.md").is_file()
+            && !ns.join("plans/night-work").exists(),
+        "{texts:#?}"
+    );
+    assert!(!ns.join("shifts/night-work-shift-2").exists(), "{texts:#?}");
+}
+
+#[test]
+fn a_move_still_under_way_is_not_settled_by_another_start() {
+    let f = Fixture::new("sr-moving");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let partial = ns.join("shifts/.moving-night-work");
+    std::fs::create_dir_all(&partial).expect("the copy being made");
+    std::fs::create_dir_all(ns.join("runtime/moves")).expect("the journals");
+    std::fs::write(
+        ns.join("runtime/moves/night-work.move"),
+        format!(
+            "from={}\nto={}\n",
+            ns.join("plans/night-work").display(),
+            ns.join("shifts/night-work").display()
+        ),
+    )
+    .expect("the journal");
+    // The Start that makes the copy holds the site lock.
+    let lock = ns.join("runtime/.lock.d");
+    std::fs::create_dir_all(&lock).expect("the lock folder");
+    std::fs::write(lock.join("pid"), format!("{}\n", std::process::id())).expect("the holder");
+    let text = start(&f);
+    assert!(text.contains("refuse lock "), "{text}");
+    assert!(partial.is_dir(), "the copy under way was removed: {text}");
+}

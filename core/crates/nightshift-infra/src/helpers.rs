@@ -321,6 +321,37 @@ pub fn held_items(site: &Site, run: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a helper is running and wrote something within the idle window: a tool call, its
+/// output, its transcript or the records of its launch. One that went quiet for longer no longer
+/// counts as at work, as the watchman judges a session.
+fn at_work(site: &Site, helper: &str) -> bool {
+    if !running(site, helper) {
+        return false;
+    }
+    let run = site.for_shift(helper);
+    let session = crate::shift_records::session_line(&run, 2);
+    let written = ["pulse", "worker-output", "worker-result", "lease"]
+        .into_iter()
+        .filter_map(|key| run.path(key))
+        .chain(subagent_transcript(site, helper))
+        .chain((!session.is_empty()).then(|| session.into()))
+        .filter_map(|file| std::fs::metadata(file).ok()?.modified().ok())
+        .max();
+    let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
+    // A file dated after this moment was written just now.
+    written.is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
+}
+
+/// The items helpers of `run` are at work on now, without those whose helper went idle.
+#[must_use]
+pub fn worked_items(site: &Site, run: &str) -> Vec<String> {
+    of(site, run)
+        .iter()
+        .filter(|h| at_work(site, h))
+        .filter_map(|h| site.layout().helper_field(h, "item"))
+        .collect()
+}
+
 /// A field of a helper's worktree record.
 fn worktree_field(run: &Site, field: &str) -> Option<String> {
     records::field(&run.path("shift-worktree")?, field)

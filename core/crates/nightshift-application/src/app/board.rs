@@ -66,7 +66,9 @@ pub struct NsStarts;
 
 impl Starts for NsStarts {
     fn start(&self, project: &Path, request: &Start) -> Result<String, String> {
-        run_actions::checked_start(project, request).map_err(|e| e.to_string())
+        run_actions::checked_start(project, request)
+            .map(|started| started.shift)
+            .map_err(|e| e.to_string())
     }
 }
 

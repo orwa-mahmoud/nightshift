@@ -3,7 +3,7 @@ import { CADENCES, SCHEDULE_SCOPES, WEEKDAYS, SCHEDULE_ACCESS, type ScheduleAcce
 import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Autocomplete, Button, Chip, Collapse, Drawer, Group, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Anchor, Autocomplete, Button, Chip, Collapse, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
 import { useModelPreferences } from "@shared/settings/use-settings";
 import { ModelFlag } from "@shared/agents/ModelFlag";
@@ -146,7 +146,7 @@ const whatIsMissing = ({ cleaning, kind, prompt, onProject, plan }: Readonly<{ c
   return !onProject || plan === null;
 };
 
-export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
+export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{ opened: boolean; onClose: () => void; preset?: PlanPreset | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const projects = useProjects();
   const ready = readyProjects(projects.data);
@@ -202,7 +202,7 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
   };
 
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="lg" title={t("form.title")}>
+    <Modal opened={opened} onClose={onClose} size="lg" title={t("form.title")}>
       <Stack gap="md">
         <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
         <Select
@@ -297,13 +297,13 @@ export const AddScheduleDrawer = ({ opened, onClose, preset = null }: Readonly<{
             <NumberInput label={t("form.limit")} min={1} value={limit} onChange={setLimit} />
           </Stack>
         </Collapse>
+        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
         <Group justify="flex-end">
           <Button onClick={save} loading={busy !== null} disabled={name.trim() === "" || whatIsMissing({ cleaning, kind, prompt, onProject, plan })}>
             {t("form.save")}
           </Button>
         </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
-    </Drawer>
+    </Modal>
   );
 };

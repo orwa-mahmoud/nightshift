@@ -4,6 +4,7 @@ import { NumberInput } from "@mantine/core";
 import { useContextThresholds, useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
+import { SaveProblem } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
 
 /** Room in a conversation: the shares of a model's window from which the ring by the composer turns amber, then red. */
@@ -36,6 +37,7 @@ export const ContextSection = () => {
       {/* Amber never comes after red: each is held to the other's side. */}
       {field("amber", CONTEXT_THRESHOLDS.min, thresholds.red)}
       {field("red", thresholds.amber, CONTEXT_THRESHOLDS.max)}
+      <SaveProblem error={update.error} />
     </Section>
   );
 };

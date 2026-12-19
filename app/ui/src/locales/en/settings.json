@@ -15,30 +15,30 @@
   },
   "background": {
     "label": "Background",
-    "hint": "Shown in light mode. Dark mode always uses a plain dark background.",
+    "hint": "Shown in light mode only; dark mode keeps a plain dark background. Your own image can be a WebP, PNG or JPEG under 15 MB.",
     "shipped": "Nightshift's image",
     "own": "My own image",
     "none": "None",
     "upload": "Choose an image",
     "remove": "Remove my image",
-    "image": "Image"
+    "image": "Image",
+    "removeBody": "The app deletes its copy of your image and, if it is in use, shows Nightshift's image instead. The file you chose it from stays where it is. To use the image again, choose it again."
   },
   "dock": {
     "label": "Dock",
     "side": "Side",
     "visibility": "Visibility",
     "shown": "Always shown",
-    "collapsed": "Collapsed",
+    "collapsed": "Collapsed to one button",
     "auto-hide": "Hide until the pointer reaches the edge",
-    "sideHint": "The edge of the screen the dock sits on.",
-    "visibilityHint": "Whether the dock stays in view or tucks away."
+    "sideHint": "The dock is the app's navigation bar. Choose the edge of the screen it sits on; on a phone it is always at the bottom.",
+    "visibilityHint": "Keep the dock in view, shrink it to one button, or hide it until you need it."
   },
-  "saved": "Saved",
   "colors": {
     "primary": "Main colour",
-    "primaryHint": "Marks what is chosen and what to press.",
+    "primaryHint": "Used for buttons, links and whatever is selected.",
     "secondary": "Second colour",
-    "secondaryHint": "Joins the main colour in bars and charts.",
+    "secondaryHint": "Used next to the main colour in bars and charts.",
     "custom": "Your own colour",
     "hex": "Hex code",
     "names": {
@@ -58,7 +58,7 @@
   },
   "textSize": {
     "label": "Text size",
-    "hint": "How large all of the app's text reads. Headings and small print grow with it.",
+    "hint": "Changes all text in the app together, headings and small print included.",
     "value": "{{px}} px · {{percent}}%",
     "default": "Standard"
   },
@@ -66,16 +66,6 @@
     "text": "Text",
     "layout": "Layout",
     "access": "Accessibility"
-  },
-  "preview": {
-    "label": "Preview",
-    "heading": "Tonight's shift",
-    "body": "Three items are done and one decision is waiting for you.",
-    "caption": "Updated 2 minutes ago",
-    "action": "Open the run",
-    "badge": "In progress",
-    "field": "Search runs",
-    "note": "Every change shows here and across the app at once."
   },
   "corners": {
     "label": "Corners",
@@ -86,83 +76,88 @@
   },
   "density": {
     "label": "Spacing",
-    "hint": "How much room sits between and inside things.",
+    "hint": "How much space there is between panels and rows, and inside them.",
     "compact": "Compact",
     "comfortable": "Comfortable",
     "spacious": "Spacious"
   },
   "contrast": {
     "label": "Contrast",
-    "hint": "High makes panels solid, edges stronger and quiet text brighter.",
+    "hint": "High makes panels solid, borders stronger and faint text easier to read.",
     "standard": "Standard",
     "high": "High"
   },
   "motion": {
     "label": "Motion",
-    "hint": "Reduce keeps the app still: no animations or movement.",
+    "hint": "Reduce turns off animations and movement in the app. Follow the system uses your device's own setting.",
     "system": "Follow the system",
     "reduced": "Reduce"
   },
-  "reset": "Restore the original look",
+  "reset": {
+    "title": "Original look",
+    "label": "Restore the original look",
+    "hint": "Puts the colours, text size, corners, spacing, contrast and motion back as they first were. Your theme, language, background and dock stay.",
+    "action": "Restore"
+  },
   "askOwner": {
-    "title": "Decisions a shift asks about",
-    "noProject": "Add a project to set how its shifts ask.",
+    "title": "When a shift needs a decision from you",
+    "noProject": "Add a project first. You can then choose here how its shifts ask you for decisions.",
     "project": {
       "label": "Project",
-      "hint": "These settings are kept in the project's rules file."
+      "hint": "The choices below apply to every shift of this project, except a shift that has its own. They are saved in the project's rules file."
     },
-    "run": "Run: {{name}}",
-    "useProject": "Use the project's",
+    "run": "Shift: {{name}}",
+    "useProject": "Use the project's setting",
     "source": {
-      "run": "Set for this run.",
-      "rules": "From the project.",
-      "built-in": "The built-in value."
+      "run": "Set for this shift only.",
+      "rules": "Uses the project's setting.",
+      "built-in": "Neither the shift nor the project sets this, so Nightshift's own default applies."
     },
     "mode": {
-      "label": "When a shift parks a decision",
-      "hint": "Keep it for the morning with its default applied, or show it here as it happens and wait for your answer.",
-      "default": "Apply the default",
-      "ask": "Ask me live"
+      "label": "When a decision comes up",
+      "hint": "Every decision comes with a default answer. The shift can go ahead with it and leave the decision for you to review later, or show it in the app and wait a while for your answer.",
+      "default": "Use the default answer",
+      "ask": "Ask me right away"
     },
     "wait": {
-      "label": "Minutes to wait",
-      "hint": "How long a decision waits for your answer."
+      "label": "Minutes to wait for your answer",
+      "hint": "Used when the shift asks you. It works on other items meanwhile."
     },
     "onTimeout": {
-      "label": "When nobody answers in time",
-      "hint": "What the shift does with a decision that got no answer.",
-      "default": "Apply the default",
-      "defer": "Leave it undecided and carry on",
-      "wait": "Wait for my answer"
+      "label": "If you do not answer in time",
+      "hint": "What the shift does once the wait is over. You can still answer later.",
+      "default": "Use the default answer and carry on",
+      "defer": "Leave it open and do other work",
+      "wait": "Keep waiting for my answer"
     }
   },
   "review": {
     "title": "Reviewing a shift's work",
     "commentKind": {
-      "label": "A new comment on a receipt is",
-      "hint": "What a comment starts as. You can pick another kind for each comment.",
-      "note": "A note, kept as it is",
-      "question": "A question for the agent",
-      "request": "A request: work on the item"
+      "label": "New comments on a receipt start as",
+      "hint": "A receipt is the record of a finished item. You can change the kind of each comment as you write it.",
+      "note": "A note: kept, nothing is asked of the agent",
+      "question": "A question: the agent replies",
+      "request": "A request: the agent works on the item, then replies"
     }
   },
   "context": {
-    "title": "Room in a conversation",
+    "title": "How full a conversation is",
     "amber": {
-      "label": "The ring turns amber from",
-      "hint": "The share of the model's window in use, in percent."
+      "label": "The ring turns amber at",
+      "hint": "The ring beside the message box shows how much of the conversation the model can still hold. Amber is the early warning."
     },
     "red": {
-      "label": "The ring turns red from",
-      "hint": "The share from which the conversation is close to full, in percent."
+      "label": "The ring turns red at",
+      "hint": "Red warns that the conversation is nearly full. It cannot be lower than amber."
     }
   },
   "models": {
     "title": "Models",
-    "intro": "The order here is the order every model picker lists them. A hidden model leaves the pickers and keeps working where it is already chosen. A model turned off is offered nowhere new, and a plan, schedule or worker that still uses it says so.",
+    "intro": "Set the order in which models appear wherever you choose one, and which ones are listed there. Either switch takes a model off those lists and leaves it working where it is already chosen. Turn off “Available for new choices” for a model you want to replace: every plan, schedule or conversation that still uses it then says so.",
     "scope": {
-      "label": "Order for",
-      "all": "Every picker",
+      "label": "Set the order for",
+      "all": "All model lists",
       "roles": {
         "chat": "Conversations",
         "coordinator": "The coordinator of a shift",
@@ -170,22 +165,21 @@
         "reviewer": "Reviewers"
       },
       "project": "The project {{name}}",
-      "own": "This has its own order.",
-      "general": "It follows the order of every picker.",
-      "forget": "Use the general order"
+      "own": "Has its own order.",
+      "general": "Uses the same order as all model lists.",
+      "forget": "Use the same order as all lists"
     },
     "connection": "{{agent}} · {{connection}}",
-    "none": "This connection lists no models.",
-    "noAgents": "No agent is installed yet. Models appear here once one is.",
+    "none": "This connection has not reported any models.",
+    "noAgents": "No agent is installed on this computer yet. Once you install one, its models appear here.",
     "drag": "Drag {{model}} to another place",
     "up": "Move {{model}} up",
     "down": "Move {{model}} down",
-    "shown": "Shown in pickers",
-    "offered": "Offered for new choices",
-    "showLabel": "Show {{model}} in pickers",
-    "offerLabel": "Offer {{model}} for new choices",
-    "unreported": "No longer listed by {{agent}}",
-    "failed": "The change was not saved."
+    "shown": "Shown in lists",
+    "offered": "Available for new choices",
+    "showLabel": "Show {{model}} in lists",
+    "offerLabel": "Make {{model}} available for new choices",
+    "unreported": "No longer listed by {{agent}}"
   },
   "tour": {
     "title": "Tour",
@@ -197,22 +191,22 @@
     "title": "Attachments",
     "maxBytes": {
       "label": "Largest attachment",
-      "hint": "In megabytes. With no limit, only the agent's own limits apply.",
+      "hint": "The largest file or record you can add to a message. With no limit here, only the agent's own limit applies.",
       "placeholder": "No limit",
       "unit": "MB",
-      "clear": "No limit"
+      "clear": "Remove the limit"
     }
   },
   "chat": {
     "title": "Conversations",
     "idleStopMinutes": {
       "label": "Stop an idle agent after",
-      "hint": "An agent that has nothing to do stops after this long and comes back on your next message. 0 keeps it running.",
+      "hint": "An agent with nothing to do is stopped after this long and starts again with your next message. 0 never stops it.",
       "unit": "min"
     },
     "handoffChars": {
-      "label": "Earlier conversation handed to a new agent",
-      "hint": "How much of what was said, newest kept, an agent that joins a conversation reads first. 0 hands it all.",
+      "label": "How much a joining agent reads",
+      "hint": "When another agent joins a conversation, it first reads the latest part of it, up to this length. 0 gives it the whole conversation.",
       "unit": "characters"
     }
   },
@@ -220,14 +214,14 @@
     "title": "Characters",
     "plain": {
       "label": "Plain view",
-      "hint": "Show agents by agent and model only: no character names, marks or role labels."
+      "hint": "Shows only which agent and model is at work, such as Claude Code with its model. Character names, marks and roles are hidden."
     }
   },
   "more": {
-    "title": "More",
+    "title": "More pages",
     "open": "Open",
     "pages": {
-      "characters": "Give an agent a name, a way of working, skills and a seat it prefers.",
+      "characters": "Give an agent a name, a way of working, skills and the agent and model it prefers.",
       "delegations": "Let an agent make some changes without asking you each time.",
       "attestation": "Sign records with a key, and check who signed them."
     }
@@ -235,21 +229,21 @@
   "updates": {
     "title": "Updates",
     "look": "Newer versions",
-    "lookHint": "The app's screens, and Nightshift in each of your agents.",
-    "failed": "The last look did not get through. Check the connection and look again.",
-    "never": "Nothing has been looked up yet.",
+    "lookHint": "Newer versions of the app's screens, and of the Nightshift plugin in each of your agents.",
+    "failed": "The last check for updates did not get through. Check your internet connection, then check again.",
+    "never": "The app has not checked for updates yet.",
     "current": "Everything is up to date.",
-    "screens": "You see version {{version}} of the screens.",
-    "check": "Look now",
-    "automatic": "Look by itself",
+    "screens": "The app's screens are version {{version}}.",
+    "check": "Check now",
+    "automatic": "Check automatically",
     "automaticHint": "Twice a day the app asks npm which versions are published. It sends nothing about you or your projects."
   },
   "askBefore": {
-    "title": "What agents may change",
+    "title": "What agents may change without asking",
     "label": "Ask me first",
-    "hint": "Before an agent you talk to changes your records. Saying yes for a conversation or a delegation still applies.",
+    "hint": "When an agent you talk to must ask before it changes something in the app. What you already allowed for a conversation, or in a delegation, goes ahead without asking.",
     "writes": "Before every change",
-    "destructive": "Before what cannot be undone, or a shift starts or stops",
-    "never": "Never"
+    "destructive": "Only before something that cannot be undone, or that starts or stops a shift",
+    "never": "Never: agents make every change without asking"
   }
 }

@@ -206,10 +206,17 @@ fn held(f: &Fixture) -> bool {
     out.contains("DO NOT STOP")
 }
 
-#[test]
-fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
-    let f = Fixture::new("gate-helper-working");
+const HELPER_LEASE: &str = "shifts/night-builder-bb22/runtime/.shift-lease";
+/// Items that wait for `bb22`, the second one only through the first.
+const BEHIND: &str = "- [ ] **3. Next.** <!-- id: cc33 -->\n  - After item 2.\n- [ ] **4. Last.** <!-- id: dd44 -->\n  - After items 1 and 3.\n";
+/// An item whose only predecessor is ticked.
+const FREE: &str = "- [ ] **5. Free.** <!-- id: ee55 -->\n  - After item 1.\n";
+
+/// A shift whose item `bb22` a live helper holds, with `more` below it on the list.
+fn helped(name: &str, more: &str) -> Fixture {
+    let f = Fixture::new(name);
     armed(&f);
+    f.file("shifts/night/punch-list.md", &format!("{PUNCH}{more}"));
     let me = std::process::id();
     f.file(
         "shifts/night/runtime/.shift-lease",
@@ -219,19 +226,84 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
         "shifts/night-builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
-    f.file(
-        "shifts/night-builder-bb22/runtime/.shift-lease",
-        &format!("h\ncodex\n1\nn2\n{me}\n\n"),
-    );
+    f.file(HELPER_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));
+    f
+}
+
+/// Whether the gate lets the headless coordinator of [`helped`] stop.
+fn headless_let_go(f: &Fixture) -> bool {
     let worker = |project: &Path| {
         let mut env = claude(project);
         env.push(("NIGHTSHIFT_LEASE_NONCE".into(), "n1".into()));
         env.push(("NIGHTSHIFT_LEASE_GENERATION".into(), "1".into()));
         env
     };
-    let holds = || native_hook(&f, &gate("claude", S1, &worker)).0;
+    let (out, err, code) = native_hook(f, &gate("claude", S1, &worker));
+    assert_eq!(code, 0, "{err}");
+    !out.contains("DO NOT STOP")
+}
+
+#[test]
+fn a_coordinator_waits_for_items_behind_its_helpers_but_never_past_one_it_can_start() {
+    let behind = helped("gate-behind-helper", BEHIND);
+    assert!(headless_let_go(&behind));
+    let free = helped("gate-free-item", &format!("{BEHIND}{FREE}"));
+    assert!(!headless_let_go(&free), "item 5 can start now");
+}
+
+#[test]
+fn a_dead_or_idle_helper_does_not_keep_the_coordinator_waiting() {
+    let dead = helped("gate-helper-dead", BEHIND);
+    let mut gone = crate::support::sleeper();
+    let pid = gone.id();
+    gone.kill().expect("it stops");
+    gone.wait().expect("it is reaped");
+    dead.file(HELPER_LEASE, &format!("h\ncodex\n1\nn2\n{pid}\n\n"));
+    assert!(!headless_let_go(&dead), "the helper's process is gone");
+
+    let idle = helped("gate-helper-idle", BEHIND);
+    set_modified(
+        &idle.project.join(".nightshift").join(HELPER_LEASE),
+        std::time::SystemTime::now() - std::time::Duration::from_hours(2),
+    );
+    assert!(
+        !headless_let_go(&idle),
+        "the helper wrote nothing for hours"
+    );
+    idle.file("shifts/night-builder-bb22/runtime/.shift-pulse", "");
+    assert!(headless_let_go(&idle), "a tool call shows it is at work");
+}
+
+#[test]
+fn an_open_conversation_waits_for_helpers_only_while_a_watchman_watches() {
+    let f = helped("gate-helper-interactive", BEHIND);
+    // A conversation in its own window: the shift's lease names no worker.
+    f.file("shifts/night/runtime/.shift-lease", "s1\nclaude\n1\n\n\n\n");
+    let let_go = || {
+        let (out, err, code) = native_hook(&f, &gate("claude", S1, &claude));
+        assert_eq!(code, 0, "{err}");
+        !out.contains("DO NOT STOP")
+    };
+    assert!(!let_go(), "nothing would bring the conversation back");
+    let mut watchman = crate::support::sleeper();
+    let pid = watchman.id().to_string();
+    let start = nightshift_infra::process::start_time(&pid);
+    f.file(
+        "shifts/night/runtime/.watchman",
+        &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
+    );
+    let watched = let_go();
+    watchman.kill().expect("it stops");
+    watchman.wait().expect("it is reaped");
+    assert!(watched, "the watchman resumes it");
+    assert!(!let_go(), "the watchman is gone");
+}
+
+#[test]
+fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
+    let f = helped("gate-helper-working", "");
     for _ in 0..4 {
-        assert!(!holds().contains("DO NOT STOP"));
+        assert!(headless_let_go(&f));
     }
     let log = std::fs::read_to_string(
         f.project
@@ -243,7 +315,7 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
         "{log}"
     );
     f.file("shifts/night-builder-bb22/runtime/.ended", "shiftId=x\n");
-    assert!(holds().contains("DO NOT STOP"));
+    assert!(!headless_let_go(&f));
 }
 
 #[test]

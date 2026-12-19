@@ -105,13 +105,15 @@ export const Frame = () => {
               {/* The sections come first, so switching to one whose list has no tools leaves them in place. */}
               <div ref={setSections} className={classes.barGroup} />
               <div ref={setTools} className={classes.barGroup} />
+              <div ref={setSearch} className={classes.barGroup} />
+            </div>
+            <div className={classes.barActions}>
               {menu.count > 0 && (
                 <div className={classes.barGroup}>
                   <PageMenu entries={menu.entries} />
                 </div>
               )}
-              <div ref={setSearch} className={classes.barGroup} />
-              <div ref={setPrimary} className={classes.barGroup} />
+              <div ref={setPrimary} className={classes.barPrimary} />
             </div>
           </header>
           <UpdatePill />

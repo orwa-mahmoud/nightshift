@@ -6,7 +6,7 @@ use std::path::Path;
 
 use nightshift_domain::state_kind::StateKind;
 use nightshift_infra::site::Site;
-use nightshift_infra::{hook_io, hosts, process, pulse, state_dir};
+use nightshift_infra::{allowance, hook_io, hosts, process, pulse, state_dir};
 
 use super::Hook;
 
@@ -145,6 +145,16 @@ fn record_usage(hook: &Hook, site: &Site, session: &str) {
         report(
             hook.adapter.read_usage(site, session, source),
             "usage reading",
+        );
+        report(
+            allowance::observe(
+                site,
+                hook.adapter,
+                session,
+                Path::new(&hook.input.transcript),
+                true,
+            ),
+            "allowance reading",
         );
     }
     let transcript = (from_transcript && !hook.input.transcript.is_empty())

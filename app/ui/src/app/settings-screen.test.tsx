@@ -1,7 +1,7 @@
 import type { SettingsResponse } from "@contracts/settings";
 import { DEFAULT_ATTACHMENTS, DEFAULT_CHARACTERS, DEFAULT_CHAT, DEFAULT_VOICE } from "@contracts/settings";
 import { ActionCatalog } from "@shared/catalog/catalog";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,7 +42,10 @@ describe("the settings screen", () => {
     });
   });
 
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it("saves each change the moment it is made", async () => {
     start();
@@ -50,16 +53,56 @@ describe("the settings screen", () => {
     await waitFor(() => { expect(saved).toEqual([{ theme: "dark" }]); });
     await userEvent.click(screen.getByRole("radio", { name: "None" }));
     await waitFor(() => { expect(saved).toContainEqual({ background: "none" }); });
-    await userEvent.click(screen.getByRole("radio", { name: "Collapsed" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Collapsed to one button" }));
     await waitFor(() => { expect(saved).toContainEqual({ dock: { visibility: "collapsed" } }); });
     expect(screen.getByRole("button", { name: "Remove my image" })).toBeInTheDocument();
+  });
+
+  it("shows the size its text is drawn at, and follows it as the size changes", async () => {
+    let drawn = 16;
+    let resized: () => void = () => undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { this.callback = callback; }
+      private readonly callback: () => void;
+      readonly observe = (element: Element): void => { if (element.textContent === "Text size") resized = this.callback; };
+      readonly unobserve = (): void => undefined;
+      readonly disconnect = (): void => undefined;
+    });
+    const styleOf = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = styleOf(element, pseudo);
+      if (element.textContent === "Text size") Object.defineProperty(style, "fontSize", { value: `${String(drawn)}px` });
+      return style;
+    });
+    start();
+    expect(await screen.findByText("16 px · 100%")).toBeInTheDocument();
+    drawn = 20;
+    act(() => { resized(); });
+    expect(await screen.findByText("20 px · 100%")).toBeInTheDocument();
+  });
+
+  it("puts the look back as the app came, and then has nothing left to restore", async () => {
+    current = { ...current, settings: { ...current.settings, textScale: 125, corners: "round" } };
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Restore" }));
+    await waitFor(() => { expect(saved).toEqual([expect.objectContaining({ textScale: 100, corners: "standard" })]); });
+    await waitFor(() => { expect(screen.queryByRole("button", { name: "Restore" })).toBeNull(); });
   });
 
   it("says in plain words when a change is refused", async () => {
     refuse = true;
     start();
     await userEvent.click(await screen.findByRole("radio", { name: "Dark" }));
-    expect(await screen.findByText("That setting cannot be saved. Pick one of the choices shown.")).toBeInTheDocument();
+    expect(await screen.findByText(/does not accept the value/)).toBeInTheDocument();
+    expect(saved).toEqual([]);
+  });
+
+  it("says why a comment kind could not be saved, beside it", async () => {
+    refuse = true;
+    start();
+    await userEvent.click(await screen.findByRole("combobox", { name: "New comments on a receipt start as" }));
+    await userEvent.click(await screen.findByRole("option", { name: /^A question/ }));
+    expect(await screen.findByText(/does not accept the value/)).toBeInTheDocument();
     expect(saved).toEqual([]);
   });
 });

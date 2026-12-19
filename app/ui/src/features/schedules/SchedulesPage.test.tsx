@@ -187,7 +187,7 @@ describe("the schedules screen", () => {
     expect(posts).toHaveLength(1);
   });
 
-  it("says in its drawer where a schedule belongs, what it does, when it runs next and on which agent", async () => {
+  it("says in its dialog where a schedule belongs, what it does, when it runs next and on which agent", async () => {
     start();
     await userEvent.click(await screen.findByText("Tidy twice a week"));
     const facts = await screen.findByTestId("schedule-facts");
@@ -210,7 +210,65 @@ describe("the schedules screen", () => {
     await waitFor(() => { expect(posts[1]).toEqual({ url: "/api/schedules/remove", body: { target: { scope: "project", projectId: "p1" }, id: "iqm2" } }); });
   });
 
-  it("resumes a paused schedule from its drawer", async () => {
+  it("keeps the schedule open when Escape leaves the question about removing it", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    await screen.findByRole("dialog", { name: /Remove Tidy twice a week/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog", { name: /Remove Tidy twice a week/ })).toBeNull(); });
+    expect(screen.getByRole("dialog", { name: "Tidy twice a week" })).toBeInTheDocument();
+    expect(posts).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
+  it("does not say another schedule was started after one was run now", async () => {
+    start();
+    await userEvent.click(await screen.findByText("Tidy twice a week"));
+    await userEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await userEvent.click(await screen.findByText("Morning summary"));
+    const other = await screen.findByRole("dialog", { name: "Morning summary" });
+    expect(within(other).queryByRole("status")).toBeNull();
+  });
+
+  it("gives the focus back to the button that opened the form, and starts the next one empty", async () => {
+    start();
+    const opener = await screen.findByRole("button", { name: "Add a schedule" });
+    await userEvent.click(opener);
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByLabelText(/^Name/)).toHaveValue("");
+  });
+
+  it("keeps the form as it was filled when a schedule cannot be saved, and saves it on the next try", async () => {
+    let refused = true;
+    stubFetch(({ url, method, body }) => {
+      if (method !== "POST") return url === "/api/projects" ? json(PROJECTS) : json(SCHEDULES);
+      if (refused) return new Response(JSON.stringify({ error: "internal" }), { status: 500 });
+      posts.push({ url, body });
+      return json({ schedules: SCHEDULES.schedules });
+    });
+    start();
+    await userEvent.click(await screen.findByRole("button", { name: "Add a schedule" }));
+    await userEvent.type(await screen.findByLabelText(/^Name/), "Evening check");
+    await userEvent.type(screen.getByLabelText("Prompt"), "Check the open decisions.");
+    await userEvent.click(screen.getByRole("button", { name: "Add the schedule" }));
+    const form = screen.getByRole("dialog");
+    expect(await within(form).findByRole("alert")).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^Name/)).toHaveValue("Evening check");
+    refused = false;
+    await userEvent.click(within(form).getByRole("button", { name: "Add the schedule" }));
+    await waitFor(() => { expect(posts).toHaveLength(1); });
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+  });
+
+  it("resumes a paused schedule from its dialog", async () => {
     start();
     await userEvent.click(await screen.findByText("Morning summary"));
     await userEvent.click(await screen.findByRole("button", { name: "Resume" }));

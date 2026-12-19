@@ -436,6 +436,9 @@ fn receipts_refusal(site: &Site) -> Option<&'static str> {
     {
         return Some("work mode is unset; Setup would propose artifact - a scheduled start will refuse to arm");
     }
+    if mode == WorkMode::Workspace {
+        return Some(nightshift_infra::repositories::CANNOT_START);
+    }
     if mode == WorkMode::Artifact {
         let dir = nightshift_infra::receipts::dir(site);
         if fs::symlink_metadata(&dir).is_ok() && !nightshift_infra::state_dir::is_plain_folder(&dir)

@@ -15,7 +15,7 @@
     "not-found": "没有这个页面。",
     "internal": "应用这边出了问题。详情在运行它的终端里。",
     "network": "应用没有响应。请确认它仍在终端里运行。",
-    "invalid-settings": "这个设置无法保存。请从显示的选项里选一个。",
+    "invalid-settings": "设置没有保存，因为应用不接受这个值。请选择或输入其他值。",
     "unsupported-image": "请使用 WebP、PNG 或 JPEG 图片。",
     "image-too-large": "这张图片太大。请使用小于 15 MB 的图片。",
     "page": "这个页面无法显示。应用的其余部分仍可使用。",
@@ -165,13 +165,13 @@
     "ready": "更新",
     "screens": {
       "name": "应用界面",
-      "line": "版本 {{newest}} 已就绪。你现在看到的是 {{version}}。",
+      "line": "版本 {{newest}} 已就绪。你正在使用 {{version}}。",
       "first": "版本 {{newest}} 已就绪。",
       "update": "更新并重新加载"
     },
     "plugin": {
       "name": "{{agent}} 中的 Nightshift",
-      "line": "版本 {{newest}} 已发布。这一份是 {{version}}。",
+      "line": "版本 {{newest}} 已发布。你的是 {{version}}。",
       "manual": "请在 {{agent}} 自己的插件设置中更新。",
       "update": "更新",
       "done": "{{agent}} 中的 Nightshift 已更新。新会话会使用它。重新启动应用，这里也会使用它。"
