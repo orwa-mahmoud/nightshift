@@ -5,11 +5,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::progress::Snapshot;
+
 use crate::fence::lease_pid_live;
 use crate::shift_records::{record_reason, session_host, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{decisions, installs, lease, plugin, punch_file, shift_log};
+use crate::{decisions, installs, lease, plugin, progress, shift_log};
 
 /// What a parked notice says when a worker ran without the plugin's hooks.
 pub const HOOKS_SILENT_MARK: &str = "ran without Nightshift hooks";
@@ -331,30 +333,34 @@ fn clear_hooks_notice(site: &Site) {
     }
 }
 
-/// Whether a revival moved the shift: it ended, a box was ticked, or the session is alive (a
-/// fresh pulse, or the lease's own process) and its turn did not end at the usage limit.
+/// Whether a revival moved the shift since the look `before` it: it ended, an item was worked off,
+/// its own branch has a new commit, or the session is alive (a fresh pulse, or the lease's own
+/// process) and its turn did not end at the usage limit. What its agents did meanwhile proves
+/// nothing about the session.
 #[must_use]
 pub fn revival_proved(
     site: &Site,
     interval_min: u64,
-    open_before: Option<usize>,
+    before: &Snapshot,
     limit_ended: bool,
 ) -> bool {
     if site.path("ended").is_some_and(|e| is_plain_file(&e)) {
         return true;
     }
-    let now_open = site
-        .path("punch-list")
-        .and_then(|p| punch_file::count(&p, ' '));
-    if let (Some(before), Some(now)) = (open_before, now_open) {
-        if now < before {
-            return true;
-        }
+    if moved_itself(site, before) {
+        return true;
     }
     if limit_ended {
         return false;
     }
     pulse_fresh(site, interval_min) || lease::load(site).is_some_and(|l| lease_pid_live(&l))
+}
+
+/// Whether the shift itself, not only its agents, moved since the look `before`.
+#[must_use]
+pub fn moved_itself(site: &Site, before: &Snapshot) -> bool {
+    let shift = site.selected_shift().unwrap_or_default();
+    progress::read(site).since(before).moved_by(&shift)
 }
 
 /// Whether the pulse was written within two wake intervals.

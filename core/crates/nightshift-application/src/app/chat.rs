@@ -4,6 +4,7 @@
 //! app restarts. An agent left idle gives its process back; the next message resumes it.
 
 use nightshift_infra::app_store::{AppStore, Lazy};
+use nightshift_infra::owner_request;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
@@ -845,8 +846,28 @@ impl Chat {
         Ok(())
     }
 
+    /// Keep what the person wrote as the proof of a change it may ask for, when a shift of the
+    /// conversation's project is armed.
+    fn keep_request(&self, id: &str, text: &str) {
+        let folder = self
+            .lock()
+            .get(id)
+            .filter(|l| l.unattended.is_none() && l.stored.summary.project_id.is_some())
+            .map(|l| PathBuf::from(&l.stored.cwd));
+        let site = folder
+            .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
+            .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
+            .filter(nightshift_infra::site::Site::is_live);
+        if let Some(site) = site {
+            if let Err(e) = owner_request::keep(&site, &owner_request::chat(id), text, false) {
+                eprintln!("ns ui: the message of the conversation {id} was not kept, so it proves no change of a shift's rules or deadline: {e}");
+            }
+        }
+    }
+
     /// The person's message enters the conversation: its words, then what it carries.
     fn record_message(&self, id: &str, outgoing: &Outgoing) {
+        self.keep_request(id, &outgoing.text);
         self.record(
             id,
             &Event::Message {

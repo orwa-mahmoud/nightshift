@@ -204,7 +204,7 @@
     "longUnitWarnMinutes": {
       "type": "integer",
       "minimum": 0,
-      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without a durable checkpoint. Never resets or replaces the stall counter."
+      "description": "0 disables (default). When positive, warn in the shift log that a live unit has run this many minutes without progress. Never resets or replaces the stall counter."
     },
     "watchRetrySeconds": {
       "type": "string",

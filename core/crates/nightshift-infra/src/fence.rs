@@ -21,24 +21,10 @@ pub fn site_paused(site: &Site) -> bool {
     plain(site, "stop") || plain(site, "ended")
 }
 
-/// The deadline on file as an epoch: whole seconds, or a local time the clock reads; `None` when
-/// none is set or it cannot be read.
+/// The deadline on file as an epoch; `None` when none is set or it cannot be read.
 #[must_use]
 pub fn deadline_file(site: &Site) -> Option<i64> {
-    let text: String = site
-        .path("deadline")
-        .filter(|p| is_plain_file(p))
-        .and_then(|p| fs::read_to_string(p).ok())?
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    if text.is_empty() {
-        None
-    } else if text.bytes().all(|b| b.is_ascii_digit()) {
-        text.parse().ok()
-    } else {
-        clock::parse_local(&text)
-    }
+    crate::deadline::in_file(site)
 }
 
 /// Whether the deadline on file has passed.

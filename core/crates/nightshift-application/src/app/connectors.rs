@@ -119,6 +119,7 @@ pub(super) fn session_marks() -> Vec<String> {
     nightshift_infra::hosts::conversation_bindings()
         .into_iter()
         .chain(WORKER_MARKS.map(str::to_owned))
+        .chain([nightshift_infra::owner_request::CHAT_ENV.to_owned()])
         .collect()
 }
 

@@ -31,7 +31,10 @@ pub const CONTROL_KEYS: &[&str] = &[
     "deadline",
     "budget",
     "punch-list",
+    "deadline-change",
 ];
+/// The folders a shift guards with everything in them, by layout key.
+const CONTROL_FOLDERS: [&str; 2] = ["item-sessions", "owner-requests"];
 /// Tools that only read.
 pub const READONLY_TOOLS: &[&str] = &[
     "Read",
@@ -52,7 +55,7 @@ fn re(pattern: &str) -> Regex {
 
 static CONTROL_PREFILTER: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|\.?budget\.tsv|\.?item-sessions)",
+        r"(STOP|\.shift-armed|\.ended|\.shift-session|\.shift-worker|work-target|work-mode|shift-policy\.json|shift-defaults\.json|deadline|punch-list\.md|owner-requests|\.?budget\.tsv|\.?item-sessions)",
     )
 });
 static DELETE_VERB: LazyLock<Regex> = LazyLock::new(|| {
@@ -416,14 +419,14 @@ impl<'a> Guard<'a> {
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
         let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));
-        for key in CONTROL_KEYS.iter().chain(std::iter::once(&"item-sessions")) {
+        for key in CONTROL_KEYS.iter().chain(&CONTROL_FOLDERS) {
             let Some(canon) = site
                 .path(key)
                 .and_then(|path| self.canon(&path.display().to_string()))
             else {
                 continue;
             };
-            if *key == "item-sessions" {
+            if CONTROL_FOLDERS.contains(key) {
                 c.prefixes.push(canon);
             } else {
                 c.files.push(((*key).to_owned(), canon));
@@ -866,6 +869,8 @@ pub fn control_key(name: &str) -> Option<&'static str> {
         "work-target" => "work-target",
         "work-mode" => "work-mode",
         "deadline" => "deadline",
+        ".deadline-change" => "deadline-change",
+        "owner-requests" => "owner-requests",
         "shift-policy.json" => "shift-policy",
         "shift-defaults.json" => "shift-defaults",
         "punch-list.md" => "punch-list",

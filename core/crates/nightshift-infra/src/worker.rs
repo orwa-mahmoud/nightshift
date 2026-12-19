@@ -5,7 +5,7 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
@@ -383,54 +383,13 @@ fn argv(site: &Site, spec: &Spec) -> Result<(Vec<String>, String, Choice), Refus
     Ok((argv, session, choice))
 }
 
-/// The clock-out gate's stall fingerprint as it stands at the launch: ticked boxes, the work
-/// target's HEAD (or `artifact`), and the last checkpoint.
-#[must_use]
-pub fn progress_mark(site: &Site) -> String {
-    let ticked = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-        .map_or(0, |t| nightshift_domain::punch::count_boxes(&t, 'x'));
-    let mark = if crate::work_target::work_mode(site) == Some(crate::work_mode::WorkMode::Artifact)
-    {
-        "artifact".to_owned()
-    } else {
-        crate::work_target::work_target(site)
-            .ok()
-            .and_then(|t| {
-                Command::new("git")
-                    .arg("-C")
-                    .arg(&t)
-                    .args(["rev-parse", "HEAD"])
-                    .stderr(Stdio::null())
-                    .output()
-                    .ok()
-                    .filter(|o| o.status.success())
-                    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
-            })
-            .unwrap_or_else(|| "nohead".to_owned())
-    };
-    format!("{ticked}:{mark}:{}", checkpoint_token(site))
-}
-
 /// The id of the ledger's last checkpoint record, or `none`.
 #[must_use]
 pub fn checkpoint_token(site: &Site) -> String {
     crate::evidence_compare::ledger_path(site)
         .filter(|p| crate::state_dir::is_plain_file(p))
         .and_then(|p| fs::read_to_string(p).ok())
-        .and_then(|t| {
-            t.lines()
-                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-                .filter(|v| {
-                    v.get("domain").and_then(serde_json::Value::as_str) == Some("checkpoint")
-                })
-                .filter_map(|v| {
-                    v.get("id")
-                        .map(|i| i.as_str().map_or_else(|| i.to_string(), str::to_owned))
-                })
-                .next_back()
-        })
+        .and_then(|t| nightshift_domain::progress::checkpoints(&t).pop())
         .filter(|id| !id.is_empty())
         .unwrap_or_else(|| "none".to_owned())
 }
@@ -445,7 +404,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     let (argv, session, choice) = argv(site, spec)?;
     crate::setup::ensure_work_target_link(site).map_err(|e| Refused::NotStarted(e.to_string()))?;
     let (generation, nonce) = lease::takeover(site, "", spec.host).map_err(|_| Refused::Lease)?;
-    let mark = progress_mark(site);
+    crate::progress::mark_launch(site, &nonce);
     if let Some(dir) = spec.output.parent() {
         fs::create_dir_all(dir).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
@@ -500,7 +459,6 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
             generation.to_string(),
         ),
         ("NIGHTSHIFT_LEASE_NONCE".to_owned(), nonce.clone()),
-        ("NIGHTSHIFT_WORKER_MARK".to_owned(), mark.clone()),
         ("NIGHTSHIFT_WORKER_MODEL".to_owned(), choice.model.clone()),
         ("NIGHTSHIFT_WORKER_EFFORT".to_owned(), choice.effort.clone()),
     ];
@@ -747,7 +705,6 @@ pub fn custom_launch(
             "NIGHTSHIFT_REVIVAL",
             "NIGHTSHIFT_LEASE_GENERATION",
             "NIGHTSHIFT_LEASE_NONCE",
-            "NIGHTSHIFT_WORKER_MARK",
         ],
         &done,
     );
