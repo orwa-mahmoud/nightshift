@@ -3,7 +3,8 @@ import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Group, Modal, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -11,7 +12,6 @@ import { projectRunPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
-import { useOwnEscape } from "@shared/hooks/use-own-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder } from "@tabler/icons-react";
@@ -164,13 +164,12 @@ const ScheduleDetails = ({ schedule, where, onClose }: Readonly<{ schedule: Sche
 };
 
 const ScheduleDialog = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
-  const escape = useOwnEscape(schedule !== null, onClose);
-  if (schedule === null) return <Modal opened={false} onClose={onClose} {...escape} />;
+  if (schedule === null) return <Dialog opened={false} onClose={onClose} />;
   return (
-    <Modal opened onClose={onClose} size="xl" title={schedule.name} {...escape}>
+    <Dialog opened onClose={onClose} size="xl" title={schedule.name}>
       {/* Keyed, so what was said about one schedule is never shown on another. */}
       <ScheduleDetails key={scheduleKeyOf(schedule)} schedule={schedule} where={where} onClose={onClose} />
-    </Modal>
+    </Dialog>
   );
 };
 

@@ -1,7 +1,8 @@
 import type { CouncilSettingsChange, ParticipantRequest } from "@contracts/council";
 import { ACTION_KINDS, NO_ARGUMENTS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Anchor, Badge, Button, Divider, Group, Modal, Stack, Text } from "@mantine/core";
+import { ActionIcon, Anchor, Badge, Button, Divider, Group, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAction } from "@shared/catalog/context";
 import { useFormat } from "@shared/format";
 import { QueryState } from "@shared/ui/QueryState";
@@ -53,7 +54,7 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
   });
   const groups = [...new Set(seats.flatMap(({ seat }) => seat.groups))];
   return (
-    <Modal opened={opened} onClose={onClose} title={t("council.start.title")} radius="lg" size="xl">
+    <Dialog opened={opened} onClose={onClose} title={t("council.start.title")} radius="lg" size="xl">
       <Stack gap="md" data-testid="start-council">
         <Text size="sm" c="dimmed">
           {t("council.start.hint")}
@@ -95,7 +96,7 @@ const StartCouncilDialog = ({ projectId, opened, onClose, onStart }: Readonly<{
         </Button>
         <CouncilProblem error={call.error} />
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };
 

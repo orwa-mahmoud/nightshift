@@ -4,7 +4,8 @@ import type { TFunction } from "i18next";
 import type { Character, CharacterChange, CharacterChoice, CharactersResponse, EffectiveCharacter } from "@contracts/characters";
 import { CHARACTER_EXAMPLES, CHARACTER_SCOPES } from "@contracts/characters";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useAgentTitle } from "@shared/agents/use-agents";
 import { chooseCharacter, createCharacter, changeCharacter, refreshCharacters, useCharacters } from "@shared/characters/api";
 import { CharacterAvatar, CharacterPicker, useCharacterLookup, usePlainView } from "@shared/characters/characters";
@@ -286,7 +287,7 @@ export const CharactersPage = () => {
           )}
           <Choices response={response} changes={changes} />
           <SkillLibrary />
-          <Modal opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
+          <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.editOf", { name: editing.character.name }) : t("new.title")} size="lg">
             {editing !== null && (
               <Stack gap="sm">
                 <CharacterForm
@@ -299,10 +300,10 @@ export const CharactersPage = () => {
                 {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
               </Stack>
             )}
-          </Modal>
-          <Modal opened={workOf !== null} onClose={() => { setWorkOf(null); }} title={workOf === null ? "" : t("work.title", { name: workOf.name })} size="lg">
+          </Dialog>
+          <Dialog opened={workOf !== null} onClose={() => { setWorkOf(null); }} title={workOf === null ? "" : t("work.title", { name: workOf.name })} size="lg">
             {workOf !== null && <WorkHistory characterId={workOf.id} agentTitle={title} />}
-          </Modal>
+          </Dialog>
         </Stack>
       )}
     </QueryState>

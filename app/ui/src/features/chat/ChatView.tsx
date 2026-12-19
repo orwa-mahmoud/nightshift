@@ -3,7 +3,8 @@ import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SES
 import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Button, Group, Loader, Modal, ScrollArea, Select, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, Loader, ScrollArea, Select, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { connectionOf, readyHost, useAgentTitle, useAgents } from "@shared/agents/use-agents";
 import { sendJson } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
@@ -430,7 +431,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}
         />
       </Stack>
-      <Modal opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
+      <Dialog opened={heldSwitch !== null} onClose={() => { setHeldSwitch(null); }} title={t("context.switch.overTitle")} centered data-testid="switch-over">
         {heldSwitch !== null && (
           <Stack gap="md">
             <Text size="sm">{t("context.switch.over", { carried: format.number(heldSwitch.carried), window: format.number(heldSwitch.window) })}</Text>
@@ -462,7 +463,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
             </Group>
           </Stack>
         )}
-      </Modal>
+      </Dialog>
     </Stack>
   );
 };
