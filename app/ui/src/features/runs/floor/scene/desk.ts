@@ -1,22 +1,18 @@
-import { Color, Group, Mesh, MeshBasicMaterial } from "three";
-import type { Figure } from "../cast";
-import type { Paper } from "../stage";
+import { Color, Group, Mesh, MeshBasicMaterial, type Object3D } from "three";
 import { STATION_STATES } from "../replay";
-import { type FloorPalette, MATERIALS } from "./palette";
+import { type Chair, type DeskSize, SIDES } from "../seating";
+import type { Paper } from "../stage";
 import { SEAT_HEIGHT } from "./bench";
-import { at, badge, block, drawing, FONT, post, type Solid, writeLines } from "./shapes";
+import { type FloorPalette, MATERIALS } from "./palette";
+import { chairOf, DESK, PAPER, SCREEN, widthOf, WORKPLACE } from "./plan";
+import { at, badge, block, discard, drawing, FONT, nameTag, post, type Solid, writeLines } from "./shapes";
 
-const HEIGHT = 0.82;
-const TOP = HEIGHT + 0.045;
+const TOP = DESK.top;
+const HEIGHT = DESK.height;
 const [WIDE, TALL] = [576, 384];
-const MOST_SHEETS = 5;
 const EASE = 9;
-/** Where its screen stands on it, turned to the stool. */
-const SCREEN = { x: -0.5, z: -0.16, turn: 0.5 } as const;
-/** Where its stool stands, from the desk: at its near side, so whoever sits there looks into the screen and the person sees both. */
-export const SEAT = { x: 0.66, z: 0.86 } as const;
-/** Which way somebody on the stool looks: into the screen. */
-export const SEAT_FACING = Math.atan2(SCREEN.x - SEAT.x, SCREEN.z - SEAT.z);
+/** What nobody sits at has no colour of its own. */
+const VACANT = MATERIALS.metal;
 
 /** What a screen shows: the number and the words of the item in hand, over a few lines of work. */
 const drawScreen = (paper: Paper | null, color: string) =>
@@ -58,89 +54,126 @@ const drawScreen = (paper: Paper | null, color: string) =>
     context.globalAlpha = 1;
   });
 
-/** A figure's own desk on wheels, in its colour: a screen with the item in hand, its papers, a lamp and a mug. */
-export class Desk {
+/** A chair in the colour of whoever sits on it. */
+class Seat {
+  readonly group = new Group();
+  readonly #turns = new Group();
+  readonly #tinted: readonly Solid[];
+
+  constructor(chair: Chair) {
+    const { x, z, facing } = chairOf(chair);
+    const cushion = at(post(0.26, 0.26, 0.07, VACANT), 0, SEAT_HEIGHT - 0.035, 0);
+    const back = at(block(0.48, 0.36, 0.088, VACANT), 0, 0.64, -0.274);
+    this.#tinted = [cushion, back];
+    this.#turns.add(back, at(block(0.074, 0.38, 0.055, MATERIALS.metal), 0, 0.46, -0.315));
+    this.group.add(cushion, at(post(0.04, 0.04, 0.3, MATERIALS.metal), 0, 0.25, 0), at(post(0.2, 0.24, 0.07, MATERIALS.metal), 0, 0.06, 0), this.#turns);
+    at(this.group, x, 0, z);
+    this.face(facing);
+  }
+
+  tint(colour: string): void {
+    for (const part of this.#tinted) part.material.color.set(colour);
+  }
+
+  face(angle: number): void {
+    this.#turns.rotation.y = angle;
+  }
+}
+
+/** One place to work at a desk: a screen, a keyboard and a mug. */
+class Workplace {
   readonly group = new Group();
   readonly screen: Solid;
-  readonly bubble = new Group();
-  readonly speech: Solid;
-  readonly #organizer = new Group();
-  readonly #wheels: Solid[] = [];
-  readonly #chair = new Group();
-  readonly #sheets: Solid[];
-  readonly #shade: Solid;
-  readonly #glow: MeshBasicMaterial;
-  /** Where it stands; null while somebody pushes it. */
-  #place: { readonly x: number; readonly z: number } | null = null;
-  #there = false;
-  #shown: string | null = null;
-  #lamps = 1;
-  #on = false;
+  readonly #mug: readonly Solid[];
 
-  constructor(readonly figure: Figure, palette: FloorPalette) {
-    const { colour } = figure;
-    this.group.add(at(block(2.15, 0.09, 1, MATERIALS.wood, 0.045), 0, HEIGHT, 0), at(block(2.0, 0.42, 0.06, colour, 0.03), 0, HEIGHT - 0.28, -0.42));
-    for (const x of [-0.92, 0.92]) {
-      this.group.add(at(block(0.09, HEIGHT - 0.12, 0.86, colour, 0.03), x, HEIGHT / 2 + 0.04, 0));
-      for (const z of [-0.34, 0.34]) {
-        const wheel = at(post(0.07, 0.07, 0.06, MATERIALS.metal), x, 0.07, z);
-        wheel.rotation.z = Math.PI / 2;
-        wheel.add(at(block(0.022, 0.068, 0.09, MATERIALS.shell), 0, 0, 0));
-        this.#wheels.push(wheel);
-        this.group.add(wheel);
-      }
-    }
+  constructor(index: number) {
     const stand = at(new Group(), SCREEN.x, TOP, SCREEN.z);
     stand.rotation.y = SCREEN.turn;
     stand.add(at(block(0.4, 0.03, 0.24, MATERIALS.metal, 0.012), 0, 0.015, 0), at(post(0.04, 0.04, 0.2, MATERIALS.metal), 0, 0.1, -0.02), at(block(1.16, 0.8, 0.07, MATERIALS.shell, 0.035), 0, 0.58, 0));
     this.screen = at(block(1.08, 0.72, 0.02, "#ffffff", 0.01, { roughness: 1, emissive: new Color("#ffffff"), emissiveIntensity: 0.95 }), 0, 0.58, 0.04);
     this.screen.castShadow = false;
     stand.add(this.screen);
-    this.group.add(stand);
     const keyboard = at(block(0.6, 0.03, 0.2, MATERIALS.shell, 0.012), 0.24, TOP + 0.015, 0.3);
-    keyboard.rotation.y = SEAT_FACING + Math.PI;
-    this.group.add(keyboard, at(post(0.07, 0.06, 0.14, colour), 0.5, TOP + 0.07, -0.32));
-
-    const cup = at(post(0.058, 0.058, 0.01, "#492c26"), 0.5, TOP + 0.141, -0.32);
-    this.group.add(cup, at(block(0.065, 0.08, 0.032, colour, 0.015), 0.571, TOP + 0.072, -0.32));
+    keyboard.rotation.y = chairOf({ side: SIDES.near, index }).facing + Math.PI;
     for (const z of [-0.051, 0.016, 0.074]) keyboard.add(at(block(0.515, 0.009, 0.03, MATERIALS.metal, 0.004), 0, 0.015, z));
-    this.#organizer.add(at(block(2.53, 0.114, 1.064, MATERIALS.woodDark), 0, HEIGHT - 0.06, 0),
-      at(block(0.96, 0.022, 0.5, "#326963", 0.01), 0.25, TOP + 0.001, 0.068));
-    for (const x of [-1.055, 0.84]) {
-      const tray = at(new Group(), x, TOP, 0.1);
-      tray.add(block(0.38, 0.025, 0.47, MATERIALS.metal),
-        at(block(0.38, 0.092, 0.02, MATERIALS.metal), 0, 0.04, -0.23));
-      for (const sign of [-1, 1]) tray.add(at(block(0.019, 0.083, 0.47, MATERIALS.metal), sign * 0.187, 0.035, 0));
-      this.#organizer.add(tray);
-    }
-    this.#organizer.add(at(post(0.064, 0.04, 0.132, MATERIALS.pot), -0.22, TOP + 0.089, 0.325),
-      at(block(0.176, 0.053, 0.14, MATERIALS.ink), -0.22, TOP + 0.03, 0.325));
-    this.#organizer.visible = false;
-    this.group.add(this.#organizer);
-    this.#sheets = Array.from({ length: MOST_SHEETS }, (_, index) => {
-      const sheet = at(block(0.3, 0.014, 0.4, MATERIALS.paper, 0.005), 0.82 + (index % 2) * 0.03, TOP + 0.01 + index * 0.017, 0.12);
-      sheet.rotation.y = (index % 3) * 0.13 - 0.1;
-      sheet.visible = false;
-      this.group.add(sheet);
-      return sheet;
-    });
+    this.#mug = [at(post(0.07, 0.06, 0.14, VACANT), 0.5, TOP + 0.07, -0.32), at(block(0.065, 0.08, 0.032, VACANT, 0.015), 0.571, TOP + 0.072, -0.32)];
+    this.group.add(stand, keyboard, ...this.#mug, at(post(0.058, 0.058, 0.01, "#492c26"), 0.5, TOP + 0.141, -0.32));
+    this.group.position.x = index * WORKPLACE;
+  }
 
-    // Its stool rolls along with it.
-    this.group.add(at(post(0.26, 0.26, 0.07, colour), SEAT.x, SEAT_HEIGHT - 0.035, SEAT.z), at(post(0.04, 0.04, 0.3, MATERIALS.metal), SEAT.x, 0.25, SEAT.z), at(post(0.2, 0.24, 0.07, MATERIALS.metal), SEAT.x, 0.06, SEAT.z));
+  tint(colour: string): void {
+    for (const part of this.#mug) part.material.color.set(colour);
+  }
 
-    this.#chair.position.set(SEAT.x, 0, SEAT.z);
-    this.#chair.add(at(block(0.48, 0.36, 0.088, colour), 0, 0.64, -0.274),
-      at(block(0.074, 0.38, 0.055, MATERIALS.metal), 0, 0.46, -0.315));
-    this.#chair.rotation.y = SEAT_FACING;
-    this.group.add(this.#chair);
+  /** The screen goes dark, with the work still on it, or comes on. */
+  wake(on: boolean): void {
+    this.screen.material.emissiveIntensity = on ? 0.95 : 0.05;
+    this.screen.material.color.set(on ? "#ffffff" : "#3a4056");
+  }
 
-    const lamp = at(new Group(), 0.94, TOP, -0.34);
+  draw(paper: Paper | null, color: string): void {
+    this.screen.material.map?.dispose();
+    const map = drawScreen(paper, color);
+    Object.assign(this.screen.material, { map, emissiveMap: map, needsUpdate: true });
+  }
+}
+
+/** The coordinator's trays and pen pot. */
+const organizer = (): Group => {
+  const group = new Group();
+  group.add(at(block(2.53, 0.114, 1.064, MATERIALS.woodDark), 0, HEIGHT - 0.06, 0), at(block(0.96, 0.022, 0.5, "#326963", 0.01), 0.25, TOP + 0.001, 0.068));
+  for (const x of [-1.055, 0.84]) {
+    const tray = at(new Group(), x, TOP, 0.1);
+    tray.add(block(0.38, 0.025, 0.47, MATERIALS.metal), at(block(0.38, 0.092, 0.02, MATERIALS.metal), 0, 0.04, -0.23));
+    for (const sign of [-1, 1]) tray.add(at(block(0.019, 0.083, 0.47, MATERIALS.metal), sign * 0.187, 0.035, 0));
+    group.add(tray);
+  }
+  group.add(at(post(0.064, 0.04, 0.132, MATERIALS.pot), -0.22, TOP + 0.089, 0.325), at(block(0.176, 0.053, 0.14, MATERIALS.ink), -0.22, TOP + 0.03, 0.325));
+  return group;
+};
+
+const keyOf = ({ side, index }: Chair): string => `${side}${String(index)}`;
+
+/**
+ * A desk on wheels that everyone on one item shares: a workplace for each who makes the work, a chair
+ * across from them for each who reads it, and the item's paper and lamp. The coordinator's own desk is
+ * one too, with its trays and no item. It gains workplaces and chairs, and none of them ever moves.
+ */
+export class Desk {
+  readonly group = new Group();
+  readonly bubble = new Group();
+  readonly speech: Solid;
+  readonly #frame = new Group();
+  readonly #wheels: Solid[] = [];
+  readonly #workplaces: Workplace[] = [];
+  readonly #seats = new Map<string, Seat>();
+  /** The colour of whoever sits on each chair. */
+  readonly #seated = new Map<string, string>();
+  readonly #sheet: Solid;
+  readonly #lamp = new Group();
+  readonly #shade: Solid;
+  readonly #glow: MeshBasicMaterial;
+  #sign: Object3D | null = null;
+  #signed: string | null = null;
+  #width = 0;
+  /** Where it stands; null while somebody pushes it. */
+  #place: { readonly x: number; readonly z: number } | null = null;
+  #there = false;
+  #paper: Paper | null = null;
+  #color: string = MATERIALS.metal;
+  #shown = "";
+  #lamps = 1;
+
+  constructor(readonly id: string, leads: boolean, palette: FloorPalette) {
+    if (leads) this.group.add(organizer());
+    this.#sheet = at(block(0.3, 0.014, 0.4, MATERIALS.paper, 0.005), PAPER.x, TOP + 0.01, PAPER.z);
+    this.#sheet.visible = false;
+
     const arm = at(post(0.018, 0.018, 0.5, MATERIALS.metal), -0.06, 0.26, 0);
     arm.rotation.z = 0.25;
     this.#shade = at(post(0.06, 0.16, 0.16, MATERIALS.bulb, { emissive: new Color(MATERIALS.bulb), emissiveIntensity: 0 }), -0.16, 0.5, 0);
     this.#glow = new MeshBasicMaterial({ color: MATERIALS.bulb, transparent: true, opacity: 0, depthWrite: false });
-    lamp.add(at(post(0.11, 0.12, 0.03, MATERIALS.metal), 0, 0.015, 0), arm, this.#shade, at(new Mesh(post(0.14, 0.42, 0.46, MATERIALS.bulb).geometry, this.#glow), -0.16, 0.22, 0));
-    this.group.add(lamp);
+    this.#lamp.add(at(post(0.11, 0.12, 0.03, MATERIALS.metal), 0, 0.015, 0), arm, this.#shade, at(new Mesh(post(0.14, 0.42, 0.46, MATERIALS.bulb).geometry, this.#glow), -0.16, 0.22, 0));
 
     const lit = { emissive: new Color(palette.decision), emissiveIntensity: 0.35 };
     this.speech = block(0.62, 0.5, 0.14, palette.decision, 0.14, lit);
@@ -148,24 +181,88 @@ export class Desk {
     tail.rotation.z = -0.35;
     this.bubble.add(this.speech, tail, at(badge("?", MATERIALS.ink, null, 0.48), 0, 0, 0.1));
     this.bubble.position.set(SCREEN.x, 2.25, SCREEN.z);
-    this.group.add(this.bubble);
+    this.group.add(this.#frame, this.#sheet, this.#lamp, this.bubble);
     this.group.scale.setScalar(0);
     this.group.visible = false;
-    this.show([], palette);
+    this.fit({ near: 1, far: 0 });
+    this.show(null, palette);
   }
 
-  /** Its screen goes dark, with the work still on it, or comes back on. */
-  dim(dark: boolean): void {
-    this.screen.material.emissiveIntensity = dark ? 0.05 : 0.95;
-    this.screen.material.color.set(dark ? "#3a4056" : "#ffffff");
+  get screens(): readonly Solid[] {
+    return this.#workplaces.map((workplace) => workplace.screen);
   }
 
-  lead(coordinates: boolean): void {
-    this.#organizer.visible = coordinates;
+  /** Out of the room for good: nothing of it is seen any more. */
+  get gone(): boolean {
+    return !this.#there && !this.group.visible;
   }
 
-  face(angle: number): void {
-    this.#chair.rotation.y = angle;
+  /** Whether it has chairs that `size` has not. */
+  exceeds(size: DeskSize): boolean {
+    return Object.values(SIDES).some((side) => this.#seats.has(keyOf({ side, index: size[side] })));
+  }
+
+  /** Gains the workplaces and chairs it lacks. */
+  fit(size: DeskSize): void {
+    for (let index = this.#workplaces.length; index < size.near; index += 1) {
+      const workplace = new Workplace(index);
+      workplace.draw(this.#paper, this.#color);
+      this.#workplaces.push(workplace);
+      this.group.add(workplace.group);
+      workplace.wake(false);
+    }
+    for (const side of Object.values(SIDES)) {
+      for (let index = 0; index < size[side]; index += 1) {
+        const key = keyOf({ side, index });
+        if (this.#seats.has(key)) continue;
+        const seat = new Seat({ side, index });
+        this.#seats.set(key, seat);
+        this.group.add(seat.group);
+      }
+    }
+    const width = widthOf(size);
+    if (width > this.#width) this.#build(width);
+  }
+
+  /** The top, the panel at its back and the legs on wheels, from its first workplace on to the right. */
+  #build(width: number): void {
+    this.#width = width;
+    for (const part of [...this.#frame.children]) discard(part);
+    this.#wheels.length = 0;
+    const [left, middle] = [-DESK.width / 2, (width - DESK.width) / 2];
+    this.#frame.add(at(block(width, 0.09, DESK.depth, MATERIALS.wood, 0.045), middle, HEIGHT, 0), at(block(width - 0.15, 0.42, 0.06, MATERIALS.woodDark, 0.03), middle, HEIGHT - 0.28, -0.42));
+    for (const x of [left + 0.155, left + width - 0.155]) {
+      this.#frame.add(at(block(0.09, HEIGHT - 0.12, 0.86, MATERIALS.woodDark, 0.03), x, HEIGHT / 2 + 0.04, 0));
+      for (const z of [-0.34, 0.34]) {
+        const wheel = at(post(0.07, 0.07, 0.06, MATERIALS.metal), x, 0.07, z);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.add(at(block(0.022, 0.068, 0.09, MATERIALS.shell), 0, 0, 0));
+        this.#wheels.push(wheel);
+        this.#frame.add(wheel);
+      }
+    }
+    at(this.#lamp, left + width - 0.135, TOP, -0.34);
+  }
+
+  /** Somebody in `colour` sits on a chair, or nobody does: an empty workplace is dark. */
+  seat(chair: Chair, colour: string | null): void {
+    const key = keyOf(chair);
+    if (colour === null) this.#seated.delete(key);
+    else this.#seated.set(key, colour);
+    this.#seats.get(key)?.tint(colour ?? VACANT);
+    if (colour === null) this.#seats.get(key)?.face(chairOf(chair).facing);
+    if (chair.side !== SIDES.near) return;
+    this.#workplaces[chair.index]?.tint(colour ?? VACANT);
+    this.#workplaces[chair.index]?.wake(colour !== null);
+  }
+
+  /** Everybody gets up. */
+  clear(): void {
+    for (const side of Object.values(SIDES)) for (let index = 0; this.#seats.has(keyOf({ side, index })); index += 1) this.seat({ side, index }, null);
+  }
+
+  face(chair: Chair, angle: number): void {
+    this.#seats.get(keyOf(chair))?.face(angle);
   }
 
   /** Rolled along by whoever is behind it. */
@@ -183,40 +280,39 @@ export class Desk {
     if (there) this.group.visible = true;
   }
 
-  /** Is gone at once, for another to stand in its place. */
-  vanish(): void {
-    this.#there = false;
-    this.group.scale.setScalar(0);
-    this.group.visible = false;
-  }
-
   /** Rolls to the place it stands in, or is there at once where `still`. */
   place(x: number, z: number, still = false): void {
     this.#place = { x, z };
     if (still) this.live(0, 1);
   }
 
-  /** Lays the papers in hand on the desk, the last of them on its screen. */
-  show(papers: readonly Paper[], palette: FloorPalette): void {
-    const current = papers.at(-1) ?? null;
-    const color = current === null ? MATERIALS.metal : palette.station[current.state];
-    const shown = JSON.stringify([current, color]);
+  /** Lays its item's paper on the desk and the work on its screens. */
+  show(paper: Paper | null, palette: FloorPalette): void {
+    this.#paper = paper;
+    this.#color = paper === null ? MATERIALS.metal : palette.station[paper.state];
+    const shown = JSON.stringify([paper, this.#color]);
     if (shown !== this.#shown) {
-      this.screen.material.map?.dispose();
-      const map = drawScreen(current, color);
-      Object.assign(this.screen.material, { map, emissiveMap: map, needsUpdate: true });
+      for (const workplace of this.#workplaces) workplace.draw(paper, this.#color);
       this.#shown = shown;
     }
-    this.#sheets.forEach((sheet, index) => { sheet.visible = index < papers.length; });
-    this.bubble.visible = papers.some((paper) => paper.decisionIds.length > 0);
-    this.#on = current !== null;
+    this.#sheet.visible = paper !== null;
+    this.bubble.visible = paper !== null && paper.decisionIds.length > 0;
     this.light(this.#lamps);
+  }
+
+  /** Names the item on the front of the desk; null for none. */
+  sign(text: string | null): void {
+    if (text === this.#signed) return;
+    this.#signed = text;
+    if (this.#sign !== null) discard(this.#sign);
+    this.#sign = text === null ? null : at(nameTag(text, MATERIALS.ink, 0.22), -0.62, HEIGHT - 0.2, 0.56);
+    if (this.#sign !== null) this.group.add(this.#sign);
   }
 
   /** The lamp is on while there is work on the desk, as bright as the hour needs. */
   light(lamps: number): void {
     this.#lamps = lamps;
-    const level = this.#on ? 0.25 + lamps * 0.75 : 0.04;
+    const level = this.#paper === null ? 0.04 : 0.25 + lamps * 0.75;
     this.#shade.material.emissiveIntensity = level * 1.4;
     this.#glow.opacity = level * 0.2;
   }
@@ -237,4 +333,3 @@ export class Desk {
     this.bubble.rotation.y = Math.sin(time * 0.9) * 0.25;
   }
 }
-

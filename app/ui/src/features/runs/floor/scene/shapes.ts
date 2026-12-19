@@ -1,4 +1,4 @@
-import { CanvasTexture, CapsuleGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
+import { CanvasTexture, CapsuleGeometry, CylinderGeometry, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, type Object3D, SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const CORNER_STEPS = 3;
@@ -31,6 +31,31 @@ export const capsule = (radius: number, length: number, color: string, more?: Me
 export const at = <T extends Object3D>(shape: T, x: number, y: number, z: number): T => {
   shape.position.set(x, y, z);
   return shape;
+};
+
+/** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
+const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
+
+const letGo = (material: Material | Material[]): void => {
+  for (const one of Array.isArray(material) ? material : [material]) {
+    if (one instanceof MeshStandardMaterial || one instanceof MeshBasicMaterial) one.map?.dispose();
+    one.dispose();
+  }
+};
+
+/** Takes a part out of the scene and frees what it holds on the graphics card. */
+export const discard = (root: Object3D): void => {
+  root.removeFromParent();
+  root.traverse((node) => {
+    if (isMesh(node)) {
+      node.geometry.dispose();
+      letGo(node.material);
+    }
+    if (node instanceof Sprite) {
+      node.material.map?.dispose();
+      node.material.dispose();
+    }
+  });
 };
 
 /** A picture drawn once on a canvas; blank where a canvas cannot be drawn on. */
