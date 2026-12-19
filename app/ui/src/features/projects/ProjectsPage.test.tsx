@@ -91,6 +91,16 @@ describe("the projects screen", () => {
     expect(await screen.findByText("third is on your list.")).toBeInTheDocument();
   });
 
+  it("gives the focus back to the button that opened the folders once they are closed", async () => {
+    start();
+    const opener = await screen.findByRole("button", { name: "Add a project" });
+    await userEvent.click(opener);
+    await screen.findAllByTestId("folder-row");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByRole("dialog")).toBeNull(); });
+    await waitFor(() => { expect(opener).toHaveFocus(); });
+  });
+
   it("keeps a path typed before the listing arrives, and says plainly when that folder cannot be opened", async () => {
     let arrive: (answer: Response) => void = () => undefined;
     const late = new Promise<Response>((resolve) => { arrive = resolve; });

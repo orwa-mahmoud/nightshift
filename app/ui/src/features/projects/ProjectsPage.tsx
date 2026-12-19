@@ -16,7 +16,7 @@ import { CardTitle } from "@shared/table/CardTitle";
 import { PathText } from "@shared/ui/PathText";
 import type { ColumnInput } from "@adapttable/mantine";
 import type { TFunction } from "i18next";
-import { AddProjectDrawer } from "./AddProjectDrawer";
+import { AddProjectDialog } from "./AddProjectDialog";
 import { fillPath } from "@shared/api/paths";
 import { useQueryClient } from "@tanstack/react-query";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
@@ -454,7 +454,7 @@ export const ProjectsPage = () => {
           </Group>
         </Alert>
       )}
-      <AddProjectDrawer
+      <AddProjectDialog
         opened={adding}
         onClose={() => { setAdding(false); }}
         onAdded={(project) => {

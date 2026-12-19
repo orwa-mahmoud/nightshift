@@ -20,7 +20,7 @@ import { familiesOf } from "@shared/agents/model-families";
 import { Section } from "@shared/ui/Section";
 import { installPlugin, removeKey, setScheduleDefault } from "./api";
 import { type AgentsT, Failure, installedText, PluginState, useStoreAgent } from "./parts";
-import { AgentDrawer } from "./AgentDrawer";
+import { AgentDialog } from "./AgentDialog";
 import { enumOf } from "@shared/catalog/arguments";
 
 const CONNECTION_COLORS: Readonly<Record<AgentInfo["connection"], string>> = {
@@ -41,7 +41,7 @@ const AgentCell = ({ entry, children }: Readonly<{ entry: AgentEntry; children: 
   return null;
 };
 
-/** The failed agent's reason, in the row's first data column; the drawer offers a retry. */
+/** The failed agent's reason, in the row's first data column; the dialog offers a retry. */
 const AgentFailure = ({ entry }: Readonly<{ entry: AgentEntry }>) => {
   const failure = useFailureText();
   return (
@@ -314,7 +314,7 @@ export const AgentsPage = () => {
           <ScheduleDefault overview={overview.data} />
         </Section>
       )}
-      <AgentDrawer entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
+      <AgentDialog entry={opened} keychainAvailable={overview.data?.keychainAvailable ?? false} focusKey={focusKey} onClose={() => { setOpenHost(null); }} />
     </Stack>
   );
 };

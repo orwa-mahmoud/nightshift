@@ -3,7 +3,7 @@ import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
 import { CADENCES, RUN_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
-import { Alert, Anchor, Badge, Button, Drawer, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Group, Modal, SimpleGrid, Stack, Text, Title } from "@mantine/core";
 import { useAction } from "@shared/catalog/context";
 import { useClick } from "@shared/catalog/use-click";
 import { useFormat } from "@shared/format";
@@ -11,6 +11,8 @@ import { projectRunPath } from "@shared/project-tabs";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import { CatalogTable } from "@shared/table/CatalogTable";
 import { CardTitle } from "@shared/table/CardTitle";
+import { useOwnEscape } from "@shared/hooks/use-own-escape";
+import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { PageHeading, PagePrimary } from "@shared/ui/PageActions";
 import { IconCalendarRepeat, IconClock, IconFolder } from "@tabler/icons-react";
 import { QueryState } from "@shared/ui/QueryState";
@@ -24,7 +26,7 @@ import { Link, useSearchParams } from "react-router";
 import { actOnSchedule, addSchedule, scheduleKeyOf, useScheduleRuns, useSchedules } from "./api";
 import { SCHEDULE_PRESET_PARAMS } from "@shared/schedules/paths";
 import { SECOND_MS } from "@core/time";
-import { AddScheduleDrawer, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDrawer";
+import { AddScheduleDialog, CLEAN_MODES, MISSED, OVERLAPS, PERSON, requestOf } from "./AddScheduleDialog";
 import { enumOf } from "@shared/catalog/arguments";
 
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
@@ -121,45 +123,54 @@ const ScheduleFacts = ({ schedule, where }: Readonly<{ schedule: ScheduleSummary
   );
 };
 
-const ScheduleDrawer = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
+/** A schedule's facts, what can be done with it, and its last runs. */
+const ScheduleDetails = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary; where: string; onClose: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   const { call, error, busy } = useClick();
   const [started, setStarted] = useState(false);
-  if (schedule === null) return <Drawer opened={false} onClose={onClose} />;
   const key = scheduleKeyOf(schedule);
   return (
-    <Drawer opened onClose={onClose} position="right" size="xl" title={schedule.name}>
-      <Stack gap="md">
-        <ScheduleFacts schedule={schedule} where={where} />
-        <Group gap="xs">
-          <Button
-            size="xs"
-            loading={busy !== null}
-            disabled={schedule.running}
-            onClick={() => {
-              setStarted(false);
-              call("schedule.run", { schedule: key }, () => { setStarted(true); });
-            }}
-          >
-            {t("actions.runNow")}
-          </Button>
-          <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
-            {schedule.active ? t("actions.pause") : t("actions.resume")}
-          </Button>
-          <ConfirmButton size="xs" variant="light" label={t("actions.remove")} title={t("actions.removeTitle", { name: schedule.name })} body={t("actions.removeBody")} onConfirm={() => { call("schedule.remove", { schedule: key }, onClose); }} />
-          {started && (
-            <Text size="xs" c="teal" role="status">
-              {t("actions.started")}
-            </Text>
-          )}
-        </Group>
-        {error !== null && <StateView state={{ kind: "failed", message: error }} />}
-        <Title order={3} size="h5">
-          {t("runs.title")}
-        </Title>
-        <RunsTable schedule={schedule} />
-      </Stack>
-    </Drawer>
+    <Stack gap="md">
+      <ScheduleFacts schedule={schedule} where={where} />
+      <Group gap="xs">
+        <Button
+          size="xs"
+          loading={busy !== null}
+          disabled={schedule.running}
+          onClick={() => {
+            setStarted(false);
+            call("schedule.run", { schedule: key }, () => { setStarted(true); });
+          }}
+        >
+          {t("actions.runNow")}
+        </Button>
+        <Button size="xs" variant="light" loading={busy !== null} onClick={() => { call(schedule.active ? "schedule.pause" : "schedule.resume", { schedule: key }); }}>
+          {schedule.active ? t("actions.pause") : t("actions.resume")}
+        </Button>
+        <ConfirmButton size="xs" variant="light" label={t("actions.remove")} title={t("actions.removeTitle", { name: schedule.name })} body={t("actions.removeBody")} onConfirm={() => { call("schedule.remove", { schedule: key }, onClose); }} />
+        {started && (
+          <Text size="xs" c="teal" role="status">
+            {t("actions.started")}
+          </Text>
+        )}
+      </Group>
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+      <Title order={3} size="h5">
+        {t("runs.title")}
+      </Title>
+      <RunsTable schedule={schedule} />
+    </Stack>
+  );
+};
+
+const ScheduleDialog = ({ schedule, where, onClose }: Readonly<{ schedule: ScheduleSummary | null; where: string; onClose: () => void }>) => {
+  const escape = useOwnEscape(schedule !== null, onClose);
+  if (schedule === null) return <Modal opened={false} onClose={onClose} {...escape} />;
+  return (
+    <Modal opened onClose={onClose} size="xl" title={schedule.name} {...escape}>
+      {/* Keyed, so what was said about one schedule is never shown on another. */}
+      <ScheduleDetails key={scheduleKeyOf(schedule)} schedule={schedule} where={where} onClose={onClose} />
+    </Modal>
   );
 };
 
@@ -255,6 +266,7 @@ export const SchedulesPage = () => {
   const presetPlan = params.get(SCHEDULE_PRESET_PARAMS.plan);
   const preset = presetProject !== null && presetPlan !== null ? { projectId: presetProject, plan: presetPlan } : null;
   const [adding, setAdding] = useState(preset !== null);
+  useReturnFocus(adding);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const list = schedules.data?.schedules ?? [];
   const keys = list.map(scheduleKeyOf);
@@ -405,7 +417,7 @@ export const SchedulesPage = () => {
       </QueryState>
       {/* Mounted only while open, so each new schedule starts from an empty form. */}
       {adding && (
-        <AddScheduleDrawer
+        <AddScheduleDialog
           opened
           preset={preset}
           onClose={() => {
@@ -414,7 +426,7 @@ export const SchedulesPage = () => {
           }}
         />
       )}
-      <ScheduleDrawer schedule={opened} where={opened === null ? "" : projectName(opened)} onClose={() => { setOpenKey(null); }} />
+      <ScheduleDialog schedule={opened} where={opened === null ? "" : projectName(opened)} onClose={() => { setOpenKey(null); }} />
     </Stack>
   );
 };
