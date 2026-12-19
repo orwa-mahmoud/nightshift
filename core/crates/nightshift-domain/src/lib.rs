@@ -49,6 +49,7 @@ pub mod history_index;
 pub mod inbox;
 pub mod item_order;
 pub mod json;
+pub mod judging;
 pub mod launch;
 pub mod layout;
 pub mod leaving;
