@@ -185,6 +185,24 @@ fn walk(root: &Path, rel: &str, found: &mut Vec<String>) -> Result<(), PlansErro
     Ok(())
 }
 
+/// Each decision linked to the receipt its shift keeps for its item, live or filed.
+fn link_receipts(
+    project: &Path,
+    decisions: &mut [Decision],
+    receipts: &[(String, String)],
+) -> Result<(), PlansError> {
+    let table = layout()?;
+    let mut filed = Vec::new();
+    for shift in super::records::filed_shifts(&table, project)? {
+        let folder = super::records::relative(&project.join(STATE_FOLDER), &shift.dir);
+        filed.push((shift.live_name(&table)?, folder));
+    }
+    for d in decisions {
+        d.receipt = records::linked_receipt(d, receipts, &filed);
+    }
+    Ok(())
+}
+
 /// Every parked decision, each linked to the receipt its shift filed for its item, by id.
 ///
 /// # Errors
@@ -207,9 +225,7 @@ pub fn all_decisions(project: &Path) -> Result<Vec<Decision>, PlansError> {
             }
         }
     }
-    for d in &mut decisions {
-        d.receipt = records::linked_receipt(d, &receipts);
-    }
+    link_receipts(project, &mut decisions, &receipts)?;
     decisions.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(decisions)
 }
@@ -281,9 +297,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
         }
     };
     drop(held);
-    for d in &mut decisions {
-        d.receipt = records::linked_receipt(d, &receipts);
-    }
+    link_receipts(project, &mut decisions, &receipts)?;
     Ok(decisions)
 }
 
