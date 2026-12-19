@@ -14,13 +14,13 @@
     "text": ""
   },
   "stderr": {
-    "text": "plan-item: .nightshift/staging/plans/later.md already has item dd44\nplan-item: copy it with --copy so the new item gets its own id\n"
+    "text": "plan-item: .nightshift/plans/later/punch-list.md already has item dd44\nplan-item: copy it with --copy so the new item gets its own id\n"
   },
   "code": 2,
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/run"
+      "dir": ".nightshift/runtime"
     }
   ]
 }

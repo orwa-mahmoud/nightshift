@@ -23,7 +23,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "a.jsonl\tcodex\tgpt-5\trollout\t\tinput=100,output=10\tinput=150,output=30,reasoning=5\t\na.jsonl#1797086536\tcodex\tgpt-5\trollout\t\tinput=20,output=2\tinput=40,output=9\t\n/t/s.jsonl\tclaude\topus\ttranscript-incremental\t300\tinput=0,cache_read=0,output=0\tinput=8,cache_write=9,cache_read=50,output=8\treq2\ncursor:c1\tcursor\tgrok\tstop-payload\t\tinput=0,output=0\tinput=70,output=4\t\ncursor:c1#1797086541\tcursor\tgrok\tstop-payload\t\tinput=0,output=0\tinput=30,output=2\t\n"
       },

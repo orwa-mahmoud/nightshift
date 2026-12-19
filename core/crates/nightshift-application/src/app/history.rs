@@ -81,20 +81,19 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
     let read = || -> Result<Vec<Placed>, RunError> {
         let table = layout()?;
         let root = path.join(STATE_FOLDER);
-        let runs = shared(&table, "runs")?;
-        let archive = root.join(shared(&table, "archive")?);
-        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&runs))?
+        let shifts = shared(&table, "shifts")?;
+        let mut dirs: Vec<(String, std::path::PathBuf, bool)> = folder_names(&root.join(&shifts))?
             .into_iter()
-            .map(|n| (n.clone(), root.join(&runs).join(n), false))
+            .map(|n| (n.clone(), root.join(&shifts).join(n), false))
             .collect();
-        for bucket in kept("the archive", folder_names(&archive)) {
-            let filed = archive.join(&bucket).join(&runs);
-            dirs.extend(
-                kept("a filed day", folder_names(&filed))
-                    .into_iter()
-                    .map(|n| (n.clone(), filed.join(n), true)),
-            );
-        }
+        dirs.extend(
+            kept(
+                "the archive",
+                crate::app::records::filed_shifts(&table, path),
+            )
+            .into_iter()
+            .map(|f| (f.name, f.dir, true)),
+        );
         let mut out = Vec::new();
         for (name, dir, filed) in dirs {
             let member = kept(

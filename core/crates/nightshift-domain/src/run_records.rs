@@ -137,7 +137,7 @@ impl HelperRole {
     /// The role a folder or a helper's record names.
     #[must_use]
     pub fn from_word(word: &str) -> Option<Self> {
-        if !crate::layout::helper_role_ok(word) {
+        if !crate::layout::agent_role_ok(word) {
             return None;
         }
         let lane = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());

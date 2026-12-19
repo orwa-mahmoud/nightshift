@@ -2,10 +2,10 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/staging/plans/rename-the-index.md'"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/shifts/sort-index/punch-list.md'"
   ],
   "stdout": {
-    "text": "open\t1. Rename the index to titles.md.\tt5it\nopen\t2. Point the reader at the new name.\tp6tr\n"
+    "text": "ticked\t1. Sort the index by title.\ts0rt\nopen\t2. Leave the unsorted copy.\to1pn\n"
   },
   "stderr": {
     "text": ""

@@ -478,8 +478,8 @@ pub fn append_roster(site: &Site, writer: &str, line: &Line) -> Result<(), Strin
 /// The events folders actions live in: the workspace's own and each run's.
 fn action_folders(site: &Site) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = site.path(WORKSPACE_EVENTS_KEY).into_iter().collect();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        if let Some(dir) = site.for_run(&run).path("events") {
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        if let Some(dir) = site.for_shift(&run).path("events") {
             out.push(dir);
         }
     }
@@ -521,7 +521,7 @@ pub fn append_action(
     signed: &Signed,
 ) -> Result<bool, String> {
     let dir = match run {
-        Some(r) => site.for_run(r).path("events"),
+        Some(r) => site.for_shift(r).path("events"),
         None => site.path(WORKSPACE_EVENTS_KEY),
     }
     .ok_or("this workspace's layout keeps no event streams; run ns migrate-state --apply")?;
@@ -546,18 +546,12 @@ pub fn append_action(
 }
 
 fn plan_files(site: &Site) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = site
-        .path("plans")
-        .and_then(|d| fs::read_dir(d).ok())
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+    let mut out: Vec<PathBuf> = crate::plans::waiting(site)
+        .iter()
+        .map(|w| w.list(site))
         .collect();
-    out.sort();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        out.extend(site.for_run(&run).path("punch-list"));
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        out.extend(site.for_shift(&run).path("punch-list"));
     }
     out
 }
@@ -577,11 +571,12 @@ fn record_of(site: &Site, target: &str) -> Found {
         return Found::NotARecord;
     };
     let found = match kind {
-        "plan" => site
-            .path("plans")
-            .map(|d| d.join(format!("{id}.md")))
-            .filter(|p| p.is_file())
-            .or_else(|| site.for_run(id).path("punch-list").filter(|p| p.is_file()))
+        "plan" => crate::plans::list_of(site, id)
+            .or_else(|| {
+                site.for_shift(id)
+                    .path("punch-list")
+                    .filter(|p| p.is_file())
+            })
             .map(Found::Plan),
         "item" => {
             let mark = format!("<!-- id: {id} -->");

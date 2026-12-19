@@ -40,7 +40,7 @@ impl Hook {
 
     /// The workspace's site, resolved for this conversation's run.
     pub fn site(&self, workspace: &Path) -> Option<Site> {
-        Site::open(workspace, crate::verbs::named_run())
+        Site::open(workspace, crate::verbs::named_shift())
             .ok()
             .map(|s| s.for_session(&self.input.session_id))
     }
@@ -109,7 +109,7 @@ fn cold(host: &str, stop: bool) -> bool {
     if std::fs::symlink_metadata(&link).is_ok() {
         return false;
     }
-    let Ok(site) = Site::open(&dir, crate::verbs::named_run()) else {
+    let Ok(site) = Site::open(&dir, crate::verbs::named_shift()) else {
         return false;
     };
     if site.is_live() {
@@ -124,7 +124,7 @@ fn cold(host: &str, stop: bool) -> bool {
 /// Whether the workspace has a live shift, or an open plan room, which holds whether or not a
 /// shift is armed: the check every hook makes once the workspace is known.
 pub fn live_or_planning(workspace: &Path) -> bool {
-    Site::open(workspace, crate::verbs::named_run())
+    Site::open(workspace, crate::verbs::named_shift())
         .is_ok_and(|site| site.path("plan-room").is_some_and(|p| p.is_file()) || site.is_live())
 }
 

@@ -21,10 +21,10 @@ fn injected_paths_expand_as_the_shell_expands_them() {
     ];
     for run in [Some("night"), None] {
         let f = Fixture::new("expand");
-        f.file("state-version", "3\n");
-        f.file("runs/night/punch-list.md", "# Punch List — night\n");
+        f.file("state-version", "4\n");
+        f.file("shifts/night/punch-list.md", "# Punch List — night\n");
         if run.is_none() {
-            f.file("runs/day/punch-list.md", "# Punch List — day\n");
+            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         }
         let site = Site::open(&f.project, run.map(str::to_owned)).expect("the site opens");
         let ws = f.project.display().to_string();

@@ -9,15 +9,15 @@ fn path_matches_the_shell_runtime_on_every_layout() {
     legacy.file("punch-list.md", "# Punch List\n");
 
     let one = Fixture::new("one-run");
-    one.file("state-version", "3\n");
-    one.file("runs/night/punch-list.md", "# Punch List — night\n");
+    one.file("state-version", "4\n");
+    one.file("shifts/night/punch-list.md", "# Punch List — night\n");
 
     let several = Fixture::new("several");
-    several.file("state-version", "3\n");
-    several.file("runs/night/punch-list.md", "x\n");
-    several.file("runs/day/punch-list.md", "x\n");
+    several.file("state-version", "4\n");
+    several.file("shifts/night/punch-list.md", "x\n");
+    several.file("shifts/day/punch-list.md", "x\n");
     several.file(
-        "runs/night/helpers/helper-ab12/run/helper",
+        "shifts/night/agents/helper-ab12/runtime/helper",
         "parent=night\nitem=ab12\n",
     );
 

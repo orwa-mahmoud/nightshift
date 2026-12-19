@@ -61,7 +61,7 @@ pub fn save(file: &Path, label: &str, record: &Record) -> std::io::Result<()> {
 /// The role, parent and item of the site's own run, when it is a helper of some kind.
 #[must_use]
 pub fn role_of(site: &Site) -> Option<(HelperRole, String, String)> {
-    let run = site.selected_run()?;
+    let run = site.selected_shift()?;
     let layout = site.layout();
     let parent = layout.helper_field(&run, "parent")?;
     let item = layout.helper_field(&run, "item")?;
@@ -106,7 +106,7 @@ pub struct LaneNow {
 
 fn lane_state(site: &Site, helper: &str) -> LaneState {
     let ended = site
-        .for_run(helper)
+        .for_shift(helper)
         .path("ended")
         .is_some_and(|e| is_plain_file(&e));
     if ended {

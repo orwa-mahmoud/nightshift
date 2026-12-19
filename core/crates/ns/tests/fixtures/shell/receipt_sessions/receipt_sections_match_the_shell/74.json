@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_legacy_sessions \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/receipts/README.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/shifts/sort-index/receipts/README.md"
   ],
   "stdout": {
     "text": ""

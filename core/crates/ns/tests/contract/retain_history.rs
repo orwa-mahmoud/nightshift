@@ -14,7 +14,7 @@ use crate::support::{execute, symlink, tree, Fixture};
 
 const DAY: u64 = 86_400;
 const DONE: &str = "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n";
-const RECEIPT: &str = "# 1. Done\n\n[output](../run/evidence/aa11/out.txt)\n";
+const RECEIPT: &str = "# 1. Done\n\n[output](../runtime/evidence/aa11/out.txt)\n";
 const OPEN: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. Open.** <!-- id: bb22 -->\n";
 
 fn ns(f: &Fixture, rest: &[&str], env: &[(&str, &str)]) -> (String, String, i32) {
@@ -50,14 +50,14 @@ fn rules(f: &Fixture, retention: &str) {
 
 /// A filed shift `name` with one receipt and its evidence; `open` leaves its item unticked.
 fn shift(f: &Fixture, name: &str, open: bool) {
-    f.file("state-version", "3\n");
-    let run = format!("archive/{name}/runs/night");
+    f.file("state-version", "4\n");
+    let run = format!("archive/{name}");
     f.file(
         &format!("{run}/punch-list.md"),
         if open { OPEN } else { DONE },
     );
     f.file(&format!("{run}/receipts/01-done-aa11.md"), RECEIPT);
-    f.file(&format!("{run}/run/evidence/aa11/out.txt"), "ok\n");
+    f.file(&format!("{run}/runtime/evidence/aa11/out.txt"), "ok\n");
 }
 
 /// A shift folder no date names, claimed by a shift, whose run ended `ago` seconds before now.
@@ -69,7 +69,7 @@ fn ended(f: &Fixture, name: &str, ago: u64) {
         .unwrap()
         .as_secs();
     f.file(
-        &format!("archive/{name}/runs/night/run/.ended"),
+        &format!("archive/{name}/runtime/.ended"),
         &format!("shiftId=abc\nendedAt={}\n", now - ago),
     );
 }
@@ -128,7 +128,7 @@ fn a_preview_writes_nothing_and_shows_each_candidate_with_its_facts() {
         "archive/history-index.md",
         "# Archived shifts\n\n- [2024-01-01](2024-01-01/runs/night/README.md)\n",
     );
-    f.file("run/scheduled.log", "line\n");
+    f.file("runtime/scheduled.log", "line\n");
     rules(&f, r#"{ "runtimeLogDays": 0, "archiveDays": 30 }"#);
     let before = tree(&at(&f, ""), &f.project);
     let p = preview(&f);
@@ -204,10 +204,7 @@ fn limits_hold_at_their_boundary_and_age_comes_from_the_recorded_end() {
     rules(&f, r#"{ "archiveDays": 30 }"#);
     // A later write inside a filed shift does not make it young again.
     for name in ["under", "at-limit", "over"] {
-        f.file(
-            &format!("archive/{name}/runs/night/README.md"),
-            "regenerated\n",
-        );
+        f.file(&format!("archive/{name}/README.md"), "regenerated\n");
     }
     let p = preview(&f);
     assert_eq!(
@@ -340,12 +337,12 @@ fn pins_open_work_and_an_interrupted_archive_protect_what_they_name() {
         shift(&f, name, name == "2024-02-01");
     }
     f.file(
-        "run/filing-day.journal",
+        "runtime/filing-day.journal",
         "run=day\nshift=abc\ndest=archive/2024-03-01\ndate=2024-03-01\ncarry=false\nstarted=x\n",
     );
     rules(
         &f,
-        r#"{ "archiveDays": 30, "pin": ["archive/2024-01-01/runs/night/receipts/01-done-aa11.md"] }"#,
+        r#"{ "archiveDays": 30, "pin": ["archive/2024-01-01/receipts/01-done-aa11.md"] }"#,
     );
     let p = preview(&f);
     assert_eq!(named(&f, &p["candidates"]), ["archive/2024-04-01"]);
@@ -391,7 +388,7 @@ fn a_kept_record_that_links_into_a_candidate_keeps_it_until_it_goes_too() {
         find(
             &f,
             &p["protected"],
-            "archive/2024-01-01/runs/night/run/evidence/aa11"
+            "archive/2024-01-01/runtime/evidence/aa11"
         )["why"],
         "referenced"
     );
@@ -430,10 +427,7 @@ fn an_apply_removes_only_the_approved_that_still_qualify_and_records_each() {
     );
     // Between the preview and the apply: one changes, one is gone, one gains a kept link, and a
     // new shift becomes eligible without being shown.
-    f.file(
-        "archive/2024-02-01/runs/night/receipts/02-late.md",
-        "# late\n",
-    );
+    f.file("archive/2024-02-01/receipts/02-late.md", "# late\n");
     std::fs::remove_dir_all(at(&f, "archive/2024-03-01")).unwrap();
     f.file(
         "archive/history/notes.md",
@@ -555,8 +549,8 @@ fn a_link_to_an_expired_record_reads_as_expired_and_any_other_as_missing() {
 fn nothing_is_removed_while_a_run_is_armed() {
     let f = Fixture::new("rh-armed");
     shift(&f, "2024-01-01", false);
-    f.file("runs/day/punch-list.md", OPEN);
-    f.file("runs/day/run/.shift-armed", "");
+    f.file("shifts/day/punch-list.md", OPEN);
+    f.file("shifts/day/runtime/.shift-armed", "");
     rules(&f, r#"{ "archiveDays": 30 }"#);
     let p = preview(&f);
     assert_eq!(p["armed"], "day");
@@ -619,13 +613,13 @@ fn an_export_verifies_before_it_counts_and_restores_into_a_fresh_clone() {
     assert!(crate::support::spelled(&log(&f)).contains(&format!("exported to {archive_path}")));
 
     let clone = Fixture::new("rh-export-clone");
-    clone.file("state-version", "3\n");
+    clone.file("state-version", "4\n");
     let (out, err, code) = ns(&clone, &["--restore", &archive, "--json"], &[]);
     assert_eq!(code, 0, "{err}");
     let restored: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(restored["restored"].as_array().unwrap().len(), 3);
     assert_eq!(
-        std::fs::read_to_string(at(&clone, "archive/2024-01-01/runs/night/punch-list.md")).unwrap(),
+        std::fs::read_to_string(at(&clone, "archive/2024-01-01/punch-list.md")).unwrap(),
         DONE
     );
     assert!(log(&clone).contains("· restored · archive/2024-01-01 · from "));
@@ -660,7 +654,7 @@ fn a_partial_or_altered_export_is_never_trusted() {
     std::fs::write(&archive, &bytes[..bytes.len() / 2]).unwrap();
     assert_eq!(preview(&f)["candidates"][0]["exported"], false);
     let clone = Fixture::new("rh-partial-clone");
-    clone.file("state-version", "3\n");
+    clone.file("state-version", "4\n");
     let (_, err, code) = ns(&clone, &["--restore", &archive], &[]);
     assert_eq!(code, 3, "{err}");
     assert!(
@@ -680,11 +674,7 @@ fn a_partial_or_altered_export_is_never_trusted() {
         .status()
         .unwrap()
         .success());
-    std::fs::write(
-        work.join("archive/2024-01-01/runs/night/punch-list.md"),
-        "forged\n",
-    )
-    .unwrap();
+    std::fs::write(work.join("archive/2024-01-01/punch-list.md"), "forged\n").unwrap();
     let forged = dir.join("forged.tar.gz");
     assert!(Command::new("tar")
         .arg("-czf")
@@ -730,45 +720,45 @@ fn signed_actions_disputes_and_the_roster_keep_what_verification_needs() {
     ] {
         shift(&f, name, false);
     }
-    f.file("staging/plans/p.md", "# Plan\n");
+    f.file("plans/p/punch-list.md", "# Plan\n");
     f.file("roster/ana.jsonl", "{\"key\":\"k1\"}\n");
     // An old shift whose signed approval acts on a kept plan.
     f.file(
-        "archive/2024-01-01/runs/night/run/events/ana.jsonl",
+        "archive/2024-01-01/runtime/events/ana.jsonl",
         &action(
             "a1",
             "plan.approve",
-            &["file:.nightshift/staging/plans/p.md"],
+            &["file:.nightshift/plans/p/punch-list.md"],
             true,
         ),
     );
     // An old shift holding a record a kept, signed approval acted on.
-    f.file("runs/day/punch-list.md", DONE);
+    f.file("shifts/day/punch-list.md", DONE);
     f.file(
-        "runs/day/run/events/ana.jsonl",
+        "shifts/day/runtime/events/ana.jsonl",
         &action(
             "a2",
             "receipt.approve",
-            &["file:.nightshift/archive/2024-02-01/runs/night/receipts/01-done-aa11.md"],
+            &["file:.nightshift/archive/2024-02-01/receipts/01-done-aa11.md"],
             true,
         ),
     );
     // An old shift whose action a kept stream disputes.
     f.file(
-        "archive/2024-03-01/runs/night/run/events/bo.jsonl",
+        "archive/2024-03-01/runtime/events/bo.jsonl",
         &action("a3", "item.execute", &["item:zz99"], false),
     );
     f.file(
-        "runs/day/run/events/bo.jsonl",
+        "shifts/day/runtime/events/bo.jsonl",
         &action("a4", "action.dispute", &["action:a3"], true),
     );
     // An old shift whose signed approval acts only on its own records goes with them.
     f.file(
-        "archive/2024-04-01/runs/night/run/events/ana.jsonl",
+        "archive/2024-04-01/runtime/events/ana.jsonl",
         &action(
             "a5",
             "receipt.approve",
-            &["file:.nightshift/archive/2024-04-01/runs/night/receipts/01-done-aa11.md"],
+            &["file:.nightshift/archive/2024-04-01/receipts/01-done-aa11.md"],
             true,
         ),
     );
@@ -792,7 +782,7 @@ fn signed_actions_disputes_and_the_roster_keep_what_verification_needs() {
     let kept = |f: &Fixture| {
         [
             "roster",
-            "runs/day",
+            "shifts/day",
             "staging",
             "archive/2024-01-01",
             "archive/2024-02-01",
@@ -876,8 +866,7 @@ fn removal_is_local_and_never_touches_git() {
         "nothing staged"
     );
     assert!(
-        git(&f.project, &["ls-files"])
-            .contains(".nightshift/archive/2024-01-01/runs/night/punch-list.md"),
+        git(&f.project, &["ls-files"]).contains(".nightshift/archive/2024-01-01/punch-list.md"),
         "the index still has it: no git rm"
     );
 }

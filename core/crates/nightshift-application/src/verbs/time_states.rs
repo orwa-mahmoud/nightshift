@@ -56,7 +56,7 @@ fn local(at: i64) -> String {
 
 /// `ns time-states [--project DIR] [--run NAME]`.
 pub fn run(args: &[String]) -> u8 {
-    let (mut project, mut named) = (super::default_project(), super::named_run());
+    let (mut project, mut named) = (super::default_project(), super::named_shift());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {

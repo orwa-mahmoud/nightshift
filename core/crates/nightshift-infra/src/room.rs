@@ -107,7 +107,9 @@ pub fn overrides(workspace: &Path, table: &LayoutTable) -> Result<Vec<Override>,
                 "its records are {}, not the person's own",
                 c.lifecycle.word()
             )),
-            (Some(d), _) if d.starts_with("runs/*/") => Some("it belongs to each run".to_owned()),
+            (Some(d), _) if nightshift_domain::layout::is_per_shift(d) => {
+                Some("it belongs to each run".to_owned())
+            }
             _ if sharing::SHARING_INFRASTRUCTURE.contains(&key.as_str()) => {
                 Some("sharing is made of it".to_owned())
             }

@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use nightshift_domain::layout::runs;
+use nightshift_domain::layout::shifts;
 
 use nightshift_domain::leaving::{Left, Why};
 use nightshift_domain::plan_records::{self, HostSeat};
@@ -16,7 +16,7 @@ use crate::site::Site;
 /// The helper runs whose record names `parent`.
 #[must_use]
 pub fn of(site: &Site, parent: &str) -> Vec<String> {
-    runs(site.state())
+    shifts(site.state())
         .into_iter()
         .filter(|r| site.layout().helper_field(r, "parent").as_deref() == Some(parent))
         .collect()
@@ -25,7 +25,7 @@ pub fn of(site: &Site, parent: &str) -> Vec<String> {
 /// The last `field=` value of a helper's worker-result record.
 #[must_use]
 pub fn worker_result(site: &Site, helper: &str, field: &str) -> Option<String> {
-    let file = site.for_run(helper).path("worker-result")?;
+    let file = site.for_shift(helper).path("worker-result")?;
     let text = std::fs::read_to_string(file).ok()?;
     let prefix = format!("{field}=");
     text.lines()
@@ -76,7 +76,7 @@ pub fn transcript_began(transcript: &std::path::Path) -> Option<i64> {
 pub fn by_subagent(site: &Site, parent: &str, agent_id: &str) -> Option<String> {
     of(site, parent).into_iter().find(|h| {
         subagent(site, h).as_deref() == Some(agent_id)
-            && !site.for_run(h).path("ended").is_some_and(|e| e.is_file())
+            && !site.for_shift(h).path("ended").is_some_and(|e| e.is_file())
     })
 }
 
@@ -84,7 +84,7 @@ pub fn by_subagent(site: &Site, parent: &str, agent_id: &str) -> Option<String> 
 /// or, for a custom worker with no lease, its recorded process is.
 #[must_use]
 pub fn running(site: &Site, helper: &str) -> bool {
-    let run = site.for_run(helper);
+    let run = site.for_shift(helper);
     if run.path("ended").is_some_and(|e| e.is_file()) {
         return false;
     }
@@ -108,7 +108,7 @@ pub fn running(site: &Site, helper: &str) -> bool {
 /// or failed. A helper whose worker was not started yet is not such a one.
 #[must_use]
 pub fn abandoned(site: &Site, helper: &str) -> bool {
-    let run = site.for_run(helper);
+    let run = site.for_shift(helper);
     let started = worker_result(site, helper, "exit").is_some()
         || lease::load(&run).is_some_and(|lease| !lease.pid.is_empty());
     run.is_live() && started && !running(site, helper)
@@ -216,7 +216,7 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
         .filter_map(|gone| {
             // One that never wrote is gone as of now.
             let wrote = site
-                .for_run(&gone.helper)
+                .for_shift(&gone.helper)
                 .path("worker-output")
                 .and_then(|p| std::fs::metadata(p).ok())
                 .and_then(|m| m.modified().ok())
@@ -245,7 +245,7 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
 /// Says in the shift log why the helper of `site` left its item before it was done, once for each
 /// time it took it up. A run that is no helper, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
-    let Some(run) = site.selected_run() else {
+    let Some(run) = site.selected_shift() else {
         return;
     };
     let Some(item) = site.layout().helper_field(&run, "item") else {
@@ -329,14 +329,14 @@ fn worktree_field(run: &Site, field: &str) -> Option<String> {
 /// The branch a helper works on, from its worktree record.
 #[must_use]
 pub fn branch(site: &Site, helper: &str) -> Option<String> {
-    worktree_field(&site.for_run(helper), "branch")
+    worktree_field(&site.for_shift(helper), "branch")
 }
 
 /// The commits a helper made on its branch since it left its parent's, and whether its worktree
 /// holds changes not committed; `None` when its worktree is gone or cannot be read.
 #[must_use]
 pub fn commits(site: &Site, helper: &str) -> Option<(String, bool)> {
-    let run = site.for_run(helper);
+    let run = site.for_shift(helper);
     let wt = worktree_field(&run, "path").unwrap_or_default();
     let base = worktree_field(&run, "base").unwrap_or_default();
     let wt = std::path::Path::new(&wt);
@@ -366,7 +366,7 @@ pub fn commits(site: &Site, helper: &str) -> Option<(String, bool)> {
 /// how long ago it last called a tool.
 #[must_use]
 pub fn progress(site: &Site, helper: &str) -> String {
-    let run = site.for_run(helper);
+    let run = site.for_shift(helper);
     let mut out = String::new();
     if let Some((n, dirty)) = commits(site, helper) {
         put!(out, ", {n} commit(s)");
@@ -396,7 +396,7 @@ pub fn progress(site: &Site, helper: &str) -> String {
 /// branch.
 #[must_use]
 pub fn status_line(site: &Site, helper: &str) -> String {
-    let run = site.for_run(helper);
+    let run = site.for_shift(helper);
     let item = site
         .layout()
         .helper_field(helper, "item")

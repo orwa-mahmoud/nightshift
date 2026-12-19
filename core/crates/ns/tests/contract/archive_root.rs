@@ -46,7 +46,7 @@ fn the_archive_root_matches_the_shell() {
         ),
         (
             "live",
-            Some(r#"{"archive": {"root": "runs/night/receipts"}}"#),
+            Some(r#"{"archive": {"root": "shifts/night/receipts"}}"#),
             None,
             None,
         ),
@@ -77,16 +77,16 @@ fn the_archive_root_matches_the_shell() {
     ];
     for (name, rules, policy, ended) in cases {
         let site = Fixture::new(&format!("archive-{name}"));
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List\n");
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List\n");
         if let Some(rules) = rules {
             site.file("rules.json", rules);
         }
         if let Some(policy) = policy {
-            site.file("runs/night/run/shift-policy.json", policy);
+            site.file("shifts/night/runtime/shift-policy.json", policy);
         }
         if let Some(ended) = ended {
-            site.file("runs/night/run/.ended", ended);
+            site.file("shifts/night/runtime/.ended", ended);
         }
         let (expected, code) = shell(&site);
         let native = Site::open(&site.project, Some("night".to_owned())).expect("the site opens");

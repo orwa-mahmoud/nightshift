@@ -24,11 +24,11 @@ pub fn run(hook: &Hook) -> u8 {
     let Some(site) = hook.site(&workspace) else {
         return 0;
     };
-    let parent = site.selected_run().unwrap_or_default();
+    let parent = site.selected_shift().unwrap_or_default();
     let Some(helper) = helpers::by_subagent(&site, &parent, agent) else {
         return 0;
     };
-    let run = site.for_run(&helper);
+    let run = site.for_shift(&helper);
     let transcript = Some(hook.input.agent_transcript.as_str())
         .filter(|t| !t.is_empty())
         .map(|t| Path::new(t).to_path_buf())

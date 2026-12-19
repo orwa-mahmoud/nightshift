@@ -387,7 +387,7 @@ pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
         log("clock-out refused: the ended marker was not written");
         return false;
     }
-    if let Some(run) = site.selected_run() {
+    if let Some(run) = site.selected_shift() {
         crate::verbs::clean::after(
             site.workspace(),
             &run,

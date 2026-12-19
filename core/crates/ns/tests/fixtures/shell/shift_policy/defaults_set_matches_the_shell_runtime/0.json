@@ -27,8 +27,7 @@
       "path": ".nightshift/rules.json",
       "bytes": {
         "text": "{\n  \"alpha\": [\n    \"b\",\n    \"a\"\n  ],\n  \"shift\": {\n    \"execution\": \"review-first\",\n    \"hours\": 6,\n    \"isolation\": \"worktree\",\n    \"toolingPolicy\": \"review-missing\",\n    \"verificationProfile\": \"strict\"\n  },\n  \"watchMinutes\": 10,\n  \"zeta\": \"é\"\n}\n"
-      },
-      "keptTime": false
+      }
     }
   ]
 }

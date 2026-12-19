@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_model_lines \"$1\"",
     "bash",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/01-count-the-lines-in-each-note-c0un.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/count-lines/receipts/01-count-the-lines-in-each-note-c0un.md"
   ],
   "stdout": {
     "text": "Each note's line count is written next to its title. A three-line note is counted as three.\n"

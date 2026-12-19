@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{run_dir, run_name_ok, runs};
+use nightshift_domain::layout::{shift_dir, shift_name_ok, shifts};
 use nightshift_domain::worker_seats::{self, Role};
 use nightshift_infra::hosts::{known, worker_name_ok};
 use nightshift_infra::lock::PidLock;
@@ -138,7 +138,7 @@ fn dispatch(a: &Args) -> Result<String, Die> {
     if a.item.is_empty() && a.item_flags() {
         return Err(die(1, "pass --item with --plan or --run"));
     }
-    let site = Site::open(&workspace, super::named_run())
+    let site = Site::open(&workspace, super::named_shift())
         .map_err(|e| die(1, format!("the layout table cannot be read: {e}")))?;
     if !a.role.is_empty() {
         return set_role(&site, a);
@@ -303,27 +303,24 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         if key.is_empty() {
             return Err(die(2, "that plan name has nothing to name a file by"));
         }
-        let dir = site.path("plans").ok_or_else(|| {
-            die(2, "this workspace keeps plans in its drafting table; ns migrate-state moves it to the layout with plan files")
-        })?;
-        let file = dir.join(format!("{key}.md"));
-        return if is_plain_file(&file) {
-            Ok(file)
-        } else {
-            Err(die(2, format!("no plan named {}", a.plan)))
-        };
+        if nightshift_infra::plans::root(site).is_none() {
+            return Err(die(2, "this project keeps its plans in an older layout; preview the move with ns migrate-state, then make it with --apply"));
+        }
+        return nightshift_infra::plans::list_of(site, &a.plan)
+            .filter(|f| is_plain_file(f))
+            .ok_or_else(|| die(2, format!("no plan named {}", a.plan)));
     }
     if a.run.is_empty() {
         return Err(die(1, "pass --plan or --run with --item"));
     }
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         return Err(die(2, "--run needs a workspace that keeps named runs"));
     }
     let state = site.state();
-    if !(run_name_ok(&a.run)
-        && run_dir(state, &a.run).is_some_and(|d| state.root().join(d).is_dir()))
+    if !(shift_name_ok(&a.run)
+        && shift_dir(state, &a.run).is_some_and(|d| state.root().join(d).is_dir()))
     {
-        let all = runs(state);
+        let all = shifts(state);
         let list = if all.is_empty() {
             "none".to_owned()
         } else {
@@ -332,7 +329,7 @@ fn item_file(site: &Site, a: &Args) -> Result<PathBuf, Die> {
         return Err(die(2, format!("no run named {}; runs: {list}", a.run)));
     }
     let file = site
-        .for_run(&a.run)
+        .for_shift(&a.run)
         .path("punch-list")
         .filter(|f| is_plain_file(f));
     file.ok_or_else(|| die(2, format!("no punch list for {}", a.run)))

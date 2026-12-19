@@ -396,12 +396,17 @@ pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<Str
     if d.run.is_empty() || d.item.is_empty() {
         return None;
     }
-    // Each path is read with a leading `/`, so a folder at the top matches as any other.
-    let run = format!("/runs/{}/", d.run);
+    // Each path is read with a leading `/`, so a folder at the top matches as any other. The
+    // shift's receipts are in its own folder, live or filed under its name.
+    let live = format!("/{}/{}/", crate::layout::SHIFTS_FOLDER, d.run);
     let filed = format!("/{FILED_PREFIX}");
+    let filed_here = format!("{filed}{}/", d.run);
     let mut matches: Vec<&String> = receipts
         .iter()
-        .filter(|(item, path)| *item == d.item && format!("/{path}").contains(&run))
+        .filter(|(item, path)| {
+            let path = format!("/{path}");
+            *item == d.item && (path.contains(&live) || path.contains(&filed_here))
+        })
         .map(|(_, path)| path)
         .collect();
     matches.sort();
@@ -529,16 +534,25 @@ mod tests {
         let receipts = vec![
             (
                 "cc33".to_owned(),
-                "archive/2026-11-18/runs/live/receipts/01-x-cc33.md".to_owned(),
+                "archive/live/receipts/01-x-cc33.md".to_owned(),
             ),
             (
                 "cc33".to_owned(),
-                "runs/live/receipts/01-x-cc33.md".to_owned(),
+                "archive/other/receipts/01-x-cc33.md".to_owned(),
+            ),
+            (
+                "cc33".to_owned(),
+                "shifts/live/receipts/01-x-cc33.md".to_owned(),
             ),
         ];
         assert_eq!(
             linked_receipt(&d, &receipts).as_deref(),
-            Some("runs/live/receipts/01-x-cc33.md")
+            Some("shifts/live/receipts/01-x-cc33.md")
+        );
+        // Once the shift is filed, its own archive folder holds the receipt, not another's.
+        assert_eq!(
+            linked_receipt(&d, &receipts[..2]).as_deref(),
+            Some("archive/live/receipts/01-x-cc33.md")
         );
         assert_eq!(receipt_item_id("01-x-cc33.md").as_deref(), Some("cc33"));
     }
@@ -605,8 +619,8 @@ mod card_tests {
     #[test]
     fn a_decision_reads_its_card_and_whether_its_answer_was_a_follow_up() {
         let asked = "---\nkind: decision\nstatus: answered\nby: Ana\nask-until: 1700000600\non-timeout: wait\nask-state: waiting\nfollow-up: after the default was applied\n---\n# Which store?\n";
-        let d =
-            decision("runs/night/inbox/decisions/which-store-qq11.md", asked).expect("a decision");
+        let d = decision("shifts/night/inbox/decisions/which-store-qq11.md", asked)
+            .expect("a decision");
         let card = d.card.expect("it carries its card");
         assert_eq!(
             (card.until, card.on_timeout, card.state),
@@ -614,8 +628,8 @@ mod card_tests {
         );
         assert!(d.follow_up);
         let parked = "---\nkind: decision\nstatus: open\n---\n# Which store?\n";
-        let d =
-            decision("runs/night/inbox/decisions/which-store-qq11.md", parked).expect("a decision");
+        let d = decision("shifts/night/inbox/decisions/which-store-qq11.md", parked)
+            .expect("a decision");
         assert_eq!((d.card, d.follow_up), (None, false));
     }
 }

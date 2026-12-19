@@ -270,7 +270,12 @@ pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
         return Ok(false);
     }
     nightshift_infra::plan_room::leave(&site, "left it in the app")
-        .map(|()| true)
+        .map(|renamed| {
+            for line in renamed {
+                eprintln!("ns ui: plan {line}");
+            }
+            true
+        })
         .map_err(|e| format!("leaving the plan room of {}: {e}", project.display()))
 }
 

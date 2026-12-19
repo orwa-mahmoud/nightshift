@@ -46,16 +46,16 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
 }
 
 fn site(f: &Fixture, mode: &str) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file(
         "rules.json",
         "{\"receipts\": {\"evidence\": {\"fileMap\": \"on\"}}}\n",
     );
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         "# Punch List — night\n\n## Items\n\n- [x] **1. One.** <!-- id: aa11 -->\n",
     );
-    f.file("runs/night/receipts/01-one-aa11.md", "# 1. One\n\nWrote [the page](site/index.html) and `site/app.js` and `notes.md`, see `gone/x.txt`.\n");
+    f.file("shifts/night/receipts/01-one-aa11.md", "# 1. One\n\nWrote [the page](site/index.html) and `site/app.js` and `notes.md`, see `gone/x.txt`.\n");
     let code = f.project.join("code");
     std::fs::create_dir_all(code.join("src")).expect("the code folder");
     if mode == "repository" {
@@ -104,11 +104,11 @@ fn change(f: &Fixture) {
 }
 
 fn files(f: &Fixture) -> Vec<(String, String)> {
-    let root = f.project.join(".nightshift/runs/night");
+    let root = f.project.join(".nightshift/shifts/night");
     [
         "receipts/01-one-aa11.md",
         "receipts/shift-map.md",
-        "run/file-map",
+        "runtime/file-map",
     ]
     .iter()
     .map(|rel| {

@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use nightshift_domain::inbox;
-use nightshift_domain::layout::runs;
+use nightshift_domain::layout::shifts;
 use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::status::{
     building, deadline_remaining, entry_titles, open_title, opportunity_counts, parked_line,
@@ -56,7 +56,7 @@ pub fn missing(workspace: &Path) -> String {
 
 /// The one-line summary of a run: its state, open item and deadline.
 fn run_summary(site: &Site, run: &str) -> String {
-    let r = site.for_run(run);
+    let r = site.for_shift(run);
     let state = if r.path("stop").is_some_and(|p| is_plain_file(&p)) {
         "stopped"
     } else if r.path("ended").is_some_and(|p| is_plain_file(&p)) {
@@ -96,7 +96,7 @@ fn run_lines(out: &mut String, site: &Site, all: &[String]) {
 /// The report of a workspace with several runs and none named: the runs are the report.
 #[must_use]
 pub fn runs_only(site: &Site) -> String {
-    let all = runs(site.state());
+    let all = shifts(site.state());
     let mut out = format!(
         "Nightshift Status\nWorkspace:   {}\nRuns:        {}\n\nfacts\n",
         site.workspace().display(),
@@ -372,19 +372,10 @@ pub fn receipt_count(site: &Site) -> usize {
     receipts_folder(site).map_or(0, |d| receipt_files(&d).len())
 }
 
-/// The plans waiting in staging.
+/// The plans waiting to start.
 #[must_use]
 pub fn plan_count(site: &Site) -> usize {
-    site.path("plans")
-        .filter(|d| is_plain_folder(d))
-        .and_then(|d| fs::read_dir(d).ok())
-        .map_or(0, |e| {
-            e.filter_map(Result::ok)
-                .filter(|e| {
-                    e.path().extension().is_some_and(|x| x == "md") && is_plain_file(&e.path())
-                })
-                .count()
-        })
+    crate::plans::waiting(site).len()
 }
 
 /// The minutes between watchman checks, `NIGHTSHIFT_WATCH` first, as the rules state them.
@@ -427,7 +418,7 @@ pub fn stall_attempts(site: &Site) -> String {
 /// The full report of the site's run.
 #[must_use]
 pub fn report(site: &Site) -> String {
-    let all = runs(site.state());
+    let all = shifts(site.state());
     let punch = site.path("punch-list");
     let punch_text = plain_or_read(punch.clone());
     let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
@@ -499,7 +490,7 @@ fn facts(
     fact(out, "schema", &version_text(site).unwrap_or_default());
     run_lines(out, site, all);
     if all.len() > 1 {
-        fact(out, "run", &site.selected_run().unwrap_or_default());
+        fact(out, "run", &site.selected_shift().unwrap_or_default());
     }
     if !armed && open > 0 {
         fact(
@@ -628,7 +619,7 @@ fn work(out: &mut String, site: &Site) {
     } else {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
     }
-    for helper in helpers::of(site, &site.selected_run().unwrap_or_default()) {
+    for helper in helpers::of(site, &site.selected_shift().unwrap_or_default()) {
         fact(out, "helper", &helpers::status_line(site, &helper));
     }
 }

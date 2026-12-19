@@ -393,7 +393,7 @@ impl Ctx {
                 return Err(refuse_message(kind));
             }
             Some(
-                Site::open(&ws, super::named_run())
+                Site::open(&ws, super::named_shift())
                     .ok()
                     .and_then(|s| s.path("schedules"))
                     .unwrap_or_else(|| ns.join("schedules")),

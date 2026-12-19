@@ -198,7 +198,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "stallMax" => "0",
         "watchMinutes" => "10",
         "archive.automatic" => "false",
-        "archive.layout" => "\"date\"",
+        "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
         "handoff.enabled" | "receipts.enabled" => "true",

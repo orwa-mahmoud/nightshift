@@ -7,7 +7,7 @@
     "init"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/night/run/evidence/findings.jsonl\n"
+    "text": "<root0.c>/.nightshift/shifts/night/runtime/evidence/findings.jsonl\n"
   },
   "stderr": {
     "text": ""
@@ -16,19 +16,19 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence"
+      "dir": ".nightshift/shifts/night/runtime/evidence"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence/raw"
+      "dir": ".nightshift/shifts/night/runtime/evidence/raw"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/evidence/findings.jsonl",
+      "path": ".nightshift/shifts/night/runtime/evidence/findings.jsonl",
       "bytes": {
         "text": ""
       },
@@ -36,7 +36,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/evidence/schema-version",
+      "path": ".nightshift/shifts/night/runtime/evidence/schema-version",
       "bytes": {
         "text": "1\n"
       },

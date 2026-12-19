@@ -26,21 +26,21 @@ const OPEN: &str = "# Punch List — day\n\n## Items\n\n- [ ] **1. Open.** <!-- 
 
 /// A finished run, a working run, a stopped run, each with scratch, and the finished one's records.
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", DONE);
-    f.file("runs/night/run/.shift-pulse", "pulse\n");
-    f.file("runs/night/run/.list-seen", "seen\n");
-    f.file("runs/night/run/shift-log.md", "# Shift log\n");
-    f.file("runs/night/run/usage/session-1.tsv", "turn\t1\n");
-    f.file("runs/night/receipts/1-done-aa11.md", "# 1. Done.\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", DONE);
+    f.file("shifts/night/runtime/.shift-pulse", "pulse\n");
+    f.file("shifts/night/runtime/.list-seen", "seen\n");
+    f.file("shifts/night/runtime/shift-log.md", "# Shift log\n");
+    f.file("shifts/night/runtime/usage/session-1.tsv", "turn\t1\n");
+    f.file("shifts/night/receipts/1-done-aa11.md", "# 1. Done.\n");
     // The site lock, left by a holder long gone, while another run still works.
-    f.file("run/.lock.d/pid", "999999\n");
-    f.file("runs/day/punch-list.md", OPEN);
-    f.file("runs/day/run/.shift-armed", "");
-    f.file("runs/day/run/.shift-pulse", "pulse\n");
-    f.file("runs/dusk/punch-list.md", OPEN);
-    f.file("runs/dusk/STOP", "");
-    f.file("runs/dusk/run/.shift-pulse", "pulse\n");
+    f.file("runtime/.lock.d/pid", "999999\n");
+    f.file("shifts/day/punch-list.md", OPEN);
+    f.file("shifts/day/runtime/.shift-armed", "");
+    f.file("shifts/day/runtime/.shift-pulse", "pulse\n");
+    f.file("shifts/dusk/punch-list.md", OPEN);
+    f.file("shifts/dusk/STOP", "");
+    f.file("shifts/dusk/runtime/.shift-pulse", "pulse\n");
 }
 
 fn at(f: &Fixture, rel: &str) -> std::path::PathBuf {
@@ -53,7 +53,7 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
     site(&f);
     let link_target = f.project.join("elsewhere.txt");
     std::fs::write(&link_target, "not Nightshift's").unwrap();
-    symlink(&link_target, &at(&f, "runs/night/run/.stall"));
+    symlink(&link_target, &at(&f, "shifts/night/runtime/.stall"));
     let before = tree(&f.project.join(".nightshift"), &f.project);
 
     let (out, code) = clean(&f, &["--preview"]);
@@ -68,22 +68,28 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
         out.lines()
             .any(|l| l.starts_with(prefix) && l.contains(&path))
     };
-    assert!(line("candidate", "runs/night/run/.shift-pulse"), "{out}");
-    assert!(line("candidate", "runs/night/run/.list-seen"), "{out}");
     assert!(
-        line("skipped", "run/.lock.d"),
+        line("candidate", "shifts/night/runtime/.shift-pulse"),
+        "{out}"
+    );
+    assert!(
+        line("candidate", "shifts/night/runtime/.list-seen"),
+        "{out}"
+    );
+    assert!(
+        line("skipped", "runtime/.lock.d"),
         "a shared lock stays while a run works: {out}"
     );
     assert!(
-        line("skipped", "runs/day/run/.shift-pulse"),
+        line("skipped", "shifts/day/runtime/.shift-pulse"),
         "the working run's scratch stays: {out}"
     );
     assert!(
-        line("skipped", "runs/dusk/run/.shift-pulse"),
+        line("skipped", "shifts/dusk/runtime/.shift-pulse"),
         "a stopped run is not finished: {out}"
     );
     assert!(
-        line("skipped", "runs/night/run/.stall"),
+        line("skipped", "shifts/night/runtime/.stall"),
         "a link is never followed: {out}"
     );
     assert!(
@@ -93,21 +99,25 @@ fn clean_takes_only_settled_scratch_and_a_second_sweep_finds_nothing() {
 
     let (out, code) = clean(&f, &["--apply"]);
     assert_eq!(code, 0, "{out}");
-    for gone in ["runs/night/run/.shift-pulse", "runs/night/run/.list-seen"] {
+    for gone in [
+        "shifts/night/runtime/.shift-pulse",
+        "shifts/night/runtime/.list-seen",
+    ] {
         assert!(!at(&f, gone).exists(), "{gone} stayed: {out}");
     }
     for kept in [
-        "runs/day/run/.shift-pulse",
-        "runs/dusk/run/.shift-pulse",
-        "runs/night/run/usage/session-1.tsv",
-        "runs/night/receipts/1-done-aa11.md",
+        "shifts/day/runtime/.shift-pulse",
+        "shifts/dusk/runtime/.shift-pulse",
+        "shifts/night/runtime/usage/session-1.tsv",
+        "shifts/night/receipts/1-done-aa11.md",
     ] {
         assert!(at(&f, kept).exists(), "{kept} was taken: {out}");
     }
     assert!(
-        link_target.exists() && std::fs::symlink_metadata(at(&f, "runs/night/run/.stall")).is_ok()
+        link_target.exists()
+            && std::fs::symlink_metadata(at(&f, "shifts/night/runtime/.stall")).is_ok()
     );
-    let log = std::fs::read_to_string(at(&f, "runs/night/run/shift-log.md")).unwrap();
+    let log = std::fs::read_to_string(at(&f, "shifts/night/runtime/shift-log.md")).unwrap();
     assert!(log.contains("cleaner: removed 2 leftover(s)"), "{log}");
 
     // Again: nothing more to reclaim, and nothing else changes.
@@ -130,8 +140,8 @@ fn clean_follows_the_owners_exclusions_and_keeps_a_held_lock() {
         "{\n  \"cleanup\": { \"exclude\": [\"list-seen\"] }\n}\n",
     );
     // The site lock's holder is the test itself, which runs; no run works.
-    f.file("run/.lock.d/pid", &format!("{}\n", std::process::id()));
-    std::fs::remove_file(at(&f, "runs/day/run/.shift-armed")).unwrap();
+    f.file("runtime/.lock.d/pid", &format!("{}\n", std::process::id()));
+    std::fs::remove_file(at(&f, "shifts/day/runtime/.shift-armed")).unwrap();
     let (out, code) = clean(&f, &["--run", "night"]);
     assert_eq!(code, 0, "{out}");
     let skipped = |rel: &str| {
@@ -139,16 +149,16 @@ fn clean_follows_the_owners_exclusions_and_keeps_a_held_lock() {
             .any(|l| l.starts_with("skipped") && l.contains(rel))
     };
     assert!(
-        skipped("run/.list-seen") && out.contains("your settings exclude it"),
+        skipped("runtime/.list-seen") && out.contains("your settings exclude it"),
         "{out}"
     );
     assert!(
-        skipped("/run/.lock.d") && out.contains("still runs"),
+        skipped("/runtime/.lock.d") && out.contains("still runs"),
         "{out}"
     );
-    assert!(!out.contains("runs/day/"), "--run names one run: {out}");
+    assert!(!out.contains("shifts/day/"), "--run names one run: {out}");
     assert_eq!(clean(&f, &["--run", "nope"]).1, 1);
-    assert!(Path::new(&at(&f, "run/.lock.d")).exists());
+    assert!(Path::new(&at(&f, "runtime/.lock.d")).exists());
 }
 
 #[test]

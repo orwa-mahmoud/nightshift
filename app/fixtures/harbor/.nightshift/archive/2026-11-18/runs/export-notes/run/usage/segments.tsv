@@ -1,2 +1,0 @@
-sess-mina	claude	claude-sonnet	payload	0	input=0,cache_write=0,cache_read=0,output=0,reasoning=0	input=1000,cache_write=200,cache_read=3000,output=400,reasoning=50
-sess-helper	cursor	composer-2.5	payload	0	input=0,cache_write=0,cache_read=0,output=0,reasoning=0	input=800,cache_write=100,cache_read=2000,output=300,reasoning=40

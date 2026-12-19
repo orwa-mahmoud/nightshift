@@ -14,9 +14,9 @@ use crate::support::{execute, Fixture};
 const PUNCH: &str = "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
 fn site_with(f: &Fixture, ask_owner: &str) -> Site {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
     f.file("rules.json", &format!("{{\"askOwner\": {ask_owner}}}\n"));
     Site::open(&f.project, Some("night".into())).expect("the site opens")
 }
@@ -44,7 +44,7 @@ fn parked(f: &Fixture, site: &Site, title: &str) -> (std::path::PathBuf, String)
         &format!("- {title} · Default: the first one. · Either would do."),
     )
     .expect("the decision parks");
-    let dir = f.project.join(".nightshift/runs/night/inbox/decisions");
+    let dir = f.project.join(".nightshift/shifts/night/inbox/decisions");
     let file = std::fs::read_dir(&dir)
         .expect("the decisions folder reads")
         .filter_map(Result::ok)
@@ -74,7 +74,7 @@ fn until(file: &Path, at: i64) {
 }
 
 fn owner_messages(f: &Fixture) -> Vec<String> {
-    std::fs::read_to_string(f.project.join(".nightshift/runs/night/inbox/messages.md"))
+    std::fs::read_to_string(f.project.join(".nightshift/shifts/night/inbox/messages.md"))
         .unwrap_or_default()
         .split("\n## Owner")
         .skip(1)
@@ -89,8 +89,8 @@ fn tick(site: &Site) -> String {
 #[test]
 fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
     let f = Fixture::new("ask-settings");
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
     f.file("rules.json", "{\"shift\": {\"isolation\": \"none\"}}\n");
     assert_eq!(
         ns(&f, &["ask-owner"]).0,
@@ -142,7 +142,7 @@ fn in_default_mode_a_parked_decision_is_as_it_always_was() {
     let site = site_with(&f, "{\"mode\": \"default\"}");
     let (file, _) = parked(&f, &site, "Which store?");
     assert_eq!(Card::of(&read(&file)), None);
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     assert!(!tick(&site).contains("Which store?"));
 }
 
@@ -158,7 +158,7 @@ fn a_card_opens_once_and_its_time_runs_out_once_each_rule_its_own_way() {
             &f,
             &format!("{{\"mode\": \"ask\", \"waitMinutes\": 7, \"onTimeout\": \"{rule}\"}}"),
         );
-        f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+        f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
         let (file, id) = parked(&f, &site, "Which store?");
         let card = Card::of(&read(&file)).expect("the decision carries its card");
         let now = nightshift_infra::clock::epoch_now();
@@ -273,7 +273,7 @@ fn the_first_answer_takes_effect_once_and_a_retry_changes_nothing() {
     );
     assert!(!sent[0].contains("follow-up"));
     // The shift reads it at its next step, and the answered card says nothing more.
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     let told = tick(&site);
     assert!(
         told.contains("Answer to the decision 'Which store?'"),
@@ -325,7 +325,7 @@ fn a_late_answer_to_a_deferred_or_waiting_decision_answers_it() {
             &f,
             &format!("{{\"mode\": \"ask\", \"onTimeout\": \"{rule}\"}}"),
         );
-        f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+        f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
         let (file, id) = parked(&f, &site, "Which store?");
         until(&file, nightshift_infra::clock::epoch_now() - 60);
         assert!(

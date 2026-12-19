@@ -15,19 +15,19 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs"
+      "dir": ".nightshift/shifts"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/.unnamed"
+      "dir": ".nightshift/shifts/.unnamed"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/.unnamed/run"
+      "dir": ".nightshift/shifts/.unnamed/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/.unnamed/run/shift-log.md",
+      "path": ".nightshift/shifts/.unnamed/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:26 (UTC+04:00) · plan room closed by the owner: typed the start command (conversation s1)\n"
       },
@@ -35,7 +35,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/plan-room",
+      "path": ".nightshift/runtime/plan-room",
       "removed": true
     }
   ]

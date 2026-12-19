@@ -17,7 +17,7 @@ pub const OPENS: &str = "Handoff from the run's records:";
 #[must_use]
 pub fn brief(site: &Site) -> String {
     let shown = |key: &str| site.path(key).map(|p| p.display().to_string());
-    let run = site.selected_run().unwrap_or_default();
+    let run = site.selected_shift().unwrap_or_default();
     let mut out = format!("{OPENS}\n");
     let _ = writeln!(
         out,

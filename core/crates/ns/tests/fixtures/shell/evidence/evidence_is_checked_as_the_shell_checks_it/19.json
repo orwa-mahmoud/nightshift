@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "7. Hold.",
     "the  device\tis gone"
   ],
@@ -20,11 +20,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox"
+      "dir": ".nightshift/shifts/night/inbox"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/snag-log.md",
+      "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
         "text": "# Snag Log\n\n- 7. Hold. · the device is gone · accepted-tradeoff · 2026-12-12\n"
       },
@@ -32,7 +32,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/punch-list.md",
+      "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
         "text": "# Punch List — night\n\n## Items\n\n- [x] **1. Shots.** <!-- id: aa11 -->\n  - Evidence: `a.png` `b.json` kind: ui check: block\n- [x] **2. Report.** <!-- id: bb22 -->\n  - Evidence: `r.txt` check:report\n- [x] **3. Off.** <!-- id: cc33 -->\n  - Evidence: `x.txt` check: off\n- [ ] **4. Kind.** <!-- id: dd44 -->\n  - Evidence: kind: nosuch kind: docs check: block\n- [x] **5. Gone.** <!-- id: ee55 -->\n  - Evidence: `g.txt` check: block\n- [x] **6. Db.** <!-- id: ff66 -->\n  - Evidence: check: report\n- [-] **7. Hold.** <!-- id: gg77 -->\n  - Evidence: `h.txt` check: block\n- [ ] **8. Park.** <!-- id: hh88 -->\n  - Evidence: `p.txt` unavailable: park\n- [ ] **9. Note.** <!-- id: ii99 -->\n  - Evidence: check: report\n"
       },
@@ -40,7 +40,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/07-hold-gg77.md",
+      "path": ".nightshift/shifts/night/receipts/07-hold-gg77.md",
       "bytes": {
         "text": "# 7. Hold.\n\n<!-- nightshift:evidence-unavailable -->\nh.txt: unavailable — the device is gone\n<!-- /nightshift:evidence-unavailable -->\n"
       },

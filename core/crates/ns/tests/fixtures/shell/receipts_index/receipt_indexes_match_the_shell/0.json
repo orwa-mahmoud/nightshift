@@ -16,7 +16,7 @@
   "changes": [
     {
       "root": 0,
-      "path": "0-shell/.nightshift/runs/tidy-logs/run/.parking-entries",
+      "path": "0-shell/.nightshift/shifts/tidy-logs/runtime/.parking-entries",
       "bytes": {
         "text": "# Decisions\n\n---\n\n- Ship the tidy pass tonight · Drop blank lines in this pass, and leave the rest of the log format alone. · answered by Jules Okonkwo: 2026-12-01 22:20 (UTC+04:00)\n**Default:** ship the tidy pass.\n**Rollback:** put the blank lines back.\n\n- Keep the column name · The notes already use \"Title\" as the column heading. Renaming it would break the one reader.\n**Default:** keep the heading.\n**Rollback:** rename the column and update the reader.\n\n"
       },

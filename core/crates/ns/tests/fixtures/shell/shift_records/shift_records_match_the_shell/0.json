@@ -18,7 +18,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"receipts\": {\"enabled\": true, \"usage\": \"off\"}, \"shift\": {\"itemBudget\": \"soft 2h\"}}\n"
       },

@@ -50,7 +50,7 @@ pub fn run(args: &[String]) -> u8 {
             return 1;
         }
     };
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(site) => site,
         Err(e) => {
             eprintln!("preflight-needs: the layout table cannot be read: {e}");

@@ -18,19 +18,19 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence"
+      "dir": ".nightshift/shifts/night/runtime/evidence"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/evidence/raw"
+      "dir": ".nightshift/shifts/night/runtime/evidence/raw"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/evidence/findings.jsonl",
+      "path": ".nightshift/shifts/night/runtime/evidence/findings.jsonl",
       "bytes": {
         "text": "{\"action\":\"\",\"confidence\":\"high\",\"digest\":\"cf76b3e2eefe250c9d1d64d320f90fc77d5ae6a646307bd03e71c741ad579410\",\"disposition\":\"\",\"domain\":\"tests\",\"firstSeen\":\"2026-12-12T08:00:00Z\",\"fix\":\"\",\"host\":\"claude\",\"id\":\"f1\",\"impact\":\"developer\",\"ladder\":\"measured\",\"lastChecked\":\"2026-12-12T08:00:00Z\",\"locator\":\"src/a.rs:1\",\"message\":\"caf\\u00e9 | two\\nlines\",\"promoteBy\":\"prose\",\"rollback\":\"\",\"schemaVersion\":1,\"scope\":\"repo\",\"severity\":\"low\",\"source\":\"cargo test\",\"sourceClass\":\"unknown\",\"sourceCommand\":\"cargo test\",\"status\":\"open\",\"verificationLocator\":\"\",\"workTarget\":\"/w\"}\n"
       },
@@ -38,7 +38,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/evidence/schema-version",
+      "path": ".nightshift/shifts/night/runtime/evidence/schema-version",
       "bytes": {
         "text": "1\n"
       },

@@ -22,12 +22,12 @@ fn made_up_key() -> String {
 }
 
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
     );
 }
@@ -74,7 +74,7 @@ fn passed(
 }
 
 fn events(f: &Fixture) -> String {
-    let dir = f.project.join(".nightshift/runs/night/run/events");
+    let dir = f.project.join(".nightshift/shifts/night/runtime/events");
     let mut text = String::new();
     for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
         text.push_str(&std::fs::read_to_string(entry.path()).expect("a stream reads"));
@@ -315,12 +315,12 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
 fn a_helpers_commands_stand_under_the_item_it_was_given() {
     let f = worked("observed-helper");
     f.file(
-        "runs/night/helpers/helper-bb22/run/helper",
+        "shifts/night/agents/helper-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     // The helper names the item in its own words; its whole run is that item all the same.
     f.file(
-        "runs/night/helpers/helper-bb22/run/events/session-h1-laptop.jsonl",
+        "shifts/night/agents/helper-bb22/runtime/events/session-h1-laptop.jsonl",
         "{\"id\":\"command-h1\",\"at\":1700000001,\"kind\":\"command\",\"worker\":\"h1\",\"item\":\"1. Its own.\",\"reason\":\"npm test\",\"data\":{\"tool\":\"Shell\",\"shown\":\"npm test\",\"scope\":\"app\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"h1\",\"bytes\":0}}\n",
     );
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");

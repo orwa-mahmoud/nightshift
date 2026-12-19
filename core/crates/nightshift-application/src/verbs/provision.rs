@@ -121,7 +121,7 @@ pub fn run_recover(args: &[String]) -> u8 {
     } else {
         host
     };
-    match Site::open(&workspace, super::named_run()) {
+    match Site::open(&workspace, super::named_shift()) {
         Ok(site) => settle(&site, rollback, diagnose),
         Err(e) => {
             eprintln!("provision-recover: the layout table cannot be read: {e}");
@@ -423,7 +423,7 @@ pub fn run(args: &[String]) -> u8 {
         return die(&format!("cannot cd to {project}"));
     };
     let workspace = workspace_root(&host).unwrap_or_else(|_| host.clone());
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => return die(&format!("the layout table cannot be read: {e}")),
     };

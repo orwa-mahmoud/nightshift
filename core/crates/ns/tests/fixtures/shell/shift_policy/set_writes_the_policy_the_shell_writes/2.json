@@ -9,7 +9,7 @@
     "<root0.c>/.nightshift/candidate.json"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/runs/night/run/shift-policy.json\n"
+    "text": "<root0.c>/.nightshift/shifts/night/runtime/shift-policy.json\n"
   },
   "stderr": {
     "text": ""
@@ -18,23 +18,21 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/punch-list.md",
+      "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
-        "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: qgnt -->\n- [ ] **2. Two.** <!-- id: kgj4 -->\n"
-      },
-      "keptTime": false
+        "text": "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: jdmn -->\n- [ ] **2. Two.** <!-- id: vkpy -->\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-policy.json",
+      "path": ".nightshift/shifts/night/runtime/shift-policy.json",
       "bytes": {
-        "text": "{\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\",\n  \"createdAt\": \"2026-12-12T00:00:00Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"reviewer\"\n  },\n  \"itemsDigest\": \"78f0a0d2e05e39eff2370adb798cdce42cefe233bee9c6d7e26652d1dc54a7e4\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"copyIn\": [\n      \"a\"\n    ],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"9f2c40ab77e51d63\",\n  \"source\": \"composition\",\n  \"toolingPolicy\": \"existing-tools\",\n  \"verificationLevel\": \"final\",\n  \"workers\": {\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"helper\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  }\n}\n"
-      },
-      "keptTime": false
+        "text": "{\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\",\n  \"createdAt\": \"2026-12-12T00:00:00Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"reviewer\"\n  },\n  \"itemsDigest\": \"cfadd9fbbf5f190d1e3f4ba4fe0a8a5670d162db5a139a04e9ab2040f1b9c1d2\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"copyIn\": [\n      \"a\"\n    ],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"9f2c40ab77e51d63\",\n  \"source\": \"composition\",\n  \"toolingPolicy\": \"existing-tools\",\n  \"verificationLevel\": \"final\",\n  \"workers\": {\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"helper\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  }\n}\n"
+      }
     }
   ]
 }

@@ -817,8 +817,13 @@ fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), p)))
         .collect();
-    for run in nightshift_domain::layout::runs(site.state()) {
-        if let Some(p) = site.for_run(&run).path("run-plan-record") {
+    for plan in nightshift_infra::plans::waiting(site) {
+        if let Some(p) = nightshift_infra::plans::path_in(site, "plan-history", &plan.key) {
+            files.push((plan.key, p));
+        }
+    }
+    for run in nightshift_domain::layout::shifts(site.state()) {
+        if let Some(p) = site.for_shift(&run).path("shift-plan-record") {
             files.push((run, p));
         }
     }

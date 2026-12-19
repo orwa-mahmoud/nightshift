@@ -20,23 +20,23 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox"
+      "dir": ".nightshift/shifts/night/inbox"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/inbox/decisions"
+      "dir": ".nightshift/shifts/night/inbox/decisions"
     },
     {
       "root": 0,
       "path": ".nightshift/decisions.md",
       "bytes": {
-        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](runs/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md) | night | open | Item 1 — One. |  | 2026-12-12 |\n"
+        "text": "# Decisions\n\nAnswer a decision in its own file, or with `ns decide`.\n\n| Decision | Shift | Status | Item | By | Date |\n| --- | --- | --- | --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](shifts/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md) | night | open | Item 1 — One. |  | 2026-12-12 |\n"
       },
       "keptTime": false
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md",
+      "path": ".nightshift/shifts/night/inbox/decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md",
       "bytes": {
         "text": "---\nkind: decision\nrun: night\nitem: Item 1 — One.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\n"
       },
@@ -44,7 +44,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/inbox/parking-lot.md",
+      "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
         "text": "# Parking lot\n\n<!-- nightshift:nav -->\n[Decisions](../../../decisions.md)\n<!-- /nightshift:nav -->\n\nAnswer a decision in its own file, or with `ns decide`. A bullet below the line becomes a decision.\n\n| Decision | Status | Item | By | Date |\n| --- | --- | --- | --- | --- |\n| [[notice] 2026-12-12 18:41:59 (UTC+04:00) — rules.json broke (trailing comma). The shift keeps enforcing the last rules that read correctly until the file is fixed.](decisions/notice-2026-12-12-18-41-59-utc-04-00-rules-json-broke-traili-az11.md) | open | Item 1 — One. |  | 2026-12-12 |\n\n---\n"
       },
@@ -52,7 +52,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules-noted",
+      "path": ".nightshift/shifts/night/runtime/last-rules-noted",
       "bytes": {
         "text": ""
       },
@@ -60,7 +60,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:59 (UTC+04:00) · rules.json could not be read (trailing comma); the shift keeps the last rules that read correctly\n"
       },

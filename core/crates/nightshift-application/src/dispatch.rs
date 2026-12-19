@@ -267,14 +267,14 @@ fn refuse_unwritable_state(verb: &str, args: &[String], ws: &Path) -> Option<u8>
 
 /// The run this conversation is on, as `NIGHTSHIFT_RUN`, when it can be told and none is named.
 fn select_run(ws: &Path) {
-    if verbs::named_run().is_some_and(|r| !r.is_empty()) {
+    if verbs::named_shift().is_some_and(|r| !r.is_empty()) {
         return;
     }
     let session = nightshift_infra::hosts::bound_session();
     let Ok(site) = Site::open(ws, None) else {
         return;
     };
-    if let Some(run) = site.for_session(&session).selected_run() {
+    if let Some(run) = site.for_session(&session).selected_shift() {
         std::env::set_var("NIGHTSHIFT_RUN", run);
     }
 }

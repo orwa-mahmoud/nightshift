@@ -47,12 +47,12 @@ const PUNCH: &str = "# Punch List — night\n\nUse one helper at a time.\n\n## I
 /// An armed run owned by conversation `s1`, whose ticked item is already marked, so each pulse
 /// works from the same record whatever second it runs in.
 fn armed(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", PUNCH);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-session", "s1\n\n\n\nclaude\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", PUNCH);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     f.file(
-        "runs/night/run/usage/marks.tsv",
+        "shifts/night/runtime/usage/marks.tsv",
         "1700000000\t\t\tarm\t\n1700000060\t1. Done one.\t\ttick\t\n",
     );
 }
@@ -79,10 +79,10 @@ fn the_pulse_starts_and_ticks_items() {
     let seen = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/run/usage/previous-pulse",
+            "shifts/night/runtime/usage/previous-pulse",
             "active\t2. Open two.\nticked\t0\n",
         );
-        f.file("runs/night/run/usage/previous-ticked", "");
+        f.file("shifts/night/runtime/usage/previous-ticked", "");
     };
     compare_hook(
         "pulse-ticked",
@@ -116,10 +116,10 @@ fn the_pulse_passes_on_messages_stops_and_questions() {
     let messages = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/run/usage/previous-pulse",
+            "shifts/night/runtime/usage/previous-pulse",
             "active\t2. Open two.\nticked\t1\n",
         );
-        f.file("runs/night/run/messages.md", "# Messages\n\n## Owner · 2026-12-12 10:00:00 (UTC+04:00)\n\nPlease look at the login page.\n\n## Worker · 2026-12-12 10:01:00 (UTC+04:00)\n\nOn it.\n\n## Owner · 2026-12-12 10:05:00 (UTC+04:00)\n\nAnd the footer.\n");
+        f.file("shifts/night/runtime/messages.md", "# Messages\n\n## Owner · 2026-12-12 10:00:00 (UTC+04:00)\n\nPlease look at the login page.\n\n## Worker · 2026-12-12 10:01:00 (UTC+04:00)\n\nOn it.\n\n## Owner · 2026-12-12 10:05:00 (UTC+04:00)\n\nAnd the footer.\n");
     };
     compare_hook(
         "pulse-messages",
@@ -134,7 +134,7 @@ fn the_pulse_passes_on_messages_stops_and_questions() {
     );
     let stopped = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/STOP", "owner\n");
+        f.file("shifts/night/STOP", "owner\n");
     };
     compare_hook(
         "pulse-stop",
@@ -154,11 +154,11 @@ fn the_pulse_passes_on_messages_stops_and_questions() {
             "{\"askOwner\":{\"enabled\":true,\"waitMinutes\":1}}\n",
         );
         f.file(
-            "runs/night/inbox/parking-lot.md",
+            "shifts/night/inbox/parking-lot.md",
             "# Parking lot\n\n---\n\n- Which colour? · waiting for owner\n",
         );
         f.file(
-            "runs/night/run/.ask-owner-seen",
+            "shifts/night/runtime/.ask-owner-seen",
             "1700000000\twaiting\tWhich colour?\n",
         );
     };
@@ -181,13 +181,16 @@ fn the_pulse_reports_a_budget_and_a_progress_update() {
     let p = payload("s1");
     let budget = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n  - Budget: soft 1s, hard 2h\n");
+        f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. Open one.** <!-- id: aa11 -->\n  - Budget: soft 1s, hard 2h\n");
         f.file(
-            "runs/night/run/usage/previous-pulse",
+            "shifts/night/runtime/usage/previous-pulse",
             "active\t1. Open one.\nticked\t0\n",
         );
-        f.file("runs/night/run/usage/marks.tsv", "1700000000\t\t\tarm\t\n");
-        f.file("runs/night/run/usage/active", "1. Open one.\n");
+        f.file(
+            "shifts/night/runtime/usage/marks.tsv",
+            "1700000000\t\t\tarm\t\n",
+        );
+        f.file("shifts/night/runtime/usage/active", "1. Open one.\n");
     };
     compare_hook(
         "pulse-budget",
@@ -203,12 +206,15 @@ fn the_pulse_reports_a_budget_and_a_progress_update() {
     let due = |f: &Fixture| {
         armed(f);
         f.file(
-            "runs/night/run/usage/previous-pulse",
+            "shifts/night/runtime/usage/previous-pulse",
             "active\t2. Open two.\nticked\t1\n",
         );
-        f.file("runs/night/run/usage/marks.tsv", "1700000000\tarm\t\n");
         f.file(
-            "runs/night/receipts/02-open-two-bb22.md",
+            "shifts/night/runtime/usage/marks.tsv",
+            "1700000000\tarm\t\n",
+        );
+        f.file(
+            "shifts/night/receipts/02-open-two-bb22.md",
             "# 2. Open two.\n\nApproach.\n",
         );
     };
@@ -249,7 +255,7 @@ fn the_pulse_reads_usage_on_each_host() {
     );
     let codex_site = |f: &Fixture| {
         armed(f);
-        f.file("runs/night/run/.shift-session", "s1\n\n\n\ncodex\n");
+        f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\ncodex\n");
     };
     let p = payload("s1");
     let x = codex;

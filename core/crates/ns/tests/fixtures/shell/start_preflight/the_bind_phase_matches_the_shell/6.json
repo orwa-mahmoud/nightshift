@@ -19,25 +19,24 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:42:10 (UTC+04:00) · start: refused at bind (copies) - removed .shift-armed and .shift-session and reset the lease; nothing was armed\n"
-      },
-      "keptTime": false
+        "text": "2026-12-12 01:57:46 (UTC+04:00) · start: refused at bind (copies) - removed .shift-armed and .shift-session and reset the lease; nothing was armed\n"
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-armed",
+      "path": ".nightshift/shifts/night/runtime/.shift-armed",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-lease",
+      "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "removed": true
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "removed": true
     }
   ]

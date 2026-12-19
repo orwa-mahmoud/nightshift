@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "{\"capabilityId\":\"lint-tool\",\"finished\":true,\"ok\":true,\"recovered\":true,\"setupCommit\":\"935a939a6295a6d70a77c7fb8d54cc643ee50c6a\",\"touched\":[\"tool.json\"]}\n"
+    "text": "{\"capabilityId\":\"lint-tool\",\"finished\":true,\"ok\":true,\"recovered\":true,\"setupCommit\":\"270634d2a38fd1ce22f949ff2d62499a9c54eeaf\",\"touched\":[\"tool.json\"]}\n"
   },
   "stderr": {
     "text": ""
@@ -15,91 +15,14 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".git/objects/43"
-    },
-    {
-      "root": 0,
-      "dir": ".git/objects/93"
-    },
-    {
-      "root": 0,
-      "dir": ".git/objects/dc"
-    },
-    {
-      "root": 0,
-      "path": ".git/COMMIT_EDITMSG",
+      "path": ".nightshift/runtime/capabilities.json",
       "bytes": {
-        "text": "chore(tooling): lint-tool\n"
-      },
-      "keptTime": false
+        "text": "{\n  \"items\": [\n    {\n      \"capability\": \"other\"\n    },\n    {\n      \"capability\": \"lint-tool\",\n      \"command\": \"lint --version\",\n      \"configFiles\": [\n        \"./tool.json\"\n      ],\n      \"recipeVersion\": 2,\n      \"setupCommit\": \"270634d2a38fd1ce22f949ff2d62499a9c54eeaf\",\n      \"source\": \"recipe\",\n      \"verifiedAt\": \"2026-12-19T21:51:03Z\"\n    }\n  ],\n  \"schemaVersion\": 1,\n  \"tickProof\": false,\n  \"updatedAt\": \"2026-12-19T21:51:03Z\"\n}\n"
+      }
     },
     {
       "root": 0,
-      "path": ".git/index",
-      "bytes": {
-        "hex": "4449524300000002000000016b1d5d2a06f8fa7e6b1d5d2a06f8fa7e010000100e81a570000081a4000001f5000000140000000edc4d3806b7ad80847b7c5c22fb577d84b15580f50009746f6f6c2e6a736f6e005452454500000019003120300a437456fde6884ca42bc8f025be5e665a2d8b371d4e4637ab5530ac1cd9570e81e71c7a3424a72941"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/logs/HEAD",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 ffb5aea722ad5d9e4d86a31429a16758a4dea373 t <t@example.invalid> 1767225600 +0000\tcommit (initial): start\nffb5aea722ad5d9e4d86a31429a16758a4dea373 935a939a6295a6d70a77c7fb8d54cc643ee50c6a Nightshift Test <test@example.invalid> 1797086506 +0400\tcommit: chore(tooling): lint-tool\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/logs/refs/heads/main",
-      "bytes": {
-        "text": "0000000000000000000000000000000000000000 ffb5aea722ad5d9e4d86a31429a16758a4dea373 t <t@example.invalid> 1767225600 +0000\tcommit (initial): start\nffb5aea722ad5d9e4d86a31429a16758a4dea373 935a939a6295a6d70a77c7fb8d54cc643ee50c6a Nightshift Test <test@example.invalid> 1797086506 +0400\tcommit: chore(tooling): lint-tool\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/objects/43/7456fde6884ca42bc8f025be5e665a2d8b371d",
-      "bytes": {
-        "hex": "78012b294a4d553036673034303033315128c9cfcfd1cb2acecf63b8e36bc1b67d6d434b754d8cd2eff0da968da10d5f014ea61142"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/objects/93/5a939a6295a6d70a77c7fb8d54cc643ee50c6a",
-      "bytes": {
-        "hex": "78019d8e4b8ec230104459fb14bd6484408eedb61d84469c60565ca063b789a57c5068461c9fc011d854e96dea559ac7b10a18d41b5998c1d9e0d097cc3e4697c8992ec5a20d768cec3d92c9b1b3a1c9ea460b4f02a574484cc118ca985b76397ab28d332d353e602497996cb08a1ed2cf0bfcd56b2ff7be16810bdf054eb2e6999f34de063ed4e99f869a7fa1096dd0d1a3f6b0d34e6b953e3f85bf5f5069f5f356e679a8d3f5e7086bc9fe8dea050f8051ad"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/objects/dc/4d3806b7ad80847b7c5c22fb577d84b15580f5",
-      "bytes": {
-        "hex": "78014bcac94f52303461a856ca4b2d57b25228292a4dade502004d8506cf"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".git/refs/heads/main",
-      "bytes": {
-        "text": "935a939a6295a6d70a77c7fb8d54cc643ee50c6a\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/run/capabilities.json",
-      "bytes": {
-        "text": "{\n  \"items\": [\n    {\n      \"capability\": \"other\"\n    },\n    {\n      \"capability\": \"lint-tool\",\n      \"command\": \"lint --version\",\n      \"configFiles\": [\n        \"./tool.json\"\n      ],\n      \"recipeVersion\": 2,\n      \"setupCommit\": \"935a939a6295a6d70a77c7fb8d54cc643ee50c6a\",\n      \"source\": \"recipe\",\n      \"verifiedAt\": \"2026-12-12T14:41:46Z\"\n    }\n  ],\n  \"schemaVersion\": 1,\n  \"tickProof\": false,\n  \"updatedAt\": \"2026-12-12T14:41:46Z\"\n}\n"
-      },
-      "keptTime": false
-    },
-    {
-      "root": 0,
-      "path": ".nightshift/runs/night/run/provision-transaction.json",
+      "path": ".nightshift/shifts/night/runtime/provision-transaction.json",
       "removed": true
     }
   ]

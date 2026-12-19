@@ -2,10 +2,10 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_ids '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/runs/sort-index/punch-list.md'"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_ids '<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/plans/rename-the-index/punch-list.md'"
   ],
   "stdout": {
-    "text": "s0rt\no1pn\n"
+    "text": "t5it\np6tr\n"
   },
   "stderr": {
     "text": ""

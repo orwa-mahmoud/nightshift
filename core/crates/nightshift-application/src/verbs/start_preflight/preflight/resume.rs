@@ -45,7 +45,7 @@ impl Main<'_> {
     /// Archive to file.
     pub(super) fn run_finished(&self) -> bool {
         let site = &self.site;
-        if self.o.dry_run || !site.keeps_runs() || site.selected_run().is_none() {
+        if self.o.dry_run || !site.keeps_shifts() || site.selected_shift().is_none() {
             return false;
         }
         if !site

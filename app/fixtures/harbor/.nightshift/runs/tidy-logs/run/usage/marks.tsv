@@ -1,2 +1,0 @@
-1796148000	arm				b22df002e9702202
-1796149800	1. Drop empty log lines.	input=500,cache_write=50,cache_read=1000,output=200,reasoning=20	tick	claude/claude-haiku:input=500,cache_write=50,cache_read=1000,output=200,reasoning=20

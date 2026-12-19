@@ -2,10 +2,10 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/retry-a-failed-export.md'"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_item_states '<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/shifts/tidy-logs/punch-list.md'"
   ],
   "stdout": {
-    "text": "open\t1. Record the failed path.\tp3th\nopen\t2. Retry that path once.\tr4ty\n"
+    "text": "ticked\t1. Drop empty log lines.\tt1dy\nopen\t2. Leave the running shift a note.\tr0un\n"
   },
   "stderr": {
     "text": ""

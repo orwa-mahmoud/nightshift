@@ -27,14 +27,14 @@ const LEDGER: &str = concat!(
 );
 
 fn run_site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", "# Punch List — night\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", "# Punch List — night\n");
 }
 
 fn with_ledger(f: &Fixture) {
     run_site(f);
-    f.file("runs/night/evidence/findings.jsonl", LEDGER);
-    f.file("runs/night/evidence/schema-version", "1\n");
+    f.file("shifts/night/evidence/findings.jsonl", LEDGER);
+    f.file("shifts/night/evidence/schema-version", "1\n");
 }
 
 fn env(_: &Path) -> Vec<(String, String)> {
@@ -122,7 +122,7 @@ fn a_ledger_the_plugin_cannot_read_is_refused() {
         "future-version",
         |f| {
             run_site(f);
-            f.file("runs/night/evidence/schema-version", "2\n");
+            f.file("shifts/night/evidence/schema-version", "2\n");
         },
         &["validate"],
     );
@@ -131,7 +131,7 @@ fn a_ledger_the_plugin_cannot_read_is_refused() {
         |f| {
             run_site(f);
             f.file(
-                "runs/night/evidence/findings.jsonl",
+                "shifts/night/evidence/findings.jsonl",
                 "{\"id\":\"a\"}\n{nope\n",
             );
         },

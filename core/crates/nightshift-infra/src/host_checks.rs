@@ -88,7 +88,7 @@ pub(crate) fn claude_permissions(site: &Site, target: &Path, v: &mut Verdicts) {
     let mut reads = format!("{}/.claude", target.display());
     let mut grant: Option<String> = None;
     let chosen = site
-        .path("run-branch")
+        .path("shift-branch")
         .filter(|p| p.is_file())
         .and_then(|p| records::first_line(&p))
         .unwrap_or_default();

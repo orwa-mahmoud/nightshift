@@ -80,14 +80,14 @@ fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
     let shell_site = Fixture::new("notice-shell");
     let native_site = Fixture::new("notice-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
+        site.file("state-version", "4\n");
         site.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n",
         );
-        site.file("runs/night/run/.shift-armed", "");
+        site.file("shifts/night/runtime/.shift-armed", "");
         site.file(
-            "runs/night/run/last-rules.json",
+            "shifts/night/runtime/last-rules.json",
             "{\"shift\": {\"hours\": 4}}\n",
         );
         site.file("rules.json", "{\"shift\": {\"hours\": 2,}}\n");

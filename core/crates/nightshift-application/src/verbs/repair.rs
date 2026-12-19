@@ -122,16 +122,17 @@ struct Reconciled {
 }
 
 fn reconcile(dest: &Path, run_dir: &Path) -> Reconciled {
+    // What only the runtime keeps, a hidden marker, is never filed.
+    let hidden = |rel: &Path| {
+        rel.components()
+            .any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
+    };
     let mut r = Reconciled {
-        filed: files_under(dest).len(),
+        filed: files_under(dest).iter().filter(|rel| !hidden(rel)).count(),
         ..Reconciled::default()
     };
     for rel in files_under(run_dir) {
-        // What only the runtime keeps for a live shift is never filed.
-        let hidden = rel
-            .components()
-            .any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
-        if hidden {
+        if hidden(&rel) {
             continue;
         }
         r.live += 1;
@@ -213,13 +214,19 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
     let run_dir = if j.run.is_empty() {
         state.clone()
     } else {
-        nightshift_domain::layout::run_dir(site.state(), &j.run)
-            .map_or_else(|| state.join("runs").join(&j.run), |rel| state.join(rel))
+        nightshift_domain::layout::shift_dir(site.state(), &j.run).map_or_else(
+            || {
+                state
+                    .join(nightshift_domain::layout::SHIFTS_FOLDER)
+                    .join(&j.run)
+            },
+            |rel| state.join(rel),
+        )
     };
     let own = if j.run.is_empty() {
-        site.for_run("")
+        site.for_shift("")
     } else {
-        site.for_run(&j.run)
+        site.for_shift(&j.run)
     };
     if !j.run.is_empty() && !run_dir.is_dir() {
         return already_filed(site, j, (named, &dest), check);
@@ -230,10 +237,16 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
             "let the shift end, or stop it with ns stop-shift, then run ns repair archive again",
         ));
     }
-    // A run's records are filed under the archive folder at the paths they have live.
-    let filed = run_dir
-        .strip_prefix(&state)
-        .map_or_else(|_| dest.clone(), |rel| dest.join(rel));
+    // A shift's records are filed directly in its archive folder, at the paths they have inside
+    // the shift's folder.
+    let filed = run_dir.strip_prefix(&state).map_or_else(
+        |_| dest.clone(),
+        |rel| {
+            let probe = format!("{}/.", rel.to_string_lossy().replace('\\', "/"));
+            let inside = nightshift_domain::layout::filed_rel(&probe);
+            dest.join(inside.strip_suffix('.').unwrap_or(inside))
+        },
+    );
     let before = reconcile(&filed, &run_dir);
     let mut out = format!(
         "ok archive of {named} to {} was cut short: {} records are filed, {} are still live, {} of those are already filed and read the same\n",

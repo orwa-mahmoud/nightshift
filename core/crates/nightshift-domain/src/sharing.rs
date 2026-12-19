@@ -62,9 +62,17 @@ impl Category {
         match self {
             Self::Plans => &[
                 "plans",
+                "plan-list",
+                "plan-history",
+                "plan-discussion",
+                "plan-threads",
+                "plan-identity",
                 "plan-records",
                 "plan-record",
-                "run-plan-record",
+                "shift-plan-record",
+                "shift-discussion",
+                "shift-threads",
+                "shift-identity",
                 "drafting-table",
                 "drafts",
                 "work-orders",
@@ -79,7 +87,7 @@ impl Category {
             ],
             Self::Receipts => &[
                 "receipts",
-                "run-page",
+                "shift-page",
                 "snag-log",
                 "project-snag-log",
                 "archive",
@@ -604,12 +612,12 @@ mod tests {
     fn a_shared_target_under_a_closed_folder_opens_only_that_folder() {
         let mut choices = Choices::default();
         choices.set("evidence", "shared").unwrap();
-        let closed = |f: &str| f == "runs/*/run";
+        let closed = |f: &str| f == "shifts/*/runtime";
         let lines = block(
             &choices,
             &[
-                target("runs/*/run/evidence", true, Choice::Shared),
-                target("runs/*/run/events", true, Choice::Shared),
+                target("shifts/*/runtime/evidence", true, Choice::Shared),
+                target("shifts/*/runtime/events", true, Choice::Shared),
             ],
             &closed,
         );
@@ -617,10 +625,10 @@ mod tests {
             lines,
             [
                 "# choice evidence shared",
-                "!/runs/*/run/",
-                "/runs/*/run/*",
-                "!/runs/*/run/evidence/",
-                "!/runs/*/run/events/",
+                "!/shifts/*/runtime/",
+                "/shifts/*/runtime/*",
+                "!/shifts/*/runtime/evidence/",
+                "!/shifts/*/runtime/events/",
             ]
         );
     }
@@ -655,10 +663,10 @@ mod tests {
 
     #[test]
     fn links_are_read_as_written_without_web_links_or_anchors() {
-        let text = "See [shot](../run/evidence/a%20b.png \"t\") and [web](https://x.y) [top](#a) ![i](<img x.png>) [r](notes.md#part)";
+        let text = "See [shot](../runtime/evidence/a%20b.png \"t\") and [web](https://x.y) [top](#a) ![i](<img x.png>) [r](notes.md#part)";
         assert_eq!(
             links(text),
-            ["../run/evidence/a b.png", "img x.png", "notes.md"]
+            ["../runtime/evidence/a b.png", "img x.png", "notes.md"]
         );
     }
 }

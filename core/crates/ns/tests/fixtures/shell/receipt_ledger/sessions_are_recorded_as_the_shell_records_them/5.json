@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_set_turns \"$@\"",
     "bash",
-    "<root0.c>/.nightshift/runs/night/receipts/01-first-aa11.md",
+    "<root0.c>/.nightshift/shifts/night/receipts/01-first-aa11.md",
     "1. First",
     "g:2",
     "t1/input=500,output=20/P01;P02\nt2/input=7/P01",
@@ -20,7 +20,7 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-first-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-first-aa11.md",
       "bytes": {
         "text": "# 1. First\n\n<!-- usage -->\n| Tokens | Amount |\n| --- | ---: |\n| input | 1.2k + not attributable |\n| cache write | 10 (partial) |\n| cache read | 900 (partial) |\n| output | 40 + not attributable |\n| reasoning | unavailable |\n\n<!-- tokens 1207 10 900 40 - -->\n<!-- shared t1 500 - - 20 - -->\nclaude opus; cursor grok · 2 sessions. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 23m 20s |\n| wall | 25m 0s |\n| span | 2026-12-11 18:40 (UTC+04:00) → 2026-12-11 19:11 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Input | Output | Cache write | Cache read | Reasoning | Ended |\n| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |\n| 1 | s-1 | claude · opus · high | 2026-12-11 18:40 (UTC+04:00) | 2026-12-11 18:50 (UTC+04:00) | 8m 20s | — | 1.2k | 40 | 10 | 900 | unavailable | switched away |\n| 2 | s-2 | cursor · grok · xhigh | 2026-12-11 18:56 (UTC+04:00) | 2026-12-11 19:11 (UTC+04:00) | 15m 0s | — | 7 + not attributable | not attributable | unavailable | unavailable | unavailable | ticked |\n| **Total** | 2 sessions | claude · opus · high, cursor · grok · xhigh |  |  | **23m 20s** | **—** | **1.2k + not attributable** | **40 + not attributable** | **10 (partial)** | **900 (partial)** | **unavailable** |  |\n\n**Shared turn**\n\nCursor reports usage once per agent turn. A turn that covers several items is one reading: it is shown on each of their receipts, not split between them, and counted once in the receipts index.\n\n- input 500 · output 20 across items P01, P02, not split by item.\n\n**Handoffs**\n\n- 2026-12-11 18:50 (UTC+04:00) · claude · opus → cursor · grok · outgoing commits: none\n\n<!-- session-data\ns-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 run=night\ns-2 1797001000 1797001900 900 - - ticked cw=- cr=- rea=- paused=0 host=cursor/grok effort=xhigh checkpoint=g:2 commits=abc run=night turn=t1/input=500,output=20/P01;P02 turn=t2/input=7/P01\n-->\n<!-- /usage -->\n"
       },
@@ -28,7 +28,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/item-sessions/01-first-aa11.md.tsv",
+      "path": ".nightshift/shifts/night/runtime/item-sessions/01-first-aa11.md.tsv",
       "bytes": {
         "text": "s-1 1797000000 1797000600 500 1200 40 switched-away cw=10 cr=900 rea=- paused=0 host=claude/opus effort=high checkpoint=g:1 run=night\ns-2 1797001000 1797001900 900 - - ticked cw=- cr=- rea=- paused=0 host=cursor/grok effort=xhigh checkpoint=g:2 commits=abc run=night turn=t1/input=500,output=20/P01;P02 turn=t2/input=7/P01\n"
       },

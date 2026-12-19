@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086468\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,7 +27,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-lease",
+      "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
         "text": "s1\nclaude\n1\n\n15876\nSat Dec 12 15:42:57 2026\n"
       },
@@ -35,7 +35,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
         "text": "s1\n<root0.c>/.nightshift/t.jsonl\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{\"clockOutMessage\":\"DO NOT STOP — keep working the punch list at ${punch}.\",\"stallMax\":0,\"stallWarnEvery\":3}"
       },
@@ -51,7 +51,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:09 (UTC+04:00) · usage limit — stop released with 1 open; the shift stays armed and the watchman resumes it after the reset\n"
       },
@@ -59,7 +59,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pause-open",
+      "path": ".nightshift/shifts/night/runtime/usage/pause-open",
       "bytes": {
         "text": ""
       },
@@ -67,7 +67,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/pauses.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
         "text": "1797086469\tusage limit\n"
       },

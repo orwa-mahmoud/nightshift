@@ -41,8 +41,8 @@ fn state(f: &Fixture) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 fn newer_state_is_read_and_stopped_but_never_written() {
     let f = Fixture::new("newer-state");
     f.file("state-version", "999\n");
-    f.file("staging/plans/night-work.md", PLAN);
-    f.file("runs/night/punch-list.md", PLAN);
+    f.file("plans/night-work/punch-list.md", PLAN);
+    f.file("shifts/night/punch-list.md", PLAN);
     let before = state(&f);
 
     for writing in [
@@ -67,7 +67,7 @@ fn newer_state_is_read_and_stopped_but_never_written() {
     let (out, err, code) = dispatch(&f, &["stop-shift", "--run", "night"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(
-        f.project.join(".nightshift/runs/night/STOP").is_file(),
+        f.project.join(".nightshift/shifts/night/STOP").is_file(),
         "the stop-work order is written: {out}{err}"
     );
 }

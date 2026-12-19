@@ -6,7 +6,7 @@
     "clock-out-gate"
   ],
   "stdout": {
-    "text": "{\"decision\":\"block\",\"reason\":\"DO NOT STOP — the punch list (<root0.c>/.nightshift/runs/night/punch-list.md) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in <root0.c>/.nightshift/runs/night/inbox/parking-lot.md and keep working. (nightshift: the full contract reinjection lives in <root0.c>/.nightshift/rules.json clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.) Receipts missing model text: 1\"}\n"
+    "text": "{\"decision\":\"block\",\"reason\":\"DO NOT STOP — the punch list (<root0.c>/.nightshift/shifts/night/punch-list.md) still has open items. Work them one at a time per its contract, run each item's gate, and tick only after completion; park owner decisions in <root0.c>/.nightshift/shifts/night/inbox/parking-lot.md and keep working. (nightshift: the full contract reinjection lives in <root0.c>/.nightshift/rules.json clockOutMessage — unreadable here; run Setup again: /nightshift:setup on Claude Code, or ask Nightshift to set up on Codex.) Receipts missing model text: 1\"}\n"
   },
   "stderr": {
     "text": ""
@@ -19,7 +19,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/run/hook-copies",
+      "path": ".nightshift/runtime/hook-copies",
       "bytes": {
         "text": "1797086471\tclaude\ts1\t<repo.c>/plugins/nightshift\t<plugin-version>\n"
       },
@@ -27,7 +27,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.clock-out-reminder",
+      "path": ".nightshift/shifts/night/runtime/.clock-out-reminder",
       "bytes": {
         "text": "open=1 ticked=1 item=2. Open two. stopped=no deadline=pending stall=quiet list=2af94c33302af07f81416776d91245bb2edac812e5dcc49ec61c318826679331\n0\n"
       },
@@ -35,7 +35,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.list-seen",
+      "path": ".nightshift/shifts/night/runtime/.list-seen",
       "bytes": {
         "text": "contract\t698f38f27f8b429b954fcac4cf1ff750e77020c544e58e129b419708093e298d\nitem\taa11\t1. Done one.\t- [ ] **1. Done one.**\nitem\tbb22\t2. Open two.\t- [ ] **2. Open two.**\n"
       },
@@ -43,7 +43,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-lease",
+      "path": ".nightshift/shifts/night/runtime/.shift-lease",
       "bytes": {
         "text": "s1\nclaude\n1\n\n15876\nSat Dec 12 15:42:57 2026\n"
       },
@@ -51,7 +51,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.shift-session",
+      "path": ".nightshift/shifts/night/runtime/.shift-session",
       "bytes": {
         "text": "s1\n\n15876\nSat Dec 12 15:42:57 2026\nclaude\n"
       },
@@ -59,7 +59,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/last-rules.json",
+      "path": ".nightshift/shifts/night/runtime/last-rules.json",
       "bytes": {
         "text": "{}\n"
       },
@@ -67,7 +67,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
         "text": "2026-12-12 18:41:12 (UTC+04:00) · stall guard down — stallMax/stallWarnEvery unreadable (.nightshift/rules.json absent or incomplete); run Setup again (/nightshift:setup on Claude Code; ask Nightshift to set up on Codex or Cursor)\n"
       },

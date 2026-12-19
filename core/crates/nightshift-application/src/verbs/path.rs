@@ -32,11 +32,11 @@ pub fn run(args: &[String]) -> u8 {
         }
     };
     let view = StateDir::new(&ns);
-    let named = super::named_run();
+    let named = super::named_shift();
     let layout = Layout {
         table: &table,
         view: &view,
-        named_run: named.as_deref(),
+        named_shift: named.as_deref(),
     };
     let absolute = |rel: String| format!("{}/{rel}", ns.display());
     // A personal key the person's room moves is where the room keeps it.

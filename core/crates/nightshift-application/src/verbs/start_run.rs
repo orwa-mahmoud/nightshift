@@ -7,18 +7,19 @@ use std::process::{Command, Stdio};
 
 use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
-use nightshift_domain::punch::{self, shift_name, ItemState};
+use nightshift_domain::punch::shift_name;
 use nightshift_domain::run_choices::Choices;
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
+use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, hosts, lease, plan_record, policy_write, records, recovery, rules_check, runs,
-    scaffold, shift_log, trail, work_target, worker, workspace,
+    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, rules_check,
+    scaffold, shift_log, shifts, trail, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-run.txt");
@@ -142,12 +143,10 @@ struct Run<'a> {
     site: Site,
     name: String,
     key: String,
-    plan_file: PathBuf,
-    staged: bool,
+    /// The folder the plan waited in, when this Start moved it into the shift.
+    moved_from: Option<PathBuf>,
+    /// The plan as this Start read it and moved it.
     snapshot: String,
-    unstaged: bool,
-    /// The run works an older revision of the plan than the one in staging, which therefore stays.
-    behind: bool,
 }
 
 impl Run<'_> {
@@ -164,6 +163,8 @@ impl Run<'_> {
             .arg(self.site.workspace());
         if name == "preflight" {
             cmd.args(["--host", &self.o.host]);
+        } else if name == DRY_RUN {
+            cmd.args(["--host", &self.o.host, "--dry-run"]);
         } else {
             cmd.args(["--phase", name]);
         }
@@ -177,10 +178,17 @@ impl Run<'_> {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
+        // The dry run before the move says nothing the run's own preflight repeats after it, unless
+        // it refuses.
+        let kinds: &[&str] = if name != DRY_RUN {
+            &["warn ", "refuse ", "explain ", "repair "]
+        } else if out.status.success() {
+            &[]
+        } else {
+            &["refuse ", "explain ", "repair "]
+        };
         for line in text.lines() {
-            let relayed = ["warn ", "refuse ", "explain ", "repair "]
-                .iter()
-                .any(|p| line.starts_with(p))
+            let relayed = kinds.iter().any(|p| line.starts_with(p))
                 || (name == "worktree" && line.starts_with("ok worktree "));
             if relayed {
                 println!("{line}");
@@ -189,56 +197,17 @@ impl Run<'_> {
         out.status.success().then_some(text)
     }
 
-    /// The plan leaves staging once the run holds everything it needs. A plan the team shares
-    /// stays where teammates read and edit it.
-    fn unstage(&mut self) -> Result<(), u8> {
-        if !self.staged {
-            return Ok(());
-        }
-        if archive::site_shares(&self.site, "plans") {
-            ok(&format!(
-                "plan {} stays in {} as the team's record; the run works from its own copy",
-                self.o.plan,
-                self.site.name("plans")
-            ));
-            return Ok(());
-        }
-        if self.behind {
-            return Ok(());
-        }
-        if fs::read_to_string(&self.plan_file).ok().as_deref() != Some(self.snapshot.as_str()) {
-            warn(&format!(
-                "plan {} changed while Start ran: the run works from the revision it read, and the newer one stays in {}",
-                self.o.plan,
-                self.site.name("plans")
-            ));
-            return Ok(());
-        }
-        if fs::remove_file(&self.plan_file).is_err() {
-            return Err(super::refuse(
-                &format!(
-                    "plan could not take {} out of staging",
-                    self.plan_file.display()
-                ),
-                Some("remove it by hand; the run already holds it"),
-            ));
-        }
-        self.unstaged = true;
-        ok(&format!("plan {} left staging", self.o.plan));
-        if let Err(why) = trail::refresh(&self.site, &[]) {
-            warn(&format!(
-                "links the records that name this plan still point at its old place until ns pages runs: {why}"
-            ));
-        }
-        Ok(())
-    }
-
-    /// The plan's record names who started this run, and from which revision.
+    /// The plan's record, which moved with it, names who started this shift and from which
+    /// revision. A record an earlier layout staged outside the plan's folder joins it first.
     fn record_start(&self) {
-        let Some(mut record) = plan_record::file(&self.site, &self.key) else {
-            return;
-        };
-        if !self.staged {
+        let named = format!("run {}", self.name);
+        let recorded = self.site.path("shift-plan-record").is_some_and(|f| {
+            fs::read_to_string(f).is_ok_and(|t| {
+                t.lines()
+                    .any(|l| l.starts_with("- started · ") && l.contains(&named))
+            })
+        });
+        if recorded {
             return;
         }
         let target = work_target::work_target(&self.site)
@@ -252,17 +221,21 @@ impl Run<'_> {
             .map(|o| String::from_utf8_lossy(&o.stdout).replace(['\r', '\n'], ""))
             .filter(|w| !w.is_empty())
             .unwrap_or_else(|| "unknown".to_owned());
-        if self.unstaged {
-            match plan_record::take(&self.site, &self.key) {
-                Ok(moved) => record = moved,
-                Err(_) => warn(&format!(
-                    "record the plan's record could not move from {}/{}.md to {}",
+        let record = match plan_record::take(&self.site, &self.key) {
+            Ok(record) => record,
+            Err(e) => {
+                warn(&format!(
+                    "record the record {}/{}.md staged for this plan could not join {}: {e}",
                     self.site.name("plan-records"),
                     self.key,
-                    self.site.name("run-plan-record")
-                )),
+                    self.site.name("shift-plan-record")
+                ));
+                let Some(record) = self.site.path("shift-plan-record") else {
+                    return;
+                };
+                record
             }
-        }
+        };
         let extras = [format!("run {}", self.name)];
         if plan_record::append(&record, &self.snapshot, "started", &who, &extras).is_ok() {
             ok(&format!("record started by {who}"));
@@ -278,18 +251,72 @@ impl Run<'_> {
     }
 }
 
-/// The run a plan already went into in this clone, else a folder claimed for it now.
-fn find_run(
-    site: &Site,
-    o: &Opts,
-    key: &str,
-    plan_file: &Path,
-    staged: bool,
-) -> Result<String, u8> {
+/// The phase name that runs the preflight without writing anything, before the plan moves.
+const DRY_RUN: &str = "dry-run";
+
+/// Where Start finds the plan it was asked for.
+enum Located {
+    /// Waiting in its own folder under `plans/`.
+    Waiting(Waiting),
+    /// Already moved into this live shift, by an earlier Start of this clone.
+    Started(String),
+}
+
+/// Finish or roll back any move an earlier Start left part way, so every plan is in one place.
+fn recover_moves(site: &Site) -> Result<(), u8> {
+    let Some(journals) = site.path("moves") else {
+        return Ok(());
+    };
+    match folder_move::recover(&journals) {
+        Ok(done) => {
+            for r in done {
+                match r {
+                    folder_move::Recovered::Finished(to) => {
+                        ok(&format!(
+                            "move finished the interrupted move into {}",
+                            to.display()
+                        ));
+                    }
+                    folder_move::Recovered::RolledBack(from) => ok(&format!(
+                        "move rolled back the interrupted move; the plan stays at {}",
+                        from.display()
+                    )),
+                    folder_move::Recovered::Conflict { from, to } => {
+                        return Err(super::refuse(
+                            &format!(
+                                "move an interrupted move left two different copies: {} and {}",
+                                from.display(),
+                                to.display()
+                            ),
+                            Some("compare them, keep the one to start and move the other aside, then run this again"),
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Err(e) => Err(super::refuse(
+            &format!("move an interrupted move could not be settled: {e}"),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )),
+    }
+}
+
+/// The plan `o.plan` names: waiting in `plans/`, else the live shift it already became, found by
+/// its identity or by its name. A shift that shares its receipts with a team is only this
+/// clone's when its runtime folder is here.
+fn locate(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
+    recover_moves(site)?;
+    if let Some(w) = plans::find(site, &o.plan) {
+        return Ok(Located::Waiting(w));
+    }
+    if let Some(shift) = plans::started(site, &o.plan) {
+        return Ok(Located::Started(shift));
+    }
     let shared = archive::site_shares(site, "receipts");
     let ns = site.state().root();
-    for r in nightshift_domain::layout::runs(site.state()) {
-        let Some(rel) = nightshift_domain::layout::run_dir(site.state(), &r) else {
+    for r in nightshift_domain::layout::shifts(site.state()) {
+        let Some(rel) = nightshift_domain::layout::shift_dir(site.state(), &r) else {
             continue;
         };
         let f = ns.join(&rel).join("punch-list.md");
@@ -298,43 +325,152 @@ fn find_run(
         }
         let local = site
             .table()
-            .path_at(3, "shift-log")
-            .and_then(|p| p.strip_prefix("runs/*/"))
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "shift-log")
+            .and_then(nightshift_domain::layout::shift_tail)
             .and_then(|p| Path::new(p).parent())
             .is_some_and(|d| ns.join(&rel).join(d).is_dir());
         if shared && !local {
             continue;
         }
         if slug(&shift_name(&fs::read_to_string(&f).unwrap_or_default())) == key {
-            return Ok(r);
+            return Ok(Located::Started(r));
         }
     }
-    if !staged {
+    Err(super::refuse(
+        &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
+        Some("list the waiting plans with ns plan-enter, or open the plan room to write one"),
+    ))
+}
+
+/// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
+/// the plan as it was read. The preflight runs first, without writing, on the revision read; the
+/// move then runs under the site lock, only while the plan still reads as it did, and is checked
+/// afterwards, so a concurrent edit is never lost and a second Start finds the shift instead.
+fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
+    let list = w.list(site);
+    let read = || {
+        fs::read_to_string(&list)
+            .ok()
+            .filter(|_| is_plain_file(&list))
+    };
+    let Some(snapshot) = read() else {
         return Err(super::refuse(
-            &format!("plan no plan named {} in {}", o.plan, site.name("plans")),
-            Some("list the waiting plans with ns plan-enter, or open the plan room to write one"),
+            &format!("plan could not read {}", list.display()),
+            Some("check that the plan is readable, then run this again"),
+        ));
+    };
+    let name = shift_name(&snapshot);
+    let name = if name.is_empty() { w.key.clone() } else { name };
+    let dest = shifts::destination(site, &clock::today(), &name).map_err(|e| {
+        super::refuse(
+            &format!("shift no folder can be chosen for it: {e}"),
+            Some("check that .nightshift/shifts is a plain folder, then run this again"),
+        )
+    })?;
+    let shift = dest
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let probe = Run {
+        o,
+        site: site.for_shift(&shift),
+        name: shift.clone(),
+        key: w.key.clone(),
+        moved_from: None,
+        snapshot: snapshot.clone(),
+    };
+    if probe.phase(DRY_RUN).is_none() {
+        return Err(super::refuse(
+            "preflight the plan was not started and stays where it waits",
+            Some("fix what the preflight named, then run this again"),
         ));
     }
-    let name = shift_name(&fs::read_to_string(plan_file).unwrap_or_default());
-    let dir = runs::claim(site, &clock::today(), "unknown", &name).map_err(|_| {
+    let _held = site
+        .path("lock")
+        .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or_else(|| {
+            super::refuse(
+                "lock another change to the records holds the site lock",
+                Some("run this again in a moment"),
+            )
+        })?;
+    if read().as_deref() != Some(snapshot.as_str()) {
+        return Err(super::refuse(
+            &format!("plan {} changed while Start read it; nothing moved", o.plan),
+            Some("run this again to start the plan as it reads now"),
+        ));
+    }
+    w.ensure_identity(site).map_err(|e| {
+        super::refuse(
+            &format!("plan could not give {} its identity: {e}", w.dir.display()),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )
+    })?;
+    let journals = site.path("moves").ok_or_else(|| {
+        super::refuse(
+            "layout this layout keeps no journal for moving a plan",
+            Some("run ns doctor, then run this again"),
+        )
+    })?;
+    let moved = folder_move::move_folder(&w.dir, &dest, &journals).map_err(|e| {
         super::refuse(
             &format!(
-                "run could not claim a run folder under {}/runs",
-                ns.display()
+                "move {} could not move to {}: {e}",
+                w.dir.display(),
+                dest.display()
             ),
             Some("check that .nightshift/ is writable, then run this again"),
         )
     })?;
-    if !nightshift_infra::state_dir::is_plain_folder(&dir) {
-        return Err(super::refuse(
-            &format!("run {} is not a plain folder", dir.display()),
-            Some("move it aside, then run this again"),
+    settled(o, w, &list, &dest, &snapshot)?;
+    let how = match moved {
+        folder_move::Moved::Renamed => "",
+        folder_move::Moved::Copied => ", copied and verified",
+    };
+    ok(&format!(
+        "plan {} moved to .nightshift/{}/{shift}{how}",
+        w.key,
+        nightshift_domain::layout::SHIFTS_FOLDER
+    ));
+    if let Err(why) = trail::refresh(site, &[]) {
+        warn(&format!(
+            "links the records that name this plan still point at its old place until ns pages runs: {why}"
         ));
     }
-    Ok(dir
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned()))
+    Ok((shift, snapshot))
 }
+
+/// The moved folder at `dest` checked against the plan as it was read: a plan that changed while
+/// it moved goes back where it waited and Start is refused, so no revision is lost. A shift that
+/// starts gets its `.shift-id` record, its id not known yet.
+fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> Result<(), u8> {
+    let moved_list = dest.join(
+        list.strip_prefix(&w.dir)
+            .unwrap_or_else(|_| Path::new("punch-list.md")),
+    );
+    if fs::read_to_string(&moved_list).ok().as_deref() != Some(snapshot) {
+        let back = fs::rename(dest, &w.dir);
+        return Err(super::refuse(
+            &format!(
+                "plan {} changed while it moved; {}",
+                o.plan,
+                if back.is_ok() {
+                    "it is back where it waits"
+                } else {
+                    "it stays in the shift folder"
+                }
+            ),
+            Some("run this again to start the plan as it reads now"),
+        ));
+    }
+    let id = dest.join(".shift-id");
+    if fs::symlink_metadata(&id).is_err() && fs::write(&id, "unknown\n").is_err() {
+        warn(&format!("shift could not write {}", id.display()));
+    }
+    Ok(())
+}
+
+/// How many times the site lock is tried before Start is refused.
+const LOCK_TRIES: u32 = 20;
 
 /// The process the run's lease names, when it is alive.
 fn live_worker(site: &Site) -> Option<String> {
@@ -374,10 +510,14 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    if !site.keeps_runs() {
+    let version = nightshift_domain::layout::layout_version(site.state());
+    if version < nightshift_domain::layout::LAYOUT_VERSION {
         return Err(super::refuse(
-            "layout this workspace keeps one shift at a time",
-            Some("preview the move to run folders with ns migrate-state, make it with --apply, then run this again"),
+            &format!(
+                "layout this project is on layout {version}; move it to layout {} with ns migrate-state --apply, then run this again",
+                nightshift_domain::layout::LAYOUT_VERSION
+            ),
+            None,
         ));
     }
     if !o.settings.is_empty() {
@@ -414,7 +554,7 @@ fn opening(o: &Opts) -> Result<Site, u8> {
 /// The branch and the member settings the run works with, kept with its runtime files.
 fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     let o = r.o;
-    let branch_file = r.site.path("run-branch").unwrap_or_default();
+    let branch_file = r.site.path("shift-branch").unwrap_or_default();
     if let (Some(pid), false) = (live, o.branch.is_empty()) {
         same_branch(r, &branch_file, pid)?;
     }
@@ -492,7 +632,7 @@ fn member_settings(r: &Run) -> Result<String, u8> {
 }
 
 /// The plan's punch list in the run, the scaffold, and the run's own worktree rule.
-fn place(r: &mut Run) -> Result<(), u8> {
+fn place(r: &Run) -> Result<(), u8> {
     place_punch_list(r)?;
     if let Err((_, message)) = scaffold::scaffold(&r.site, &[]) {
         let last = message.lines().last().unwrap_or("").to_owned();
@@ -511,36 +651,12 @@ fn place(r: &mut Run) -> Result<(), u8> {
 
 /// The run's folder inside the records, as the layout names it.
 fn run_rel(r: &Run) -> String {
-    nightshift_domain::layout::run_dir(r.site.state(), &r.name)
-        .unwrap_or_else(|| format!("runs/{}", r.name))
+    nightshift_domain::layout::shift_dir(r.site.state(), &r.name)
+        .unwrap_or_else(|| format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, r.name))
 }
 
-/// A punch list without what a run adds to it: its items' ids and their ticks.
-fn as_planned(text: &str) -> String {
-    let line_of = |line: &str| match punch::box_state(line) {
-        Some(_) => format!("- [ ]{}", &punch::without_id(line)[5..]),
-        None => line.to_owned(),
-    };
-    text.trim_end()
-        .lines()
-        .map(line_of)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Whether the run has any work on record: an item closed, or a receipt.
-fn is_worked(r: &Run, punch_text: &str) -> bool {
-    punch::items(punch_text)
-        .iter()
-        .any(|item| item.state != ItemState::Open)
-        || r.site
-            .path("receipts")
-            .and_then(|dir| fs::read_dir(dir).ok())
-            .is_some_and(|mut entries| entries.next().is_some())
-}
-
-/// The plan as the run's own punch list reads it, with the run's own paths.
-fn rendered(r: &Run) -> String {
+/// The plan as the shift's own punch list reads it, with the shift's own paths.
+fn rendered(r: &Run, from: &Path) -> String {
     let ws = if archive::site_shares(&r.site, "receipts") {
         ".".to_owned()
     } else {
@@ -548,30 +664,25 @@ fn rendered(r: &Run) -> String {
     };
     let rel = run_rel(r);
     let text = owner_template(&r.snapshot, &ws, Some(&format!("{ws}/.nightshift/{rel}")));
-    match r.plan_file.parent() {
-        Some(from) => trail::moved(&r.site, &text, from, &r.ns().join(&rel)),
-        None => text,
-    }
+    trail::moved(&r.site, &text, from, &r.ns().join(&rel))
 }
 
-fn write_punch_list(punch: &Path, name: &str, text: &str) -> Result<(), u8> {
-    nightshift_infra::write::replace(punch, text).map_err(|e| {
-        super::refuse(
-            &format!("punch-list could not write {name}: {e}"),
-            Some("check that .nightshift/ is writable, then run this again"),
-        )
-    })
-}
-
-/// Writes the plan's punch list into the run. A run that already holds an older revision of the
-/// plan takes the newer one while nothing is worked yet; once work is on record it keeps its own
-/// list, and the newer plan stays in staging. Another plan's punch list is refused.
-fn place_punch_list(r: &mut Run) -> Result<(), u8> {
+/// Activates the plan that moved into the shift as its punch list, in place. A shift that already
+/// holds its list keeps it as it is; another plan's punch list is refused.
+fn place_punch_list(r: &Run) -> Result<(), u8> {
     let punch = r.site.path("punch-list").unwrap_or_default();
     let name = r.site.name("punch-list");
-    if fs::symlink_metadata(&punch).is_err() {
-        write_punch_list(&punch, &name, &rendered(r))?;
-        ok(&format!("punch-list the plan is written to {name}"));
+    if let Some(from) = &r.moved_from {
+        let active = rendered(r, from);
+        if active != r.snapshot {
+            nightshift_infra::write::replace(&punch, &active).map_err(|e| {
+                super::refuse(
+                    &format!("punch-list could not write {name}: {e}"),
+                    Some("check that .nightshift/ is writable, then run this again"),
+                )
+            })?;
+        }
+        ok(&format!("punch-list the plan is active as {name}"));
         return Ok(());
     }
     let held = fs::read_to_string(&punch).unwrap_or_default();
@@ -581,30 +692,7 @@ fn place_punch_list(r: &mut Run) -> Result<(), u8> {
             Some("pick another plan name, or file that run with Archive first"),
         ));
     }
-    let planned = rendered(r);
-    if !r.staged || as_planned(&held) == as_planned(&planned) {
-        ok(&format!("punch-list {name} holds the plan"));
-        return Ok(());
-    }
-    if is_worked(r, &held) {
-        r.behind = true;
-        warn(&format!(
-            "plan {} changed after this run began work: the run keeps its own list, and the newer plan stays in {}",
-            r.o.plan,
-            r.site.name("plans")
-        ));
-        return Ok(());
-    }
-    write_punch_list(&punch, &name, &planned)?;
-    policy_write::retake_list(&r.site).map_err(|(_, why)| {
-        super::refuse(
-            &format!("snapshot {why}"),
-            Some("run ns doctor, then run this again"),
-        )
-    })?;
-    ok(&format!(
-        "punch-list {name} takes the plan's newer revision; nothing was worked yet"
-    ));
+    ok(&format!("punch-list {name} holds the plan"));
     Ok(())
 }
 
@@ -797,7 +885,7 @@ fn launch(
 }
 
 /// Start the run's headless worker and its watchman.
-fn background(r: &mut Run) -> Result<(), u8> {
+fn background(r: &Run) -> Result<(), u8> {
     let o = r.o;
     let site = &r.site;
     let project_env = hosts::field(&o.host, "PROJECT_ENV")
@@ -862,7 +950,6 @@ fn background(r: &mut Run) -> Result<(), u8> {
         eprintln!("start-run: the shift log was not written: {e}");
     }
     ok(&format!("worker started for {} (pid {pid})", r.name));
-    r.unstage()?;
     r.record_start();
     watchman(r);
     Ok(())
@@ -911,9 +998,7 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
         return Ok(o);
     }
     let site = opening(&o)?;
-    let main = site
-        .path("plans")
-        .map(|dir| dir.join(format!("{}.md", slug(&o.plan))))
+    let main = plans::list_of(&site, &o.plan)
         .and_then(|file| fs::read_to_string(file).ok())
         .and_then(|text| Team::of(&text).main);
     let Some(Seat::Host {
@@ -960,46 +1045,42 @@ fn start(o: &Opts) -> Result<(), u8> {
             None,
         ));
     }
-    let plan_file = site
-        .path("plans")
-        .unwrap_or_default()
-        .join(format!("{key}.md"));
-    let staged = is_plain_file(&plan_file);
-    let run = find_run(&site, o, &key, &plan_file, staged)?;
-    let site = site.for_run(&run);
+    let (run, key, moved_from, snapshot) = match locate(&site, o, &key)? {
+        Located::Waiting(w) => {
+            let (shift, snapshot) = begin(&site, o, &w)?;
+            (shift, w.key.clone(), Some(w.dir), snapshot)
+        }
+        Located::Started(shift) => {
+            let text = site
+                .for_shift(&shift)
+                .path("punch-list")
+                .and_then(|p| fs::read_to_string(p).ok())
+                .unwrap_or_default();
+            // Found by its identity or its name: the shift's own title is the plan's key.
+            let own = slug(&shift_name(&text));
+            let key = if own.is_empty() { key } else { own };
+            (shift, key, None, text)
+        }
+    };
+    let site = site.for_shift(&run);
     ok(&format!("run {run}"));
     let live = live_worker(&site);
-    let mut r = Run {
+    let r = Run {
         o,
         site,
         name: run,
         key,
-        plan_file,
-        staged,
-        snapshot: String::new(),
-        unstaged: false,
-        behind: false,
+        moved_from,
+        snapshot,
     };
     match choices(&r, live.as_deref()) {
         Err(0) => return Ok(()),
         Err(code) => return Err(code),
         Ok(()) => {}
     }
-    if staged {
-        match fs::read_to_string(&r.plan_file) {
-            Ok(t) => r.snapshot = t,
-            Err(_) => {
-                return Err(super::refuse(
-                    &format!("plan could not read {}", r.plan_file.display()),
-                    Some("check that the plan is readable, then run this again"),
-                ))
-            }
-        }
-    }
-    place(&mut r)?;
+    place(&r)?;
     phases(&r)?;
     if !o.background {
-        r.unstage()?;
         r.record_start();
         ok(&format!(
             "next run Start in this conversation with NIGHTSHIFT_RUN={}",
@@ -1007,7 +1088,7 @@ fn start(o: &Opts) -> Result<(), u8> {
         ));
         return Ok(());
     }
-    background(&mut r)
+    background(&r)
 }
 
 /// `ns start-run --project DIR --plan NAME [--host HOST] [--background] [--settings NAME]

@@ -55,19 +55,19 @@ impl Main<'_> {
     /// One run with open work is the run; several are listed and refused.
     pub(super) fn select_run(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused
-            || crate::verbs::named_run().is_some_and(|r| !r.is_empty())
-            || !self.site.keeps_runs()
+            || crate::verbs::named_shift().is_some_and(|r| !r.is_empty())
+            || !self.site.keeps_shifts()
         {
             return Ok(());
         }
         let layout = self.site.layout();
         let mut facts = Vec::new();
         let mut open_run = String::new();
-        for run in nightshift_domain::layout::runs(self.site.state()) {
+        for run in nightshift_domain::layout::shifts(self.site.state()) {
             if layout.helper_field(&run, "parent").is_some() {
                 continue;
             }
-            let site = self.site.for_run(&run);
+            let site = self.site.for_shift(&run);
             let open = site
                 .path("punch-list")
                 .filter(|p| state_dir::is_plain_file(p))
@@ -86,7 +86,7 @@ impl Main<'_> {
             0 => Ok(()),
             1 => {
                 v.ok(&facts[0]);
-                self.site = self.site.for_run(&open_run);
+                self.site = self.site.for_shift(&open_run);
                 Ok(())
             }
             _ => {

@@ -16,7 +16,7 @@ const TEMPLATE: &str =
 /// that ends at once and one that works for a while.
 pub fn shift(name: &str, items: &str) -> Fixture {
     let f = Fixture::new(name);
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     // The slow worker is a script, since a worker's command is its words, not a shell line.
     let slow = f.project.join("slow.sh");
     fs::write(&slow, "sleep 30\n").expect("the slow worker");
@@ -36,7 +36,7 @@ pub fn shift(name: &str, items: &str) -> Fixture {
     );
     f.file("rules.json", &rules);
     f.file(
-        "runs/night/punch-list.md",
+        "shifts/night/punch-list.md",
         &format!("# Punch List — night\n\n## Items\n\n{items}"),
     );
     fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
@@ -61,7 +61,7 @@ pub fn shift(name: &str, items: &str) -> Fixture {
         );
         assert_eq!(code, 0, "the shift's {phase} phase: {out}{err}");
     }
-    f.file("runs/night/run/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-armed", "");
     f
 }
 
@@ -100,7 +100,7 @@ fn attempts(f: &Fixture, rest: &[&str]) -> (String, String, i32) {
 }
 
 fn helpers(f: &Fixture) -> Vec<String> {
-    let dir = f.project.join(".nightshift/runs/night/helpers");
+    let dir = f.project.join(".nightshift/shifts/night/agents");
     let mut names: Vec<String> = fs::read_dir(dir).map_or_else(
         |_| Vec::new(),
         |entries| {
@@ -130,7 +130,7 @@ fn worker_records(f: &Fixture) -> String {
         );
         out.push_str(&line);
     }
-    let mut stack = vec![f.project.join(".nightshift/runs")];
+    let mut stack = vec![f.project.join(".nightshift/shifts")];
     while let Some(dir) = stack.pop() {
         for entry in fs::read_dir(&dir)
             .into_iter()
@@ -166,7 +166,7 @@ fn settled(f: &Fixture) -> String {
 }
 
 fn receipts(f: &Fixture) -> PathBuf {
-    f.project.join(".nightshift/runs/night/receipts")
+    f.project.join(".nightshift/shifts/night/receipts")
 }
 
 const FOUR: &str = "- [ ] **1. Speed up the export.** <!-- id: aa11 -->\n  - Attempts: 4\n    - quick\n    - quick\n    - quick\n    - quick\n  - Judge: coordinator\n  - Verify: `true`\n- [ ] **2. Plain.** <!-- id: bb22 -->\n  - Verify: `true`\n";
@@ -447,7 +447,7 @@ fn ended(f: &Fixture, helper: &str) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let root = f
         .project
-        .join(".nightshift/runs/night/helpers")
+        .join(".nightshift/shifts/night/agents")
         .join(helper);
     loop {
         let mut found = false;

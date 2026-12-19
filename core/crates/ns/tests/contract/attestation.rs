@@ -106,9 +106,9 @@ impl World {
         fs::create_dir_all(&root).expect("the world is made");
         let root = nightshift_infra::paths::resolved(&root).expect("the world resolves");
         let seed = root.join("seed");
-        fs::create_dir_all(seed.join(".nightshift/staging/plans")).expect("the seed is made");
-        fs::write(seed.join(".nightshift/state-version"), "3\n").expect("the version is written");
-        fs::write(seed.join(".nightshift/staging/plans/night.md"), PLAN)
+        fs::create_dir_all(seed.join(".nightshift/plans/night")).expect("the seed is made");
+        fs::write(seed.join(".nightshift/state-version"), "4\n").expect("the version is written");
+        fs::write(seed.join(".nightshift/plans/night/punch-list.md"), PLAN)
             .expect("the plan is written");
         git(&root, &["init", "-q", "--bare", "origin.git"]);
         git(&seed, &["init", "-q"]);
@@ -740,11 +740,11 @@ fn moved_offline_and_enforced(s: &Scene) {
     let (w, alice, a, approvals) = (&s.w, &s.alice, &s.a, &s.approvals);
     // The record changes after the approvals: they read stale, not verified.
     let altered = PLAN.replace("**2. Two.**", "**2. Two, and more.**");
-    fs::write(a.join(".nightshift/staging/plans/night.md"), altered).expect("the plan changes");
+    fs::write(a.join(".nightshift/plans/night/punch-list.md"), altered).expect("the plan changes");
     // An unsigned record line from before signing existed reads unsigned, never as anyone's proof.
-    fs::create_dir_all(a.join(".nightshift/staging/records")).expect("records");
+    fs::create_dir_all(a.join(".nightshift/plans/night")).expect("the plan folder");
     fs::write(
-        a.join(".nightshift/staging/records/night.md"),
+        a.join(".nightshift/plans/night/plan-record.md"),
         "# Record — night\n\n- approved · dave · 2026-01-01 09:00 · revision 1.2.3\n",
     )
     .expect("the legacy line");

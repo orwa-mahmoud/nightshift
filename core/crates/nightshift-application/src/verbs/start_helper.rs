@@ -449,7 +449,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         )
     })?;
-    if !probe.keeps_runs() {
+    if !probe.keeps_shifts() {
         return Err(super::refuse("layout this workspace keeps one shift at a time", Some("preview the move to run folders with ns migrate-state, make it with --apply, then run this again")));
     }
     let site = Site::choose(&ws, named).map_err(|e| {
@@ -458,7 +458,7 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
             Some("name the shift that hands the item out with --run or NIGHTSHIFT_RUN"),
         )
     })?;
-    let parent = site.selected_run().unwrap_or_default();
+    let parent = site.selected_shift().unwrap_or_default();
     if site.layout().helper_field(&parent, "parent").is_some() {
         return Err(super::refuse(
             &format!("run {parent} is itself a helper"),
@@ -525,14 +525,20 @@ fn resume(h: &mut Helper, running: &str) -> Result<(), u8> {
             Some(running),
         ));
     }
-    let Some(rel) = nightshift_domain::layout::run_dir(h.site.state(), &h.name) else {
+    let Some(rel) = nightshift_domain::layout::shift_dir(h.site.state(), &h.name) else {
         return Err(super::refuse(
             &format!("helper {} already exists", h.name),
             Some(running),
         ));
     };
     h.resume = true;
-    let lock_dir = h.site.state().root().join(rel).join("run/.resume-lock");
+    let lock_dir = h
+        .site
+        .state()
+        .root()
+        .join(rel)
+        .join(nightshift_domain::layout::RUNTIME_FOLDER)
+        .join(".resume-lock");
     let Some(held) = PidLock::acquire(&lock_dir, 20) else {
         h.resume = false;
         return Err(super::refuse(
@@ -646,7 +652,7 @@ fn make_run_dir(h: &Helper, running: &str) -> Result<(), u8> {
 fn record_text(h: &Helper) -> String {
     let mut text = format!(
         "parent={}\nitem={}\n",
-        h.parent.selected_run().unwrap_or_default(),
+        h.parent.selected_shift().unwrap_or_default(),
         h.o.item
     );
     let role = h.o.role();
@@ -719,7 +725,7 @@ fn worktree(h: &Helper) -> Result<PathBuf, u8> {
     };
     if work_target::work_target(&h.parent).ok().as_ref() == Some(&work) {
         h.undo();
-        let parent = h.parent.selected_run().unwrap_or_default();
+        let parent = h.parent.selected_shift().unwrap_or_default();
         return Err(super::refuse(
             &format!("worktree {parent} works without a worktree of its own, so a helper would write the same files"),
             Some("set shift.isolation to worktree in the run's rules file and start the shift again, or work the item in the shift itself"),
@@ -730,7 +736,7 @@ fn worktree(h: &Helper) -> Result<PathBuf, u8> {
 
 fn prompt(h: &Helper) -> String {
     let (name, item) = (&h.name, &h.o.item);
-    let parent = h.parent.selected_run().unwrap_or_default();
+    let parent = h.parent.selected_shift().unwrap_or_default();
     if h.o.attempt > 0 {
         let lane = h.o.attempt;
         let begin = if h.resume {
@@ -771,7 +777,7 @@ fn launch(
     let armed = h.site.path("armed").unwrap_or_default();
     let disarm = || remove(&armed);
     let exe = std::env::current_exe().unwrap_or_default();
-    let parent = h.parent.selected_run().unwrap_or_default();
+    let parent = h.parent.selected_shift().unwrap_or_default();
     let text = prompt(h);
     if let Some(c) = custom {
         return worker::custom_launch(&h.site, &exe, c, work, &text, &parent).map_err(|_| {
@@ -998,7 +1004,7 @@ fn room_for(h: &Helper, list: &str) -> Result<(), u8> {
             Some("work the item in the shift itself"),
         ));
     }
-    let parent = h.parent.selected_run().unwrap_or_default();
+    let parent = h.parent.selected_shift().unwrap_or_default();
     let prefix = format!("{parent}-{HELPER_ROLE}-");
     let working: Vec<String> = helpers::of(&h.parent, &parent)
         .into_iter()
@@ -1053,7 +1059,7 @@ fn room_for(h: &Helper, list: &str) -> Result<(), u8> {
 
 fn start(o: &Opts) -> Result<(), u8> {
     let parent = parent_site(o)?;
-    let parent_run = parent.selected_run().unwrap_or_default();
+    let parent_run = parent.selected_shift().unwrap_or_default();
     let list = parent
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -1086,13 +1092,13 @@ fn start(o: &Opts) -> Result<(), u8> {
     };
     let role = o.role();
     let name = format!("{parent_run}-{role}-{}", o.item);
-    if !nightshift_domain::layout::run_name_ok(&name) {
+    if !nightshift_domain::layout::shift_name_ok(&name) {
         return Err(super::refuse(
             &format!("helper {name} is not a run folder name"),
             None,
         ));
     }
-    let Some(parent_rel) = nightshift_domain::layout::run_dir(parent.state(), &parent_run) else {
+    let Some(parent_rel) = nightshift_domain::layout::shift_dir(parent.state(), &parent_run) else {
         return Err(super::refuse(
             &format!("run {parent_run} has no folder"),
             Some("start the shift first; a helper works an item of a running shift"),
@@ -1101,10 +1107,10 @@ fn start(o: &Opts) -> Result<(), u8> {
     let ns = parent.state().root().to_path_buf();
     let mut h = Helper {
         o,
-        site: parent.for_run(&name),
+        site: parent.for_shift(&name),
         dir: ns
             .join(&parent_rel)
-            .join(nightshift_domain::layout::HELPERS_FOLDER)
+            .join(nightshift_domain::layout::AGENTS_FOLDER)
             .join(format!("{role}-{}", o.item)),
         parent,
         name,
@@ -1114,7 +1120,9 @@ fn start(o: &Opts) -> Result<(), u8> {
         effort,
     };
     room_for(&h, &list)?;
-    let legacy = ns.join("runs").join(&h.name);
+    let legacy = ns
+        .join(nightshift_domain::layout::SHIFTS_FOLDER)
+        .join(&h.name);
     claim(&mut h, &legacy)?;
     let launched = if o.subagent.is_empty() {
         Some(host_program(&h, custom.as_ref())?)

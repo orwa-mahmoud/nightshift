@@ -159,7 +159,7 @@ fn custom_report() -> String {
     let Ok(workspace) = workspace_root(&project) else {
         return String::new();
     };
-    let Ok(site) = Site::open(&workspace, super::named_run()) else {
+    let Ok(site) = Site::open(&workspace, super::named_shift()) else {
         return String::new();
     };
     if !site

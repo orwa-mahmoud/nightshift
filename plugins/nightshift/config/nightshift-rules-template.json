@@ -74,11 +74,11 @@
   "archive": {
     "automatic": false,
     "root": "archive",
-    "layout": "date",
+    "layout": "name",
     "templatePath": "",
     "historyTemplatePath": ""
   },
-  "runs": {
+  "shifts": {
     "layout": "name"
   },
   "receipts": {

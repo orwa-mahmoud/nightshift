@@ -8,7 +8,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "after the commit and before the tick, update .nightshift/runs/night/receipts/architecture.md only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt"
+    "text": "after the commit and before the tick, update .nightshift/shifts/night/receipts/architecture.md only if this item changed the structure, then write `Diagram: updated — <what changed>` or `Diagram: unchanged — <why>` in the receipt"
   },
   "stderr": {
     "text": ""

@@ -54,7 +54,9 @@ pub fn session_file(receipt: &Path) -> Option<PathBuf> {
         let run = up.file_name()?.to_string_lossy().into_owned();
         let runs = up.parent()?;
         let ns = runs.parent()?;
-        let shaped = runs.file_name().is_some_and(|n| n == "runs")
+        let shaped = runs
+            .file_name()
+            .is_some_and(|n| n == nightshift_domain::layout::SHIFTS_FOLDER)
             && ns
                 .file_name()
                 .is_some_and(|n| n == nightshift_domain::layout::STATE_FOLDER);

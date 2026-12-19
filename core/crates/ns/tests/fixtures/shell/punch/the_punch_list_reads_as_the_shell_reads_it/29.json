@@ -7,10 +7,10 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-item.awk",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-punch-assign-ids-2.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/staging/plans/label-the-folders.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/plans/retry-a-failed-export/punch-list.md"
   ],
   "stdout": {
-    "text": "# Punch List — Label the folders\n\nDate: 2026-11-17\n\nA plan waiting its turn. Commit locally, one conventional commit per item.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nName each exported file from the note's title, and skip a note that has none.\n\n## Items\n\n- [ ] **1. Name each file from its title.** <!-- id: f1nm -->\n  - The file name is the title, in lower case, with spaces as hyphens.\n  - Verify: a title of two words becomes a two-word file name.\n  - Commit: `feat: name each exported file from its title`\n\n- [ ] **2. Skip a note with no title.** <!-- id: s2kp -->\n  - A note with an empty title is listed and not written.\n  - Verify: an empty title produces no file.\n  - Commit: `fix: skip a note that has no title`\n"
+    "text": "# Punch List — Retry a failed export\n\nDate: 2026-11-17\n\nA plan still being reviewed. Commit locally, one conventional commit per item.\n\n## Gates\n\n_None configured._\n\n## Plan\n\nRecord a write that failed, and retry that path once.\n\n## Items\n\n- [ ] **1. Record the failed path.** <!-- id: p3th -->\n  - When a write fails, record the path and the reason.\n  - Verify: a failed write leaves one line naming the path.\n  - Commit: `feat: record a failed export path`\n\n- [ ] **2. Retry that path once.** <!-- id: r4ty -->\n  - Retry a recorded failure once, then stop.\n  - Verify: a second failure is recorded and not tried again.\n  - Commit: `feat: retry a failed export once`\n"
   },
   "stderr": {
     "text": ""

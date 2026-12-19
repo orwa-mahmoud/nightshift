@@ -1,6 +1,6 @@
-//! `ns start-run` places a staged plan as a run of its own as the shell does: the run claimed,
-//! the plan's punch list written, the scaffold, the run's worktree rule, the Start phases, the
-//! plan out of staging with its record, and every refusal.
+//! `ns start-run` starts a waiting plan as a shift of its own: the plan's whole folder moved once
+//! into `shifts/`, its punch list active in place with its record beside it, the scaffold, the
+//! shift's worktree rule, the Start phases, and every refusal.
 
 use std::path::Path;
 use std::process::Command;
@@ -51,9 +51,9 @@ fn git(dir: &Path, args: &[&str]) {
 const PLAN: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n";
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", TEMPLATE);
-    f.file("staging/plans/night-work.md", PLAN);
+    f.file("plans/night-work/punch-list.md", PLAN);
     std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
     git(&f.project, &["init", "-q", "-b", "main"]);
     git(&f.project, &["config", "user.name", "Runner"]);
@@ -90,8 +90,8 @@ fn a_plan_starts_as_a_run_as_the_shell_starts_it() {
         "sr-again",
         |f| {
             site(f);
-            f.file("runs/night-work/.shift-id", "unknown\n");
-            f.file("runs/night-work/punch-list.md", PLAN);
+            f.file("shifts/night-work/.shift-id", "unknown\n");
+            f.file("shifts/night-work/punch-list.md", PLAN);
         },
         &["--plan", "Night Work"],
     );
@@ -99,9 +99,9 @@ fn a_plan_starts_as_a_run_as_the_shell_starts_it() {
         "sr-other-list",
         |f| {
             site(f);
-            f.file("runs/night-work/.shift-id", "unknown\n");
+            f.file("shifts/night-work/.shift-id", "unknown\n");
             f.file(
-                "runs/night-work/punch-list.md",
+                "shifts/night-work/punch-list.md",
                 "# Punch List — Something Else\n",
             );
         },
@@ -165,15 +165,19 @@ fn a_started_run_holds_the_plan_its_record_and_its_worktree() {
     let ns = f.project.join(".nightshift");
     assert!(text.contains("ok run night-work\n"), "{text}");
     assert!(text.contains("ok worktree "), "{text}");
-    assert!(text.contains("ok plan Night Work left staging\n"), "{text}");
-    assert!(text.contains("ok record started by Runner\n"), "{text}");
-    assert!(!ns.join("staging/plans/night-work.md").exists());
     assert!(
-        std::fs::read_to_string(ns.join("runs/night-work/punch-list.md"))
+        text.contains("ok plan night-work moved to .nightshift/shifts/night-work\n"),
+        "{text}"
+    );
+    assert!(text.contains("ok record started by Runner\n"), "{text}");
+    assert!(!ns.join("plans/night-work").exists());
+    assert!(ns.join("shifts/night-work/.plan-id").is_file(), "{text}");
+    assert!(
+        std::fs::read_to_string(ns.join("shifts/night-work/punch-list.md"))
             .is_ok_and(|t| t.contains("1. One."))
     );
     let record =
-        std::fs::read_to_string(ns.join("runs/night-work/plan-record.md")).unwrap_or_default();
+        std::fs::read_to_string(ns.join("shifts/night-work/plan-record.md")).unwrap_or_default();
     assert!(
         record.contains("- started · Runner · ") && record.contains(" · run night-work"),
         "{record}"
@@ -195,54 +199,161 @@ fn start(f: &Fixture) -> String {
 
 const NEWER: &str = "# Punch List — Night Work\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.**\n";
 
+/// The identity a plan or shift folder holds.
+fn identity(dir: &Path) -> String {
+    std::fs::read_to_string(dir.join(".plan-id")).unwrap_or_default()
+}
+
 #[test]
-fn a_plan_changed_before_any_work_reaches_the_run_that_already_holds_it() {
-    let f = Fixture::new("sr-newer");
+fn a_second_start_of_the_same_plan_finishes_its_shift_and_starts_no_other() {
+    let f = Fixture::new("sr-again");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    let first = start(&f);
+    let id = identity(&ns.join("shifts/night-work"));
+    let again = start(&f);
+    assert!(again.contains("ok run night-work\n"), "{again}");
+    assert!(!again.contains("moved"), "{again}");
+    let shifts: Vec<_> = std::fs::read_dir(ns.join("shifts"))
+        .expect("the shifts folder")
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| !n.starts_with('.'))
+        .collect();
+    assert_eq!(shifts, ["night-work"], "{first}{again}");
+    assert!(id.starts_with("id="), "{first}");
+    assert_eq!(identity(&ns.join("shifts/night-work")), id);
+    let id = id.trim().trim_start_matches("id=").to_owned();
+    let by_id = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-run")
+        .args([
+            "--project",
+            &f.project.display().to_string(),
+            "--host",
+            "claude",
+            "--plan",
+            &id,
+        ])
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let by_id = String::from_utf8_lossy(&by_id.stdout).into_owned();
+    assert!(by_id.contains("ok run night-work\n"), "{by_id}");
+}
+
+#[test]
+fn a_new_plan_with_a_started_plans_title_is_a_shift_of_its_own() {
+    let f = Fixture::new("sr-fresh");
     site(&f);
     let ns = f.project.join(".nightshift");
     let read = |file: &str| std::fs::read_to_string(ns.join(file)).unwrap_or_default();
     start(&f);
-    let before = read("runs/night-work/run/shift-policy.json");
-    f.file("staging/plans/night-work.md", NEWER);
+    let worked =
+        read("shifts/night-work/punch-list.md").replace("- [ ] **1. One.**", "- [x] **1. One.**");
+    f.file("shifts/night-work/punch-list.md", &worked);
+    f.file("plans/night-work/punch-list.md", NEWER);
     let text = start(&f);
-    let list = read("runs/night-work/punch-list.md");
-    let added = list.lines().find(|line| line.contains("2. Two."));
-    // A helper is started by its item's id, so the new item has one.
     assert!(
-        added.is_some_and(|line| line.contains("<!-- id: ")),
-        "{text}\n{list}"
+        text.contains("ok plan night-work moved to .nightshift/shifts/night-work-shift-2\n"),
+        "{text}"
     );
-    assert!(!ns.join("staging/plans/night-work.md").exists(), "{text}");
-    let digest = |policy: &str| {
-        serde_json::from_str::<serde_json::Value>(policy).expect("a policy")["itemsDigest"].clone()
-    };
-    let after = read("runs/night-work/run/shift-policy.json");
-    assert_ne!(digest(&before), digest(&after));
+    assert_eq!(read("shifts/night-work/punch-list.md"), worked, "{text}");
+    assert!(
+        read("shifts/night-work-shift-2/punch-list.md").contains("2. Two."),
+        "{text}"
+    );
+    let (old, new) = (
+        identity(&ns.join("shifts/night-work")),
+        identity(&ns.join("shifts/night-work-shift-2")),
+    );
+    assert!(new.starts_with("id=") && new != old, "{old} {new}");
+    assert!(!ns.join("plans/night-work").exists(), "{text}");
 }
 
 #[test]
-fn a_plan_changed_after_work_began_stays_in_staging_and_the_run_keeps_its_list() {
-    let f = Fixture::new("sr-behind");
+fn a_plan_edited_while_start_reads_it_is_never_lost() {
+    let f = Fixture::new("sr-edited");
     site(&f);
-    let worked = PLAN.replace("- [ ] **1. One.**", "- [x] **1. One.**")
-        + "- [ ] **3. Three.** <!-- id: cc33 -->\n";
-    f.file("runs/night-work/punch-list.md", &worked);
-    f.file("staging/plans/night-work.md", NEWER);
-    let text = start(&f);
     let ns = f.project.join(".nightshift");
+    // The lock Start takes for the move is held, as by an edit being saved: nothing moves.
+    let lock = ns.join("runtime/.lock.d");
+    std::fs::create_dir_all(&lock).expect("the lock folder");
+    std::fs::write(lock.join("pid"), format!("{}\n", std::process::id())).expect("the holder");
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-run")
+        .args(args(&["--plan", "Night Work"])(&f.project))
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("refuse lock "), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(ns.join("plans/night-work/punch-list.md")).unwrap_or_default(),
+        PLAN
+    );
+    assert!(!ns.join("shifts/night-work").exists(), "{text}");
+}
+
+#[test]
+fn a_move_cut_short_is_settled_before_start_goes_on() {
+    let f = Fixture::new("sr-cut");
+    site(&f);
+    let ns = f.project.join(".nightshift");
+    // A copy that stopped before it was verified: the plan still waits, a hidden partial copy
+    // and the journal are left.
+    let partial = ns.join("shifts/.moving-night-work");
+    std::fs::create_dir_all(&partial).expect("the partial copy");
+    std::fs::write(partial.join("punch-list.md"), "# Punch").expect("a partial file");
+    std::fs::create_dir_all(ns.join("runtime/moves")).expect("the journals");
+    std::fs::write(
+        ns.join("runtime/moves/night-work.move"),
+        format!(
+            "from={}\nto={}\n",
+            ns.join("plans/night-work").display(),
+            ns.join("shifts/night-work").display()
+        ),
+    )
+    .expect("the journal");
+    let text = start(&f);
+    assert!(text.contains("ok move rolled back"), "{text}");
+    assert!(text.contains("ok run night-work\n"), "{text}");
     assert!(
-        text.contains("warn plan Night Work changed after this run began work"),
+        !partial.exists() && !ns.join("plans/night-work").exists(),
         "{text}"
     );
     assert!(
-        std::fs::read_to_string(ns.join("runs/night-work/punch-list.md"))
-            .is_ok_and(|t| t.contains("- [x] **1. One.**") && !t.contains("2. Two.")),
+        ns.join("shifts/night-work/punch-list.md").is_file(),
         "{text}"
     );
-    assert!(
-        std::fs::read_to_string(ns.join("staging/plans/night-work.md")).is_ok_and(|t| t == NEWER),
-        "{text}"
-    );
+    assert!(!ns.join("runtime/moves/night-work.move").exists(), "{text}");
+}
+
+#[test]
+fn a_project_on_layout_3_is_refused_with_the_migration_command() {
+    let f = Fixture::new("sr-layout-3");
+    site(&f);
+    f.file("state-version", "3\n");
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .arg("start-run")
+        .args(args(&["--plan", "Night Work"])(&f.project))
+        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .output()
+        .expect("ns runs");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.contains("ns migrate-state --apply"), "{text}");
+    assert!(f
+        .project
+        .join(".nightshift/plans/night-work/punch-list.md")
+        .is_file());
 }
 
 #[test]
@@ -268,7 +379,7 @@ fn a_start_that_names_no_agent_runs_on_the_one_the_plan_names() {
     assert_eq!(code, Some(2), "{err}");
     assert!(err.contains("--host is required"), "{err}");
     f.file(
-        "staging/plans/night-work.md",
+        "plans/night-work/punch-list.md",
         &PLAN.replace(
             "## Items",
             "## Run\n\n- Main: codex model gpt effort high\n\n## Items",

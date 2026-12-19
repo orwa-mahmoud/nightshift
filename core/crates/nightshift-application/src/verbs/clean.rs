@@ -169,7 +169,7 @@ fn watchman_runs(site: &Site) -> bool {
 /// A key's file for one run: in the run's own folder, which for a filed run is in the archive.
 fn run_path(live: &Site, run: &Run, key: &str) -> Option<PathBuf> {
     let path = live.path(key)?;
-    let runs = live.path("runs")?.join(&run.run_name);
+    let runs = live.path("shifts")?.join(&run.run_name);
     match path.strip_prefix(&runs) {
         Ok(inside) => Some(run.dir.join(inside)),
         Err(_) => None,
@@ -212,7 +212,7 @@ impl Scan {
         settled: Standing,
         covered: &[String],
     ) {
-        let runs_folder = shared_site.path("runs");
+        let runs_folder = shared_site.path("shifts");
         for class in table {
             let Some(path) = shared_site.path(&class.key) else {
                 continue;
@@ -525,7 +525,7 @@ struct Asked {
 fn parse(args: &[String]) -> Result<Asked, u8> {
     let mut asked = Asked {
         project: super::default_project(),
-        named: super::named_run(),
+        named: super::named_shift(),
         apply: false,
         json: false,
     };
@@ -653,15 +653,19 @@ mod tests {
             Err(e) => panic!("an earlier run's folder {} stayed: {e}", root.display()),
         }
         let ns = root.join(".nightshift");
-        std::fs::create_dir_all(ns.join("runs/night/run")).unwrap();
-        std::fs::write(ns.join("state-version"), "3\n").unwrap();
+        std::fs::create_dir_all(ns.join("shifts/night/runtime")).unwrap();
+        std::fs::write(ns.join("state-version"), "4\n").unwrap();
         std::fs::write(
-            ns.join("runs/night/punch-list.md"),
+            ns.join("shifts/night/punch-list.md"),
             "# Punch List — night\n\n## Items\n\n- [x] **1. Done.** <!-- id: aa11 -->\n",
         )
         .unwrap();
-        std::fs::write(ns.join("runs/night/run/.shift-pulse"), "pulse\n").unwrap();
-        std::fs::write(ns.join("runs/night/run/shift-log.md"), "# Shift log\n").unwrap();
+        std::fs::write(ns.join("shifts/night/runtime/.shift-pulse"), "pulse\n").unwrap();
+        std::fs::write(
+            ns.join("shifts/night/runtime/shift-log.md"),
+            "# Shift log\n",
+        )
+        .unwrap();
         if !rules.is_empty() {
             std::fs::write(ns.join("rules.json"), rules).unwrap();
         }
@@ -669,12 +673,12 @@ mod tests {
     }
 
     fn pulse(root: &Path) -> bool {
-        root.join(".nightshift/runs/night/run/.shift-pulse")
+        root.join(".nightshift/shifts/night/runtime/.shift-pulse")
             .exists()
     }
 
     fn log(root: &Path) -> String {
-        std::fs::read_to_string(root.join(".nightshift/runs/night/run/shift-log.md")).unwrap()
+        std::fs::read_to_string(root.join(".nightshift/shifts/night/runtime/shift-log.md")).unwrap()
     }
 
     #[test]

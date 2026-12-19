@@ -5,7 +5,7 @@
     "blockfile=<root0>",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write-the-folder-export-w1ex.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/harbor/.nightshift/archive/export-notes/receipts/01-write-the-folder-export-w1ex.md"
   ],
   "stdout": {
     "text": "# 1. Write the folder export.\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\nEach note is written to its own file. A note titled Hello becomes hello.md. The coordinator did this item before the helper joined.\n"

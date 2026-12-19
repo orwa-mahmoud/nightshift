@@ -1,3 +1,0 @@
-1794967200	arm				a11ce001e9701101
-1794970800	1. Write the folder export.	input=1000,cache_write=200,cache_read=3000,output=400,reasoning=50	tick	claude/claude-sonnet:input=1000,cache_write=200,cache_read=3000,output=400,reasoning=50
-1794975300	2. Keep the column heading.	input=1800,cache_write=300,cache_read=5000,output=700,reasoning=90	tick	claude/claude-sonnet:input=1000,cache_write=200,cache_read=3000,output=400,reasoning=50;cursor/composer-2.5:input=800,cache_write=100,cache_read=2000,output=300,reasoning=40

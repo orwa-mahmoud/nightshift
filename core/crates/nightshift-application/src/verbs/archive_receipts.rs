@@ -151,6 +151,11 @@ fn rel(site: &Site, key: &str) -> String {
     site.layout().relative(key, "").unwrap_or_default()
 }
 
+/// Where the record `key` sits inside the shift's archive folder.
+fn filed(site: &Site, key: &str) -> String {
+    nightshift_domain::layout::filed_rel(&rel(site, key)).to_owned()
+}
+
 /// Every `.md` page under `group` that is not hidden, relative to it.
 fn pages_under(group: &Path, only_md: bool) -> Vec<String> {
     let mut out = Vec::new();
@@ -201,7 +206,7 @@ fn target(site: &Site, date: &str, rotate: bool) -> Result<Target, u8> {
     };
     let group = archive::group(site, date, &shift_id)
         .map_err(|_| fail("archive.root must name a directory inside .nightshift/", 2))?;
-    let dest = group.join(rel(site, "receipts"));
+    let dest = group.join(filed(site, "receipts"));
     let src = receipts::dir(site);
     if is_link(&src) {
         return Err(fail("refuse to write through a symlink receipts path", 2));
@@ -264,9 +269,9 @@ fn file_own(site: &Site, f: &mut Filing, t: &Target, lines: &mut Vec<String>) ->
         let name = usage
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
-        f.file_folder(&usage, &t.group.join(rel(site, "usage")), &name)?;
+        f.file_folder(&usage, &t.group.join(filed(site, "usage")), &name)?;
     }
-    let policy_rel = rel(site, "shift-policy");
+    let policy_rel = filed(site, "shift-policy");
     if let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) {
         if !t.policy_id.is_empty() && t.policy_id == t.shift_id {
             let dir = Path::new(&policy_rel)
@@ -316,7 +321,7 @@ fn file_set_aside(site: &Site, f: &mut Filing, group: &Path) -> Result<(), Fatal
         })
         .collect();
     found.sort();
-    let usage_rel = rel(site, "usage");
+    let usage_rel = filed(site, "usage");
     for u in found {
         let ubase = u
             .file_name()
@@ -324,11 +329,12 @@ fn file_set_aside(site: &Site, f: &mut Filing, group: &Path) -> Result<(), Fatal
         let id = &ubase[stem.len()..];
         let to = match archive::folder_of(site, id) {
             Some(owner) if !owner.join(&usage_rel).exists() => owner.join(&usage_rel),
-            _ => group.join(
-                site.layout()
+            _ => group.join(nightshift_domain::layout::filed_rel(
+                &site
+                    .layout()
                     .relative("usage-shift", id)
                     .unwrap_or_default(),
-            ),
+            )),
         };
         f.file_folder(&u, &to, &ubase)?;
     }
@@ -392,7 +398,7 @@ fn release_shift_worktree(site: &Site) {
 
 /// Each helper folder of a finished run, once it is inside the run.
 fn release_helpers(run_dir: &Path) {
-    let helpers = run_dir.join(nightshift_domain::layout::HELPERS_FOLDER);
+    let helpers = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&helpers) {
         return;
     }
@@ -409,7 +415,11 @@ fn release_helpers(run_dir: &Path) {
             .file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with("review-"));
         let kind = if reviewer { "reviewer" } else { "helper" };
-        report_release(release(&dir.join("run/shift-worktree"), kind));
+        report_release(release(
+            &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)
+                .join("shift-worktree"),
+            kind,
+        ));
     }
 }
 
@@ -427,8 +437,8 @@ fn run_finished(site: &Site, run_dir: &Path) -> bool {
 
 /// Every page filed by this run keeps working from where it now sits.
 fn repoint(f: &mut Filing, site: &Site, prefiled: &[String], repointed: &[String]) {
-    let journal = rel(site, "shift-log");
-    let index = format!("{}/README.md", rel(site, "receipts"));
+    let journal = filed(site, "shift-log");
+    let index = format!("{}/README.md", filed(site, "receipts"));
     for page_rel in pages_under(&f.group, false) {
         let left_alone = Path::new(&page_rel).extension().is_none_or(|x| x != "md")
             || page_rel.ends_with(".original.md")
@@ -437,19 +447,27 @@ fn repoint(f: &mut Filing, site: &Site, prefiled: &[String], repointed: &[String
             || prefiled.contains(&page_rel)
             || repointed.contains(&page_rel);
         if !left_alone {
-            repoint_page(f, &page_rel);
+            let shift = site
+                .selected_shift()
+                .and_then(|s| nightshift_domain::layout::shift_dir(site.state(), &s))
+                .unwrap_or_default();
+            let dir = page_rel.rsplit_once('/').map_or("", |(d, _)| d);
+            repoint_page(f, &page_rel, &archive::live_dir_of_filed(site, &shift, dir));
         }
     }
 }
 
 /// Rewrites the links of the filed page at `page_rel` to work from where it now sits; a page
 /// whose links cannot be worked out is named as left as written.
-fn repoint_page(f: &mut Filing, page_rel: &str) {
+fn repoint_page(f: &mut Filing, page_rel: &str, live: &str) {
     let page = f.group.join(page_rel);
     if !is_plain_file(&page) {
         return;
     }
-    let Some(text) = archive::relocate(&page, &page, &f.group, &f.ns) else {
+    let text = fs::read_to_string(&page)
+        .ok()
+        .and_then(|t| archive::relocate_text(&t, live, &page, &f.group, &f.ns));
+    let Some(text) = text else {
         let base = page_rel.rsplit('/').next().unwrap_or(page_rel).to_owned();
         f.kept
             .push(format!("{base} (its links were left as written)"));
@@ -477,7 +495,7 @@ fn review_sources(site: &Site, group: &Path, label: &str, all: bool) -> Result<(
 
 /// Move what is left in a finished run into the archive and remove the empty folder.
 fn finish(site: &Site, f: &mut Filing, run: &str, run_dir: &Path, label: &str) -> Result<(), u8> {
-    if files::adopt_helpers(site, run).is_err() {
+    if files::adopt_agents(site, run).is_err() {
         return Err(fail(&format!("could not move helpers into {run}"), 2));
     }
     release_helpers(run_dir);
@@ -499,7 +517,7 @@ fn file_punch_list(site: &Site, group: &Path, lines: &mut Vec<String>) {
         Err(3) => eprintln!(
             "{VERB}: a different punch list is already filed at {}/{}; the live list is unchanged",
             group.display(),
-            rel(site, "punch-list")
+            filed(site, "punch-list")
         ),
         Err(_) => eprintln!(
             "{VERB}: could not file the punch list into {}",
@@ -567,7 +585,7 @@ fn report(f: &Filing, retire: &[String], lines: &[String]) {
 fn filing(site: &Site, t: &Target, rotate: bool, retire: &[String]) -> Filing {
     Filing {
         src: receipts::dir(site),
-        dest: t.group.join(rel(site, "receipts")),
+        dest: t.group.join(filed(site, "receipts")),
         group: t.group.clone(),
         ns: site.state().root().to_path_buf(),
         rotate,
@@ -578,6 +596,14 @@ fn filing(site: &Site, t: &Target, rotate: bool, retire: &[String]) -> Filing {
         copied: 0,
         removed: 0,
         blocked: false,
+        // The plan's identity, which the shift's folder brought with it.
+        hidden_records: site
+            .table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "shift-identity")
+            .and_then(|p| p.rsplit('/').next())
+            .map(str::to_owned)
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -607,7 +633,7 @@ pub fn run(args: &[String]) -> u8 {
     };
     match file(&site, &o) {
         Ok(()) => {
-            if let Some(run) = site.selected_run() {
+            if let Some(run) = site.selected_shift() {
                 super::clean::after(site.workspace(), &run, super::clean::After::Archive);
             }
             0
@@ -620,10 +646,15 @@ pub fn run(args: &[String]) -> u8 {
 /// from all the run's records; by now some have left, and a page written again would list fewer.
 fn resumed_page(site: &Site, run: &str, t: &Target) -> bool {
     archive_journal::of(site, run).is_some()
-        && site.path("run-page").is_some_and(|live| {
-            let filed = live
-                .strip_prefix(site.state().root())
-                .map_or_else(|_| t.group.clone(), |rel| t.group.join(rel));
+        && site.path("shift-page").is_some_and(|live| {
+            let filed = live.strip_prefix(site.state().root()).map_or_else(
+                |_| t.group.clone(),
+                |rel| {
+                    t.group.join(nightshift_domain::layout::filed_rel(
+                        &rel.to_string_lossy().replace('\\', "/"),
+                    ))
+                },
+            );
             is_plain_file(&live) || is_plain_file(&filed)
         })
 }
@@ -654,13 +685,13 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, o: &Opts) {
 }
 
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
-    let run = site.selected_run().unwrap_or_default();
-    if let Some(parent) = site.parent_run() {
+    let run = site.selected_shift().unwrap_or_default();
+    if let Some(parent) = site.parent_shift() {
         println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
         return Ok(());
     }
-    let run_rel = nightshift_domain::layout::run_dir(site.state(), &run)
-        .unwrap_or_else(|| format!("runs/{run}"));
+    let run_rel = nightshift_domain::layout::shift_dir(site.state(), &run)
+        .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
     rebuild(site);
     let date = if o.date.is_empty() {
         nightshift_infra::clock::today()
@@ -686,7 +717,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let label = label(site, &t);
     let repointed: Vec<String> = ["punch-list", "snag-log", "parking-lot", "plan-record"]
         .iter()
-        .map(|k| rel(site, k))
+        .map(|k| filed(site, k))
         .collect();
     review_sources(site, &t.group, &label, false)?;
     files::check_pointers(site).map_err(|_| fail("could not check the filed pointers", 2))?;
@@ -716,7 +747,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
 /// Readies the filing: keeps filed run records out of the receipts repository and, for a shift
 /// that rotates, writes its run page unless a resumed filing has it, and notes the filing began.
 fn prepare(site: &Site, run: &str, t: &Target, (date, o): (&str, &Opts), rotate: bool) {
-    if let Err(e) = files::anchor_run_ignore(site) {
+    if let Err(e) = files::anchor_runtime_ignore(site) {
         eprintln!(
             "{VERB}: could not anchor run/ in {}; filed run records stay out of the receipts repository ({e})",
             site.name("gitignore")
@@ -768,15 +799,20 @@ fn close_run(
     carry_asked: bool,
     lines: &mut Vec<String>,
 ) -> Result<(), u8> {
-    let per_run = site.keeps_runs() && !run.is_empty();
+    let per_run = site.keeps_shifts() && !run.is_empty();
     let pending = site
         .path("pending-filing")
         .is_some_and(|p| is_plain_file(&p));
     if (carry_asked || pending) && per_run {
         carry(site, run, lines)?;
     }
-    let run_dir = nightshift_domain::layout::run_dir(site.state(), run)
-        .map_or_else(|| f.ns.join(format!("runs/{run}")), |r| f.ns.join(r));
+    let run_dir = nightshift_domain::layout::shift_dir(site.state(), run).map_or_else(
+        || {
+            f.ns.join(nightshift_domain::layout::SHIFTS_FOLDER)
+                .join(run)
+        },
+        |r| f.ns.join(r),
+    );
     let mut finished = per_run && run_finished(site, &run_dir);
     file_punch_list(site, group, lines);
     if finished && site.path("punch-list").is_some_and(|p| p.exists()) {

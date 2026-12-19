@@ -32,8 +32,13 @@ pub fn dest_ok(dest: &Path) -> bool {
     !is_link(dest) && (!dest.exists() || dest.is_file())
 }
 
-fn tmp_relocated(text: &str, dest: &Path, group: &Path, ns: &Path) -> Option<String> {
-    crate::archive::relocate_text(text, dest, group, ns)
+/// The folder, relative to the state folder, of the live record at the layout path `rel`.
+fn live_folder(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn tmp_relocated(text: &str, live: &str, dest: &Path, group: &Path, ns: &Path) -> Option<String> {
+    crate::archive::relocate_text(text, live, dest, group, ns)
 }
 
 /// Remove a partial copy a failed write left; one already gone is fine.
@@ -91,13 +96,28 @@ pub fn punch_list(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure>
     if ticked == 0 && (open > 0 || stopped > 0) {
         return Ok(None);
     }
-    let dest = group.join(&rel);
+    let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest_ok(&dest) {
         return Err(2);
     }
     fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
-    let chunk = tmp_relocated(&split_items(&text, Split::Ticked), &dest, group, ns).ok_or(2_u8)?;
-    let closed = tmp_relocated(&split_items(&text, Split::Closed), &dest, group, ns).ok_or(2_u8)?;
+    let live_dir = live_folder(&rel);
+    let chunk = tmp_relocated(
+        &split_items(&text, Split::Ticked),
+        live_dir,
+        &dest,
+        group,
+        ns,
+    )
+    .ok_or(2_u8)?;
+    let closed = tmp_relocated(
+        &split_items(&text, Split::Closed),
+        live_dir,
+        &dest,
+        group,
+        ns,
+    )
+    .ok_or(2_u8)?;
     if dest.exists() {
         let filed = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
         if upto_items(&closed) != upto_items(&filed) {
@@ -154,7 +174,7 @@ pub fn journal(site: &Site, group: &Path) -> Result<Option<PathBuf>, Failure> {
     if !body.iter().any(|l| !l.trim().is_empty()) {
         return Ok(None);
     }
-    let dest = group.join(rel);
+    let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest_ok(&dest) {
         return Err(2);
     }
@@ -194,7 +214,7 @@ fn answered(site: &Site, group: &Path) -> Result<(), Failure> {
         if status.is_empty() || status == "open" {
             continue;
         }
-        let to = group.join(&rel);
+        let to = group.join(nightshift_domain::layout::filed_rel(&rel));
         let dest = to.join(f.file_name().ok_or(2_u8)?);
         if !dest_ok(&dest) || fs::create_dir_all(&to).is_err() {
             return Err(2);
@@ -257,7 +277,7 @@ pub fn review_source(
         }
         return Ok(());
     }
-    let dest = group.join(&rel);
+    let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest.starts_with(ns) || !dest_ok(&dest) {
         return Err(2);
     }
@@ -265,7 +285,7 @@ pub fn review_source(
     if filed.is_empty() {
         return Ok(());
     }
-    file_entries(&dest, (&text, &filed), group, ns)?;
+    file_entries(&dest, (&text, &filed), live_folder(&rel), group, ns)?;
     if whole {
         return fs::remove_file(&live).map_err(|_| 2_u8);
     }
@@ -296,11 +316,12 @@ fn leave_pointer(live: &Path, dest: &Path, label: &str, left: String) -> Result<
 fn file_entries(
     dest: &Path,
     (text, filed): (&str, &str),
+    live: &str,
     group: &Path,
     ns: &Path,
 ) -> Result<(), Failure> {
     fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
-    let chunk = tmp_relocated(filed, dest, group, ns).ok_or(2_u8)?;
+    let chunk = tmp_relocated(filed, live, dest, group, ns).ok_or(2_u8)?;
     if dest.exists() {
         append_missing(dest, &chunk)?;
     } else {
@@ -309,7 +330,7 @@ fn file_entries(
             arc::review_head(text),
             arc::missing_blocks("", filed)
         );
-        let first = tmp_relocated(&view, dest, group, ns).ok_or(2_u8)?;
+        let first = tmp_relocated(&view, live, dest, group, ns).ok_or(2_u8)?;
         if write::replace(dest, &first).is_err() {
             discard(dest);
             return Err(2);
@@ -552,14 +573,16 @@ pub fn carry_snags(site: &Site) -> Result<(), Failure> {
     write::replace(&live, &kept).map_err(|_| 2_u8)
 }
 
-/// Anchor the receipts repository's ignore entry for `run/` to the state folder's top, so a run
-/// folder filed under the archive is kept in it.
+/// Anchor the receipts repository's ignore entry for the shared runtime folder to the state
+/// folder's top, so a shift's own runtime folder filed under the archive is kept in it.
 ///
 /// # Errors
 /// The ignore file is a link or could not be rewritten.
-pub fn anchor_run_ignore(site: &Site) -> std::io::Result<()> {
-    let (Some(run), Some(ignore)) = (site.layout().relative("run", ""), site.path("gitignore"))
-    else {
+pub fn anchor_runtime_ignore(site: &Site) -> std::io::Result<()> {
+    let (Some(run), Some(ignore)) = (
+        site.layout().relative("runtime", ""),
+        site.path("gitignore"),
+    ) else {
         return Ok(());
     };
     if is_link(&ignore) {
@@ -592,31 +615,31 @@ pub fn anchor_run_ignore(site: &Site) -> std::io::Result<()> {
     write::replace(&ignore, &out)
 }
 
-/// Move each helper of `parent` still kept beside it, at `runs/<parent>-<role>-<item>/`, into the
-/// shift at `runs/<parent>/helpers/<role>-<item>/`; one already there, or named otherwise, stays.
+/// Move each agent of `parent` still kept beside it, at `shifts/<parent>-<role>-<item>/`, into the
+/// shift at `shifts/<parent>/agents/<role>-<item>/`; one already there, or named otherwise, stays.
 ///
 /// # Errors
 /// A helper folder could not be moved.
-pub fn adopt_helpers(site: &Site, parent: &str) -> std::io::Result<()> {
-    use nightshift_domain::layout::{run_dir, runs};
+pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
+    use nightshift_domain::layout::{shift_dir, shifts, AGENTS_FOLDER, SHIFTS_FOLDER};
     if parent.is_empty() {
         return Ok(());
     }
     let ns = site.state().root();
     let layout = site.layout();
-    for h in runs(site.state()) {
+    for h in shifts(site.state()) {
         if layout.helper_field(&h, "parent").as_deref() != Some(parent) {
             continue;
         }
-        let Some(rel) = run_dir(site.state(), &h) else {
+        let Some(rel) = shift_dir(site.state(), &h) else {
             continue;
         };
-        if rel != format!("runs/{h}") {
+        if rel != format!("{SHIFTS_FOLDER}/{h}") {
             continue;
         }
         let role = layout
             .helper_field(&h, "role")
-            .filter(|r| nightshift_domain::layout::helper_role_ok(r))
+            .filter(|r| nightshift_domain::layout::agent_role_ok(r))
             .unwrap_or_else(|| "helper".to_owned());
         let Some(item) = layout.helper_field(&h, "item").filter(|i| {
             i.bytes()
@@ -627,7 +650,9 @@ pub fn adopt_helpers(site: &Site, parent: &str) -> std::io::Result<()> {
         if h != format!("{parent}-{role}-{item}") {
             continue;
         }
-        let dest = ns.join(format!("runs/{parent}/helpers/{role}-{item}"));
+        let dest = ns.join(format!(
+            "{SHIFTS_FOLDER}/{parent}/{AGENTS_FOLDER}/{role}-{item}"
+        ));
         if dest.exists() || is_link(&dest) {
             continue;
         }

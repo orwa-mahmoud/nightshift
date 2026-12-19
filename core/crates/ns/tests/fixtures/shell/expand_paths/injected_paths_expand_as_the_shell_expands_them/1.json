@@ -8,7 +8,7 @@
     "Resume in $NIGHTSHIFT_WORKSPACE: .nightshift/receipts/ and .nightshift/punch-list.mdx stay."
   ],
   "stdout": {
-    "text": "Resume in <root0.c>: <root0.c>/.nightshift/runs/night/receipts/ and <root0.c>/.nightshift/punch-list.mdx stay."
+    "text": "Resume in <root0.c>: <root0.c>/.nightshift/shifts/night/receipts/ and <root0.c>/.nightshift/punch-list.mdx stay."
   },
   "stderr": {
     "text": ""

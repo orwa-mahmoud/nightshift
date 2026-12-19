@@ -37,12 +37,12 @@ pub fn run(args: &[String]) -> u8 {
         Ok(site) => site,
         Err(e) => return fail(&format!("the layout table cannot be read: {e}")),
     };
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         print!("{}", status::report(&site));
         return 0;
     }
     let named = if named.is_empty() {
-        super::named_run().unwrap_or_default()
+        super::named_shift().unwrap_or_default()
     } else {
         named
     };
@@ -50,11 +50,11 @@ pub fn run(args: &[String]) -> u8 {
         if let Err(e) = super::known_run(&site, &named) {
             return fail(&e);
         }
-        print!("{}", status::report(&site.for_run(&named)));
+        print!("{}", status::report(&site.for_shift(&named)));
         return 0;
     }
-    match site.selected_run() {
-        Some(only) => print!("{}", status::report(&site.for_run(&only))),
+    match site.selected_shift() {
+        Some(only) => print!("{}", status::report(&site.for_shift(&only))),
         None => print!("{}", status::runs_only(&site)),
     }
     0

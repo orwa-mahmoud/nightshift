@@ -76,7 +76,7 @@
     "templatePath": "",
     "historyTemplatePath": ""
   },
-  "runs": {
+  "shifts": {
     "layout": "name"
   },
   "receipts": {

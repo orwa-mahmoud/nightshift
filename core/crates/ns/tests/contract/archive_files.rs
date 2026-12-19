@@ -19,15 +19,15 @@ const LIST: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n#
 const RULE: &str = "\n---\n\n";
 
 fn site(f: &Fixture, list: &str) {
-    f.file("state-version", "3\n");
-    f.file("runs/night/punch-list.md", list);
-    f.file("runs/night/receipts/03-three-cc33.md", "# 3. Three\n");
+    f.file("state-version", "4\n");
+    f.file("shifts/night/punch-list.md", list);
+    f.file("shifts/night/receipts/03-three-cc33.md", "# 3. Three\n");
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         "# Shift Log\n- 01:00 shift started\n- 02:00 item 1 ticked\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         &format!(
             "# Snag Log\n\nHow to use it.\n{RULE}- a flake · seen twice · fixed in abc123 · 2026-12-12\n\
 - an open one · evidence\n  wrapped on\n- ignored thing · ignored, harmless\n\
@@ -35,19 +35,19 @@ Filed: [gone](../../../archive/nowhere/snag-log.md)\n"
         ),
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         &format!("# Parking Lot\n{RULE}- a choice · answered with A\n- still open · waiting\n"),
     );
     f.file(
-        "runs/night/inbox/decisions/one.md",
+        "shifts/night/inbox/decisions/one.md",
         "---\nstatus: answered\n---\n# One\n\nA.\n",
     );
     f.file(
-        "runs/night/inbox/decisions/two.md",
+        "shifts/night/inbox/decisions/two.md",
         "---\nstatus: open\n---\n# Two\n\nWhich?\n",
     );
     f.file(
-        "runs/night/inbox/decisions/three.md",
+        "shifts/night/inbox/decisions/three.md",
         "---\nstatus: open\n---\n# Three\n\nAlready carried.\n",
     );
     f.file(
@@ -162,8 +162,8 @@ fn filing_matches_the_shell() {
 #[test]
 fn only_missing_filed_review_links_are_flagged() {
     let f = Fixture::new("filed-review-links");
-    let log = "runs/night/inbox/snag-log.md";
-    f.file("state-version", "3\n");
+    let log = "shifts/night/inbox/snag-log.md";
+    f.file("state-version", "4\n");
     f.file("archive/g/snags.md", "# Filed snags\n");
     f.file(
         log,

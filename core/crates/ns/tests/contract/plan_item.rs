@@ -22,14 +22,14 @@ fn plugin() {
 }
 
 fn site(f: &Fixture) {
-    f.file("state-version", "3\n");
-    f.file("staging/plans/later.md", PLAN);
-    f.file("staging/plans/other.md", OTHER);
+    f.file("state-version", "4\n");
+    f.file("plans/later/punch-list.md", PLAN);
+    f.file("plans/other/punch-list.md", OTHER);
     f.file(
-        "runs/busy/punch-list.md",
+        "shifts/busy/punch-list.md",
         "# Punch List — Busy\n\n## Items\n\n- [ ] **1. A.** <!-- id: ee55 -->\n",
     );
-    f.file("runs/busy/run/.shift-armed", "");
+    f.file("shifts/busy/runtime/.shift-armed", "");
 }
 
 /// A copy's id is drawn at random; the two runs each draw their own.
@@ -66,7 +66,7 @@ fn items_move_and_copy_as_the_shell_moves_them() {
             "finish-move",
             &["dd44", "--from", "other", "--to", "later"],
             Some((
-                "staging/plans/later.md",
+                "plans/later/punch-list.md",
                 "# Punch List — Later\n\n## Items\n\n- [ ] **1. Theirs.** <!-- id: dd44 -->\n",
             )),
         ),
@@ -74,7 +74,7 @@ fn items_move_and_copy_as_the_shell_moves_them() {
             "clash",
             &["dd44", "--from", "other", "--to", "later"],
             Some((
-                "staging/plans/later.md",
+                "plans/later/punch-list.md",
                 "# Punch List — Later\n\n## Items\n\n- [ ] **9. Mine.** <!-- id: dd44 -->\n",
             )),
         ),

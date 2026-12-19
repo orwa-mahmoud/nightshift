@@ -11,7 +11,7 @@ use nightshift_infra::usage;
 fn read(site: &Fixture, name: &str) -> String {
     std::fs::read_to_string(
         site.project
-            .join(".nightshift/runs/night/run/usage")
+            .join(".nightshift/shifts/night/runtime/usage")
             .join(name),
     )
     .unwrap_or_default()
@@ -23,9 +23,9 @@ fn the_turn_ledger_matches_the_shell() {
     let native_site = Fixture::new("turns-native");
     let marks = "900\tarm\t\t\t\tgen\n1000\t1. One; with @ and /\tinput=1\ttick\t\n1100\t2. Two\tinput=2\tswitch\t\n1200\t2. Two\tinput=3\ttick\t\n";
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", "# Punch List — night\n");
-        site.file("runs/night/run/usage/marks.tsv", marks);
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", "# Punch List — night\n");
+        site.file("shifts/night/runtime/usage/marks.tsv", marks);
     }
     std::env::set_var("NIGHTSHIFT_RUN", "night");
     let native =
@@ -80,7 +80,7 @@ fn the_turn_ledger_matches_the_shell() {
 #[test]
 fn the_span_helpers_match_the_shell() {
     let shell_site = Fixture::new("helpers-shell");
-    shell_site.file("state-version", "3\n");
+    shell_site.file("state-version", "4\n");
     let native_site = &shell_site;
     let odd = "a %b/c;d@e\tf";
     assert_eq!(

@@ -6,7 +6,7 @@
     "bash",
     "<root0.c>/.nightshift",
     "<root0.c>",
-    "<root0.c>/.nightshift/runs/night/punch-list.md",
+    "<root0.c>/.nightshift/shifts/night/punch-list.md",
     "<root0.c>/.nightshift/transcript.jsonl"
   ],
   "stdout": {
@@ -19,11 +19,11 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run/usage"
+      "dir": ".nightshift/shifts/night/runtime/usage"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/README.md",
+      "path": ".nightshift/shifts/night/README.md",
       "bytes": {
         "text": "# night\n\n- State: armed\n- Started: 2026-12-12 18:41 (UTC+04:00)\n- Items: 0 done, 3 total\n\n## Items\n\n| Item | State | Receipt |\n| --- | --- | --- |\n| 1. One. | open | [receipts/01-one-aa11.md](receipts/01-one-aa11.md) |\n| 2. Two. | open |  |\n| 3. Three. | open |  |\n\n## Records\n\n- [Receipts](receipts/README.md)\n- [Parking lot](inbox/parking-lot.md)\n"
       },
@@ -31,7 +31,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-one-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-one-aa11.md",
       "bytes": {
         "text": "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nWorking on it.\n"
       },
@@ -39,7 +39,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/README.md",
+      "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
         "text": "# Receipts — 2026-12-10\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One. | open | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) |\n| 2. Two. | open | — | **—** | **—** | `02-two-bb22.md` |\n| 3. Three. | open | — | **—** | **—** | `03-three-cc33.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       },
@@ -47,7 +47,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/inbox-seen",
+      "path": ".nightshift/shifts/night/runtime/usage/inbox-seen",
       "bytes": {
         "text": ""
       },
@@ -55,7 +55,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/marks.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
         "text": "1797086479\tarm\t\t\t\t93bf6d9f9ca7dff0\n"
       },
@@ -63,7 +63,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/usage/segments.tsv",
+      "path": ".nightshift/shifts/night/runtime/usage/segments.tsv",
       "bytes": {
         "text": "<root0.c>/.nightshift/transcript.jsonl\tclaude\t\ttranscript-incremental\t16\t\t\t\n"
       },

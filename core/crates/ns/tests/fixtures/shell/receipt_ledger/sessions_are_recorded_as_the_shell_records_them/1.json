@@ -4,7 +4,7 @@
     "-c",
     ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_receipt_add_session \"$@\"",
     "bash",
-    "<root0.c>/.nightshift/runs/night/receipts/01-first-aa11.md",
+    "<root0.c>/.nightshift/shifts/night/receipts/01-first-aa11.md",
     "1. First",
     "s-1",
     "1797000000",

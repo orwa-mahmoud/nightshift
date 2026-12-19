@@ -19,19 +19,17 @@
   "changes": [
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/.list-seen",
+      "path": ".nightshift/shifts/night/runtime/.list-seen",
       "bytes": {
         "text": "contract\tf658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\nitem\taa11\t1. One.\t- [ ] **1. One.**\nitem\t2. Two.\t2. Two.\t- [ ] **2. Two.**\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/shift-log.md",
+      "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:42:14 (UTC+04:00) · punch list changed: the contract above ## Items changed; reworded \"1. One.\"; added \"2. Two.\"; removed \"Gone.\"\n"
-      },
-      "keptTime": false
+        "text": "2026-12-12 01:57:46 (UTC+04:00) · punch list changed: the contract above ## Items changed; reworded \"1. One.\"; added \"2. Two.\"; removed \"Gone.\"\n"
+      }
     }
   ]
 }

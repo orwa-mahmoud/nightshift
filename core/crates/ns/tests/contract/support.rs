@@ -73,7 +73,7 @@ pub fn fixture_path(path: &Path) -> String {
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
-/// Files only the core writes and the recorded shell never did: each run's event logs, the
+/// Files only the core writes and the recorded shell never did: each shift's event logs, the
 /// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
@@ -82,7 +82,7 @@ pub fn native_only(path: &Path) -> bool {
     (cfg!(windows)
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
-        || path.contains("/run/events/")
+        || path.contains("/runtime/events/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
 }
@@ -611,6 +611,11 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
                 let text = fs::read_to_string(&path).unwrap_or_else(|_| "<binary>".into());
                 let text =
                     spelled(&text).replace(&spelled(&project.to_string_lossy()), "<project>");
+                let text = if rel.ends_with(".plan-id") {
+                    plan_identity_read_as_one(&text)
+                } else {
+                    text
+                };
                 out.push((dated(&rel), dated(&text)));
             }
         }
@@ -621,16 +626,25 @@ pub fn tree(root: &Path, project: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// A plan's identity file with its random id read as `<plan-id>`, so two twin fixtures that each
+/// gave their plan a fresh identity compare; a `source=` line stays as written.
+pub fn plan_identity_read_as_one(text: &str) -> String {
+    regex::Regex::new(r"(?m)^id=[0-9a-f]+$")
+        .expect("compiles")
+        .replace_all(text, "id=<plan-id>")
+        .into_owned()
+}
+
 #[test]
 fn fixture_tree_compares_relative_paths_with_forward_slashes() {
     let fixture = Fixture::new("fixture-tree");
-    fixture.file("runs/night/run/events/step.jsonl", "{}");
-    fixture.file("runs/night/receipt.md", "receipt");
+    fixture.file("shifts/night/runtime/events/step.jsonl", "{}");
+    fixture.file("shifts/night/receipt.md", "receipt");
     let root = fixture.project.join(".nightshift");
 
     assert_eq!(
         tree(&root, &fixture.project),
-        vec![("runs/night/receipt.md".to_owned(), "receipt".to_owned())]
+        vec![("shifts/night/receipt.md".to_owned(), "receipt".to_owned())]
     );
 }
 
@@ -1039,11 +1053,11 @@ pub fn helper_at_work(site: &Fixture) -> std::process::Child {
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);
     site.file(
-        "runs/night/helpers/helper-bb22/run/helper",
+        "shifts/night/agents/helper-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     site.file(
-        "runs/night/helpers/helper-bb22/run/.shift-lease",
+        "shifts/night/agents/helper-bb22/runtime/.shift-lease",
         &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
     );
     sleeper

@@ -5,7 +5,7 @@
     "blockfile=<root0>",
     "-f",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/state-receipt-redraw.awk",
-    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/2026-10-02/runs/count-lines/receipts/morning-2026-10-02-c33df003e9703303.md"
+    "<repo.c>/core/crates/ns/../../../app/fixtures/keel/.nightshift/archive/count-lines/receipts/morning-2026-10-02-c33df003e9703303.md"
   ],
   "stdout": {
     "text": "# Morning receipt\n\n<!-- usage -->\n**Tokens:** unavailable\n<!-- /usage -->\n\n## How it ended\n\n- Shift: c33df003e9703303\n- Host: claude\n- Ending: done\n- Items: 1 ticked, 0 open\n- Working: 15m\n\n| Tokens | Amount |\n| --- | ---: |\n| input | 100 |\n| output | 40 |\n"

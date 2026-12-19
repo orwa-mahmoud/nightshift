@@ -18,15 +18,15 @@
   "changes": [
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/receipts/01-one-aa11"
+      "dir": ".nightshift/shifts/night/receipts/01-one-aa11"
     },
     {
       "root": 0,
-      "dir": ".nightshift/runs/night/run"
+      "dir": ".nightshift/shifts/night/runtime"
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-one-aa11.md",
+      "path": ".nightshift/shifts/night/receipts/01-one-aa11.md",
       "bytes": {
         "text": "# 01-one-aa11\n\n- Diagram: updated — added the queue\n\n<!-- nightshift:architecture -->\n**Architecture after this item:** [architecture.md](./01-one-aa11/architecture.md)\n<!-- /nightshift:architecture -->\n"
       },
@@ -34,7 +34,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/receipts/01-one-aa11/architecture.md",
+      "path": ".nightshift/shifts/night/receipts/01-one-aa11/architecture.md",
       "bytes": {
         "text": "```mermaid\ngraph TD; A-->B\n```\n"
       },
@@ -42,7 +42,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runs/night/run/architecture",
+      "path": ".nightshift/shifts/night/runtime/architecture",
       "bytes": {
         "text": "shift=\nlast=01-one-aa11\n"
       },

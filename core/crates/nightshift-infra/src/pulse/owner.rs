@@ -87,7 +87,7 @@ pub(super) fn ask_owner_notice(site: &Site) -> String {
     if !armed(site) || exists(site.path("stop")) {
         return String::new();
     }
-    if let Some(run) = site.selected_run() {
+    if let Some(run) = site.selected_shift() {
         if site.layout().helper_field(&run, "parent").is_some() {
             return String::new();
         }

@@ -36,36 +36,42 @@ pub fn now() -> u64 {
 
 /// A run with every record status reads.
 pub fn full(f: &Fixture) {
-    f.file("state-version", "3\n");
+    f.file("state-version", "4\n");
     f.file("rules.json", TEMPLATE);
-    f.file("runs/night/punch-list.md", LIST);
-    f.file("runs/night/run/.shift-armed", "");
-    f.file("runs/night/run/.shift-pulse", "1735689600 sid-1\n");
-    f.file("runs/night/run/.stall", "fp\n4\n");
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file("shifts/night/runtime/.shift-armed", "");
+    f.file("shifts/night/runtime/.shift-pulse", "1735689600 sid-1\n");
+    f.file("shifts/night/runtime/.stall", "fp\n4\n");
     f.file(
-        "runs/night/run/evidence/findings.jsonl",
+        "shifts/night/runtime/evidence/findings.jsonl",
         "{\"id\":\"b1\",\"domain\":\"baseline\",\"status\":\"open\"}\n{\"id\":\"c1\",\"domain\": \"checkpoint\",\"status\":\"closed\"}\n{\"id\":\"f1\",\"domain\":\"lint\",\"status\": \"open\"}\n",
     );
     f.file(
-        "runs/night/inbox/parking-lot.md",
+        "shifts/night/inbox/parking-lot.md",
         "# Parking lot\n\n---\n\n- **Pick a name** for the flag that is long enough to be cut down to the width status keeps for an entry line.\n  - Default: keep it.\n- Answered one. · fixed in abc\n- Third open one.\n",
     );
     f.file(
-        "runs/night/inbox/snag-log.md",
+        "shifts/night/inbox/snag-log.md",
         "# Snags\n\n- **one** first\n- Filed: 2026\n- two\n- three\n- four\n",
     );
     f.file(
         "product/opportunity-map.md",
         "# Map\n\n## **Fast start**\nStatus: building\nPhase: two\nNext: wire it\nVerify remaining: the test\n\n## Other\nStatus: candidate\n<!--\nStatus: shipped\n-->\n## Third\nStatus: Rejected.\n",
     );
-    f.file("runs/night/run/deadline", &format!("{}\n", now() + 7500));
-    f.file("runs/night/STOP", "owner asked\n");
-    f.file("runs/night/run/.shift-session", "sid-1\n\n\n\nclaude\n");
     f.file(
-        "runs/night/run/.watch-reason",
+        "shifts/night/runtime/deadline",
+        &format!("{}\n", now() + 7500),
+    );
+    f.file("shifts/night/STOP", "owner asked\n");
+    f.file(
+        "shifts/night/runtime/.shift-session",
+        "sid-1\n\n\n\nclaude\n",
+    );
+    f.file(
+        "shifts/night/runtime/.watch-reason",
         "recovery-stuck\nunavailable:unrecorded\n",
     );
-    f.file("runs/night/run/.watchman", "999999\nstart:x\n");
+    f.file("shifts/night/runtime/.watchman", "999999\nstart:x\n");
     f.file(
         "staging/drafting-table.md",
         "# Drafts\n\n- [ ] example\n\n---\n\n- [ ] one\n- [ ] two\n",
@@ -74,36 +80,39 @@ pub fn full(f: &Fixture) {
         "staging/work-orders.md",
         "## Work order\n\n- [ ] gh auth login\n",
     );
-    f.file("staging/plans/a.md", "# Punch List — a\n");
+    f.file("plans/a/punch-list.md", "# Punch List — a\n");
     f.file("staging/plans/b.txt", "no\n");
     f.file(
-        "runs/night/run/shift-log.md",
+        "shifts/night/runtime/shift-log.md",
         "- 2026-12-12 01:00 (UTC+04:00) · shift started\n- 2026-12-12 01:01 · item 2 summary mentions the watchman\n- 2026-12-12 01:02 · watchman armed\n- 2026-12-12 01:03 · revived into its own conversation\n- 2026-12-12 01:04 · host change to codex\n",
     );
-    f.file("runs/night/receipts/01-done-dd11.md", "# 1. Done\n");
-    f.file("runs/night/receipts/.hidden", "x\n");
-    f.file("run/plan-room", "conv-7\n");
+    f.file("shifts/night/receipts/01-done-dd11.md", "# 1. Done\n");
+    f.file("shifts/night/receipts/.hidden", "x\n");
+    f.file("runtime/plan-room", "conv-7\n");
 }
 
 pub fn helpers(f: &Fixture) {
     full(f);
     for (name, extra) in [("night-helper-aa11", ""), ("night-helper-zz99", "")] {
         f.file(
-            &format!("runs/{name}/run/helper"),
+            &format!("shifts/{name}/runtime/helper"),
             &format!("parent=night\nitem={}\n{extra}", &name[name.len() - 4..]),
         );
-        f.file(&format!("runs/{name}/punch-list.md"), LIST);
+        f.file(&format!("shifts/{name}/punch-list.md"), LIST);
     }
     f.file(
-        "runs/night-helper-aa11/run/worker-result",
+        "shifts/night-helper-aa11/runtime/worker-result",
         "host=claude\nexit=1\nsignal=15\n",
     );
-    f.file("runs/night-helper-aa11/run/worker-output.log", "it said\n");
     f.file(
-        "runs/night-helper-aa11/run/shift-worktree",
+        "shifts/night-helper-aa11/runtime/worker-output.log",
+        "it said\n",
+    );
+    f.file(
+        "shifts/night-helper-aa11/runtime/shift-worktree",
         "path=/nowhere\nbranch=shift/helper\nbase=main\n",
     );
-    f.file("runs/night-helper-zz99/run/.ended", "shiftId=x\n");
+    f.file("shifts/night-helper-zz99/runtime/.ended", "shiftId=x\n");
     let git = |args: &[&str]| {
         let ok = std::process::Command::new("git")
             .args(args)
@@ -120,21 +129,21 @@ pub fn helpers(f: &Fixture) {
     git(&["init", "-q", "-b", "main"]);
     git(&["commit", "-q", "--allow-empty", "-m", "start"]);
     f.file(
-        "runs/night-helper-bb22/run/helper",
+        "shifts/night-helper-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     f.file(
-        "runs/night-helper-bb22/run/.shift-lease",
+        "shifts/night-helper-bb22/runtime/.shift-lease",
         &format!("sid-h\nclaude\n1\nn1\n{}\n\n", std::process::id()),
     );
     f.file(
-        "runs/night-helper-bb22/run/shift-worktree",
+        "shifts/night-helper-bb22/runtime/shift-worktree",
         &format!(
             "path={}\nbranch=shift/bb22\nbase=HEAD\n",
             f.project.display()
         ),
     );
-    f.file("runs/night-helper-bb22/run/.shift-pulse", "1 sid-h\n");
+    f.file("shifts/night-helper-bb22/runtime/.shift-pulse", "1 sid-h\n");
 }
 
 fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
@@ -156,37 +165,37 @@ fn status_reports_a_run_as_the_shell_does() {
         full(f);
         let me = std::process::id();
         f.file(
-            "runs/night/run/.watchman",
+            "shifts/night/runtime/.watchman",
             &format!("{me}\nstart:x\nscript:/nowhere/runtime/claude/watchman.sh\nversion:0.1.0\n"),
         );
         f.file(
-            "runs/night/run/.idle-watch",
+            "shifts/night/runtime/.idle-watch",
             &format!(
                 "since={}\npids=abc {me}\nstuck=0\nevidence=pulse stale, no busy child\n",
                 now() - 120
             ),
         );
-        f.file("runs/night/run/.watch-reason", "usage-limit\n");
+        f.file("shifts/night/runtime/.watch-reason", "usage-limit\n");
     };
     night("st-live", &live, &[]);
     let unwatched = |f: &Fixture| {
         full(f);
-        f.file("runs/night/run/.watchman", "not-a-pid\n");
-        f.file("runs/night/run/.watch-reason", "mystery\n");
+        f.file("shifts/night/runtime/.watchman", "not-a-pid\n");
+        f.file("shifts/night/runtime/.watch-reason", "mystery\n");
     };
     night("st-unwatched", &unwatched, &[]);
     let artifact = |f: &Fixture| {
         full(f);
-        f.file("run/work-mode", "artifact\n");
-        std::fs::remove_dir_all(f.project.join(".nightshift/runs/night/receipts"))
+        f.file("runtime/work-mode", "artifact\n");
+        std::fs::remove_dir_all(f.project.join(".nightshift/shifts/night/receipts"))
             .expect("receipts removed");
-        f.file("runs/night/receipts", "a file\n");
+        f.file("shifts/night/receipts", "a file\n");
     };
     night("st-artifact", &artifact, &[]);
     let bare = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file(
-            "runs/night/punch-list.md",
+            "shifts/night/punch-list.md",
             "## Items\n\n- [ ] **1. Only.**\n",
         );
     };
@@ -214,18 +223,18 @@ fn status_reads_other_layouts_as_the_shell_does() {
     };
     compare_writes_as("status", "st-legacy", legacy, project_args(&[]), &normal);
     let two = |f: &Fixture| {
-        f.file("state-version", "3\n");
+        f.file("state-version", "4\n");
         f.file(
-            "runs/a/punch-list.md",
+            "shifts/a/punch-list.md",
             "## Items\n\n- [ ] **1. a first.**\n",
         );
-        f.file("runs/a/STOP", "");
+        f.file("shifts/a/STOP", "");
         f.file(
-            "runs/b/punch-list.md",
+            "shifts/b/punch-list.md",
             "## Items\n\n- [ ] **1. b first.**\n",
         );
-        f.file("runs/b/run/.shift-armed", "");
-        f.file("runs/b/run/deadline", &format!("{}\n", now() + 7200));
+        f.file("shifts/b/runtime/.shift-armed", "");
+        f.file("shifts/b/runtime/deadline", &format!("{}\n", now() + 7200));
     };
     for (name, rest) in [
         ("st-two", &[][..]),
@@ -243,8 +252,8 @@ fn status_reads_other_layouts_as_the_shell_does() {
         &normal,
     );
     let none = |f: &Fixture| {
-        f.file("state-version", "3\n");
-        std::fs::create_dir_all(f.project.join(".nightshift/runs")).expect("runs");
+        f.file("state-version", "4\n");
+        std::fs::create_dir_all(f.project.join(".nightshift/shifts")).expect("runs");
     };
     compare_writes_as("status", "st-no-runs", none, project_args(&[]), &normal);
 }

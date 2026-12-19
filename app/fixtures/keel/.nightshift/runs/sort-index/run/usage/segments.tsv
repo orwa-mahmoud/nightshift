@@ -1,1 +1,0 @@
-sess-sort	claude	claude-haiku	payload	0	input=0,cache_write=0,cache_read=0,output=0,reasoning=0	input=120,cache_write=10,cache_read=240,output=60,reasoning=8

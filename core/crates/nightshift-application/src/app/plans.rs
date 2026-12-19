@@ -15,8 +15,13 @@ use super::records::{folder_names, has_extension, layout, text, RunError};
 use super::verbs::{self, VerbError};
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
-/// process files, helpers' copies and the receipts repository.
-const SKIPPED: [&str; 4] = ["run", "worktrees", "helpers", ".git"];
+/// process files, its agents' folders and the receipts repository.
+const SKIPPED: [&str; 4] = [
+    nightshift_domain::layout::RUNTIME_FOLDER,
+    "worktrees",
+    nightshift_domain::layout::AGENTS_FOLDER,
+    ".git",
+];
 /// The answers `ns decide` takes.
 const ANSWERS: [&str; 6] = [
     "approve",
@@ -81,15 +86,31 @@ fn folder(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
     Ok(project.join(STATE_FOLDER).join(rel))
 }
 
+fn site(project: &Path) -> Result<nightshift_infra::site::Site, PlansError> {
+    nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))
+}
+
+/// The plan document of the waiting plan `key`.
+///
+/// # Errors
+/// No such plan, or the layout keeps no plan folders.
+fn list_file(project: &Path, key: &str) -> Result<std::path::PathBuf, PlansError> {
+    let site = site(project)?;
+    if nightshift_infra::plans::root(&site).is_none() {
+        return Err(PlansError::Unreadable(
+            "the layout keeps no plan folders".to_owned(),
+        ));
+    }
+    nightshift_infra::plans::list_of(&site, key).ok_or(PlansError::NotFound)
+}
+
 /// Where the plan `key` is kept, relative to the project.
 ///
 /// # Errors
-/// The layout keeps no plans.
+/// No such plan, or the layout keeps no plans.
 pub fn plan_path(project: &Path, key: &str) -> Result<String, PlansError> {
-    Ok(super::records::relative(
-        project,
-        &folder(project, "plans")?.join(format!("{key}.md")),
-    ))
+    Ok(super::records::relative(project, &list_file(project, key)?))
 }
 
 /// Every waiting plan, by key, each with its record.
@@ -97,19 +118,26 @@ pub fn plan_path(project: &Path, key: &str) -> Result<String, PlansError> {
 /// # Errors
 /// The plan files cannot be read.
 pub fn plans(project: &Path) -> Result<Vec<Plan>, PlansError> {
-    let dir = folder(project, "plans")?;
-    let records_dir = folder(project, "plan-records")?;
+    let site = site(project)?;
     let mut out = Vec::new();
-    for name in super::records::file_names(&dir, |n| has_extension(n, "md") && !n.starts_with('.'))?
-    {
-        let key = Path::new(&name)
-            .file_stem()
-            .map_or_else(String::new, |k| k.to_string_lossy().into_owned());
-        let Some(markdown) = text(&dir.join(&name))? else {
+    for w in nightshift_infra::plans::waiting(&site) {
+        let Some(markdown) = text(&w.list(&site))? else {
             continue;
         };
-        let record = text(&records_dir.join(&name))?;
-        out.push(records::plan(&key, &markdown, record));
+        let own = nightshift_infra::plans::path_in(&site, "plan-history", &w.key);
+        let record = match own {
+            Some(file) => text(&file)?,
+            None => None,
+        };
+        let record = match (
+            record,
+            nightshift_infra::plan_record::staged_file(&site, &w.key),
+        ) {
+            (Some(r), _) => Some(r),
+            (None, Some(staged)) => text(&staged)?,
+            (None, None) => None,
+        };
+        out.push(records::plan(&w.key, &markdown, record));
     }
     out.sort_by(|a, b| a.key.cmp(&b.key));
     Ok(out)
@@ -450,12 +478,11 @@ const BRANCH_LIST_BYTES: usize = 256 * 1024;
 /// # Errors
 /// No such plan, the lock is busy, no free id was found, or the plan cannot be written.
 pub fn assign_ids(project: &Path, key: &str) -> Result<Plan, PlansError> {
-    let file = folder(project, "plans")?.join(format!("{key}.md"));
+    let file = list_file(project, key)?;
     if plan(project, key).is_err() {
         return Err(PlansError::NotFound);
     }
-    let site = nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| PlansError::Unreadable(format!("the layout table: {e:?}")))?;
+    let site = site(project)?;
     let _held = site
         .path("lock")
         .and_then(|l| nightshift_infra::lock::PidLock::acquire(&l, LOCK_TRIES))

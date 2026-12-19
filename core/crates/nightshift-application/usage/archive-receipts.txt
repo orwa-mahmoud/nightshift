@@ -1,9 +1,9 @@
 ns archive-receipts — file a shift into its archive folder, laid out the way it was live.
 
-The folder holds the shift's records at the paths they have under .nightshift/: the punch list,
-receipts/ with its index and the morning page, the parking lot and the snag log where the
-workspace keeps them (inbox/), and the shift log, the usage readings and the policy where the
-runtime keeps them (run/). Links between those records keep working as written. A link to one
+The folder holds the shift's records directly, at the paths they have inside the shift's own
+folder: the punch list, receipts/ with its index and the morning page, the parking lot and the
+snag log (inbox/), its agents (agents/), and the shift log, the usage readings and the policy
+(runtime/). Links between those records keep working as written. A link to one
 that stays live is repointed back to it in the filed page, which is the only copy filed.
 
 Only what is closed is filed, and each record lives in one place: the punch list's ticked items
@@ -12,8 +12,8 @@ including the folder named after the receipt, and the parking lot's and snag log
 carry a disposition. While an item is still open, the live side
 keeps the contract, the open items, their receipts, and the entries with no disposition, plus one
 Filed: pointer to the filed copy. When the shift has ended and nothing is open or stopped, the
-contract is filed with the items and what is left in runs/<run>/ moves into the archive at the
-same paths; lease and lock files are dropped, and the empty run folder is removed. A record
+contract is filed with the items and what is left in shifts/<shift>/ moves into its archive
+folder at the same paths; lease and lock files are dropped, and the empty run folder is removed. A record
 leaves live storage only once its filed copy reads back. Once the shift has ended, its shift log
 moves and starts again, its usage readings and a policy of that shift still live move too, and a
 usage-<id>/ folder the Start preflight retired moves into the folder of the shift it belongs to.

@@ -82,7 +82,7 @@ pub fn run(args: &[String]) -> u8 {
         return fail(&format!("unknown catalog: {name}"), 1);
     };
     let site = (!project.is_empty())
-        .then(|| Site::open(Path::new(&project), super::named_run()).ok())
+        .then(|| Site::open(Path::new(&project), super::named_shift()).ok())
         .flatten();
     match mode {
         Mode::Template => {

@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 3 is the current layout\n  note      run/shift-log.md stays: runs/ holds several runs, so it has no single run to move into\n  marker    state-version 2 -> 3\nPreview only - nothing was changed. Run it again with --apply to make these changes; nothing is deleted or overwritten.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      runs -> shifts\n  move      run -> runtime\n  note      run/shift-log.md stays: runs/ holds several runs, so it has no single run to move into\n  marker    state-version 2 -> 4\nPreview only - nothing was changed. Run it again with --apply to make these changes; nothing is deleted or overwritten.\n"
   },
   "stderr": {
     "text": ""

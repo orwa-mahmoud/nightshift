@@ -33,7 +33,9 @@ fn shell_store(site: &Fixture, bullet: &str) -> i32 {
 
 /// Every decision file, its name's id and the times it records replaced by placeholders.
 fn decisions(site: &Fixture) -> Vec<(String, String)> {
-    let dir = site.project.join(".nightshift/runs/night/inbox/decisions");
+    let dir = site
+        .project
+        .join(".nightshift/shifts/night/inbox/decisions");
     let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
         .map_or_default(|e| {
             e.filter_map(Result::ok)
@@ -82,8 +84,8 @@ fn bullets_are_stored_as_the_shell_stores_them() {
     let shell_site = Fixture::new("store-shell");
     let native_site = Fixture::new("store-native");
     for site in [&shell_site, &native_site] {
-        site.file("state-version", "3\n");
-        site.file("runs/night/punch-list.md", LIST);
+        site.file("state-version", "4\n");
+        site.file("shifts/night/punch-list.md", LIST);
     }
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");

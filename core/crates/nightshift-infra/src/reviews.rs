@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::runs;
+use nightshift_domain::layout::shifts;
 use nightshift_domain::punch;
 use nightshift_domain::review::{self, Comment, Review};
 
@@ -56,8 +56,8 @@ pub struct Waiting {
 #[must_use]
 pub fn waiting(site: &Site) -> Vec<Waiting> {
     let mut out = Vec::new();
-    for run in runs(site.state()) {
-        let of_run = site.for_run(&run);
+    for run in shifts(site.state()) {
+        let of_run = site.for_shift(&run);
         let Some(text) = of_run
             .path("punch-list")
             .and_then(|p| fs::read_to_string(p).ok())

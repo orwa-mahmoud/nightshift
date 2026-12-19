@@ -245,7 +245,7 @@ fn with_loader(
 /// list carries the same lines and is not told to start anyone.
 #[must_use]
 pub fn coordinator_prompt(site: &Site, prompt: &str) -> String {
-    let named = site.parent_run().is_none()
+    let named = site.parent_shift().is_none()
         && site
             .path("punch-list")
             .filter(|p| crate::state_dir::is_plain_file(p))
@@ -485,7 +485,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
         }
         fs::write(&helper, text).map_err(|e| Refused::NotStarted(e.to_string()))?;
     }
-    let run = site.selected_run().unwrap_or_default();
+    let run = site.selected_shift().unwrap_or_default();
     // The trampoline records the worker's end with `ns worker-done`, even after a stop that
     // reached the whole process group.
     let env: Vec<(String, String)> = vec![
@@ -718,7 +718,7 @@ pub fn custom_launch(
             clock::local_now(clock::Precision::Second)
         ),
     )?;
-    let helper = site.selected_run().unwrap_or_default();
+    let helper = site.selected_shift().unwrap_or_default();
     let mut done: Vec<String> = vec![
         ns_bin.display().to_string(),
         "custom-done".to_owned(),
@@ -767,7 +767,7 @@ pub fn record_end(result: &Path, rc: i32) -> std::io::Result<()> {
 }
 
 fn parent_log(site: &Site, parent: &str, line: &str) {
-    if let Err(e) = crate::shift_log::append(&site.for_run(parent), line) {
+    if let Err(e) = crate::shift_log::append(&site.for_shift(parent), line) {
         eprintln!("ns: the shift log was not written: {e}");
     }
 }
@@ -775,7 +775,7 @@ fn parent_log(site: &Site, parent: &str, line: &str) {
 /// After a custom worker exits: its usage recorded from its log, and on a clean exit its item's
 /// session closed, its run ended and disarmed, and the parent told.
 pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i32) {
-    let helper = site.selected_run().unwrap_or_default();
+    let helper = site.selected_shift().unwrap_or_default();
     if let Some(fields) = custom_usage(log, &custom.format, &custom.input, &custom.output) {
         let id = format!("custom:{}:{helper}", custom.name);
         let reading = nightshift_domain::usage::Reading {

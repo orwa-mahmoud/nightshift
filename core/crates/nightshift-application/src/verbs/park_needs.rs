@@ -45,7 +45,7 @@ pub fn run(args: &[String]) -> u8 {
         );
         return 2;
     }
-    let site = match Site::open(&workspace, super::named_run()) {
+    let site = match Site::open(&workspace, super::named_shift()) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("park-needs: the layout table cannot be read: {e}");

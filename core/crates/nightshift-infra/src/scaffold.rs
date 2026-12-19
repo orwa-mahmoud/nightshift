@@ -62,8 +62,8 @@ pub type Line = String;
 /// # Errors
 /// The caller named no run folder, several runs and none named, or no run could be claimed.
 fn first_run(site: &Site) -> Result<Site, Refusal> {
-    if let Some(run) = site.selected_run() {
-        return Ok(site.for_run(&run));
+    if let Some(run) = site.selected_shift() {
+        return Ok(site.for_shift(&run));
     }
     if let Some(named) = std::env::var("NIGHTSHIFT_RUN")
         .ok()
@@ -74,7 +74,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
             format!("scaffold: NIGHTSHIFT_RUN is not a run folder name: {named}"),
         ));
     }
-    let runs = nightshift_domain::layout::runs(site.state());
+    let runs = nightshift_domain::layout::shifts(site.state());
     if !runs.is_empty() {
         return Err((
             2,
@@ -84,7 +84,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
             ),
         ));
     }
-    let dir = crate::runs::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
+    let dir = crate::shifts::claim(site, &crate::clock::today(), "unknown", "").map_err(|_| {
         (
             2,
             format!(
@@ -96,7 +96,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
     let run = dir
         .file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned());
-    Ok(site.for_run(&run))
+    Ok(site.for_shift(&run))
 }
 
 fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
@@ -106,12 +106,12 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
     if site
         .table()
         .path_at(version, key)
-        .is_some_and(|p| p.starts_with("runs/*/"))
+        .is_some_and(nightshift_domain::layout::is_per_shift)
     {
         site = first_run(&site)?;
-        if let Some(run) = site.selected_run() {
-            let rel = nightshift_domain::layout::run_dir(site.state(), &run)
-                .unwrap_or_else(|| format!("runs/{run}"));
+        if let Some(run) = site.selected_shift() {
+            let rel = nightshift_domain::layout::shift_dir(site.state(), &run)
+                .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));
             home = site.state().root().join(rel);
         }
     }

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
-use nightshift_domain::layout::{run_dir, LAYOUT_VERSION};
+use nightshift_domain::layout::{shift_dir, LAYOUT_VERSION};
 use nightshift_domain::rules::{overlay, scan, Kind, Row};
 
 use crate::records;
@@ -147,10 +147,10 @@ fn relative_name(site: &Site, path: &Path) -> String {
 
 /// The run this read is for, when the layout keeps runs and one is selected.
 fn the_run(site: &Site) -> Option<String> {
-    if !site.keeps_runs() {
+    if !site.keeps_shifts() {
         return None;
     }
-    site.selected_run()
+    site.selected_shift()
 }
 
 /// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
@@ -159,7 +159,7 @@ fn the_run(site: &Site) -> Option<String> {
 pub fn run_file_path(site: &Site) -> Option<PathBuf> {
     let run = the_run(site)?;
     let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
-    let dir = run_dir(site.state(), &run)?;
+    let dir = shift_dir(site.state(), &run)?;
     Some(site.state().root().join(dir).join(rules))
 }
 
@@ -207,7 +207,9 @@ fn copy_dir(site: &Site, shared: &Path) -> Option<PathBuf> {
     }
     let armed = site.path("armed")?;
     let dir = armed.parent()?.to_path_buf();
-    let is_run_dir = dir.file_name().is_some_and(|n| n == "run");
+    let is_run_dir = dir
+        .file_name()
+        .is_some_and(|n| n == nightshift_domain::layout::RUNTIME_FOLDER);
     (is_run_dir && fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_dir())).then_some(dir)
 }
 
