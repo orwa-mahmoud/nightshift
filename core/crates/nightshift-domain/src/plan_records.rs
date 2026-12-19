@@ -10,10 +10,10 @@ use crate::worker_seats::{self, Seat};
 
 static PLAN_TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#\s+Punch List\s*[\u{2014}\u{2013}:-](.*)$").expect("compiles"));
-static ITEM_FIELD: LazyLock<Regex> =
+pub(crate) static ITEM_FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*- (Worker|Review|Fallback):(.*)$").expect("compiles"));
 /// The same lines written in the contract, where they name the roles of every item.
-static PLAN_FIELD: LazyLock<Regex> =
+pub(crate) static PLAN_FIELD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(Worker|Review|Fallback):(.*)$").expect("compiles"));
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
@@ -110,18 +110,22 @@ fn seat(spec: &str) -> Option<Seat> {
     worker_seats::parse(spec, &any, &any)
 }
 
-fn host_seat(s: Seat) -> Option<HostSeat> {
-    match s {
-        Seat::None => None,
-        Seat::Host {
-            host,
-            model,
-            effort,
-        } => Some(HostSeat {
-            host,
-            model: Some(model).filter(|m| !m.is_empty()),
-            effort: Some(effort).filter(|e| !e.is_empty()),
-        }),
+impl HostSeat {
+    /// The host a seat names; `None` for a seat that names nobody.
+    #[must_use]
+    pub fn of(seat: Seat) -> Option<Self> {
+        match seat {
+            Seat::None => None,
+            Seat::Host {
+                host,
+                model,
+                effort,
+            } => Some(Self {
+                host,
+                model: Some(model).filter(|m| !m.is_empty()),
+                effort: Some(effort).filter(|e| !e.is_empty()),
+            }),
+        }
     }
 }
 
@@ -132,18 +136,17 @@ fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
     };
     let value = c[2].trim_start();
     match &c[1] {
-        "Worker" => roles.worker = seat(value).and_then(host_seat),
+        "Worker" => roles.worker = seat(value).and_then(HostSeat::of),
         "Review" => {
             roles.review = seat(value).map(|s| match s {
                 Seat::None => Review::None,
-                host @ Seat::Host { .. } => host_seat(host).map_or(Review::None, Review::Seat),
+                host @ Seat::Host { .. } => HostSeat::of(host).map_or(Review::None, Review::Seat),
             });
         }
         _ => {
-            roles.fallback = value
-                .replace(" then ", ";")
-                .split(';')
-                .filter_map(|p| seat(p).and_then(host_seat))
+            roles.fallback = worker_seats::fallbacks(value, &any, &any)
+                .into_iter()
+                .filter_map(|entry| entry.ok()?.seat)
                 .collect();
         }
     }

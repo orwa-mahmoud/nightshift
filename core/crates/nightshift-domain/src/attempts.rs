@@ -122,8 +122,7 @@ fn pace_of(value: &str) -> Pace {
 
 fn judge_of(value: &str) -> Judge {
     let mut judge = Judge::default();
-    let spaced = value.replace(" after ", ";").replace(" then ", ";");
-    for part in spaced.split([';', ',']) {
+    for part in crate::assignment::split(value, &[';', ','], &[" after ", " then "]) {
         let part = part.trim();
         match part.to_ascii_lowercase().as_str() {
             "" => {}
@@ -571,6 +570,16 @@ mod tests {
         let turn = of_label(PUNCH, "3. Rename.").expect("set by its lanes");
         assert_eq!((turn.count, turn.pace), (2, Pace::Sequential));
         assert_eq!(turn.judge.words(), "coordinator");
+    }
+
+    #[test]
+    fn each_judge_keeps_its_character_whatever_its_name_holds() {
+        let words = r#"person after claude as "Ada, then; after" (k3x9); claude as no character"#;
+        let judge = in_body(&["  - Attempts: 2", &format!("  - Judge: {words}")])
+            .expect("several attempts")
+            .judge;
+        assert_eq!(judge.models.len(), 2);
+        assert_eq!(judge.words(), words);
     }
 
     #[test]
