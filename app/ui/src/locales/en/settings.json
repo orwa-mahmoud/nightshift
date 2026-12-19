@@ -67,16 +67,6 @@
     "layout": "Layout",
     "access": "Accessibility"
   },
-  "preview": {
-    "label": "Preview",
-    "heading": "Tonight's shift",
-    "body": "Three items are done and one decision is waiting for you.",
-    "caption": "Updated 2 minutes ago",
-    "action": "Open the run",
-    "badge": "In progress",
-    "field": "Search runs",
-    "note": "Every change shows here and across the app at once."
-  },
   "corners": {
     "label": "Corners",
     "hint": "How rounded panels, buttons and fields are.",
@@ -103,7 +93,12 @@
     "system": "Follow the system",
     "reduced": "Reduce"
   },
-  "reset": "Restore the original look",
+  "reset": {
+    "title": "Original look",
+    "label": "Restore the original look",
+    "hint": "Puts the colours, text size, corners, spacing, contrast and motion back as they first were. Your theme, language, background and dock stay.",
+    "action": "Restore"
+  },
   "askOwner": {
     "title": "Decisions a shift asks about",
     "noProject": "Add a project to set how its shifts ask.",
