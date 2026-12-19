@@ -252,6 +252,8 @@ describe("a run's records, opened organised", () => {
     const card = within(unverified).getByRole("button", { name: "2. Check it for Harbor export." });
     await userEvent.click(card);
     expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
+    // The two dialogs share a level, so the one drawn later is the one in view.
+    expect(unverified.compareDocumentPosition(screen.getByTestId("record-full")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => { expect(screen.queryByTestId("record-full")).toBeNull(); });
     expect(unverified).toBeInTheDocument();

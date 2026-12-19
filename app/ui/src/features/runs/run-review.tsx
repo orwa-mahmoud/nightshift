@@ -4,7 +4,6 @@ import { NAMESPACES } from "@core/constants";
 import { Badge, Group, Stack, Text, UnstyledButton } from "@mantine/core";
 import type { ProjectDecision } from "@shared/decisions/answer";
 import type { OpensDecision } from "@shared/decisions/DecisionCard";
-import { DIALOG_LEVEL } from "@shared/hooks/use-dialog-escape";
 import { Inlines } from "@shared/markdown/Blocks";
 import { InlineText } from "@shared/markdown/InlineText";
 import { parseInline } from "@shared/markdown/parse";
@@ -13,7 +12,7 @@ import { Dialog } from "@shared/ui/Dialog";
 import { Section } from "@shared/ui/Section";
 import { StateView } from "@shared/ui/StateView";
 import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers, IconReceipt } from "@tabler/icons-react";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { ITEM_COLOURS } from "./run-overview";
 import { receiptLabel } from "./run-records";
@@ -147,8 +146,11 @@ const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
   );
 };
 
-interface ReviewProps {
+interface FindingsProps {
   readonly run: RunDetail;
+  /** The tile whose cards are listed; null while the list is closed. */
+  readonly kind: FindingKind | null;
+  readonly onClose: () => void;
   readonly projectId: string;
   readonly decisions: ShiftDecisions;
   readonly onOpenReceipt: (receiptId: string) => void;
@@ -158,8 +160,11 @@ interface ReviewProps {
   readonly listHeading: Ref<HTMLDivElement>;
 }
 
-/** What one tile holds, as a dialog of cards. It stays open under the record a card opens, so closing the record returns to it as it was. */
-const FindingsDialog = ({ kind, onClose, run, projectId, decisions, onOpenReceipt, onOpenDecision, onFullDecision, listHeading }: Readonly<ReviewProps & { kind: FindingKind | null; onClose: () => void }>) => {
+/**
+ * What one tile holds, as a dialog of cards. It stays open under the record a card opens, so closing
+ * the record returns to it as it was; the page draws it before its record readers, which open over it.
+ */
+export const FindingsDialog = ({ kind, onClose, run, projectId, decisions, onOpenReceipt, onOpenDecision, onFullDecision, listHeading }: Readonly<FindingsProps>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const findings = run.review.findings.filter((finding) => finding.kind === kind);
   return (
@@ -167,8 +172,6 @@ const FindingsDialog = ({ kind, onClose, run, projectId, decisions, onOpenReceip
       opened={kind !== null}
       onClose={onClose}
       size="xl"
-      // A record opened from the list opens over it, whichever of the two the page drew first.
-      zIndex={DIALOG_LEVEL - 1}
       title={
         kind === null ? null : (
           <Group ref={listHeading} gap={8} tabIndex={-1} data-autofocus style={{ outline: "none" }}>
@@ -197,13 +200,11 @@ const FindingsDialog = ({ kind, onClose, run, projectId, decisions, onOpenReceip
 
 /**
  * The run's summary: how many items failed, wait for a decision, went unchecked or finished, as
- * tiles that each list theirs as cards in a dialog, and the receipts to read first. While the shift
+ * tiles that each open the list of theirs, and the receipts to read first. While the shift
  * runs it is its progress; once it has ended it is the morning review.
  */
-export const RunReviewCard = (props: Readonly<ReviewProps>) => {
-  const { run, onOpenReceipt } = props;
+export const RunReviewCard = ({ run, onOpenReceipt, onList }: Readonly<{ run: RunDetail; onOpenReceipt: (receiptId: string) => void; onList: (kind: FindingKind) => void }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  const [listed, setListed] = useState<FindingKind | null>(null);
   const running = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
   const first = run.review.first.map((id) => run.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
   return (
@@ -213,7 +214,7 @@ export const RunReviewCard = (props: Readonly<ReviewProps>) => {
         <Stack gap="md">
           <div className={review.tiles}>
             {FINDING_ORDER.map((kind) => (
-              <FindingTile key={kind} kind={kind} count={run.review.findings.filter((finding) => finding.kind === kind).length} onOpen={() => { setListed(kind); }} />
+              <FindingTile key={kind} kind={kind} count={run.review.findings.filter((finding) => finding.kind === kind).length} onOpen={() => { onList(kind); }} />
             ))}
           </div>
           <Stack gap="xs" data-testid="review-first">
@@ -247,7 +248,6 @@ export const RunReviewCard = (props: Readonly<ReviewProps>) => {
           </Stack>
         </Stack>
       </div>
-      <FindingsDialog {...props} kind={listed} onClose={() => { setListed(null); }} />
     </Section>
   );
 };

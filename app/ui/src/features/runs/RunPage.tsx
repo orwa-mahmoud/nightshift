@@ -1,4 +1,4 @@
-import type { ReceiptDocument, RunDiffResponse } from "@contracts/runs";
+import type { FindingKind, ReceiptDocument, RunDiffResponse } from "@contracts/runs";
 import { DIFF_PROBLEMS, RUN_PATHS, RUN_STATES } from "@contracts/runs";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
@@ -30,7 +30,7 @@ import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
 import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./run-records";
-import { RunReviewCard } from "./run-review";
+import { FindingsDialog, RunReviewCard } from "./run-review";
 import { ShiftDecisionCards, useShiftDecisions } from "./shift-decisions";
 import { PathText } from "@shared/ui/PathText";
 import { DecisionReader } from "@shared/decisions/DecisionView";
@@ -142,6 +142,7 @@ export const RunPage = () => {
     onOpenDecision(null);
   }, [runId, onOpenDecision]);
   const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log }); }, [runId]);
+  const [listed, setListed] = useState<{ readonly runId: string; readonly kind: FindingKind | null }>({ runId, kind: null });
   const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
 
@@ -248,7 +249,7 @@ export const RunPage = () => {
           <div className={layout.split}>
             <aside className={layout.aside}>
               {/* A run no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard key={data.id} run={data} projectId={projectId} decisions={decisions} onOpenReceipt={setReceiptId} onOpenDecision={openCard} onFullDecision={openFull} listHeading={listHeading} />}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ runId, kind }); }} />}
               <RunActions run={data} projectId={projectId} />
             </aside>
             <Stack gap="lg" className={layout.main}>
@@ -336,6 +337,17 @@ export const RunPage = () => {
               )}
             </Stack>
           </div>
+          <FindingsDialog
+            run={data}
+            kind={listed.runId === runId ? listed.kind : null}
+            onClose={() => { setListed({ runId, kind: null }); }}
+            projectId={projectId}
+            decisions={decisions}
+            onOpenReceipt={setReceiptId}
+            onOpenDecision={openCard}
+            onFullDecision={openFull}
+            listHeading={listHeading}
+          />
           <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} />
           <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} />
           <DecisionReader decisions={decisions.decisions} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
