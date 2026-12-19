@@ -8,6 +8,7 @@
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::item_order::{self, Open};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
@@ -765,26 +766,48 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// A headless coordinator whose every open item is with a helper still at work has nothing to do
-/// but wait, and waiting is no block. Its host wakes it when a watch of its own reports; one that
-/// ends instead is resumed by the watchman, with the shift still armed.
+/// A coordinator whose every open item is with a helper still at work, or comes after one that is,
+/// has nothing to do but wait, and waiting is no block. An item that could start now holds the
+/// stop, and so does a helper that died or went idle: its coordinator has to look at it.
 fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
-    std::env::var_os("NIGHTSHIFT_LEASE_NONCE").filter(|nonce| !nonce.is_empty())?;
-    let held = nightshift_infra::helpers::held_items(&gate.site, &gate.site.selected_shift()?);
-    let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
-    let waits = nightshift_domain::punch::items(&list)
-        .iter()
-        .filter(|item| item.state == ItemState::Open)
-        .all(|item| held.contains(&item.id));
-    if held.is_empty() || !waits {
+    if !resumed_after_waiting(gate) {
         return None;
     }
+    let worked = nightshift_infra::helpers::worked_items(&gate.site, &gate.site.selected_shift()?);
+    let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
+    let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
+        .into_iter()
+        .filter(|item| item.state == ItemState::Open)
+        .map(|item| Open {
+            number: item.number,
+            at_work: worked.contains(&item.id),
+            after: item.after,
+        })
+        .collect();
+    if !item_order::all_wait(&open) {
+        return None;
+    }
+    let behind = open.iter().filter(|item| !item.at_work).count();
     gate.log(&format!(
-        "waiting on {} helper(s) still at work — stop released with {} open; the shift stays armed",
-        held.len(),
+        "waiting on {} helper(s) still at work, {behind} item(s) after theirs — stop released with {} open; the shift stays armed",
+        worked.len(),
         gate.open
     ));
     Some(Answer::Release)
+}
+
+/// Whether something brings this session back once its helpers report. A headless session ends
+/// with its turn, and its host or the watchman resumes the shift, as for any worker that ended. An
+/// interactive one stays open and idle: no host wakes it for a helper with a process of its own, so
+/// it is let go only while a live watchman watches the shift, which resumes a session that stays
+/// idle. One waiting on its own subagents is woken by its host, and [`release_for_subagents`] lets
+/// it go.
+fn resumed_after_waiting(gate: &Gate<'_>) -> bool {
+    let headless = std::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty());
+    headless
+        || gate
+            .path("watchman")
+            .is_some_and(|file| nightshift_infra::watchman_start::holder(&file).is_some())
 }
 
 /// Nothing released the stop: the stall and long-unit checks, then the hold that re-injects the
