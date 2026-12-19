@@ -488,7 +488,7 @@ pub fn anchor_runtime_ignore(site: &Site) -> std::io::Result<()> {
 /// shift at `shifts/<parent>/agents/<role>-<item>/`; one already there, or named otherwise, stays.
 ///
 /// # Errors
-/// A helper folder could not be moved.
+/// An agent folder could not be moved.
 pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
     use nightshift_domain::layout::{shift_dir, shifts, AGENTS_FOLDER, SHIFTS_FOLDER};
     if parent.is_empty() {
@@ -497,7 +497,7 @@ pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
     let ns = site.state().root();
     let layout = site.layout();
     for h in shifts(site.state()) {
-        if layout.helper_field(&h, "parent").as_deref() != Some(parent) {
+        if layout.agent_field(&h, "parent").as_deref() != Some(parent) {
             continue;
         }
         let Some(rel) = shift_dir(site.state(), &h) else {
@@ -507,10 +507,10 @@ pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
             continue;
         }
         let role = layout
-            .helper_field(&h, "role")
+            .agent_field(&h, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
             .unwrap_or_else(|| nightshift_domain::run_records::BUILDER.to_owned());
-        let Some(item) = layout.helper_field(&h, "item").filter(|i| {
+        let Some(item) = layout.agent_field(&h, "item").filter(|i| {
             i.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         }) else {

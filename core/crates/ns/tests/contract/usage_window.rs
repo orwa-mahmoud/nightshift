@@ -20,7 +20,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> (String, bool) {
             .arg("bash")
             .arg(site.project.join(".nightshift"))
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     (
@@ -126,7 +126,7 @@ fn windows_and_late_ticks_match_the_shell() {
         for site in [&shell_site, &native_site] {
             readings(site, model);
         }
-        std::env::set_var("NIGHTSHIFT_RUN", "night");
+        std::env::set_var("NIGHTSHIFT_SHIFT", "night");
         let native =
             Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
         let since = at("2026-11-30T10:05:00");

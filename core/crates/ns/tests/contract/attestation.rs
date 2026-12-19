@@ -215,7 +215,7 @@ fn ns(p: &Person, clone: &Path, args: &[&str]) -> (String, String, i32) {
         .env("XDG_CONFIG_HOME", &p.base)
         .env("APPDATA", &p.base)
         .env("NIGHTSHIFT_KEYCHAIN", "memory")
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_WORKSPACE")
         .stdin(Stdio::null());
     without_worker_marks(&mut cmd);

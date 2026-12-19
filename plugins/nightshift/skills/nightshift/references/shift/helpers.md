@@ -4,9 +4,9 @@ Read this when the contract above `## Items` allows helpers or asks for a review
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
 "use at most one helper". That line is the limit: never run more helpers at once than it names.
-A plan can say it as a line under `## Run`: `- Helpers: at most 3 at once: 2 × cursor model grok; 1
+A plan can say it as a line under `## Run`: `- Builders: at most 3 at once: 2 × cursor model grok; 1
 × codex`. The number is the most that work at the same time, and the agents after it are the ones to
-use, each as many times as it says; `start-helper` refuses one more. `- Helpers: none` means you
+use, each as many times as it says; `start-agent` refuses one more. `- Builders: none` means you
 work alone. `- Main:` is you.
 Helpers need commits, so a contract that asks for no commits, or artifact mode, means working alone
 whatever the line says; the receipt says why.
@@ -16,7 +16,7 @@ from the work in hand and from every other helper's item, and needs no result fr
 `After items` line says what it waits for, and its `Touches:` line which files it changes; an item
 that names neither is yours to judge. Hand out every item that can go now, up to the limit, before
 you take one yourself, and the next one as soon as a helper ends. Start a
-helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-helper --item <id> --host <host>`, run
+helper on it with `"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-agent --item <id> --host <host>`, run
 from this shift: it gets a run of its own, a worktree branched from your current commit, and a
 headless worker. Keep working the next item yourself; the helper's item stays open.
 
@@ -38,13 +38,13 @@ still will not start, try the next fallback entry, then work the item yourself.
 
 Working an item yourself includes handing it to a subagent of your own session (Claude Code's Agent
 tool, in the background). Declare every subagent you start for an item, right after you start it,
-with the agent id the Agent tool returned: `ns start-helper --item <id> --host claude --subagent
+with the agent id the Agent tool returned: `ns start-agent --item <id> --host claude --subagent
 <agent-id>`, with `--model` when you chose one. It is then that item's helper wherever the shift
 shows helpers, and Nightshift records when it stops. It prints the worktree the item is worked in,
 the one the last helper left when there is one: send the subagent that path if its prompt named
 another.
 
-An item may name who builds it, who reviews it, and what takes over. The lines are `Worker:`,
+An item may name who builds it, who reviews it, and what takes over. The lines are `Builder:`,
 `Review:` and `Fallback:`. Each names a host and, when the owner wrote them, `model <name>` and
 `effort <level>`. `Review: none` means no reviewer. Fallback entries are separated by `;` or the
 word `then`, and that is the order that takes over when the worker gets stuck, errors or runs out
@@ -54,13 +54,13 @@ Resolve each line from the item, then the same line in the contract, then the ru
 `agents` block (`agents.builder` for the worker and its fallback, `agents.reviewer` for the
 review), then your own choice. Your own choice is a host `ns hosts` shows as installed and signed
 in, with usage left. A contract sentence that names which hosts may be used still limits that
-choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
+choice. Pass that host, and the model and effort when the line names them, to `start-agent`.
 
 When a helper stops before its item is done, or never starts, it has dropped out: start the next
-entry in that order with `start-helper` at once, before you review or merge anything, then read why
+entry in that order with `start-agent` at once, before you review or merge anything, then read why
 (its output, `worker-result`, its transcript). The same worker gets the item again only when the
 item names no fallback. A line from Nightshift says when a helper's process is gone. End one that is stuck first, with
-`ns stop-shift --run <helper> --reason "stuck: <what you saw>"`, so the records say why it left. Stuck means no commit and no receipt progress for the item's
+`ns stop-shift --shift <helper> --reason "stuck: <what you saw>"`, so the records say why it left. Stuck means no commit and no receipt progress for the item's
 soft budget, or for the shift's stall window when the item names none. Say each fallback in the
 receipt, with the host, model and effort and the reason. At the end of the order, work the item
 yourself or leave it open with the reason, as the contract allows. The receipt also names who
@@ -75,7 +75,7 @@ Name the host, and the model when one was chosen, in the item's receipt. A host 
 worker cannot commit is no use as a helper.
 
 **Custom workers.** A name under `agents.custom` in rules.json is an agent CLI the owner added.
-Hand it an item with `ns start-helper --item <id> --worker <name>`, or add `--review` when it
+Hand it an item with `ns start-agent --item <id> --custom <name>`, or add `--review` when it
 should review. The command is the template in that file, and only that file: an item line that is
 not a single name is never run. A custom worker is a helper or a reviewer, never the coordinator.
 It is not revived, and it gets no Nightshift hooks, guards or gate. It works in its own worktree.
@@ -89,7 +89,7 @@ is on PATH.
 Watch your helpers: check `ns status` between items. A helper whose status still says running, with
 its commits made, a clean worktree and no tool call for several minutes, has usually finished while its
 host kept the process open. Read its receipt, and when the work is done end it with
-`ns stop-shift --run <helper>`, which leaves your shift armed, then merge it. When a helper stops, judge why before anything
+`ns stop-shift --shift <helper>`, which leaves your shift armed, then merge it. When a helper stops, judge why before anything
 else. Its run folder keeps its worker's output log (`run/worker-output.log`) and a `run/worker-result`
 record of its host, its session when the host lets one be named, its exit status, the signal that
 ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` under
@@ -105,7 +105,7 @@ was cleared at launch, so retry it from the refusal rather than looking for that
 stop-work order or quitting time on your shift reaches every helper too.
 
 **Review.** When the item's `Review:` line names a host, or the contract asks for a review of each
-finished item, commit the item, then start a reviewer on it with `ns start-helper --item <id>
+finished item, commit the item, then start a reviewer on it with `ns start-agent --item <id>
 --host <host> --review`, on the host, model and effort that line names (the same host gives the
 same model a separate session). `Review: none` means you review it yourself. A reviewer gets a worktree at
 your current commit and reads the item, its diff, its receipt and any evidence; it changes nothing
@@ -113,73 +113,75 @@ and appends what it finds to the snag log. You need no review line to work alone
 working the next item while it runs. When it ends, fix what you agree with, write in the item's
 receipt what you set aside and why, then tick. Its findings inform the tick; they never hold it.
 
-## Several attempts
+## Competitions
 
-An item may ask to be attempted several times, each attempt apart from the others, and the best
-one taken. The item's own lines say so:
+An item may ask for several candidates, each built apart from the others, and the best one taken.
+The item's own lines say so:
 
 ```text
-  - Attempts: 3, one after the other
+  - Candidates: 3, one after the other
     - claude model some-id
     - codex
     - cursor model some-id effort high
   - Judge: person after claude model some-id
 ```
 
-The number is how many. Each lane under the line names who works one attempt, as a `Worker:` line
-does; a lane left out is worked by the item's own worker. The pace is `all at once` (the default),
-`in groups of N`, or `one after the other`. The judge is `coordinator` (the default), `person`, one
-or more seats, or `person after` any of those. An item with no such line, or with fewer than two
-attempts, is worked once, as any item is. The owner set this in the plan: it stands whatever the
-contract says about the number of helpers, and it needs commits and a shift in its own worktree,
-as every helper does.
+The number is how many. Each line under it names who builds one candidate, as a `Builder:` line
+does; a candidate left out is built by the item's own Builder. The pace is `all at once` (the
+default), `in groups of N`, or `one after the other`. The judge is `coordinator` (the default),
+`person`, one or more agents, or `person after` any of those. An item with no such line, or with
+fewer than two candidates, is built once, as any item is. A plan that says `Attempts:` in place of
+`Candidates:` means the same. The owner set this in the plan: it stands whatever the contract says
+about the number of helpers, and it needs commits and a shift in its own worktree, as every Builder
+does.
 
-**When you are the coordinator.** The item-start notice names the attempts. Do not work the item
-yourself:
+**When you are the Coordinator.** The item-start notice names the competition. Do not build the
+item yourself:
 
-1. Start them: `ns attempts start --item <id>`. It starts every lane whose turn has come, each as
-   a helper run of its own, in its own worktree, on a branch from your current commit, and never
-   starts a lane twice. Open the item's receipt with its progress paragraph, then work other items.
-2. Between items, `ns attempts show --item <id>` says how each lane stands. With a pace of groups
-   or one after the other, run `ns attempts start --item <id>` again when a lane has ended, until
-   all have. A lane that never starts or stops early is handled as any helper is: read why, start
-   it again, or go on without it and say so in the receipt.
-3. Judge them once every attempt has ended. Each attempt has a branch and its own account, which
+1. Start it: `ns competition start --item <id>`. It starts a Builder for every candidate whose turn
+   has come, in its own worktree, on a branch from your current commit, and never starts a
+   candidate twice. Open the item's receipt with its progress paragraph, then work other items.
+2. Between items, `ns competition show --item <id>` says how each candidate stands. With a pace of
+   groups or one after the other, run `ns competition start --item <id>` again when a Builder has
+   ended, until all have. A Builder that never starts or stops early is handled as any is: read
+   why, start it again, or go on without it and say so in the receipt.
+3. Judge them once every Builder has ended. Each candidate has a branch and an account, which
    `show` lists. Compare them against the item's criteria, its checks and its evidence: run the
    item's Verify on each branch that claims to pass, and read the changes.
    - Judge `coordinator`: choose, and record it with
-     `ns attempts judge --item <id> --take <n> --why "<reason>"`.
-   - Judge names models: start them with `ns attempts start --item <id> --judges`. Each reads the
-     attempts, changes nothing and records a recommendation. When they have ended, record the
-     verdict that stands, with `--by` naming the judges and how they split; where they disagree,
+     `ns competition judge --item <id> --candidate <n> --why "<reason>"`.
+   - Judge names models: start them with `ns competition start --item <id> --judges`. Each reads
+     the candidates, changes nothing and records a recommendation. When they have ended, record the
+     verdict that stands, with `--by` naming the Judges and how they split; where they disagree,
      your own comparison decides and the reason says so.
    - Judge names the person: record your recommendation, or the models', with `--recommend`, park
      the choice with the recommendation as its default, and carry on with other items. The person
-     chooses on the run's page, and you are told once when they have. If the list is otherwise
+     chooses on the shift's page, and you are told once when they have. If the list is otherwise
      done and no choice has come, the default stands: record it with `--by "the default, no choice
      from the person"`.
-   - To combine, name the attempt whose branch is the base with `--take` and the others with
+   - To combine, name the candidate whose branch is the base with `--candidate` and the others with
      `--with 1,3`, and say in `--why` which part comes from which.
 4. Apply the verdict: merge the branch taken into yours; for a combination, bring over the named
    parts from the other branches (cherry-pick the commits, or apply the changes by hand) and
    commit. Resolve any conflict, run the item's gates on the combined tree, and tick only when
    they pass. The branches not taken stay where they are; delete nothing.
-5. The command writes the receipt's `## Attempts` section: the choice, the reason, and every
-   attempt linked to its own account. Keep that section as written when you finish the receipt,
+5. The command writes the receipt's `## Competition` section: the choice, the reason, and every
+   candidate linked to its own account. Keep that section as written when you finish the receipt,
    and add what the merge and the gates showed.
 
-**When you are an attempt** (the prompt names you as one): work the item fully, as if you were the
-only one, in your worktree, and commit on your branch. The item's receipt is the coordinator's:
-do not write it. Write your own account to the file `ns attempts account --item <id> --lane <n>`
-prints: what you built, the checks you ran with their results, and what you did not verify. Do
-not look at the other attempts. Never tick, never merge. Then stop.
+**When you build a candidate** (the prompt names its number): work the item fully, as if yours were
+the only one, in your worktree, and commit on your branch. The item's receipt is the Coordinator's:
+do not write it. Write your own account to the file
+`ns competition account --item <id> --candidate <n>` prints: what you built, the checks you ran with
+their results, and what you did not verify. Do not look at the other candidates. Never tick, never
+merge. Then stop.
 
-**When you are a judge** (the prompt names you as one): you change no file of the work and make
-no commit. `ns attempts show --item <id>` lists the attempts; read the item, each branch's changes
-and each account, run the item's checks where you can, and compare against the criteria, the
-checks and the evidence, not against taste. Record one verdict with
-`ns attempts judge --item <id> --recommend --take <n> [--with <n,n>] --by "judge <your lane>"
---why "<reasons>"`, then stop.
+**When you are a Judge** (the prompt names you as one): you change no file of the work and make
+no commit. `ns competition show --item <id>` lists the candidates; read the item, each branch's
+changes and each account, run the item's checks where you can, and compare against the criteria,
+the checks and the evidence, not against taste. Record one verdict with
+`ns competition judge --item <id> --recommend --candidate <n> [--with <n,n>] --by "judge <your
+number>" --why "<reasons>"`, then stop.
 
 ## One shift, three roles
 
@@ -230,18 +232,18 @@ The contract that matches those defaults:
 ```text
 Helpers may use Cursor, Claude Code or Antigravity. Use at most one helper.
 
-Worker: cursor model some-id effort high
+Builder: cursor model some-id effort high
 Review: claude
 Fallback: claude; antigravity
 ```
 
-An item's own `Worker:`, `Review:` and `Fallback:` lines replace these for that item. With none,
+An item's own `Builder:`, `Review:` and `Fallback:` lines replace these for that item. With none,
 the contract lines win, then this `agents` block, then a host `ns hosts` shows as installed and
-signed in. Start the run with `ns start-run --plan <name> --host codex --background`. Hand an item
-out with `ns start-helper --item <id> --host cursor --model some-id --effort high`. The same model
+signed in. Start the run with `ns start-shift --plan <name> --host codex --background`. Hand an item
+out with `ns start-agent --item <id> --host cursor --model some-id --effort high`. The same model
 and effort can be omitted when `agents.builder` already records them. Cursor is launched with
 `--model some-id-high`, because an effort is joined onto the model id. Start the review, after the
-commit, with `ns start-helper --item <id> --host claude --review`.
+commit, with `ns start-agent --item <id> --host claude --review`.
 
 When the Cursor helper stops or never starts, start `claude`, then `antigravity`, and say each
 move in the receipt. When the reviewer stops, start `codex`, then `antigravity`, from

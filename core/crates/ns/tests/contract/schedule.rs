@@ -374,12 +374,12 @@ fn run_records_change_as_the_shell_changes_them() {
             ],
         ),
         ("list-runs", &["list", "--schedule", "abcd"]),
-        ("show-run", &["show", "--run", "r123"]),
+        ("show-run", &["show", "--shift", "r123"]),
         (
             "change-run",
             &[
                 "change",
-                "--run",
+                "--shift",
                 "r123",
                 "--minutes",
                 "042",
@@ -387,7 +387,7 @@ fn run_records_change_as_the_shell_changes_them() {
                 "1200",
             ],
         ),
-        ("remove-run", &["remove", "--run", "r123"]),
+        ("remove-run", &["remove", "--shift", "r123"]),
     ];
     for (name, rest) in cases {
         compare(&format!("record-{name}"), rest);

@@ -72,7 +72,7 @@ fn command(f: &Fixture, args: &[&str], env: &[(&str, &str)]) -> Command {
         .env("NIGHTSHIFT_HOST", "claude")
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     for name in [
-        "NIGHTSHIFT_RUN",
+        "NIGHTSHIFT_SHIFT",
         "NIGHTSHIFT_CHAT",
         "NIGHTSHIFT_REVIVAL",
         "NIGHTSHIFT_LEASE_NONCE",
@@ -156,7 +156,7 @@ fn stop_is_held(f: &Fixture, shift: &str, session: &str) -> bool {
     let hook = command(
         f,
         &["hook", "claude", "clock-out-gate"],
-        &[("NIGHTSHIFT_RUN", shift)],
+        &[("NIGHTSHIFT_SHIFT", shift)],
     );
     let (out, err, code) = execute(hook, Some(payload.as_bytes()));
     assert_eq!(code, 0, "the gate answers: {err}");
@@ -187,7 +187,7 @@ fn an_extended_shift_passes_its_old_deadline_and_clocks_out_at_the_new_one() {
     let out = agent_runs(
         &f,
         COORDINATOR,
-        &["extend", "--hours", "12", "--run", "night"],
+        &["extend", "--hours", "12", "--shift", "night"],
     )
     .expect("the owner asked");
     let new = old + 12 * HOUR;
@@ -243,7 +243,7 @@ fn an_extension_names_a_moment_and_never_shortens_the_shift() {
         agent_runs(
             &f,
             COORDINATOR,
-            &["extend", "--until", at, "--run", "night"],
+            &["extend", "--until", at, "--shift", "night"],
         )
     };
     let earlier = until(&(ends - 60).to_string()).expect_err("earlier");
@@ -259,7 +259,7 @@ fn an_extension_names_a_moment_and_never_shortens_the_shift() {
     let overdue = agent_runs(
         &f,
         COORDINATOR,
-        &["extend", "--hours", "1", "--run", "night"],
+        &["extend", "--hours", "1", "--shift", "night"],
     )
     .expect_err("still past");
     assert!(overdue.contains("--until"), "{overdue}");
@@ -301,7 +301,7 @@ fn a_shift_that_cannot_be_extended_says_why() {
         let refused = agent_runs(
             &f,
             COORDINATOR,
-            &["extend", "--hours", "2", "--run", "night"],
+            &["extend", "--hours", "2", "--shift", "night"],
         )
         .expect_err(what);
         assert!(refused.contains(why), "{what}: {refused}");
@@ -330,7 +330,7 @@ fn an_extension_whose_second_write_failed_holds_and_is_finished_without_adding_t
         agent_runs(
             &f,
             COORDINATOR,
-            &["extend", "--hours", "3", "--run", "night"],
+            &["extend", "--hours", "3", "--shift", "night"],
         )
     };
     let failed = extend().expect_err("the policy cannot be written");
@@ -399,7 +399,7 @@ fn may_start_daemons(f: &Fixture) -> [bool; 3] {
             session,
             &json!({}),
             "systemctl start postgres",
-            &[("NIGHTSHIFT_RUN", shift)],
+            &[("NIGHTSHIFT_SHIFT", shift)],
         )
         .is_empty()
     })
@@ -416,7 +416,7 @@ fn a_rule_the_owner_allows_mid_shift_holds_for_that_shift_and_its_agents_alone()
         "allow",
         "--scope",
         "shift",
-        "--run",
+        "--shift",
         "night",
     ];
     let refused = agent_runs(&f, COORDINATOR, &set).expect_err("nobody asked");
@@ -464,7 +464,7 @@ fn a_rule_changed_for_the_project_reaches_every_shift_and_outlives_this_one() {
             session,
             &json!({}),
             "git push origin main",
-            &[("NIGHTSHIFT_RUN", shift)],
+            &[("NIGHTSHIFT_SHIFT", shift)],
         )
     };
     assert!(push("night", COORDINATOR).contains("forbidden list"));
@@ -497,7 +497,7 @@ fn a_choice_the_policy_froze_follows_the_rule_and_a_spent_allowance_goes() {
             &f,
             COORDINATOR,
             &[
-                "set-rule", rule, value, "--scope", "shift", "--run", "night",
+                "set-rule", rule, value, "--scope", "shift", "--shift", "night",
             ],
         )
     };
@@ -533,7 +533,7 @@ fn nobody_but_the_owner_changes_an_armed_shift() {
         "allow",
         "--scope",
         "shift",
-        "--run",
+        "--shift",
         "night",
     ];
     let line = format!("ns {}", set.join(" "));

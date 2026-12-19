@@ -209,7 +209,7 @@ fn across<T>(
     (out, missing)
 }
 
-/// The shifts of a project, newest first: its helpers' runs belong to them.
+/// The shifts of a project, newest first: its agents' runs belong to them.
 pub(super) fn shifts(project: &Summary) -> Result<Vec<Run>, String> {
     let mut all =
         runs::all(Path::new(&project.path)).map_err(|e| unreadable(project, "runs", e))?;
@@ -451,7 +451,7 @@ fn read_run(
 ) -> Result<Value, String> {
     let folder = Path::new(&project.path);
     let gone = |e| unreadable(project, "run", e);
-    let (run, helpers) = runs::one(folder, id).map_err(gone)?;
+    let (run, agents) = runs::one(folder, id).map_err(gone)?;
     let receipt_of = |item: &str| {
         run.items
             .iter()
@@ -467,7 +467,7 @@ fn read_run(
         let (_, markdown) = runs::receipt(folder, id, &receipt).map_err(gone)?;
         return Ok(json!({ "receipt": clipped(&markdown) }));
     }
-    let (checks, review) = runs::insight(folder, &run, &helpers).map_err(gone)?;
+    let (checks, review) = runs::insight(folder, &run, &agents).map_err(gone)?;
     let page = find::run_path(&project.id, &run.id);
     let mut out = run_json(project, &run);
     out["list"] = run

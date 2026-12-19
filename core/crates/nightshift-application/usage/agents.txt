@@ -1,0 +1,28 @@
+ns agents — who does the work, on a project and on one item.
+
+  ns agents [--project DIR]
+  ns agents [--project DIR] --role coordinator|builder|reviewer
+            [--host HOST] [--model NAME] [--effort LEVEL]
+  ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
+  ns agents [--project DIR] (--plan NAME | --shift NAME) --item ID
+            [--builder SPEC] [--review SPEC] [--fallback SPEC]
+
+With no role and no item, prints the three project defaults, one line each:
+  role <name> host <host> model <model> effort <effort>
+A flag that is present replaces that field. A flag that is absent leaves the
+field, and a role's fallback list and wait are left as they are. An empty
+--host, --model or --effort clears that field. A host must be one this plugin
+knows. An effort with no model is refused. Changing a default is refused
+while any shift is armed: stop it, then set the default again.
+
+With --item, prints that item's Builder, Review and Fallback lines:
+  builder <text>
+  review <text>
+  fallback <text>
+A spec is what follows the colon. Review may be `none`. Anything else is
+`<host>`, `<host> model <name>`, or `<host> model <name> effort <level>`.
+A fallback spec joins entries with `;` (or the word `then`). An empty spec
+removes the line. The lines are what a shift reads back. A plan that names an
+item's Builder in a `Worker:` line is read the same.
+
+Exit: 0 done · 1 usage or the file could not be written · 2 refused

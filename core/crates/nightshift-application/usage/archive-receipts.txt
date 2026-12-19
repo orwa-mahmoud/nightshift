@@ -18,7 +18,7 @@ works in the folder. A record Git ignores where it was live stays ignored in the
 joins it file by file.
 
 A filing that leaves anything where it was says what and why, and exits 4. Nothing is lost:
-ns repair archive --run NAME goes on from there, and --check shows first what is left.
+ns repair archive --shift NAME goes on from there, and --check shows first what is left.
 
 Any other ended shift files only what is closed: the punch list's ticked items with its contract,
 the receipts of ticked items with every evidence folder they link to, including the folder named

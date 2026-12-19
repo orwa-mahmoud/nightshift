@@ -13,7 +13,7 @@ use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::{decision_pages, drafts, plans, receipts_index, trail};
 
-use super::archive_receipts::{release_helpers, release_shift_worktree, VERB};
+use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 
 /// The exit status of a filing that left something where it was: nothing is lost, and the same
 /// filing can be finished.
@@ -116,7 +116,7 @@ impl Whole<'_> {
             eprintln!("  {u}");
         }
         eprintln!(
-            "{VERB}: what is filed stays filed, and nothing is lost. Put right what each line names, then run: ns repair archive --run {}",
+            "{VERB}: what is filed stays filed, and nothing is lost. Put right what each line names, then run: ns repair archive --shift {}",
             self.run
         );
         INCOMPLETE
@@ -130,7 +130,7 @@ impl Whole<'_> {
             return whole(format!("its agents could not be moved into it: {e}"));
         }
         release_shift_worktree(self.site);
-        release_helpers(&self.live);
+        release_agents(&self.live);
         let _held = match drafts::hold(self.site) {
             Ok(held) => held,
             Err(why) => return whole(why),

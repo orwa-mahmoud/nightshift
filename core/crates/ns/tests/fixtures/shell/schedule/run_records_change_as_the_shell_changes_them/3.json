@@ -3,7 +3,7 @@
     "bash",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
     "change",
-    "--run",
+    "--shift",
     "r123",
     "--minutes",
     "042",

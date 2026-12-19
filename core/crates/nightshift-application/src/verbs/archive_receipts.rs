@@ -54,7 +54,7 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
         };
         match a {
             "--project" => o.project = PathBuf::from(value()?),
-            "--run" => o.run = Some(value()?),
+            "--shift" => o.run = Some(value()?),
             "--date" => o.date = value()?,
             "--retire" => {
                 let v = value()?;
@@ -440,13 +440,13 @@ pub(super) fn release_shift_worktree(site: &Site) {
     }
 }
 
-/// Each helper folder of a finished run, once it is inside the run.
-pub(super) fn release_helpers(run_dir: &Path) {
-    let helpers = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
-    if !is_plain_folder(&helpers) {
+/// Each agent folder of a finished run, once it is inside the run.
+pub(super) fn release_agents(run_dir: &Path) {
+    let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
+    if !is_plain_folder(&agents) {
         return;
     }
-    let mut dirs: Vec<PathBuf> = fs::read_dir(&helpers)
+    let mut dirs: Vec<PathBuf> = fs::read_dir(&agents)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
@@ -621,7 +621,7 @@ fn label(site: &Site, t: &Target) -> String {
     )
 }
 
-/// `ns archive-receipts [--project DIR] [--run NAME] [--date YYYY-MM-DD] [--retire NAME]...
+/// `ns archive-receipts [--project DIR] [--shift NAME] [--date YYYY-MM-DD] [--retire NAME]...
 /// [--carry-forward]`.
 pub fn run(args: &[String]) -> u8 {
     let o = match parse(args) {

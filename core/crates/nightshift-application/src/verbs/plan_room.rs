@@ -274,10 +274,17 @@ fn open_plan(pairs: &[(String, String)], plan: &str) -> Result<Opened, u8> {
     })
 }
 
-/// `ns plan-record [--project DIR] --plan NAME [--action A [--by NAME] [--run RUN] [--note T]]`.
+/// `ns plan-record [--project DIR] --plan NAME [--action A [--by NAME] [--shift RUN] [--note T]]`.
 /// Exit 0 printed or recorded, 1 refused, 2 usage.
 pub fn run_record(args: &[String]) -> u8 {
-    let flags = ["--project", "--plan", "--action", "--by", "--run", "--note"];
+    let flags = [
+        "--project",
+        "--plan",
+        "--action",
+        "--by",
+        "--shift",
+        "--note",
+    ];
     let pairs = match parse("plan-record", args, &flags, RECORD_USAGE, 2) {
         Ok(p) => p,
         Err(code) => return code,
@@ -361,7 +368,7 @@ fn add(site: &Site, pairs: &[(String, String)], p: &Plan<'_>) -> u8 {
         );
     }
     let mut extras = Vec::new();
-    if let Some(run) = value(pairs, "--run").filter(|r| !r.is_empty()) {
+    if let Some(run) = value(pairs, "--shift").filter(|r| !r.is_empty()) {
         extras.push(format!("run {run}"));
     }
     if let Some(note) = value(pairs, "--note").filter(|n| !n.is_empty()) {

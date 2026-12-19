@@ -21,7 +21,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);
@@ -215,7 +215,7 @@ fn preflight_reads_the_choice_back_and_no_shift_starts_across_it() {
     let (said, code) = ns(
         &f,
         &[
-            "start-run",
+            "start-shift",
             "--project",
             &at,
             "--plan",

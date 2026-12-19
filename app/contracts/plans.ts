@@ -436,7 +436,7 @@ export interface StartOptions {
   /** The branch the project's checkout is on; null outside a Git repository. */
   readonly branch: string | null;
   readonly branches: readonly string[];
-  /** The member settings the project keeps, by the name `ns start-run --settings` takes. */
+  /** The member settings the project keeps, by the name `ns start-shift --settings` takes. */
   readonly settings: readonly string[];
   /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
   readonly coordinator: WorkerSeat;

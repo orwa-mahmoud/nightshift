@@ -96,14 +96,14 @@ fn stop_matches_the_shell() {
             armed(f);
             f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
-        |r| vec!["--project".into(), p(r), "--run".into(), "night".into()],
+        |r| vec!["--project".into(), p(r), "--shift".into(), "night".into()],
         &normal,
     );
     compare_writes_as(
         "stop-shift",
         "stop-unknown",
         armed,
-        |r| vec!["--project".into(), p(r), "--run".into(), "nope".into()],
+        |r| vec!["--project".into(), p(r), "--shift".into(), "nope".into()],
         &normal,
     );
     compare_writes_as(

@@ -1,12 +1,12 @@
 //! The subagent-stop hook. A subagent of the coordinator's own session that the coordinator
-//! declared as an item's helper ends that helper when it stops: its end is recorded at the moment
+//! declared as an item's agent ends that agent when it stops: its end is recorded at the moment
 //! it stopped, and a subagent whose last API error names a usage limit leaves its item out of
-//! usage, as a helper's own worker would. A subagent no helper names is no one's business here.
+//! usage, as an agent's own worker would. A subagent no agent names is no one's business here.
 
 use std::path::Path;
 
 use nightshift_domain::leaving::Why;
-use nightshift_infra::{helpers, limits, shift_end, worker};
+use nightshift_infra::{agents, limits, shift_end, worker};
 
 use super::Hook;
 
@@ -25,24 +25,24 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     };
     let parent = site.selected_shift().unwrap_or_default();
-    let Some(helper) = helpers::by_subagent(&site, &parent, agent) else {
+    let Some(agent) = agents::by_subagent(&site, &parent, agent) else {
         return 0;
     };
-    let run = site.for_shift(&helper);
+    let run = site.for_shift(&agent);
     let transcript = Some(hook.input.agent_transcript.as_str())
         .filter(|t| !t.is_empty())
         .map(|t| Path::new(t).to_path_buf())
-        .or_else(|| helpers::subagent_transcript(&site, &helper));
+        .or_else(|| agents::subagent_transcript(&site, &agent));
     // Only the API's own error is read for a limit: the subagent's last reply may well talk
     // about limits of the code it worked on.
     let left = transcript
         .as_deref()
         .and_then(limits::claude_last_api_error)
-        .map(|words| helpers::leaving(1, &words))
+        .map(|words| agents::leaving(1, &words))
         .filter(|(why, _)| matches!(why, Why::OutOfUsage | Why::SignedOut));
     let spent = left.is_some();
     if let Some((why, said)) = left {
-        helpers::left(&run, why, said);
+        agents::left(&run, why, said);
     }
     if let Some(result) = run.path("worker-result") {
         if let Err(e) = worker::record_end(&result, i32::from(spent)) {
@@ -58,7 +58,7 @@ pub fn run(hook: &Hook) -> u8 {
         "its subagent finished"
     };
     if !shift_end::end(&run, summary) {
-        eprintln!("nightshift: helper {helper} was not clocked out after subagent {agent} stopped");
+        eprintln!("nightshift: helper {agent} was not clocked out after subagent {agent} stopped");
     }
     0
 }

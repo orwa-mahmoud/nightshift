@@ -1,6 +1,6 @@
 ns time-states — where a run's time went: every stretch of every item's workers in one state.
 
-  ns time-states [--project DIR] [--run NAME]
+  ns time-states [--project DIR] [--shift NAME]
 
 A stretch is working, usage limit, owner stop, interrupted, blocked, or no activity recorded
 (time no record explains). Where states overlap the stronger wins: owner stop, usage limit,

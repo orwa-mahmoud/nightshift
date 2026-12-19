@@ -58,9 +58,9 @@ impl Place {
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
             .env("HOME", self.root.join("home"))
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env_remove("NIGHTSHIFT_RUN");
+            .env_remove("NIGHTSHIFT_SHIFT");
         if !run.is_empty() {
-            command.env("NIGHTSHIFT_RUN", run);
+            command.env("NIGHTSHIFT_SHIFT", run);
         }
         let (code, out) = said(&command.output().unwrap());
         assert_eq!(code, 0, "{args:?}: {out}");
@@ -209,7 +209,7 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
     place.every_link_opens();
 
     // The plan becomes a run: the same links open its punch list.
-    place.done(&["start-run", "--plan", "Morning work", "--host", "claude"]);
+    place.done(&["start-shift", "--plan", "Morning work", "--host", "claude"]);
     let list = at("shifts/morning-work/punch-list.md");
     for page in [&asked, &draft] {
         assert_eq!(Place::follow(page, "In Morning work"), list);
@@ -242,7 +242,7 @@ fn the_way_from_a_decision_to_its_receipt_and_back_holds_until_after_filing() {
         "shifts/morning-work/runtime/.ended",
         "shiftName=Morning work\n",
     );
-    place.done(&["archive-receipts", "--run", "morning-work"]);
+    place.done(&["archive-receipts", "--shift", "morning-work"]);
     assert!(!receipt.exists(), "{}", receipt.display());
     let filed = Place::follow(&asked, "Receipt");
     assert!(

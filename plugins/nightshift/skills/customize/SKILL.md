@@ -50,7 +50,7 @@ line of meaning. Nothing is asked line by line.
   `idleWindowMinutes`, `stallMax`, `notifyCommand`.
 - **Asking by phone** — `askOwner.enabled`, `askOwner.waitMinutes`.
 - **Asking live in the app** — `askOwner.mode` (`default`, `ask`), `askOwner.onTimeout` (`default`,
-  `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--run` for one run.
+  `defer`, `wait`); `ns ask-owner` shows and sets them, for the project or with `--shift` for one run.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
   policy, worktree isolation, prepare command, copy-in files, item budget, and `baselineGates`
   (run the gates once before arming).
@@ -58,7 +58,7 @@ line of meaning. Nothing is asked line by line.
   effort and ordered fallback recorded for that role. Empty means a launch that reads the role
   passes no model or effort. `agents.coordinator.waitMinutes` (default 20) is how long a usage
   limit is waited out before the coordinator moves to the next fallback host; the run's own rules
-  file overrides the shared one. `start-helper` reads `agents.builder`; `start-helper --review`
+  file overrides the shared one. `start-agent` reads `agents.builder`; `start-agent --review`
   reads `agents.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file
   overrides the team file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.

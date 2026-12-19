@@ -1,6 +1,6 @@
 //! The receipts index timeline: one row per item, each session a piece in its model's colour.
 //! Pieces that follow each other share a line and run on to the next start; pieces that overlap
-//! take the next line. A coordinator's closing tick after a helper worked the item is not drawn,
+//! take the next line. A coordinator's closing tick after an agent worked the item is not drawn,
 //! but its time and tokens count toward its model's legend total. Positions are integer
 //! hundredths of a pixel; the shift's span fills a plot 600 pixels wide.
 
@@ -51,7 +51,7 @@ fn pretty(m: &str) -> String {
     out
 }
 
-fn model_name(host: &str, helper: bool) -> String {
+fn model_name(host: &str, agent: bool) -> String {
     if host.is_empty() {
         return String::new();
     }
@@ -68,7 +68,7 @@ fn model_name(host: &str, helper: bool) -> String {
         .split('/')
         .next()
         .unwrap_or("");
-    if h == "-" || h == "unknown" || !helper {
+    if h == "-" || h == "unknown" || !agent {
         String::new()
     } else {
         h.to_owned()

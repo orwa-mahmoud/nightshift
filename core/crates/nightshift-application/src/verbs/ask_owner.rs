@@ -2,7 +2,7 @@
 //!
 //! With no change it prints the mode, the wait and what happens on a timeout, each with where it
 //! comes from. `--mode`, `--wait`, `--on-timeout` and `--unset` change the shared rules file, or
-//! with `--run` that run's own. Exit 0 done, 1 usage or not written.
+//! with `--shift` that run's own. Exit 0 done, 1 usage or not written.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -52,7 +52,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         };
         match flag {
             "--project" => a.project = Some(value.into()),
-            "--run" => value.clone_into(&mut a.run),
+            "--shift" => value.clone_into(&mut a.run),
             "--mode" => {
                 let mode = Mode::parse(value).ok_or("--mode is default or ask")?;
                 a.set.push(("mode", mode.word().into()));

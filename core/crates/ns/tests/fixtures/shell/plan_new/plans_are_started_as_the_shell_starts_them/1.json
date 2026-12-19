@@ -4,7 +4,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/plan-new.sh",
     "--project",
     "<root0.c>",
-    "--from-run",
+    "--from-shift",
     "night"
   ],
   "stdout": {

@@ -98,7 +98,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
         .current_dir(&f.project)
         .env("HOME", f.project.join(".home"))
         .env("XDG_CONFIG_HOME", f.project.join(".home/.config"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);
@@ -109,12 +109,12 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
 fn archive(f: &Fixture) -> (String, i32) {
     ns(
         f,
-        &["archive-receipts", "--run", "night", "--carry-forward"],
+        &["archive-receipts", "--shift", "night", "--carry-forward"],
     )
 }
 
 fn repair(f: &Fixture) -> (String, i32) {
-    ns(f, &["repair", "archive", "--run", "night"])
+    ns(f, &["repair", "archive", "--shift", "night"])
 }
 
 fn state(f: &Fixture) -> PathBuf {
@@ -325,7 +325,7 @@ fn a_finished_shift_carries_its_open_decisions_and_snags_unasked() {
         "shifts/night/punch-list.md",
         &LIST.replace("- [ ]", "- [x]").replace("- [-]", "- [x]"),
     );
-    let (out, code) = ns(&f, &["archive-receipts", "--run", "night"]);
+    let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
     assert_eq!(code, 0, "{out}");
     assert!(there(&f, "inbox/decisions/colour-ab12.md"));
     assert_eq!(read(&f, "inbox/snag-log.md").matches("a drip").count(), 3);
@@ -478,7 +478,7 @@ fn what_the_archive_already_has_of_a_shift_is_completed_and_a_different_file_is_
 {
     let f = night("whole-parts");
     // An earlier archive filed what was closed and left the rest live.
-    let (out, code) = ns(&f, &["archive-receipts", "--run", "night"]);
+    let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
     assert_eq!(code, 0, "{out}");
     assert!(there(&f, "archive/night/receipts/01-one-aa11.md") && there(&f, "shifts/night"));
     f.file("archive/night/notes.txt", "other notes\n");
@@ -493,7 +493,7 @@ fn what_the_archive_already_has_of_a_shift_is_completed_and_a_different_file_is_
     assert_eq!(read(&f, "shifts/night/notes.txt"), "my notes\n");
     assert_eq!(read(&f, "archive/night/notes.txt"), "other notes\n");
     let left = all(&f);
-    let (out, code) = ns(&f, &["repair", "archive", "--run", "night", "--check"]);
+    let (out, code) = ns(&f, &["repair", "archive", "--shift", "night", "--check"]);
     assert_eq!(code, 0, "{out}");
     assert!(
         out.contains("notes.txt differs between the two sides"),
@@ -689,14 +689,14 @@ fn a_leftover_folder_is_settled_by_what_it_records_and_only_when_it_is_named() {
     ] {
         let (out, code) = ns(&f, args);
         assert_eq!(code, if args.len() == 3 { 0 } else { INCOMPLETE }, "{out}");
-        for named in ["--run night", "--run .unnamed", "words.txt"] {
+        for named in ["--shift night", "--shift .unnamed", "words.txt"] {
             assert!(out.contains(named), "{named}: {out}");
         }
         assert_eq!(all(&f), before);
     }
-    let (out, code) = ns(&f, &["repair", "archive", "--run", "lost"]);
+    let (out, code) = ns(&f, &["repair", "archive", "--shift", "lost"]);
     assert_eq!(code, INCOMPLETE, "{out}");
-    let (out, code) = ns(&f, &["repair", "archive", "--run", ".unnamed"]);
+    let (out, code) = ns(&f, &["repair", "archive", "--shift", ".unnamed"]);
     assert_eq!(code, 0, "{out}");
     assert!(!there(&f, "shifts/.unnamed"));
 

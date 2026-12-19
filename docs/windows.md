@@ -65,7 +65,7 @@ Reset drops the deadline afterward (`ns.ps1 reset-shift`). Purge deletes only th
 (`ns.ps1 purge-workspace`), and refuses a drive's root and Windows' own folders. None of them
 uninstall the plugin.
 
-Add `--run <name>` to select a named run. The command records the order and stands down recovery
+Add `--shift <name>` to select a named run. The command records the order and stands down recovery
 for that run. The active session honors the order at its next stop attempt. For manual marker paths,
 see [Terminal controls](commands.md#terminal-controls).
 

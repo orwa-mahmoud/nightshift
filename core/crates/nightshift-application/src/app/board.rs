@@ -61,7 +61,7 @@ pub trait Starts: Send + Sync {
     fn start(&self, project: &Path, request: &Start) -> Result<String, String>;
 }
 
-/// The plan's own Start: `ns start-run`, once its agent is known to start a worker.
+/// The plan's own Start: `ns start-shift`, once its agent is known to start a worker.
 pub struct NsStarts;
 
 impl Starts for NsStarts {

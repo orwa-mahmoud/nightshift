@@ -42,7 +42,7 @@ fn plans_are_started_as_the_shell_starts_them() {
         vec![
             "--project".into(),
             project(p),
-            "--from-run".into(),
+            "--from-shift".into(),
             "night".into(),
         ]
     });
@@ -60,7 +60,7 @@ fn plans_are_started_as_the_shell_starts_them() {
             vec![
                 "--project".into(),
                 project(p),
-                "--from-run".into(),
+                "--from-shift".into(),
                 "night".into(),
             ]
         },
@@ -70,7 +70,7 @@ fn plans_are_started_as_the_shell_starts_them() {
             vec![
                 "--project".into(),
                 project(p),
-                "--from-run".into(),
+                "--from-shift".into(),
                 run.into(),
             ]
         });
@@ -92,7 +92,7 @@ fn plans_are_started_as_the_shell_starts_them() {
             vec![
                 "--project".into(),
                 project(p),
-                "--from-run".into(),
+                "--from-shift".into(),
                 "night".into(),
             ]
         },
@@ -109,8 +109,8 @@ fn bad_calls_are_refused_as_the_shell_refuses_them() {
         vec![],
         vec!["--project"],
         vec!["--project", &p],
-        vec!["--project", &p, "--name", "a", "--from-run", "night"],
-        vec!["--project", &p, "--from-run", " "],
+        vec!["--project", &p, "--name", "a", "--from-shift", "night"],
+        vec!["--project", &p, "--from-shift", " "],
         vec!["--project", &p, "--name", "!!!"],
         vec!["--bogus"],
         vec!["--help"],

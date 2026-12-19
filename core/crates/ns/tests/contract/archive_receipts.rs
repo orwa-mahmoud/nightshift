@@ -168,7 +168,7 @@ fn refusals_match_the_shell() {
         ("arc-bogus", &["--bogus"][..]),
         ("arc-help", &["--help"][..]),
         ("arc-no-value", &["--retire"][..]),
-        ("arc-no-run", &["--run", "nope"][..]),
+        ("arc-no-run", &["--shift", "nope"][..]),
     ] {
         compare_writes_as(
             "archive-receipts",

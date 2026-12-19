@@ -70,7 +70,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     .ok_or_else(|| Stop::Usage(format!("{arg} needs a value")))?;
                 match arg {
                     "--project" => a.project = Some(value.into()),
-                    "--run" => a.run = value,
+                    "--shift" => a.run = value,
                     "--file" => a.file = value,
                     "--host" => a.host = value,
                     other => return Err(Stop::Usage(format!("unknown argument: {other}"))),
@@ -176,9 +176,9 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
         cmd.arg("--carry-forward");
     }
     if j.run.is_empty() {
-        cmd.env_remove("NIGHTSHIFT_RUN");
+        cmd.env_remove("NIGHTSHIFT_SHIFT");
     } else {
-        cmd.env("NIGHTSHIFT_RUN", &j.run);
+        cmd.env("NIGHTSHIFT_SHIFT", &j.run);
     }
     let done = match cmd.stdin(Stdio::null()).output() {
         Ok(done) => done,
@@ -408,7 +408,7 @@ fn archive(a: &Args) -> Result<String, Stop> {
                 "archive several filings were cut short: {}",
                 names.join(", ")
             ),
-            "finish one at a time: ns repair archive --run NAME; --check shows each first",
+            "finish one at a time: ns repair archive --shift NAME; --check shows each first",
         ));
     }
     let mut out = String::new();
@@ -435,7 +435,7 @@ fn archive(a: &Args) -> Result<String, Stop> {
 /// What a leftover folder is and what would settle it.
 fn told(site: &Site, left: &Leftover) -> String {
     let folder = format!("{}/{}", nightshift_domain::layout::SHIFTS_FOLDER, left.run);
-    let settle = format!("ns repair archive --run {}", left.run);
+    let settle = format!("ns repair archive --shift {}", left.run);
     match &left.kind {
         Kind::Markers => format!(
             "ok archive {folder} holds only runtime markers nothing uses; {settle} removes it\n"

@@ -4223,10 +4223,11 @@ fn a_character_changes_no_seat_launch_or_tool_of_its_session() {
     chat.send(&acting.id, "hello").expect("it is sent");
     let launched = |id: &str| {
         let mut l = launches_of(id).pop().expect("a launch");
-        // What differs between any two sessions: their own address, key, attachments folder and
-        // instructions file.
+        // What differs between any two sessions: their own address, key, name in the environment,
+        // attachments folder and instructions file.
         l.mcp_url.clear();
         l.token.clear();
+        l.env.retain(|(name, _)| name != "NIGHTSHIFT_CHAT");
         l.read_dirs.clear();
         l.instructions_file.clear();
         format!("{l:?}")

@@ -21,7 +21,7 @@ pub fn of_receipt(
     receipt_id: &str,
 ) -> Result<(Vec<Group>, Vec<Discrepancy>), RunError> {
     let (link, markdown) = runs::receipt(project, run_id, receipt_id)?;
-    let (run, helpers) = runs::one(project, run_id)?;
+    let (run, agents) = runs::one(project, run_id)?;
     // The receipt names its item where the runtime has marked it; else the punch list does.
     let listed = run
         .items
@@ -33,13 +33,13 @@ pub fn of_receipt(
     };
     let events = in_run(&layout()?, "events")?;
     let mut seen = nightshift_infra::observed::in_folder(&run.dir.join(&events), &label);
-    // A helper's run is the one item it was given, so all it ran belongs under that item.
-    for helper in helpers
+    // An agent's run is the one item it was given, so all it ran belongs under that item.
+    for agent in agents
         .iter()
         .filter(|h| link.item_id.is_some() && h.item_id == link.item_id)
     {
         seen.extend(nightshift_infra::observed::whole_folder(
-            &helper.dir.join(&events),
+            &agent.dir.join(&events),
         ));
     }
     let groups = observed::groups(&seen);
@@ -60,10 +60,10 @@ pub fn output(
     offset: usize,
     limit: usize,
 ) -> Result<Option<Output>, RunError> {
-    let (run, helpers) = runs::one(project, run_id)?;
+    let (run, agents) = runs::one(project, run_id)?;
     let events = in_run(&layout()?, "events")?;
     let session = std::iter::once(&run)
-        .chain(&helpers)
+        .chain(&agents)
         .find_map(|r| nightshift_infra::observed::session_of(&r.dir.join(&events), call))
         .ok_or(RunError::NotFound)?;
     Ok(

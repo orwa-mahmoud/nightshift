@@ -492,7 +492,7 @@ pub fn run(hook: &Hook) -> u8 {
     0
 }
 
-/// The answer for a conversation that does not own the shift, or for a helper run, which is let
+/// The answer for a conversation that does not own the shift, or for an agent, which is let
 /// go at its first stop; `None` for the owner, whose stop the gate decides.
 fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     let hook = gate.hook;
@@ -519,9 +519,9 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     if hook.input.waits_on_itself {
         return Some(Answer::Release);
     }
-    // A helper run is let go at its first stop; its coordinator ticks the item.
+    // An agent is let go at its first stop; its coordinator ticks the item.
     let run = gate.site.selected_shift()?;
-    if gate.site.layout().helper_field(&run, "parent").is_some() {
+    if gate.site.layout().agent_field(&run, "parent").is_some() {
         let _ = shift_end::end(&gate.site, "helper stopped");
         return Some(Answer::Release);
     }
@@ -662,7 +662,7 @@ fn owned(
     }
     let transcript = Path::new(&hook.input.transcript);
     note_allowance(gate, transcript);
-    release_for_helpers(gate)
+    release_for_agents(gate)
         .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
         .or_else(|| release_for_subagents(gate, transcript))
@@ -779,14 +779,14 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// A coordinator whose every open item is with a helper still at work, or comes after one that is,
+/// A coordinator whose every open item is with an agent still at work, or comes after one that is,
 /// has nothing to do but wait, and waiting is no block. An item that could start now holds the
-/// stop, and so does a helper that died or went idle: its coordinator has to look at it.
-fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
+/// stop, and so does an agent that died or went idle: its coordinator has to look at it.
+fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     if !resumed_after_waiting(gate) {
         return None;
     }
-    let worked = nightshift_infra::helpers::worked_items(&gate.site, &gate.site.selected_shift()?);
+    let worked = nightshift_infra::agents::worked_items(&gate.site, &gate.site.selected_shift()?);
     let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
     let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
         .into_iter()
@@ -809,9 +809,9 @@ fn release_for_helpers(gate: &Gate<'_>) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// Whether something brings this session back once its helpers report. A headless session ends
+/// Whether something brings this session back once its agents report. A headless session ends
 /// with its turn, and its host or the watchman resumes the shift, as for any worker that ended. An
-/// interactive one stays open and idle: no host wakes it for a helper with a process of its own, so
+/// interactive one stays open and idle: no host wakes it for an agent with a process of its own, so
 /// it is let go only while a live watchman watches the shift, which resumes a session that stays
 /// idle. One waiting on its own subagents is woken by its host, and [`release_for_subagents`] lets
 /// it go.

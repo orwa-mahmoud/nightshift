@@ -1,5 +1,5 @@
 //! `ns status`: the shift's status for the Status skill. In a workspace that keeps runs, every run
-//! gets one line, then the facts of the run named with `--run`, by `NIGHTSHIFT_RUN`, or the only
+//! gets one line, then the facts of the run named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
 //! one; with several runs and none named, the run lines are the report. Exit 0 report printed, 1
 //! usage.
 
@@ -16,7 +16,7 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns status --project DIR [--run NAME]`.
+/// `ns status --project DIR [--shift NAME]`.
 pub fn run(args: &[String]) -> u8 {
     let (project, named) = match parse(args) {
         Ok(parsed) => parsed,
@@ -47,7 +47,7 @@ pub fn run(args: &[String]) -> u8 {
         named
     };
     if !named.is_empty() {
-        if let Err(e) = super::known_run(&site, &named) {
+        if let Err(e) = super::known_shift(&site, &named) {
             return fail(&e);
         }
         print!("{}", status::report(&site.for_shift(&named)));
@@ -67,7 +67,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(fail(&format!("{a} needs a value")));
                 };

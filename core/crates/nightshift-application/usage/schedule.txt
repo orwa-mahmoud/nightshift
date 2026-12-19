@@ -40,13 +40,13 @@ are unchanged.
               [--session REF] [--shift REF] [--note TEXT] [--id ID]
   ns schedule list [--scope project|person|all] [--schedule ID]
   ns schedule show ID [--scope project|person]
-  ns schedule show --run ID [--schedule ID] [--scope project|person]
+  ns schedule show --shift ID [--schedule ID] [--scope project|person]
   ns schedule change ID [the same fields as add]
-  ns schedule change --run ID [--schedule ID] [the same run fields as add]
+  ns schedule change --shift ID [--schedule ID] [the same run fields as add]
   ns schedule pause ID [--until YYYY-MM-DD] [--scope project|person]
   ns schedule resume ID [--scope project|person]
   ns schedule remove ID [--scope project|person]
-  ns schedule remove --run ID [--schedule ID] [--scope project|person]
+  ns schedule remove --shift ID [--schedule ID] [--scope project|person]
 
 It runs offline and spends no model tokens — a session that has exhausted its credit can still
 register the run that starts when the credit returns.

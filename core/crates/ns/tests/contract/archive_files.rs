@@ -74,7 +74,7 @@ ns_archive_check_review_pointers \"$p\"; echo $?";
             ))
             .arg("bash")
             .arg(&f.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout)
