@@ -84,6 +84,10 @@ pub fn release(record: &Path, kind: &str) -> Released {
             "kept the {kind} worktree {path}: branch {branch} is not merged into {checkout}"
         ));
     }
+    // Git deletes ignored files with the worktree without a word, a private one included.
+    if let Err(why) = files(wt) {
+        return Released::Kept(format!("kept the {kind} worktree {path}: {why}"));
+    }
     if succeeds(co, &["worktree", "remove", &path]) {
         clear(record);
         Released::Removed(format!(
@@ -671,6 +675,21 @@ mod tests {
         let files = vec![".env".to_owned(), "notes.txt".to_owned()];
         assert_eq!(bench.kept(), Keep::Ignored(files));
         assert!(bench.wt().join("target/app").is_file());
+    }
+
+    #[test]
+    fn filing_a_shift_keeps_a_merged_worktree_that_holds_a_private_file() {
+        let bench = Bench::merged("filed-private");
+        fs::write(bench.wt().join(".env"), "KEY=1\n").expect("written");
+        let record = bench.root.join("record");
+        match release(&record, "shift") {
+            Released::Kept(why) => assert!(why.contains(".env"), "{why}"),
+            other => panic!("it was not kept: {other:?}"),
+        }
+        assert!(bench.wt().join(".env").is_file() && record.is_file());
+        fs::remove_file(bench.wt().join(".env")).expect("removed");
+        assert!(matches!(release(&record, "shift"), Released::Removed(_)));
+        assert!(!bench.wt().exists());
     }
 
     #[test]
