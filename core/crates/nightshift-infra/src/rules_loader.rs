@@ -20,6 +20,8 @@ const LAST: &str = "last-rules.json";
 const LAST_MEMBER: &str = "last-rules-member.json";
 const LAST_RUN: &str = "last-rules-run.json";
 const NOTED: &str = "last-rules-noted";
+/// Every file the loader keeps beside a shift at work, written again whenever the rules are read.
+pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_RUN, NOTED];
 
 /// How a read treats a file that fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

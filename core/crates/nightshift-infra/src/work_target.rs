@@ -46,8 +46,13 @@ pub fn work_mode(site: &Site) -> Option<WorkMode> {
 /// The current shift's id: its snapshot's, when the snapshot is valid.
 #[must_use]
 pub fn policy_shift_id(site: &Site) -> Option<String> {
-    let path = site.path("shift-policy")?;
-    let text = fs::read_to_string(&path).ok();
+    shift_id_in(&site.path("shift-policy")?)
+}
+
+/// The shift id the policy file at `policy` names, when it is valid.
+#[must_use]
+pub fn shift_id_in(policy: &Path) -> Option<String> {
+    let text = fs::read_to_string(policy).ok();
     ShiftPolicy::read(text.as_deref())
         .shift_id()
         .map(str::to_owned)

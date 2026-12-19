@@ -1,6 +1,7 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
 //! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
+mod archive_final;
 mod archive_receipts;
 mod ask_owner;
 mod attempts;
@@ -36,6 +37,7 @@ mod provision;
 mod punch_list;
 mod recall;
 mod repair;
+mod repair_leftovers;
 mod retain_history;
 mod review;
 mod room;

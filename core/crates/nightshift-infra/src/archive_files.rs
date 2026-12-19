@@ -1,5 +1,5 @@
 //! Filing one shift's records into its archive folder: the punch list, the shift log, the review
-//! files with a pointer left live, and carrying what is still open forward to the project.
+//! files with a pointer left live.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -247,18 +247,11 @@ fn md_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// File the handled entries of a live review file (`snag-log`, `parking-lot` or `plan-record`)
-/// into `group`, and leave one pointer to the filed copy. With `all`, every entry is filed and the
-/// live file goes.
+/// into `group`, and leave one pointer to the filed copy.
 ///
 /// # Errors
 /// A write or a read-back check failed.
-pub fn review_source(
-    site: &Site,
-    key: &str,
-    group: &Path,
-    label: &str,
-    all: bool,
-) -> Result<(), Failure> {
+pub fn review_source(site: &Site, key: &str, group: &Path, label: &str) -> Result<(), Failure> {
     let ns = site.state().root();
     let (Some(live), Some(rel)) = (site.path(key), site.layout().relative(key, "")) else {
         return Err(2);
@@ -270,25 +263,18 @@ pub fn review_source(
         return Ok(());
     }
     let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
-    let whole = all && key != "plan-record";
     if !has_entries(&text) {
-        if whole && page_stub(&live) {
-            fs::remove_file(&live).map_err(|_| 2_u8)?;
-        }
         return Ok(());
     }
     let dest = group.join(nightshift_domain::layout::filed_rel(&rel));
     if !dest.starts_with(ns) || !dest_ok(&dest) {
         return Err(2);
     }
-    let (left, filed) = inbox::read(&text).split(review_dispositions(key, all), false);
+    let (left, filed) = inbox::read(&text).split(review_dispositions(key), false);
     if filed.is_empty() {
         return Ok(());
     }
     file_entries(&dest, (&text, &filed), live_folder(&rel), group, ns)?;
-    if whole {
-        return fs::remove_file(&live).map_err(|_| 2_u8);
-    }
     leave_pointer(&live, &dest, label, left)
 }
 
@@ -343,13 +329,10 @@ fn file_entries(
     }
 }
 
-/// The dispositions a review file files: a plan record's closed ones, every one with `all`, else
-/// the reviewed ones.
-fn review_dispositions(key: &str, all: bool) -> &'static str {
+/// The dispositions a review file files: a plan record's closed ones, else the reviewed ones.
+fn review_dispositions(key: &str) -> &'static str {
     if key == "plan-record" {
         PLAN_RECORD_CLOSED
-    } else if all {
-        "*"
     } else {
         REVIEW_DISPOSITIONS
     }
@@ -457,120 +440,6 @@ fn log_broken_pointer(snag: &Path, rel: &str) -> Result<(), Failure> {
         text.push_str(part);
     }
     fs::write(snag, text).map_err(|_| 2_u8)
-}
-
-/// Move each unanswered decision, unchanged, into the project inbox; a different file already
-/// there under the name is named and the decision stays.
-///
-/// # Errors
-/// A move failed.
-pub fn carry_decisions(site: &Site) -> Result<(), Failure> {
-    let ns = site.state().root();
-    let (Some(src), Some(dest)) = (site.path("parked"), site.path("project-decisions")) else {
-        return Ok(());
-    };
-    if !is_plain_folder(&src) {
-        return Ok(());
-    }
-    if is_link(&dest) {
-        return Err(2);
-    }
-    for f in md_files(&src) {
-        let text = fs::read_to_string(&f).unwrap_or_default();
-        if is_open_decision(&text) {
-            carry_decision(&f, &text, &dest, ns)?;
-        }
-    }
-    Ok(())
-}
-
-/// Whether a parked file is a decision still open, not a notice.
-fn is_open_decision(text: &str) -> bool {
-    if nightshift_domain::decision::is_notice(text) {
-        return false;
-    }
-    let status = record::get(text, "status");
-    status.is_empty() || status == "open"
-}
-
-/// One open decision `f`, holding `text`, moved into `dest`: removed when `dest` already holds
-/// the same file, kept with a note when it holds a different one or a link.
-fn carry_decision(f: &Path, text: &str, dest: &Path, ns: &Path) -> Result<(), Failure> {
-    let name = f
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
-    let to = dest.join(&name);
-    let shown = f
-        .strip_prefix(ns)
-        .map_or_default(|p| p.display().to_string());
-    if is_link(&to) {
-        eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} is a symlink");
-        return Ok(());
-    }
-    if to.exists() {
-        if to.is_file() && fs::read(&to).ok().as_deref() == Some(text.as_bytes()) {
-            fs::remove_file(f).map_err(|_| 2_u8)?;
-        } else {
-            eprintln!("archive-receipts: kept {shown}: inbox/decisions/{name} already holds a different file");
-        }
-        return Ok(());
-    }
-    fs::create_dir_all(dest).map_err(|_| 2_u8)?;
-    fs::rename(f, &to).map_err(|_| 2_u8)
-}
-
-/// Move each open snag onto the project snag log and take it out of the run's log.
-///
-/// # Errors
-/// A write failed.
-pub fn carry_snags(site: &Site) -> Result<(), Failure> {
-    let (Some(live), Some(dest)) = (
-        site.path("snag-log").filter(|l| is_plain_file(l)),
-        site.path("project-snag-log"),
-    ) else {
-        return Ok(());
-    };
-    if is_link(&dest) || dest.parent().is_some_and(is_link) {
-        return Err(2);
-    }
-    let text = fs::read_to_string(&live).map_err(|_| 2_u8)?;
-    let (kept, open) = inbox::read(&text).split(REVIEW_DISPOSITIONS, true);
-    if open.is_empty() {
-        return Ok(());
-    }
-    fs::create_dir_all(dest.parent().ok_or(2_u8)?).map_err(|_| 2_u8)?;
-    if !dest.exists() {
-        fs::write(&dest, "# Snag Log\n\n---\n\n").map_err(|_| 2_u8)?;
-    }
-    let have = fs::read_to_string(&dest).map_err(|_| 2_u8)?;
-    let mut blocks: Vec<String> = Vec::new();
-    for line in open.split_terminator('\n') {
-        if line.starts_with("- ") || blocks.is_empty() {
-            blocks.push(line.to_owned());
-        } else if let Some(b) = blocks.last_mut() {
-            b.push('\n');
-            b.push_str(line);
-        }
-    }
-    let out: String = blocks
-        .iter()
-        .filter(|b| {
-            let first = b.split('\n').next().unwrap_or("");
-            !have.lines().any(|l| l == first)
-        })
-        .fold(String::new(), |o, b| o + b + "\n");
-    if !out.is_empty() {
-        let mut t = have;
-        if !t.is_empty() && !t.ends_with('\n') {
-            t.push('\n');
-        }
-        if t.lines().last().is_some_and(|l| !l.trim().is_empty()) {
-            t.push('\n');
-        }
-        t.push_str(&out);
-        fs::write(&dest, t).map_err(|_| 2_u8)?;
-    }
-    write::replace(&live, &kept).map_err(|_| 2_u8)
 }
 
 /// Anchor the receipts repository's ignore entry for the shared runtime folder to the state

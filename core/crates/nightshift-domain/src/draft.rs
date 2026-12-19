@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::carry::SOURCE;
 use crate::decision::{self, tags_of, PRIORITY, TAGS};
 use crate::punch::{self, ItemState};
 use crate::{naming, record};
@@ -98,6 +99,9 @@ pub struct Draft {
     pub after: Vec<String>,
     /// What it came from, as a Markdown link or in words; empty when it was written as it is.
     pub from: String,
+    /// What a filed shift's unfinished item is told apart by, when the draft carries it forward
+    /// (see [`crate::carry`]).
+    pub source: String,
     pub created: String,
     /// The plan that took it, as a Markdown link.
     pub plan: String,
@@ -134,6 +138,7 @@ impl Draft {
             tags: tags_of(&get(TAGS)),
             after: tags_of(&get(AFTER)),
             from: get(FROM),
+            source: get(SOURCE),
             created: get("created"),
             plan: get(PLAN),
             closed: get(CLOSED),
@@ -150,6 +155,7 @@ impl Draft {
             (TAGS, &tags),
             (AFTER, &after),
             (FROM, &self.from),
+            (SOURCE, &self.source),
             ("created", &self.created),
             (PLAN, &self.plan),
             (CLOSED, &self.closed),

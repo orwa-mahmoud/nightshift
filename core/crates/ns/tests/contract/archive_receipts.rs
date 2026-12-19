@@ -1,6 +1,6 @@
 //! `ns archive-receipts` answers and leaves the same files as the shell's: an armed shift files
-//! copies and removes nothing, an ended one moves its closed records and keeps its open ones, a
-//! finished run moves whole, open work is carried forward, and every refusal reads the same.
+//! copies and removes nothing, an ended one moves its closed records and keeps its open ones,
+//! and every refusal reads the same. A shift filed whole has its own tests in `archive_whole`.
 
 use std::path::Path;
 
@@ -91,10 +91,6 @@ fn with(rest: &'static [&'static str]) -> impl Fn(&Path) -> Vec<String> {
     }
 }
 
-const DONE: &str = "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n\
-- [x] **1. One.** <!-- id: aa11 -->\n\
-- [x] **2. Two.** <!-- id: bb22 -->\n";
-
 #[test]
 fn a_filed_page_keeps_links_to_filed_evidence_and_to_what_stays_live() {
     let fixture = Fixture::new("arc-evidence-links");
@@ -160,34 +156,6 @@ fn an_ended_shift_moves_its_closed_records() {
         "arc-retire-unknown",
         |f| ended(f, LIST),
         with(&["--retire", "nothing.md"]),
-        &normal,
-    );
-    compare_writes_as(
-        "archive-receipts",
-        "arc-carry",
-        |f| ended(f, LIST),
-        with(&["--carry-forward"]),
-        &normal,
-    );
-}
-
-#[test]
-fn a_finished_run_moves_whole() {
-    compare_writes_as(
-        "archive-receipts",
-        "arc-finished",
-        |f| ended(f, DONE),
-        with(&[]),
-        &normal,
-    );
-    compare_writes_as(
-        "archive-receipts",
-        "arc-finished-twice",
-        |f| {
-            ended(f, DONE);
-            f.file("shifts/day/punch-list.md", "# Punch List — day\n");
-        },
-        with(&["--run", "night"]),
         &normal,
     );
 }
