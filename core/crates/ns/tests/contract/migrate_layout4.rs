@@ -120,6 +120,17 @@ fn live_shift(f: &Fixture) {
         "runs/night/helpers/helper-ab12/run/worker-output.log",
         "built\n",
     );
+    let state = f
+        .project
+        .join(".nightshift")
+        .to_string_lossy()
+        .replace('\\', "/");
+    f.file(
+        "runs/night/helpers/helper-ab12/run/worker-result",
+        &format!(
+            "host=claude\noutput={state}/runs/night/helpers/helper-ab12/run/worker-output.log\n"
+        ),
+    );
     f.file(
         "runs/night/helpers/review-ab12/run/helper",
         "parent=night\nitem=ab12\nrole=review\n",
@@ -188,6 +199,16 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
         "parent=night\nitem=ab12\n"
     );
     assert!(there(&f, "shifts/night/agents/review-ab12/runtime/helper"));
+    let state = f
+        .project
+        .join(".nightshift")
+        .to_string_lossy()
+        .replace('\\', "/");
+    assert_eq!(
+        read(&f, "shifts/night/agents/builder-ab12/runtime/worker-result"),
+        format!("host=claude\noutput={state}/shifts/night/agents/builder-ab12/runtime/worker-output.log\n"),
+        "the agent's record names its log where it is now"
+    );
     assert_eq!(
         read(&f, "shifts/night/agents/builder2-cd34/runtime/helper"),
         "parent=night\nitem=cd34\nrole=builder2\nseat=claude\n",
@@ -606,9 +627,21 @@ fn an_apply_cut_short_is_finished_by_the_next() {
 
     let (out, err, code) = ns(&cut, &["migrate-state", "--apply"]);
     assert_eq!(code, 0, "{out}{err}");
+    // Each project's records name its own folder; read both with that folder as one placeholder.
+    let placed = |f: &Fixture| -> Vec<(String, Vec<u8>)> {
+        let state = f.project.join(".nightshift");
+        let own = state.to_string_lossy().replace('\\', "/");
+        files(&state)
+            .into_iter()
+            .map(|(p, bytes)| {
+                let text = String::from_utf8_lossy(&bytes).replace(&own, "<state>");
+                (p, text.into_bytes())
+            })
+            .collect()
+    };
     assert_eq!(
-        files(&cut.project.join(".nightshift")),
-        files(&whole.project.join(".nightshift")),
+        placed(&cut),
+        placed(&whole),
         "the finished project is the one a whole apply makes"
     );
 }

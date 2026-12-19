@@ -167,3 +167,53 @@ impl Plan<'_> {
         }
     }
 }
+
+impl Plan<'_> {
+    /// The `output=` line of every agent's and shift's worker record that names a log the moves of
+    /// `map` carry, written for the log's new place: as an absolute path when it was one, else
+    /// relative to the state folder.
+    pub(super) fn worker_records(&self, map: &Moves, out: &mut Vec<Record>) {
+        let Some(name) = self
+            .site
+            .table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, "worker-result")
+            .and_then(|p| p.rsplit('/').next())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        let root = self.ns.to_string_lossy().replace('\\', "/");
+        let mut found: Vec<(String, String)> = Vec::new();
+        walk(&self.ns, &self.ns, &mut |rel, is_file| {
+            if is_file && rel.rsplit('/').next() == Some(name.as_str()) {
+                found.push((rel.to_owned(), carried(map, rel)));
+            }
+        });
+        found.sort();
+        for (rel, now) in found {
+            let text = fs::read_to_string(self.abs(&rel)).unwrap_or_default();
+            for line in text.lines() {
+                let Some(log) = line.strip_prefix("output=") else {
+                    continue;
+                };
+                let (inside, absolute) = match log.strip_prefix(&format!("{root}/")) {
+                    Some(r) => (r.to_owned(), true),
+                    None if !nightshift_domain::path_text::is_absolute(log) => {
+                        (log.to_owned(), false)
+                    }
+                    None => continue,
+                };
+                let moved = carried(map, &inside);
+                if moved == inside {
+                    continue;
+                }
+                let new = if absolute {
+                    format!("output={root}/{moved}")
+                } else {
+                    format!("output={moved}")
+                };
+                out.push(Record::Line(now.clone(), line.to_owned(), new));
+            }
+        }
+    }
+}

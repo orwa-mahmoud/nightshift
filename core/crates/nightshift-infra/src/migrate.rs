@@ -943,6 +943,7 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
     map.extend(composed(&planned_moves(&out)));
     p.settings(&mut out);
     p.saved_settings(&map, &mut out);
+    p.worker_records(&map, &mut out);
     p.links(&map, false, &mut out).map_err(|e| e.to_string())?;
     p.ignore_lines(&mut out);
     p.ignore(&mut out);

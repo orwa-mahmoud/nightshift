@@ -690,8 +690,8 @@ mod tests {
             "receipts/01-a.md"
         );
         assert_eq!(
-            filed_rel("shifts/night/agents/helper-ab12/runtime/helper"),
-            "agents/helper-ab12/runtime/helper"
+            filed_rel("shifts/night/agents/builder-ab12/runtime/helper"),
+            "agents/builder-ab12/runtime/helper"
         );
         assert_eq!(filed_rel("shifts/night"), "shifts/night");
         assert_eq!(filed_rel("inbox/snag-log.md"), "inbox/snag-log.md");
