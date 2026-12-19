@@ -143,7 +143,14 @@
     },
     "tookOver": "{{who}} が引き継ぎました。",
     "subagent": "{{name}}（サブエージェント）",
-    "nobodyYet": "まだ誰も引き継いでいません。"
+    "nobodyYet": "まだ誰も引き継いでいません。",
+    "energy": {
+      "unknown": "不明",
+      "stale": "古い計測値",
+      "limited": "上限に到達",
+      "resetsIn": "{{time}}後にリセット",
+      "resetDue": "リセット予定時刻を経過、未確認"
+    }
   },
   "hero": {
     "items": "項目",

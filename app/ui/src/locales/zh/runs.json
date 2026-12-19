@@ -143,7 +143,14 @@
     },
     "tookOver": "由 {{who}} 接手。",
     "subagent": "{{name}}（子代理）",
-    "nobodyYet": "尚无人接手。"
+    "nobodyYet": "尚无人接手。",
+    "energy": {
+      "unknown": "未知",
+      "stale": "读数已过时",
+      "limited": "已达上限",
+      "resetsIn": "{{time}}后重置",
+      "resetDue": "已到重置时间，尚未确认"
+    }
   },
   "hero": {
     "items": "事项",
