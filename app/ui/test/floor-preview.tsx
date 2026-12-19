@@ -1,0 +1,76 @@
+import "@mantine/core/styles.css";
+import "@core/global.css";
+import "@core/i18n-types";
+import { RUN_STATES } from "@contracts/runs";
+import { DEFAULT_APPEARANCE } from "@contracts/settings";
+import { i18n } from "@core/i18n";
+import { themeWith } from "@core/theme";
+import { TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "@features/runs/floor/activity.fixture";
+import { FloorPage } from "@features/runs/floor/FloorPage";
+import { DirectionProvider, MantineProvider } from "@mantine/core";
+import { ActionCatalog } from "@shared/catalog/catalog";
+import { CatalogProvider } from "@shared/catalog/context";
+import { ChatPanelProvider } from "@shared/chat/panel";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Suspense } from "react";
+import { createRoot } from "react-dom/client";
+import { I18nextProvider } from "react-i18next";
+import { createMemoryRouter, RouterProvider } from "react-router";
+
+/**
+ * The Floor page on the fixture whose records say everything its scenes can show, with no server. From
+ * `app/`, run `npx vite --port <port>` and open `/test/floor-preview.html`. In the address: `scheme=dark`,
+ * `lang=ar`, `moments=only` for the timeline without those records, and `live=20:36` to follow the shift
+ * as if that minute of it were now.
+ */
+const asked = new URLSearchParams(window.location.search);
+const live = asked.get("live");
+const later = live === null ? 0 : Date.now() - toldAt(live);
+const isPast = ({ at }: { readonly at: string }): boolean => live === null || Date.parse(at) <= toldAt(live);
+const moved = <T extends { readonly at: string }>(moments: readonly T[]): readonly T[] => moments.filter(isPast).map((moment) => ({ ...moment, at: new Date(Date.parse(moment.at) + later).toISOString() }));
+const records = moved(TOLD_TIMELINE.records).map((record) =>
+  record.kind === "allowance" && record.reading.resetsAt !== null ? { ...record, reading: { ...record.reading, resetsAt: new Date(Date.parse(record.reading.resetsAt) + later).toISOString() } } : record);
+
+const run = {
+  id: TOLD_TIMELINE.runId, place: "active", archive: null, filedOn: null, role: "shift", lane: null, parentId: null, itemId: null, state: live === null ? RUN_STATES.ended : RUN_STATES.armed, title: "Choose a layout",
+  open: 3, ticked: 0, stopped: 0, openItemId: null, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 }, models: [{ host: "claude", model: "claude-opus-5-5" }], time: { workingSeconds: 0, pausedSeconds: 0 },
+  items: TOLD_ITEMS, receipts: [], evidence: [], snags: null, messages: null, shiftLog: null, helpers: [], checks: [], checking: null, review: { findings: [], first: [], recordedOrder: false }, reviews: [], attempts: [],
+};
+const answers: readonly (readonly [string, unknown])[] = [
+  ["/timeline", { ...TOLD_TIMELINE, events: moved(TOLD_TIMELINE.events), seats: TOLD_TIMELINE.seats.map((seat) => ({ ...seat, from: seat.from + later / 1000 })), records: asked.get("moments") === "only" ? [] : records }],
+  ["/decisions", { decisions: [] }],
+  ["/labels", { priorities: [], tags: [] }],
+  ["/commands", { groups: [], discrepancies: [] }],
+  ["/projects", { listPath: "", projects: [{ id: TOLD_TIMELINE.projectId, name: "harbor", path: "/work/harbor", state: "ready" }] }],
+];
+
+window.fetch = (input) => {
+  const { pathname } = new URL(input instanceof Request ? input.url : input, window.location.href);
+  const body = answers.find(([path]) => pathname.endsWith(path))?.[1] ?? run;
+  return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }));
+};
+
+const root = document.getElementById("root");
+if (root === null) throw new Error("the page has no #root element to draw the Floor into");
+const language = asked.get("lang") ?? "en";
+await i18n.changeLanguage(language);
+document.documentElement.dir = i18n.dir(language);
+
+const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:runId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/${TOLD_TIMELINE.projectId}/runs/${TOLD_TIMELINE.runId}/floor`] });
+createRoot(root).render(
+  <I18nextProvider i18n={i18n}>
+    <MantineProvider theme={themeWith(DEFAULT_APPEARANCE, i18n.t("actions.close"))} forceColorScheme={asked.get("scheme") === "dark" ? "dark" : "light"}>
+      <DirectionProvider>
+        <QueryClientProvider client={new QueryClient()}>
+          <CatalogProvider catalog={new ActionCatalog()}>
+            <ChatPanelProvider>
+              <Suspense fallback={null}>
+                <RouterProvider router={router} />
+              </Suspense>
+            </ChatPanelProvider>
+          </CatalogProvider>
+        </QueryClientProvider>
+      </DirectionProvider>
+    </MantineProvider>
+  </I18nextProvider>,
+);
