@@ -6,7 +6,7 @@
     "hardhat"
   ],
   "stdout": {
-    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in <root0.c>/.nightshift/shifts/night/inbox/parking-lot.md and keep working.\"}}\n"
+    "text": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"BLOCKED: the rules file is the owner's — the night does not rewrite its own rules. Park the need in <root0.c>/.nightshift/shifts/night/inbox/parking-lot.md and keep working. When the owner asks for the change in this conversation, run \\\"<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/ns\\\" set-rule RULE VALUE --scope shift (or project) on its own.\"}}\n"
   },
   "stderr": {
     "text": ""

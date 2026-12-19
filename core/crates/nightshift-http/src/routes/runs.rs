@@ -14,6 +14,7 @@ use nightshift_application::app::run_actions;
 use nightshift_application::app::runs::{self, Run, RunError};
 use nightshift_application::app::verbs::{self, VerbError};
 use nightshift_domain::observed::Observation;
+use nightshift_domain::owner_request::{EXTEND, SET_RULE};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{RunState, Sender};
 use nightshift_domain::run_review::{Check, Review};
@@ -553,6 +554,34 @@ fn watch(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
     }
 }
 
+/// Extend a shift's deadline or set one rule, the person's click being the owner's request.
+fn change(
+    (project_id, run_id): (&str, &str),
+    body: &[u8],
+    verb: &str,
+    parse: fn(&Value) -> Result<Vec<String>, run_actions::Invalid>,
+) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v.unwrap_or(Value::Null),
+        Err(a) => return a,
+    };
+    let Ok(asked) = parse(&parsed) else {
+        return invalid_action();
+    };
+    let name = match runs::action_name(&project, run_id) {
+        Ok(n) => n,
+        Err(e) => return run_error("finding a run to change", e),
+    };
+    match run_actions::change_by_click(&project, &name, verb, &asked) {
+        Ok(()) => acted("changed", run_id),
+        Err(e) => verb_error(&e),
+    }
+}
+
 /// The body as JSON; `Ok(None)` for an empty one, `Err` for one that is not JSON.
 fn body_json(body: &[u8]) -> Result<Option<Value>, Answer> {
     if body.is_empty() {
@@ -683,7 +712,7 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
 }
 
 /// The answer when `call` changes a run: a receipt's review, an item's chosen attempt, a stop,
-/// its watchman or a message; `None` when it is not one.
+/// its deadline, one of its rules, its watchman or a message; `None` when it is not one.
 fn change_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("RUN_PATHS", key), path);
     if let Some(h) = at("receiptReview") {
@@ -694,6 +723,14 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("extend") {
+        let parse = run_actions::parse_extend;
+        return Some(change((&h[0], &h[1]), call.body, EXTEND, parse));
+    }
+    if let Some(h) = at("rule") {
+        let parse = run_actions::parse_rule;
+        return Some(change((&h[0], &h[1]), call.body, SET_RULE, parse));
     }
     if let Some(h) = at("watchman") {
         return Some(watch(&h[0], &h[1], call.body));
