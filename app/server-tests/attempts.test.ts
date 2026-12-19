@@ -56,18 +56,18 @@ describe("several attempts at one item, over HTTP", () => {
     root = await temporaryFolder("nightshift-attempts-");
     project = join(root, "work");
     const state = join(project, ".nightshift");
-    receipts = join(state, "runs/night/receipts");
+    receipts = join(state, "shifts/night/receipts");
     await mkdir(join(receipts, BASE, "attempts"), { recursive: true });
-    await mkdir(join(state, "runs/night/run"), { recursive: true });
-    await mkdir(join(state, "staging/plans"), { recursive: true });
-    await writeFile(join(state, "state-version"), "3\n");
+    await mkdir(join(state, "shifts/night/runtime"), { recursive: true });
+    await mkdir(join(state, "plans/next"), { recursive: true });
+    await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "runs/night/punch-list.md"), PUNCH);
-    await writeFile(join(state, "runs/night/run/.shift-armed"), "");
+    await writeFile(join(state, "shifts/night/punch-list.md"), PUNCH);
+    await writeFile(join(state, "shifts/night/runtime/.shift-armed"), "");
     await writeFile(join(receipts, `${BASE}.md`), "# 1. Speed up the export.\n\n## Progress\n\nTwo attempts ended.\n\n<!-- item: 1. Speed up the export. -->\n");
     await writeFile(join(receipts, BASE, "attempts.md"), RECORD);
     await writeFile(join(receipts, BASE, "attempts/attempt-1.md"), "# Attempt 1\n\nBuilt it with a cache.\n");
-    await writeFile(join(state, "staging/plans/next.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
+    await writeFile(join(state, "plans/next/punch-list.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
     const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
     projectId = projectIdOf(project);
@@ -90,7 +90,7 @@ describe("several attempts at one item, over HTTP", () => {
       judge: { person: true, coordinator: true, models: [] },
     });
     expect(attempts?.lanes).toEqual([
-      { number: 1, seat: "claude model opus", state: LANE_STATES.ended, run: "night-attempt1-aa11", branch: "shift/night-attempt1-aa11", commits: "3", account: `.nightshift/runs/night/receipts/${BASE}/attempts/attempt-1.md` },
+      { number: 1, seat: "claude model opus", state: LANE_STATES.ended, run: "night-attempt1-aa11", branch: "shift/night-attempt1-aa11", commits: "3", account: `.nightshift/shifts/night/receipts/${BASE}/attempts/attempt-1.md` },
       { number: 2, seat: "codex", state: LANE_STATES.ended, run: "night-attempt2-aa11", branch: "shift/night-attempt2-aa11", commits: "1", account: null },
       // The third lane names no seat and has not started: the item's own worker takes it.
       { number: 3, seat: "", state: LANE_STATES.waiting, run: null, branch: "", commits: "", account: null },

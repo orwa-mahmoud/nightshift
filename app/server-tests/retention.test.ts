@@ -36,9 +36,9 @@ describe("history retention from the app", () => {
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     // A shift filed long ago, beside the fixture's recent one, and a year's retention.
-    await mkdir(state("archive/2024-01-01/runs/old/receipts"), { recursive: true });
-    await writeFile(state("archive/2024-01-01/runs/old/punch-list.md"), DONE);
-    await writeFile(state("archive/2024-01-01/runs/old/receipts/01-done-ol11.md"), "# 1. Done\n");
+    await mkdir(state("archive/2024-01-01/receipts"), { recursive: true });
+    await writeFile(state("archive/2024-01-01/punch-list.md"), DONE);
+    await writeFile(state("archive/2024-01-01/receipts/01-done-ol11.md"), "# 1. Done\n");
     const rules = JSON.parse(await readFile(state("rules.json"), "utf8")) as Record<string, unknown>;
     rules.retention = { runtimeLogDays: 0, archiveDays: 365 };
     await writeFile(state("rules.json"), `${JSON.stringify(rules, null, 2)}\n`);
@@ -69,7 +69,7 @@ describe("history retention from the app", () => {
   });
 
   it("exports, removes only the approved candidate that is unchanged, and restores it", async () => {
-    await rm(state("runs/tidy-logs/run/.shift-armed"));
+    await rm(state("shifts/tidy-logs/runtime/.shift-armed"));
     const preview = await read<RetentionPreview>(HEALTH_PATHS.retention);
     const candidate = preview.candidates[0];
     if (candidate === undefined) throw new Error(`no candidate: ${JSON.stringify(preview)}`);
@@ -99,7 +99,7 @@ describe("history retention from the app", () => {
     expect(back.status, app.log()).toBe(200);
     const restored = { body: back.body as RetentionRestored };
     expect(restored.body).toMatchObject({ verified: true, files: 2 });
-    expect(await readFile(state("archive/2024-01-01/runs/old/punch-list.md"), "utf8")).toBe(DONE);
+    expect(await readFile(state("archive/2024-01-01/punch-list.md"), "utf8")).toBe(DONE);
     expect((await send(HEALTH_PATHS.retentionRestore, { archive: join(root, "nothing.tar.gz") })).status).toBe(400);
   });
 });

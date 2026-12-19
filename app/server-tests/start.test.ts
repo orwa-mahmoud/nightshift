@@ -23,7 +23,7 @@ describe("the running app", () => {
   beforeEach(async () => {
     root = await temporaryFolder("nightshift-app-");
     projectPath = join(root, "work", "api");
-    await mkdir(join(projectPath, ".nightshift", "runs"), { recursive: true });
+    await mkdir(join(projectPath, ".nightshift", "shifts"), { recursive: true });
     const config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     listPath = join(config, "nightshift", "projects.md");
@@ -47,7 +47,7 @@ describe("the running app", () => {
   });
 
   it("streams a changed record to the screen", async () => {
-    const changed = ".nightshift/runs/punch-list.md";
+    const changed = ".nightshift/shifts/punch-list.md";
     // The watch may first report the folders this test just created; wait for the record itself.
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed));
     // A watch on macOS takes a moment to start; a change in that moment is not reported.

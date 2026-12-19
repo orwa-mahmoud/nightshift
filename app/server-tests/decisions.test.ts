@@ -49,14 +49,14 @@ const PUNCH = "# Punch List — Night\n\n## Items\n\n- [x] **1. Work this.** <!-
 const workspace = async (root: string): Promise<string> => {
   const project = join(root, "harbor");
   const state = join(project, ".nightshift");
-  const audit = join(state, "runs/audit");
-  const filed = join(state, "archive/2026-11-18/runs/export");
+  const audit = join(state, "shifts/audit");
+  const filed = join(state, "archive/2026-11-18");
   for (const [dir, records] of [[audit, AUDIT], [filed, FILED]] as const) {
     await mkdir(join(dir, "inbox/decisions"), { recursive: true });
     await writeFile(join(dir, "punch-list.md"), PUNCH);
     for (const r of records) await writeFile(join(dir, "inbox/decisions", `a-decision-${r.id}.md`), record(r));
   }
-  await writeFile(join(state, "state-version"), "3\n");
+  await writeFile(join(state, "state-version"), "4\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
   await run("git", ["init", "-q"], { cwd: project });
   return project;
@@ -146,7 +146,7 @@ describe("decisions in every state over HTTP", () => {
     // Nothing is kept only in the index: the run's timeline and counts read the same without it.
     expect(await get<TimelineResponse>(`/api/projects/${id}/runs/audit/timeline`)).toEqual(timeline);
     // A record answered on disk, as `ns decide` or a person's editor writes it, is read again.
-    const file = join(project, ".nightshift/archive/2026-11-18/runs/export/inbox/decisions/a-decision-apr5.md");
+    const file = join(project, ".nightshift/archive/2026-11-18/inbox/decisions/a-decision-apr5.md");
     await writeFile(file, (await readFile(file, "utf8")).replace("status: approved", "status: rejected"));
     expect((await decisions({ state: DECISION_STATES.rejected })).map((decision) => decision.id).sort()).toEqual(["apr5", "dat1"]);
   });
