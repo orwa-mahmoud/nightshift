@@ -8,8 +8,8 @@ use nightshift_domain::run_timeline::{self, Moment, Records};
 
 use super::contract::value;
 use super::records::{
-    file_names, filed_shift, filed_shifts, folder_names, has_extension, head, in_run, layout,
-    shared, shift_dir, RunError,
+    current_id, file_names, filed_shift, filed_shifts, folder_names, has_extension, head, in_run,
+    layout, shared, shift_dir, Filed, RunError, MORNING,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -17,14 +17,14 @@ use super::records::{
 pub(super) fn is_receipt(name: &str, skipped: &[String]) -> bool {
     has_extension(name, "md")
         && !name.starts_with('.')
-        && !name.starts_with("morning-")
+        && !name.starts_with(MORNING)
         && !name.starts_with("x-")
         && !name.to_ascii_lowercase().ends_with(".original.md")
         && !skipped.iter().any(|s| s == name)
 }
 
 pub(super) fn is_morning(name: &str) -> bool {
-    name.starts_with("morning-") && has_extension(name, "md")
+    name.starts_with(MORNING) && has_extension(name, "md")
 }
 
 fn is_ledger(name: &str) -> bool {
@@ -77,14 +77,22 @@ fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, Run
     Ok(out)
 }
 
-/// The shift a run id names, its id and folder name: a helper's id names its shift.
+/// The shift a run id names, its id and the name it has or had while live: a helper's id names
+/// its shift.
 fn shift_of(
     project: &Path,
     table: &LayoutTable,
     run_id: &str,
 ) -> Result<Option<(String, String, PathBuf)>, RunError> {
-    Ok(shift_dir(table, project, run_id)?
-        .map(|(archive, name, dir)| (records::shift_run_id(archive.as_deref(), &name), name, dir)))
+    let run_id = current_id(table, project, run_id)?;
+    let Some((archive, name, dir)) = shift_dir(table, project, &run_id)? else {
+        return Ok(None);
+    };
+    let Some(archive) = archive else {
+        return Ok(Some((name.clone(), name, dir)));
+    };
+    let filed = Filed { archive, dir };
+    Ok(Some((filed.id(), filed.live_name(table)?, filed.dir)))
 }
 
 /// A live shift's log with a line for each helper whose worker is gone before anyone said so.
@@ -220,11 +228,8 @@ fn filed_touched(
     project: &Path,
     filed: &str,
 ) -> Result<Option<String>, RunError> {
-    let folder = filed.split('/').next().unwrap_or("");
-    if filed_shift(table, project, folder, folder)?.is_some() {
-        return Ok(Some(records::shift_run_id(Some(folder), folder)));
-    }
-    Ok(None)
+    let archive = filed.split('/').next().unwrap_or("").to_owned();
+    Ok(filed_shift(table, project, &archive, &archive)?.map(|dir| Filed { archive, dir }.id()))
 }
 
 /// The shifts a carried decision `file` names, live or filed, by id. `shifts` and `carried` are
@@ -248,8 +253,8 @@ fn carried_touched(
         ids.push(shift.clone());
     }
     for filed in filed_shifts(table, project)? {
-        if filed.name == shift {
-            ids.push(records::shift_run_id(Some(&filed.archive), &shift));
+        if filed.live_name(table)? == shift {
+            ids.push(filed.id());
         }
     }
     Ok(ids)

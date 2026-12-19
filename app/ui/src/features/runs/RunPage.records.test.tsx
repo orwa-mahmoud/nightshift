@@ -77,6 +77,9 @@ const RUNS: Readonly<Record<string, Readonly<Record<string, RunDetail>>>> = {
   },
 };
 
+/** Earlier ids of filed runs, which the server still answers to with the run as it is now. */
+const EARLIER_IDS: Readonly<Record<string, string>> = { "2026-11-28~export-notes": "2026-11-28-export-notes-shift-2~export-notes" };
+
 const receiptText = (projectId: string, runId: string, receiptId: string): string =>
   receiptId.startsWith("morning-")
     ? `# Morning receipt\n\n## How it ended\n\n- Shift: a11ce001\n- Ending: done\n\n## Items\n\n- [1. Write it.](./01-write-it-a1aa.md) — ticked\n`
@@ -91,7 +94,8 @@ let restored: boolean;
 const answer = (url: string): Response | Promise<Response> => {
   asked.push(url);
   const [, projectId = "", runId = "", rest = ""] = /^\/api\/projects\/([^/]+)\/runs\/([^/]+)(.*)$/.exec(url) ?? [];
-  const run = RUNS[projectId]?.[decodeURIComponent(runId)];
+  const named = decodeURIComponent(runId);
+  const run = RUNS[projectId]?.[EARLIER_IDS[named] ?? named];
   if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
   if (url.endsWith("/decisions")) {
     const id = /projects\/([^/]+)\//.exec(url)?.[1] ?? "";
@@ -281,6 +285,15 @@ describe("a run's records, opened organised", () => {
     expect(within(filed).getByTestId("run-review")).toHaveAttribute("data-mode", "morning");
     expect(within(filed).getByText("Morning review")).toBeInTheDocument();
     expect(within(filed).getByText("the run's own order")).toBeInTheDocument();
+  });
+
+  it("opens a run from a link that holds its earlier id, at the part the link names, under the id it has now", async () => {
+    const router = open("/projects/p1/runs/2026-11-28~export-notes?section=log");
+    await pageOf("2026-11-28-export-notes-shift-2~export-notes");
+    expect(screen.getByText("Harbor export, filed again")).toBeInTheDocument();
+    expect(decodeURIComponent(router.state.location.pathname)).toBe("/projects/p1/runs/2026-11-28-export-notes-shift-2~export-notes");
+    expect(router.state.location.search).toBe("?section=log");
+    expect(router.state.historyAction).toBe("REPLACE");
   });
 
   it("keeps each of six runs' summary and links to its own project and run, through a switch during a load and a saved link", async () => {

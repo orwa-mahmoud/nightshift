@@ -60,7 +60,7 @@ describe("drafts over HTTP", () => {
 
     const planned = (await (await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).json()) as DraftsResponse;
     expect(planned.drafts.find((draft) => draft.id === lamp.id)).toMatchObject({ state: "planned" });
-    expect(await readFile(join(staging, "plans/lights.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
+    expect(await readFile(join(project, ".nightshift/plans/lights/punch-list.md"), "utf8")).toContain("- [ ] **Fix the lamp.**");
     expect((await post("/drafts-to-plan", { drafts: [lamp.id], plan: "Lights" })).status).toBe(409);
 
     // The item keeps the draft's priority, and the plan shows it apart from its lines.

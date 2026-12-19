@@ -79,12 +79,128 @@ pub fn present(path: &Path) -> Result<bool, RunError> {
         .is_some())
 }
 
-/// One filed shift: the archive folder that holds it, its name and its own folder.
+/// The file in a filed shift's folder that keeps the shift's identity.
+const SHIFT_ID_FILE: &str = ".shift-id";
+/// What an archive folder named by the shift's identity opens with.
+const BY_IDENTITY: &str = "shift-";
+/// What a morning page's file name opens with, before its day.
+pub(super) const MORNING: &str = "morning-";
+
+/// One filed shift: the archive folder that holds it, which its id is made from, and that folder's
+/// place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Filed {
     pub archive: String,
-    pub name: String,
     pub dir: PathBuf,
+}
+
+impl Filed {
+    /// The shift's id in the app: its archive folder.
+    #[must_use]
+    pub fn id(&self) -> String {
+        records::shift_run_id(Some(&self.archive), &self.archive)
+    }
+
+    /// The name the shift had while it was live, which its sessions, its agents and the decisions
+    /// carried on from it still say: the newest session's, else its agents', else its decisions'.
+    /// An archive folder named by a day, an identity or a title is another name. The folder's own
+    /// name when no record says one.
+    ///
+    /// # Errors
+    /// A record is there but cannot be read.
+    pub fn live_name(&self, table: &LayoutTable) -> Result<String, RunError> {
+        let newest = self
+            .sessions(table)?
+            .into_iter()
+            .filter(|s| s.run.is_some())
+            .max_by_key(|s| s.ended_at)
+            .and_then(|s| s.run)
+            .map(|run| records::helper_name_parts(&run).map_or(run, |(shift, _, _)| shift));
+        if let Some(name) = newest {
+            return Ok(name);
+        }
+        let agents = self.dir.join(AGENTS_FOLDER);
+        for agent in folder_names(&agents)? {
+            let record = agents.join(&agent).join(in_run(table, "helper")?);
+            let parent = head(&record)?.and_then(|t| {
+                t.lines()
+                    .find_map(|l| l.strip_prefix("parent=").map(|p| p.trim().to_owned()))
+            });
+            if let Some(name) = parent.filter(|n| records::is_run_name(n)) {
+                return Ok(name);
+            }
+        }
+        let parked = self.dir.join(in_run(table, "parked")?);
+        for file in file_names(&parked, |n| has_extension(n, RECORD_EXTENSION))? {
+            let run = head(&parked.join(&file))?
+                .and_then(|t| nightshift_domain::plan_records::decision(&file, &t))
+                .map(|d| d.run);
+            if let Some(name) = run.filter(|n| records::is_run_name(n)) {
+                return Ok(name);
+            }
+        }
+        Ok(self.archive.clone())
+    }
+
+    /// The day the shift was filed, as its archive folder's name opens with it; for a folder that
+    /// names no day, the day the shift ended: its last morning page's, else its last session's.
+    ///
+    /// # Errors
+    /// A record is there but cannot be read.
+    pub fn day(&self, table: &LayoutTable) -> Result<Option<String>, RunError> {
+        if let Some(day) = records::archive_date(&self.archive) {
+            return Ok(Some(day.to_owned()));
+        }
+        self.ended_on(table)
+    }
+
+    fn ended_on(&self, table: &LayoutTable) -> Result<Option<String>, RunError> {
+        let pages = file_names(&self.dir.join(in_run(table, "receipts")?), |n| {
+            n.starts_with(MORNING)
+        })?;
+        let last = pages
+            .iter()
+            .filter_map(|n| records::archive_date(n.strip_prefix(MORNING)?.strip_suffix(".md")?))
+            .max();
+        if let Some(day) = last {
+            return Ok(Some(day.to_owned()));
+        }
+        let ended = self
+            .sessions(table)?
+            .into_iter()
+            .filter_map(|s| s.ended_at)
+            .max();
+        Ok(ended
+            .and_then(|at| i64::try_from(at).ok())
+            .and_then(nightshift_infra::clock::local_day))
+    }
+
+    /// Every session the shift's receipts hold.
+    fn sessions(
+        &self,
+        table: &LayoutTable,
+    ) -> Result<Vec<nightshift_domain::session_spend::Spend>, RunError> {
+        let receipts = self.dir.join(in_run(table, "receipts")?);
+        let mut out = Vec::new();
+        for name in file_names(&receipts, |n| has_extension(n, RECORD_EXTENSION))? {
+            let Some(text) = head(&receipts.join(name))? else {
+                continue;
+            };
+            out.extend(
+                nightshift_domain::session_spend::lines_from_receipt(&text)
+                    .into_iter()
+                    .filter_map(nightshift_domain::session_spend::parse),
+            );
+        }
+        Ok(out)
+    }
+
+    /// The identity the shift was filed under.
+    fn identity(&self) -> Result<Option<String>, RunError> {
+        Ok(head(&self.dir.join(SHIFT_ID_FILE))?
+            .and_then(|t| t.lines().next().map(|l| l.trim().to_owned()))
+            .filter(|id| !id.is_empty()))
+    }
 }
 
 fn is_folder(path: &Path) -> Result<bool, RunError> {
@@ -128,15 +244,84 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
     let mut out = Vec::new();
     for archive in folder_names(&archive_root)? {
         if let Some(dir) = filed_shift(table, project, &archive, &archive)? {
-            out.push(Filed {
-                name: archive.clone(),
-                archive,
-                dir,
-            });
+            out.push(Filed { archive, dir });
         }
     }
-    out.sort_by(|a, b| (&a.archive, &a.name).cmp(&(&b.archive, &b.name)));
+    out.sort_by(|a, b| a.archive.cmp(&b.archive));
     Ok(out)
+}
+
+/// The filed shift an earlier id named, when the folder `archive` held the shift `name`: the same
+/// folder, or the one that holds that shift now. A folder named by the shift's identity names it
+/// outright; of several shifts with one name, the day the old folder opens with tells which, and
+/// one that ended after that day is never the shift that was filed on it. `None` when the records
+/// do not tell one from another.
+fn filed_as(
+    table: &LayoutTable,
+    project: &Path,
+    archive: &str,
+    name: &str,
+) -> Result<Option<Filed>, RunError> {
+    let mut called = Vec::new();
+    for filed in filed_shifts(table, project)? {
+        if filed.archive == name || filed.live_name(table)? == name {
+            called.push(filed);
+        }
+    }
+    if let Some(at) = called.iter().position(|f| f.archive == archive) {
+        return Ok(Some(called.swap_remove(at)));
+    }
+    if let Some(identity) = archive.strip_prefix(BY_IDENTITY) {
+        for filed in called {
+            if filed.identity()?.as_deref() == Some(identity) {
+                return Ok(Some(filed));
+            }
+        }
+        return Ok(None);
+    }
+    let day = records::archive_date(archive);
+    let mut then = Vec::new();
+    let mut that_day = Vec::new();
+    for filed in called {
+        let ended = filed.ended_on(table)?;
+        match (day, ended.as_deref()) {
+            (Some(day), Some(ended)) if ended > day => {}
+            (Some(day), Some(ended)) if ended == day => that_day.push(filed),
+            _ => then.push(filed),
+        }
+    }
+    let mut from = if that_day.is_empty() { then } else { that_day };
+    Ok(if from.len() == 1 { from.pop() } else { None })
+}
+
+/// The id a saved link's run id has now. A filed shift's id is its archive folder, and an earlier
+/// id, the folder and the name the shift had in it (`2026-11-18~export-notes`), still names the
+/// shift; an agent's id follows its shift's. Any other id is given back as it is.
+///
+/// # Errors
+/// The archive cannot be read.
+pub fn current_id(table: &LayoutTable, project: &Path, id: &str) -> Result<String, RunError> {
+    let Some(RunId::Filed { archive, name }) = records::parse_run_id(id) else {
+        return Ok(id.to_owned());
+    };
+    let agent = records::helper_name_parts(&name);
+    let own = name == archive
+        || agent
+            .as_ref()
+            .is_some_and(|(shift, _, _)| *shift == archive);
+    if own && filed_shift(table, project, &archive, &archive)?.is_some() {
+        return Ok(id.to_owned());
+    }
+    if let Some(filed) = filed_as(table, project, &archive, &name)? {
+        return Ok(filed.id());
+    }
+    if let Some((shift, role, item)) = agent {
+        if let Some(filed) = filed_as(table, project, &archive, &shift)? {
+            let agent = records::helper_run_name(&filed.archive, role, &item);
+            return Ok(records::shift_run_id(Some(&filed.archive), &agent));
+        }
+    }
+    Ok(id.to_owned())
 }
 
 /// The folder of the shift a run id names, live or filed, with the archive folder it is filed in
@@ -180,10 +365,11 @@ pub fn shift_dir(
 /// A folder cannot be looked at, or the layout cannot be read.
 pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     let table = layout()?;
-    let Some(parsed) = records::parse_run_id(id) else {
+    let id = current_id(&table, project, id)?;
+    let Some(parsed) = records::parse_run_id(&id) else {
         return Ok(None);
     };
-    let Some((_, shift, dir)) = shift_dir(&table, project, id)? else {
+    let Some((_, shift, dir)) = shift_dir(&table, project, &id)? else {
         return Ok(None);
     };
     if let Some((owner, role, item)) = records::helper_name_parts(parsed.name()) {
@@ -329,4 +515,134 @@ pub fn record_folders(root: &Path) -> std::collections::BTreeSet<PathBuf> {
         found.extend(current.into_iter().filter(|d| d.is_dir()));
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use super::{current_id, filed_shifts, layout};
+
+    struct Project(PathBuf);
+
+    impl Project {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("ns-filed-{name}-{}", std::process::id()));
+            fs::create_dir_all(&root).expect("a temporary project");
+            Self(root)
+        }
+
+        fn file(&self, rel: &str, text: &str) {
+            let at = self.0.join(".nightshift/archive").join(rel);
+            fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
+            fs::write(at, text).expect("the record is written");
+        }
+
+        fn shift(&self, folder: &str) {
+            self.file(
+                &format!("{folder}/punch-list.md"),
+                "# Punch List — Night\n\n## Items\n",
+            );
+        }
+
+        /// The name each filed folder's shift had while live.
+        fn names(&self) -> Vec<(String, String)> {
+            let table = layout().expect("the layout");
+            filed_shifts(&table, &self.0)
+                .expect("the archive reads")
+                .into_iter()
+                .map(|f| {
+                    let name = f.live_name(&table).expect("its records read");
+                    (f.archive, name)
+                })
+                .collect()
+        }
+
+        fn now(&self, id: &str) -> String {
+            current_id(&layout().expect("the layout"), Path::new(&self.0), id)
+                .expect("the archive reads")
+        }
+    }
+
+    impl Drop for Project {
+        fn drop(&mut self) {
+            if let Err(e) = fs::remove_dir_all(&self.0) {
+                eprintln!("{} stays: {e}", self.0.display());
+            }
+        }
+    }
+
+    const AT_WORK: &str = "a1 1794967200 1794970800 3600 1 1 ticked";
+
+    #[test]
+    fn a_filed_shift_keeps_the_name_its_records_call_it_by() {
+        let p = Project::new("names");
+        for folder in ["2026-11-18", "agents", "parked", "plain"] {
+            p.shift(folder);
+        }
+        // The item was worked in an earlier shift first, and by an agent of this one last.
+        p.file(
+            "2026-11-18/receipts/01-a-aa11.md",
+            &format!(
+                "# 1. A\n\n<!-- session-data\n{AT_WORK} run=night-review-aa11\na0 1794880000 1794880900 900 1 1 stopped run=evening\n-->\n"
+            ),
+        );
+        p.file(
+            "agents/agents/helper-aa11/runtime/helper",
+            "parent=dawn\nitem=aa11\n",
+        );
+        p.file(
+            "parked/inbox/decisions/keep-it-k7qm.md",
+            "---\nkind: decision\nrun: dusk\nitem: aa11\nstatus: approved\n---\n# Keep it\n\nYes.\n",
+        );
+        let names: Vec<(String, String)> = [
+            ("2026-11-18", "night"),
+            ("agents", "dawn"),
+            ("parked", "dusk"),
+            ("plain", "plain"),
+        ]
+        .map(|(folder, name)| (folder.to_owned(), name.to_owned()))
+        .to_vec();
+        assert_eq!(p.names(), names);
+    }
+
+    #[test]
+    fn an_earlier_id_names_the_one_shift_it_was_given_to() {
+        let p = Project::new("ids");
+        for (folder, ended, id) in [
+            ("night", "2026-11-18", "a11ce001"),
+            ("night-shift-2", "2026-11-25", "b22ce002"),
+        ] {
+            p.shift(folder);
+            p.file(&format!("{folder}/.shift-id"), &format!("{id}\n"));
+            p.file(
+                &format!("{folder}/receipts/morning-{ended}-{id}.md"),
+                "# Morning\n",
+            );
+            p.file(
+                &format!("{folder}/receipts/01-a-aa11.md"),
+                &format!("<!-- session-data\n{AT_WORK} run=night\n-->\n"),
+            );
+        }
+        for (earlier, now) in [
+            ("2026-11-18~night", "night~night"),
+            ("2026-11-25~night", "night-shift-2~night-shift-2"),
+            // Filed the day after it ended, before the other one had.
+            ("2026-11-19-night~night", "night~night"),
+            ("shift-b22ce002~night", "night-shift-2~night-shift-2"),
+            (
+                "2026-11-25~night-review-aa11",
+                "night-shift-2~night-shift-2-review-aa11",
+            ),
+            // Both had ended by then, and neither on that day.
+            ("2026-12-01~night", "2026-12-01~night"),
+            ("shift-c33~night", "shift-c33~night"),
+            ("2026-11-18~evening", "2026-11-18~evening"),
+            ("night~night", "night~night"),
+            ("night", "night"),
+        ] {
+            assert_eq!(p.now(earlier), now, "{earlier}");
+        }
+    }
 }

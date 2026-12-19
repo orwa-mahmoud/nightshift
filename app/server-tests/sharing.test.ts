@@ -29,8 +29,8 @@ describe("sharing and the room from the app", () => {
     root = await temporaryFolder("nightshift-sharing-");
     project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    await mkdir(join(project, ".nightshift", "runs", "night", "run", "evidence"), { recursive: true });
-    await writeFile(join(project, ".nightshift", "runs", "night", "run", "evidence", "pier.png"), "png\n");
+    await mkdir(join(project, ".nightshift", "shifts", "night", "runtime", "evidence"), { recursive: true });
+    await writeFile(join(project, ".nightshift", "shifts", "night", "runtime", "evidence", "pier.png"), "png\n");
     await git("init", "-q");
     await git("add", "-A");
     await git("commit", "-q", "-m", "records");
@@ -53,7 +53,7 @@ describe("sharing and the room from the app", () => {
     const change = { set: [{ target: "evidence", choice: "shared" }], apply: false };
     const preview = (await (await send(SHARING_PATHS.change, "POST", change)).json()) as SharingChangeAnswer;
     expect(preview.applied).toBe(false);
-    expect(preview.sharing).toEqual(["runs/night/run/evidence/pier.png"]);
+    expect(preview.sharing).toEqual(["shifts/night/runtime/evidence/pier.png"]);
     const ignore = join(project, ".nightshift", ".gitignore");
     const before = await readFile(ignore, "utf8");
 

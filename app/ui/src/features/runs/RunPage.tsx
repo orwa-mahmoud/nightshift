@@ -17,11 +17,12 @@ import { IconArrowsMaximize, IconChecklist, IconCube, IconFileText, IconGavel, I
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
 import { ViewSwitch } from "@shared/ui/ViewSwitch";
+import { projectRunPath } from "@shared/project-tabs";
 import { RUNS_PAGE_PATHS } from "./paths";
 import { useRun, useRunDiff, useTimeline } from "./api";
 import { neverWorked, paceOf } from "./run-insights";
@@ -113,6 +114,7 @@ export const RunPage = () => {
   const { projectId = "", runId = "" } = useParams();
   const trail = useProjectTrail(projectId);
   const navigate = useNavigate();
+  const { search } = useLocation();
   const floorPath = fillPath(RUNS_PAGE_PATHS.floor, { projectId, runId });
 
   useAction(
@@ -205,6 +207,11 @@ export const RunPage = () => {
   // A refresh that is still answering for the run just left never shows under this run's address.
   const data = run.data?.id === runId ? run.data : undefined;
   const decisions = useShiftDecisions(projectId, data, events);
+  // An earlier id of a filed run answers with the one it has now, and the address follows it.
+  const movedTo = run.data !== undefined && !run.isPlaceholderData && data === undefined ? run.data.id : null;
+  useEffect(() => {
+    if (movedTo !== null) void navigate({ pathname: projectRunPath(projectId, movedTo), search }, { replace: true });
+  }, [movedTo, projectId, navigate, search]);
   useNamedRecord((kind, id) => {
     if (data === undefined) return false;
     const receiptId = kind === DESTINATION_KINDS.item ? (data.items.find((item) => item.id === id)?.receiptId ?? null) : id;

@@ -85,7 +85,7 @@ fn summary(run: &Run) -> Value {
         "id": run.id,
         "place": value("RUN_PLACES", if run.archive.is_some() { "filed" } else { "live" }),
         "archive": run.archive,
-        "filedOn": run.filed_on(),
+        "filedOn": run.filed_on,
         "role": run.role.word(),
         "lane": run.role.lane(),
         "parentId": run.parent_id,
@@ -181,6 +181,10 @@ fn choose_attempt(project_id: &str, run_id: &str, item: &str, body: &[u8]) -> An
         Ok(found) => found,
         Err(e) => return run_error("finding a run to judge", e),
     };
+    // A filed run's records stay as they are; a live run of its name is another shift.
+    if run.archive.is_some() {
+        return Answer::not_found();
+    }
     if !run
         .items
         .iter()
@@ -345,6 +349,10 @@ fn review(project_id: &str, run_id: &str, receipt_id: &str, body: &[u8]) -> Answ
         Ok(found) => found,
         Err(e) => return run_error("finding a run to review", e),
     };
+    // A filed run's records stay as they are; a live run of its name is another shift.
+    if run.archive.is_some() {
+        return Answer::not_found();
+    }
     let Some(item) = run
         .receipts
         .iter()
