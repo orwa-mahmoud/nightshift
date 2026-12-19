@@ -46,9 +46,15 @@ files and checks.
 
 ## AI-assisted contributions
 
-AI-assisted contributions are welcome. Contributors remain responsible for the
-correctness, security, licensing, testing, and quality of everything they submit.
-The same review standards apply regardless of which tools were used.
+AI-assisted contributions are welcome. Every contribution must be reviewed and understood by
+the person submitting it before opening a pull request.
+
+Contributors should be able to explain the problem they are addressing, the value of the
+proposed change, and how they verified it. Research and published standards are valid
+foundations for a contribution.
+
+AI may assist with research, drafting, implementation, and verification. Responsibility for
+the contribution remains with the person submitting it.
 
 ## Setup
 
