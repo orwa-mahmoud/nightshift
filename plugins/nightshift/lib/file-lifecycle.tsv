@@ -57,6 +57,7 @@ member-settings	operational	core	the shift ends	settings	kept
 messages	historical	model	filed with the run by Archive	-	kept
 messages-seen	temporary	core	the shift ends	messages	shift-ended
 mint-failed	temporary	core	the next revival	-	shift-ended
+migration-moves	temporary	core	removed once the migration it journals completes	-	kept
 moves	temporary	core	removed once the move it journals is verified	-	kept
 mutex-scope	operational	core	removed by Reset	-	kept
 notified	temporary	core	the shift ends	-	shift-ended

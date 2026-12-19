@@ -19,7 +19,7 @@ fn normal(t: &str) -> String {
 
 fn site(f: &Fixture) {
     f.file("state-version", "4\n");
-    f.file("rules.json", &TEMPLATE.replacen('{', "{\n  \"workers\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}},", 1));
+    f.file("rules.json", &TEMPLATE.replacen('{', "{\n  \"agents\": {\"custom\": {\"echoer\": {\"command\": \"echo {prompt} {workdir}\"}}},", 1));
     f.file("shifts/night/punch-list.md", "# Punch List — night\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [x] **2. Two.** <!-- id: bb22 -->\n");
     f.file("shifts/night/runtime/.shift-armed", "");
     std::fs::write(f.project.join(".gitignore"), ".nightshift/\n").expect("an ignore");
@@ -126,7 +126,7 @@ fn a_helper_that_gets_no_worktree_is_taken_back() {
         .output()
         .expect("ns runs");
     let text = String::from_utf8_lossy(&out.stdout);
-    assert!(text.contains("ok helper night-helper-aa11\n"), "{text}");
+    assert!(text.contains("ok helper night-builder-aa11\n"), "{text}");
     assert!(
         text.contains("refuse worktree night works without a worktree of its own"),
         "{text}"
@@ -142,7 +142,7 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
     let start = |name: &str, pid: u32, result: &str| {
         let f = Fixture::new(name);
         site(&f);
-        let run = "shifts/night-helper-aa11/runtime";
+        let run = "shifts/night-builder-aa11/runtime";
         f.file(&format!("{run}/helper"), "parent=night\nitem=aa11\n");
         f.file(&format!("{run}/.shift-armed"), "");
         f.file(
@@ -166,12 +166,12 @@ fn an_item_whose_worker_crashed_is_handed_out_again_and_a_living_one_is_left_alo
     gone.wait().expect("it ends");
     let crashed = start("sh-crashed", pid, "host=codex\nexit=137\nsignal=KILL\n");
     assert!(
-        !crashed.contains("already exists") && crashed.contains("ok helper night-helper-aa11\n"),
+        !crashed.contains("already exists") && crashed.contains("ok helper night-builder-aa11\n"),
         "{crashed}"
     );
     let alive = start("sh-alive", std::process::id(), "host=codex\n");
     assert!(
-        alive.contains("refuse helper night-helper-aa11 already exists"),
+        alive.contains("refuse helper night-builder-aa11 already exists"),
         "{alive}"
     );
 }
@@ -193,7 +193,7 @@ fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
         f.file("shifts/night/runtime/shift-log.md", log);
         for (at, (host, model)) in working.iter().enumerate() {
             let item = format!("cc1{at}");
-            let run = format!("shifts/night/agents/helper-{item}/runtime");
+            let run = format!("shifts/night/agents/builder-{item}/runtime");
             f.file(
                 &format!("{run}/helper"),
                 &format!("parent=night\nitem={item}\n"),
@@ -237,7 +237,7 @@ fn no_more_helpers_work_at_once_than_the_plan_allows_nor_more_of_one_agent() {
     assert!(text.contains("2 of 2 on cursor model grok"), "{text}");
     // Whoever takes an item over from one that dropped out counts in the total alone.
     let left =
-        "2026-12-17 02:00:31 (UTC+04:00) · helper night-helper-aa11 left item aa11: crashed\n";
+        "2026-12-17 02:00:31 (UTC+04:00) · helper night-builder-aa11 left item aa11: crashed\n";
     let text = start_after(left, "sh-takes-over", team, &[grok, grok], "cursor", "grok");
     assert!(!refused(&text), "{text}");
     let text = start_after(

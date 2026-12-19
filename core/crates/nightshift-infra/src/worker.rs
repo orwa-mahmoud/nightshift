@@ -614,7 +614,12 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     let get = |key: &str| {
         loaded
             .as_ref()
-            .and_then(|r| r.get_in("workers", &format!("custom.{name}.{key}")))
+            .and_then(|r| {
+                r.get_in(
+                    nightshift_domain::rules::AGENTS_BLOCK,
+                    &format!("custom.{name}.{key}"),
+                )
+            })
             .unwrap_or_default()
     };
     let command = get("command");

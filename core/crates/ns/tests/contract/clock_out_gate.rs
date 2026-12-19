@@ -216,11 +216,11 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
         &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
     );
     f.file(
-        "shifts/night-helper-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     f.file(
-        "shifts/night-helper-bb22/runtime/.shift-lease",
+        "shifts/night-builder-bb22/runtime/.shift-lease",
         &format!("h\ncodex\n1\nn2\n{me}\n\n"),
     );
     let worker = |project: &Path| {
@@ -242,7 +242,7 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
         log.contains("waiting on 1 helper") && !log.contains("blocked worker"),
         "{log}"
     );
-    f.file("shifts/night-helper-bb22/runtime/.ended", "shiftId=x\n");
+    f.file("shifts/night-builder-bb22/runtime/.ended", "shiftId=x\n");
     assert!(holds().contains("DO NOT STOP"));
 }
 
@@ -293,7 +293,7 @@ fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
 fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
     let f = Fixture::new("gate-helper-waits");
     armed(&f);
-    let run = "shifts/night-helper-bb22/runtime";
+    let run = "shifts/night-builder-bb22/runtime";
     f.file(&format!("{run}/helper"), "parent=night\nitem=bb22\n");
     f.file(&format!("{run}/.shift-armed"), "");
     f.file(&format!("{run}/.shift-session"), "a1\n\n\n\nantigravity\n");
@@ -303,7 +303,7 @@ fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
                 "NIGHTSHIFT_PROJECT_DIR".into(),
                 project.display().to_string(),
             ),
-            ("NIGHTSHIFT_RUN".into(), "night-helper-bb22".into()),
+            ("NIGHTSHIFT_RUN".into(), "night-builder-bb22".into()),
         ]
     };
     let stop = |idle: bool| {

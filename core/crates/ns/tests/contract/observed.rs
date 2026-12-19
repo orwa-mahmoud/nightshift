@@ -315,12 +315,12 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
 fn a_helpers_commands_stand_under_the_item_it_was_given() {
     let f = worked("observed-helper");
     f.file(
-        "shifts/night/agents/helper-bb22/runtime/helper",
+        "shifts/night/agents/builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     // The helper names the item in its own words; its whole run is that item all the same.
     f.file(
-        "shifts/night/agents/helper-bb22/runtime/events/session-h1-laptop.jsonl",
+        "shifts/night/agents/builder-bb22/runtime/events/session-h1-laptop.jsonl",
         "{\"id\":\"command-h1\",\"at\":1700000001,\"kind\":\"command\",\"worker\":\"h1\",\"item\":\"1. Its own.\",\"reason\":\"npm test\",\"data\":{\"tool\":\"Shell\",\"shown\":\"npm test\",\"scope\":\"app\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"h1\",\"bytes\":0}}\n",
     );
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");

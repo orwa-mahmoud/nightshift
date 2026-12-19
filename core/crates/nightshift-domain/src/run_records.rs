@@ -102,6 +102,17 @@ pub fn shift_run_id(archive: Option<&str>, name: &str) -> String {
     )
 }
 
+/// The role word of an item's Builder; with a number, the Builder of that candidate.
+pub const BUILDER: &str = "builder";
+/// The role word of an item's Reviewer.
+pub const REVIEW: &str = "review";
+/// The role word of a competition's Judge, always with its number.
+pub const JUDGE: &str = "judge";
+/// The word layout 3 gave an item's Builder.
+const LAYOUT_3_BUILDER: &str = "helper";
+/// The word layout 3 gave the Builder of one candidate, with its number.
+const LAYOUT_3_CANDIDATE: &str = "attempt";
+
 /// What a helper runs as, beside its shift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HelperRole {
@@ -114,14 +125,15 @@ pub enum HelperRole {
 }
 
 impl HelperRole {
-    /// The role as a helper's folder and run name spell it.
+    /// The role as an agent's folder and run name spell it: `builder` for the Builder of an item,
+    /// `builder<n>` for the Builder of candidate `n`, `review` and `judge<n>`.
     #[must_use]
     pub fn word(self) -> String {
         match self {
-            Self::Helper => "helper".to_owned(),
-            Self::Review => "review".to_owned(),
-            Self::Attempt(n) => format!("attempt{n}"),
-            Self::Judge(n) => format!("judge{n}"),
+            Self::Helper => BUILDER.to_owned(),
+            Self::Review => REVIEW.to_owned(),
+            Self::Attempt(n) => format!("{BUILDER}{n}"),
+            Self::Judge(n) => format!("{JUDGE}{n}"),
         }
     }
 
@@ -134,7 +146,7 @@ impl HelperRole {
         }
     }
 
-    /// The role a folder or a helper's record names.
+    /// The role a folder or an agent's record names.
     #[must_use]
     pub fn from_word(word: &str) -> Option<Self> {
         if !crate::layout::agent_role_ok(word) {
@@ -142,11 +154,29 @@ impl HelperRole {
         }
         let lane = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());
         match word {
-            "helper" => Some(Self::Helper),
-            "review" => Some(Self::Review),
-            _ => lane("attempt")
+            BUILDER => Some(Self::Helper),
+            REVIEW => Some(Self::Review),
+            _ => lane(BUILDER)
                 .map(Self::Attempt)
-                .or_else(|| lane("judge").map(Self::Judge)),
+                .or_else(|| lane(JUDGE).map(Self::Judge)),
+        }
+    }
+
+    /// The role a layout-3 folder or record names: `helper`, `review`, `attempt<n>` or
+    /// `judge<n>`. Read only to carry a project into the current layout.
+    #[must_use]
+    pub fn from_layout_3(word: &str) -> Option<Self> {
+        let lane = |prefix: &str| {
+            word.strip_prefix(prefix)
+                .filter(|n| crate::layout::lane_number_ok(n))
+                .and_then(|n| n.parse().ok())
+        };
+        match word {
+            LAYOUT_3_BUILDER => Some(Self::Helper),
+            REVIEW => Some(Self::Review),
+            _ => lane(LAYOUT_3_CANDIDATE)
+                .map(Self::Attempt)
+                .or_else(|| lane(JUDGE).map(Self::Judge)),
         }
     }
 }

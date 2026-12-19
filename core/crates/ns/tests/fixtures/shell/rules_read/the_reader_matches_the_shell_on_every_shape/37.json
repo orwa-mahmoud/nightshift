@@ -8,7 +8,7 @@
     "<root0>/rules.json"
   ],
   "stdout": {
-    "text": "workers\t\t\to\t\nworkers\tcustom\t\to\t\nworkers\tcustom.my-cli.command\t\ts\t\"run it\"\nworkers\tcustom.my-cli.usage.format\t\ts\t\"json\"\n"
+    "text": "agents\t\t\to\t\nagents\tcustom\t\to\t\nagents\tcustom.my-cli.command\t\ts\t\"run it\"\nagents\tcustom.my-cli.usage.format\t\ts\t\"json\"\n"
   },
   "stderr": {
     "text": ""

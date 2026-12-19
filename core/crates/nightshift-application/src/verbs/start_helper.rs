@@ -19,7 +19,7 @@ use nightshift_infra::{
 const USAGE: &str = include_str!("../../usage/start-helper.txt");
 
 /// The role of a run that builds one item, as its name carries it.
-const HELPER_ROLE: &str = "helper";
+const HELPER_ROLE: &str = nightshift_domain::run_records::BUILDER;
 
 #[derive(Default)]
 struct Opts {
@@ -95,15 +95,17 @@ impl Opts {
 
     /// The role this helper runs as, as its folder and run name spell it.
     fn role(&self) -> String {
+        use nightshift_domain::run_records::HelperRole;
         if self.review {
-            "review".to_owned()
+            HelperRole::Review
         } else if self.attempt > 0 {
-            format!("attempt{}", self.attempt)
+            HelperRole::Attempt(self.attempt)
         } else if self.judge > 0 {
-            format!("judge{}", self.judge)
+            HelperRole::Judge(self.judge)
         } else {
-            HELPER_ROLE.to_owned()
+            HelperRole::Helper
         }
+        .word()
     }
 
     /// Whether the role reads and reports without changing the work: a reviewer or a judge.
@@ -482,9 +484,17 @@ fn parent_site(o: &Opts) -> Result<Site, u8> {
 
 /// The model and effort this role runs with: the command's, else the role's in the rules.
 fn role_choice(site: &Site, o: &Opts) -> Result<(String, String), u8> {
-    let key = if o.reads_only() { "reviewer" } else { "helper" };
+    let key = if o.reads_only() {
+        "reviewer"
+    } else {
+        nightshift_domain::run_records::BUILDER
+    };
     let role = |field: &str| {
-        let v = prefs::pref(site, "workers", &format!("{key}.{field}"));
+        let v = prefs::pref(
+            site,
+            nightshift_domain::rules::AGENTS_BLOCK,
+            &format!("{key}.{field}"),
+        );
         if v == "null" {
             String::new()
         } else {

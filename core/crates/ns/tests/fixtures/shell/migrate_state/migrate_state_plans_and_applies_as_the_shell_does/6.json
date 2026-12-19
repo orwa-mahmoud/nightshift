@@ -7,12 +7,12 @@
     "--apply"
   ],
   "stdout": {
-    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  note      staging/records/p.md stays: run night has no single live or filed folder to take it\nPreview only - nothing was changed. Run it again with --apply to make these changes; nothing is deleted or overwritten.\n"
+    "text": "migrate-state: <root0.c>/.nightshift is state-version 2; version 4 is the current layout\n  move      run/shift-log.md -> shifts/2026-12-12/runtime/shift-log.md\n  move      inbox -> shifts/2026-12-12/inbox\n  move      run -> runtime\n  note      staging/records/p.md stays: shift night has no single live or filed folder to take it\n  marker    state-version 2 -> 4\nApplied. No file was deleted or overwritten.\nBring old records up to date: follow the \"Bring old records up to date\" section of the Archive skill. It lists what to fill in and where each fact may come from.\n"
   },
   "stderr": {
-    "text": "migrate-state: No such file or directory (os error 2)\nmigrate-state: stopped part way - what finished stands and state-version is unchanged; run it again to finish\n"
+    "text": ""
   },
-  "code": 3,
+  "code": 0,
   "changes": [
     {
       "root": 0,
@@ -36,16 +36,23 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/runtime/shift-log.md",
+      "path": ".nightshift/shifts/2026-12-12/inbox/parking-lot.md",
+      "bytes": {
+        "text": "# Parking lot\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/2026-12-12/runtime/shift-log.md",
       "bytes": {
         "text": "- 2026 · shift started\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/2026-12-12/inbox/parking-lot.md",
+      "path": ".nightshift/state-version",
       "bytes": {
-        "text": "# Parking lot\n"
+        "text": "4\n"
       }
     },
     {

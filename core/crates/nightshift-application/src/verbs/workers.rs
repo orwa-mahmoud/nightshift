@@ -20,6 +20,16 @@ use nightshift_infra::workspace::workspace_root;
 use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];
+
+/// The key under the rules' `agents` block that holds the defaults of `role`, a role this verb
+/// takes: the Builder's for `helper`.
+fn settings_key(role: &str) -> &str {
+    if role == "helper" {
+        nightshift_domain::run_records::BUILDER
+    } else {
+        role
+    }
+}
 const LOCK_TRIES: u32 = 20;
 const USAGE: &str = include_str!("../../usage/workers.txt");
 
@@ -175,10 +185,10 @@ fn field<'a>(role: Option<&'a Value>, key: &str) -> &'a str {
 
 fn print_roles(site: &Site) -> Result<String, Die> {
     let doc = read_rules(&rules_file(site)?)?;
-    let workers = doc.get("workers");
+    let workers = doc.get(nightshift_domain::rules::AGENTS_BLOCK);
     let mut out = String::new();
     for name in ROLES {
-        let role = workers.and_then(|w| w.get(name));
+        let role = workers.and_then(|w| w.get(settings_key(name)));
         let (host, model, effort) = (
             field(role, "host"),
             field(role, "model"),
@@ -246,17 +256,19 @@ fn set_role(site: &Site, a: &Args) -> Result<String, Die> {
     ))
 }
 
-/// The rules' entry for `role` under `workers`, made empty when it is not there yet.
+/// The rules' entry for `role` under `agents`, made empty when it is not there yet.
 fn role_entry<'a>(
     doc: &'a mut Map<String, Value>,
     role: &str,
 ) -> Result<&'a mut Map<String, Value>, Die> {
     let workers = doc
-        .entry("workers")
+        .entry(nightshift_domain::rules::AGENTS_BLOCK)
         .or_insert_with(|| Value::Object(Map::new()))
         .as_object_mut()
         .ok_or_else(|| die(1, "could not read rules.json"))?;
-    let entry = workers.entry(role.to_owned()).or_insert(Value::Null);
+    let entry = workers
+        .entry(settings_key(role).to_owned())
+        .or_insert(Value::Null);
     if entry.is_null() {
         *entry = serde_json::json!({"effort": "", "fallback": [], "host": "", "model": ""});
     }

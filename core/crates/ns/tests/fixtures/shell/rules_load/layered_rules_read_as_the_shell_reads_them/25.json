@@ -2,7 +2,7 @@
   "args": [
     "bash",
     "-c",
-    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_rules_get_in '<root0.c>/.nightshift/rules.json' workers coordinator.fallback"
+    ". '<repo.c>/core/crates/ns/../../../plugins/nightshift/lib/lib.sh'; ns_rules_get_in '<root0.c>/.nightshift/rules.json' agents coordinator.fallback"
   ],
   "stdout": {
     "text": ""

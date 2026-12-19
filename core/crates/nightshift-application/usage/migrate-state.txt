@@ -5,14 +5,23 @@ ns migrate-state — move a workspace's state files into the current layout.
 Previews by default: every move, every settings block renamed, every link written again so it
 still resolves, every old path written as plain text in the punch list, the parking lot and the
 snag log, every conflict, and everything left in place because no Nightshift file has its
-name. A top-level entry in the owner's catalog folders, in the project and in the user folder,
-moves into the catalog folder its name or title matches; one that matches no folder is named and
-stays. Nothing changes until it runs with --apply, which performs exactly what the preview lists.
-When that apply moves or rewrites a record, it tells the model to bring the old records up to date.
-It refuses while the shift is armed, while a watchman is alive and while a lock is held, and it
-never deletes or overwrites: a destination that already holds different content refuses the whole
-run by name. The state-version marker is written last, so a run that stops part way is finished by
-running it again, and a second run changes nothing.
+name. Each shift's folder moves whole into shifts/, with its runtime/ and agents/ folders, each
+agent named for its role; each filed shift moves out of its archive group into the folder the
+archive layout gives it, and a group that holds several shifts, or a shift already filed
+elsewhere, stays as filed and is named. Each waiting plan gets a folder of its own under plans/,
+with its record, the decision threads written at its revisions and a new identity; a plan a shift
+started from unchanged stays where it is. The settings follow in the rules and in every copy a
+shift keeps, and so do the Git ignore lines. A top-level entry in the owner's catalog folders, in
+the project and in the user folder, moves into the catalog folder its name or title matches; one
+that matches no folder is named and stays. Nothing changes until it runs with --apply, which
+performs exactly what the preview lists. When that apply moves or rewrites a record, it tells the
+model to bring the old records up to date.
+
+It refuses while the shift is armed, while a watchman is alive and while a lock is held. It never
+overwrites, and it removes only the folders its own moves leave empty: a destination that already
+holds different content refuses the whole run by name. A signed record is never written again. The
+state-version marker is written last and the moves are journaled, so a run that stops part way is
+finished, links included, by running it again, and a second run changes nothing.
 
 Explicit owner action only. Hooks, Start, Status, Archive and recovery never invoke this.
 

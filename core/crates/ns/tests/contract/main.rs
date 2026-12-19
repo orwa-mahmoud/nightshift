@@ -45,6 +45,7 @@ mod inbox;
 mod link_workspace;
 mod loop_guard;
 mod messages;
+mod migrate_layout4;
 mod migrate_state;
 mod morning_read;
 mod morning_receipt;

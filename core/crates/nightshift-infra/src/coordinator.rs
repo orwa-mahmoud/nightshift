@@ -8,6 +8,8 @@
 use std::fs;
 use std::path::Path;
 
+use nightshift_domain::rules::AGENTS_BLOCK;
+
 use crate::shift_records::session_host;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -56,7 +58,7 @@ fn rules(site: &Site) -> Option<crate::rules_loader::Rules> {
 }
 
 fn fallback(site: &Site) -> Vec<Dest> {
-    let Some(raw) = rules(site).and_then(|r| r.get_in("workers", "coordinator.fallback")) else {
+    let Some(raw) = rules(site).and_then(|r| r.get_in(AGENTS_BLOCK, "coordinator.fallback")) else {
         return Vec::new();
     };
     let Ok(serde_json::Value::Array(rows)) = serde_json::from_str::<serde_json::Value>(&raw) else {
@@ -196,7 +198,7 @@ pub fn cooled(site: &Site) -> Vec<(String, i64)> {
 /// A whole number from the `workers` rules; `default` when none is set.
 fn workers_number(site: &Site, key: &str, default: i64) -> i64 {
     rules(site)
-        .and_then(|r| r.get_in("workers", key))
+        .and_then(|r| r.get_in(AGENTS_BLOCK, key))
         .and_then(|v| v.parse().ok())
         .unwrap_or(default)
 }
@@ -331,7 +333,7 @@ pub fn launch_failed(site: &Site, output: &Path) -> Option<Decision> {
 #[must_use]
 pub fn wait_minutes(site: &Site) -> i64 {
     rules(site)
-        .and_then(|r| r.get_in("workers", "coordinator.waitMinutes"))
+        .and_then(|r| r.get_in(AGENTS_BLOCK, "coordinator.waitMinutes"))
         .and_then(|v| v.parse().ok())
         .unwrap_or(WAIT_DEFAULT)
 }

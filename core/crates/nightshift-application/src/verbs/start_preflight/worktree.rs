@@ -180,15 +180,20 @@ impl Phase<'_> {
                 "start the helper from a run that works in its own worktree",
             ));
         }
-        // A helper keeps the short worktree name; every other role names itself in it, so the
-        // reviewer, each attempt and each judge of one item have a worktree and a branch apart.
+        if let Some(plan) = self.recorded(v, run, &base) {
+            return Ok(plan);
+        }
+        // A Builder keeps the short worktree name; every other role names itself in it, so the
+        // Reviewer, each candidate's Builder and each Judge of one item have a worktree and a
+        // branch apart.
+        let builder = nightshift_domain::run_records::BUILDER;
         let role = layout
             .helper_field(run, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
-            .unwrap_or_else(|| "helper".to_owned());
-        let (branch, wt) = if role == "helper" {
+            .unwrap_or_else(|| builder.to_owned());
+        let (branch, wt) = if role == builder {
             (
-                format!("{parent_branch}-helper-{item}"),
+                format!("{parent_branch}-{builder}-{item}"),
                 PathBuf::from(format!("{}-{item}", wt.display())),
             )
         } else {
@@ -241,6 +246,33 @@ impl Phase<'_> {
             base,
             new_branch: true,
             reuse: false,
+        })
+    }
+
+    /// The worktree an agent already works in, as its record names it, still on the branch the
+    /// record names: an agent that resumes keeps its worktree and branch, whatever the layout it
+    /// was started in named them. `None` when the record names no such worktree.
+    fn recorded(&self, v: &mut Verdicts, run: &str, base: &str) -> Option<Plan> {
+        let file = self
+            .site
+            .for_shift(run)
+            .path("shift-worktree")
+            .filter(|p| p.is_file())?;
+        let wt = PathBuf::from(records::field(&file, "path").filter(|p| !p.is_empty())?);
+        let branch = records::field(&file, "branch").filter(|b| !b.is_empty())?;
+        if !on_branch(&wt, &branch) {
+            return None;
+        }
+        v.ok(&format!(
+            "worktree already done - {} is already on {branch}",
+            wt.display()
+        ));
+        Some(Plan {
+            wt,
+            branch,
+            base: base.to_owned(),
+            new_branch: false,
+            reuse: true,
         })
     }
 

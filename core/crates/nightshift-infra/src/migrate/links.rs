@@ -1,19 +1,22 @@
 //! Keeping links whole across a migration: where each moved record landed, and every Markdown
 //! link that pointed at its old place.
 
+use nightshift_domain::migrate::carried;
+
 use super::{
-    carried_first, fs, inside_of, io, is_md, kind, walk, BTreeSet, Change, Links, Mode, Moves,
-    Path, Plan, Record, StateKind,
+    before, fs, inside_of, io, is_md, kind, walk, BTreeSet, Change, Links, Mode, Moves, Path, Plan,
+    Record, StateKind,
 };
 
 impl Plan<'_> {
-    /// Every path in the state directory once `moves` are made, folders above each one included,
-    /// and the Markdown files whose links are checked.
-    pub(super) fn landed(&self, moves: &Moves) -> (BTreeSet<String>, Vec<String>) {
+    /// Every path in the state directory once the moves of `map` are made, folders above each
+    /// one included, and the Markdown files whose links are checked. `map` holds each move as
+    /// `(where it is before the first move, where it ends)`.
+    pub(super) fn landed(&self, map: &Moves) -> (BTreeSet<String>, Vec<String>) {
         let mut after: BTreeSet<String> = BTreeSet::new();
         let mut files: Vec<String> = Vec::new();
         walk(&self.ns, &self.ns, &mut |rel, is_file| {
-            let now = carried_first(moves, rel);
+            let now = carried(map, rel);
             let mut p = now.as_str();
             after.insert(p.to_owned());
             while let Some(cut) = p.rfind('/') {
@@ -54,18 +57,24 @@ impl Plan<'_> {
         olds
     }
 
-    /// The Markdown files with a link that would not resolve once the moves are made, and old
-    /// paths written as plain text in the punch list, the parking lot and the snag log: `link`
-    /// and `path` records, or with `rewrite` each file written again.
+    /// The Markdown files with a link that would not resolve once the moves of `map` are made,
+    /// and old paths written as plain text in the punch list, the parking lot and the snag log:
+    /// `link` and `path` records, or with `rewrite`, once the moves are made, each file written
+    /// again. `map` holds each move as `(where it is before the first move, where it ends)`.
     pub(super) fn links(
         &self,
-        moves: &Moves,
+        map: &Moves,
         rewrite: bool,
         out: &mut Vec<Record>,
     ) -> io::Result<()> {
         let behind = kind(self.site.workspace()) != StateKind::Current;
-        let carry = self.carry();
-        let (after, files) = self.landed(moves);
+        let mut carry = self.carry();
+        carry.extend(map.iter().cloned());
+        let (after, files) = if rewrite {
+            self.landed(&[])
+        } else {
+            self.landed(map)
+        };
         let root = self.ns.clone();
         let exists = |p: &str| {
             if p.is_empty() {
@@ -77,7 +86,7 @@ impl Plan<'_> {
             after.contains(p)
         };
         for rel in files {
-            self.file_links(&rel, (moves, &carry), (rewrite, behind), &exists, out)?;
+            self.file_links(&rel, (map, &carry), (rewrite, behind), &exists, out)?;
         }
         Ok(())
     }
@@ -88,7 +97,7 @@ impl Plan<'_> {
     pub(super) fn file_links(
         &self,
         rel: &str,
-        (moves, carry): (&Moves, &Moves),
+        (map, carry): (&Moves, &Moves),
         (rewrite, behind): (bool, bool),
         exists: &dyn Fn(&str) -> bool,
         out: &mut Vec<Record>,
@@ -97,13 +106,19 @@ impl Plan<'_> {
         if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
             return Ok(());
         }
-        let now = if rewrite {
-            rel.to_owned()
+        let (was, now) = if rewrite {
+            (before(map, rel), rel.to_owned())
         } else {
-            carried_first(moves, rel)
+            (rel.to_owned(), carried(map, rel))
         };
         let dir = now.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
-        let olds = self.old_dirs(rel, &now, &dir);
+        let mut olds = self.old_dirs(&was, &now, &dir);
+        // A file an apply cut short already moved still has the links of its first place.
+        let first = before(map, &was);
+        let first_dir = first.rsplit_once('/').map_or("", |(d, _)| d).to_owned();
+        if !olds.contains(&first_dir) {
+            olds.push(first_dir);
+        }
         let textpaths = (behind || rel != now)
             && ["punch-list", "parking-lot", "snag-log"]
                 .iter()

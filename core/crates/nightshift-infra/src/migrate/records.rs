@@ -1,8 +1,10 @@
 //! Migrating the catalogs and plan records: where each now belongs, and the links that follow it.
 
+use nightshift_domain::migrate::carried;
+
 use super::{
-    carried_first, entry, fs, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Path,
-    Plan, Record, LAYOUT_VERSION,
+    carried_first, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Moves, Path, Plan,
+    Record, LAYOUT_VERSION,
 };
 
 impl Plan<'_> {
@@ -53,13 +55,14 @@ impl Plan<'_> {
         }
     }
 
-    /// A plan record left in staging by a run that took its plan with it joins that run.
-    pub(super) fn plan_records(&self, out: &mut Vec<Record>) {
+    /// A plan record left in staging by a shift that took its plan with it joins that shift, in
+    /// the folder the moves of `map` give it. The records in `placed` already moved with their
+    /// waiting plan.
+    pub(super) fn plan_records(&self, map: &Moves, placed: &[String], out: &mut Vec<Record>) {
         let table = self.site.table();
-        let (Some(dir), Some(to), Some(plans), Some(page_rel)) = (
+        let (Some(dir), Some(to), Some(page_rel)) = (
             table.path_at(LAYOUT_VERSION, "plan-records"),
             table.path_at(LAYOUT_VERSION, "shift-plan-record"),
-            table.path_at(LAYOUT_VERSION, "plans"),
             table.path_at(LAYOUT_VERSION, "shift-page"),
         ) else {
             return;
@@ -75,23 +78,25 @@ impl Plan<'_> {
             .into_iter()
             .filter(|n| !n.starts_with('.'))
         {
-            self.plan_record(&name, (dir, plans), rests, out);
+            if !placed.contains(&format!("{dir}/{name}")) {
+                self.plan_record(&name, dir, (rests, map), out);
+            }
         }
     }
 
-    /// The record for one file `name` in the staging folder `dir`, whose plan is not in `plans`.
+    /// The record for one file `name` in the staging folder `dir`, whose plan waits no more.
     pub(super) fn plan_record(
         &self,
         name: &str,
-        (dir, plans): (&str, &str),
-        rests: (&str, &str),
+        dir: &str,
+        (rests, map): ((&str, &str), &Moves),
         out: &mut Vec<Record>,
     ) {
         let Some(key) = name.strip_suffix(".md") else {
             return;
         };
         let file = self.abs(&format!("{dir}/{name}"));
-        if !is_plain_file(&file) || entry(&self.abs(&format!("{plans}/{key}.md"))) {
+        if !is_plain_file(&file) {
             return;
         }
         let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::shift_name_ok(r))
@@ -99,81 +104,57 @@ impl Plan<'_> {
             return;
         };
         let from = format!("{dir}/{key}.md");
-        let Some((dest, page)) = self.record_home(&run, rests) else {
+        let Some(dest) = self.record_home(&run, rests) else {
             out.push(Record::Note(format!(
-                "{from} stays: run {run} has no single live or filed folder to take it"
+                "{from} stays: shift {run} has no single live or filed folder to take it"
             )));
             return;
         };
+        let to = carried(map, &dest);
         match self.judge(&from, &dest, &[]) {
-            "move" => {
-                out.push(Record::Move(from, dest.clone()));
-                self.relink_record(&file, &dest, page, out);
-            }
-            "same" => out.push(Record::Leave(from, dest, "same".into())),
-            _ => out.push(Record::Conflict(from, dest, String::new())),
+            "move" => out.push(Record::Move(from, to)),
+            "same" => out.push(Record::Leave(from, to, "same".into())),
+            _ => out.push(Record::Conflict(from, to, String::new())),
         }
     }
 
-    /// Where a plan record of `run` goes and the run page that links to it, `rests` being both
-    /// paths inside a run folder: the live run folder, else the one filed folder that holds the
-    /// run.
+    /// Where a plan record of the shift `run` goes, as the folders are now: its live folder, else
+    /// the one filed folder that holds its page. `rests` are the record's and the page's paths
+    /// inside a shift's folder.
     pub(super) fn record_home(
         &self,
         run: &str,
         (to_rest, page_rest): (&str, &str),
-    ) -> Option<(String, String)> {
+    ) -> Option<String> {
         if let Some(rdir) = shift_dir(self.site.state(), run).filter(|d| self.abs(d).is_dir()) {
-            return Some((format!("{rdir}/{to_rest}"), format!("{rdir}/{page_rest}")));
+            return Some(format!("{rdir}/{to_rest}"));
         }
         let root = self.archive_root();
-        let outside = nightshift_domain::path_text::is_absolute(&root)
-            || root.starts_with("../")
-            || root.contains("/../")
-            || root == "..";
-        if outside {
+        if super::layout4::outside(&root) {
             return None;
         }
+        let shifts = nightshift_domain::layout::LAYOUT_3_SHIFTS_FOLDER;
         let found: Vec<String> = ls(&self.abs(&root))
             .into_iter()
             .filter(|f| !f.starts_with('.'))
-            .map(|f| format!("{root}/{f}/runs/{run}/{page_rest}"))
+            .flat_map(|f| {
+                let flat = (f == run).then(|| format!("{root}/{f}/{page_rest}"));
+                std::iter::once(format!("{root}/{f}/{shifts}/{run}/{page_rest}")).chain(flat)
+            })
             .filter(|c| is_plain_file(&self.abs(c)))
             .collect();
         let [one] = found.as_slice() else {
             return None;
         };
         let folder = one.rsplit_once('/').map_or("", |(d, _)| d);
-        Some((format!("{folder}/{to_rest}"), one.clone()))
+        Some(format!("{folder}/{to_rest}"))
     }
 
-    /// A `relink` record when the run page `page` links to the plan record at `file`, bound for
-    /// `dest`.
-    pub(super) fn relink_record(
-        &self,
-        file: &Path,
-        dest: &str,
-        page: String,
-        out: &mut Vec<Record>,
-    ) {
-        let page_abs = self.abs(&page);
-        if !is_plain_file(&page_abs) {
-            return;
-        }
-        let page_dir = page_abs.parent().unwrap_or(&self.ns).display().to_string();
-        let old = crate::paths::relative(&page_dir, &file.display().to_string());
-        if fs::read_to_string(&page_abs).is_ok_and(|t| t.contains(&format!("]({old})"))) {
-            let new = crate::paths::relative(&page_dir, &self.abs(dest).display().to_string());
-            out.push(Record::Relink(page, old, new));
-        }
-    }
-
+    /// The archive folder the project's rules name, else the layout's.
     pub(super) fn archive_root(&self) -> String {
-        let root = crate::prefs::pref_read_only(self.site, "archive", "root");
-        if root.is_empty() {
-            self.cur("archive").unwrap_or_default()
-        } else {
-            root
-        }
+        self.rules_value("archive", "root")
+            .map(|r| r.trim_end_matches('/').to_owned())
+            .or_else(|| self.cur("archive"))
+            .unwrap_or_default()
     }
 }

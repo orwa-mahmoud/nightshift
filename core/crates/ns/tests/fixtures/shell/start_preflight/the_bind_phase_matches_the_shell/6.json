@@ -21,7 +21,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 01:57:46 (UTC+04:00) · start: refused at bind (copies) - removed .shift-armed and .shift-session and reset the lease; nothing was armed\n"
+        "text": "2026-12-12 03:05:24 (UTC+04:00) · start: refused at bind (copies) - removed .shift-armed and .shift-session and reset the lease; nothing was armed\n"
       }
     },
     {

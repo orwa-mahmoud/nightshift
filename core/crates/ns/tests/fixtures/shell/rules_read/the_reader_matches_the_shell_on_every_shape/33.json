@@ -8,7 +8,7 @@
     "<root0>/rules.json"
   ],
   "stdout": {
-    "text": "workers\t\t\to\t\nworkers\tcoordinator\t\to\t\nworkers\tcoordinator.host\t\ts\t\"claude\"\nworkers\tcoordinator.model\t\ts\t\"opus\"\nworkers\tcoordinator.waitMinutes\t\tn\t20\nworkers\tcoordinator.fallback\t\tj\t[{\"host\":\"a\",\"model\":\"c\"}]\n"
+    "text": "agents\t\t\to\t\nagents\tcoordinator\t\to\t\nagents\tcoordinator.host\t\ts\t\"claude\"\nagents\tcoordinator.model\t\ts\t\"opus\"\nagents\tcoordinator.waitMinutes\t\tn\t20\nagents\tcoordinator.fallback\t\tj\t[{\"host\":\"a\",\"model\":\"c\"}]\n"
   },
   "stderr": {
     "text": ""

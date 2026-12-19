@@ -117,7 +117,7 @@ fn watch_settings(r: &mut Report, site: &Site) {
 fn coordinator_lines(r: &mut Report, site: &Site) {
     if let Some(entry) = crate::coordinator::entry_in_use(site) {
         r.fact(format!(
-            "coordinator runs on fallback entry {} of workers.coordinator.fallback",
+            "coordinator runs on fallback entry {} of agents.coordinator.fallback",
             entry + 1
         ));
     }

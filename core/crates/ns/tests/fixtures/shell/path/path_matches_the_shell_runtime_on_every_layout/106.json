@@ -5,7 +5,7 @@
     "usage"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/shifts/night/agents/helper-ab12/runtime/usage\n"
+    "text": "<root0.c>/.nightshift/shifts/night/agents/builder-ab12/runtime/usage\n"
   },
   "stderr": {
     "text": ""

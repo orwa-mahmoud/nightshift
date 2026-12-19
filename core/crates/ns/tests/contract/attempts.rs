@@ -24,7 +24,7 @@ pub fn shift(name: &str, items: &str) -> Fixture {
         .replacen(
             '{',
             &format!(
-                "{{\n  \"workers\": {{\"custom\": {{\"quick\": {{\"command\": \"echo {{prompt}} {{workdir}}\"}}, \"slow\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}}}}},",
+                "{{\n  \"agents\": {{\"custom\": {{\"quick\": {{\"command\": \"echo {{prompt}} {{workdir}}\"}}, \"slow\": {{\"command\": \"sh {} {{prompt}} {{workdir}}\"}}}}}},",
                 crate::support::json_path(&slow)
             ),
             1,
@@ -185,10 +185,10 @@ fn four_attempts_all_run_and_the_receipt_says_the_choice_and_its_reason() {
     assert_eq!(
         helpers(&f),
         [
-            "attempt1-aa11",
-            "attempt2-aa11",
-            "attempt3-aa11",
-            "attempt4-aa11"
+            "builder1-aa11",
+            "builder2-aa11",
+            "builder3-aa11",
+            "builder4-aa11"
         ]
     );
     let shown = settled(&f);
@@ -199,14 +199,14 @@ fn four_attempts_all_run_and_the_receipt_says_the_choice_and_its_reason() {
     for lane in 1..=4 {
         assert!(shown.contains(&format!("attempt {lane} ")), "{shown}");
         assert!(
-            shown.contains(&format!("run night-attempt{lane}-aa11")),
+            shown.contains(&format!("run night-builder{lane}-aa11")),
             "{shown}"
         );
     }
     // Each attempt works on a branch and in a worktree of its own.
     let branches = String::from_utf8_lossy(
         &Command::new("git")
-            .args(["branch", "--list", "*attempt*"])
+            .args(["branch", "--list", "*builder[0-9]*"])
             .current_dir(&f.project)
             .output()
             .expect("git")
@@ -389,7 +389,7 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
         "{out}{err}\nthe start took {took:?}{}",
         worker_records(&f)
     );
-    assert_eq!(helpers(&f), ["attempt1-aa11"]);
+    assert_eq!(helpers(&f), ["builder1-aa11"]);
     // While the first still works, nothing else starts.
     let again = Instant::now();
     let (held, held_err, _) = attempts(&f, &["start"]);
@@ -399,9 +399,9 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
         again.elapsed(),
         worker_records(&f)
     );
-    assert_eq!(helpers(&f), ["attempt1-aa11"]);
+    assert_eq!(helpers(&f), ["builder1-aa11"]);
     // Once it is stopped, the next one takes its turn, and then the last.
-    let (_, _, code) = ns(&f, &["stop-shift", "--run", "night-attempt1-aa11"]);
+    let (_, _, code) = ns(&f, &["stop-shift", "--run", "night-builder1-aa11"]);
     assert_eq!(code, 0);
     settled(&f);
     let (next, _, _) = attempts(&f, &["start"]);
@@ -412,7 +412,7 @@ fn one_after_the_other_starts_the_next_only_when_one_has_ended() {
     assert!(last.contains("ok attempt 3 started on quick"), "{last}");
     assert_eq!(
         helpers(&f),
-        ["attempt1-aa11", "attempt2-aa11", "attempt3-aa11"]
+        ["builder1-aa11", "builder2-aa11", "builder3-aa11"]
     );
     // The last attempt finishes before its folder is cleaned up, so nothing writes into it then.
     settled(&f);
@@ -437,8 +437,8 @@ fn an_item_not_set_for_several_attempts_is_worked_once() {
     // The usual single helper still works such an item, under its usual name.
     let (helper, err, code) = ns(&f, &["start-helper", "--item", "bb22", "--worker", "quick"]);
     assert_eq!(code, 0, "{helper}{err}");
-    assert_eq!(helpers(&f), ["helper-bb22"]);
-    ended(&f, "helper-bb22");
+    assert_eq!(helpers(&f), ["builder-bb22"]);
+    ended(&f, "builder-bb22");
 }
 
 /// Wait until `helper`'s worker has recorded its exit, so nothing it runs still holds the shift's

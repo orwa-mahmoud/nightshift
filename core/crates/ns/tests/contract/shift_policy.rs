@@ -3,7 +3,7 @@
 
 use crate::support::{compare, Fixture};
 
-const GOOD: &str = r#"{"toolingPolicy":"existing-tools","schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","deadlineEpoch":1765500000,"budgets":{"item-1":3600},"receipts":{"evidence":{"check":"block"}},"workers":{"coordinator":{"model":"opus"}},"launchScope":"bypassPermissions","note":null}"#;
+const GOOD: &str = r#"{"toolingPolicy":"existing-tools","schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","deadlineEpoch":1765500000,"budgets":{"item-1":3600},"receipts":{"evidence":{"check":"block"}},"agents":{"coordinator":{"model":"opus"}},"launchScope":"bypassPermissions","note":null}"#;
 
 #[test]
 fn get_matches_the_shell_runtime() {
@@ -59,11 +59,11 @@ const RULES: &str = r#"{
   "shift": {"hours": 6, "copyIn": [".env", "a b"], "isolation": "worktree"},
   "receipts": {"evidence": {"check": "report"}},
   "catalogs": {"gates": {"paths": ["g"], "template": "t.md"}},
-  "workers": {"coordinator": {"model": "opus", "fallback": [{"model": "b", "host": "a"}]}}
+  "agents": {"coordinator": {"model": "opus", "fallback": [{"model": "b", "host": "a"}]}}
 }
 "#;
 
-const SNAPSHOT: &str = r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","toolingPolicy":"existing-tools","allowances":[{"category":"containers","scope":"exact-plan","provenance":"one-shift","plan":{"workTarget":"/w","digest":"0000000000000000000000000000000000000000000000000000000000000000","commands":["docker run x"]}},{"category":"sudo","scope":"category","provenance":"rules"}],"shift":{"hours":2,"copyIn":[]},"workers":{"helper":{"fallback":[{"model":"z","host":"cursor"}]}}}"#;
+const SNAPSHOT: &str = r#"{"schemaVersion":1,"shiftId":"0123456789abcdef","createdAt":"2026-12-12T00:00:00Z","source":"composition","verificationLevel":"final","toolingPolicy":"existing-tools","allowances":[{"category":"containers","scope":"exact-plan","provenance":"one-shift","plan":{"workTarget":"/w","digest":"0000000000000000000000000000000000000000000000000000000000000000","commands":["docker run x"]}},{"category":"sudo","scope":"category","provenance":"rules"}],"shift":{"hours":2,"copyIn":[]},"agents":{"builder":{"fallback":[{"model":"z","host":"cursor"}]}}}"#;
 
 #[test]
 fn resolve_matches_the_shell_runtime() {

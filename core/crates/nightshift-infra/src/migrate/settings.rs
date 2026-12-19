@@ -1,6 +1,21 @@
 //! Migrating settings: fields renamed or retired in the rules and the shift policies.
 
-use super::{at, cached_doc, fs, is_plain_file, renamed_setting, Plan, Record, RowKind, Value};
+use nightshift_domain::migrate::carried;
+
+use super::{
+    at, cached_doc, fs, is_plain_file, renamed_setting, walk, Moves, Plan, Record, RowKind, Value,
+};
+
+/// The file names of the copies of the rules a shift keeps: its own rules, and the last copy the
+/// rules reader kept of each layer.
+const RULES_COPIES: [&str; 4] = [
+    "rules.json",
+    "last-rules.json",
+    "last-rules-member.json",
+    "last-rules-run.json",
+];
+/// The file name of a shift's saved policy.
+const POLICY_COPY: &str = "shift-policy.json";
 
 impl Plan<'_> {
     /// Settings blocks under their current names, then settings no version reads.
@@ -17,7 +32,8 @@ impl Plan<'_> {
         }
     }
 
-    /// One field key's earlier names in the settings file it lives in.
+    /// One field key's earlier names in the settings file it lives in. A file every shift keeps
+    /// its own copy of is left to [`Plan::saved_settings`].
     pub(super) fn renamed_field(
         &self,
         fkey: &str,
@@ -31,6 +47,9 @@ impl Plan<'_> {
         let Some((file, newv)) = last.split_once('#') else {
             return;
         };
+        if self.per_shift_file(file) {
+            return;
+        }
         let Some(rel) = self.live_file(file).filter(|r| is_plain_file(&self.abs(r))) else {
             return;
         };
@@ -71,6 +90,9 @@ impl Plan<'_> {
                 let Some((file, p)) = line.split_once('#') else {
                     continue;
                 };
+                if self.per_shift_file(file) {
+                    continue;
+                }
                 let load = || {
                     self.live_file(file)
                         .filter(|r| is_plain_file(&self.abs(r)))
@@ -81,6 +103,65 @@ impl Plan<'_> {
                         self.cur(file).unwrap_or_default(),
                         p.to_owned(),
                     ));
+                }
+            }
+        }
+    }
+}
+
+impl Plan<'_> {
+    /// Whether the settings file key `file` names a file each shift keeps a copy of.
+    fn per_shift_file(&self, file: &str) -> bool {
+        self.site
+            .table()
+            .path_at(nightshift_domain::layout::LAYOUT_VERSION, file)
+            .is_some_and(nightshift_domain::layout::is_per_shift)
+    }
+
+    /// Every copy of the settings a shift keeps, live or filed, in the folder the moves of `map`
+    /// give it: its own rules and the last copies the rules reader kept, and its saved policy,
+    /// each with the earlier names of its settings renamed and the retired ones removed as the
+    /// project's own files are.
+    pub(super) fn saved_settings(&self, map: &Moves, out: &mut Vec<Record>) {
+        let project = self.cur("rules").unwrap_or_default();
+        let mut copies: Vec<(String, String, &str)> = Vec::new();
+        walk(&self.ns, &self.ns, &mut |rel, is_file| {
+            if !is_file {
+                return;
+            }
+            let now = carried(map, rel);
+            let name = now.rsplit('/').next().unwrap_or_default();
+            if RULES_COPIES.contains(&name) && now != project {
+                copies.push((rel.to_owned(), now, "rules"));
+            } else if name == POLICY_COPY {
+                copies.push((rel.to_owned(), now, "shift-policy"));
+            }
+        });
+        copies.sort();
+        for (rel, now, file) in copies {
+            let Some(mut doc) = self.json_doc(&rel) else {
+                continue;
+            };
+            for fkey in self.kind_keys(RowKind::Field) {
+                let paths = self.paths(&fkey);
+                let Some((last, earlier)) = paths.split_last() else {
+                    continue;
+                };
+                let Some(newv) = last.strip_prefix(&format!("{file}#")) else {
+                    continue;
+                };
+                for old in earlier {
+                    let oldv = old.split_once('#').map_or(old.as_str(), |(_, v)| v);
+                    renamed_setting(&mut doc, (&rel, &now), oldv, newv, out);
+                }
+            }
+            for key in self.kind_keys(RowKind::Retired) {
+                for line in self.paths(&key) {
+                    if let Some(p) = line.strip_prefix(&format!("{file}#")) {
+                        if at(&doc, p).is_some() {
+                            out.push(Record::Retire(now.clone(), p.to_owned()));
+                        }
+                    }
                 }
             }
         }

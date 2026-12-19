@@ -51,6 +51,8 @@ pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
 pub const AGENTS_FOLDER: &str = "agents";
 /// The folder layout 3 kept a shift's agents in.
 pub const LAYOUT_3_AGENTS_FOLDER: &str = "helpers";
+/// The folder layout 3 kept runtime files in, inside a shift's folder, an agent's and at the top.
+pub const LAYOUT_3_RUNTIME_FOLDER: &str = "run";
 
 /// The folder a per-shift key resolves in when no single shift is named.
 pub const UNNAMED_SHIFT: &str = ".unnamed";
@@ -293,19 +295,19 @@ pub fn shift_name_ok(name: &str) -> bool {
         || name.contains('\n'))
 }
 
-/// Whether `role` is one an agent's folder is named for: `helper`, `review`, or one lane of an
-/// item's several attempts or of its judges, `attempt<n>` and `judge<n>`.
+/// Whether `n` numbers a candidate or a Judge: one to three digits, no leading zero.
+#[must_use]
+pub fn lane_number_ok(n: &str) -> bool {
+    !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Whether `role` is one an agent's folder is named for: `builder`, `review`, the Builder of one
+/// candidate of a competition, `builder<n>`, or one of its Judges, `judge<n>`.
 #[must_use]
 pub fn agent_role_ok(role: &str) -> bool {
-    let lane = |word: &str| {
-        role.strip_prefix(word).is_some_and(|n| {
-            !n.is_empty()
-                && n.len() <= 3
-                && !n.starts_with('0')
-                && n.bytes().all(|b| b.is_ascii_digit())
-        })
-    };
-    role == "helper" || role == "review" || lane("attempt") || lane("judge")
+    use crate::run_records::{BUILDER, JUDGE, REVIEW};
+    let lane = |word: &str| role.strip_prefix(word).is_some_and(lane_number_ok);
+    role == BUILDER || role == REVIEW || lane(BUILDER) || lane(JUDGE)
 }
 
 /// Every shift name, in byte order: each folder under the shifts folder, and each agent kept
@@ -654,22 +656,22 @@ mod tests {
                 "shifts",
                 "shifts/night",
                 "shifts/night/agents",
-                "shifts/night/agents/helper-ab12",
+                "shifts/night/agents/builder-ab12",
             ],
         );
         view.files.insert(
-            "shifts/night/agents/helper-ab12/runtime/helper".into(),
+            "shifts/night/agents/builder-ab12/runtime/helper".into(),
             "parent=night\nitem=ab12\n".into(),
         );
         let t = table();
         assert_eq!(
             shifts(&view),
-            vec!["night".to_owned(), "night-helper-ab12".to_owned()]
+            vec!["night".to_owned(), "night-builder-ab12".to_owned()]
         );
         let layout = Layout {
             table: &t,
             view: &view,
-            named_shift: Some("night-helper-ab12"),
+            named_shift: Some("night-builder-ab12"),
         };
         assert_eq!(
             layout.relative("punch-list", "").as_deref(),
@@ -677,7 +679,7 @@ mod tests {
         );
         assert_eq!(
             layout.relative("armed", "").as_deref(),
-            Some("shifts/night/agents/helper-ab12/runtime/.shift-armed")
+            Some("shifts/night/agents/builder-ab12/runtime/.shift-armed")
         );
     }
 

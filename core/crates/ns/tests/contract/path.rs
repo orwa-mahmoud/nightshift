@@ -17,7 +17,7 @@ fn path_matches_the_shell_runtime_on_every_layout() {
     several.file("shifts/night/punch-list.md", "x\n");
     several.file("shifts/day/punch-list.md", "x\n");
     several.file(
-        "shifts/night/agents/helper-ab12/runtime/helper",
+        "shifts/night/agents/builder-ab12/runtime/helper",
         "parent=night\nitem=ab12\n",
     );
 
@@ -26,7 +26,7 @@ fn path_matches_the_shell_runtime_on_every_layout() {
             None,
             Some("night"),
             Some("day"),
-            Some("night-helper-ab12"),
+            Some("night-builder-ab12"),
             Some(".bad"),
         ] {
             for args in [
