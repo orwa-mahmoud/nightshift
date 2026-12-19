@@ -46,7 +46,7 @@ they mention in the same folder.
 
 Skills come from sources, listed under **Skills** on the Characters page:
 
-- **Your skills** — kept in the app folder, under `skills/<key>/SKILL.md`. Make one with
+- **Your skills** — kept in the app folder, in a folder under `skills/` named by its key. Make one with
   **New skill**: a key of lowercase letters and digits joined by hyphens, which never changes, a
   one-line description and the instructions. Change its description or instructions at any time.
 - **Libraries** — local folders of skill packages you add by a name and the folder's full path.
