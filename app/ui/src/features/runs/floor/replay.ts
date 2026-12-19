@@ -102,7 +102,7 @@ export interface FloorState {
 export const workerId = (role: HelperRole, lane: number | null, itemId: string): string => `${role}${lane === null ? "" : String(lane)}-${itemId}`;
 
 /** The span the timeline covers, from its first moment to its last; null before anything happened. */
-export const spanOf = (events: readonly TimelineEvent[]): { readonly from: number; readonly to: number } | null => {
+export const spanOf = (events: readonly Pick<TimelineEvent, "at">[]): { readonly from: number; readonly to: number } | null => {
   const times = events.map((event) => Date.parse(event.at)).filter((time) => !Number.isNaN(time));
   return times.length === 0 ? null : { from: Math.min(...times), to: Math.max(...times) };
 };

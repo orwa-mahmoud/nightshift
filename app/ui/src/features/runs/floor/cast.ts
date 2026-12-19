@@ -4,6 +4,7 @@ import { RUN_ROLES } from "@contracts/runs";
 import { SECOND_MS } from "@core/time";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { COORDINATOR, workerId } from "./replay";
+import type { Expression } from "./scene/figure";
 import { type SeatingHistory, seatingOf } from "./seating";
 
 /** One agent of the shift: a model on its host. Two at work at once on one model are two figures. */
@@ -23,6 +24,8 @@ export interface Figure {
 export interface CharacterTag {
   readonly name: string;
   readonly mark: string;
+  /** How it shows on the floor, when the records say; private instructions never reach it. */
+  readonly expression?: Expression | null;
 }
 
 /** A stretch of work as the records hold it; those that name no character have none. */

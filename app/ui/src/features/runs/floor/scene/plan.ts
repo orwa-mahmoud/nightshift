@@ -16,8 +16,10 @@ export const SCREEN = { x: -0.5, z: -0.16, turn: 0.5 } as const;
 const CHAIRS = { near: { x: 0.66, z: 0.86 }, far: { x: 0.4, z: -0.86 } } as const;
 /** Whoever makes the work looks into its screen; whoever reads it looks across the desk. */
 const FACINGS = { near: Math.atan2(SCREEN.x - CHAIRS.near.x, SCREEN.z - CHAIRS.near.z), far: 0 } as const;
-/** Where the item's paper lies. */
-export const PAPER = { x: 0.8, z: 0.12 } as const;
+/** Where a paper lies at a workplace: the item's own at the first. */
+export const PAPER = { x: 0.8, y: DESK.top + 0.01, z: 0.28 } as const;
+/** Where a paper lies that is read across the desk, from the middle of the workplace its reader sits at: within reach of its chair. */
+const READ_AT = { x: CHAIRS.far.x + 0.12, z: -0.28 } as const;
 /** How high somebody sits. */
 export const SITS = SEAT_HEIGHT - 0.21;
 
@@ -149,8 +151,11 @@ export interface DeskPlan {
   readonly itemId: string | null;
   /** The middle of its top. */
   readonly middle: Vector3Like;
+  readonly width: number;
   /** Where the item's paper lies on it, and how far that is turned about the vertical. */
   readonly paper: { readonly at: Vector3Like; readonly turn: number };
+  /** Where a paper lies that the agent of each chair makes or reads, within its reach: for those who are away too. */
+  readonly papers: ReadonlyMap<string, Vector3Like>;
   readonly seats: readonly SeatPlan[];
 }
 
@@ -184,7 +189,12 @@ export const planOf = (stage: Stage, places: DeskPlaces, bounds: Box, furniture:
       id: desk.id,
       itemId: desk.itemId,
       middle: { x: (top.minX + top.maxX) / 2, y: DESK.top, z },
-      paper: { at: { x: x + PAPER.x, y: DESK.top, z: z + PAPER.z }, turn: 0 },
+      width: widthOf(desk),
+      paper: { at: { x: x + PAPER.x, y: PAPER.y, z: z + PAPER.z }, turn: 0 },
+      papers: new Map([...desk.chairs].map(([agentId, { side, index }]) => {
+        const lies = side === SIDES.near ? PAPER : READ_AT;
+        return [agentId, { x: x + index * WORKPLACE + lies.x, y: PAPER.y, z: z + lies.z }];
+      })),
       seats: seatsOf(stage, places, desk),
     };
   }),

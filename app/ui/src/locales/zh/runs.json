@@ -149,7 +149,16 @@
       "stale": "读数已过时",
       "limited": "已达上限",
       "resetsIn": "{{time}}后重置",
-      "resetDue": "已到重置时间，尚未确认"
+      "resetDue": "已到重置时间，尚未确认",
+      "title": "用量额度",
+      "windows": {
+        "five-hour": "5 小时",
+        "weekly": "一周",
+        "monthly": "一个月",
+        "unspecified": "限额"
+      },
+      "draws": "使用者：{{who}}。",
+      "waits": "在限额处等待：{{who}}。"
     },
     "competition": {
       "presenting": "正在展示候选 {{candidate}}。",
@@ -190,6 +199,23 @@
       "combined": "结果合并了候选 {{candidates}}。",
       "noWinner": "没有选出候选。",
       "voteDiffers": "投票曾倾向候选 {{candidate}}。"
+    },
+    "scene": "班次现场的 3D 画面。旁边的列表写明了画面中的内容。",
+    "atDesks": "工位上",
+    "review": {
+      "made": "工作已完成，放在桌上等待。",
+      "reading": "复查者正在查看工作。",
+      "found": "复查者发现了问题。",
+      "foundSerious": "复查者发现了严重问题。",
+      "returned": "复查者要求修改，并退回了工作。",
+      "fixing": "正在修改。",
+      "approved": "复查者批准了这项工作。",
+      "integrated": "已批准的工作已合入。",
+      "ended": "复查已结束，没有记录结论。",
+      "checkFailed": "有一项检查失败。",
+      "mergeFailed": "这项工作未能合并。",
+      "cancelled": "复查中途停止。",
+      "round": "第 {{round}} 轮复查。"
     }
   },
   "hero": {

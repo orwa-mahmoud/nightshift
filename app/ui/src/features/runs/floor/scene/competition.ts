@@ -1,8 +1,12 @@
-import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Sprite, Vector3 } from "three";
+import { Group, MathUtils, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Sprite, Vector3 } from "three";
 import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf, type Vote } from "./competition-state";
+import type { Spot } from "./energy-route";
+import { type Expression, EXPRESSIONS } from "./figure";
 import { MATERIALS } from "./palette";
+import { DESK, PAPER } from "./plan";
+import { magnifier } from "./props";
 import { POSES } from "./robot";
-import { at, badge, ball, block, drawing, FONT, post, type Solid, writeLines } from "./shapes";
+import { at, badge, ball, block, discard, drawing, FONT, named, post, type Solid, writeLines } from "./shapes";
 
 /** What somebody at the table does with its body. */
 export const TABLE_POSES = { listen: POSES.wait, examine: POSES.read, note: "note", present: "present", vote: "vote", celebrate: "celebrate", applaud: "applaud", shrug: "shrug" } as const;
@@ -21,28 +25,20 @@ export interface Cue {
 
 /** An agent's figure, which its owner seats, moves and disposes. */
 export interface SeatedFigure {
-  act(cue: Cue): void;
-}
-
-/** How a character shows while it judges; it changes no vote and no result. */
-export const CHARACTER_HINTS = { inspector: "inspector", cheerful: "cheerful" } as const;
-export type CharacterHint = (typeof CHARACTER_HINTS)[keyof typeof CHARACTER_HINTS];
-
-/** A place on the floor of the room. */
-export interface FloorSpot {
-  readonly x: number;
-  readonly z: number;
+  /** Null once the table has nothing more for it to do. */
+  act(cue: Cue | null): void;
 }
 
 /** One item's competition and who sits at its desk, at one instant of the shift. */
 export interface CompetitionInput {
-  readonly desk: FloorSpot;
-  /** Where the presentation board stands and which way it faces; null for the end of the table. */
-  readonly board: (FloorSpot & { readonly facing: number }) | null;
+  /** The middle of the item's desk, and how wide it is. */
+  readonly desk: Spot & { readonly width: number };
+  /** Where each candidate's paper lies on the desk; one without a place lies at its far side. */
+  readonly papers: ReadonlyMap<number, Spot>;
   /** The Builders at the desk, each with the candidate it built. A candidate whose Builder has left has no entry. */
-  readonly builders: readonly { readonly agentId: string; readonly candidate: number; readonly seat: FloorSpot }[];
+  readonly builders: readonly { readonly agentId: string; readonly candidate: number; readonly seat: Spot }[];
   /** The Judges at the desk, each with its number in the records. */
-  readonly judges: readonly { readonly agentId: string; readonly judge: number; readonly seat: FloorSpot; readonly character: CharacterHint | null }[];
+  readonly judges: readonly { readonly agentId: string; readonly judge: number; readonly seat: Spot; readonly expression: Expression | null }[];
   readonly record: CompetitionRecord;
   readonly clock: CompetitionClock;
   /** Shows each state as it ends up, with nothing on the way. */
@@ -57,42 +53,20 @@ export interface CompetitionHost {
   readonly say: (fact: CompetitionFact) => string;
 }
 
-const HEIGHT = 0.9;
-const ON_TABLE = HEIGHT + 0.05;
-/** Room between a seat and the table's edge, and the least the table measures from its middle. */
-const CLEARANCE = 0.5;
-const LEAST = { across: 1.3, deep: 0.5 } as const;
-const BOARD = { width: 2.4, height: 1.5, middle: 1.75, aside: 1.35 } as const;
+/** The board stands behind the Judges, over their heads: the Builders across from them see it, and people pass beneath it. */
+export const BOARD = { width: 2.4, height: 1.5, middle: 2.85, behind: 1.42 } as const;
+/** How far a raised paper stands before the board. */
+const BEFORE_BOARD = 0.09;
+/** Where papers without a place of their own lie, from the middle of the desk. */
+const SPARE = { across: 0.8, z: -0.24 } as const;
+/** How high the face of somebody seated is. */
+const FACE = 1.4;
 const [WIDE, TALL] = [1024, 640];
 const GOLD = MATERIALS.cap;
 const FADED = "#b9bcc6";
 /** One accent for each candidate; its number is always beside it. */
 const ACCENTS = ["#6f7fd8", "#d97757", "#58b09c", "#9b7fd4", "#c8953f", "#4f8fb8"];
 const accentOf = (candidate: number): string => ACCENTS[(candidate - 1) % ACCENTS.length] ?? MATERIALS.metal;
-
-const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
-
-/** Takes a part away and frees what it holds on the graphics card. */
-const discard = (root: Object3D): void => {
-  root.removeFromParent();
-  root.traverse((node) => {
-    if (node instanceof Sprite) {
-      node.material.map?.dispose();
-      node.material.dispose();
-    } else if (isMesh(node)) {
-      node.geometry.dispose();
-      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-        if (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) material.map?.dispose();
-        material.dispose();
-      }
-    }
-  });
-};
-
-const named = <T extends Object3D>(name: string, shape: T): T => {
-  shape.name = name;
-  return shape;
-};
 
 const numbered = (candidate: number, scale: number): Sprite => badge(String(candidate), "#ffffff", accentOf(candidate), scale);
 
@@ -128,16 +102,6 @@ const notes = (): Group => {
   return prop;
 };
 
-const magnifier = (): Group => {
-  const prop = named("magnifier", new Group());
-  const rim = at(post(0.12, 0.12, 0.025, MATERIALS.metal), 0, 0.3, 0);
-  const glass = at(post(0.1, 0.1, 0.03, "#cfeaf5", { transparent: true, opacity: 0.55 }), 0, 0.3, 0);
-  rim.rotation.x = Math.PI / 2;
-  glass.rotation.x = Math.PI / 2;
-  prop.add(at(post(0.02, 0.026, 0.2, MATERIALS.woodDark), 0, 0.1, 0), rim, glass);
-  return prop;
-};
-
 const trophy = (name: string, size: number): Group => {
   const prop = named(name, new Group());
   const shine = { roughness: 0.25, metalness: 0.55 };
@@ -169,52 +133,19 @@ interface Part {
   readonly hold: Hold | null;
 }
 
-/** The table's measures, in its own frame: the Builders sit on its near side, the Judges across from them. */
-interface Layout {
-  readonly turn: number;
-  /** Half its width and half its depth. */
-  readonly across: number;
-  readonly deep: number;
-  readonly board: Vector3;
-  readonly boardTurn: number;
-}
+const middleOf = (spots: readonly Spot[], fallback: Spot): Vector3 =>
+  spots.length === 0 ? new Vector3(fallback.x, 0, fallback.z) : spots.reduce<Vector3>((sum, { x, z }) => sum.add(new Vector3(x, 0, z)), new Vector3()).divideScalar(spots.length);
 
-const UP = new Vector3(0, 1, 0);
-
-const middleOf = (seats: readonly FloorSpot[], fallback: FloorSpot): Vector3 =>
-  seats.length === 0 ? new Vector3(fallback.x, 0, fallback.z) : seats.reduce<Vector3>((sum, { x, z }) => sum.add(new Vector3(x, 0, z)), new Vector3()).divideScalar(seats.length);
-
-/** A place in the room, in the frame of a table that stands at `desk` and is turned. */
-const inFrame = ({ x, z }: FloorSpot, desk: FloorSpot, turn: number): Vector3 => new Vector3(x - desk.x, 0, z - desk.z).applyAxisAngle(UP, -turn);
-
-const layoutOf = ({ desk, board, builders, judges }: CompetitionInput): Layout => {
-  const [near, far] = [builders.map(({ seat }) => seat), judges.map(({ seat }) => seat)];
-  const between = middleOf(near, desk).sub(middleOf(far, desk));
-  const turn = between.lengthSq() < 1e-6 ? 0 : Math.atan2(between.x, between.z);
-  const seats = [...near, ...far].map((seat) => inFrame(seat, desk, turn));
-  const across = Math.max(LEAST.across, ...seats.map(({ x }) => Math.abs(x) + CLEARANCE));
-  const deep = Math.max(LEAST.deep, Math.min(...seats.map(({ z }) => Math.abs(z)), LEAST.deep + CLEARANCE * 2) - CLEARANCE);
-  return board === null
-    ? { turn, across, deep, board: new Vector3(-across - BOARD.aside, 0, 0), boardTurn: Math.PI / 4 }
-    : { turn, across, deep, board: inFrame(board, desk, turn), boardTurn: board.facing - turn };
-};
-
-/** The table itself: its top, its legs, and the board at its end. */
-class Furniture {
-  readonly group = new Group();
+/** The presentation board, on its two posts. */
+class Board {
+  readonly group = named("board", new Group());
   readonly face: Mesh<PlaneGeometry, MeshBasicMaterial>;
 
-  constructor({ turn, across, deep, board, boardTurn }: Layout) {
-    this.group.rotation.y = turn;
-    this.group.add(named("table", at(block(across * 2, 0.08, deep * 2, MATERIALS.wood, 0.04), 0, HEIGHT, 0)));
-    for (const x of [-1, 1]) for (const z of [-1, 1]) this.group.add(at(post(0.045, 0.06, HEIGHT - 0.04, MATERIALS.woodDark), x * (across - 0.16), (HEIGHT - 0.04) / 2, z * (deep - 0.14)));
-    const stand = named("board", at(new Group(), board.x, 0, board.z));
-    stand.rotation.y = boardTurn;
-    stand.add(at(block(BOARD.width + 0.12, BOARD.height + 0.12, 0.07, MATERIALS.woodDark, 0.03), 0, BOARD.middle, 0));
-    for (const side of [-1, 1]) stand.add(at(post(0.03, 0.04, BOARD.middle, MATERIALS.metal), side * (BOARD.width / 2 - 0.2), BOARD.middle / 2, -0.07));
+  constructor() {
+    this.group.add(at(block(BOARD.width + 0.12, BOARD.height + 0.12, 0.07, MATERIALS.woodDark, 0.03), 0, BOARD.middle, 0));
+    for (const side of [-1, 1]) this.group.add(at(post(0.03, 0.04, BOARD.middle, MATERIALS.metal), side * (BOARD.width / 2 - 0.1), BOARD.middle / 2, -0.07));
     this.face = at(new Mesh(new PlaneGeometry(BOARD.width, BOARD.height), new MeshBasicMaterial({ color: "#ffffff" })), 0, BOARD.middle, 0.045);
-    stand.add(this.face);
-    this.group.add(stand);
+    this.group.add(this.face);
   }
 }
 
@@ -366,33 +297,33 @@ const makePaper = (candidate: number): CandidatePaper => {
 const smooth = (share: number): number => share * share * (3 - 2 * share);
 
 /**
- * An item's desk while its candidates are judged: the table, the board and the numbered papers on
- * it, and the cues of everyone seated there. What it shows follows from its input alone, so one
- * instant always gives one picture. Its figures stay their owner's: it only tells them what to do.
+ * An item's desk while its candidates are judged: the board and the numbered papers brought to it, and
+ * the cues of everyone seated there. The desk and the figures stay their owner's: it only tells the
+ * figures what to do. `group` holds world coordinates. What it shows follows from its input alone, so
+ * one instant always gives one picture.
  */
 export class CompetitionTable {
   readonly group = new Group();
+  readonly #board = new Board();
   readonly #papers = new Map<number, CandidatePaper>();
   readonly #props = new Map<string, { readonly key: string; readonly object: Group }>();
   /** Everyone given a cue by the last picture. */
   #seated = new Set<string>();
-  #furniture: Furniture | null = null;
-  #layout = "";
-  #board = "";
+  #drawn = "";
   #shared: Group | null = null;
 
-  constructor(private readonly host: CompetitionHost) {}
+  constructor(private readonly host: CompetitionHost) {
+    this.group.add(this.#board.group);
+  }
 
   /** Shows one instant, and gives the state it shows. */
   show(input: CompetitionInput): CompetitionState {
     const state = competitionAt(input.record, input.clock);
-    const layout = layoutOf(input);
-    this.group.position.set(input.desk.x, 0, input.desk.z);
-    const furniture = this.#furnish(layout);
-    this.#draw(furniture.face, state);
-    this.#layPapers(input, state, layout, furniture.group);
-    this.#shareTrophy(input, state, furniture.group);
-    this.#direct(input, state, layout);
+    at(this.#board.group, input.desk.x, 0, input.desk.z - BOARD.behind);
+    this.#draw(this.#board.face, state);
+    this.#layPapers(input, state);
+    this.#shareTrophy(input, state);
+    this.#direct(input, state);
     return state;
   }
 
@@ -405,58 +336,40 @@ export class CompetitionTable {
     discard(this.group);
     this.group.clear();
     this.#papers.clear();
-    this.#furniture = null;
     this.#shared = null;
-    this.#layout = "";
-    this.#board = "";
   }
 
-  /** The table for the seats there are; a new one only when they change. */
-  #furnish(layout: Layout): Furniture {
-    const shape = JSON.stringify(layout);
-    if (this.#furniture !== null && shape === this.#layout) return this.#furniture;
-    if (this.#furniture !== null) discard(this.#furniture.group);
-    this.#papers.clear();
-    this.#shared = null;
-    this.#board = "";
-    this.#layout = shape;
-    this.#furniture = new Furniture(layout);
-    this.group.add(this.#furniture.group);
-    return this.#furniture;
-  }
-
-  #draw(face: Furniture["face"], state: CompetitionState): void {
+  #draw(face: Board["face"], state: CompetitionState): void {
     const view = boardView(state, this.host.say);
     const shown = JSON.stringify(view);
-    if (shown === this.#board) return;
-    this.#board = shown;
+    if (shown === this.#drawn) return;
+    this.#drawn = shown;
     face.material.map?.dispose();
     face.material.map = drawBoard(view);
     face.material.needsUpdate = true;
   }
 
   /** Lays each candidate's paper before its Builder, or holds it up on the board while it is presented. */
-  #layPapers({ desk, builders, clock, reducedMotion }: CompetitionInput, state: CompetitionState, { turn, across, deep, board, boardTurn }: Layout, table: Group): void {
+  #layPapers({ desk, papers, clock, reducedMotion }: CompetitionInput, state: CompetitionState): void {
     for (const [number, { group }] of this.#papers) {
       if (state.candidates.some((candidate) => candidate.number === number)) continue;
       discard(group);
       this.#papers.delete(number);
     }
     const taken = state.resolution.kind === "final" ? sharersOf(state.resolution.choice) : [];
-    const onBoard = new Vector3(0, BOARD.middle, 0.09).applyAxisAngle(UP, boardTurn).add(board);
     state.candidates.forEach((candidate, index) => {
       const { number } = candidate;
       let paper = this.#papers.get(number);
       if (paper === undefined) {
         paper = makePaper(number);
         this.#papers.set(number, paper);
-        table.add(paper.group);
+        this.group.add(paper.group);
       }
-      const builder = builders.find((one) => one.candidate === number);
-      const x = builder === undefined ? ((index + 0.5) / state.candidates.length - 0.5) * across * 1.6 : inFrame(builder.seat, desk, turn).x;
+      const { x, z } = papers.get(number) ?? { x: desk.x + ((index + 0.5) / state.candidates.length - 0.5) * desk.width * SPARE.across, z: desk.z + SPARE.z };
       const raised = this.#raised(candidate, state, clock, reducedMotion);
-      paper.group.position.set(x, ON_TABLE, deep - 0.3).lerp(onBoard, raised);
-      paper.group.rotation.set((raised * Math.PI) / 2, raised * boardTurn, 0, "YXZ");
+      const toBoard = (from: number, to: number): number => MathUtils.lerp(from, to, raised);
+      at(paper.group, toBoard(x, desk.x), toBoard(PAPER.y, BOARD.middle), toBoard(z, desk.z - BOARD.behind + BEFORE_BOARD));
+      paper.group.rotation.x = (raised * Math.PI) / 2;
       paper.group.scale.setScalar(1 + raised * 1.1);
       const plain = candidate.eliminated === null ? MATERIALS.paper : FADED;
       paper.sheet.material.color.set(taken.includes(number) ? GOLD : plain);
@@ -472,24 +385,25 @@ export class CompetitionTable {
   }
 
   /** A combined result has one trophy on the table, for everyone whose work is in it. */
-  #shareTrophy({ clock, reducedMotion }: CompetitionInput, { resolution }: CompetitionState, table: Group): void {
+  #shareTrophy({ desk, clock, reducedMotion }: CompetitionInput, { resolution }: CompetitionState): void {
     if (resolution.kind !== "final" || sharersOf(resolution.choice).length < 2) {
       if (this.#shared !== null) discard(this.#shared);
       this.#shared = null;
       return;
     }
     if (this.#shared === null) {
-      this.#shared = at(trophy("trophy:shared", 1), 0, ON_TABLE, 0);
-      table.add(this.#shared);
+      this.#shared = trophy("trophy:shared", 1);
+      this.group.add(this.#shared);
     }
+    at(this.#shared, desk.x, DESK.top, desk.z);
     const grown = reducedMotion ? 1 : smooth(Math.min(1, (clock.at - resolution.since) / clock.gesture));
     this.#shared.scale.setScalar(Math.max(0.01, grown * 1.5));
   }
 
   /** Gives everyone at the table its cue, and lets go of whoever has left it. */
-  #direct(input: CompetitionInput, state: CompetitionState, layout: Layout): void {
+  #direct(input: CompetitionInput, state: CompetitionState): void {
     const { clock, reducedMotion } = input;
-    const parts = this.#partsOf(input, state, layout);
+    const parts = this.#partsOf(input, state);
     this.#release([...this.#seated].filter((agentId) => !parts.has(agentId)));
     this.#seated = new Set(parts.keys());
     for (const [agentId, { pose, since, gaze, hold }] of parts) {
@@ -512,26 +426,26 @@ export class CompetitionTable {
 
   #release(agentIds: readonly string[]): void {
     for (const agentId of agentIds) {
-      this.host.figureOf(agentId)?.act({ pose: TABLE_POSES.listen, held: 1, gaze: null, prop: null });
+      this.host.figureOf(agentId)?.act(null);
       const held = this.#props.get(agentId);
       if (held !== undefined) discard(held.object);
       this.#props.delete(agentId);
     }
   }
 
-  #partsOf(input: CompetitionInput, state: CompetitionState, { turn, board, deep }: Layout): ReadonlyMap<string, Part> {
-    const { desk, builders, judges, clock } = input;
-    const inRoom = (place: Vector3): Vector3 => place.applyAxisAngle(UP, turn).add(new Vector3(desk.x, 0, desk.z));
+  #partsOf({ desk, builders, judges, papers, clock }: CompetitionInput, state: CompetitionState): ReadonlyMap<string, Part> {
+    const presenter = builders.filter(({ candidate }) => candidate === state.presenting);
     const sights: Sights = {
       since: state.since ?? clock.at,
-      board: inRoom(new Vector3(board.x, BOARD.middle, board.z)),
-      papers: inRoom(new Vector3(0, ON_TABLE, deep - 0.3)),
-      judges: middleOf(judges.map(({ seat }) => seat), desk).setY(1.1),
+      papers: middleOf([...papers.values()], desk).setY(PAPER.y),
+      speaker: middleOf((presenter.length > 0 ? presenter : builders).map(({ seat }) => seat), desk).setY(FACE),
+      board: new Vector3(desk.x, BOARD.middle, desk.z - BOARD.behind),
+      judges: middleOf(judges.map(({ seat }) => seat), desk).setY(FACE),
     };
     const parts = new Map<string, Part>();
-    for (const { agentId, judge, character } of judges) {
+    for (const { agentId, judge, expression } of judges) {
       const ballot = state.ballots.find((one) => one.judge === judge);
-      parts.set(agentId, judgePart(state, ballot, character, sights));
+      parts.set(agentId, judgePart(state, ballot, expression, sights));
     }
     const leading = new Set(state.resolution.kind === "final" ? sharersOf(state.resolution.choice) : [state.presenting]);
     // Whoever built several candidates acts for the one that matters now.
@@ -543,22 +457,24 @@ export class CompetitionTable {
 /** Where the people at the table look, and when the last thing happened there. */
 interface Sights {
   readonly since: number;
-  readonly board: Vector3;
   readonly papers: Vector3;
+  /** The face of whoever presents, or the middle of the Builders. */
+  readonly speaker: Vector3;
+  readonly board: Vector3;
   readonly judges: Vector3;
 }
 
 /** A Judge stays neutral until the votes are open, and shows only the vote that was recorded. */
-const judgePart = (state: CompetitionState, ballot: BallotState | undefined, character: CharacterHint | null, { since, board, papers }: Sights): Part => {
+const judgePart = (state: CompetitionState, ballot: BallotState | undefined, expression: Expression | null, { since, speaker, papers }: Sights): Part => {
   const { resolution, phase } = state;
   if (resolution.kind === "final") {
-    const pleased = character === CHARACTER_HINTS.cheerful && resolution.choice.winner !== null;
-    return { pose: pleased ? TABLE_POSES.applaud : TABLE_POSES.listen, since: resolution.since, gaze: board, hold: null };
+    const pleased = expression === EXPRESSIONS.cheerful && resolution.choice.winner !== null;
+    return { pose: pleased ? TABLE_POSES.applaud : TABLE_POSES.listen, since: resolution.since, gaze: speaker, hold: null };
   }
-  if (phase === PHASES.presenting) return { pose: TABLE_POSES.note, since, gaze: board, hold: NOTES };
+  if (phase === PHASES.presenting) return { pose: TABLE_POSES.note, since, gaze: speaker, hold: NOTES };
   if (ballot?.status === BALLOTS.shown) return { pose: TABLE_POSES.vote, since: ballot.since, gaze: null, hold: heldVote(ballot.vote, state.ballots.length === 1) };
-  if (phase === PHASES.gathering || ballot?.status === BALLOTS.sealed) return { pose: TABLE_POSES.listen, since, gaze: board, hold: null };
-  return { pose: TABLE_POSES.examine, since, gaze: papers, hold: character === CHARACTER_HINTS.inspector ? MAGNIFIER : null };
+  if (phase === PHASES.gathering || ballot?.status === BALLOTS.sealed) return { pose: TABLE_POSES.listen, since, gaze: speaker, hold: null };
+  return { pose: TABLE_POSES.examine, since, gaze: papers, hold: expression === EXPRESSIONS.inspector ? MAGNIFIER : null };
 };
 
 /** A Builder presents its candidate in its turn, and takes the final verdict in good spirit. */
