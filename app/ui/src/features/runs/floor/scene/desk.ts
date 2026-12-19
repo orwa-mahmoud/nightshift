@@ -5,7 +5,7 @@ import type { Paper } from "../stage";
 import { SEAT_HEIGHT } from "./bench";
 import { type FloorPalette, MATERIALS } from "./palette";
 import { chairOf, DESK, PAPER, SCREEN, widthOf, WORKPLACE } from "./plan";
-import { at, badge, block, discard, drawing, FONT, nameTag, post, type Solid, writeLines } from "./shapes";
+import { at, badge, block, discard, drawing, FONT, named, nameTag, post, type Solid, writeLines } from "./shapes";
 
 const TOP = DESK.top;
 const HEIGHT = DESK.height;
@@ -13,6 +13,9 @@ const [WIDE, TALL] = [576, 384];
 const EASE = 9;
 /** What nobody sits at has no colour of its own. */
 const VACANT = MATERIALS.metal;
+
+/** Where the mug stands at a workplace, clear of the papers on either side. */
+const MUG = { x: 0.8, z: -0.2 } as const;
 
 /** What a screen shows: the number and the words of the item in hand, over a few lines of work. */
 const drawScreen = (paper: Paper | null, color: string) =>
@@ -91,13 +94,14 @@ class Workplace {
     stand.rotation.y = SCREEN.turn;
     stand.add(at(block(0.4, 0.03, 0.24, MATERIALS.metal, 0.012), 0, 0.015, 0), at(post(0.04, 0.04, 0.2, MATERIALS.metal), 0, 0.1, -0.02), at(block(1.16, 0.8, 0.07, MATERIALS.shell, 0.035), 0, 0.58, 0));
     this.screen = at(block(1.08, 0.72, 0.02, "#ffffff", 0.01, { roughness: 1, emissive: new Color("#ffffff"), emissiveIntensity: 0.95 }), 0, 0.58, 0.04);
+    this.screen.name = "screen";
     this.screen.castShadow = false;
     stand.add(this.screen);
     const keyboard = at(block(0.6, 0.03, 0.2, MATERIALS.shell, 0.012), 0.24, TOP + 0.015, 0.3);
     keyboard.rotation.y = chairOf({ side: SIDES.near, index }).facing + Math.PI;
     for (const z of [-0.051, 0.016, 0.074]) keyboard.add(at(block(0.515, 0.009, 0.03, MATERIALS.metal, 0.004), 0, 0.015, z));
-    this.#mug = [at(post(0.07, 0.06, 0.14, VACANT), 0.5, TOP + 0.07, -0.32), at(block(0.065, 0.08, 0.032, VACANT, 0.015), 0.571, TOP + 0.072, -0.32)];
-    this.group.add(stand, keyboard, ...this.#mug, at(post(0.058, 0.058, 0.01, "#492c26"), 0.5, TOP + 0.141, -0.32));
+    this.#mug = [at(post(0.07, 0.06, 0.14, VACANT), MUG.x, TOP + 0.07, MUG.z), at(block(0.065, 0.08, 0.032, VACANT, 0.015), MUG.x + 0.071, TOP + 0.072, MUG.z)];
+    this.group.add(stand, keyboard, ...this.#mug, at(post(0.058, 0.058, 0.01, "#492c26"), MUG.x, TOP + 0.141, MUG.z));
     this.group.position.x = index * WORKPLACE;
   }
 
@@ -163,10 +167,11 @@ export class Desk {
   #color: string = MATERIALS.metal;
   #shown = "";
   #lamps = 1;
+  #aside = false;
 
   constructor(readonly id: string, leads: boolean, palette: FloorPalette) {
     if (leads) this.group.add(organizer());
-    this.#sheet = at(block(0.3, 0.014, 0.4, MATERIALS.paper, 0.005), PAPER.x, TOP + 0.01, PAPER.z);
+    this.#sheet = named("item-paper", at(block(0.3, 0.014, 0.4, MATERIALS.paper, 0.005), PAPER.x, PAPER.y, PAPER.z));
     this.#sheet.visible = false;
 
     const arm = at(post(0.018, 0.018, 0.5, MATERIALS.metal), -0.06, 0.26, 0);
@@ -295,9 +300,20 @@ export class Desk {
       for (const workplace of this.#workplaces) workplace.draw(paper, this.#color);
       this.#shown = shown;
     }
-    this.#sheet.visible = paper !== null;
+    this.#sheet.visible = paper !== null && !this.#aside;
     this.bubble.visible = paper !== null && paper.decisionIds.length > 0;
     this.light(this.#lamps);
+  }
+
+  /** Puts its paper away while a scene at the desk brings its own. */
+  layAside(aside: boolean): void {
+    this.#aside = aside;
+    this.#sheet.visible = this.#paper !== null && !aside;
+  }
+
+  /** Clears the workplaces off its top, so those across from each other see one another, or puts them back. */
+  clearTop(cleared: boolean): void {
+    for (const { group } of this.#workplaces) group.visible = !cleared;
   }
 
   /** Names the item on the front of the desk; null for none. */

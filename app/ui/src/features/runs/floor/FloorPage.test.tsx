@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "../../../../test/render";
 import { NO_LABELS, stubFetch } from "../../../../test/fetch-stub";
 import type { Stage } from "./stage";
+import { TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "./activity.fixture";
 import { DECISION_ID, SIX_ITEMS, SIX_TIMELINE } from "./six-runs.fixture";
 
 const shown: Stage[] = [];
@@ -22,6 +23,7 @@ vi.mock("./floor-scene", () => ({
     show(stage: Stage): void {
       shown.push(stage);
     }
+    readonly follow = vi.fn();
     readonly repaint = vi.fn();
     readonly direct = direct;
     readonly setTime = vi.fn();
@@ -128,6 +130,44 @@ describe("the shift floor", () => {
     await userEvent.click(screen.getAllByTestId("floor-moment")[2] ?? document.body);
     await waitFor(() => { expect(shown.at(-1)?.paused).toBe(true); });
     expect(screen.getByText("Waiting out a usage limit")).toBeInTheDocument();
+  });
+
+  describe("with records of reviews, votes and allowances", () => {
+    const open = async (reduced = false) => {
+      if (reduced) vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+      stubFetch(({ url }) => {
+        if (url.endsWith("/timeline")) return json(TOLD_TIMELINE);
+        if (url.endsWith("/decisions")) return json({ decisions: [] });
+        if (url === "/api/projects") return json({ listPath: "/x", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }] });
+        return json({ ...RUN, items: TOLD_ITEMS, receipts: [] });
+      });
+      const catalog = start();
+      await screen.findAllByTestId("floor-moment");
+      await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain("floor.seek"); });
+      return async (time: string): Promise<string> => {
+        await catalog.execute({ key: "floor.seek", args: { to: new Date(toldAt(time)).toISOString() }, idempotencyKey: time });
+        return (await screen.findByTestId("floor-scenes")).textContent;
+      };
+    };
+
+    it.each([false, true])("says in words what the scenes show at each moment (less motion: %s)", async (reduced) => {
+      const read = await open(reduced);
+      expect(await read("20:14")).toContain("The Reviewer found something serious.");
+      const sealed = await read("20:32");
+      expect(sealed).toContain("Judge 1 has not voted.");
+      expect(sealed).not.toContain("wins");
+      expect(await read("20:38")).toContain("Judge 2 votes for candidate 1.");
+      const decided = await read("20:41");
+      expect(decided).toContain("Candidate 2 wins.");
+      expect(decided).toContain("Waiting at the limit: Helper on item 3.");
+      expect(await read("20:56")).not.toContain("Waiting at the limit");
+    });
+  });
+
+  it("says nothing of reviews' findings, votes or allowances a shift did not record", async () => {
+    start();
+    await screen.findAllByTestId("floor-moment");
+    expect(screen.queryByTestId("floor-scenes")).not.toBeInTheDocument();
   });
 
   it("opens a station's receipt from the catalog, as a click on the station does", async () => {
