@@ -932,3 +932,22 @@ fn placements_in(sources: &[Source], c: &Catalog) -> Vec<Placement> {
 pub fn placements(prefix: &str, plugin: &Path, site: Option<&Site>, name: &str) -> Vec<Placement> {
     row(name).map_or_default(|c| placements_in(&sources(prefix, plugin, site, name), &c))
 }
+
+#[test]
+fn shipped_catalog_entries_pass_validation() {
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift");
+    let mut failures = Vec::new();
+    for catalog in cat::registry(REGISTRY) {
+        let source = Source {
+            dir: plugin.join(&catalog.shipped),
+            label: catalog.name.clone(),
+            check: true,
+            report: true,
+            owned: false,
+        };
+        held(&[source], &catalog.rule, &mut |problem| {
+            failures.push(format!("{}: {problem}", catalog.name));
+        });
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

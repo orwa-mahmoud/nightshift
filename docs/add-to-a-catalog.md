@@ -19,12 +19,13 @@ no code, and no other file changes: every listing finds a new file on its own.
    general.md for the entry itself and one file per concern beside it. A new group is a folder
    with a `README.md` whose title names it.
 2. **Write it your way.** The template is a starting point; its headings are not required.
-   Nightshift checks only what it reads: a shift's ending and its pasteable item, a gate stack's
-   `Match:` line, and an evidence entry's optional `evidence-check` block. To check yours from the
-   repository root, run
+   Include content beyond headings, comments and metadata. A shift needs an ending and a
+   nonempty `Verify:` instruction in the item copied into the plan. Nightshift also checks a gate
+   stack's `Match:` line, a label's optional color and an evidence kind's optional
+   `evidence-check` block. To check an entry from the repository root, run
    `plugins/nightshift/runtime/ns catalog-index --catalog <catalog> --check-draft <your-file>`.
-3. **Open a pull request** with that one file. For a shift, reference
-   [#21](https://github.com/orwa-mahmoud/nightshift/issues/21). Use a `feat:` PR title for a new catalog entry.
+3. **Open a pull request** with that one file. Use `Refs` with the issue number for your
+   [contribution type](../CONTRIBUTING.md#choose-a-contribution).
 
 ## Only for you
 

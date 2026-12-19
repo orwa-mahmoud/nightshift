@@ -11,7 +11,8 @@ successful first shift. Pull requests are reviewed by the code owners in
 | --- | --- |
 | A recurring workflow for code, research, documents, or other deliverables | [Shift catalog · #21](https://github.com/orwa-mahmoud/nightshift/issues/21) |
 | A way to capture evidence that helps you review work | [Evidence entries · #219](https://github.com/orwa-mahmoud/nightshift/issues/219) |
-| Project checks or edge cases that catch real defects | [Gate stacks and edge-case packs · #220](https://github.com/orwa-mahmoud/nightshift/issues/220) |
+| Checks that verify completed work for a project stack | [Gate stacks · #417](https://github.com/orwa-mahmoud/nightshift/issues/417) |
+| Scenarios to consider during planning | [Edge-case packs · #220](https://github.com/orwa-mahmoud/nightshift/issues/220) |
 | A shift and what you found in review, including an interrupted or unsuccessful run | [Run receipts · #22](https://github.com/orwa-mahmoud/nightshift/issues/22) |
 | An improvement to Nightshift | [Propose an enhancement](https://github.com/orwa-mahmoud/nightshift/issues/new?template=feature_request.yml) |
 

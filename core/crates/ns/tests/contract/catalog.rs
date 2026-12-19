@@ -14,7 +14,7 @@ fn site(f: &Fixture, user: &Path) {
     f.file("rules.json", "{\"catalogs\": {\"evidence\": {\"paths\": [\"extra\", \"~/nowhere-xyz\"]}}, \"gates\": {\"stacksPaths\": [\"stacks\"]}}\n");
     f.file(
         "catalogs/evidence/screenshots.md",
-        "# Screenshots — mine\n\n```evidence-check\nfiles: *.png\nmin: 2\ntype: image\n```\n",
+        "# Screenshots — mine\nCompare both widths.\n\n```evidence-check\nfiles: *.png\nmin: 2\ntype: image\n```\n",
     );
     f.file("catalogs/evidence/Bad-Name.md", "# Bad\n");
     f.file(
@@ -22,7 +22,7 @@ fn site(f: &Fixture, user: &Path) {
         "# Broken\n\n```evidence-check\nfiles: *.png\nmin: 0\ncolour: red\n```\n",
     );
     std::fs::create_dir_all(f.project.join("extra")).expect("a configured folder");
-    std::fs::write(f.project.join("extra/logs.md"), "<!-- a note -->\n# Logs — from the extra folder\n\n```evidence-check\nfiles: *.log\nmin: 1\ntype: text\n```\n").expect("an entry");
+    std::fs::write(f.project.join("extra/logs.md"), "<!-- a note -->\n# Logs — from the extra folder\nInspect the request log.\n\n```evidence-check\nfiles: *.log\nmin: 1\ntype: text\n```\n").expect("an entry");
     f.file(
         "catalogs/shifts/tidy.md",
         "# Tidy — finite\n\n```text\n- [ ] **Tidy up.**\n  - Verify: it is tidy\n```\n",
@@ -31,17 +31,24 @@ fn site(f: &Fixture, user: &Path) {
         "catalogs/shifts/nover.md",
         "# No verify — open-ended\n\n```text\n- [ ] **Do.**\n```\n",
     );
-    f.file("catalogs/gates/rust.md", "# Rust\n\nMatch: stack\n");
+    f.file(
+        "catalogs/gates/rust.md",
+        "# Rust\n\nMatch: stack\nRun cargo test.\n",
+    );
     f.file(
         "catalogs/gates/twice.md",
         "# Twice\n\nMatch: stack\nMatch: plugin\n",
     );
     std::fs::create_dir_all(f.project.join("stacks")).expect("a stacks folder");
-    std::fs::write(f.project.join("stacks/zig.md"), "# Zig\nMatch: fallback\n").expect("an entry");
+    std::fs::write(
+        f.project.join("stacks/zig.md"),
+        "# Zig\nMatch: fallback\nRun zig build test.\n",
+    )
+    .expect("an entry");
     std::fs::create_dir_all(user.join("nightshift/catalogs/edge-cases")).expect("the user folder");
     std::fs::write(
         user.join("nightshift/catalogs/edge-cases/mine.md"),
-        "# Mine — user pack\n",
+        "# Mine — user pack\nCheck for stale reads.\n",
     )
     .expect("a user entry");
 }
