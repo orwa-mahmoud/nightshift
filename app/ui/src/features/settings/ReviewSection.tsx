@@ -4,6 +4,7 @@ import { Select } from "@mantine/core";
 import { useUpdateSettings } from "@shared/settings/use-settings";
 import { Section } from "@shared/ui/Section";
 import { useTranslation } from "react-i18next";
+import { SaveProblem } from "./SettingInputs";
 import { SettingRow } from "./SettingRow";
 
 /** Reviewing a shift's work: what a new comment on a receipt starts as. */
@@ -26,6 +27,7 @@ export const ReviewSection = ({ commentKind }: Readonly<{ commentKind: DefaultCo
           />
         )}
       </SettingRow>
+      <SaveProblem error={update.error} />
     </Section>
   );
 };

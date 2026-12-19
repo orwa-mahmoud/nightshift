@@ -36,18 +36,18 @@ describe("how a shift asks, in Settings", () => {
     await waitFor(() => { expect(screen.getAllByTestId("ask-owner-rows")).toHaveLength(2); });
     const [forProject, forRun] = screen.getAllByTestId("ask-owner-rows");
     expect(forRun).toHaveAttribute("data-scope", "export-notes");
-    expect(screen.getByText("Run: Export notes")).toBeInTheDocument();
-    expect(screen.queryByText("Run: Filed")).toBeNull();
+    expect(screen.getByText("Shift: Export notes")).toBeInTheDocument();
+    expect(screen.queryByText("Shift: Filed")).toBeNull();
 
-    fireEvent.click(within(forProject ?? document.body).getByRole("radio", { name: "Ask me live" }));
+    fireEvent.click(within(forProject ?? document.body).getByRole("radio", { name: "Ask me right away" }));
     await waitFor(() => { expect(changes).toHaveLength(1); });
     expect(changes[0]).toMatchObject({ url: "/api/projects/p1/ask-owner", body: { mode: "ask" } });
 
     // The run's own answer can be handed back, so the project's answers for it again.
-    expect(within(forRun ?? document.body).getByText(/Set for this run\./)).toBeInTheDocument();
-    fireEvent.click(within(forRun ?? document.body).getByRole("button", { name: "Use the project's" }));
+    expect(within(forRun ?? document.body).getByText(/Set for this shift only\./)).toBeInTheDocument();
+    fireEvent.click(within(forRun ?? document.body).getByRole("button", { name: "Use the project's setting" }));
     await waitFor(() => { expect(changes).toHaveLength(2); });
     expect(changes[1]).toMatchObject({ url: "/api/projects/p1/ask-owner?run=export-notes", body: { unset: ["onTimeout"] } });
-    await waitFor(() => { expect(within(forRun ?? document.body).queryByRole("button", { name: "Use the project's" })).toBeNull(); });
+    await waitFor(() => { expect(within(forRun ?? document.body).queryByRole("button", { name: "Use the project's setting" })).toBeNull(); });
   });
 });

@@ -132,7 +132,7 @@
       },
       "mode": {
         "label": "Microphone",
-        "hint": "Hold the microphone while you speak, or switch it on and speak until you switch it off.",
+        "hint": "Hold the microphone button while you speak, or press it once to start and again to stop.",
         "push-to-talk": "Push to talk",
         "hands-free": "Hands-free"
       },

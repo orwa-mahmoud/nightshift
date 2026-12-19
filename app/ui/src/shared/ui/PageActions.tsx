@@ -8,7 +8,7 @@ import bar from "./page-bar.module.css";
 
 /**
  * The frame's bar across the top of every page, in places from start to end: the page's name, its
- * sections, the tools for its list, its menu of actions (the frame draws that one), the search, and the button that adds.
+ * sections, the tools for its list, the search, its menu of actions (the frame draws that one), and the button that adds.
  */
 export interface PageBarSlots {
   readonly title: HTMLElement | null;
@@ -161,10 +161,10 @@ export const PageHeading = ({ name, trail = [], status, info }: Readonly<Heading
       <Group gap={6} wrap="nowrap" miw={0} data-page-name>
         {trail.map((crumb) => (
           <Fragment key={crumb.to}>
-            <Anchor component={Link} to={crumb.to} c="dimmed" fz="md" fw={500} underline="hover" style={{ whiteSpace: "nowrap" }}>
+            <Anchor component={Link} to={crumb.to} className={bar.crumb} c="dimmed" fz="md" fw={500} underline="hover" truncate>
               {crumb.label}
             </Anchor>
-            <Text c="dimmed" fz="md" aria-hidden>
+            <Text className={bar.slash} c="dimmed" fz="md" aria-hidden>
               /
             </Text>
           </Fragment>
