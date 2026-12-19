@@ -114,4 +114,5 @@ pub mod watch_reason;
 pub mod work_order;
 pub mod worker_choice;
 pub mod worker_seats;
+pub mod worktree_keep;
 pub mod xml_text;
