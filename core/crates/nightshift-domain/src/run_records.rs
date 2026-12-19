@@ -182,12 +182,20 @@ impl AgentRole {
     }
 }
 
-/// An agent's run name, `<shift>-<role>-<item>`, taken apart.
+/// An agent's name, `<shift>-<role>-<item>`, taken apart. A record or a link written before layout 4
+/// names the role in that layout's word, and is the same agent.
 #[must_use]
 pub fn agent_name_parts(name: &str) -> Option<(String, AgentRole, String)> {
     let c = AGENT_NAME.captures(name)?;
-    let role = AgentRole::from_word(&c[2])?;
+    let role = AgentRole::from_word(&c[2]).or_else(|| AgentRole::from_layout_3(&c[2]))?;
     is_run_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
+}
+
+/// Whether a record's `run=` value `recorded` names the agent called `name` now, whichever word it
+/// gives the role.
+fn names_agent(recorded: &str, name: &str) -> bool {
+    recorded == name
+        || agent_name_parts(recorded).is_some_and(|parts| agent_name_parts(name) == Some(parts))
 }
 
 /// An agent's folder name under its shift's `agents/`, `<role>-<item>`, taken apart.
@@ -436,11 +444,9 @@ pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64
                 continue;
             };
             if run_name != shift_name
-                && SESSION_RUN
+                && !SESSION_RUN
                     .captures(line)
-                    .map(|r| r[1].to_owned())
-                    .as_deref()
-                    != Some(run_name)
+                    .is_some_and(|r| names_agent(&r[1], run_name))
             {
                 continue;
             }
@@ -608,7 +614,8 @@ pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<R
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_date, items, parse_run_id, run_branch, segments, shift_run_id, snags, RunId,
+        archive_date, items, parse_run_id, run_branch, segments, session_time, shift_run_id, snags,
+        RunId,
     };
     use crate::punch::ItemState;
 
@@ -734,5 +741,19 @@ mod tests {
             hosts("## Items\n\n- [ ] **One.** <!-- id: a1aa -->\n"),
             [None]
         );
+    }
+
+    #[test]
+    fn an_agents_time_counts_sessions_recorded_under_its_earlier_name() {
+        let receipt = "<!-- usage -->\n<!-- session-data\ns-1 10 20 10 0 0 ticked paused=0 run=night\ns-2 20 50 30 0 0 ticked paused=5 run=night-helper-ab12\n-->\n<!-- /usage -->";
+        assert_eq!(
+            session_time(&[receipt], "night-builder-ab12", "night"),
+            (30, 5)
+        );
+        assert_eq!(
+            session_time(&[receipt], "night-review-ab12", "night"),
+            (0, 0)
+        );
+        assert_eq!(session_time(&[receipt], "night", "night"), (40, 5));
     }
 }

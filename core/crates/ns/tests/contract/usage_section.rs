@@ -84,6 +84,22 @@ fn usage_sections_match_the_shell() {
     }
 }
 
+/// The shift's own zeros beside its agent's work are blank, whether the record names the agent's
+/// role in the current word or in layout 3's.
+#[test]
+fn a_shifts_zeros_beside_its_agents_work_are_blank_under_either_role_word() {
+    // The section under the name `run=` gives the agent, written back as the record first had it.
+    let named = |name: &str| {
+        native(&MADE[1].replace("night-helper-x", name)).replace(name, "night-helper-x")
+    };
+    assert_eq!(named("night-builder-x"), named("night-helper-x"));
+    assert_ne!(
+        named("night-builder-x"),
+        named("night-other-x"),
+        "only an agent's work blanks them"
+    );
+}
+
 #[test]
 fn formatters_match_the_shell() {
     for n in [
