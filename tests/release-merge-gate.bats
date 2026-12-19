@@ -35,14 +35,12 @@ verdict() {
   [[ "$output" == "pending"*"a maintainer" ]] || false
 }
 
-@test "each component's release files need a releaser" {
-  for file in CHANGELOG.md core/CHANGELOG.md core/version.txt app/CHANGELOG.md app/package.json \
-    plugins/nightshift/.claude-plugin/plugin.json .release-please-manifest.json; do
+@test "release files merge as any change does: only the release pull request needs a releaser" {
+  for file in CHANGELOG.md core/CHANGELOG.md core/version.txt app/package.json .release-please-manifest.json \
+    plugins/nightshift/runtime/core-release.tsv; do
     run verdict "$(pull maintainer chore/x "$file")"
-    [[ "$output" == "pending"*"a releaser"* ]] || { echo "$file: $output"; false; }
+    [[ "$output" == success* ]] || { echo "$file: $output"; false; }
   done
-  run verdict "$(pull releaser chore/x core/version.txt)"
-  [[ "$output" == success* ]] || false
 }
 
 @test "a component's release branch never counts the app that opened it" {
@@ -53,28 +51,26 @@ verdict() {
   [[ "$output" == success*"Approved by releaser"* ]] || false
 }
 
-@test "the core pin a release proposes needs a releaser's approval" {
-  run verdict "$(pull release-bot release/pin-core-1.2.3 plugins/nightshift/runtime/core-release.tsv)"
-  [[ "$output" == "pending"*"a releaser"* ]] || false
-  approved_by maintainer
-  run verdict "$(pull release-bot release/pin-core-1.2.3 plugins/nightshift/runtime/core-release.tsv)"
-  [[ "$output" == "pending"* ]] || false
-  approved_by releaser
-  run verdict "$(pull release-bot release/pin-core-1.2.3 plugins/nightshift/runtime/core-release.tsv)"
-  [[ "$output" == success* ]] || false
-}
-
-@test "the screens an app release names in the plugin need a releaser's approval" {
-  run verdict "$(pull release-bot release/screens-1.2.3 plugins/nightshift/runtime/ui-release.tsv)"
-  [[ "$output" == "pending"*"a releaser"* ]] || false
-  approved_by releaser
-  run verdict "$(pull release-bot release/screens-1.2.3 plugins/nightshift/runtime/ui-release.tsv)"
-  [[ "$output" == success* ]] || false
+@test "the pins the release app proposes after a release merge with no approval" {
+  for pin in core-release.tsv ui-release.tsv; do
+    run verdict "$(pull 'nightshift-release-gate[bot]' release/pin-1.2.3 "plugins/nightshift/runtime/$pin")"
+    [[ "$output" == success* ]] || { echo "$pin: $output"; false; }
+  done
 }
 
 @test "a workflow change needs the owner" {
   run verdict "$(pull releaser ci/x .github/workflows/ci.yaml)"
   [[ "$output" == "pending"*"the repository owner"* ]] || false
   run verdict "$(pull owner ci/x .github/workflows/ci.yaml)"
+  [[ "$output" == success* ]] || false
+}
+
+@test "a pull request with more files than GitHub lists needs the owner" {
+  local doc
+  doc="$(pull maintainer feat/huge src/a.rs | jq -c '.changed_files = 3001')"
+  run verdict "$doc"
+  [[ "$output" == "pending"*"the repository owner"* ]] || false
+  doc="$(pull owner feat/huge src/a.rs | jq -c '.changed_files = 3001')"
+  run verdict "$doc"
   [[ "$output" == success* ]] || false
 }

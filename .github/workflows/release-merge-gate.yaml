@@ -1,17 +1,22 @@
 name: Release merge gate
 
-# Reports the merge authorization status after CI and after every review. Both arrive through
-# workflow_run so the gate runs from main, with the app key, for fork pull requests too.
+# Reports the merge authorization status as soon as a pull request is opened or pushed, after CI,
+# and after every review. Each runs from main, with the app key, for fork pull requests too:
+# pull_request_target checks out main and reads only the pull request's metadata, never its code.
 on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
   workflow_run:
     workflows: [ci, review]
     types: [completed]
 
 permissions: {}
 
-# One report at a time per commit, so a late run never overwrites a newer verdict.
+# One report at a time per commit, or per pull request when it opens or is pushed, so a late run
+# never overwrites a newer verdict.
 concurrency:
-  group: release-merge-gate-${{ github.event.workflow_run.head_commit.id }}
+  group: release-merge-gate-${{ github.event.workflow_run.head_commit.id || github.event.number }}
   cancel-in-progress: false
 
 jobs:
@@ -19,9 +24,10 @@ jobs:
     name: Report release merge authorization
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event.workflow_run.event == 'pull_request' ||
-        github.event.workflow_run.event == 'pull_request_review') &&
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'pull_request_target' ||
+        ((github.event.workflow_run.event == 'pull_request' ||
+          github.event.workflow_run.event == 'pull_request_review') &&
+          github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: release-merge-check
@@ -31,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Report through the release gate app
         env:
