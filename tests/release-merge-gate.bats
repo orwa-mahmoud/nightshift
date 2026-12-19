@@ -64,3 +64,13 @@ verdict() {
   run verdict "$(pull owner ci/x .github/workflows/ci.yaml)"
   [[ "$output" == success* ]] || false
 }
+
+@test "a pull request with more files than GitHub lists needs the owner" {
+  local doc
+  doc="$(pull maintainer feat/huge src/a.rs | jq -c '.changed_files = 3001')"
+  run verdict "$doc"
+  [[ "$output" == "pending"*"the repository owner"* ]] || false
+  doc="$(pull owner feat/huge src/a.rs | jq -c '.changed_files = 3001')"
+  run verdict "$doc"
+  [[ "$output" == success* ]] || false
+}

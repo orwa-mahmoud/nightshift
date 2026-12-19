@@ -53,13 +53,13 @@ merge_authorization() {
       elif any($maintainers[]; . == $login) or $login == ($app | ascii_downcase) then 1
       else 0 end;
 
-    if ($files | length) != $pull.changed_files then
-      error("Incomplete changed-file metadata for PR #\($pull.number)")
-    else . end |
+    # GitHub lists at most 3,000 of a pull request'"'"'s files; one it cannot list in full may touch
+    # the access files, so it needs what they need.
+    (($files | length) != $pull.changed_files) as $unlisted |
     # One branch releases every component together, or one branch per component.
     ("release-please--branches--" + $pull.base.ref) as $release_ref |
     ($pull.head.ref == $release_ref or ($pull.head.ref | startswith($release_ref + "--components--"))) as $release_branch |
-    (if touches(access_file) then 3
+    (if $unlisted or touches(access_file) then 3
      elif $release_branch then 2
      else 1 end) as $needed |
     # Each reviewer counts once, by their latest decision; a comment decides nothing.
@@ -76,7 +76,7 @@ merge_authorization() {
       "pending\tNeeds approval from " + ({
         "1": "a maintainer",
         "2": "a releaser: the release pull request",
-        "3": "the repository owner: workflow or access changes"
+        "3": "the repository owner: workflow or access changes, or more files than GitHub lists"
       }[$needed | tostring])
     end' <<<"$1"
 }
