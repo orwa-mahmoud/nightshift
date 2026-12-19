@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.1.0...core-v0.1.0) (2026-12-19)
+
+
+### Bug Fixes
+
+* **core:** reject catalog entries without usable content ([47bf334](https://github.com/orwa-mahmoud/nightshift/commit/47bf334cd1c519c6dd19c0cd19010e8ea4d82e92))
+
 ## 0.1.0 (2026-12-18)
 
 
