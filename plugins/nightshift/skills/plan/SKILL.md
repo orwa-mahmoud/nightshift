@@ -93,7 +93,7 @@ through them, one at a time, in this order:
   ended. Ask once in this sitting; do not ask a second time. On a yes, run
 
   ```bash
-  "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-run <run>
+  "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" plan-new --from-shift <run>
   ```
 
   then file the rest as usual with `archive-receipts --carry-forward`, so the open decisions and
@@ -144,32 +144,32 @@ owner has moved the project.
 That same question also asks who builds an item, who reviews it, and what takes over when that
 worker gets stuck, errors or runs out of usage. Offer only a host `ns hosts` shows as installed.
 A host that reads `not installed` is not offered, and a model is offered only when that host lists
-it. On a yes, write three lines into the contract: `Worker: <host> model <name> effort <level>`,
+it. On a yes, write three lines into the contract: `Builder: <host> model <name> effort <level>`,
 leaving model and effort off when they named none; `Review: none`, or the same shape; `Fallback:
 <entry>; <entry>`. Write those lines only when the owner says yes. On a no, write no such line.
 An item's own lines, later, only when the owner asks for them on that item.
 
-The same question asks whether any item deserves several attempts: the ones where the best way is
+The same question asks whether any item deserves a competition of several candidates: the ones where the best way is
 not clear ahead of time, or where a wrong result would cost the most. For each item the owner
-names, ask how many attempts, on which hosts and models (from `ns hosts`, as above), whether they
-run all at once, in groups or one after the other, and who judges: the coordinator, one or more
+names, ask how many candidates, on which hosts and models (from `ns hosts`, as above), whether they
+are built all at once, in groups or one after the other, and who judges: the coordinator, one or more
 models, the owner, or the owner after the others have given their verdict. Write it under that
 item, and under no other:
 
 ```text
-  - Attempts: 3, all at once
+  - Candidates: 3, all at once
     - claude model <name>
     - codex
     - cursor model <name> effort high
   - Judge: person after claude model <name>
 ```
 
-A lane left out is worked by the item's own worker. With no item named, write no such line: every
-item is worked once.
+A candidate left out is built by the item's own Builder. With no item named, write no such line:
+every item is built once.
 
 Take one answer and do not follow up. Record it in the plan's discussion as
 `Decided: planning depth — none` or one `Decided:` line per option picked, and
-`Decided: workers — <the lines, or none>` and `Decided: attempts — <the items and their lanes, or
+`Decided: workers — <the lines, or none>` and `Decided: competitions — <the items and their candidates, or
 none>`. Skip the question when resuming an open plan whose
 record already holds the planning-depth line. Skip the workers part when the record already holds
 `Decided: workers`.
@@ -293,7 +293,7 @@ decides; a line left out keeps the project's setting:
 - Questions: ask, wait 10 minutes, then use the default
 - Length: 5 hours
 - Main: claude model opus effort high
-- Helpers: at most 3 at once: 2 × cursor model <name>; 1 × codex
+- Builders: at most 3 at once: 2 × cursor model <name>; 1 × codex
 ```
 
 With helpers, give each item a `Touches: <file>, <folder>/` line: items that share no file are handed

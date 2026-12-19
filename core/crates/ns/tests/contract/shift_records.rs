@@ -21,7 +21,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) -> String {
             .arg(site.project.join(".nightshift"))
             .arg(&site.project)
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
@@ -64,7 +64,7 @@ fn shift_records_match_the_shell() {
     );
     site(&theirs);
     site(&ours);
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let s = Site::open(&ours.project, Some("night".to_owned())).expect("the site opens");
     for key in ["enabled", "usage", "duration"] {
         assert_eq!(
@@ -141,7 +141,7 @@ fn shift_records_match_the_shell() {
         records::launch_effort(&s),
         shell(
             &theirs,
-            "NIGHTSHIFT_RUN= ns_session_launch_effort \"$1\"",
+            "NIGHTSHIFT_SHIFT= ns_session_launch_effort \"$1\"",
             &[]
         )
         .trim_end()

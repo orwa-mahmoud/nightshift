@@ -10,7 +10,7 @@ Go through this once before you leave a shift running on its own.
   what the work needs, or choose full access knowingly. Nightshift's deny rules add boundaries on
   top; they are not a sandbox.
 - **Try the stop before you sleep.** From another terminal, run `ns stop-shift` (native Windows:
-  `ns.ps1 stop-shift`). If several runs are present, pass `--run <name>` for the one you want to
+  `ns.ps1 stop-shift`). If several runs are present, pass `--shift <name>` for the one you want to
   stop. Confirm the selected shift stops with unfinished boxes still open. Start resumes it when
   you are ready.
 - **Decide how a stuck run ends.** By default a stalled shift is held and flagged for you. Set

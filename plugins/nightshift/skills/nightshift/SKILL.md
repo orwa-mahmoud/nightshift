@@ -160,22 +160,22 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 ## Helpers
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
-"use at most one helper" or a `- Helpers:` line under `## Run`, or asks for a review of each
+"use at most one helper" or a `- Builders:` line under `## Run`, or asks for a review of each
 finished item. When it does, and whenever
 the prompt names you as a helper or a reviewer, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/helpers.md` before the first item: it covers handing items out, the
 hosts a helper may use, watching and merging helpers, reviewers, and what a helper may and may not
 touch. When you are the coordinator and an item can go to a helper, run `ns hosts` before you choose
-the host or the model, and follow what that reference says the table means. An item's `Worker:`,
+the host or the model, and follow what that reference says the table means. An item's `Builder:`,
 `Review:` and `Fallback:` lines name who builds it, who reviews it, and what takes over. Use the
 item, then the same lines in the contract, then the rules file's `agents` block, then your own
 choice from `ns hosts`. The helpers reference says how a stop, an error or a usage limit moves
 down `Fallback:`, and what the receipt records.
 
-An item with an `Attempts:` line is attempted several times, each attempt in a worktree of its
-own, and the best one is taken. Read Several attempts in that same reference when the item-start
-notice names attempts, and whenever the prompt names you as an attempt or a judge: it says how to
-start them with `ns attempts`, who judges, and how the verdict reaches the receipt.
+An item with a `Candidates:` line holds a competition: each candidate is built in a worktree of its
+own, and the best one is taken. Read Competitions in that same reference when the item-start notice
+names one, and whenever the prompt gives you a candidate to build or to judge: it says how to start
+it with `ns competition`, who judges, and how the verdict reaches the receipt.
 
 ## The receipts
 

@@ -64,7 +64,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
                     .ok_or_else(|| Stop::Usage(format!("{arg} needs a value")))?;
                 match arg {
                     "--project" => a.project = Some(value.into()),
-                    "--run" => a.run = value,
+                    "--shift" => a.run = value,
                     "--file" => a.file = value,
                     "--host" => a.host = value,
                     other => return Err(Stop::Usage(format!("unknown argument: {other}"))),
@@ -178,9 +178,9 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Result<(), String> {
         cmd.arg("--carry-forward");
     }
     if j.run.is_empty() {
-        cmd.env_remove("NIGHTSHIFT_RUN");
+        cmd.env_remove("NIGHTSHIFT_SHIFT");
     } else {
-        cmd.env("NIGHTSHIFT_RUN", &j.run);
+        cmd.env("NIGHTSHIFT_SHIFT", &j.run);
     }
     let done = cmd
         .stdin(Stdio::null())

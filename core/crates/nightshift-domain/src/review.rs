@@ -332,7 +332,7 @@ pub fn notice(run: &str, label: &str, item: &str, comment: &Comment) -> String {
         _ => ("asks about", "Answer it"),
     };
     format!(
-        "The owner {what} the receipt of '{label}' (run {run}), on \"{}\": {}\n{then} with `ns review reply --run {run} --item {item} --comment {} --text \"<your reply>\"`, adding `--commit <sha>` when a commit resolved it.",
+        "The owner {what} the receipt of '{label}' (run {run}), on \"{}\": {}\n{then} with `ns review reply --shift {run} --item {item} --comment {} --text \"<your reply>\"`, adding `--commit <sha>` when a commit resolved it.",
         comment.on,
         one_line(&comment.text),
         comment.id

@@ -27,7 +27,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .arg(&f.project)
             .arg(f.project.join(".nightshift/shifts/night/punch-list.md"))
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .env("PROJECT_DIR", &f.project);
         crate::recorded::shell(&mut command)
     };
@@ -133,7 +133,7 @@ fn same(ours: &Fixture, theirs: &Fixture, step: &str) {
 
 #[test]
 fn item_accounting_runs_as_the_shell_runs_it() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let (theirs, ours) = (Fixture::new("gate-shell"), Fixture::new("gate-native"));
     site(&theirs);
     site(&ours);
@@ -280,7 +280,7 @@ fn rebuild_site(f: &Fixture) {
 
 #[test]
 fn unhooked_items_are_read_back_as_the_shell_reads_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let (theirs, ours) = (
         Fixture::new("rebuild-shell"),
         Fixture::new("rebuild-native"),

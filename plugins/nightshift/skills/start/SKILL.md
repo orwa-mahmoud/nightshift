@@ -31,7 +31,7 @@ and no other. Not before a verdict names it.
 the site and works. A scheduled start or revival already selects its run. When no run is
 selected and one run has open work, preflight resumes that run, the only one it could mean: it
 prints one `ok run` line naming it, and every later verdict in that preflight is for that run. Set
-`NIGHTSHIFT_RUN` to that name for every command after it (native Windows: `$env:NIGHTSHIFT_RUN`).
+`NIGHTSHIFT_SHIFT` to that name for every command after it (native Windows: `$env:NIGHTSHIFT_SHIFT`).
 When several runs have open work, preflight lists only those. Finished runs are never listed.
 When there is no open work, Start looks at waiting plans, staged drafts and pending Hunt orders
 and asks which to promote.
@@ -55,8 +55,8 @@ relay them, do not restate them, and never invent an explanation the helper did 
 
 On `refuse run-selection`, show each `ok run` line and ask once which of those runs to resume.
 If every listed run is armed, report that and stop. Once the owner names a run, rerun preflight
-and all subsequent commands with `NIGHTSHIFT_RUN=<name>` set. On native Windows, set
-`$env:NIGHTSHIFT_RUN` to the name. The usual preflight checks decide whether that run can arm.
+and all subsequent commands with `NIGHTSHIFT_SHIFT=<name>` set. On native Windows, set
+`$env:NIGHTSHIFT_SHIFT` to the name. The usual preflight checks decide whether that run can arm.
 A run the caller already named stays the run this Start checks.
 
 Before relying on an approval the punch list or its plan carries, run
@@ -105,11 +105,11 @@ notes and items) with its record, discussion and decision threads. The plan's ti
 that name.
 
 A plan becomes a shift of its own. Run
-`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-run --plan "<name>" --host <host>`: after a preflight
+`"$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-shift --plan "<name>" --host <host>`: after a preflight
 that writes nothing, it moves the plan's whole folder once into `$NS/shifts/`, where the plan is
 the shift's punch list in place, gives the shift its own git worktree, and prints `ok run <run>`; relay its `warn` and `refuse` lines as the preflight's. Then
-continue this Start for that run, prefixing every `ns` command with `NIGHTSHIFT_RUN=<run>` (native
-Windows: set `$env:NIGHTSHIFT_RUN` first) and working in the worktree its `ok worktree` line names.
+continue this Start for that run, prefixing every `ns` command with `NIGHTSHIFT_SHIFT=<run>` (native
+Windows: set `$env:NIGHTSHIFT_SHIFT` first) and working in the worktree its `ok worktree` line names.
 
 When Git shares the site's plans, the started plan is shared from the shift's folder the same way:
 teammates read it there, with its record and discussion. A teammate's run of the same plan, pulled
@@ -132,7 +132,7 @@ stop.
 
 When the owner asks for the plan to run **in the background** ("start it in the background", "run it
 on its own"), add `--background` and stop after relaying its lines: it arms the run, starts a
-headless worker on it and the run's watchman, so this conversation stays free. Running `start-run`
+headless worker on it and the run's watchman, so this conversation stays free. Running `start-shift`
 again for the same plan, by its name or its identity, finishes a run that stopped part way, and
 never starts a second shift or a second worker while one is alive.
 

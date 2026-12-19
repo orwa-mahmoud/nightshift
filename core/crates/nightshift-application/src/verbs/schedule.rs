@@ -304,13 +304,13 @@ fn run_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
         return Ok((String::new(), String::new()));
     }
     if let Some(run) = site.selected_shift() {
-        return Ok((format!("NIGHTSHIFT_RUN={} ", shell_quote(&run)), run));
+        return Ok((format!("NIGHTSHIFT_SHIFT={} ", shell_quote(&run)), run));
     }
     let runs = nightshift_domain::layout::shifts(site.state());
     if mode == Mode::Generate && !runs.is_empty() {
         let list: String = runs.iter().fold(String::new(), |l, r| l + r + " ");
         return Err(fail(&format!(
-            "several runs and none named - set NIGHTSHIFT_RUN to one of: {list}"
+            "several runs and none named - set NIGHTSHIFT_SHIFT to one of: {list}"
         )));
     }
     Ok((String::new(), String::new()))

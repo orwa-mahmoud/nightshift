@@ -169,7 +169,7 @@ fn open(project_arg: &str, cmd: &Cmd) -> Result<Ledger, Die> {
         let runs: String = nightshift_domain::layout::shifts(site.state())
             .iter()
             .fold(String::new(), |s, r| s + r + " ");
-        return Err(die(1, format!("the ledger belongs to one run and none is named - set NIGHTSHIFT_RUN to one of: {runs}")));
+        return Err(die(1, format!("the ledger belongs to one run and none is named - set NIGHTSHIFT_SHIFT to one of: {runs}")));
     }
     let present = l.jsonl.exists() || l.jsonl.is_symlink();
     if present && (!l.jsonl.is_file() || l.jsonl.is_symlink()) {

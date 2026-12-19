@@ -1,7 +1,7 @@
 ns set-rule — set one rule of rules.json, for one shift or for the project.
 
-  ns set-rule RULE VALUE --scope shift|project [--run NAME] [--project DIR]
-  ns set-rule RULE --unset --scope shift|project [--run NAME] [--project DIR]
+  ns set-rule RULE VALUE --scope shift|project [--shift NAME] [--project DIR]
+  ns set-rule RULE --unset --scope shift|project [--shift NAME] [--project DIR]
 
 RULE is the rule's full name, its keys joined with dots: elevation.daemons.policy,
 forbiddenCommands, protectedDirs, toolDeny.WebSearch, stallMax. VALUE is the text itself for a rule

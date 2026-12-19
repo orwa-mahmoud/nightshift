@@ -196,7 +196,7 @@ fn parse(args: &[String]) -> Out<Flags> {
             "--at" | "--agent" | "--target" | "--list" | "--remove" | "--preflight" => {
                 return Err(format!("a record command cannot be combined with {arg}"));
             }
-            "--run" => {
+            "--shift" => {
                 f.seen.insert("run".into());
             }
             _ if VALUED.contains(&arg) => {
@@ -487,9 +487,9 @@ impl Ctx {
             "show" if run => self.show_run(),
             "show" => self.show_schedule(),
             "change" if run => self.change_run(),
-            "change" if f.run_fields() => Err("pass --run to change a run record".into()),
+            "change" if f.run_fields() => Err("pass --shift to change a run record".into()),
             "change" => self.change_schedule(),
-            "pause" | "resume" if run => Err(format!("{} does not take --run", f.cmd)),
+            "pause" | "resume" if run => Err(format!("{} does not take --shift", f.cmd)),
             "pause" => self.set_status(true),
             "resume" => self.set_status(false),
             "remove" if run => self.remove_run(),
@@ -502,7 +502,7 @@ impl Ctx {
             return Err("add takes no positional id; pass --id".into());
         }
         if self.flags.seen("run") {
-            return Err("add of a schedule does not take --run".into());
+            return Err("add of a schedule does not take --shift".into());
         }
         let mut s = Sched::blank();
         s.apply(&self.flags)?;
@@ -608,7 +608,7 @@ impl Ctx {
 
     fn list(&mut self) -> Out<String> {
         if self.flags.seen("run") {
-            return Err("list does not take --run; pass --schedule to list runs".into());
+            return Err("list does not take --shift; pass --schedule to list runs".into());
         }
         if !self.flags.pos.is_empty() {
             return Err("list takes no positional id; pass --schedule to list runs".into());

@@ -187,7 +187,7 @@ fn a_finished_run_moves_whole() {
             ended(f, DONE);
             f.file("shifts/day/punch-list.md", "# Punch List — day\n");
         },
-        with(&["--run", "night"]),
+        with(&["--shift", "night"]),
         &normal,
     );
 }
@@ -200,7 +200,7 @@ fn refusals_match_the_shell() {
         ("arc-bogus", &["--bogus"][..]),
         ("arc-help", &["--help"][..]),
         ("arc-no-value", &["--retire"][..]),
-        ("arc-no-run", &["--run", "nope"][..]),
+        ("arc-no-run", &["--shift", "nope"][..]),
     ] {
         compare_writes_as(
             "archive-receipts",

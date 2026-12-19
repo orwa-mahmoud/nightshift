@@ -1,5 +1,5 @@
 //! Starting a plan, stopping a shift and messaging it, checked and then done by the plugin's own
-//! `start-run`, `stop-shift` and `send-message`.
+//! `start-shift`, `stop-shift` and `send-message`.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -26,7 +26,7 @@ const NAME_MAX: usize = 200;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
 /// order is on disk, which is what was asked.
 const STOP_UNCONFIRMED: i32 = 2;
-/// The line `start-run` prints once the run's folder exists.
+/// The line `start-shift` prints once the run's folder exists.
 const STARTED_PREFIX: &str = "ok run ";
 
 /// A field of a request that cannot take its value.
@@ -168,7 +168,7 @@ fn args(parts: &[&str]) -> Vec<String> {
 fn start_args(project: &Path, request: &Start) -> Vec<String> {
     let path = project.to_string_lossy();
     let mut a = args(&[
-        "start-run",
+        "start-shift",
         "--project",
         &path,
         "--plan",
@@ -232,7 +232,7 @@ pub fn start(
         .map(str::to_owned)
         .ok_or_else(|| {
             eprintln!(
-                "ns ui: start-run in {} printed no run name",
+                "ns ui: start-shift in {} printed no run name",
                 project.display()
             );
             VerbError::Refused {
@@ -240,7 +240,7 @@ pub fn start(
                 stderr: String::new(),
             }
         })?;
-    let unwatched = crate::verbs::start_run::unarmed(&stdout);
+    let unwatched = crate::verbs::start_shift::unarmed(&stdout);
     if let Some(why) = &unwatched {
         eprintln!(
             "ns ui: the shift {shift} in {} started without a watchman: {why}",
@@ -281,9 +281,9 @@ impl std::fmt::Display for StartError {
                     code.map_or_else(|| "no exit status".to_owned(), |c| format!("exit {c}"));
                 let said = stderr.trim();
                 if said.is_empty() {
-                    write!(f, "ns start-run refused ({code})")
+                    write!(f, "ns start-shift refused ({code})")
                 } else {
-                    write!(f, "ns start-run refused ({code}): {said}")
+                    write!(f, "ns start-shift refused ({code}): {said}")
                 }
             }
         }
@@ -375,7 +375,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         return Err(refused("no agent works this shift yet"));
     };
     let mut env = super::agents::environment_for(&host, connection).map_err(|why| refused(&why))?;
-    env.push(("NIGHTSHIFT_RUN".to_owned(), run.run_name.clone()));
+    env.push(("NIGHTSHIFT_SHIFT".to_owned(), run.run_name.clone()));
     let path = project.to_string_lossy();
     let a = args(&["start-watchman", "--project", &path, "--host", &host]);
     verbs::run_accepted_for(&host, project, &a, &env, |c| c == 0)
@@ -394,7 +394,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
 /// No plugin, or the verb refused.
 pub fn stop(project: &Path, run: &str, reason: Option<&str>) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
-    let mut a = args(&["stop-shift", "--project", &path, "--run", run]);
+    let mut a = args(&["stop-shift", "--project", &path, "--shift", run]);
     if let Some(r) = reason {
         a.extend(["--reason".to_owned(), r.to_owned()]);
     }
@@ -466,7 +466,7 @@ pub fn change_by_click(
     let path = project.to_string_lossy();
     let mut a = args(&[verb, "--project", &path]);
     a.extend(change.iter().cloned());
-    a.extend(args(&["--run", run]));
+    a.extend(args(&["--shift", run]));
     let call = nightshift_domain::owner_request::call(verb, &a[1..]);
     nightshift_infra::site::Site::open(project, None)
         .map_err(|e| e.to_string())
@@ -495,7 +495,7 @@ pub fn message(project: &Path, run: &str, text: &str) -> Result<(), VerbError> {
         "send-message",
         "--project",
         &path,
-        "--run",
+        "--shift",
         run,
         "--text",
         text,
@@ -618,17 +618,17 @@ pub fn choose_attempt(
 ) -> Result<(), VerbError> {
     let path = project.to_string_lossy();
     let mut a = args(&[
-        "attempts",
+        "competition",
         "judge",
         "--project",
         &path,
-        "--run",
+        "--shift",
         run,
         "--item",
         item,
         "--by",
         "the person",
-        "--take",
+        "--candidate",
         &choice.take.to_string(),
         "--why",
         &choice.why,
@@ -648,7 +648,7 @@ pub fn review(project: &Path, run: &str, item: &str, action: &[String]) -> Resul
     let path = project.to_string_lossy();
     let mut a = args(&["review"]);
     a.push(action.first().cloned().unwrap_or_default());
-    a.extend(args(&["--project", &path, "--run", run, "--item", item]));
+    a.extend(args(&["--project", &path, "--shift", run, "--item", item]));
     a.extend(action.iter().skip(1).cloned());
     verbs::run_accepted_on(run, project, &a, |c| c == 0).map(drop)
 }

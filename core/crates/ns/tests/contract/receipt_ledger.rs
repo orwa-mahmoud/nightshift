@@ -20,7 +20,7 @@ fn shell(site: &Fixture, call: &str, args: &[&str]) {
             .arg("bash")
             .args(args)
             .current_dir(&site.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     assert!(status.success(), "{call} {args:?}");
@@ -123,7 +123,7 @@ fn interrupted(site: &Fixture, ledger_dir: &str, receipt: &str, native: bool) {
 
 #[test]
 fn sessions_are_recorded_as_the_shell_records_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     for (layout, receipts, sessions) in [
         (
             "3",
@@ -183,7 +183,7 @@ fn sessions_are_recorded_as_the_shell_records_them() {
 
 #[test]
 fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let list = "# Punch List — night\n\n## Items\n\n- [ ] **1. Renamed first.** <!-- id: aa11 -->\n- [x] **2. Second.** <!-- id: bb22 -->\n- [ ] **3. Third, now longer.** <!-- id: cc33 -->\n- [ ] **4. Taken.** <!-- id: dd44 -->\n";
     let sites = [Fixture::new("rename-shell"), Fixture::new("rename-native")];
     for site in &sites {
@@ -215,7 +215,7 @@ fn receipts_follow_their_items_renames_as_the_shell_moves_them() {
             .arg(format!(". '{}'; ns_receipts_rename \"$1\"", lib.display()))
             .arg("bash")
             .arg(&sites[0].project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     let site = nightshift_infra::site::Site::open(&sites[1].project, Some("night".to_owned()))

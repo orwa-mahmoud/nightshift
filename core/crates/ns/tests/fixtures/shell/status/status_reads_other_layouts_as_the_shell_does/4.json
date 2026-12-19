@@ -4,14 +4,14 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/status.sh",
     "--project",
     "<root0.c>",
-    "--run",
+    "--shift",
     "c"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "status: no run named c; runs: a b\n"
+    "text": "status: no shift named c; shifts: a b\n"
   },
   "code": 1,
   "changes": []

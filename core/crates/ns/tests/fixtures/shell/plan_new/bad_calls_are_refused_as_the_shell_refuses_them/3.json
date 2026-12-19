@@ -6,14 +6,14 @@
     "<root0.c>",
     "--name",
     "a",
-    "--from-run",
+    "--from-shift",
     "night"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "plan-new: pass --name or --from-run, not both\n"
+    "text": "plan-new: pass --name or --from-shift, not both\n"
   },
   "code": 1,
   "changes": []

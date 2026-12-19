@@ -26,7 +26,7 @@ directory persists between calls. Each `$NS/...` path below is where the current
 `ns path <key>` prints where this workspace keeps it, and `ns path --list` names every key.
 
 Read `$NS/state-version` first. Legacy (missing), `1`, `2` and the current `3` may be archived.
-In a workspace that holds several runs, Archive files one run: pass `--run <name>` for the run the owner
+In a workspace that holds several runs, Archive files one run: pass `--shift <name>` for the run the owner
 means. With several runs and none named, or a name that is not a run,
 it files nothing and lists the runs. One command never files a second run. When the owner is
 present, after the named run is filed, offer each other ended run that has no open item and no
@@ -141,7 +141,7 @@ Native Windows: `& "$NIGHTSHIFT_PLUGIN_ROOT\runtime\windows\ns.ps1" archive-rece
 
 That one command carries the open records and then files the rest:
 
-- Open items go to a plan, through `plan-new --from-run`. The plan is named from the punch list's
+- Open items go to a plan, through `plan-new --from-shift`. The plan is named from the punch list's
   title and holds that run's contract, gates and open items, in a folder of its own under `plans/`,
   with an identity that names the shift it came from. Those items
   leave the run's list. Stopped items (`- [-]`) are not copied into the plan; they stay on the

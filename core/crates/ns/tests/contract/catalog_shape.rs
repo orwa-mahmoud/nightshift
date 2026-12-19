@@ -150,7 +150,7 @@ fn hiding_for_the_person_leaves_the_teams_view_as_it_was() {
             .env("NIGHTSHIFT_PLUGIN_ROOT", &t.plugin)
             .env("XDG_CONFIG_HOME", &other)
             .env("APPDATA", &other)
-            .env_remove("NIGHTSHIFT_RUN");
+            .env_remove("NIGHTSHIFT_SHIFT");
         crate::support::execute(command, None).0
     };
     assert_eq!(teammate.lines().count(), 2, "{teammate}");

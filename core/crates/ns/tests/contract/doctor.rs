@@ -1,5 +1,5 @@
 //! `ns doctor` diagnoses a site as the shell does: no state folder, a valid and a broken link, a
-//! legacy workspace with the move it offers, a full run, helpers, a live watchman, every lease
+//! legacy workspace with the move it offers, a full run, agents, a live watchman, every lease
 //! state, rules that are missing, broken or carry bad settings, an owner asked by phone, a Codex
 //! identity, an interrupted install, files Git should not track, several runs, and the usage
 //! errors. Commands are compared by verb: the native core names `ns <verb>` where the shell named
@@ -7,7 +7,7 @@
 
 use regex::Regex;
 
-use crate::status::{full, helpers, now};
+use crate::status::{agents, full, now};
 use crate::support::{compare_writes_as, compare_writes_named, project_args, Fixture};
 
 const TEMPLATE: &str =
@@ -58,7 +58,7 @@ fn plain(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 #[test]
 fn doctor_diagnoses_a_run_as_the_shell_does() {
     night("dr-full", &full);
-    night("dr-helpers", &helpers);
+    night("dr-helpers", &agents);
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
@@ -180,8 +180,8 @@ fn doctor_reads_other_layouts_as_the_shell_does() {
     };
     for (name, rest) in [
         ("dr-two", &[][..]),
-        ("dr-two-b", &["--run", "b"][..]),
-        ("dr-two-c", &["--run", "c"][..]),
+        ("dr-two-b", &["--shift", "b"][..]),
+        ("dr-two-c", &["--shift", "c"][..]),
     ] {
         plain(name, &two, rest);
     }
@@ -216,7 +216,7 @@ fn doctor_refuses_as_the_shell_refuses() {
     for (name, rest) in [
         ("dr-bogus", &["--bogus"][..]),
         ("dr-help", &["--help"][..]),
-        ("dr-run-no-value", &["--run"][..]),
+        ("dr-run-no-value", &["--shift"][..]),
     ] {
         plain(name, &site, rest);
     }

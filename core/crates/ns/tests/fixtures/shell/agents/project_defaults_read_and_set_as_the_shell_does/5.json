@@ -1,0 +1,25 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>",
+    "--role",
+    "builder",
+    "--model",
+    "-x"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "agents: model -x is not a name a host accepts\n"
+  },
+  "code": 2,
+  "changes": [
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime"
+    }
+  ]
+}

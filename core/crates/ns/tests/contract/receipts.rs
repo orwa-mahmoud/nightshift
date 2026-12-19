@@ -14,7 +14,7 @@ fn shell(fixture: &Fixture, call: &str) -> String {
         command
             .arg("-c")
             .arg(format!(". '{}'; {call}", lib.display()))
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .current_dir(&fixture.project);
         crate::recorded::shell(&mut command)
     };

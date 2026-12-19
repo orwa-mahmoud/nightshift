@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-shift.sh",
+    "--project",
+    "<root0.c>",
+    "--host",
+    "claude",
+    "--plan",
+    "!!!"
+  ],
+  "stdout": {
+    "text": "refuse plan !!! has no letters or digits to name it by\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

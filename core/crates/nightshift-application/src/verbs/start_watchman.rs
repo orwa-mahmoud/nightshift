@@ -132,7 +132,7 @@ pub fn run(args: &[String]) -> u8 {
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(
-                &format!("several runs and none named - set NIGHTSHIFT_RUN to one of: {runs}"),
+                &format!("several runs and none named - set NIGHTSHIFT_SHIFT to one of: {runs}"),
                 1,
             );
         };
@@ -190,7 +190,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         ws.display().to_string(),
     ];
     if !run.is_empty() {
-        argv.extend(["--run".to_owned(), run.to_owned()]);
+        argv.extend(["--shift".to_owned(), run.to_owned()]);
     }
     argv.extend(extra.iter().cloned());
     // The watchman is told its host by name; a worker it revives may run on another one.

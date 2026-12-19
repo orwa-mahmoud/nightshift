@@ -7,7 +7,7 @@ import type { AttemptChoiceResponse, RunDetail, RunsResponse } from "../contract
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
-  - Attempts: 3, in groups of 2
+  - Candidates: 3, in groups of 2
     - claude model opus
     - codex
   - Judge: person after coordinator
@@ -17,13 +17,13 @@ const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
 `;
 const PUNCH = `# Punch List — night\n\n## Items\n\n${ITEM}`;
 const BASE = "01-speed-up-the-export-aa11";
-/** The record two ended attempts left, as \`ns attempts judge\` writes it. */
-const RECORD = `# Attempts at 1. Speed up the export
+/** The record two built candidates left, as \`ns competition judge\` writes it. */
+const RECORD = `# Competition for 1. Speed up the export
 
-| Attempt | Worked by | Run | Branch | Commits | Ended | Its account |
+| Candidate | Built by | Agent | Branch | Commits | Ended | Its account |
 | ---: | --- | --- | --- | ---: | --- | --- |
-| 1 | claude model opus | night-attempt1-aa11 | shift/night-attempt1-aa11 | 3 | ended | attempts/attempt-1.md |
-| 2 | codex | night-attempt2-aa11 | shift/night-attempt2-aa11 | 1 | ended | — |
+| 1 | claude model opus | night-builder1-aa11 | shift/night-builder1-aa11 | 3 | ended | candidates/candidate-1.md |
+| 2 | codex | night-builder2-aa11 | shift/night-builder2-aa11 | 1 | ended | — |
 
 ### Verdict 1
 
@@ -36,7 +36,7 @@ const RECORD = `# Attempts at 1. Speed up the export
 It passes the bench.
 `;
 
-describe("several attempts at one item, over HTTP", () => {
+describe("a competition at one item, over HTTP", () => {
   let root: string;
   let app: RunningServer;
   let project: string;
@@ -57,16 +57,16 @@ describe("several attempts at one item, over HTTP", () => {
     project = join(root, "work");
     const state = join(project, ".nightshift");
     receipts = join(state, "shifts/night/receipts");
-    await mkdir(join(receipts, BASE, "attempts"), { recursive: true });
+    await mkdir(join(receipts, BASE, "candidates"), { recursive: true });
     await mkdir(join(state, "shifts/night/runtime"), { recursive: true });
     await mkdir(join(state, "plans/next"), { recursive: true });
     await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
     await writeFile(join(state, "shifts/night/punch-list.md"), PUNCH);
     await writeFile(join(state, "shifts/night/runtime/.shift-armed"), "");
-    await writeFile(join(receipts, `${BASE}.md`), "# 1. Speed up the export.\n\n## Progress\n\nTwo attempts ended.\n\n<!-- item: 1. Speed up the export. -->\n");
-    await writeFile(join(receipts, BASE, "attempts.md"), RECORD);
-    await writeFile(join(receipts, BASE, "attempts/attempt-1.md"), "# Attempt 1\n\nBuilt it with a cache.\n");
+    await writeFile(join(receipts, `${BASE}.md`), "# 1. Speed up the export.\n\n## Progress\n\nTwo candidates built.\n\n<!-- item: 1. Speed up the export. -->\n");
+    await writeFile(join(receipts, BASE, "competition.md"), RECORD);
+    await writeFile(join(receipts, BASE, "candidates/candidate-1.md"), "# Candidate 1\n\nBuilt it with a cache.\n");
     await writeFile(join(state, "plans/next/punch-list.md"), `# Punch List — Next\n\n## Items\n\n${ITEM}`);
     const config = await registerProjects(root, [project]);
     app = await startServer({ HOME: root, XDG_CONFIG_HOME: config, NIGHTSHIFT_PLUGIN_ROOT: pluginRoot });
@@ -90,8 +90,8 @@ describe("several attempts at one item, over HTTP", () => {
       judge: { person: true, coordinator: true, models: [] },
     });
     expect(attempts?.lanes).toEqual([
-      { number: 1, seat: "claude model opus", state: LANE_STATES.ended, run: "night-attempt1-aa11", branch: "shift/night-attempt1-aa11", commits: "3", account: `.nightshift/shifts/night/receipts/${BASE}/attempts/attempt-1.md` },
-      { number: 2, seat: "codex", state: LANE_STATES.ended, run: "night-attempt2-aa11", branch: "shift/night-attempt2-aa11", commits: "1", account: null },
+      { number: 1, seat: "claude model opus", state: LANE_STATES.ended, run: "night-builder1-aa11", branch: "shift/night-builder1-aa11", commits: "3", account: `.nightshift/shifts/night/receipts/${BASE}/candidates/candidate-1.md` },
+      { number: 2, seat: "codex", state: LANE_STATES.ended, run: "night-builder2-aa11", branch: "shift/night-builder2-aa11", commits: "1", account: null },
       // The third lane names no seat and has not started: the item's own worker takes it.
       { number: 3, seat: "", state: LANE_STATES.waiting, run: null, branch: "", commits: "", account: null },
     ]);
@@ -112,10 +112,10 @@ describe("several attempts at one item, over HTTP", () => {
     expect(body.attempts?.verdicts).toHaveLength(2);
 
     const receipt = await readFile(join(receipts, `${BASE}.md`), "utf8");
-    expect(receipt).toContain("## Progress\n\nTwo attempts ended.\n\n## Attempts\n\nAttempt 2 with parts of 1 was taken, by the person, ");
+    expect(receipt).toContain("## Progress\n\nTwo candidates built.\n\n## Competition\n\nCandidate 2 with parts of 1 was taken, by the person, ");
     expect(receipt).toContain("Two is simpler; keep the cache from one.");
-    expect(receipt).toContain(`[attempt 1](./${BASE}/attempts/attempt-1.md)`);
-    expect(receipt).toContain("- Attempt 1 is recommended, by the coordinator, 2026-12-13 10:00 (UTC+04:00). It passes the bench.");
+    expect(receipt).toContain(`[candidate 1](./${BASE}/candidates/candidate-1.md)`);
+    expect(receipt).toContain("- Candidate 1 is recommended, by the coordinator, 2026-12-13 10:00 (UTC+04:00). It passes the bench.");
     expect(receipt.trimEnd().endsWith("<!-- item: 1. Speed up the export. -->")).toBe(true);
     // An attempt that was never made cannot be taken.
     expect((await send(path, { take: 3, why: "x" })).status).not.toBe(200);

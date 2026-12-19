@@ -806,7 +806,7 @@ mod tests {
             assert_eq!(in_body(&body), Ok(strategy));
         }
         assert_eq!(
-            in_body(&["  - Attempts: 3", "  - Judge: person after codex"]),
+            in_body(&["  - Candidates: 3", "  - Judge: person after codex"]),
             Ok(Strategy::Coordinator)
         );
         assert_eq!(

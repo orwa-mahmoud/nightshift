@@ -49,7 +49,7 @@ fn diagnoses_match_the_shell() {
                 .args(["--project"])
                 .arg(&f.project)
                 .arg("--diagnose")
-                .env("NIGHTSHIFT_RUN", "night");
+                .env("NIGHTSHIFT_SHIFT", "night");
             crate::recorded::shell(&mut command)
         };
         let theirs = String::from_utf8_lossy(&out.stdout).into_owned();

@@ -1,13 +1,14 @@
 //! One module per verb. Each takes its arguments and returns its exit status; output and messages
 //! go to stdout and stderr exactly as the recorded contract fixtures hold them.
 
+mod agents;
 mod archive_receipts;
 mod ask_owner;
-mod attempts;
 mod attest;
 mod catalog;
 mod catalog_index;
 pub mod clean;
+mod competition;
 mod continuity_handoff;
 mod decide;
 mod doctor;
@@ -37,6 +38,7 @@ mod provision;
 mod punch_list;
 mod recall;
 mod repair;
+pub(crate) mod replaced;
 mod retain_history;
 mod review;
 mod room;
@@ -52,9 +54,9 @@ pub mod share;
 mod shift_estimate;
 mod shift_policy;
 mod snag;
-mod start_helper;
+mod start_agent;
 mod start_preflight;
-pub(crate) mod start_run;
+pub(crate) mod start_shift;
 pub(crate) mod start_watchman;
 mod status;
 mod stop_shift;
@@ -62,7 +64,6 @@ mod time_states;
 mod work_mode;
 mod work_target;
 mod worker_done;
-mod workers;
 
 /// A verb's entry point.
 pub type Verb = fn(&[String]) -> u8;
@@ -84,7 +85,8 @@ fn version(args: &[String]) -> u8 {
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
-    ("attempts", attempts::run),
+    ("agents", agents::run),
+    ("competition", competition::run),
     ("dispute", attest::run_dispute),
     ("keys", attest::run_keys),
     ("sign", attest::run_sign),
@@ -143,9 +145,9 @@ const VERBS: &[(&str, Verb)] = &[
     ("share", share::run),
     ("shift-estimate", shift_estimate::run),
     ("shift-policy", shift_policy::run),
-    ("start-helper", start_helper::run),
+    ("start-agent", start_agent::run),
     ("start-preflight", start_preflight::run),
-    ("start-run", start_run::run),
+    ("start-shift", start_shift::run),
     ("start-watchman", start_watchman::run),
     ("status", status::run),
     ("time-states", time_states::run),
@@ -155,7 +157,6 @@ const VERBS: &[(&str, Verb)] = &[
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
     ("worker-done", worker_done::run),
-    ("workers", workers::run),
 ];
 
 /// Every verb's name, in table order.
@@ -185,14 +186,14 @@ pub fn is_link(p: &std::path::Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-/// The run the caller names, as `NIGHTSHIFT_RUN`.
+/// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
-    std::env::var("NIGHTSHIFT_RUN").ok()
+    std::env::var("NIGHTSHIFT_SHIFT").ok()
 }
 
-/// Checks that `named` is one of the runs `site` keeps; the error names it and lists the runs
+/// Checks that `named` is one of the shifts `site` keeps; the error names it and lists the shifts
 /// there are.
-pub fn known_run(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
+pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(), String> {
     let known = nightshift_domain::layout::shift_name_ok(named)
         && nightshift_domain::layout::shift_dir(site.state(), named)
             .is_some_and(|d| site.state().root().join(d).is_dir());
@@ -205,7 +206,7 @@ pub fn known_run(site: &nightshift_infra::site::Site, named: &str) -> Result<(),
     } else {
         all.join(" ")
     };
-    Err(format!("no run named {named}; runs: {list}"))
+    Err(format!("no shift named {named}; shifts: {list}"))
 }
 
 /// Print a refused verdict and, when there is one, the repair that follows it; the exit status a

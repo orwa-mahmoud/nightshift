@@ -394,7 +394,7 @@ moment is told its answer did not take effect and shown the one that did, and th
 twice counts once.
 
 Set the three values for a project in Settings, or with `ns ask-owner --mode ask --wait 10
---on-timeout defer`. One run can keep its own: Settings lists each run, and `ns ask-owner --run
+--on-timeout defer`. One run can keep its own: Settings lists each run, and `ns ask-owner --shift
 <name> --on-timeout wait` writes only that key to the run's own rules file.
 
 #### Setting up your phone on Claude Code
@@ -446,7 +446,7 @@ says into that run's own rules file, so the project's rules and other runs stay 
 - Questions: ask, wait 10 minutes, then use the default
 - Length: 5 hours
 - Main: claude model opus effort high
-- Helpers: at most 3 at once: 2 × cursor model grok; 1 × codex
+- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex
 ```
 
 `Checks` is `never`, `once, at the end`, `after each item`, `after every N items` or `every N
@@ -541,11 +541,11 @@ would be without these settings. A shift policy can turn any of them on for one 
 
 ## Workers
 
-`workers` records the coordinator, the helper and the reviewer: a host, a model, an effort, and an
+`agents` records the coordinator, the builder and the reviewer: a host, a model, an effort, and an
 ordered fallback for each. An empty string records nothing for that field, and a launch that reads
 the role and finds an empty model or effort passes no flag for it, so the CLI keeps its own default.
 The run's own `rules.json` is read first, then a member file selected with `--settings`, then the
-team's `rules.json`. `start-helper` uses an explicit `--model` or `--effort` in place of the model
+team's `rules.json`. `start-agent` uses an explicit `--model` or `--effort` in place of the model
 and effort this block records.
 [Commands](commands.md#models-effort-and-which-hosts-are-installed) is the flag spelling, and
 [one shift, three roles](../plugins/nightshift/skills/nightshift/references/shift/helpers.md#one-shift-three-roles)
@@ -558,33 +558,33 @@ is a filled example.
 | `effort` | `""` | An effort, in that host's own spelling |
 | `fallback` | `[]` | Later choices, in order. Each entry has its own `host`, `model` and `effort` |
 
-`workers.coordinator` is the role the resolved table shows for the shift. `ns start-run` starts the
+`agents.coordinator` is the role the resolved table shows for the shift. `ns start-shift` starts the
 host its own `--host` names; `--model` and `--effort` there apply to the headless worker
-`--background` starts. The watchman reads `workers.coordinator.fallback` when that host cannot
+`--background` starts. The watchman reads `agents.coordinator.fallback` when that host cannot
 continue, walks it forward, and starts the next entry. An entry with an empty host, or a host other
 than the four names, is skipped. When the host that owns the shift is absent from the list, the
 first remaining entry is next. When that host is the last remaining entry, revival stays on it.
 [Moving the coordinator](how-it-works.md#moving-the-coordinator) is the wait, the two failed
 revivals, and the notice the move leaves.
 
-`workers.fallbackAfter` is how many launches in a row may fail at once before the coordinator
+`agents.fallbackAfter` is how many launches in a row may fail at once before the coordinator
 moves along its fallback: shipped `3`, `1` moves on the first, `0` turns it off, including for an
-error the host reports as final. `workers.cooldownMinutes`, shipped `30`, is how long the
+error the host reports as final. `agents.cooldownMinutes`, shipped `30`, is how long the
 destination left is not tried again. Each fallback entry may also name a `connection`, a provider
 connection of its host, which runs with that connection's own settings.
 
-`workers.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
+`agents.coordinator.waitMinutes` is how long that wait is. The shipped value is `20`. A missing
 value means 20. `0` moves as soon as the limit is seen. The watchman reads it live, so a run file
 that sets only this integer replaces the team's wait for that run.
 
-`start-helper` reads `workers.helper` for a model or effort the command omitted. `start-helper
---review` reads `workers.reviewer`. The command still names `--host`. The recorded host is what the
+`start-agent` reads `agents.builder` for a model or effort the command omitted. `start-agent
+--review` reads `agents.reviewer`. The command still names `--host`. The recorded host is what the
 coordinator uses when the item and the contract name none. The coordinator starts the next helper
 or reviewer from that role's `fallback`. The watchman walks only the coordinator's list.
 
-`workers.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
-digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Worker:` line may say
-that name and nothing else. A `Worker:` line that is only the name hands the item to that CLI. The
+`agents.custom` names agent CLIs you added. The name is the key: it starts with a letter or a
+digit, and the rest is letters, digits and hyphens. A plan, a contract or a `Builder:` line may say
+that name and nothing else. A `Builder:` line that is only the name hands the item to that CLI. The
 launch is the entry's `command` template alone, split on whitespace, with `{prompt}` and
 `{workdir}` replaced as text inside each word afterwards, so a prompt that contains spaces stays
 one argument when `{prompt}` is its own word. Both placeholders have to be present. The first word
@@ -596,8 +596,8 @@ arguments are refused on that launch.
 `usage.outputTokens` are dotted fields of that line, such as `usage.input`. A field that is missing
 is left unread. It is never stored as zero.
 
-A custom worker runs as a helper or a reviewer. It is started with `ns start-helper --item <id>
---worker <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
+A custom worker runs as a helper or a reviewer. It is started with `ns start-agent --item <id>
+--custom <name>`, plus `--review` when it should review. It gets no Nightshift hooks, no lease, no
 gate and no revival, and it works in its own worktree. `ns hosts` lists each one after the built-in
 hosts, with the command's first word and whether that program is on `PATH`.
 
@@ -743,7 +743,7 @@ folder, so teammates' runs of the same plan never meet. Where it shares the plan
 `staging/plans/` after a run starts from it, and the run's punch list names its paths from the
 workspace root (`./.nightshift/...`).
 
-A run works on the branch `start-run --branch <name>` names: the checkout's current one, where it
+A run works on the branch `start-shift --branch <name>` names: the checkout's current one, where it
 works in the checkout itself, an existing work branch, or a new one made from the remote's default
 branch (`origin/HEAD`, or the checkout's commit when the clone has none). Without `--branch` it gets a
 `shift/<date>-<plan>` branch of its own. Git refuses a branch another worktree already holds, so two
@@ -751,7 +751,7 @@ runs on one branch go one after another. How a branch catches up with its base b
 plan's contract: a merge as shipped, a rebase if you write so.
 
 A member keeps their own overrides in `.nightshift/settings/<name>.json`, a rules file holding only
-what they change, and selects it for one run with `ns start-run --plan <plan> --host <host>
+what they change, and selects it for one run with `ns start-shift --plan <plan> --host <host>
 --settings <name>`. That run reads its own `runs/<run>/rules.json` first, then the member's file,
 then the team's `rules.json`, and every helper the run starts reads the same. Without a selection
 the team's values apply. A member's file may change any setting. Credentials and anything specific

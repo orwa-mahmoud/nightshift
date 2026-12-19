@@ -83,7 +83,7 @@ impl Trees {
             .env("APPDATA", &self.user)
             .env("HOME", self.fixture.project.join(".home"))
             .env("USERPROFILE", self.fixture.project.join(".home"))
-            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("NIGHTSHIFT_SHIFT")
             .env_remove("CLAUDE_PROJECT_DIR")
             .env_remove("CODEX_PROJECT_DIR");
         execute(command, None)

@@ -128,7 +128,7 @@ fn all(events: &[nightshift_domain::events::Event]) -> Vec<Observation> {
 }
 
 /// The commands observed for the item `label`, in the order they ran: the shift's own, and those
-/// of each helper run that was given the item, whose whole run is that item.
+/// of each agent that was given the item, whose whole run is that item.
 #[must_use]
 pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
     let mut found = sorted(&crate::events::read(site).events, label);
@@ -142,9 +142,9 @@ pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
         .map(|i| i.id)
         .filter(|id| !id.is_empty());
     if let (Some(id), Some(run)) = (id, site.selected_shift()) {
-        for helper in crate::helpers::of(site, &run) {
-            if site.layout().helper_field(&helper, "item").as_deref() == Some(id.as_str()) {
-                found.extend(all(&crate::events::read(&site.for_shift(&helper)).events));
+        for agent in crate::agents::of(site, &run) {
+            if site.layout().agent_field(&agent, "item").as_deref() == Some(id.as_str()) {
+                found.extend(all(&crate::events::read(&site.for_shift(&agent)).events));
             }
         }
         found.sort_by_key(|o| o.at);
@@ -152,7 +152,7 @@ pub fn of_item(site: &Site, label: &str) -> Vec<Observation> {
     found
 }
 
-/// Every command the events folder `dir` holds, in the order they ran: a helper's run is one item.
+/// Every command the events folder `dir` holds, in the order they ran: an agent's run is one item.
 #[must_use]
 pub fn whole_folder(dir: &Path) -> Vec<Observation> {
     let mut found = all(&crate::events::read_folder(dir).events);

@@ -1,7 +1,7 @@
 ns plan-record — who did what to a plan, at which revision.
 
   ns plan-record [--project DIR] --plan NAME
-  ns plan-record [--project DIR] --plan NAME --action proposed|approved|reviewed|decided [--by NAME] [--run RUN] [--note TEXT]
+  ns plan-record [--project DIR] --plan NAME --action proposed|approved|reviewed|decided [--by NAME] [--shift RUN] [--note TEXT]
 
 With no action, prints the plan's revision and every line of its record with the name on it
 (`unknown` for a line written without one). With an action, appends one attributed line to

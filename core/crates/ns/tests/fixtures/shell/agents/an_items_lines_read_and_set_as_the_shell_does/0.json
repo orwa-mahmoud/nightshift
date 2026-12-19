@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>",
+    "--shift",
+    "night",
+    "--item",
+    "aa11"
+  ],
+  "stdout": {
+    "text": "builder claude\nreview \nfallback \n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 0,
+  "changes": []
+}

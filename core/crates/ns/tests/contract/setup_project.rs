@@ -21,7 +21,7 @@ fn ns(home: &Path, args: &[&str]) -> (String, String, i32) {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     without_worker_marks(&mut command);

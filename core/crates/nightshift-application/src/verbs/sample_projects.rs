@@ -82,7 +82,7 @@ fn ns(args: &[&str], project: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut command = Command::new(exe);
     command.args(args).arg("--project").arg(project);
-    ran(command.env_remove("NIGHTSHIFT_RUN"), args[0])
+    ran(command.env_remove("NIGHTSHIFT_SHIFT"), args[0])
 }
 
 fn decide(site: &Site, p: &Value) -> Result<(), String> {

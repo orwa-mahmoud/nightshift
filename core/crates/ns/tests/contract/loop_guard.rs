@@ -36,7 +36,7 @@ fn hook(f: &Fixture, name: &str, payload: &str) -> String {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_REVIVAL")
         .env_remove("CODEX_PROJECT_DIR")
         .env_remove("CURSOR_PROJECT_DIR");
@@ -279,7 +279,7 @@ fn doctor(f: &Fixture) -> String {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN");
+        .env_remove("NIGHTSHIFT_SHIFT");
     execute(command, None).0
 }
 

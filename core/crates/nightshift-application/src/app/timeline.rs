@@ -77,7 +77,7 @@ fn read_all(dir: &Path, names: Vec<String>) -> Result<Vec<(String, String)>, Run
     Ok(out)
 }
 
-/// The shift a run id names, its id and the name it has or had while live: a helper's id names
+/// The shift a run id names, its id and the name it has or had while live: an agent's id names
 /// its shift.
 fn shift_of(
     project: &Path,
@@ -95,7 +95,7 @@ fn shift_of(
     Ok(Some((filed.id(), filed.live_name(table)?, filed.dir)))
 }
 
-/// A live shift's log with a line for each helper whose worker is gone before anyone said so.
+/// A live shift's log with a line for each agent whose worker is gone before anyone said so.
 fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String {
     let Ok(site) = nightshift_infra::site::Site::open(project, Some(name.to_owned())) else {
         return log;
@@ -105,7 +105,7 @@ fn with_gone(project: &Path, name: &str, dir: &Path, mut log: String) -> String 
     if live.is_none_or(|l| !l.starts_with(dir)) {
         return log;
     }
-    for (_, line) in nightshift_infra::helpers::gone_unsaid(&site, name, &log) {
+    for (_, line) in nightshift_infra::agents::gone_unsaid(&site, name, &log) {
         if !log.ends_with('\n') {
             log.push('\n');
         }
@@ -137,13 +137,13 @@ fn read_shift(
             .into_iter()
             .filter(|(n, t)| run_field(t) == name && !own.iter().any(|(o, _)| o == n))
             .collect();
-    let helpers = dir.join(nightshift_domain::layout::AGENTS_FOLDER);
+    let agents = dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     let mut workers = Vec::new();
-    for folder in folder_names(&helpers)? {
-        if records::helper_dir_parts(&folder).is_none() {
+    for folder in folder_names(&agents)? {
+        if records::agent_dir_parts(&folder).is_none() {
             continue;
         }
-        if let Some(text) = head(&helpers.join(&folder).join(in_run(table, "worker-result")?))? {
+        if let Some(text) = head(&agents.join(&folder).join(in_run(table, "worker-result")?))? {
             workers.push((folder, text));
         }
     }

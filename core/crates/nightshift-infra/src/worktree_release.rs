@@ -38,7 +38,7 @@ fn clear(record: &Path) {
     }
 }
 
-/// Release the worktree `record` names. `kind` (shift, helper or reviewer) is how the line names
+/// Release the worktree `record` names. `kind` (shift, agent or reviewer) is how the line names
 /// it. A folder or branch already gone clears the record.
 #[must_use]
 pub fn release(record: &Path, kind: &str) -> Released {

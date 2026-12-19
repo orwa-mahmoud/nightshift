@@ -124,7 +124,7 @@ describe("a plan's proposal board over HTTP", () => {
     const dispatch = { op: "dispatch", planRevision: (await read()).planRevision ?? "", host: "claude" } as const;
     const sent = await made(dispatch, BY_PERSON);
     expect(sent.dispatched).toMatchObject({ revision: sent.approved?.revision, run: null });
-    expect(sent.dispatched?.failure).toContain("ns start-run refused");
+    expect(sent.dispatched?.failure).toContain("ns start-shift refused");
     const kept = await read();
     expect(kept.planRevision).toBe(sent.approved?.revision);
     expect(kept.proposals[0]?.responses).toHaveLength(2);

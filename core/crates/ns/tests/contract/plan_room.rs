@@ -138,7 +138,7 @@ fn plan_record_answers_as_the_shell_does() {
                 "approved",
                 "--by",
                 "Cy",
-                "--run",
+                "--shift",
                 "night",
                 "--note",
                 "looks\nright",

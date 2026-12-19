@@ -119,11 +119,11 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "worker": roles["worker"],
             "review": roles["review"],
             "fallback": roles["fallback"],
-            "attempts": i.attempts.as_ref().map(|a| json!({
+            "attempts": i.competition.as_ref().map(|a| json!({
                 "count": a.count,
                 "pace": a.pace.word(),
                 "paceWords": a.pace.words(),
-                "lanes": a.lanes,
+                "lanes": a.seats,
                 "judge": a.judge.words(),
             })),
         })).collect::<Vec<_>>(),

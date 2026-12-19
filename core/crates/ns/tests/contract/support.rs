@@ -420,11 +420,11 @@ fn repo() -> PathBuf {
 fn run(mut command: Command, fixture: &Fixture, named: Option<&str>) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("CLAUDE_PROJECT_DIR")
         .env_remove("CODEX_PROJECT_DIR");
     if let Some(run) = named {
-        command.env("NIGHTSHIFT_RUN", run);
+        command.env("NIGHTSHIFT_SHIFT", run);
     }
     isolate(&mut command, fixture);
     execute(command, None)
@@ -590,7 +590,7 @@ pub fn compare(verb: &str, fixture: &Fixture, named: Option<&str>, args: &[&str]
     assert_eq!(
         actual,
         expected,
-        "ns {verb} {args:?} with NIGHTSHIFT_RUN={named:?} in {}",
+        "ns {verb} {args:?} with NIGHTSHIFT_SHIFT={named:?} in {}",
         fixture.project.display()
     );
 }
@@ -676,7 +676,7 @@ pub fn compare_writes_as(
     compare_writes_named(verb, name, None, build, args, normal);
 }
 
-/// `compare_writes_as` with `NIGHTSHIFT_RUN` set to `selected` for both runs.
+/// `compare_writes_as` with `NIGHTSHIFT_SHIFT` set to `selected` for both runs.
 pub fn compare_writes_named(
     verb: &str,
     name: &str,
@@ -765,7 +765,7 @@ fn hook_command(
 ) -> (String, String, i32) {
     command
         .current_dir(&fixture.project)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_REVIVAL")
         .env_remove("NIGHTSHIFT_LEASE_NONCE")
         .env_remove("NIGHTSHIFT_LEASE_GENERATION")
@@ -1027,7 +1027,7 @@ fn lib_call(call: &str, args: &[std::ffi::OsString], run: Option<&str>) -> Strin
         .arg("bash")
         .args(args);
     if let Some(run) = run {
-        command.env("NIGHTSHIFT_RUN", run);
+        command.env("NIGHTSHIFT_SHIFT", run);
     }
     String::from_utf8_lossy(&crate::recorded::shell(&mut command).stdout).into_owned()
 }
@@ -1051,8 +1051,8 @@ pub fn lib_shell_on(site: &Fixture, call: &str, args: &[&str]) -> String {
     lib_call(call, &all, Some("night"))
 }
 
-/// A helper of the run at work on item `bb22`, alive until the sleeper is stopped.
-pub fn helper_at_work(site: &Fixture) -> std::process::Child {
+/// An agent of the run at work on item `bb22`, alive until the sleeper is stopped.
+pub fn agent_at_work(site: &Fixture) -> std::process::Child {
     let sleeper = sleeper();
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);

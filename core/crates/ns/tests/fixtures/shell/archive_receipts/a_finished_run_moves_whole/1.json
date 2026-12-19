@@ -6,7 +6,7 @@
     "<root0.c>",
     "--date",
     "2026-12-12",
-    "--run",
+    "--shift",
     "night"
   ],
   "stdout": {

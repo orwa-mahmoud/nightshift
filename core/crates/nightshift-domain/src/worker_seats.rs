@@ -1,4 +1,4 @@
-//! Who does an item's work: its `Worker`, `Review` and `Fallback` lines. A seat is a host with an
+//! Who does an item's work: its `Builder`, `Review` and `Fallback` lines. A seat is a host with an
 //! optional model and effort (`cursor model grok effort xhigh`); a review may be `none`; a
 //! fallback is one or more seats joined by `;` or the word `then`. A line can also name the
 //! character and the skills its agent works with, as [`Assignment`] reads them.
@@ -66,8 +66,8 @@ pub fn render(seat: &Seat) -> String {
     }
 }
 
-/// A worker line in its written form; `none` is not a worker.
-pub fn canon_worker(
+/// A Builder's line in its written form; `none` is not one.
+pub fn canon_builder(
     spec: &str,
     known: &dyn Fn(&str) -> bool,
     name_ok: &dyn Fn(&str) -> bool,
@@ -85,7 +85,7 @@ pub fn canon_review(
     if spec.trim() == "none" {
         return Some(render(&Seat::None));
     }
-    canon_worker(spec, known, name_ok)
+    canon_builder(spec, known, name_ok)
 }
 
 /// The entries of a fallback line, in order, each read on its own. An entry names its agent: it
@@ -121,30 +121,33 @@ pub fn canon_fallback(
     (!entries.is_empty()).then(|| entries.join("; "))
 }
 
+/// The word an earlier plan's line gives an item's Builder.
+pub const EARLIER_BUILDER: &str = "Worker";
+
 /// Which of an item's lines a seat line is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
-    Worker,
+    Builder,
     Review,
     Fallback,
 }
 
 impl Role {
-    const ALL: [Self; 3] = [Self::Worker, Self::Review, Self::Fallback];
+    const ALL: [Self; 3] = [Self::Builder, Self::Review, Self::Fallback];
 
     fn label(self) -> &'static str {
         match self {
-            Self::Worker => "Worker",
+            Self::Builder => "Builder",
             Self::Review => "Review",
             Self::Fallback => "Fallback",
         }
     }
 
-    /// The word the `workers` report names the line by.
+    /// The word the `agents` report names the line by.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Worker => "worker",
+            Self::Builder => "builder",
             Self::Review => "review",
             Self::Fallback => "fallback",
         }
@@ -156,13 +159,15 @@ impl Role {
         format!("  - {}: {spec}", self.label())
     }
 
-    /// The role and the spec of an item line, when it is a seat line.
+    /// The role and the spec of an item line, when it is a seat line. A plan written earlier names
+    /// its Builder in a `Worker:` line.
     fn of(line: &str) -> Option<(Self, &str)> {
         let rest = line.trim_start().strip_prefix("- ")?;
-        Self::ALL.into_iter().find_map(|r| {
-            let spec = rest.strip_prefix(r.label())?.strip_prefix(':')?;
-            Some((r, spec.trim_start()))
-        })
+        let (label, spec) = rest.split_once(':')?;
+        let role = Self::ALL
+            .into_iter()
+            .find(|r| r.label() == label || (*r == Self::Builder && label == EARLIER_BUILDER))?;
+        Some((role, spec.trim_start()))
     }
 }
 
@@ -292,20 +297,20 @@ mod tests {
     #[test]
     fn seats_read_and_write_as_the_items_carry_them() {
         assert_eq!(
-            canon_worker("  cursor model grok effort xhigh ", &known, &name_ok).as_deref(),
+            canon_builder("  cursor model grok effort xhigh ", &known, &name_ok).as_deref(),
             Some("cursor model grok effort xhigh")
         );
-        assert_eq!(canon_worker("none", &known, &name_ok), None);
+        assert_eq!(canon_builder("none", &known, &name_ok), None);
         assert_eq!(
             canon_review("none", &known, &name_ok).as_deref(),
             Some("none")
         );
         assert_eq!(
-            canon_worker("claude effort high", &known, &name_ok),
+            canon_builder("claude effort high", &known, &name_ok),
             None,
             "an effort needs a model"
         );
-        assert_eq!(canon_worker("vim", &known, &name_ok), None);
+        assert_eq!(canon_builder("vim", &known, &name_ok), None);
         assert_eq!(
             canon_fallback("cursor model a then claude; ; codex", &known, &name_ok).as_deref(),
             Some("cursor model a; claude; codex")
@@ -316,7 +321,7 @@ mod tests {
     #[test]
     fn a_character_stays_on_its_line_and_its_seat_is_read_apart() {
         let line = r#"claude model opus as "Ada; then" (k3x9) without personal/pdf"#;
-        let canon = [canon_worker, canon_review, canon_fallback]
+        let canon = [canon_builder, canon_review, canon_fallback]
             .map(|canon| canon(&format!("  {line} "), &known, &name_ok));
         assert_eq!(canon, [(); 3].map(|()| Some(line.to_owned())));
         assert_eq!(
@@ -342,7 +347,7 @@ mod tests {
             list,
             "aa11",
             &[
-                (Role::Worker, None),
+                (Role::Builder, None),
                 (Role::Review, Some(Role::Review.line("none"))),
             ],
         )
@@ -350,7 +355,7 @@ mod tests {
         assert_eq!(next, "## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n  - Review: none\n  - Done when: x\n- [ ] **2. Two.** <!-- id: bb22 -->\n");
         assert_eq!(
             report(&read(&next, "aa11").expect("found")),
-            "worker \nreview none\nfallback \n"
+            "builder \nreview none\nfallback \n"
         );
         assert!(rewrite(list, "zz99", &[]).is_none());
     }

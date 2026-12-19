@@ -116,7 +116,7 @@ describe("records over HTTP", () => {
         expect(detail.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
         expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}.md`);
         expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`);
-        expect(detail.helpers.map((helper) => helper.id)).toEqual([`${folder}~${folder}-helper-n2co`]);
+        expect(detail.helpers.map((helper) => helper.id)).toEqual([`${folder}~${folder}-builder-n2co`]);
         // Whatever the folder is called, the helper's sessions and the decision carried on from the shift are still its own.
         expect(detail.helpers[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
         expect(detail.review.findings.filter((finding) => finding.kind === FINDING_KINDS.needsDecision).map((finding) => finding.decisionId)).toEqual(["k7qm"]);
@@ -131,8 +131,8 @@ describe("records over HTTP", () => {
       expect(timeline.runId).toBe(entry.id);
       expect(timeline.events.map((event) => event.kind)).toContain("decision-parked");
       // A helper's own page opens from the same folder as its shift.
-      expect((await get(runPath(`${folder}~${folder}-helper-n2co`))).status).toBe(200);
-      expect(((await (await get(runPath(`${folder}~${folder}-helper-n2co`, "/timeline"))).json()) as TimelineResponse).runId).toBe(entry.id);
+      expect((await get(runPath(`${folder}~${folder}-builder-n2co`))).status).toBe(200);
+      expect(((await (await get(runPath(`${folder}~${folder}-builder-n2co`, "/timeline"))).json()) as TimelineResponse).runId).toBe(entry.id);
     }
   });
 
@@ -140,7 +140,7 @@ describe("records over HTTP", () => {
     const saved = "2026-11-18~export-notes";
     const now = "export-notes~export-notes";
     expect(((await (await get(runPath(saved))).json()) as RunDetail).id).toBe(now);
-    expect(((await (await get(runPath(`${saved}-helper-n2co`))).json()) as RunDetail).id).toBe(`${now}-helper-n2co`);
+    for (const id of [`${saved}-helper-n2co`, `${now}-helper-n2co`]) expect(((await (await get(runPath(id))).json()) as RunDetail).id).toBe(`${now}-builder-n2co`);
     expect(((await (await get(runPath(saved, "/timeline"))).json()) as TimelineResponse).runId).toBe(now);
     expect((await get(runPath(saved, `/receipts/${FIRST_RECEIPT}`))).status).toBe(200);
     await writeFile(state(`${FILED}/receipts/shot.svg`), shotOf("saved"));
@@ -295,7 +295,7 @@ describe("records over HTTP", () => {
     expect((await post(`/api/projects/${projectId}/plans/no-such-plan/item-ids`, {})).status).toBe(404);
   });
 
-  it("hands the branch and the member settings Start was given to ns start-run, which records them for the run", async () => {
+  it("hands the branch and the member settings Start was given to ns start-shift, which records them for the run", async () => {
     const request = { plan: "label-the-folders", host: "claude", branch: "shift/label-the-folders", settings: "mina" };
     // The fixture's work target is another computer's folder: Start is refused, and the plan stays where it waits.
     const early = await post(`/api/projects/${projectId}/runs`, request);

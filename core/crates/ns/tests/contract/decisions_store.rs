@@ -23,7 +23,7 @@ fn shell_store(site: &Fixture, bullet: &str) -> i32 {
         .arg("bash")
         .arg(&ns)
         .arg(bullet)
-        .env("NIGHTSHIFT_RUN", "night")
+        .env("NIGHTSHIFT_SHIFT", "night")
         ;
         crate::recorded::shell(&mut command)
     }
@@ -89,7 +89,7 @@ fn bullets_are_stored_as_the_shell_stores_them() {
     }
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     for bullet in bullets {
         let code = shell_store(&shell_site, bullet);
         let ours = match store(&native, bullet) {

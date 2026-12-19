@@ -1,6 +1,6 @@
 ns files — every file and folder a workspace's layout names, with its lifecycle.
 
-  ns files [--project DIR] [--run NAME] [--json]
+  ns files [--project DIR] [--shift NAME] [--json]
 
 Each key is one of: temporary (scratch a step makes and needs no more once it ends), operational
 (what a running or interrupted shift needs to go on, restart or recover), historical (the record
