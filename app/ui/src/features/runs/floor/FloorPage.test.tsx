@@ -136,8 +136,8 @@ describe("the shift floor", () => {
     await waitFor(() => { expect(catalog.list().map((entry) => entry.key)).toContain("floor.station"); });
     const receipt = await catalog.execute({ key: "floor.station", args: { itemId: "w1ex" }, idempotencyKey: "station" });
     expect(receipt.status).toBe("executed");
-    const drawer = await screen.findByRole("dialog", { name: "1. Write the folder export." });
-    expect(await within(drawer).findByTestId("receipt-view")).toHaveTextContent("Done.");
+    const dialog = await screen.findByRole("dialog", { name: "1. Write the folder export." });
+    expect(await within(dialog).findByTestId("receipt-view")).toHaveTextContent("Done.");
   });
 
   describe("with six runs at once", () => {

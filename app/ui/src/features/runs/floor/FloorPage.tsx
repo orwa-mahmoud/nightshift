@@ -5,7 +5,7 @@ import type { LeaveReason, TimelineEvent, TimelineKind } from "@contracts/timeli
 import { LEAVE_REASONS, TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Badge, Box, Button, Divider, Drawer, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useDirection, useMantineTheme } from "@mantine/core";
+import { Anchor, Badge, Box, Button, Divider, Group, Paper, ScrollArea, SegmentedControl, Slider, Stack, Text, useComputedColorScheme, useMantineTheme } from "@mantine/core";
 import { useReducedMotion } from "@mantine/hooks";
 import { reportError } from "@shared/api/report-error";
 import { useAppEvents, useAppStreamOpened } from "@shared/api/use-app-events";
@@ -15,6 +15,7 @@ import { DecisionReader } from "@shared/decisions/DecisionView";
 import { useProjectQuestions } from "@shared/decisions/use-open-decisions";
 import { useFormat } from "@shared/format";
 import { projectRunPath } from "@shared/project-tabs";
+import { Dialog } from "@shared/ui/Dialog";
 import { PageAction, PageHeading } from "@shared/ui/PageActions";
 import { useProjectTrail } from "@shared/projects/project-trail";
 import { QueryState } from "@shared/ui/QueryState";
@@ -143,8 +144,6 @@ export const FloorPage = () => {
   const workerName = useWorkerName();
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const figureName = useFigureName();
-  const { dir } = useDirection();
-  const side = dir === "rtl" ? "left" : "right";
   const palette = usePalette();
   const reducedMotion = useReducedMotion();
   const [holder, setHolder] = useState<HTMLDivElement | null>(null);
@@ -437,22 +436,21 @@ export const FloorPage = () => {
             </Paper>
           )}
           <ReceiptReader projectId={projectId} run={run.data} receiptId={shownReceipt} onOpen={openReceipt} />
-          <Drawer opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} position={side} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
+          <Dialog opened={pickedItem?.receiptId === null} onClose={() => { setPicked(null); }} title={pickedItem === undefined ? "" : t("floor.item", { number: pickedItem.number })}>
             <Text size="sm">{pickedItem?.title}</Text>
             <Text size="sm" c="dimmed" mt="xs">
               {t("floor.noReceipt")}
             </Text>
-          </Drawer>
+          </Dialog>
           <DecisionReader decisions={floorDecisions} openKey={pickedDecision === null ? null : decisionKey(pickedDecision)} onOpen={openDecision} />
-          <Drawer
+          <Dialog
             opened={pickedWorker !== undefined}
             onClose={() => { setPicked(null); }}
-            position={side}
             size="lg"
             title={pickedWorker === undefined || pickedWorker.role === COORDINATOR ? workerName({ role: COORDINATOR, lane: null }) : t("floor.onItem", { who: workerName(pickedWorker), number: numberOf(pickedWorker.itemId) })}
           >
             {pickedWorker?.id === COORDINATOR ? <RunActions run={run.data} projectId={projectId} /> : <HelperLink projectId={projectId} helperRunId={helperRun?.id} />}
-          </Drawer>
+          </Dialog>
         </Stack>
       )}
     </QueryState>
