@@ -13,9 +13,10 @@ on:
 
 permissions: {}
 
-# One report at a time per commit, so a late run never overwrites a newer verdict.
+# One report at a time per commit, or per pull request when it opens or is pushed, so a late run
+# never overwrites a newer verdict.
 concurrency:
-  group: release-merge-gate-${{ github.event.workflow_run.head_commit.id || github.event.pull_request.head.sha }}
+  group: release-merge-gate-${{ github.event.workflow_run.head_commit.id || github.event.number }}
   cancel-in-progress: false
 
 jobs:
@@ -36,6 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Report through the release gate app
         env:
