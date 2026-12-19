@@ -95,7 +95,7 @@ describe("helpers that move into the coordinator's own session", () => {
     expect(new Set(stage.departures.map((departure) => departure.takenBy)).size).toBe(4);
 
     // Three subagents at desks on their items; the one that finished is off its desk, its item done.
-    const working = stage.actors.filter((actor) => actor.slot !== null && actor.papers.length > 0 && !actor.coordinates);
+    const working = stage.actors.filter((actor) => actor.seat !== null && actor.papers.length > 0 && !actor.coordinates);
     expect(working.map((actor) => actor.papers)).toEqual([["b2bb"], ["c3cc"], ["d4dd"]]);
     expect(working.every((actor) => actor.figureId.includes("/subagent#"))).toBe(true);
     expect(stage.actors.some((actor) => actor.papers.includes("a1aa"))).toBe(false);

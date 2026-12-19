@@ -33,7 +33,7 @@ import { FloorGlance, useWorkerName } from "./FloorGlance";
 import { FloorMoments } from "./FloorMoments";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
 import { glanceOf } from "./glance";
-import { playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
+import { paceOf, playbackTimes, playOn, type Speed, SPEEDS } from "./playback";
 import { COORDINATOR, type FloorWorker, floorAt, spanOf, withLive } from "./replay";
 import { stageAt } from "./stage";
 import { SECOND_MS } from "@core/time";
@@ -55,6 +55,7 @@ const usePalette = (): FloorPalette => {
         plan: t("floor.planBoard"),
         parking: t("floor.parkingBoard"),
         item: (number) => t("floor.item", { number }),
+        role: (role, lane) => t(`floor.roles.${role}`, { lane: lane ?? "" }),
         left: Object.fromEntries(Object.values(LEAVE_REASONS).map((reason) => [reason, t(`floor.left.${reason}`)])) as Record<LeaveReason, string>,
       },
       station: {
@@ -231,7 +232,7 @@ export const FloorPage = () => {
       scene.current = null;
     };
     // The scene is built once per run's set of items; colours and state follow below.
-  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), cast.slots, reducedMotion, palette.labels?.plan, palette.labels?.parking]);
+  }, [holder, run.data?.items.map((item) => item.id).join("|"), cast.figures.map((figure) => `${figure.id}${String(figure.twin)}`).join("|"), JSON.stringify(cast.seating.places), reducedMotion, palette.labels?.plan, palette.labels?.parking]);
 
   useEffect(() => {
     scene.current?.direct(cinematic && !reducedMotion);
@@ -246,6 +247,11 @@ export const FloorPage = () => {
   }, [stage]);
   useEffect(() => { if (scene.current !== null) scene.current.pace = SPEEDS[speed]; }, [speed, holder, cast]);
   useEffect(() => scene.current?.setTime(at), [at]);
+  useEffect(() => {
+    if (scene.current === null) return;
+    if (following && live) scene.current.timing = { kind: "live" };
+    else scene.current.timing = playing ? { kind: "plays", at, pace: paceOf(playbackTimes(events), at, speed) } : { kind: "stands", at };
+  }, [at, playing, following, live, speed, events, holder, cast]);
 
   const togglePlay = () => {
     if (playing) {
@@ -359,7 +365,8 @@ export const FloorPage = () => {
     const figure = cast.figures.find((each) => each.id === turn?.figureId);
     if (figure === undefined || figure.host === "") return null;
     const host = tAgents(`hosts.${figure.host}`, { defaultValue: figure.host });
-    return figure.name === null ? host : `${figureName(figure)} · ${host}`;
+    const agent = figure.name === null ? host : `${figureName(figure)} · ${host}`;
+    return turn?.character == null ? agent : `${turn.character.name} · ${agent}`;
   };
   const decisionTitle = (decisionId: string) => floorDecisions.find((decision) => decision.id === decisionId)?.title ?? t("floor.decision", { id: decisionId });
   const pickedWorker = picked?.kind === "worker" ? state.workers.find((worker) => worker.id === picked.workerId) : undefined;

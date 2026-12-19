@@ -194,7 +194,7 @@ describe("the shift floor", () => {
 
     it("shows the floor as the last moment left it, and lists the same", async () => {
       start();
-      await waitFor(() => { expect(shown.at(-1)?.actors.filter((actor) => actor.slot !== null)).toHaveLength(4); });
+      await waitFor(() => { expect(shown.at(-1)?.actors.filter((actor) => actor.seat !== null)).toHaveLength(4); });
       const workers = within(await screen.findByTestId("floor-glance-workers")).getAllByTestId("floor-glance-row");
       const names = workers.map((entry) => entry.textContent.split(" · ").slice(0, 2).join(" · "));
       expect(names.toSorted()).toEqual(["Coordinator · Item 7", "Helper · Item 4", "Helper · Item 5", "Helper · Item 6"]);
