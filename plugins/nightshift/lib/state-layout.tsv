@@ -7,8 +7,9 @@
 #
 # Rows of one key stay together, oldest first. A `*` in a path stands for the part that names one
 # instance, as in usage-<shiftId>/. A group row is a folder that holds only other keys, so anything
-# else found in it is not a Nightshift file. A field row names a top-level JSON key inside the file
-# another key names, as <file-key>#<json-key>; a retired row names a JSON key no version reads.
+# else found in it is not a Nightshift file. A field row names a JSON key inside the file another
+# key names, as <file-key>#<json-key>, dotted for a key inside a block; a retired row names a
+# JSON key no version reads.
 # A stray row names a file an earlier plugin wrote by mistake and no version reads: migrate-state
 # names it and leaves it for the owner to delete.
 #
@@ -32,6 +33,7 @@ punch-list	3	runs/*/punch-list.md	file	parent
 punch-list	4	shifts/*/punch-list.md	file	parent
 rules	0	rules.json	file
 state-version	0	state-version	file
+migration-moves	4	.migration-moves	file
 stop	0	STOP	file
 stop	3	runs/*/STOP	file
 stop	4	shifts/*/STOP	file
@@ -349,6 +351,16 @@ rules-receipts	0	rules#report	field
 rules-receipts	1	rules#receipts	field
 policy-receipts	0	shift-policy#report	field
 policy-receipts	1	shift-policy#receipts	field
+rules-shifts	3	rules#runs	field
+rules-shifts	4	rules#shifts	field
+rules-agents	3	rules#workers	field
+rules-agents	4	rules#agents	field
+rules-builder	3	rules#agents.helper	field
+rules-builder	4	rules#agents.builder	field
+policy-agents	3	shift-policy#workers	field
+policy-agents	4	shift-policy#agents	field
+policy-builder	3	shift-policy#agents.helper	field
+policy-builder	4	shift-policy#agents.builder	field
 legacy-item-receipts	0	rules#receipts.legacyItemReceipts	retired
 policy-legacy-item-receipts	0	shift-policy#receipts.legacyItemReceipts	retired
 # The key roster: one append-only stream per writer and machine, every key a person registered,

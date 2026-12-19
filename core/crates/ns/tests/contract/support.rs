@@ -1053,11 +1053,11 @@ pub fn helper_at_work(site: &Fixture) -> std::process::Child {
     let pid = sleeper.id().to_string();
     let start = nightshift_infra::process::start_time(&pid);
     site.file(
-        "shifts/night/agents/helper-bb22/runtime/helper",
+        "shifts/night/agents/builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     site.file(
-        "shifts/night/agents/helper-bb22/runtime/.shift-lease",
+        "shifts/night/agents/builder-bb22/runtime/.shift-lease",
         &format!("s1\nclaude\n1\n\n{pid}\n{start}\n"),
     );
     sleeper

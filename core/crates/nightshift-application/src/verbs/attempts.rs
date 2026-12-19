@@ -193,7 +193,11 @@ fn default_seat(it: &Item, id: &str) -> String {
         return own;
     }
     let rule = |field: &str| {
-        nightshift_infra::prefs::pref(&it.site, "workers", &format!("helper.{field}"))
+        nightshift_infra::prefs::pref(
+            &it.site,
+            nightshift_domain::rules::AGENTS_BLOCK,
+            &format!("{}.{field}", nightshift_domain::run_records::BUILDER),
+        )
     };
     let clean = |v: String| Some(v).filter(|v| !matches!(v.as_str(), "" | "null"));
     match clean(rule("host")) {

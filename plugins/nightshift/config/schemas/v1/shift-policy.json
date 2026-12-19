@@ -508,10 +508,10 @@
         }
       }
     },
-    "workers": {
+    "agents": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The coordinator, helper and reviewer defaults this shift was composed with, frozen so a later edit to rules.json applies to the next shift. Every supported field is present: the owner's value where their file states one, the shipped default where it does not.",
+      "description": "The Coordinator, Builder and Reviewer defaults this shift was composed with, frozen so a later edit to rules.json applies to the next shift. Every supported field is present: the owner's value where their file states one, the shipped default where it does not.",
       "properties": {
         "coordinator": {
           "type": "object",
@@ -534,7 +534,7 @@
             }
           }
         },
-        "helper": {
+        "builder": {
           "type": "object",
           "additionalProperties": false,
           "properties": {

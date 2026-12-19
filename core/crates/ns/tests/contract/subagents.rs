@@ -99,35 +99,34 @@ fn a_declared_subagent_is_the_items_helper_until_it_stops_and_one_out_of_usage_l
         assert_eq!(code, 0, "{out}{err}");
         assert!(
             out.contains(&format!(
-                "ok subagent {agent} works night-helper-{item} in "
+                "ok subagent {agent} works night-builder-{item} in "
             )),
             "{out}"
         );
     }
     let site = Site::open(&f.project, Some("night".to_owned())).expect("the site opens");
-    let began = helpers::worker_result(&site, "night-helper-aa11", "started").expect("began");
+    let began = helpers::worker_result(&site, "night-builder-aa11", "started").expect("began");
     assert_eq!(
         nightshift_domain::scheduled::parse_stamp(&began),
         Some(1_797_570_000),
         "it began when its transcript did: {began}"
     );
-    assert!(helpers::running(&site, "night-helper-aa11"), "at work");
+    assert!(helpers::running(&site, "night-builder-aa11"), "at work");
     let log =
         || std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
-    assert!(
-        log().contains("helper night-helper-aa11 started on item aa11 (subagent a1b2c3, worktree ")
-    );
+    assert!(log()
+        .contains("helper night-builder-aa11 started on item aa11 (subagent a1b2c3, worktree "));
 
     stop(&f, "a1b2c3", &transcript);
     stop(&f, "d4e5f6", &transcript);
-    assert!(!helpers::running(&site, "night-helper-aa11"), "ended");
+    assert!(!helpers::running(&site, "night-builder-aa11"), "ended");
     assert_eq!(
-        helpers::worker_result(&site, "night-helper-aa11", "exit").as_deref(),
+        helpers::worker_result(&site, "night-builder-aa11", "exit").as_deref(),
         Some("0")
     );
-    assert!(log().contains("helper night-helper-aa11 clocked out: its subagent finished"));
+    assert!(log().contains("helper night-builder-aa11 clocked out: its subagent finished"));
     assert!(log().contains(&format!(
-        "helper night-helper-bb22 left item bb22: out of usage · “{WEEKLY_LIMIT}”"
+        "helper night-builder-bb22 left item bb22: out of usage · “{WEEKLY_LIMIT}”"
     )));
     stop(&f, "d4e5f6", &transcript);
     assert_eq!(log().matches("left item bb22").count(), 1, "told once");

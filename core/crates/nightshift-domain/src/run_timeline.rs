@@ -201,8 +201,11 @@ static STAMP_IN: LazyLock<Regex> =
 static LEAD_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9]+").expect("compiles"));
 static LEAD_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:Item\s+)?([0-9]+)\b").expect("compiles"));
+/// The role and item an agent's run name ends with: in the current words, or in layout 3's, as a
+/// shift log written before the migration still names them.
 static HELPER_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"-((?:helper|review|attempt[0-9]+|judge[0-9]+))-([a-z0-9]+)$").expect("compiles")
+    Regex::new(r"-((?:builder[0-9]*|review|judge[0-9]+|helper|attempt[0-9]+))-([a-z0-9]+)$")
+        .expect("compiles")
 });
 static HELPER_START: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper (\S+) (?:started|resumed) on item (\S+)").expect("compiles")
@@ -339,9 +342,9 @@ fn helper_role(name: &str) -> HelperRole {
     helper_name_parts(name)
         .map(|(_, role, _)| role)
         .or_else(|| {
-            HELPER_SUFFIX
-                .captures(name)
-                .and_then(|c| HelperRole::from_word(&c[1]))
+            HELPER_SUFFIX.captures(name).and_then(|c| {
+                HelperRole::from_word(&c[1]).or_else(|| HelperRole::from_layout_3(&c[1]))
+            })
         })
         .unwrap_or(HelperRole::Helper)
 }
@@ -1057,7 +1060,7 @@ mod tests {
     #[test]
     fn an_item_whose_hands_changed_twice_in_a_minute_tells_all_three_and_why() {
         let log = |t: &str, m: &str| format!("2026-12-16 22:10:{t} (UTC+04:00) · {m}\n");
-        let name = "night-helper-w1ex";
+        let name = "night-builder-w1ex";
         let records = Records {
             punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
             shift_log: Some(
@@ -1073,7 +1076,7 @@ mod tests {
                 ]
                 .concat(),
             ),
-            workers: vec![("helper-w1ex".into(), "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into())],
+            workers: vec![("builder-w1ex".into(), "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into())],
             run_id: "night".into(),
             ..Records::default()
         };
@@ -1102,10 +1105,10 @@ mod tests {
             punch_list: Some("## Items\n- [ ] 1. One <!-- id: w1ex -->\n".into()),
             ledgers: vec![(
                 "01-one-w1ex.md.tsv".into(),
-                "s 1797443600 1797443640 40 - - switched-away host=cursor/- run=night-helper-w1ex\ns 1797443650 1797443660 10 - - switched-away host=codex/- run=night\ns 1797443660 1797443670 10 5 5 ticked host=codex/gpt-6 run=night\n".into(),
+                "s 1797443600 1797443640 40 - - switched-away host=cursor/- run=night-builder-w1ex\ns 1797443650 1797443660 10 - - switched-away host=codex/- run=night\ns 1797443660 1797443670 10 5 5 ticked host=codex/gpt-6 run=night\n".into(),
             )],
             workers: vec![(
-                "helper-w1ex".into(),
+                "builder-w1ex".into(),
                 "host=cursor\nmodel=grok-4.7\nstarted=2026-12-16 18:33:10 (UTC+00:00)\n".into(),
             )],
             run_id: "night".into(),
@@ -1172,7 +1175,7 @@ mod tests {
             punch_list: Some(LIST.into()),
             workers: vec![
                 (
-                    "helper-n2co".into(),
+                    "builder-n2co".into(),
                     "host=claude\nstarted=2026-11-18 07:00 +0400\nexit=1\nended=2026-11-18 07:30 +0400\n".into(),
                 ),
                 (
@@ -1273,11 +1276,11 @@ mod tests {
                 format!(
                     "s {start} {taken} 1200 1 1 switched-away host=codex/gpt-6.2-sol run=night\n\
                      s {taken} {end} 1200 1 1 ticked host=claude/opus+claude/claude-opus-5-5 run=night\n\
-                     s {start} {taken} 1200 1 1 switched-away host=cursor/Composer-2.5 run=night-helper-n2co\n"
+                     s {start} {taken} 1200 1 1 switched-away host=cursor/Composer-2.5 run=night-builder-n2co\n"
                 ),
             )],
             workers: vec![
-                ("helper-n2co".into(), "host=cursor\nmodel=composer-2.5\nstarted=2026-11-18 06:00 +0400\nended=2026-11-18 06:20 +0400\n".into()),
+                ("builder-n2co".into(), "host=cursor\nmodel=composer-2.5\nstarted=2026-11-18 06:00 +0400\nended=2026-11-18 06:20 +0400\n".into()),
                 ("review-t3re".into(), "host=codex\nmodel=gpt-6-luna\nstarted=2026-11-18 06:30 +0400\n".into()),
             ],
             ..Records::default()

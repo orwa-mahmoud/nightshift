@@ -26,7 +26,7 @@ fn hosts_matches_the_shell_runtime() {
     std::fs::create_dir_all(root.join("project/.nightshift")).expect("the project is created");
     std::fs::write(
         root.join("project/.nightshift/rules.json"),
-        "{\"workers\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --run\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
+        "{\"agents\": {\"custom\": {\"my-cli\": {\"command\": \"mycli --run\"}, \"gone\": {\"command\": \"nope x\"}}}}\n",
     )
     .expect("the rules are written");
     fake_program(&bin, "mycli", &[]);

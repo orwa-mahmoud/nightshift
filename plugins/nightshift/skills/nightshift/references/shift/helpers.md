@@ -51,7 +51,7 @@ word `then`, and that is the order that takes over when the worker gets stuck, e
 of usage.
 
 Resolve each line from the item, then the same line in the contract, then the rules file's
-`workers` block (`workers.helper` for the worker and its fallback, `workers.reviewer` for the
+`agents` block (`agents.builder` for the worker and its fallback, `agents.reviewer` for the
 review), then your own choice. Your own choice is a host `ns hosts` shows as installed and signed
 in, with usage left. A contract sentence that names which hosts may be used still limits that
 choice. Pass that host, and the model and effort when the line names them, to `start-helper`.
@@ -74,7 +74,7 @@ only model line is `model default` is launched with no model flag, so the CLI ke
 Name the host, and the model when one was chosen, in the item's receipt. A host whose headless
 worker cannot commit is no use as a helper.
 
-**Custom workers.** A name under `workers.custom` in rules.json is an agent CLI the owner added.
+**Custom workers.** A name under `agents.custom` in rules.json is an agent CLI the owner added.
 Hand it an item with `ns start-helper --item <id> --worker <name>`, or add `--review` when it
 should review. The command is the template in that file, and only that file: an item line that is
 not a single name is never run. A custom worker is a helper or a reviewer, never the coordinator.
@@ -193,7 +193,7 @@ Codex coordinates. Cursor builds, on a named model and an effort. Claude Code re
 has its own fallback, in order. Antigravity is the last helper and the last reviewer.
 
 ```json
-"workers": {
+"agents": {
   "coordinator": {
     "host": "codex",
     "model": "",
@@ -204,7 +204,7 @@ has its own fallback, in order. Antigravity is the last helper and the last revi
     ],
     "waitMinutes": 20
   },
-  "helper": {
+  "builder": {
     "host": "cursor",
     "model": "some-id",
     "effort": "high",
@@ -236,20 +236,20 @@ Fallback: claude; antigravity
 ```
 
 An item's own `Worker:`, `Review:` and `Fallback:` lines replace these for that item. With none,
-the contract lines win, then this `workers` block, then a host `ns hosts` shows as installed and
+the contract lines win, then this `agents` block, then a host `ns hosts` shows as installed and
 signed in. Start the run with `ns start-run --plan <name> --host codex --background`. Hand an item
 out with `ns start-helper --item <id> --host cursor --model some-id --effort high`. The same model
-and effort can be omitted when `workers.helper` already records them. Cursor is launched with
+and effort can be omitted when `agents.builder` already records them. Cursor is launched with
 `--model some-id-high`, because an effort is joined onto the model id. Start the review, after the
 commit, with `ns start-helper --item <id> --host claude --review`.
 
 When the Cursor helper stops or never starts, start `claude`, then `antigravity`, and say each
 move in the receipt. When the reviewer stops, start `codex`, then `antigravity`, from
-`workers.reviewer.fallback`. When Codex cannot continue, the watchman starts Claude Code after
+`agents.reviewer.fallback`. When Codex cannot continue, the watchman starts Claude Code after
 `waitMinutes`. When Claude Code cannot continue, it starts Cursor at `some-id` and effort `high`.
-A custom worker, when you add one under `workers.custom`, is another helper or reviewer named
+A custom worker, when you add one under `agents.custom`, is another helper or reviewer named
 with `--worker`. [Owner knobs](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/knobs.md#workers)
-is every field, including `waitMinutes` and `workers.custom`.
+is every field, including `waitMinutes` and `agents.custom`.
 [Commands](https://github.com/orwa-mahmoud/nightshift/blob/main/docs/commands.md#models-effort-and-which-hosts-are-installed)
 is `ns hosts` and the flag spelling.
 

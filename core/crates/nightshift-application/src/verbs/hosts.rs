@@ -174,7 +174,10 @@ fn custom_report() -> String {
     let mut names: Vec<String> = rules
         .rows
         .iter()
-        .filter(|r| r.p1 == "workers" && r.kind == nightshift_domain::rules::Kind::String)
+        .filter(|r| {
+            r.p1 == nightshift_domain::rules::AGENTS_BLOCK
+                && r.kind == nightshift_domain::rules::Kind::String
+        })
         .filter_map(|r| {
             r.p2.strip_prefix("custom.")?
                 .strip_suffix(".command")
@@ -194,7 +197,10 @@ fn custom_report() -> String {
             out.push('\n');
         }
         let command = rules
-            .get_in("workers", &format!("custom.{name}.command"))
+            .get_in(
+                nightshift_domain::rules::AGENTS_BLOCK,
+                &format!("custom.{name}.command"),
+            )
             .unwrap_or_default();
         let bin = command
             .split(char::is_whitespace)

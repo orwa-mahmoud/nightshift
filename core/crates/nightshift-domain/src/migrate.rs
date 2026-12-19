@@ -33,6 +33,13 @@ pub enum Record {
     Path(String, String, String),
     /// A line the receipts repository needs to leave `run/` out.
     Ignore(String, String),
+    /// A new file and the text it holds: an identity a plan's folder did not have yet.
+    Write(String, String),
+    /// One line of a file written again, `(file, old line, new line)`: a Git ignore line, a field of
+    /// an agent's record or a row of a competition's record that names an old path or role.
+    Line(String, String, String),
+    /// A folder the moves above left empty, removed once nothing is in it.
+    Prune(String),
     /// A `$schema` URL an earlier plugin wrote.
     Schema(String, String, String),
     /// Something that is not a Nightshift file, left in place.
@@ -65,6 +72,9 @@ impl Record {
             Self::Relink(a, b, c) => f(&["relink", a, b, c]),
             Self::Path(a, b, c) => f(&["path", a, b, c]),
             Self::Ignore(a, b) => f(&["ignore", a, b]),
+            Self::Write(a, _) => f(&["write", a]),
+            Self::Line(a, b, c) => f(&["line", a, b, c]),
+            Self::Prune(a) => f(&["prune", a]),
             Self::Schema(a, b, c) => f(&["schema", a, b, c]),
             Self::Unknown(a) => f(&["unknown", a]),
             Self::Stray(a) => f(&["stray", a]),
@@ -140,6 +150,18 @@ pub fn render(plan: &[Record], apply: bool) -> String {
                 put!(out, "  schema    {a}: $schema -> {c}\n");
                 n += 1;
             }
+            Record::Write(a, _) => {
+                put!(out, "  write     {a} (new)\n");
+                n += 1;
+            }
+            Record::Line(a, b, c) => {
+                put!(out, "  line      {a}: {b} -> {c}\n");
+                n += 1;
+            }
+            Record::Prune(a) => {
+                put!(out, "  prune     {a}/ (left empty by the moves above)\n");
+                n += 1;
+            }
             Record::Unknown(a) => put!(out, "  unknown   {a} (no Nightshift file has this name; left in place)\n"),
             Record::Stray(a) => put!(out, "  stray     {a} (an earlier Setup copied a template here and nothing reads it; left in place, safe to delete)\n"),
             Record::Note(a) => put!(out, "  note      {a}\n"),
@@ -151,12 +173,12 @@ pub fn render(plan: &[Record], apply: bool) -> String {
     }
     out.push_str(if stopped {
         "Refused - nothing was changed.\n"
-    } else if apply {
-        "Applied. Nothing was deleted or overwritten.\n"
     } else if n == 0 {
         "Every file is where the current layout keeps it; nothing to do.\n"
+    } else if apply {
+        "Applied. No file was deleted or overwritten.\n"
     } else {
-        "Preview only - nothing was changed. Run it again with --apply to make these changes; nothing is deleted or overwritten.\n"
+        "Preview only - nothing was changed. Run it again with --apply to make these changes; no file is deleted or overwritten.\n"
     });
     out
 }
@@ -171,6 +193,7 @@ fn plural(n: usize, one: &str) -> String {
 pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     let (mut moves, mut other, mut marker) = (Vec::new(), String::new(), String::new());
     let (mut settings, mut links, mut paths, mut sorted, mut n) = (0, 0, 0, 0, 0);
+    let (mut written, mut pruned) = (0, 0);
     for r in plan {
         match r {
             Record::Move(a, b) => moves.push(format!("{a} -> {b}")),
@@ -180,6 +203,8 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
             Record::Link(..) | Record::Relink(..) => links += 1,
             Record::Path(..) => paths += 1,
             Record::Ignore(a, b) => put!(other, "; {a} leaves {b} out"),
+            Record::Write(..) | Record::Line(..) => written += 1,
+            Record::Prune(..) => pruned += 1,
             Record::Schema(a, _, c) => put!(other, "; {a} $schema -> {c}"),
             Record::Marker(a, b) => marker = format!("; state-version {a} -> {b}"),
             _ => continue,
@@ -207,6 +232,21 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     if paths > 0 {
         put!(out, "; {} written again", plural(paths, "plain-text path"));
     }
+    if written > 0 {
+        let what = if written == 1 {
+            "line or file"
+        } else {
+            "lines or files"
+        };
+        put!(out, "; {written} record {what} written");
+    }
+    if pruned > 0 {
+        put!(
+            out,
+            "; {} the moves leave empty removed",
+            plural(pruned, "folder")
+        );
+    }
     if sorted > 0 {
         let entries = if sorted == 1 {
             "1 catalog entry".to_owned()
@@ -217,7 +257,7 @@ pub fn offer(plan: &[Record], command: &str, version: u32) -> Option<String> {
     }
     put!(
         out,
-        "{marker}; nothing is deleted or overwritten. Preview it with {command}, then run it again with --apply"
+        "{marker}; no file is deleted or overwritten. Preview it with {command}, then run it again with --apply"
     );
     Some(out)
 }

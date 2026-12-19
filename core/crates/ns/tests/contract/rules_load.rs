@@ -56,9 +56,9 @@ fn layered_rules_read_as_the_shell_reads_them() {
     site.file("state-version", "4\n");
     site.file(
         "rules.json",
-        "{\n  \"shift\": {\"hours\": 2, \"copyIn\": [\".env\", \"a\"]},\n  \"receipts\": {\"progressMinutes\": 20},\n  \"workers\": {\"coordinator\": {\"model\": \"\", \"fallback\": [{\"host\": \"cursor\"}]}}\n}\n",
+        "{\n  \"shift\": {\"hours\": 2, \"copyIn\": [\".env\", \"a\"]},\n  \"receipts\": {\"progressMinutes\": 20},\n  \"agents\": {\"coordinator\": {\"model\": \"\", \"fallback\": [{\"host\": \"cursor\"}]}}\n}\n",
     );
-    site.file("settings/alice.json", "{\"shift\": {\"hours\": 3}, \"workers\": {\"coordinator\": {\"model\": \"opus\", \"fallback\": []}}}\n");
+    site.file("settings/alice.json", "{\"shift\": {\"hours\": 3}, \"agents\": {\"coordinator\": {\"model\": \"opus\", \"fallback\": []}}}\n");
     site.file("shifts/night/punch-list.md", "# Punch List — night\n");
     site.file("shifts/night/runtime/member-settings", "alice\n");
     site.file(
@@ -78,8 +78,8 @@ fn layered_rules_read_as_the_shell_reads_them() {
             ("shift", "hours"),
             ("shift", "copyIn"),
             ("receipts", "progressMinutes"),
-            ("workers", "coordinator.model"),
-            ("workers", "coordinator.fallback"),
+            ("agents", "coordinator.model"),
+            ("agents", "coordinator.fallback"),
             ("shift", "absent"),
         ] {
             let expected = shell(

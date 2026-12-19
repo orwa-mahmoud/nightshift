@@ -132,7 +132,7 @@
     "blockedTools": [],
     "blockedCommands": "git (commit|push|tag)"
   },
-  "workers": {
+  "agents": {
     "coordinator": {
       "host": "",
       "model": "",
@@ -140,7 +140,7 @@
       "fallback": [],
       "waitMinutes": 20
     },
-    "helper": {
+    "builder": {
       "host": "",
       "model": "",
       "effort": "",

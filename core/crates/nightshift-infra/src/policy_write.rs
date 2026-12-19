@@ -21,7 +21,13 @@ pub type Refusal = (u8, String);
 
 /// The preference blocks a shift freezes from the owner's rules.
 const FROZEN_BLOCKS: [&str; 7] = [
-    "shift", "recovery", "handoff", "archive", "receipts", "catalogs", "workers",
+    "shift",
+    "recovery",
+    "handoff",
+    "archive",
+    "receipts",
+    "catalogs",
+    nightshift_domain::rules::AGENTS_BLOCK,
 ];
 
 /// The launch this session runs under and how that is known: a host variable that names it, a

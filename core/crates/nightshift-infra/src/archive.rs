@@ -66,7 +66,8 @@ fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
 }
 
-fn shift_id_of(dir: &Path) -> Option<String> {
+/// The id a folder's `.shift-id` records, when it has one.
+pub(crate) fn shift_id_of(dir: &Path) -> Option<String> {
     let f = dir.join(".shift-id");
     if !crate::state_dir::is_plain_file(&f) {
         return None;

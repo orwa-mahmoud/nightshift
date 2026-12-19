@@ -206,7 +206,7 @@ fn held(f: &Fixture) -> bool {
     out.contains("DO NOT STOP")
 }
 
-const HELPER_LEASE: &str = "shifts/night-helper-bb22/runtime/.shift-lease";
+const HELPER_LEASE: &str = "shifts/night-builder-bb22/runtime/.shift-lease";
 /// Items that wait for `bb22`, the second one only through the first.
 const BEHIND: &str = "- [ ] **3. Next.** <!-- id: cc33 -->\n  - After item 2.\n- [ ] **4. Last.** <!-- id: dd44 -->\n  - After items 1 and 3.\n";
 /// An item whose only predecessor is ticked.
@@ -223,7 +223,7 @@ fn helped(name: &str, more: &str) -> Fixture {
         &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
     );
     f.file(
-        "shifts/night-helper-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     f.file(HELPER_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));
@@ -270,7 +270,7 @@ fn a_dead_or_idle_helper_does_not_keep_the_coordinator_waiting() {
         !headless_let_go(&idle),
         "the helper wrote nothing for hours"
     );
-    idle.file("shifts/night-helper-bb22/runtime/.shift-pulse", "");
+    idle.file("shifts/night-builder-bb22/runtime/.shift-pulse", "");
     assert!(headless_let_go(&idle), "a tool call shows it is at work");
 }
 
@@ -314,7 +314,7 @@ fn a_headless_coordinator_waits_for_its_helper_and_goes_on_once_it_ended() {
         log.contains("waiting on 1 helper") && !log.contains("blocked worker"),
         "{log}"
     );
-    f.file("shifts/night-helper-bb22/runtime/.ended", "shiftId=x\n");
+    f.file("shifts/night-builder-bb22/runtime/.ended", "shiftId=x\n");
     assert!(!headless_let_go(&f));
 }
 
@@ -365,7 +365,7 @@ fn a_finished_or_silent_subagent_does_not_hold_the_coordinator_off_work() {
 fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped() {
     let f = Fixture::new("gate-helper-waits");
     armed(&f);
-    let run = "shifts/night-helper-bb22/runtime";
+    let run = "shifts/night-builder-bb22/runtime";
     f.file(&format!("{run}/helper"), "parent=night\nitem=bb22\n");
     f.file(&format!("{run}/.shift-armed"), "");
     f.file(&format!("{run}/.shift-session"), "a1\n\n\n\nantigravity\n");
@@ -375,7 +375,7 @@ fn a_helper_that_waits_for_its_own_command_goes_on_and_ends_when_it_has_stopped(
                 "NIGHTSHIFT_PROJECT_DIR".into(),
                 project.display().to_string(),
             ),
-            ("NIGHTSHIFT_RUN".into(), "night-helper-bb22".into()),
+            ("NIGHTSHIFT_RUN".into(), "night-builder-bb22".into()),
         ]
     };
     let stop = |idle: bool| {

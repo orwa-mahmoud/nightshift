@@ -54,12 +54,12 @@ line of meaning. Nothing is asked line by line.
 - **Shift defaults** — the `shift` block: verification profile, typical hours, execution, tooling
   policy, worktree isolation, prepare command, copy-in files, item budget, and `baselineGates`
   (run the gates once before arming).
-- **Workers** — `workers.coordinator`, `workers.helper` and `workers.reviewer`: the host, model,
+- **Workers** — `agents.coordinator`, `agents.builder` and `agents.reviewer`: the host, model,
   effort and ordered fallback recorded for that role. Empty means a launch that reads the role
-  passes no model or effort. `workers.coordinator.waitMinutes` (default 20) is how long a usage
+  passes no model or effort. `agents.coordinator.waitMinutes` (default 20) is how long a usage
   limit is waited out before the coordinator moves to the next fallback host; the run's own rules
-  file overrides the shared one. `start-helper` reads `workers.helper`; `start-helper --review`
-  reads `workers.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file
+  file overrides the shared one. `start-helper` reads `agents.builder`; `start-helper --review`
+  reads `agents.reviewer`. An explicit `--model` or `--effort` wins, and a member settings file
   overrides the team file.
 - **Evidence** — `receipts.evidence`: default, file map, architecture, check, unavailable, review.
 - **Receipts, handoff and archive** — the `receipts`, `handoff` and `archive` blocks, including

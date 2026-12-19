@@ -6,9 +6,11 @@
 //! [`plan`] changes nothing; [`apply`] performs a plan. Nothing is deleted or overwritten, and the
 //! state-version marker is written last.
 
+mod layout4;
 mod links;
 mod records;
 mod settings;
+mod waiting;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -31,6 +33,14 @@ const SCHEMA_PREVIOUS: &str =
 
 /// Moves of state paths, `(from, to)`, in the order they are made.
 type Moves = [(String, String)];
+
+/// The key of the journal an apply keeps of its moves, `(from, to)` a line, until it completes:
+/// the next run reads it to repair the links of files an apply cut short had already moved.
+const JOURNAL_KEY: &str = "migration-moves";
+
+/// The keys whose earlier paths the layout-4 steps move a whole folder at a time: the waiting
+/// plans, each into a folder of its own.
+const WHOLE_FOLDER_KEYS: [&str; 1] = ["plans"];
 
 /// Whether anything, even a dangling link, is at `path`.
 fn entry(path: &Path) -> bool {
@@ -198,7 +208,7 @@ impl Plan<'_> {
                 continue;
             }
             for p in self.paths(&key) {
-                if !p.is_empty() && p != cur {
+                if !p.is_empty() && p != cur && !self.claimed(&p, &key) {
                     out.push((p, cur.clone()));
                 }
             }
@@ -392,8 +402,11 @@ impl Plan<'_> {
         carry: &Moves,
         out: &mut Vec<Record>,
     ) {
+        if WHOLE_FOLDER_KEYS.contains(&key) {
+            return;
+        }
         for p in self.paths(key) {
-            if p.is_empty() || p == cur {
+            if p.is_empty() || p == cur || layout4::moved_whole(&p) {
                 continue;
             }
             if p.contains('*') {
@@ -513,7 +526,17 @@ impl Plan<'_> {
         };
         let file = self.abs(&f);
         let line = format!("/{d}/");
-        if is_plain_file(&file)
+        let written = out
+            .iter()
+            .any(|r| matches!(r, Record::Line(file_, _, new) if *file_ == f && *new == line));
+        // Rules that keep everything private unless a line lets it in leave the folder out already.
+        let all_private = fs::read_to_string(&file)
+            .unwrap_or_default()
+            .lines()
+            .any(|l| l.trim_end_matches('\r') == "/*");
+        if !written
+            && !all_private
+            && is_plain_file(&file)
             && !fs::read_to_string(&file)
                 .unwrap_or_default()
                 .lines()
@@ -677,6 +700,78 @@ fn walk(root: &Path, dir: &Path, visit: &mut dyn FnMut(&str, bool)) {
     }
 }
 
+/// The shift a plan record's last `started` line names, and the revision it started from.
+fn record_started(file: &Path) -> Option<(String, String)> {
+    let text = fs::read_to_string(file).ok()?;
+    let mut found = None;
+    for line in text.lines().filter(|l| l.starts_with("- started · ")) {
+        let (mut run, mut revision) = (None, None);
+        for part in line.split(" · ").skip(1) {
+            let part = part.trim_end_matches('\r');
+            if let Some(r) = part.strip_prefix("run ") {
+                run = Some(r.to_owned());
+            } else if let Some(r) = part.strip_prefix("revision ") {
+                revision = Some(r.to_owned());
+            }
+        }
+        if let Some(run) = run.filter(|r| !r.is_empty()) {
+            found = Some((run, revision.unwrap_or_default()));
+        }
+    }
+    found
+}
+
+/// `(where it is before the first move, where it ends)` for every move of `moves`, made one
+/// after another in their order.
+fn composed(moves: &Moves) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (from, to) in moves {
+        let first = before(&out, from);
+        for e in &mut out {
+            if let Some(rest) = inside_of(&e.1, from) {
+                e.1 = format!("{to}{rest}");
+            }
+        }
+        out.push((first, to.clone()));
+    }
+    out
+}
+
+/// Where `path`, as it is once the moves of `map` are made, was before them.
+fn before(map: &Moves, path: &str) -> String {
+    map.iter()
+        .filter_map(|(o, f)| inside_of(path, f).map(|rest| (f.len(), format!("{o}{rest}"))))
+        .max_by_key(|(n, _)| *n)
+        .map_or_else(|| path.to_owned(), |(_, p)| p)
+}
+
+/// The key-by-key moves, each planned from where its file is now, put in an order they can be
+/// made in one after another: a file moves out of a folder before the folder itself moves, the
+/// deepest source first. `records` holds their `move` records, in the same order as `moves`.
+fn inner_first(moves: &mut [(String, String)], records: &mut [Record]) {
+    let depth = |p: &str| p.matches('/').count();
+    moves.sort_by_key(|(from, _)| std::cmp::Reverse(depth(from)));
+    let mut sorted = moves.iter();
+    for r in records.iter_mut() {
+        if let Record::Move(a, b) = r {
+            if let Some((from, to)) = sorted.next() {
+                a.clone_from(from);
+                b.clone_from(to);
+            }
+        }
+    }
+}
+
+/// The moves and catalog sorts a plan makes, in its order.
+fn planned_moves(plan: &[Record]) -> Vec<(String, String)> {
+    plan.iter()
+        .filter_map(|r| match r {
+            Record::Move(a, b) | Record::Sort(a, b) => Some((a.clone(), b.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The run a plan record's last `started` line names.
 fn record_run(file: &Path) -> Option<String> {
     let text = fs::read_to_string(file).ok()?;
@@ -715,10 +810,18 @@ fn at<'v>(doc: &'v Value, dotted: &str) -> Option<&'v Value> {
     dotted.split('.').try_fold(doc, |v, part| v.get(part))
 }
 
+/// The setting at the dotted path `from` moved to `to`, a name beside it in the same block.
 fn rename_key(doc: &mut Value, from: &str, to: &str) {
-    if let Value::Object(map) = doc {
-        if let Some(v) = map.remove(from) {
-            map.insert(to.to_owned(), v);
+    let (parent, old) = from.rsplit_once('.').map_or(("", from), |(p, l)| (p, l));
+    let new = to.rsplit_once('.').map_or(to, |(_, l)| l);
+    let target = if parent.is_empty() {
+        Some(doc)
+    } else {
+        parent.split('.').try_fold(doc, |v, part| v.get_mut(part))
+    };
+    if let Some(Value::Object(map)) = target {
+        if let Some(v) = map.remove(old) {
+            map.insert(new.to_owned(), v);
         }
     }
 }
@@ -750,6 +853,26 @@ fn resolving_keys(rows: &[Row]) -> Vec<String> {
     out
 }
 
+/// The text the project's own rules file holds at `block.key`, as the owner wrote it, read as
+/// plain JSON: the file may still hold the settings of an earlier layout, which the rules reader
+/// no longer takes.
+fn rules_value(site: &Site, block: &str, key: &str) -> Option<String> {
+    let path = site.path("rules").filter(|p| is_plain_file(p))?;
+    let doc: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    doc.get(block)?
+        .get(key)?
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned)
+}
+
+impl Plan<'_> {
+    /// The value the project's own rules file holds at `block.key`.
+    fn rules_value(&self, block: &str, key: &str) -> Option<String> {
+        rules_value(self.site, block, key)
+    }
+}
+
 fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
     let all = shifts(site.state());
     match all.as_slice() {
@@ -769,11 +892,8 @@ fn run_name(site: &Site, rows: &[Row]) -> Option<String> {
         .path("ended")
         .and_then(|e| crate::records::field(&e, "shiftId"))
         .unwrap_or_else(|| "unknown".to_owned());
-    let layout = site
-        .path("rules")
-        .filter(|p| p.is_file())
-        .and_then(|p| crate::rules_loader::ingest(&p).ok())
-        .and_then(|rows| crate::rules_loader::Rules { rows }.get_in("runs", "layout"))
+    let layout = rules_value(site, "runs", "layout")
+        .or_else(|| rules_value(site, "shifts", "layout"))
         .filter(|v| matches!(v.as_str(), "date" | "shift" | "name" | "date-name"))
         .unwrap_or_else(|| "name".to_owned());
     Some(nightshift_domain::archive::named_base(
@@ -805,14 +925,27 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
     let mut out = vec![Record::State(version.clone())];
     p.refusals(&mut out);
     let carry = p.carry();
-    let mut moves = p.moves(&carry, &mut out);
+    let mut whole = p.layout4(&mut out);
+    let placed = p.waiting_plans(&mut whole, &mut out);
+    for dir in std::mem::take(&mut whole.emptied) {
+        out.push(Record::Prune(dir));
+    }
+    let mut moves = whole.list;
+    let first = out.len();
+    let mut each = p.moves(&carry, &mut out);
+    inner_first(&mut each, &mut out[first..]);
+    moves.extend(each);
     if let Some(plugin) = crate::plugin::root() {
         p.catalogs(&plugin, &mut moves, &mut out);
     }
+    p.plan_records(&composed(&moves), &placed, &mut out);
+    let mut map = journal(site);
+    map.extend(composed(&planned_moves(&out)));
     p.settings(&mut out);
-    p.links(&moves, false, &mut out)
-        .map_err(|e| e.to_string())?;
-    p.plan_records(&mut out);
+    p.saved_settings(&map, &mut out);
+    p.worker_records(&map, &mut out);
+    p.links(&map, false, &mut out).map_err(|e| e.to_string())?;
+    p.ignore_lines(&mut out);
     p.ignore(&mut out);
     p.schema(&mut out);
     p.unknowns(&mut out);
@@ -836,15 +969,34 @@ pub fn plan(site: &Site) -> Result<Vec<Record>, String> {
 /// A move or write failed; whatever finished stands, and running it again completes it.
 pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
     let ns = site.state().root().to_path_buf();
+    let mut map = journal(site);
+    map.extend(composed(&planned_moves(plan)));
+    let journal_file = site
+        .table()
+        .path_at(LAYOUT_VERSION, JOURNAL_KEY)
+        .map(|rel| ns.join(rel));
+    if let Some(file) = journal_file.as_ref().filter(|_| !map.is_empty()) {
+        let mut text = String::new();
+        for (a, b) in &map {
+            text.push_str(a);
+            text.push('\t');
+            text.push_str(b);
+            text.push('\n');
+        }
+        crate::write::replace(file, &text)?;
+    }
     apply_moves(&ns, plan)?;
+    apply_writes(&ns, plan)?;
+    apply_prunes(&ns, plan)?;
     apply_relinks(&ns, plan)?;
     apply_settings(&ns, plan)?;
+    apply_lines(&ns, plan)?;
     if plan
         .iter()
         .any(|r| matches!(r, Record::Link(..) | Record::Path(..)))
     {
         let p = Plan::new(site);
-        p.links(&[], true, &mut Vec::new())?;
+        p.links(&map, true, &mut Vec::new())?;
     }
     apply_ignores(&ns, plan)?;
     apply_schemas(&ns, plan)?;
@@ -854,7 +1006,29 @@ pub fn apply(site: &Site, plan: &[Record]) -> io::Result<()> {
             .map_err(|_| io::Error::other(format!("{to} is not a version")))?;
         crate::setup::write_state_version(site, n)?;
     }
+    if let Some(file) = journal_file.filter(|f| is_plain_file(f)) {
+        fs::remove_file(file)?;
+    }
     Ok(())
+}
+
+/// The moves an apply cut short had planned, `(where it was before the first move, where it
+/// ends)`, from the journal it kept; none when no apply was cut short.
+fn journal(site: &Site) -> Vec<(String, String)> {
+    let Some(file) = site
+        .table()
+        .path_at(LAYOUT_VERSION, JOURNAL_KEY)
+        .map(|rel| site.state().root().join(rel))
+        .filter(|f| is_plain_file(f))
+    else {
+        return Vec::new();
+    };
+    fs::read_to_string(file)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+        .collect()
 }
 
 /// Every `move` and `sort` record, refusing to land on anything already there.
@@ -865,10 +1039,71 @@ fn apply_moves(ns: &Path, plan: &[Record]) -> io::Result<()> {
             if entry(&to) {
                 return Err(io::Error::other(format!("{b} is already there")));
             }
+            let failed = |e: io::Error| io::Error::new(e.kind(), format!("moving {a} to {b}: {e}"));
             if let Some(parent) = to.parent() {
-                fs::create_dir_all(parent)?;
+                fs::create_dir_all(parent).map_err(failed)?;
             }
-            fs::rename(ns.join(a), &to)?;
+            fs::rename(ns.join(a), &to).map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
+/// Every `write` record: a new file, refused when anything is already at its path.
+fn apply_writes(ns: &Path, plan: &[Record]) -> io::Result<()> {
+    for r in plan {
+        if let Record::Write(file, text) = r {
+            let path = ns.join(file);
+            if entry(&path) {
+                return Err(io::Error::other(format!("{file} is already there")));
+            }
+            let failed = |e: io::Error| io::Error::new(e.kind(), format!("writing {file}: {e}"));
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).map_err(failed)?;
+            }
+            crate::write::replace(&path, text).map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
+/// Every `prune` record: the folder removed when the moves left it empty, kept otherwise.
+fn apply_prunes(ns: &Path, plan: &[Record]) -> io::Result<()> {
+    for r in plan {
+        if let Record::Prune(dir) = r {
+            let path = ns.join(dir);
+            if is_plain_folder(&path) && ls(&path).is_empty() {
+                fs::remove_dir(&path).map_err(|e| {
+                    io::Error::new(e.kind(), format!("removing the empty folder {dir}: {e}"))
+                })?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every `line` record: the first line of the file that reads as the old one written as the new.
+fn apply_lines(ns: &Path, plan: &[Record]) -> io::Result<()> {
+    for r in plan {
+        if let Record::Line(file, old, new) = r {
+            let path = ns.join(file);
+            let text = fs::read_to_string(&path)?;
+            let mut done = false;
+            let lines: Vec<&str> = text
+                .split('\n')
+                .map(|l| {
+                    let bare = l.strip_suffix('\r').unwrap_or(l);
+                    if !done && bare == old {
+                        done = true;
+                        new.as_str()
+                    } else {
+                        l
+                    }
+                })
+                .collect();
+            if done {
+                crate::write::replace(&path, &lines.join("\n"))?;
+            }
         }
     }
     Ok(())

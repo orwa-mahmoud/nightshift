@@ -420,13 +420,15 @@ pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<Str
 /// A role's default seat in the rules: host, model and effort, each empty when unset.
 pub type RoleSeat = [String; 3];
 
-/// The coordinator's, helper's and reviewer's defaults from the rules' `workers`; a missing or
+/// The Coordinator's, Builder's and Reviewer's defaults from the rules' `agents`; a missing or
 /// unreadable rules file gives three empty seats.
 #[must_use]
 pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
     let parsed: Option<serde_json::Value> = rules.and_then(|t| serde_json::from_str(t).ok());
-    let workers = parsed.as_ref().and_then(|v| v.get("workers"));
-    ["coordinator", "helper", "reviewer"].map(|role| {
+    let workers = parsed
+        .as_ref()
+        .and_then(|v| v.get(crate::rules::AGENTS_BLOCK));
+    ["coordinator", crate::run_records::BUILDER, "reviewer"].map(|role| {
         let seat = workers.and_then(|w| w.get(role));
         ["host", "model", "effort"].map(|f| {
             seat.and_then(|s| s.get(f))
@@ -560,7 +562,7 @@ mod tests {
     #[test]
     fn role_defaults_read_the_rules_or_stay_empty() {
         let [_, helper, _] = role_defaults(Some(
-            r#"{"workers":{"helper":{"host":"cursor","model":"g"}}}"#,
+            r#"{"agents":{"builder":{"host":"cursor","model":"g"}}}"#,
         ));
         assert_eq!(helper, ["cursor".to_owned(), "g".to_owned(), String::new()]);
         assert_eq!(

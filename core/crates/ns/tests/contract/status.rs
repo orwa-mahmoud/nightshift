@@ -93,7 +93,7 @@ pub fn full(f: &Fixture) {
 
 pub fn helpers(f: &Fixture) {
     full(f);
-    for (name, extra) in [("night-helper-aa11", ""), ("night-helper-zz99", "")] {
+    for (name, extra) in [("night-builder-aa11", ""), ("night-builder-zz99", "")] {
         f.file(
             &format!("shifts/{name}/runtime/helper"),
             &format!("parent=night\nitem={}\n{extra}", &name[name.len() - 4..]),
@@ -101,18 +101,18 @@ pub fn helpers(f: &Fixture) {
         f.file(&format!("shifts/{name}/punch-list.md"), LIST);
     }
     f.file(
-        "shifts/night-helper-aa11/runtime/worker-result",
+        "shifts/night-builder-aa11/runtime/worker-result",
         "host=claude\nexit=1\nsignal=15\n",
     );
     f.file(
-        "shifts/night-helper-aa11/runtime/worker-output.log",
+        "shifts/night-builder-aa11/runtime/worker-output.log",
         "it said\n",
     );
     f.file(
-        "shifts/night-helper-aa11/runtime/shift-worktree",
+        "shifts/night-builder-aa11/runtime/shift-worktree",
         "path=/nowhere\nbranch=shift/helper\nbase=main\n",
     );
-    f.file("shifts/night-helper-zz99/runtime/.ended", "shiftId=x\n");
+    f.file("shifts/night-builder-zz99/runtime/.ended", "shiftId=x\n");
     let git = |args: &[&str]| {
         let ok = std::process::Command::new("git")
             .args(args)
@@ -129,21 +129,24 @@ pub fn helpers(f: &Fixture) {
     git(&["init", "-q", "-b", "main"]);
     git(&["commit", "-q", "--allow-empty", "-m", "start"]);
     f.file(
-        "shifts/night-helper-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
     f.file(
-        "shifts/night-helper-bb22/runtime/.shift-lease",
+        "shifts/night-builder-bb22/runtime/.shift-lease",
         &format!("sid-h\nclaude\n1\nn1\n{}\n\n", std::process::id()),
     );
     f.file(
-        "shifts/night-helper-bb22/runtime/shift-worktree",
+        "shifts/night-builder-bb22/runtime/shift-worktree",
         &format!(
             "path={}\nbranch=shift/bb22\nbase=HEAD\n",
             f.project.display()
         ),
     );
-    f.file("shifts/night-helper-bb22/runtime/.shift-pulse", "1 sid-h\n");
+    f.file(
+        "shifts/night-builder-bb22/runtime/.shift-pulse",
+        "1 sid-h\n",
+    );
 }
 
 fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {

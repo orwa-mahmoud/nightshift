@@ -16,7 +16,7 @@ fn site(f: &Fixture, workers: &str) -> Site {
     f.file("shifts/night/punch-list.md", PUNCH);
     f.file("shifts/night/runtime/.shift-armed", "");
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
-    f.file("rules.json", &format!("{{\"workers\": {workers}}}\n"));
+    f.file("rules.json", &format!("{{\"agents\": {workers}}}\n"));
     Site::open(&f.project, Some("night".into())).expect("the site opens")
 }
 

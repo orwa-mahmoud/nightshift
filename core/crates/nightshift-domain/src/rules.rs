@@ -72,6 +72,10 @@ impl Row {
 }
 
 /// Settings blocks read one level deep.
+/// The settings block that names who works a shift: each role's seat and fallback, and the
+/// owner's custom agents.
+pub const AGENTS_BLOCK: &str = "agents";
+
 const SETTINGS_BLOCKS: &[&str] = &[
     "shift",
     "handoff",
@@ -398,7 +402,7 @@ impl Scanner<'_> {
             }
             Some(b'[') => self.string_array(key, "", true)?,
             Some(b'{') => {
-                let handled = matches!(key, "toolDeny" | "elevation" | "retention" | "workers")
+                let handled = matches!(key, "toolDeny" | "elevation" | "retention" | AGENTS_BLOCK)
                     || SETTINGS_BLOCKS.contains(&key);
                 if !handled {
                     return Err("unexpected nesting");
@@ -409,7 +413,7 @@ impl Scanner<'_> {
                     "toolDeny" => self.named_strings(key)?,
                     "elevation" => self.elevation()?,
                     "retention" => self.retention()?,
-                    "workers" => self.workers()?,
+                    AGENTS_BLOCK => self.agents()?,
                     _ => self.settings(key, "")?,
                 }
             }
@@ -554,7 +558,7 @@ impl Scanner<'_> {
         })
     }
 
-    fn workers(&mut self) -> Read<()> {
+    fn agents(&mut self) -> Read<()> {
         self.object(no_tab_newline_or_dot, |s, role| {
             // Two settings stand beside the roles: how many failed launches move a coordinator,
             // and how long a destination that kept failing is left alone.
@@ -563,14 +567,20 @@ impl Scanner<'_> {
                     return Err("unknown type");
                 }
                 let n = s.number()?;
-                s.rows.push(Row::new("workers", &role, "", Kind::Number, n));
+                s.rows
+                    .push(Row::new(AGENTS_BLOCK, &role, "", Kind::Number, n));
                 return Ok(());
             }
             if s.peek() != Some(b'{') {
                 return Err("unexpected nesting");
             }
-            s.rows
-                .push(Row::new("workers", &role, "", Kind::Object, String::new()));
+            s.rows.push(Row::new(
+                AGENTS_BLOCK,
+                &role,
+                "",
+                Kind::Object,
+                String::new(),
+            ));
             if role == "custom" {
                 s.custom_workers()
             } else {
@@ -587,7 +597,7 @@ impl Scanner<'_> {
                 Some(b'[') if key == "fallback" => {
                     let list = s.fallback()?;
                     s.rows
-                        .push(Row::new("workers", &name, "", Kind::Json, list));
+                        .push(Row::new(AGENTS_BLOCK, &name, "", Kind::Json, list));
                 }
                 _ if key == "fallback" => return Err("unknown type"),
                 c if key == "waitMinutes" && role == "coordinator" => {
@@ -595,17 +605,23 @@ impl Scanner<'_> {
                         return Err("unknown type");
                     }
                     let n = s.number()?;
-                    s.rows.push(Row::new("workers", &name, "", Kind::Number, n));
+                    s.rows
+                        .push(Row::new(AGENTS_BLOCK, &name, "", Kind::Number, n));
                 }
                 Some(b'"') => {
                     let text = s.string()?;
-                    s.rows
-                        .push(Row::new("workers", &name, "", Kind::String, encode(&text)));
+                    s.rows.push(Row::new(
+                        AGENTS_BLOCK,
+                        &name,
+                        "",
+                        Kind::String,
+                        encode(&text),
+                    ));
                 }
                 Some(b'n') => {
                     s.word("null")?;
                     s.rows.push(Row::new(
-                        "workers",
+                        AGENTS_BLOCK,
                         &name,
                         "",
                         Kind::Null,
@@ -732,8 +748,13 @@ impl Scanner<'_> {
             return Err("unknown type");
         }
         let path = format!("custom.{name}.command");
-        self.rows
-            .push(Row::new("workers", &path, "", Kind::String, encode(&text)));
+        self.rows.push(Row::new(
+            AGENTS_BLOCK,
+            &path,
+            "",
+            Kind::String,
+            encode(&text),
+        ));
         Ok(())
     }
 
@@ -755,8 +776,13 @@ impl Scanner<'_> {
             }
             let text = s.string()?;
             let path = format!("custom.{name}.usage.{key}");
-            s.rows
-                .push(Row::new("workers", &path, "", Kind::String, encode(&text)));
+            s.rows.push(Row::new(
+                AGENTS_BLOCK,
+                &path,
+                "",
+                Kind::String,
+                encode(&text),
+            ));
             Ok(())
         })
     }
@@ -890,7 +916,7 @@ mod tests {
     fn the_accepted_shape_reads_into_rows() {
         let rows = scan(
             r#"{"watchMinutes": 10, "on": true, "names": ["a", "b"], "shift": {"hours": null},
-               "workers": {"coordinator": {"model": "opus", "fallback": [{"model": "x", "host": "é"}]}}}"#,
+               "agents": {"coordinator": {"model": "opus", "fallback": [{"model": "x", "host": "é"}]}}}"#,
         )
         .expect("the document reads");
         let lines: Vec<String> = rows.iter().map(Row::line).collect();
@@ -904,10 +930,10 @@ mod tests {
                 "names\t1\t\ts\t\"b\"",
                 "shift\t\t\to\t",
                 "shift\thours\t\tz\tnull",
-                "workers\t\t\to\t",
-                "workers\tcoordinator\t\to\t",
-                "workers\tcoordinator.model\t\ts\t\"opus\"",
-                "workers\tcoordinator.fallback\t\tj\t[{\"host\":\"\\u00e9\",\"model\":\"x\"}]",
+                "agents\t\t\to\t",
+                "agents\tcoordinator\t\to\t",
+                "agents\tcoordinator.model\t\ts\t\"opus\"",
+                "agents\tcoordinator.fallback\t\tj\t[{\"host\":\"\\u00e9\",\"model\":\"x\"}]",
             ]
         );
     }

@@ -640,7 +640,7 @@ pub fn adopt_agents(site: &Site, parent: &str) -> std::io::Result<()> {
         let role = layout
             .helper_field(&h, "role")
             .filter(|r| nightshift_domain::layout::agent_role_ok(r))
-            .unwrap_or_else(|| "helper".to_owned());
+            .unwrap_or_else(|| nightshift_domain::run_records::BUILDER.to_owned());
         let Some(item) = layout.helper_field(&h, "item").filter(|i| {
             i.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())

@@ -805,9 +805,30 @@ impl Report {
     }
 }
 
+/// The path an unsigned record line's id is made from: where layout 3 kept the record of the plan
+/// or shift `name`, read from the layout table's `key` rows, so the id an entry was first given
+/// stays the same in every layout. `None` when the table keeps no such row.
+fn record_id_path(site: &Site, key: &str, name: &str) -> Option<String> {
+    let path = site
+        .table()
+        .path_at(nightshift_domain::layout::FIRST_SHIFT_FOLDER_LAYOUT, key)?;
+    Some(if path.contains('*') {
+        path.replacen('*', name, 1)
+    } else {
+        format!("{path}/{name}.md")
+    })
+}
+
 /// The plan records' action lines no signed action already records: legacy and unsigned work.
 fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
-    let mut files: Vec<(String, std::path::PathBuf)> = site
+    let ns = site.state().root();
+    let rel = |p: &std::path::Path| {
+        p.strip_prefix(ns)
+            .unwrap_or(p)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let mut files: Vec<(String, std::path::PathBuf, String)> = site
         .path("plan-records")
         .and_then(|d| std::fs::read_dir(d).ok())
         .into_iter()
@@ -816,20 +837,26 @@ fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "md"))
         .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), p)))
+        .map(|(k, p)| {
+            let id = rel(&p);
+            (k, p, id)
+        })
         .collect();
     for plan in nightshift_infra::plans::waiting(site) {
         if let Some(p) = nightshift_infra::plans::path_in(site, "plan-history", &plan.key) {
-            files.push((plan.key, p));
+            let id = record_id_path(site, "plan-records", &plan.key).unwrap_or_else(|| rel(&p));
+            files.push((plan.key, p, id));
         }
     }
     for run in nightshift_domain::layout::shifts(site.state()) {
         if let Some(p) = site.for_shift(&run).path("shift-plan-record") {
-            files.push((run, p));
+            let id = record_id_path(site, "shift-plan-record", &run).unwrap_or_else(|| rel(&p));
+            files.push((run, p, id));
         }
     }
     files.sort();
     let mut out = Vec::new();
-    for (plan, file) in files {
+    for (plan, file, id_path) in files {
         let target = format!("plan:{plan}");
         for (n, (action, name, rev)) in nightshift_infra::plan_record::lines(&file)
             .into_iter()
@@ -845,10 +872,7 @@ fn record_lines(site: &Site, signed: &[&Payload]) -> Vec<Payload> {
             if recorded {
                 continue;
             }
-            let rel = file.strip_prefix(site.state().root()).unwrap_or(&file);
-            let id = nightshift_domain::punch::digest_bytes(
-                format!("{}:{n}", rel.to_string_lossy().replace('\\', "/")).as_bytes(),
-            );
+            let id = nightshift_domain::punch::digest_bytes(format!("{id_path}:{n}").as_bytes());
             out.push(Payload {
                 action: word,
                 action_id: format!("record-{}", &id[..16]),
