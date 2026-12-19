@@ -754,15 +754,15 @@ pub fn ownership_refusal(root: &std::path::Path, host: &str) -> String {
     format!("refuse ownership this copy was installed for {owner} ({}); this session is {host}\n{repair}\n", shown.display())
 }
 
+/// The variable that names the host a command runs for, whatever else its environment says.
+pub const HOST_ENV: &str = "NIGHTSHIFT_HOST";
+
 /// The host this process runs under: `NIGHTSHIFT_HOST` when set, else the one host the
 /// environment names, the copy's installing host breaking a tie, then a host that wins
 /// detection. Never from searching.
 #[must_use]
 pub fn env_host() -> String {
-    if let Some(h) = std::env::var("NIGHTSHIFT_HOST")
-        .ok()
-        .filter(|h| !h.is_empty())
-    {
+    if let Some(h) = std::env::var(HOST_ENV).ok().filter(|h| !h.is_empty()) {
         return h;
     }
     let named: Vec<&str> = names().into_iter().filter(|h| env_names(h)).collect();

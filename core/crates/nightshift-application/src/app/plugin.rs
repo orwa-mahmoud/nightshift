@@ -60,6 +60,19 @@ impl Installed {
     }
 }
 
+impl Installed {
+    /// The host this copy was installed for, the only one it answers; `None` when it belongs to
+    /// no host and answers any.
+    #[must_use]
+    pub fn owner(&self) -> Option<String> {
+        Some(nightshift_infra::hosts::installing_host(&self.root)).filter(|owner| owner != "any")
+    }
+
+    fn serves(&self, host: &str) -> bool {
+        self.owner().is_none_or(|owner| owner == host)
+    }
+}
+
 /// What the app knows about its runtime.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Runtime {
@@ -162,6 +175,35 @@ pub fn runtime() -> Runtime {
     best.map(Runtime::Usable)
         .or(broken)
         .unwrap_or(Runtime::Missing)
+}
+
+/// The runtime that runs a verb for `host`, whichever host the app was opened from: the one the app
+/// works with when it was installed for that host or for none, else the host's own copy, else the
+/// copy the app was packaged with. [`Runtime::Unusable`] says what is wrong with the host's own
+/// copy; [`Runtime::Missing`] is a host with no copy that serves it.
+#[must_use]
+pub fn runtime_for(host: &str) -> Runtime {
+    let found = runtime();
+    match &found {
+        Runtime::Usable(copy) if !copy.serves(host) => {}
+        _ => return found,
+    }
+    let own = nightshift_infra::hosts::names()
+        .into_iter()
+        .find(|name| *name == host)
+        .and_then(|name| {
+            let root = nightshift_infra::installs::integration(name)
+                .root()?
+                .to_path_buf();
+            Some(at(Source::Host(name), root, None))
+        })
+        .unwrap_or(Runtime::Missing);
+    if matches!(own, Runtime::Usable(_)) {
+        return own;
+    }
+    packaged()
+        .filter(|copy| matches!(copy, Runtime::Usable(c) if c.serves(host)))
+        .unwrap_or(own)
 }
 
 /// The usable runtime the app works with; `None` when there is none.

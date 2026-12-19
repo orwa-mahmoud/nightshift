@@ -6,6 +6,7 @@ mod support;
 
 mod active;
 mod allowance;
+mod app_start;
 mod architecture;
 mod archive_files;
 mod archive_index;

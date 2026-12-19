@@ -505,11 +505,44 @@ fn no_diff_problem(project_id: &str, run_id: &str, why: runs::NoDiff) -> Value {
     }
 }
 
+fn receipt_of(outcome: &str, run_id: &str) -> Value {
+    json!({ "outcome": value("RUN_OUTCOMES", outcome), "runId": run_id })
+}
+
 fn acted(outcome: &str, run_id: &str) -> Answer {
-    Answer::json(
-        status("ok"),
-        &json!({ "outcome": value("RUN_OUTCOMES", outcome), "runId": run_id }),
-    )
+    Answer::json(status("ok"), &receipt_of(outcome, run_id))
+}
+
+/// A start's answer: the shift, and why nothing watches it when its watchman did not arm.
+fn started_json(started: &run_actions::Started) -> Value {
+    let mut answer = receipt_of("started", &started.shift);
+    if let Some(reason) = &started.unwatched {
+        answer["unwatched"] = json!({ "reason": reason });
+    }
+    answer
+}
+
+/// Arm the watchman of a running shift that has none.
+fn watch(project_id: &str, run_id: &str, body: &[u8]) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let parsed = match body_json(body) {
+        Ok(v) => v,
+        Err(a) => return a,
+    };
+    let Ok(connection) = run_actions::parse_watch(parsed.as_ref()) else {
+        return invalid_action();
+    };
+    let (run, _) = match runs::one(&project, run_id) {
+        Ok(found) => found,
+        Err(e) => return run_error("finding a run to watch", e),
+    };
+    match run_actions::arm_watchman(&project, &run, connection.as_deref()) {
+        Ok(()) => acted("watched", run_id),
+        Err(e) => verb_error(&e),
+    }
 }
 
 /// The body as JSON; `Ok(None)` for an empty one, `Err` for one that is not JSON.
@@ -535,7 +568,7 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
         return invalid_action();
     };
     match run_actions::checked_start(&project, &request) {
-        Ok(run) => acted("started", &run),
+        Ok(started) => Answer::json(status("ok"), &started_json(&started)),
         Err(run_actions::StartError::Unavailable(why)) => refused(Some(&why)),
         Err(run_actions::StartError::PlanRoomOpen) => Answer::error(
             status("conflict"),
@@ -641,8 +674,8 @@ fn read_route(call: &Call, path: &str) -> Option<Answer> {
     Some(record_file(&h[0], &h[1]))
 }
 
-/// The answer when `call` changes a run: a receipt's review, an item's chosen attempt, a stop
-/// or a message; `None` when it is not one.
+/// The answer when `call` changes a run: a receipt's review, an item's chosen attempt, a stop,
+/// its watchman or a message; `None` when it is not one.
 fn change_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("RUN_PATHS", key), path);
     if let Some(h) = at("receiptReview") {
@@ -653,6 +686,9 @@ fn change_route(call: &Call, path: &str) -> Option<Answer> {
     }
     if let Some(h) = at("stop") {
         return Some(stop(&h[0], &h[1], call.body));
+    }
+    if let Some(h) = at("watchman") {
+        return Some(watch(&h[0], &h[1], call.body));
     }
     if let Some(h) = at("leavePlanRoom") {
         return Some(leave_plan_room(&h[0]));

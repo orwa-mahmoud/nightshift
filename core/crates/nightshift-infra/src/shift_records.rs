@@ -173,6 +173,14 @@ pub fn session_host(site: &Site) -> String {
         .unwrap_or_else(|| crate::hosts::legacy_default().to_owned())
 }
 
+/// The host the shift's own records name; `None` for a shift no conversation or worker has held.
+#[must_use]
+pub fn recorded_host(site: &Site) -> Option<String> {
+    let held = site.path("session").is_some_and(|f| is_plain_file(&f))
+        || crate::lease::load(site).is_some();
+    held.then(|| session_host(site))
+}
+
 /// The effort the session was launched with, as its launch record says.
 #[must_use]
 pub fn launch_effort(site: &Site) -> String {
