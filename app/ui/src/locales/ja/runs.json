@@ -180,6 +180,7 @@
     "decisions": "判断"
   },
   "noDecisions": "このシフトで保留された判断はありません。",
+  "decisionMissing": "この判断の記録が見つかりません。移動または削除された可能性があります。",
   "noMoments": "記録された出来事はまだありません。",
   "modelNotRecorded": "モデルの記録なし",
   "receipt": {
@@ -294,6 +295,17 @@
       "needs-decision": "判断が必要",
       "unverified": "未検証",
       "finished": "完了"
+    },
+    "showItems": "項目を表示",
+    "showDecisions": "判断を表示",
+    "nothing": "何もありません",
+    "nothingLeft": "この一覧には何も残っていません。",
+    "why": {
+      "finished": "シフトが完了と記しました。",
+      "stopped": "完了する前に停止されました。",
+      "failed": "失敗したチェック:",
+      "noReceipt": "レシートがないため、どう確認されたか分かりません。",
+      "unverified": "確認されていないこと:"
     }
   },
   "log": {

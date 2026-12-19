@@ -184,6 +184,7 @@
     "decisions": "Decisions"
   },
   "noDecisions": "No decision was parked in this shift.",
+  "decisionMissing": "The record of this decision cannot be found. It may have been moved or deleted.",
   "noMoments": "No moments recorded yet.",
   "modelNotRecorded": "Model not recorded",
   "receipt": {
@@ -300,6 +301,17 @@
       "needs-decision": "Needs a decision",
       "unverified": "Not verified",
       "finished": "Finished"
+    },
+    "showItems": "Show the items",
+    "showDecisions": "Show the decisions",
+    "nothing": "Nothing here",
+    "nothingLeft": "Nothing is left on this list.",
+    "why": {
+      "finished": "The shift marked it done.",
+      "stopped": "It was stopped before it was done.",
+      "failed": "These checks failed:",
+      "noReceipt": "It has no receipt, so nothing says how it was checked.",
+      "unverified": "What was not checked:"
     }
   },
   "log": {

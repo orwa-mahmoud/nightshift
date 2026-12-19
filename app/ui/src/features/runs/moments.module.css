@@ -83,3 +83,30 @@
   margin-top: 1px;
   overflow-wrap: anywhere;
 }
+
+/* A decision's moment: its title is the button, stretched over the whole moment. */
+.opens {
+  max-width: 100%;
+  text-align: start;
+  color: var(--mantine-color-anchor);
+}
+
+.opens::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: var(--mantine-radius-sm);
+}
+
+.opens:hover {
+  text-decoration: underline;
+}
+
+.opens:focus-visible {
+  outline: none;
+}
+
+.opens:focus-visible::after {
+  outline: 2px solid var(--mantine-primary-color-filled);
+}

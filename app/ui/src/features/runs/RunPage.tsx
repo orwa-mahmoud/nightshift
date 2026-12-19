@@ -4,7 +4,6 @@ import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
 import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance";
 import { useNamedRecord } from "@shared/delegation/use-named-record";
-import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
@@ -18,7 +17,7 @@ import { IconArrowsMaximize, IconChecklist, IconCube, IconFileText, IconGavel, I
 import { QueryState } from "@shared/ui/QueryState";
 import { readableMarkdown } from "@shared/ui/readable-markdown";
 import { StateView } from "@shared/ui/StateView";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
 import { useViewParam } from "@shared/hooks/use-view-param";
@@ -30,11 +29,12 @@ import { AttemptLanes } from "./AttemptLanes";
 import { ItemCards, Moments, RunHero, RunMeta } from "./run-overview";
 import { RUN_STATE_COLORS } from "./RunsPanel";
 import { RunActions } from "./run-panels";
-import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, RunReviewCard, Snags } from "./run-records";
+import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./run-records";
+import { RunReviewCard } from "./run-review";
+import { ShiftDecisionCards, useShiftDecisions } from "./shift-decisions";
 import { PathText } from "@shared/ui/PathText";
-import { decisionKey } from "@shared/decisions/answer";
 import { DecisionReader } from "@shared/decisions/DecisionView";
-import { useOpenDecisions } from "@shared/decisions/use-open-decisions";
+import { useOpenedDecision } from "@shared/decisions/use-opened-decision";
 import { EvidenceImage } from "@shared/records/EvidenceImage";
 import { CheckingLine } from "./CheckingLine";
 import { GateHistory } from "@shared/records/GateChecks";
@@ -61,7 +61,6 @@ const SECTION_ICONS: Readonly<Record<RunSection, ReactNode>> = {
   [SECTIONS.changes]: <IconGitCompare size={16} />,
   [SECTIONS.log]: <IconFileText size={16} />,
 };
-const DECISION_KINDS = new Set<string>([TIMELINE_KINDS.decisionParked, TIMELINE_KINDS.decisionAnswered]);
 
 /** What the run changed on its branch, read from Git when the person or an agent asks for it. */
 const Changes = ({ projectId, runId }: Readonly<{ projectId: string; runId: string }>) => {
@@ -135,15 +134,16 @@ export const RunPage = () => {
   const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
   const [section, show] = useViewParam<RunSection>("section", Object.values(SECTIONS));
   // What is open belongs to the run it was opened in: another run starts with nothing open.
-  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null; readonly decisionKey: string | null }>({ runId, receiptId: null, log: null, decisionKey: null });
-  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null, decisionKey: null };
-  const setReceiptId = useCallback((receiptId: string | null) => { setOpened({ runId, receiptId, log: null, decisionKey: null }); }, [runId]);
-  const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log, decisionKey: null }); }, [runId]);
-  const setDecisionKey = useCallback((key: string | null) => { setOpened({ runId, receiptId: null, log: null, decisionKey: key }); }, [runId]);
+  const [opened, setOpened] = useState<{ readonly runId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ runId, receiptId: null, log: null });
+  const here = opened.runId === runId ? opened : { runId, receiptId: null, log: null };
+  const { opened: openedDecision, openCard, openFull, onOpen: onOpenDecision } = useOpenedDecision(`${projectId}/${runId}`);
+  const setReceiptId = useCallback((receiptId: string | null) => {
+    setOpened({ runId, receiptId, log: null });
+    onOpenDecision(null);
+  }, [runId, onOpenDecision]);
+  const setLog = useCallback((log: LogRecord | null) => { setOpened({ runId, receiptId: null, log }); }, [runId]);
+  const listHeading = useRef<HTMLDivElement>(null);
   const receiptIds = run.data?.receipts.map((receipt) => receipt.id) ?? [];
-  const openDecisions = useOpenDecisions(projectId);
-  const decisionIds = new Set((run.data?.review.findings ?? []).map((finding) => finding.decisionId).filter((id) => id !== null));
-  const runDecisions = useMemo(() => openDecisions.filter((decision) => decisionIds.has(decision.id)), [openDecisions, [...decisionIds].join("|")]);
 
   useAction(
     () => ({
@@ -203,6 +203,7 @@ export const RunPage = () => {
   );
   // A refresh that is still answering for the run just left never shows under this run's address.
   const data = run.data?.id === runId ? run.data : undefined;
+  const decisions = useShiftDecisions(projectId, data, events);
   useNamedRecord((kind, id) => {
     if (data === undefined) return false;
     const receiptId = kind === DESTINATION_KINDS.item ? (data.items.find((item) => item.id === id)?.receiptId ?? null) : id;
@@ -247,7 +248,7 @@ export const RunPage = () => {
           <div className={layout.split}>
             <aside className={layout.aside}>
               {/* A run no agent has worked has nothing to review until something is parked on it. */}
-              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard run={data} onOpenReceipt={setReceiptId} onOpenDecision={(id) => { const decision = runDecisions.find((candidate) => candidate.id === id); if (decision !== undefined) setDecisionKey(decisionKey(decision)); }} />}
+              {!(neverWorked(data) && data.review.findings.length === 0) && <RunReviewCard key={data.id} run={data} projectId={projectId} decisions={decisions} onOpenReceipt={setReceiptId} onOpenDecision={openCard} onFullDecision={openFull} listHeading={listHeading} />}
               <RunActions run={data} projectId={projectId} />
             </aside>
             <Stack gap="lg" className={layout.main}>
@@ -257,10 +258,14 @@ export const RunPage = () => {
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, runId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />
-                  <Moments run={data} events={events} empty={t("noMoments")} />
+                  <Moments run={data} events={events} decisions={decisions} empty={t("noMoments")} onOpenDecision={openCard} />
                 </Stack>
               )}
-              {section === SECTIONS.decisions && <Moments run={data} events={events.filter((event) => DECISION_KINDS.has(event.kind))} empty={t("noDecisions")} />}
+              {section === SECTIONS.decisions && (
+                <QueryState isPending={timeline.isPending} error={timeline.error} hasData={timeline.data !== undefined} onRetry={() => void timeline.refetch()}>
+                  <ShiftDecisionCards run={data} projectId={projectId} found={decisions} empty={t("noDecisions")} onOpen={openCard} onFull={openFull} />
+                </QueryState>
+              )}
               {section === SECTIONS.receipts && (
                 // A run with no evidence gives its receipts the whole width.
                 <SimpleGrid cols={{ base: 1, md: data.evidence.length === 0 ? 1 : 2 }} spacing="md">
@@ -333,7 +338,7 @@ export const RunPage = () => {
           </div>
           <ReceiptReader projectId={projectId} run={data} receiptId={here.receiptId} onOpen={setReceiptId} />
           <LogReader projectId={projectId} run={data} open={here.log} onOpen={setLog} />
-          <DecisionReader decisions={runDecisions} openKey={here.decisionKey} onOpen={setDecisionKey} />
+          <DecisionReader decisions={decisions.decisions} {...openedDecision} onOpen={onOpenDecision} focusInstead={() => listHeading.current} />
         </Stack>
       )}
     </QueryState>

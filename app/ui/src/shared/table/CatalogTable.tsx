@@ -135,7 +135,7 @@ interface Props<TRow> {
   readonly card?: (row: TRow) => ReactNode;
   /**
    * Where the list's search, sort, filter and layout tools sit: in the page bar when the list is the
-   * page, or in a row above the list when it is one part of a drawer or panel. With `none` the page
+   * page, or in a row above the list when it is one part of a dialog or panel. With `none` the page
    * brings its own, and the list shows only its rows.
    */
   readonly toolsIn?: "bar" | "list" | "none";
