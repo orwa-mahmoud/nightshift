@@ -320,8 +320,21 @@ enum Inside {
     },
 }
 
-/// The best pasteable item the shift rule has found so far.
-#[derive(Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+const BOX_PREFIX: &str = "- [ ] **";
+
+fn verifies(line: &str) -> bool {
+    let text = line.trim_start();
+    let text = text
+        .strip_prefix("- ")
+        .or_else(|| text.strip_prefix("* "))
+        .unwrap_or(text);
+    text.trim_start()
+        .strip_prefix("Verify:")
+        .is_some_and(|value| !value.trim().is_empty())
+}
+
+/// The first boxed block is the one copied into the plan.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Pasteable {
     #[default]
     None,
@@ -331,9 +344,9 @@ enum Pasteable {
 
 #[derive(Default)]
 struct Scan {
-    seen_h1: bool,
-    seen_fence: bool,
-    match_seen: bool,
+    /// Each catalog has one metadata rule (ending, match, color or check block).
+    metadata_seen: bool,
+    body: bool,
     inside: Inside,
     item: Pasteable,
     keys: Vec<String>,
@@ -346,15 +359,21 @@ fn fence_line(l: &str, lang: &str) -> bool {
         .is_some_and(|r| r.chars().all(char::is_whitespace))
 }
 
+fn is_heading(text: &str) -> bool {
+    let rest = text.trim_start_matches('#');
+    matches!(text.len() - rest.len(), 1..=6)
+        && (rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
 impl Scan {
     fn fail(&mut self, why: &str) {
         self.out.push(why.to_owned());
     }
 
     fn fence(&mut self, line: &str, fence: &str) {
-        if !fence.is_empty() && fence_line(line, fence) {
+        if self.inside == Inside::Prose && !fence.is_empty() && fence_line(line, fence) {
             self.inside = Inside::Check;
-            self.seen_fence = true;
+            self.metadata_seen = true;
             self.keys.clear();
             return;
         }
@@ -368,11 +387,13 @@ impl Scan {
                 boxed: true,
                 verify,
             } => {
-                self.item = self.item.max(if verify {
-                    Pasteable::Ready
-                } else {
-                    Pasteable::NoVerify
-                });
+                if self.item == Pasteable::None {
+                    self.item = if verify {
+                        Pasteable::Ready
+                    } else {
+                        Pasteable::NoVerify
+                    };
+                }
                 Inside::Prose
             }
             _ => Inside::Prose,
@@ -380,9 +401,25 @@ impl Scan {
     }
 
     fn line(&mut self, line: &str, rule: &str, fence: &str) {
-        if rule == "shift" && !self.seen_h1 && line.starts_with("# ") {
+        if rule == "shift"
+            && self.inside == Inside::Prose
+            && !self.metadata_seen
+            && line.starts_with("# ")
+        {
             self.heading(line);
             return;
+        }
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && !line.starts_with("```") {
+            self.body |= match self.inside {
+                Inside::Check => false,
+                Inside::Text { .. } | Inside::Block => true,
+                Inside::Prose => {
+                    !(is_heading(trimmed)
+                        || (rule == "match" && line.starts_with("Match:"))
+                        || (rule == "label" && line.starts_with(COLOR)))
+                }
+            };
         }
         match self.inside {
             Inside::Check if fence_line(line, "") => self.close_check(),
@@ -390,8 +427,8 @@ impl Scan {
             _ if line.starts_with("```") => self.fence(line, fence),
             Inside::Text { boxed, verify } => {
                 self.inside = Inside::Text {
-                    boxed: boxed || line.starts_with("- [ ] **"),
-                    verify: verify || line.contains("Verify:"),
+                    boxed: boxed || line.starts_with(BOX_PREFIX),
+                    verify: verify || (boxed && verifies(line)),
                 };
             }
             Inside::Block => {}
@@ -407,7 +444,7 @@ impl Scan {
 
     /// A shift entry's H1, which must name its ending.
     fn heading(&mut self, line: &str) {
-        self.seen_h1 = true;
+        self.metadata_seen = true;
         let parts: Vec<&str> = line[2..].split(" — ").collect();
         if parts.len() < 2 || (parts[1] != "finite" && parts[1] != "open-ended") {
             self.fail("H1 must name the ending: finite or open-ended");
@@ -432,10 +469,10 @@ impl Scan {
         if !matches!(v, "stack" | "plugin" | "fallback") {
             self.fail("invalid match");
         }
-        if self.match_seen {
+        if self.metadata_seen {
             self.fail("duplicate match");
         }
-        self.match_seen = true;
+        self.metadata_seen = true;
     }
 
     /// A label's `Color:` line, which a label may leave out.
@@ -446,30 +483,35 @@ impl Scan {
         if !colour_valid(v.trim()) {
             self.fail("invalid color: a colour name such as orange, or #rrggbb");
         }
-        if self.match_seen {
+        if self.metadata_seen {
             self.fail("duplicate color");
         }
-        self.match_seen = true;
+        self.metadata_seen = true;
     }
 
     fn close(mut self, rule: &str, fence: &str, notes: bool) -> Vec<String> {
         if rule == "shift" {
-            if !self.seen_h1 {
+            if !self.metadata_seen {
                 self.fail("H1 must name the ending: finite or open-ended");
             }
             match self.item {
                 Pasteable::None => self.fail("no pasteable item: a text block with a box"),
-                Pasteable::NoVerify => self.fail("the item has no Verify line"),
+                Pasteable::NoVerify => {
+                    self.fail("add a Verify: instruction after the item checkbox");
+                }
                 Pasteable::Ready => {}
             }
         }
-        if rule == "match" && !self.match_seen {
+        if rule == "match" && !self.metadata_seen {
             self.fail("missing match");
         }
         if self.inside != Inside::Prose {
             self.fail("unclosed fence");
         }
-        if notes && !fence.is_empty() && !self.seen_fence {
+        if !self.body && self.out.is_empty() {
+            self.fail("add content beyond headings and catalog metadata");
+        }
+        if notes && !fence.is_empty() && !self.metadata_seen {
             self.out.push(format!(
                 "note: no {fence} block, so check: block holds only the files an item names"
             ));
@@ -589,7 +631,7 @@ pub fn shift_item(text: &str, id: &str) -> Option<String> {
             None if fence_line(&line, "text") => block = Some(Vec::new()),
             None => {}
             Some(held) if line.starts_with("```") => {
-                if let Some(at) = held.iter().position(|l| l.starts_with("- [ ] **")) {
+                if let Some(at) = held.iter().position(|l| l.starts_with(BOX_PREFIX)) {
                     held[at] = format!("{} <!-- id: {id} -->", held[at].trim_end());
                     return Some(held[at..].join("\n") + "\n");
                 }
@@ -863,6 +905,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn metadata_alone_cannot_supply_an_entry() {
+        for rule in ["shift", "match", "label", "fence:evidence-check", "-"] {
+            for draft in [
+                "",
+                " \t\r\n",
+                "# Title\n",
+                "# Title\n## Cases\n<!-- notes -->",
+            ] {
+                assert_ne!(problems_at(draft, rule), Vec::new(), "{rule}: {draft:?}");
+            }
+        }
+        for (rule, draft) in [
+            ("match", "# Go\nMatch: stack"),
+            ("label", "# Urgent\nColor: red"),
+            (
+                "fence:evidence-check",
+                "# UI\n```evidence-check\nfiles: *.png\nmin: 1\ntype: image\n```",
+            ),
+        ] {
+            assert_ne!(problems_at(draft, rule), Vec::new());
+            assert_eq!(
+                problems_at(&format!("{draft}\nCheck for overflow."), rule),
+                Vec::new()
+            );
+        }
+        assert_eq!(problems_at("Check for overflow.", "-"), Vec::new());
+        assert_eq!(
+            problems_at("```sh\nmake test\n```\nMatch: stack", "match"),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn the_item_copied_into_the_plan_needs_its_own_verification() {
+        let shift = "# Run — finite\n```text\nVerify: discarded\n- [ ] **Run.**\n  - Verify: <!-- empty -->\n```";
+        let later = "```text\n- [ ] **Later.**\n  - Verify: run tests\n```";
+        assert_ne!(
+            problems_at(&format!("{shift}\n{later}"), "shift"),
+            Vec::new()
+        );
+        assert_eq!(
+            problems_at(&shift.replace("<!-- empty -->", "run tests"), "shift"),
+            Vec::new()
+        );
+    }
+
+    #[test]
     fn a_problem_names_its_line_and_a_missing_part_names_none() {
         let entry =
             "# Screens — pages\n\n```evidence-check\nfiles: *.png\nmin: zero\ntype: image\n```\n";
@@ -875,7 +964,10 @@ mod tests {
             vec![(None, "missing match".to_owned())]
         );
         assert_eq!(
-            problems_at("# Go — go.mod\n\nMatch: stack\n", "match"),
+            problems_at(
+                "# Go — go.mod\n\nMatch: stack\nRun go test ./...\n",
+                "match"
+            ),
             Vec::new()
         );
     }

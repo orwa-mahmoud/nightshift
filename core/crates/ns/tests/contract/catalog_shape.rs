@@ -190,6 +190,17 @@ fn an_edit_is_checked_before_it_is_saved() {
         "a text that fails is not written"
     );
 
+    fs::write(&draft, "# Go\nMatch: stack\n").expect("a stack without any checks");
+    let (out, err, code) = t.gates(&["--check-draft", &from]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(err.contains(&from), "{err}");
+    let (out, err, code) = shape(&t, &["save", "--key", "languages/go", "--from", &from]);
+    assert_eq!(code, 3, "{out}{err}");
+    assert_eq!(
+        fs::read_to_string(&file).expect("the entry"),
+        format!("# Go — the team's{GATE}")
+    );
+
     fs::write(&draft, format!("# Go — edited{GATE}\nMore.\n")).expect("the draft");
     let (out, err, code) = shape(
         &t,
@@ -212,7 +223,7 @@ fn an_edit_is_checked_before_it_is_saved() {
     );
     assert_eq!(
         fs::read_to_string(&file).expect("the entry"),
-        "# Golang — edited\n## Detect\n\nMatch: plugin\n\nMore.\n"
+        "# Golang — edited\n## Detect\n\nMatch: plugin\nRun the project tests.\n\nMore.\n"
     );
     let (_, err, code) = shape(
         &t,

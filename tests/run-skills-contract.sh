@@ -24,4 +24,5 @@ files=(
 if [ "$shared" = true ]; then
   files+=(tests/doc-refs.bats tests/skill-refs.bats)
 fi
+cargo test --locked --manifest-path core/Cargo.toml -p nightshift-infra --lib shipped_catalog_entries_pass_validation
 bats "${files[@]}"

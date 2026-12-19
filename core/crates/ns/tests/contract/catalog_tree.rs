@@ -10,7 +10,7 @@ use std::process::Command;
 
 use crate::support::{execute, Fixture};
 
-pub const GATE: &str = "\n## Detect\n\nMatch: stack\n";
+pub const GATE: &str = "\n## Detect\n\nMatch: stack\nRun the project tests.\n";
 
 /// A plugin root, a user folder and a project, each with a gates catalog to fill.
 pub struct Trees {
