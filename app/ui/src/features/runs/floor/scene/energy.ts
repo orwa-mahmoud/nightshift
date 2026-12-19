@@ -1,9 +1,10 @@
-import { Color, CurvePath, DoubleSide, Group, LineCurve3, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, QuadraticBezierCurve3, RepeatWrapping, Sprite, type Texture, TubeGeometry, Vector3 } from "three";
+import { Color, CurvePath, DoubleSide, Group, LineCurve3, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, QuadraticBezierCurve3, RepeatWrapping, type Sprite, type Texture, TubeGeometry, Vector3 } from "three";
+import { SECOND_MS } from "@core/time";
 import { type Box, cupPlace, routeBetween, type Spot } from "./energy-route";
-import { AVAILABILITY, type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState } from "./energy-state";
+import { AVAILABILITY, type ConnectionState, type DispenserState, type EnergyInput, type EnergyState, energyState, type GaugeState, pulseAt, settledAt } from "./energy-state";
 import type { EnergyWords } from "./energy-words";
 import { MATERIALS } from "./palette";
-import { at, badge, ball, block, drawing, FONT, nameTag, post, type Solid } from "./shapes";
+import { at, badge, ball, block, discard, drawing, FONT, named, nameTag, post, type Solid } from "./shapes";
 
 /** A dispenser: a cabinet with a readout for each window, and a glass over each. */
 const CABINET = { height: 0.82, depth: 0.6, margin: 0.14 } as const;
@@ -21,33 +22,6 @@ const CUP = { radius: 0.1, height: 0.24, stands: 0.6 } as const;
 
 const COLORS = { limited: "#e5484d", glass: "#dff4ff", silent: "#8b93a7", faded: "#c9ced9" } as const;
 const FULL = 100;
-
-/** `instanceof` alone gives `any` for the geometry and the material. */
-const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
-
-const freeMaterial = (material: Material): void => {
-  if (material instanceof MeshStandardMaterial || material instanceof MeshBasicMaterial) material.map?.dispose();
-  material.dispose();
-};
-
-/** Takes a part out of the scene and frees what it holds on the graphics card. */
-const remove = (root: Object3D): void => {
-  root.removeFromParent();
-  root.traverse((node) => {
-    if (isMesh(node)) {
-      node.geometry.dispose();
-      for (const material of [node.material].flat()) freeMaterial(material);
-    } else if (node instanceof Sprite) {
-      node.material.map?.dispose();
-      node.material.dispose();
-    }
-  });
-};
-
-const named = <T extends Object3D>(name: string, node: T): T => {
-  node.name = name;
-  return node;
-};
 
 const glass = (top: number, bottom: number, height: number): Solid => {
   const pane = post(top, bottom, height, COLORS.glass, { transparent: true, opacity: 0.24, roughness: 0.08, depthWrite: false, side: DoubleSide });
@@ -245,6 +219,7 @@ class Connection {
   readonly #tube: Mesh<TubeGeometry, MeshStandardMaterial>;
   readonly #pulse = drawPulse();
   readonly #drink: Drink;
+  #flowing = false;
 
   constructor({ seatId, accent, mark }: ConnectionState, { from, way, cup, lane }: Laid) {
     this.group = named(`connection:${seatId}`, new Group());
@@ -272,14 +247,22 @@ class Connection {
   }
 
   show({ flowing, phase, cup }: ConnectionState): void {
+    this.#flowing = flowing;
     this.#flow.visible = flowing;
-    // The picture moves back along the tube's length, so its light goes on toward the seat.
-    this.#pulse.offset.x = -phase;
+    this.run(phase);
     this.#tube.material.emissiveIntensity = flowing ? 0.9 : 0.15;
     this.#halo.material.opacity = flowing ? 0.26 : 0.08;
     this.#drink.pour(cup);
   }
+
+  /** The picture moves back along the tube's length, so its light goes on toward the seat. */
+  run(phase: number): void {
+    if (this.#flowing) this.#pulse.offset.x = -phase;
+  }
 }
+
+/** How wide a row of dispensers stands, given how many windows each has. */
+export const stationWidth = (windows: readonly number[]): number => windows.reduce((sum, count) => sum + cabinetWidth(count), Math.max(0, windows.length - 1) * BETWEEN);
 
 interface Layout {
   readonly places: ReadonlyMap<string, Spot>;
@@ -326,11 +309,22 @@ interface Built<T> {
   readonly part: T;
 }
 
+/** What the station drew last, and whether nothing of it but the flow still moved. */
+interface Drawn {
+  readonly dispensers: EnergyInput["dispensers"];
+  readonly connections: EnergyInput["connections"];
+  readonly layout: EnergyInput["layout"];
+  readonly words: EnergyWords;
+  readonly settled: boolean;
+  readonly second: number;
+}
+
 /**
  * The energy station: a dispenser for each allowance and a tube to each seat that draws from it.
  * It draws the input it is given and keeps nothing between two of them but the meshes, so a replay
  * may go to any instant in any order. Add `group` to the scene, call `update` on each frame, and
- * `dispose` when it goes.
+ * `dispose` when it goes. Given the very lists it was given before, a frame costs no more than the flow
+ * while nothing else moves; its readouts follow the clock by the second.
  */
 export class EnergyStation {
   readonly group = named("energy", new Group());
@@ -338,8 +332,26 @@ export class EnergyStation {
   readonly #connections = new Map<string, Built<Connection>>();
   #layout: Layout = { places: new Map(), laid: new Map() };
   #laidFrom: string | null = null;
+  #drawn: Drawn | null = null;
 
   update(input: EnergyInput, words: EnergyWords): void {
+    const second = Math.floor(input.clock.time / SECOND_MS);
+    if (this.#isDrawn(input, words, second)) {
+      const phase = pulseAt(input);
+      for (const { part } of this.#connections.values()) part.run(phase);
+      return;
+    }
+    this.#draw(input, words);
+    const { dispensers, connections, layout } = input;
+    this.#drawn = { dispensers, connections, layout, words, settled: settledAt(input) <= input.clock.time, second };
+  }
+
+  #isDrawn({ dispensers, connections, layout }: EnergyInput, words: EnergyWords, second: number): boolean {
+    const drawn = this.#drawn;
+    return drawn?.settled === true && drawn.dispensers === dispensers && drawn.connections === connections && drawn.layout === layout && drawn.words === words && drawn.second === second;
+  }
+
+  #draw(input: EnergyInput, words: EnergyWords): void {
     const state = energyState(input);
     const laidFrom = JSON.stringify([input.layout, state.dispensers.map(({ id, gauges }) => [id, gauges.length]), state.connections.map(({ seatId, dispenserId, seat }) => [seatId, dispenserId, seat.x, seat.z])]);
     if (laidFrom !== this.#laidFrom) {
@@ -364,9 +376,16 @@ export class EnergyStation {
     }
   }
 
-  dispose(): void {
+  /** Takes everything away and frees it. */
+  clear(): void {
     this.#clear(this.#dispensers, []);
     this.#clear(this.#connections, []);
+    this.#drawn = null;
+    this.#laidFrom = null;
+  }
+
+  dispose(): void {
+    this.clear();
     this.group.removeFromParent();
   }
 
@@ -374,7 +393,7 @@ export class EnergyStation {
   #build<T extends { readonly group: Group }>(parts: Map<string, Built<T>>, id: string, from: string, make: () => T): T {
     const known = parts.get(id);
     if (known?.from === from) return known.part;
-    if (known !== undefined) remove(known.part.group);
+    if (known !== undefined) discard(known.part.group);
     const part = make();
     parts.set(id, { from, part });
     this.group.add(part.group);
@@ -385,7 +404,7 @@ export class EnergyStation {
   #clear(parts: Map<string, Built<{ readonly group: Group }>>, kept: readonly string[]): void {
     for (const [id, { part }] of parts) {
       if (kept.includes(id)) continue;
-      remove(part.group);
+      discard(part.group);
       parts.delete(id);
     }
   }

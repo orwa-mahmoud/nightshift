@@ -1,6 +1,6 @@
 import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Sprite, Vector3 } from "three";
 import type { Figure } from "../cast";
-import type { DirectedFigure, Gaze, Posture } from "./figure";
+import { type DirectedFigure, type Gaze, gazeAlong, type Posture } from "./figure";
 import { MATERIALS } from "./palette";
 import { at, badge, ball, block, capsule, nameTag, picture, post, type Solid } from "./shapes";
 
@@ -135,7 +135,15 @@ export class Robot {
   readonly #grip = new Group();
   /** What another part of the scene has it do; null for each part left to itself. */
   #posture: Posture | null = null;
-  #gaze: Gaze | { readonly at: Vector3 } | null = null;
+  #gaze: Gaze | "place" | null = null;
+  /** The place it looks at while its gaze is one, and what works the way there out. */
+  readonly #sight = new Vector3();
+  readonly #way = new Vector3();
+  /** Which way its chair faced before it was turned on it. */
+  #faced: number | null = null;
+  #turn: number | null = null;
+  /** Whether it moves into what it is told, rather than taking it at once. */
+  eases = true;
   readonly #legs: Object3D[];
   readonly #cap = new Group();
   readonly #paper: Solid;
@@ -282,41 +290,74 @@ export class Robot {
       const given = this.#posture !== null && posture === null;
       this.#posture = posture;
       if (given) for (const arm of this.#arms) arm.rotation.z = 0;
-      this.#obey();
+      this.#showPaper();
+      this.#heed(given);
     },
     gaze: (gaze) => {
-      this.#gaze = gaze !== null && "at" in gaze ? { at: new Vector3().copy(gaze.at) } : gaze;
-      this.#obey();
+      const given = this.#gaze !== null && gaze === null;
+      if (gaze !== null && "at" in gaze) {
+        this.#sight.copy(gaze.at);
+        this.#gaze = "place";
+      } else this.#gaze = gaze;
+      this.#heed(given);
     },
     hold: (prop) => {
-      for (const held of [...this.#grip.children]) held.removeFromParent();
+      if (prop === (this.#grip.children[0] ?? null)) return;
+      this.#grip.clear();
       if (prop !== null) this.#grip.add(prop);
-      this.#obey();
+      this.#heed();
+    },
+    turn: (facing) => {
+      const { rotation } = this.group;
+      if (facing !== null) this.#faced ??= rotation.y;
+      else if (this.#faced !== null) {
+        rotation.y = this.#faced;
+        this.#faced = null;
+      }
+      this.#turn = facing;
+      this.#heed();
     },
   };
 
-  /** Takes the posture and gaze it was given, whatever its own pose would do. */
-  #obey(): void {
+  /** Leaves it to itself again, its hands empty: whoever directed it has no more say. */
+  release(): void {
+    this.directed.pose(null);
+    this.directed.gaze(null);
+    this.directed.hold(null);
+    this.directed.turn(null);
+  }
+
+  /** Takes what it was just told at once where nothing moves; otherwise the next frames ease into it. */
+  #heed(givenBack = false): void {
+    if (this.eases) return;
+    if (givenBack) this.live(0, 1);
+    else this.#obey(1);
+  }
+
+  /** Goes `share` of the way into the posture, the gaze and the turn it was given. */
+  #obey(share: number): void {
     if (this.#posture !== null) {
       const { arms, lean } = this.#posture;
-      arms.forEach(({ raise, out }, index) => this.#arms[index]?.rotation.set(raise, 0, out));
-      this.body.rotation.x = lean;
+      for (const [index, { rotation }] of this.#arms.entries()) {
+        const { raise, out } = arms[index === 0 ? 0 : 1];
+        rotation.x += (raise - rotation.x) * share;
+        rotation.z += (out - rotation.z) * share;
+      }
+      this.body.rotation.x += (lean - this.body.rotation.x) * share;
     }
+    if (this.#turn !== null) this.group.rotation.y += Math.atan2(Math.sin(this.#turn - this.group.rotation.y), Math.cos(this.#turn - this.group.rotation.y)) * share;
     this.#grip.rotation.x = -(this.#arms[1]?.rotation.x ?? 0);
     if (this.#gaze === null) return;
-    const { nod, turn, tilt } = "at" in this.#gaze ? this.#gazeAt(this.#gaze.at) : this.#gaze;
-    this.#head.rotation.set(nod, turn, tilt);
+    const { nod, turn, tilt } = this.#gaze === "place" ? gazeAlong(this.group.worldToLocal(this.#way.copy(this.#sight)).sub(this.#head.position)) : this.#gaze;
+    const { rotation } = this.#head;
+    rotation.x += (nod - rotation.x) * share;
+    rotation.y += (turn - rotation.y) * share;
+    rotation.z += (tilt - rotation.z) * share;
   }
 
-  /** How far it turns its head to look at a place in the room, and no farther than a neck goes. */
-  #gazeAt(place: Vector3): Gaze {
-    const way = this.group.worldToLocal(place.clone()).sub(this.#head.position);
-    const within = (angle: number, down: number, up: number): number => Math.min(up, Math.max(down, angle));
-    return { nod: within(Math.atan2(-way.y, Math.hypot(way.x, way.z)), -0.4, 0.75), turn: within(Math.atan2(way.x, way.z), -1.1, 1.1), tilt: 0 };
-  }
-
+  /** Whether there is something to see at it: it reads or writes, or acts a part at its desk. */
   get engaged(): boolean {
-    return this.#pose === POSES.read || this.#pose === POSES.write || this.#pose === POSES.queue;
+    return this.#posture !== null || this.#pose === POSES.read || this.#pose === POSES.write || this.#pose === POSES.queue;
   }
 
   get seated(): boolean {
@@ -362,7 +403,7 @@ export class Robot {
     this.#moveHead(beat, ease);
     this.#head.position.y = 0.95 + (striding ? Math.abs(Math.sin(step)) * 0.04 : beat.breath * 0.008);
     this.#breathe(time);
-    this.#obey();
+    this.#obey(this.eases ? ease : 1);
   }
 
   /** The marker reaches out to the board as the writing starts. */
@@ -386,7 +427,7 @@ export class Robot {
 
   #holdPaper(beat: Beat): void {
     const hold = PAPER[this.#pose];
-    this.#paper.visible = hold !== undefined || this.#carrying;
+    this.#showPaper();
     const { height, away, tilt, turn } = hold?.(beat) ?? HELD;
     this.#paper.position.y = height;
     this.#paper.position.z = away;
@@ -394,14 +435,20 @@ export class Robot {
     this.#paper.rotation.z = turn;
   }
 
+  /** Its own paper is put away while somebody directs it, who brings the one of the scene. */
+  #showPaper(): void {
+    this.#paper.visible = this.#posture === null && (PAPER[this.#pose] !== undefined || this.#carrying);
+  }
+
   #moveLimbs(beat: Beat, ease: number): void {
     const [left, right] = ARMS[this.#pose](beat);
     const held = this.#carrying && (this.#pose === POSES.stand || this.#pose === POSES.walk || this.#pose === POSES.push) ? -1.49 : null;
     const toward = (limb: Object3D | undefined, angle: number): void => { if (limb !== undefined) limb.rotation.x += (angle - limb.rotation.x) * ease; };
-    toward(this.#arms[0], held ?? left);
-    toward(this.#arms[1], held ?? right);
     toward(this.#legs[0], this.seated ? -1.45 : -beat.stride);
     toward(this.#legs[1], this.seated ? -1.45 : beat.stride);
+    if (this.#posture !== null) return;
+    toward(this.#arms[0], held ?? left);
+    toward(this.#arms[1], held ?? right);
     const penArm = this.#arms[1];
     if (penArm !== undefined) penArm.rotation.z = PEN[this.#pose]?.(beat) ?? 0;
     this.body.rotation.x += ((LEAN[this.#pose]?.(beat) ?? 0) - this.body.rotation.x) * ease;
@@ -412,10 +459,11 @@ export class Robot {
     const awake = (beat.time + this.#phase) % 3.8 < 0.11 ? 0.18 : 1.4;
     for (const eye of this.#eyes) eye.scale.y = asleep ? 0.14 : awake;
     const { rotation, position } = this.#head;
+    position.z += ((this.#pose === POSES.slump ? 0.2 : 0) - position.z) * ease;
+    if (this.#gaze !== null) return;
     rotation.x += ((NOD[this.#pose]?.(beat) ?? 0) - rotation.x) * ease;
     rotation.y += ((GAZE[this.#pose]?.(beat) ?? 0) - rotation.y) * ease;
     rotation.z += ((asleep ? 0.16 : 0) - rotation.z) * ease;
-    position.z += ((this.#pose === POSES.slump ? 0.2 : 0) - position.z) * ease;
   }
 
   /** The breath of a sleeper, rising from it. */

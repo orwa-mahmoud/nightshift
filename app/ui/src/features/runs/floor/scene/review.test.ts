@@ -1,6 +1,7 @@
 import { Mesh, MeshStandardMaterial, Object3D, Scene, Vector3 } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Review, REVIEW_PROPS, type Gaze, type Posture, type ReviewPlayer } from "./review";
+import type { Gaze, Posture } from "./figure";
+import { Review, REVIEW_PROPS, type ReviewPlayer } from "./review";
 import { deskWith, LEAD, MAKER, OTHER, READER, STEP_MS, stepsOf } from "./review.fixture";
 import type { ReviewFigure, ReviewScene } from "./review-state";
 

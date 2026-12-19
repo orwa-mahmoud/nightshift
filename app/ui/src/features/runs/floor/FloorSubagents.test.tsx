@@ -19,6 +19,7 @@ vi.mock("./floor-scene", () => ({
     show(stage: Stage): void {
       shown.push(stage);
     }
+    readonly follow = vi.fn();
     readonly repaint = vi.fn();
     readonly direct = vi.fn();
     readonly setTime = vi.fn();
