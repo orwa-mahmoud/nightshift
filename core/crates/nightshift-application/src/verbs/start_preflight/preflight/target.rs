@@ -6,6 +6,11 @@ use super::{
     WorkMode, LAYOUT_VERSION,
 };
 
+use nightshift_domain::plan_records::plan;
+use nightshift_domain::punch::ItemState;
+use nightshift_domain::repositories::{names, scope};
+use nightshift_infra::repositories;
+
 impl Main<'_> {
     pub(super) fn state(&self, v: &mut Verdicts) {
         let kind = state_dir::kind(self.site.workspace());
@@ -102,7 +107,7 @@ impl Main<'_> {
     pub(super) fn work_mode(&mut self, v: &mut Verdicts) {
         let Some(mode) = work_mode(&self.site) else {
             v.refuse("work-mode malformed - the site is unusable until Setup rewrites it");
-            v.repair("run Setup to record repository or artifact as one word");
+            v.repair("run Setup to record repository, artifact or workspace as one word");
             return;
         };
         self.mode = Some(mode);
@@ -126,6 +131,37 @@ impl Main<'_> {
                 ));
             }
         }
+    }
+
+    /// The repositories a workspace works on, and the ones its open items narrow their work to. A
+    /// shift across them is refused, with nothing written.
+    pub(super) fn repositories(&self, v: &mut Verdicts) -> Result<(), u8> {
+        if self.mode != Some(WorkMode::Workspace) {
+            return Ok(());
+        }
+        match repositories::selected(&self.site) {
+            Ok(chosen) => {
+                v.ok(&format!("repositories {}", names(&chosen)));
+                let text = self.punch_text().unwrap_or_default();
+                let open = plan("", &text, None)
+                    .items
+                    .into_iter()
+                    .filter(|item| item.state == ItemState::Open);
+                for item in open {
+                    if let Err(why) = scope(&item.body, &chosen) {
+                        v.refuse(&format!("repositories item {}: {why}", item.number));
+                    }
+                }
+            }
+            Err(wrong) => {
+                for why in wrong {
+                    v.refuse(&format!("repositories {why}"));
+                }
+                v.repair("put the repository back where it was, or run Setup to choose the repositories again");
+            }
+        }
+        v.refuse(repositories::CANNOT_START);
+        Err(1)
     }
 
     pub(super) fn work_target(&mut self, v: &mut Verdicts) {
@@ -155,7 +191,7 @@ impl Main<'_> {
                     "work-target cannot be resolved from {} - several child repositories hold one",
                     ws.display()
                 ));
-                v.repair("run Setup to record one work target; several child repositories make the choice ambiguous and Nightshift never guesses");
+                v.repair("run Setup to record one of them as the work target, or workspace mode with the ones to work on; several child repositories make the choice ambiguous and Nightshift never guesses");
             }
             Err(TargetError::Unresolved) => {
                 if self

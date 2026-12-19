@@ -13,7 +13,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "work-target: --mode is repository or artifact, not odd\n"
+    "text": "work-target: --mode is repository, artifact or workspace, not odd\n"
   },
   "code": 1,
   "changes": []

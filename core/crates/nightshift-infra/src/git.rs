@@ -32,6 +32,24 @@ pub fn toplevel(dir: &Path) -> Option<PathBuf> {
     (!top.is_empty()).then(|| PathBuf::from(top))
 }
 
+/// The Git folder of the repository that holds `dir`, shared by all its linked worktrees.
+#[must_use]
+pub fn common_dir(dir: &Path) -> Option<PathBuf> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--git-common-dir"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(out.stdout).ok()?;
+    Some(dir.join(text.trim_end_matches(['\n', '\r'])))
+}
+
 /// Whether `git -C <dir> <args>` succeeds, its output discarded.
 #[must_use]
 pub fn succeeds(dir: &Path, args: &[&str]) -> bool {

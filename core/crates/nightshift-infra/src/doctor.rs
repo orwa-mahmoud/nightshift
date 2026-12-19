@@ -18,8 +18,8 @@ use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
 use crate::work_mode::WorkMode;
 use crate::{
-    hosts, installs, migrate, plugin, policy_view, provision, receipts, shift_records, status,
-    work_target,
+    hosts, installs, migrate, plugin, policy_view, provision, receipts, repositories,
+    shift_records, status, work_target,
 };
 
 mod records;

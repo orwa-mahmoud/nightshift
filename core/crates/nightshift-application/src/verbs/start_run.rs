@@ -14,6 +14,7 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
 use nightshift_infra::plans::Waiting;
 use nightshift_infra::process::{recorded, Alive};
+use nightshift_infra::repositories::CANNOT_START;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
@@ -1073,6 +1074,9 @@ fn with_main(mut o: Opts) -> Result<Opts, u8> {
 
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
+    if work_target::work_mode(&site) == Some(WorkMode::Workspace) {
+        return Err(super::refuse(CANNOT_START, None));
+    }
     let key = slug(&o.plan);
     if key.is_empty() {
         return Err(super::refuse(

@@ -74,6 +74,7 @@ pub mod receipt_sessions;
 pub mod receipt_text;
 pub mod receipts_index;
 pub mod record;
+pub mod repositories;
 pub mod resolve;
 pub mod retention;
 pub mod review;
