@@ -3,7 +3,7 @@
     "bash",
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/schedule.sh",
     "remove",
-    "--run",
+    "--shift",
     "r123",
     "--project",
     "<root0.c>"

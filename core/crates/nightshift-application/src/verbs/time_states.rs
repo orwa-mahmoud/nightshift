@@ -54,13 +54,13 @@ fn local(at: i64) -> String {
     local_time(at, Precision::Second).unwrap_or_else(|| at.to_string())
 }
 
-/// `ns time-states [--project DIR] [--run NAME]`.
+/// `ns time-states [--project DIR] [--shift NAME]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut named) = (super::default_project(), super::named_shift());
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"));
                 };

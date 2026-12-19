@@ -45,7 +45,7 @@ impl Totals {
     }
 }
 
-/// The helper or reviewer run's coordinator, when one of those runs worked the item.
+/// The agent or reviewer run's coordinator, when one of those runs worked the item.
 fn owner_guess(data: &str) -> (bool, String) {
     let mut out = (false, String::new());
     for line in data.split('\n').filter(|l| !l.is_empty()) {

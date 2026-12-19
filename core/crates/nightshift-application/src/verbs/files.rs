@@ -13,14 +13,14 @@ fn fail(message: &str) -> u8 {
     1
 }
 
-/// `ns files [--project DIR] [--run NAME] [--json]`.
+/// `ns files [--project DIR] [--shift NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut named, mut as_json) =
         (super::default_project(), super::named_shift(), false);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"));
                 };

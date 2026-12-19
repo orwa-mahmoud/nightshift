@@ -69,7 +69,7 @@ impl Main<'_> {
         let mut facts = Vec::new();
         let mut open_run = String::new();
         for run in nightshift_domain::layout::shifts(self.site.state()) {
-            if layout.helper_field(&run, "parent").is_some() {
+            if layout.agent_field(&run, "parent").is_some() {
                 continue;
             }
             let site = self.site.for_shift(&run);

@@ -13,7 +13,7 @@ fn ns(home: &Path, args: &[&str]) -> Output {
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("APPDATA", home.join("config"))
         .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .output()
         .expect("ns runs")
 }

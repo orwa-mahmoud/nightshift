@@ -1,4 +1,4 @@
-//! Moving the shift's coordinator along `workers.coordinator.fallback` when its host is held by a
+//! Moving the shift's coordinator along `agents.coordinator.fallback` when its host is held by a
 //! usage limit: hold while the reset falls inside the owner's wait, move once it does not (or once
 //! no reset is reported and the wait has passed, or the host refused revival twice). It also
 //! moves when the host reports an error that trying again cannot fix, or when its launches keep

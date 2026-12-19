@@ -1,4 +1,4 @@
-//! A project's runs as the app shows them: every live and filed shift and its helpers, read from
+//! A project's runs as the app shows them: every live and filed shift and its agents, read from
 //! their records, and the actions a person takes on one, which go through the plugin's own verbs
 //! so the records keep one writer.
 
@@ -9,7 +9,7 @@ use nightshift_domain::layout::{
 };
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{
-    self as records, HelperRole, RunItem, RunState, Sender, Tokens,
+    self as records, AgentRole, RunItem, RunState, Sender, Tokens,
 };
 use nightshift_domain::run_review as review;
 use nightshift_infra::record_files;
@@ -31,7 +31,7 @@ const EVENT_STREAM_SUFFIX: &str = ".jsonl";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Shift,
-    Helper(HelperRole),
+    Agent(AgentRole),
 }
 
 impl Role {
@@ -39,19 +39,19 @@ impl Role {
     pub fn word(self) -> &'static str {
         match self {
             Self::Shift => value("RUN_ROLES", "shift"),
-            Self::Helper(HelperRole::Helper) => value("RUN_ROLES", "helper"),
-            Self::Helper(HelperRole::Review) => value("RUN_ROLES", "review"),
-            Self::Helper(HelperRole::Attempt(_)) => value("RUN_ROLES", "attempt"),
-            Self::Helper(HelperRole::Judge(_)) => value("RUN_ROLES", "judge"),
+            Self::Agent(AgentRole::Builder) => value("RUN_ROLES", "helper"),
+            Self::Agent(AgentRole::Review) => value("RUN_ROLES", "review"),
+            Self::Agent(AgentRole::Candidate(_)) => value("RUN_ROLES", "attempt"),
+            Self::Agent(AgentRole::Judge(_)) => value("RUN_ROLES", "judge"),
         }
     }
 
-    /// The lane an attempt or a judge works; `None` for every other run.
+    /// The number of the candidate a Builder makes, or of a Judge; `None` for every other run.
     #[must_use]
-    pub fn lane(self) -> Option<u32> {
+    pub fn number(self) -> Option<u32> {
         match self {
             Self::Shift => None,
-            Self::Helper(role) => role.lane(),
+            Self::Agent(role) => role.number(),
         }
     }
 }
@@ -138,7 +138,7 @@ pub struct Run {
     pub models: Vec<records::Model>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
-    /// The name `ns --run` takes: the shift's folder, or `<shift>-<role>-<item>` for a helper.
+    /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent.
     pub run_name: String,
     /// The run's folder.
     pub dir: PathBuf,
@@ -356,7 +356,7 @@ fn load(
         armed: present(&at("armed")?)?,
     };
     let state = records::run_state(markers, who.archive.is_some());
-    let shift_name = records::helper_name_parts(&who.run_name)
+    let shift_name = records::agent_name_parts(&who.run_name)
         .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
     let (working_seconds, paused_seconds) =
@@ -386,8 +386,8 @@ fn load(
     })
 }
 
-/// A shift run folder and its helpers.
-fn shift_and_helpers(
+/// A shift run folder and its agents.
+fn shift_and_agents(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
@@ -399,7 +399,7 @@ fn shift_and_helpers(
         return Ok(());
     }
     let id = records::shift_run_id(archive, name);
-    // A helper writes its sessions into its shift's receipts, so both read them from there.
+    // An agent writes its sessions into its shift's receipts, so both read them from there.
     let sessions: Vec<String> = receipts_of(table, project, dir)?
         .into_iter()
         .map(|(_, _, t)| t)
@@ -413,27 +413,27 @@ fn shift_and_helpers(
         run_name: name.to_owned(),
     };
     out.push(load(table, project, dir, who, &sessions)?);
-    let helpers = dir.join(AGENTS_FOLDER);
-    let (folders, _) = record_files::entries(&helpers).map_err(|e| unreadable(&helpers, &e))?;
+    let agents = dir.join(AGENTS_FOLDER);
+    let (folders, _) = record_files::entries(&agents).map_err(|e| unreadable(&agents, &e))?;
     for folder in folders {
-        let Some((role, item)) = records::helper_dir_parts(&folder) else {
+        let Some((role, item)) = records::agent_dir_parts(&folder) else {
             continue;
         };
-        let run_name = records::helper_run_name(name, role, &item);
+        let run_name = records::agent_run_name(name, role, &item);
         let who = Identity {
             id: records::shift_run_id(archive, &run_name),
             archive: archive.map(str::to_owned),
-            role: Role::Helper(role),
+            role: Role::Agent(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),
             run_name,
         };
-        out.push(load(table, project, &helpers.join(folder), who, &sessions)?);
+        out.push(load(table, project, &agents.join(folder), who, &sessions)?);
     }
     Ok(())
 }
 
-/// Every run of the project at `project`, live then filed, each helper titled by its item and
+/// Every run of the project at `project`, live then filed, each agent titled by its item and
 /// all sorted by id.
 ///
 /// # Errors
@@ -450,10 +450,10 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
         .map_err(|e| unreadable(&live, &e))?
         .0
     {
-        shift_and_helpers(&table, project, &live.join(&name), None, &name, &mut out)?;
+        shift_and_agents(&table, project, &live.join(&name), None, &name, &mut out)?;
     }
     for filed in filed_shifts(&table, project)? {
-        shift_and_helpers(
+        shift_and_agents(
             &table,
             project,
             &filed.dir,
@@ -482,7 +482,7 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
     Ok(out)
 }
 
-/// The run `id` and the helpers that belong to it.
+/// The run `id` and the agents that belong to it.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
@@ -493,11 +493,11 @@ pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
         .position(|r| r.id == id)
         .ok_or(RunError::NotFound)?;
     let run = all.remove(at);
-    let helpers = all
+    let agents = all
         .into_iter()
         .filter(|r| r.parent_id.as_deref() == Some(id))
         .collect();
-    Ok((run, helpers))
+    Ok((run, agents))
 }
 
 /// The event streams of a run folder, each `(name, text)`; none when the run keeps no log.
@@ -575,20 +575,20 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
 }
 
 /// What a run's page says beyond its records: every gate check with its attempts, and the
-/// review summary. Helpers' own logs count toward their shift.
+/// review summary. Agents' own logs count toward their shift.
 ///
 /// # Errors
 /// The run's records cannot be read.
 pub fn insight(
     project: &Path,
     run: &Run,
-    helpers: &[Run],
+    agents: &[Run],
 ) -> Result<(Vec<review::Check>, review::Review), RunError> {
     let table = layout()?;
     let mut streams = event_streams(&table, &run.dir)?;
-    for helper in helpers {
-        for (name, stream) in event_streams(&table, &helper.dir)? {
-            streams.push((format!("{}/{name}", helper.run_name), stream));
+    for agent in agents {
+        for (name, stream) in event_streams(&table, &agent.dir)? {
+            streams.push((format!("{}/{name}", agent.run_name), stream));
         }
     }
     let merged = nightshift_domain::events::merge(&streams);
@@ -768,10 +768,10 @@ pub struct AttemptLane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemAttempts {
     pub item_id: String,
-    pub plan: nightshift_domain::attempts::Plan,
+    pub plan: nightshift_domain::competition::Plan,
     pub lanes: Vec<AttemptLane>,
     pub judges: Vec<AttemptLane>,
-    pub verdicts: Vec<nightshift_domain::attempts::Verdict>,
+    pub verdicts: Vec<nightshift_domain::competition::Verdict>,
 }
 
 /// The attempts of every item of the run that asks for several. A lane whose run is gone shows
@@ -780,9 +780,9 @@ pub struct ItemAttempts {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError> {
-    use nightshift_infra::attempts as on_disk;
+    use nightshift_infra::competition as on_disk;
     let folder = run.dir.join(in_run(&layout()?, "receipts")?);
-    // A filed run has no live helpers to read; its record says how each lane ended.
+    // A filed run has no live agents to read; its record says how each lane ended.
     let site = run
         .archive
         .is_none()
@@ -792,7 +792,7 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
         .items
         .iter()
         .filter_map(|item| {
-            let plan = item.attempts.clone()?;
+            let plan = item.competition.clone()?;
             let base = item.receipt_id.clone().or_else(|| {
                 site.as_ref().map(|s| {
                     nightshift_infra::receipts::base(
@@ -807,12 +807,12 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                 .map_or_default(|b| on_disk::load(&folder.join(b).join(on_disk::FILE)));
             let live = |judges: bool| {
                 site.as_ref()
-                    .map_or_default(|s| on_disk::lanes(s, &run.run_name, &item.id, judges))
+                    .map_or_default(|s| on_disk::agents(s, &run.run_name, &item.id, judges))
             };
             let now = live(false);
             let lanes = (1..=plan.count)
                 .map(|n| {
-                    let kept = record.lanes.iter().find(|l| l.number == n);
+                    let kept = record.candidates.iter().find(|l| l.number == n);
                     let account = base
                         .as_ref()
                         .map(|b| {
@@ -827,7 +827,7 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                             number: n,
                             seat: l.seat.clone(),
                             state: l.state.word().to_owned(),
-                            run: Some(l.run.clone()),
+                            run: Some(l.agent.clone()),
                             branch: l.branch.clone(),
                             commits: l.commits.clone(),
                             account,
@@ -836,14 +836,14 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                             number: n,
                             seat: l.seat.clone(),
                             state: l.state.clone(),
-                            run: Some(l.run.clone()).filter(|r| !r.is_empty()),
+                            run: Some(l.agent.clone()).filter(|r| !r.is_empty()),
                             branch: l.branch.clone(),
                             commits: l.commits.clone(),
                             account,
                         },
                         (None, None) => AttemptLane {
                             number: n,
-                            seat: plan.lanes[n - 1].clone(),
+                            seat: plan.seats[n - 1].clone(),
                             state: "waiting".to_owned(),
                             run: None,
                             branch: String::new(),
@@ -859,7 +859,7 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                     number: l.number as usize,
                     seat: l.seat,
                     state: l.state.word().to_owned(),
-                    run: Some(l.run),
+                    run: Some(l.agent),
                     branch: String::new(),
                     commits: String::new(),
                     account: None,

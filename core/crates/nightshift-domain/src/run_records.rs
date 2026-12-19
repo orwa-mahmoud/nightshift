@@ -17,9 +17,9 @@ static LIVE_NAME: LazyLock<Regex> =
 static FILED_ID: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([A-Za-z0-9][A-Za-z0-9._-]*)~([a-z0-9][a-z0-9-]*)$").expect("compiles")
 });
-static HELPER_NAME: LazyLock<Regex> =
+static AGENT_NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(.+)-([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
-static HELPER_DIR: LazyLock<Regex> =
+static AGENT_DIR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z]+[0-9]*)-([a-z0-9]+)$").expect("compiles"));
 static ARCHIVE_FOLDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("compiles"));
@@ -48,7 +48,7 @@ pub enum RunId {
 }
 
 impl RunId {
-    /// The run's folder name, which `ns --run` takes.
+    /// The run's folder name, which `ns --shift` takes.
     #[must_use]
     pub fn name(&self) -> &str {
         match self {
@@ -113,36 +113,37 @@ const LAYOUT_3_BUILDER: &str = "helper";
 /// The word layout 3 gave the Builder of one candidate, with its number.
 const LAYOUT_3_CANDIDATE: &str = "attempt";
 
-/// What a helper runs as, beside its shift.
+/// What an agent works as, beside its shift.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HelperRole {
-    Helper,
+pub enum AgentRole {
+    Builder,
     Review,
-    /// One lane of an item's several attempts, counted from 1.
-    Attempt(u32),
-    /// One of the models that judge an item's attempts, counted from 1.
+    /// The Builder of one candidate in an item's competition, counted from 1.
+    Candidate(u32),
+    /// A Judge of an item's competition, counted from 1.
     Judge(u32),
 }
 
-impl HelperRole {
+impl AgentRole {
     /// The role as an agent's folder and run name spell it: `builder` for the Builder of an item,
     /// `builder<n>` for the Builder of candidate `n`, `review` and `judge<n>`.
     #[must_use]
     pub fn word(self) -> String {
         match self {
-            Self::Helper => BUILDER.to_owned(),
+            Self::Builder => BUILDER.to_owned(),
             Self::Review => REVIEW.to_owned(),
-            Self::Attempt(n) => format!("{BUILDER}{n}"),
+            Self::Candidate(n) => format!("{BUILDER}{n}"),
             Self::Judge(n) => format!("{JUDGE}{n}"),
         }
     }
 
-    /// The lane an attempt or a judge works; `None` for a helper and a reviewer.
+    /// The number of the candidate a Builder makes, or of a Judge; `None` for an item's only
+    /// Builder and its Reviewer.
     #[must_use]
-    pub fn lane(self) -> Option<u32> {
+    pub fn number(self) -> Option<u32> {
         match self {
-            Self::Attempt(n) | Self::Judge(n) => Some(n),
-            Self::Helper | Self::Review => None,
+            Self::Candidate(n) | Self::Judge(n) => Some(n),
+            Self::Builder | Self::Review => None,
         }
     }
 
@@ -152,13 +153,13 @@ impl HelperRole {
         if !crate::layout::agent_role_ok(word) {
             return None;
         }
-        let lane = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());
+        let number = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());
         match word {
-            BUILDER => Some(Self::Helper),
+            BUILDER => Some(Self::Builder),
             REVIEW => Some(Self::Review),
-            _ => lane(BUILDER)
-                .map(Self::Attempt)
-                .or_else(|| lane(JUDGE).map(Self::Judge)),
+            _ => number(BUILDER)
+                .map(Self::Candidate)
+                .or_else(|| number(JUDGE).map(Self::Judge)),
         }
     }
 
@@ -166,39 +167,39 @@ impl HelperRole {
     /// `judge<n>`. Read only to carry a project into the current layout.
     #[must_use]
     pub fn from_layout_3(word: &str) -> Option<Self> {
-        let lane = |prefix: &str| {
+        let number = |prefix: &str| {
             word.strip_prefix(prefix)
-                .filter(|n| crate::layout::lane_number_ok(n))
+                .filter(|n| crate::layout::agent_number_ok(n))
                 .and_then(|n| n.parse().ok())
         };
         match word {
-            LAYOUT_3_BUILDER => Some(Self::Helper),
+            LAYOUT_3_BUILDER => Some(Self::Builder),
             REVIEW => Some(Self::Review),
-            _ => lane(LAYOUT_3_CANDIDATE)
-                .map(Self::Attempt)
-                .or_else(|| lane(JUDGE).map(Self::Judge)),
+            _ => number(LAYOUT_3_CANDIDATE)
+                .map(Self::Candidate)
+                .or_else(|| number(JUDGE).map(Self::Judge)),
         }
     }
 }
 
-/// A helper's run name, `<shift>-<role>-<item>`, taken apart.
+/// An agent's run name, `<shift>-<role>-<item>`, taken apart.
 #[must_use]
-pub fn helper_name_parts(name: &str) -> Option<(String, HelperRole, String)> {
-    let c = HELPER_NAME.captures(name)?;
-    let role = HelperRole::from_word(&c[2])?;
+pub fn agent_name_parts(name: &str) -> Option<(String, AgentRole, String)> {
+    let c = AGENT_NAME.captures(name)?;
+    let role = AgentRole::from_word(&c[2])?;
     is_run_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
 }
 
-/// A helper's folder name under its shift's `helpers/`, `<role>-<item>`, taken apart.
+/// An agent's folder name under its shift's `agents/`, `<role>-<item>`, taken apart.
 #[must_use]
-pub fn helper_dir_parts(dir: &str) -> Option<(HelperRole, String)> {
-    let c = HELPER_DIR.captures(dir)?;
-    Some((HelperRole::from_word(&c[1])?, c[2].to_owned()))
+pub fn agent_dir_parts(dir: &str) -> Option<(AgentRole, String)> {
+    let c = AGENT_DIR.captures(dir)?;
+    Some((AgentRole::from_word(&c[1])?, c[2].to_owned()))
 }
 
-/// A helper's run name.
+/// An agent's run name.
 #[must_use]
-pub fn helper_run_name(shift: &str, role: HelperRole, item: &str) -> String {
+pub fn agent_run_name(shift: &str, role: AgentRole, item: &str) -> String {
     format!("{shift}-{}-{item}", role.word())
 }
 
@@ -307,8 +308,8 @@ pub struct RunItem {
     pub receipt_id: Option<String>,
     /// Its definition of done as numbered criteria; empty for an item written as prose.
     pub criteria: Vec<String>,
-    /// The several attempts it asks for; `None` for an item worked once.
-    pub attempts: Option<crate::attempts::Plan>,
+    /// The competition it asks for; `None` for an item built once.
+    pub competition: Option<crate::competition::Plan>,
     /// The numbers of the items it comes after, as a line under it says; empty when none does.
     pub after: Vec<u64>,
     /// Who the list says builds it; `None` when it leaves that to the coordinator.
@@ -346,7 +347,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
     let close = |out: &mut Vec<RunItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
             last.criteria = crate::done_criteria::in_body(body);
-            last.attempts = crate::attempts::in_body(body);
+            last.competition = crate::competition::in_body(body);
             last.after = crate::item_order::in_body(body);
             last.worker = worker_in(body).or_else(|| of_all.clone());
         }
@@ -377,7 +378,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             state,
             receipt_id: None,
             criteria: Vec::new(),
-            attempts: None,
+            competition: None,
             after: Vec::new(),
             worker: None,
         });
@@ -425,7 +426,7 @@ pub fn link_receipts(
 }
 
 /// Working and paused seconds from the receipts' session lines: a shift counts every session, a
-/// helper only those whose `run=` names it.
+/// agent only those whose `run=` names it.
 #[must_use]
 pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
     let (mut working, mut paused) = (0, 0);

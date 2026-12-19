@@ -532,7 +532,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(fail(&format!("{a} needs a value"), 2));
                 };
@@ -558,7 +558,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
     Ok(asked)
 }
 
-/// `ns clean [--project DIR] [--run NAME] [--preview | --apply] [--json]`.
+/// `ns clean [--project DIR] [--shift NAME] [--preview | --apply] [--json]`.
 pub fn run(args: &[String]) -> u8 {
     let Asked {
         project,

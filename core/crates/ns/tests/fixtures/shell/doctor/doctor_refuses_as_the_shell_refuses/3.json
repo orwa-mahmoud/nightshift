@@ -4,13 +4,13 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/doctor.sh",
     "--project",
     "<root0.c>",
-    "--run"
+    "--shift"
   ],
   "stdout": {
     "text": ""
   },
   "stderr": {
-    "text": "doctor: --run needs a value\n"
+    "text": "doctor: --shift needs a value\n"
   },
   "code": 1,
   "changes": []

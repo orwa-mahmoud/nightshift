@@ -19,7 +19,7 @@ pub(super) fn policy(r: &mut Report, site: &Site) -> Vec<String> {
         .collect()
 }
 
-/// An install that stopped mid-flight, as the recovery helper diagnoses it.
+/// An install that stopped mid-flight, as the recovery agent diagnoses it.
 pub(super) fn provisioning(r: &mut Report, site: &Site) {
     let Some(tx) = site.path("provision-transaction") else {
         return;

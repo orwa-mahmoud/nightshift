@@ -98,7 +98,7 @@ fn refuse_unreadable(site: &Site) -> String {
     UNREADABLE_DENY.into()
 }
 
-/// The owner's emergency helpers, run through the plugin's own launcher on this workspace: stop,
+/// The owner's emergency commands, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {

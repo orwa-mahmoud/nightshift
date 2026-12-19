@@ -215,7 +215,7 @@ export const projectIdOf = (path: string): string => createHash("sha256").update
 /** Bindings of a conversation that would steer `ns` at another project or run, and the marks of a shift's own worker, which a test run from inside a shift would otherwise hand on. */
 const SESSION_BINDINGS = [
   "NIGHTSHIFT_WORKSPACE",
-  "NIGHTSHIFT_RUN",
+  "NIGHTSHIFT_SHIFT",
   "CLAUDE_PROJECT_DIR",
   "CODEX_PROJECT_DIR",
   "CURSOR_PROJECT_DIR",

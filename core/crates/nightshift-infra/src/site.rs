@@ -21,7 +21,7 @@ pub struct Site {
 }
 
 impl Site {
-    /// The site of `workspace`, resolving per-run keys in `named_shift` (as `NIGHTSHIFT_RUN`).
+    /// The site of `workspace`, resolving per-run keys in `named_shift` (as `NIGHTSHIFT_SHIFT`).
     ///
     /// # Errors
     /// A row of the shipped layout table that cannot be read.
@@ -86,15 +86,15 @@ impl Site {
         selected_shift(&self.state, self.named_shift.as_deref())
     }
 
-    /// The shift the selected run helps, when it is a helper run; `None` for a shift's own run.
+    /// The shift the selected run helps, when it is an agent; `None` for a shift's own run.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
         let run = self.selected_shift().filter(|r| !r.is_empty())?;
-        self.layout().helper_field(&run, "parent")
+        self.layout().agent_field(&run, "parent")
     }
 
     /// The site a command acts on: in a workspace that keeps runs, the run `named`, else the one
-    /// `NIGHTSHIFT_RUN` names, else the only run.
+    /// `NIGHTSHIFT_SHIFT` names, else the only run.
     ///
     /// # Errors
     /// The state folder cannot be read, the name is not a run, or there are several runs or none
@@ -105,7 +105,7 @@ impl Site {
             return Ok(site);
         }
         let name = named.filter(|n| !n.is_empty()).or_else(|| {
-            std::env::var("NIGHTSHIFT_RUN")
+            std::env::var("NIGHTSHIFT_SHIFT")
                 .ok()
                 .filter(|n| !n.is_empty())
         });
@@ -126,9 +126,9 @@ impl Site {
                 }
             }
             None if runs.len() == 1 => Ok(site.for_shift(&runs[0])),
-            None if runs.is_empty() => Err("no runs yet; start a plan with ns start-run".into()),
+            None if runs.is_empty() => Err("no runs yet; start a plan with ns start-shift".into()),
             None => Err(format!(
-                "several runs and none named; name one with --run: {list}"
+                "several runs and none named; name one with --shift: {list}"
             )),
         }
     }

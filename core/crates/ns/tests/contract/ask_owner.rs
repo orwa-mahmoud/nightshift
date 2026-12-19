@@ -31,7 +31,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .current_dir(&f.project)
         .env("HOME", &f.project)
         .env("XDG_CONFIG_HOME", f.project.join(".config"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_ASK_OWNER")
         .env_remove("NIGHTSHIFT_ASK_OWNER_WAIT");
     execute(command, None)
@@ -103,7 +103,10 @@ fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
         "mode ask rules\nwaitMinutes 5 rules\nonTimeout default built-in\n"
     );
     // The run changes one thing for itself and keeps the project's answer for the rest.
-    let (out, _, code) = ns(&f, &["ask-owner", "--run", "night", "--on-timeout", "wait"]);
+    let (out, _, code) = ns(
+        &f,
+        &["ask-owner", "--shift", "night", "--on-timeout", "wait"],
+    );
     assert_eq!(code, 0);
     assert_eq!(
         out,
@@ -119,7 +122,10 @@ fn a_project_and_one_run_each_keep_their_own_way_of_asking() {
         rules.contains("\"isolation\": \"none\""),
         "the rest of the rules is kept: {rules}"
     );
-    let (out, _, _) = ns(&f, &["ask-owner", "--run", "night", "--unset", "onTimeout"]);
+    let (out, _, _) = ns(
+        &f,
+        &["ask-owner", "--shift", "night", "--unset", "onTimeout"],
+    );
     assert_eq!(
         out,
         "mode ask rules\nwaitMinutes 5 rules\nonTimeout default built-in\n"

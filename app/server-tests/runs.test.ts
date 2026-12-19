@@ -363,7 +363,7 @@ describe("run actions", () => {
   it("sends a message by the same ns verb, and the files match", async () => {
     const text = "Leave the next note in the shift log.";
     await acted(
-      (projectPath) => ["send-message", "--project", projectPath, "--run", "tidy-logs", "--text", text],
+      (projectPath) => ["send-message", "--project", projectPath, "--shift", "tidy-logs", "--text", text],
       (app, projectId) =>
         fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/messages`, {
           method: "POST",
@@ -377,7 +377,7 @@ describe("run actions", () => {
   it("stops a shift by the same ns verb, and the files match", async () => {
     const reason = "paused until morning";
     await acted(
-      (projectPath) => ["stop-shift", "--project", projectPath, "--run", "tidy-logs", "--reason", reason],
+      (projectPath) => ["stop-shift", "--project", projectPath, "--shift", "tidy-logs", "--reason", reason],
       async (app, projectId) => {
         const response = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/stop`, {
           method: "POST",
@@ -395,7 +395,7 @@ describe("run actions", () => {
 
   it("starts a plan by the same ns verb, and the files match", async () => {
     await acted(
-      (projectPath) => ["start-run", "--project", projectPath, "--plan", "label-the-folders", "--host", "claude"],
+      (projectPath) => ["start-shift", "--project", projectPath, "--plan", "label-the-folders", "--host", "claude"],
       (app, projectId) =>
         fetch(`${app.url}/api/projects/${projectId}/runs`, {
           method: "POST",

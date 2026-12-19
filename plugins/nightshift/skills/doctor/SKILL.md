@@ -133,7 +133,7 @@ fits. Doctor itself never runs one because it was invoked. Run one when the owne
 the task you were given covers it, and then run Doctor again and read the record the repair
 touched, so what the owner sees is checked rather than assumed:
 
-- `ns repair archive [--run <name>]` finishes an archive the owner asked for that was cut short.
+- `ns repair archive [--shift <name>]` finishes an archive the owner asked for that was cut short.
   It compares the archive folder with what is still live, files only what was left, keeps both
   sides of a record that differs, and deletes nothing an archive would not. `--check` prints the
   comparison alone. It starts no archive and applies no retention: with nothing interrupted it

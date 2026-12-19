@@ -333,11 +333,11 @@ fn recall(f: &Fixture, find: &str) -> String {
     command
         .args(["recall", "--project"])
         .arg(&f.project)
-        .args(["--run", "night", "--find", find])
+        .args(["--shift", "night", "--find", find])
         .current_dir(&f.project)
         .env("HOME", &f.project)
         .env_remove("XDG_DATA_HOME")
-        .env_remove("NIGHTSHIFT_RUN");
+        .env_remove("NIGHTSHIFT_SHIFT");
     let (out, err, code) = crate::support::execute(command, None);
     assert_eq!(code, 0, "{out}{err}");
     out

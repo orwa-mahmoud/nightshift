@@ -1,5 +1,5 @@
 //! `ns status` reports as the shell does: a workspace without state, an older single-shift layout,
-//! a run with every record filled in, helpers, a live watchman from a removed install, an idle
+//! a run with every record filled in, agents, a live watchman from a removed install, an idle
 //! worker, an artifact workspace, several runs named and unnamed, and the usage errors.
 
 use regex::Regex;
@@ -91,7 +91,7 @@ pub fn full(f: &Fixture) {
     f.file("runtime/plan-room", "conv-7\n");
 }
 
-pub fn helpers(f: &Fixture) {
+pub fn agents(f: &Fixture) {
     full(f);
     for (name, extra) in [("night-builder-aa11", ""), ("night-builder-zz99", "")] {
         f.file(
@@ -163,7 +163,7 @@ fn night(name: &str, build: &dyn Fn(&Fixture), rest: &'static [&'static str]) {
 #[test]
 fn status_reports_a_run_as_the_shell_does() {
     night("st-full", &full, &[]);
-    night("st-helpers", &helpers, &[]);
+    night("st-helpers", &agents, &[]);
     let live = |f: &Fixture| {
         full(f);
         let me = std::process::id();
@@ -241,8 +241,8 @@ fn status_reads_other_layouts_as_the_shell_does() {
     };
     for (name, rest) in [
         ("st-two", &[][..]),
-        ("st-two-named", &["--run", "b"][..]),
-        ("st-two-unknown", &["--run", "c"][..]),
+        ("st-two-named", &["--shift", "b"][..]),
+        ("st-two-unknown", &["--shift", "c"][..]),
     ] {
         compare_writes_as("status", name, two, project_args(rest), &normal);
     }
@@ -267,7 +267,7 @@ fn status_refuses_as_the_shell_refuses() {
     for (name, rest) in [
         ("st-bogus", &["--bogus"][..]),
         ("st-help", &["--help"][..]),
-        ("st-run-no-value", &["--run"][..]),
+        ("st-run-no-value", &["--shift"][..]),
     ] {
         compare_writes_as("status", name, site, project_args(rest), &normal);
     }

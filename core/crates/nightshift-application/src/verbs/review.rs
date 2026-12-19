@@ -76,7 +76,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
             .ok_or_else(|| usage(format!("{arg} needs a value")))?;
         match arg {
             "--project" => a.project = Some(value.into()),
-            "--run" => a.run = value,
+            "--shift" => a.run = value,
             "--item" => a.item = value,
             "--kind" => a.kind = value,
             "--on" => a.on = value,
@@ -101,7 +101,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
         i += 2;
     }
     if a.run.is_empty() || a.item.is_empty() {
-        return Err(usage("--run and --item are required"));
+        return Err(usage("--shift and --item are required"));
     }
     Ok(a)
 }
@@ -124,8 +124,12 @@ fn item(a: &Args) -> Result<Item, Stop> {
             "run Setup in the project first",
         )
     })?;
-    let site = Site::choose(&workspace, Some(a.run.clone()))
-        .map_err(|e| refuse(format!("run {e}"), "name a run of this project with --run"))?;
+    let site = Site::choose(&workspace, Some(a.run.clone())).map_err(|e| {
+        refuse(
+            format!("run {e}"),
+            "name a run of this project with --shift",
+        )
+    })?;
     let run = site.selected_shift().unwrap_or_default();
     let punch = site
         .path("punch-list")
@@ -133,7 +137,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .ok_or_else(|| {
             refuse(
                 format!("run {run} has no punch list"),
-                "name a run of this project with --run",
+                "name a run of this project with --shift",
             )
         })?;
     let found = punch::items(&punch)

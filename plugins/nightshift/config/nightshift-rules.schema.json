@@ -919,7 +919,7 @@
         "builder": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper when the command names no model or effort.",
+          "description": "Read by start-agent when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",
@@ -964,7 +964,7 @@
         "reviewer": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Read by start-helper --review when the command names no model or effort.",
+          "description": "Read by start-agent --review when the command names no model or effort.",
           "properties": {
             "host": {
               "type": "string",

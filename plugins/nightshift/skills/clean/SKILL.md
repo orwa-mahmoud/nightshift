@@ -21,7 +21,7 @@ Preview first. It changes nothing:
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" clean
 ```
 
-Add `--run <name>` for one run. Show the owner each `candidate` (path, size, why it may go), each
+Add `--shift <name>` for one run. Show the owner each `candidate` (path, size, why it may go), each
 `skipped` line with its reason, every `worktree` line (Cleaner never removes a worktree: name its
 branch and changes for the owner to review), and the reclaimable total. A run that stopped with
 work open is not finished, so its scratch stays.

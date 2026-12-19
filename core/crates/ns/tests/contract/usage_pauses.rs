@@ -56,7 +56,7 @@ fn pauses_match_the_shell() {
             "1300\t\n1300\tdouble\n",
         );
     }
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     record(&shell_site, &native);

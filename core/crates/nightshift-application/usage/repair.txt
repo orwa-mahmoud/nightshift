@@ -1,6 +1,6 @@
 ns repair — the scoped repairs Doctor points at. Doctor itself changes nothing.
 
-  ns repair archive [--project DIR] [--run NAME] [--check]
+  ns repair archive [--project DIR] [--shift NAME] [--check]
   ns repair record  [--project DIR] --file PATH
   ns repair hooks   [--project DIR] --host HOST
 

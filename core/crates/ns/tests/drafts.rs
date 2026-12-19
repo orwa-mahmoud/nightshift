@@ -74,7 +74,7 @@ impl Place {
             .arg("--project")
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
-            .env_remove("NIGHTSHIFT_RUN")
+            .env_remove("NIGHTSHIFT_SHIFT")
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)
             .env("XDG_CONFIG_HOME", self.root.join("config"))

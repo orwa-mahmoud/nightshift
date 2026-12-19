@@ -354,7 +354,13 @@ pub fn set_workers(project: &Path, body: &Value) -> Result<[records::RoleSeat; 3
         .and_then(Value::as_str)
         .filter(|r| ROLES.contains(r))
         .ok_or(PlansError::Invalid)?;
-    let mut args = base("workers", project);
+    let mut args = base("agents", project);
+    // The app's contract calls an item's Builder `helper`.
+    let role = if role == "helper" {
+        nightshift_domain::run_records::BUILDER
+    } else {
+        role
+    };
     args.extend(["--role".to_owned(), role.to_owned()]);
     let mut named = false;
     for key in ["host", "model", "effort"] {
@@ -429,7 +435,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     if f.is_empty() {
         return Err(PlansError::Invalid);
     }
-    let mut args = base("workers", project);
+    let mut args = base("agents", project);
     args.extend([
         "--plan".to_owned(),
         target.name,
@@ -438,7 +444,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     ]);
     if let Some(w) = f.get("worker") {
         args.extend([
-            "--worker".to_owned(),
+            "--builder".to_owned(),
             if w.is_null() { String::new() } else { seat(w)? },
         ]);
     }
@@ -520,7 +526,7 @@ pub struct StartOptions {
     /// The branch the project's checkout is on; none outside a Git repository or on no branch.
     pub branch: Option<String>,
     pub branches: Vec<String>,
-    /// The names `ns start-run --settings` takes.
+    /// The names `ns start-shift --settings` takes.
     pub settings: Vec<String>,
     pub coordinator: records::RoleSeat,
     /// The project's plan room is open, and a shift never starts while it is.
@@ -706,7 +712,7 @@ pub fn ask_owner(
 ) -> Result<Vec<AskSetting>, PlansError> {
     let mut args = base("ask-owner", project);
     if let Some(run) = run_name {
-        args.extend(["--run".to_owned(), run.to_owned()]);
+        args.extend(["--shift".to_owned(), run.to_owned()]);
     }
     if let Some(body) = body {
         args.extend(ask_owner_changes(body)?);

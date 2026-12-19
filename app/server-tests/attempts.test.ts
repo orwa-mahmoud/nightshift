@@ -17,7 +17,7 @@ const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
 `;
 const PUNCH = `# Punch List — night\n\n## Items\n\n${ITEM}`;
 const BASE = "01-speed-up-the-export-aa11";
-/** The record two ended attempts left, as \`ns attempts judge\` writes it. */
+/** The record two ended attempts left, as \`ns competition judge\` writes it. */
 const RECORD = `# Attempts at 1. Speed up the export
 
 | Attempt | Worked by | Run | Branch | Commits | Ended | Its account |

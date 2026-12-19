@@ -1,6 +1,6 @@
 //! A receipt's usage section, and the formatters it is built from, read as the shell writes them:
 //! every real item ledger on the developer's laptop, and session lines made to cover shared and
-//! legacy Cursor turns, handoffs, a budget's events and a helper's blank zeros.
+//! legacy Cursor turns, handoffs, a budget's events and an agent's blank zeros.
 
 use std::path::PathBuf;
 

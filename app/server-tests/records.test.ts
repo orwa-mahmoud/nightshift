@@ -272,7 +272,7 @@ describe("records over HTTP", () => {
     expect((await post(`/api/projects/${projectId}/plans/no-such-plan/item-ids`, {})).status).toBe(404);
   });
 
-  it("hands the branch and the member settings Start was given to ns start-run, which records them for the run", async () => {
+  it("hands the branch and the member settings Start was given to ns start-shift, which records them for the run", async () => {
     const started = await post(`/api/projects/${projectId}/runs`, { plan: "label-the-folders", host: "claude", branch: "shift/label-the-folders", settings: "mina" });
     // The fixture names no work target, so the preflight that follows may refuse the worker; the run's choices are on record either way.
     expect([200, 409]).toContain(started.status);

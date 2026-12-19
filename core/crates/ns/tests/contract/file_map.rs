@@ -39,7 +39,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) {
             .arg(f.project.join(".nightshift"))
             .arg(&f.project)
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     assert!(status.success(), "{call}");
@@ -83,7 +83,7 @@ fn site(f: &Fixture, mode: &str) {
             } else {
                 &[][..]
             })
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     assert!(
@@ -122,7 +122,7 @@ fn files(f: &Fixture) -> Vec<(String, String)> {
 
 #[test]
 fn file_maps_match_the_shell() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     for mode in ["repository", "artifact"] {
         let (theirs, ours) = (
             Fixture::new(&format!("map-shell-{mode}")),

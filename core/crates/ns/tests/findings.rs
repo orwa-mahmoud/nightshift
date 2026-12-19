@@ -65,7 +65,7 @@ impl Place {
             .arg("--project")
             .arg(self.root.join("project"))
             .env("NIGHTSHIFT_PLUGIN_ROOT", plugin)
-            .env_remove("NIGHTSHIFT_RUN");
+            .env_remove("NIGHTSHIFT_SHIFT");
         command
     }
 

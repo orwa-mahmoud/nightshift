@@ -15,7 +15,7 @@ fn dispatch(f: &Fixture, args: &[&str]) -> (String, String, i32) {
         .current_dir(&f.project)
         .env("HOME", &f.project)
         .env("XDG_CONFIG_HOME", f.project.join(".config"))
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_WORKSPACE")
         .env(
             "NIGHTSHIFT_PLUGIN_ROOT",
@@ -46,10 +46,10 @@ fn newer_state_is_read_and_stopped_but_never_written() {
     let before = state(&f);
 
     for writing in [
-        vec!["start-run", "--plan", "night-work", "--host", "claude"],
+        vec!["start-shift", "--plan", "night-work", "--host", "claude"],
         vec!["plan-new", "--name", "Another"],
         vec!["scaffold"],
-        vec!["send-message", "--run", "night", "--text", "hello"],
+        vec!["send-message", "--shift", "night", "--text", "hello"],
         vec!["pages"],
     ] {
         let (out, err, code) = dispatch(&f, &writing);
@@ -64,7 +64,7 @@ fn newer_state_is_read_and_stopped_but_never_written() {
     let (out, err, code) = dispatch(&f, &["path", "punch-list"]);
     assert_eq!(code, 0, "{out}{err}");
 
-    let (out, err, code) = dispatch(&f, &["stop-shift", "--run", "night"]);
+    let (out, err, code) = dispatch(&f, &["stop-shift", "--shift", "night"]);
     assert_eq!(code, 0, "{out}{err}");
     assert!(
         f.project.join(".nightshift/shifts/night/STOP").is_file(),

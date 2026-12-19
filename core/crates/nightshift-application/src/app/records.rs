@@ -140,7 +140,7 @@ pub fn filed_shifts(table: &LayoutTable, project: &Path) -> Result<Vec<Filed>, R
 }
 
 /// The folder of the shift a run id names, live or filed, with the archive folder it is filed in
-/// and its name; a helper's id names its shift.
+/// and its name; an agent's id names its shift.
 ///
 /// # Errors
 /// A folder cannot be looked at, or the layout cannot be read.
@@ -164,11 +164,11 @@ pub fn shift_dir(
             .join(shift);
         Ok(is_folder(&dir)?.then_some(dir))
     };
-    // A shift whose own name ends like a helper's is still that shift.
+    // A shift whose own name ends like an agent's is still that shift.
     if let Some(dir) = find(&name)? {
         return Ok(Some((archive, name, dir)));
     }
-    let Some((shift, _, _)) = records::helper_name_parts(&name) else {
+    let Some((shift, _, _)) = records::agent_name_parts(&name) else {
         return Ok(None);
     };
     Ok(find(&shift)?.map(|dir| (archive, shift, dir)))
@@ -186,7 +186,7 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
     let Some((_, shift, dir)) = shift_dir(&table, project, id)? else {
         return Ok(None);
     };
-    if let Some((owner, role, item)) = records::helper_name_parts(parsed.name()) {
+    if let Some((owner, role, item)) = records::agent_name_parts(parsed.name()) {
         let of_owner = if owner == shift {
             Some(dir.clone())
         } else {
@@ -197,11 +197,11 @@ pub fn run_dir(project: &Path, id: &str) -> Result<Option<PathBuf>, RunError> {
             shift_dir(&table, project, &owner_id)?.map(|(_, _, d)| d)
         };
         if let Some(owner_dir) = of_owner {
-            let helper = owner_dir
+            let agent = owner_dir
                 .join(AGENTS_FOLDER)
                 .join(format!("{}-{item}", role.word()));
-            if is_folder(&helper)? {
-                return Ok(Some(helper));
+            if is_folder(&agent)? {
+                return Ok(Some(agent));
             }
         }
     }

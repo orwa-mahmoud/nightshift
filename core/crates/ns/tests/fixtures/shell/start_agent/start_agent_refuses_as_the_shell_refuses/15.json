@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/start-agent.sh",
+    "--project",
+    "<root0.c>",
+    "--item",
+    "aa11",
+    "--host",
+    "claude"
+  ],
+  "stdout": {
+    "text": "refuse layout this workspace keeps one shift at a time\nrepair preview the move to run folders with ns migrate-state, make it with --apply, then run this again\n"
+  },
+  "stderr": {
+    "text": ""
+  },
+  "code": 1,
+  "changes": []
+}

@@ -68,7 +68,7 @@ fn shell_hours(site: &Fixture) -> String {
             ))
             .arg("bash")
             .arg(&ns)
-            .env("NIGHTSHIFT_RUN", "night")
+            .env("NIGHTSHIFT_SHIFT", "night")
             .current_dir(&site.project);
         crate::recorded::shell(&mut command)
     };
@@ -92,7 +92,7 @@ fn a_broken_rules_file_parks_one_notice_as_the_shell_does() {
         );
         site.file("rules.json", "{\"shift\": {\"hours\": 2,}}\n");
     }
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     for _ in 0..2 {

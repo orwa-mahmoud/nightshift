@@ -167,8 +167,8 @@ pub fn intervals(label: &str, owner: &str, data: &str) -> Vec<Interval> {
         .collect()
 }
 
-/// Time the coordinator spent on each item while a helper or reviewer worked a different one:
-/// overlapping helpers count once, never more than the session's own working time.
+/// Time the coordinator spent on each item while an agent or reviewer worked a different one:
+/// overlapping agents count once, never more than the session's own working time.
 #[must_use]
 pub fn coordination(rows: &[Interval]) -> Vec<(String, i128)> {
     let num = |s: &str| s.parse::<i128>().unwrap_or(0);
@@ -307,9 +307,9 @@ pub fn span_facts(data: &str, owner: &str) -> [String; 4] {
     [first_s, last_s, models.join(" + "), workers.join(", ")]
 }
 
-/// Adds the models a session's hosts name to `models`, once each; a helper's host stands in for
+/// Adds the models a session's hosts name to `models`, once each; an agent's host stands in for
 /// a model it did not record.
-fn add_models(models: &mut Vec<String>, host: &str, helper: bool) {
+fn add_models(models: &mut Vec<String>, host: &str, agent: bool) {
     for part in host.split('+') {
         // The host, then the model: the segment after the first slash, up to the next.
         let mut seg = part.split('/');
@@ -320,7 +320,7 @@ fn add_models(models: &mut Vec<String>, host: &str, helper: bool) {
             if !models.contains(&m) {
                 models.push(m);
             }
-        } else if helper && !h.is_empty() && !models.iter().any(|x| x == h) {
+        } else if agent && !h.is_empty() && !models.iter().any(|x| x == h) {
             models.push(h.to_owned());
         }
     }
@@ -335,7 +335,7 @@ fn known(v: &str) -> &str {
     }
 }
 
-/// Who worked a session: the main worker, or a reviewer or helper with its first host.
+/// Who worked a session: the main worker, or a reviewer or agent with its first host.
 fn worker_name(s: &Session, mine: bool) -> String {
     if mine {
         return "main worker".to_owned();
@@ -388,7 +388,7 @@ pub struct Row {
     pub time: String,
 }
 
-/// The table rows, with a Coordination row for time the coordinator spent while helpers worked.
+/// The table rows, with a Coordination row for time the coordinator spent while agents worked.
 #[must_use]
 pub fn rows(rows: &[Row], coord: &[(String, i128)]) -> String {
     let mut out = String::new();

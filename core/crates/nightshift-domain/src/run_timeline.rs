@@ -1,8 +1,8 @@
 //! One shift's moments in the order they happened, read from its records: the shift log, the
 //! usage marks, pauses and resumes, the receipts' and ledgers' sessions, the decisions, the
-//! helpers' results, the morning pages and the end marker. Two files that record one fact in the
-//! same minute give one moment, at the earliest time either names. A helper's moments name what
-//! it is there for (to help, review, attempt or judge), and an item names the items it comes after.
+//! agents' results, the morning pages and the end marker. Two files that record one fact in the
+//! same minute give one moment, at the earliest time either names. An agent's moments name what
+//! it is there for (to build, review or judge), and an item names the items it comes after.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -11,7 +11,7 @@ use regex::Regex;
 
 use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
-use crate::run_records::{helper_dir_parts, helper_name_parts, items, HelperRole, RunItem};
+use crate::run_records::{agent_dir_parts, agent_name_parts, items, AgentRole, RunItem};
 use crate::session_spend::{self, Spend};
 use crate::worker_seats::Seat as WorkerSeat;
 
@@ -20,12 +20,12 @@ use crate::worker_seats::Seat as WorkerSeat;
 pub enum Kind {
     Start,
     ItemStarted,
-    HelperJoined,
+    AgentJoined,
     UsageLimit,
     Revival,
     DecisionParked,
     DecisionAnswered,
-    HelperEnded,
+    AgentEnded,
     /// The item ended stopped: it closed without being done.
     ItemStopped,
     ItemFinished,
@@ -39,12 +39,12 @@ impl Kind {
         match self {
             Self::Start => "start",
             Self::ItemStarted => "itemStarted",
-            Self::HelperJoined => "helperJoined",
+            Self::AgentJoined => "helperJoined",
             Self::UsageLimit => "usageLimit",
             Self::Revival => "revival",
             Self::DecisionParked => "decisionParked",
             Self::DecisionAnswered => "decisionAnswered",
-            Self::HelperEnded => "helperEnded",
+            Self::AgentEnded => "helperEnded",
             Self::ItemStopped => "itemStopped",
             Self::ItemFinished => "itemFinished",
             Self::ClockOut => "clockOut",
@@ -57,13 +57,13 @@ impl Kind {
             Self::ItemStarted
                 | Self::ItemFinished
                 | Self::ItemStopped
-                | Self::HelperJoined
-                | Self::HelperEnded
+                | Self::AgentJoined
+                | Self::AgentEnded
         )
     }
 
-    fn about_helper(self) -> bool {
-        matches!(self, Self::HelperJoined | Self::HelperEnded)
+    fn about_agent(self) -> bool {
+        matches!(self, Self::AgentJoined | Self::AgentEnded)
     }
 
     fn about_decision(self) -> bool {
@@ -94,7 +94,7 @@ pub struct Records {
     pub receipts: Vec<(String, String)>,
     /// Each session ledger's file name and text.
     pub ledgers: Vec<(String, String)>,
-    /// Each helper's folder name under the shift's helpers, `<role>-<item>`, and its worker result.
+    /// Each agent's folder name under the shift's agents, `<role>-<item>`, and its worker result.
     pub workers: Vec<(String, String)>,
 }
 
@@ -108,11 +108,11 @@ pub struct Moment {
     pub item_id: Option<String>,
     pub decision_id: Option<String>,
     pub title: Option<String>,
-    /// What the helper of a helper's moment is there for; `None` for every other moment.
-    pub role: Option<HelperRole>,
-    /// A helper's end whose worker exited with a failure status.
+    /// What the agent of an agent's moment is there for; `None` for every other moment.
+    pub role: Option<AgentRole>,
+    /// An agent's end whose worker exited with a failure status.
     pub failed: bool,
-    /// Why a helper left its item before it was done, when the records say, and its own words.
+    /// Why an agent left its item before it was done, when the records say, and its own words.
     pub left: Option<Why>,
     pub said: Option<String>,
 }
@@ -125,11 +125,11 @@ struct Draft {
     item_id: Option<String>,
     decision_id: Option<String>,
     title: Option<String>,
-    role: Option<HelperRole>,
+    role: Option<AgentRole>,
     failed: bool,
     left: Option<Why>,
     said: Option<String>,
-    /// A helper taking an item up or leaving it, as the shift log tells it: each line is one of its
+    /// An agent taking an item up or leaving it, as the shift log tells it: each line is one of its
     /// own, however soon after the last.
     own: bool,
 }
@@ -162,7 +162,7 @@ impl Draft {
         }
     }
 
-    fn helper(mut self, item_id: Option<String>, role: HelperRole) -> Self {
+    fn agent(mut self, item_id: Option<String>, role: AgentRole) -> Self {
         self.item_id = item_id;
         self.role = Some(role);
         self
@@ -174,11 +174,11 @@ impl Draft {
         self
     }
 
-    /// What the moment is about: its item, and for a helper's moment also the helper's role, so
-    /// a reviewer and a helper on one item are two figures; its decision; or nothing.
+    /// What the moment is about: its item, and for an agent's moment also the agent's role, so
+    /// a reviewer and an agent on one item are two figures; its decision; or nothing.
     fn subject(&self) -> String {
         let item = self.item_id.as_deref().unwrap_or("");
-        if self.kind.about_helper() {
+        if self.kind.about_agent() {
             self.role
                 .map_or_else(|| item.to_owned(), |r| format!("{item}~{}", r.word()))
         } else if self.kind.about_item() {
@@ -203,17 +203,17 @@ static LEAD_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:Item\s+)?([0-9]+)\b").expect("compiles"));
 /// The role and item an agent's run name ends with: in the current words, or in layout 3's, as a
 /// shift log written before the migration still names them.
-static HELPER_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
+static AGENT_SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"-((?:builder[0-9]*|review|judge[0-9]+|helper|attempt[0-9]+))-([a-z0-9]+)$")
         .expect("compiles")
 });
-static HELPER_START: LazyLock<Regex> = LazyLock::new(|| {
+static AGENT_START: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper (\S+) (?:started|resumed) on item (\S+)").expect("compiles")
 });
-static HELPER_FINISHED: LazyLock<Regex> = LazyLock::new(|| {
+static AGENT_FINISHED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper (\S+) (?:finished|committed) item (\S+)").expect("compiles")
 });
-static HELPER_ENDED: LazyLock<Regex> = LazyLock::new(|| {
+static AGENT_ENDED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper (\S+) (?:clocked out|ended|stopped|exited)\b").expect("compiles")
 });
 static ITEM_STARTED: LazyLock<Regex> =
@@ -328,25 +328,25 @@ impl Index {
         self.by_number(n)
     }
 
-    fn helper_item(&self, name: &str, explicit: Option<&str>) -> Option<String> {
+    fn agent_item(&self, name: &str, explicit: Option<&str>) -> Option<String> {
         if let Some(found) = explicit.and_then(|e| self.named_by(e)) {
             return Some(found.id.clone());
         }
-        let suffix = HELPER_SUFFIX.captures(name).map(|c| c[2].to_owned())?;
+        let suffix = AGENT_SUFFIX.captures(name).map(|c| c[2].to_owned())?;
         Some(self.by_id(&suffix).map_or(suffix, |i| i.id.clone()))
     }
 }
 
-/// What a helper named `name` is there for, by its run name; a name that does not say is a helper.
-fn helper_role(name: &str) -> HelperRole {
-    helper_name_parts(name)
+/// What an agent named `name` is there for, by its run name; a name that does not say is an agent.
+fn agent_role(name: &str) -> AgentRole {
+    agent_name_parts(name)
         .map(|(_, role, _)| role)
         .or_else(|| {
-            HELPER_SUFFIX.captures(name).and_then(|c| {
-                HelperRole::from_word(&c[1]).or_else(|| HelperRole::from_layout_3(&c[1]))
+            AGENT_SUFFIX.captures(name).and_then(|c| {
+                AgentRole::from_word(&c[1]).or_else(|| AgentRole::from_layout_3(&c[1]))
             })
         })
-        .unwrap_or(HelperRole::Helper)
+        .unwrap_or(AgentRole::Builder)
 }
 
 fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
@@ -357,16 +357,16 @@ fn lines(text: Option<&str>) -> impl Iterator<Item = &str> {
 
 fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> Option<Draft> {
     let at = |kind| Draft::at(kind, epoch, Some(offset));
-    if let Some(c) = HELPER_START.captures(message) {
+    if let Some(c) = AGENT_START.captures(message) {
         let mut d =
-            at(Kind::HelperJoined).helper(idx.helper_item(&c[1], Some(&c[2])), helper_role(&c[1]));
+            at(Kind::AgentJoined).agent(idx.agent_item(&c[1], Some(&c[2])), agent_role(&c[1]));
         d.own = leaving::took(message).is_some();
         return Some(d);
     }
     if let Some(left) = Left::parse(message) {
-        let mut d = at(Kind::HelperEnded).helper(
-            idx.helper_item(&left.helper, Some(&left.item)),
-            helper_role(&left.helper),
+        let mut d = at(Kind::AgentEnded).agent(
+            idx.agent_item(&left.agent, Some(&left.item)),
+            agent_role(&left.agent),
         );
         d.failed = left.why != Why::TakenOff;
         d.left = Some(left.why);
@@ -374,23 +374,21 @@ fn from_log_message(message: &str, (epoch, offset): (i64, i64), idx: &Index) -> 
         d.own = true;
         return Some(d);
     }
-    if let Some(c) = HELPER_FINISHED.captures(message) {
-        let item = idx.helper_item(&c[1], Some(&c[2]));
-        // Only a helper's work finishes the item; a reviewer, an attempt or a judge finishing is
-        // that helper ending.
-        return Some(match helper_role(&c[1]) {
-            HelperRole::Helper => {
+    if let Some(c) = AGENT_FINISHED.captures(message) {
+        let item = idx.agent_item(&c[1], Some(&c[2]));
+        // Only an agent's work finishes the item; a Reviewer, a candidate's Builder or a Judge finishing is
+        // that agent ending.
+        return Some(match agent_role(&c[1]) {
+            AgentRole::Builder => {
                 let mut d = at(Kind::ItemFinished);
                 d.item_id = item;
                 d
             }
-            role => at(Kind::HelperEnded).helper(item, role),
+            role => at(Kind::AgentEnded).agent(item, role),
         });
     }
-    if let Some(c) = HELPER_ENDED.captures(message) {
-        return Some(
-            at(Kind::HelperEnded).helper(idx.helper_item(&c[1], None), helper_role(&c[1])),
-        );
+    if let Some(c) = AGENT_ENDED.captures(message) {
+        return Some(at(Kind::AgentEnded).agent(idx.agent_item(&c[1], None), agent_role(&c[1])));
     }
     if let Some(c) = ITEM_STARTED.captures(message) {
         return Some(at(Kind::ItemStarted).item(idx.named_by(&c[1])));
@@ -474,13 +472,13 @@ fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a RunItem> {
     RECEIPT_SUFFIX.captures(base).and_then(|c| idx.by_id(&c[1]))
 }
 
-/// What the helper whose own run worked this session of `item` was there for; `None` for the
+/// What the agent whose own run worked this session of `item` was there for; `None` for the
 /// shift's own worker.
-fn session_role(spend: &Spend, item: &RunItem) -> Option<HelperRole> {
+fn session_role(spend: &Spend, item: &RunItem) -> Option<AgentRole> {
     spend
         .run
         .as_deref()
-        .and_then(helper_name_parts)
+        .and_then(agent_name_parts)
         .filter(|(_, _, of)| *of == item.id)
         .map(|(_, role, _)| role)
 }
@@ -501,19 +499,19 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let Some(spend) = session_spend::parse(line) else {
             continue;
         };
-        // A session a helper's own run worked is that helper at the item, not the coordinator. A
-        // helper's session starts and ends the item it works, as its end already does; the helper
+        // A session an agent's own run worked is that agent at the item, not the coordinator. A
+        // agent's session starts and ends the item it works, as its end already does; the agent
         // joining is the launch the shift log and its worker record name, so it is not counted
         // twice. A reviewer's session is the reviewer joining.
         let role = session_role(&spend, item);
         let fields: Vec<&str> = line.split([' ', '\t']).filter(|f| !f.is_empty()).collect();
         if let Some(start) = epoch(fields.get(1).copied()) {
             into.push(match role {
-                Some(HelperRole::Helper) | None => {
+                Some(AgentRole::Builder) | None => {
                     Draft::at(Kind::ItemStarted, start, None).item(Some(item))
                 }
                 Some(r) => {
-                    Draft::at(Kind::HelperJoined, start, None).helper(Some(item.id.clone()), r)
+                    Draft::at(Kind::AgentJoined, start, None).agent(Some(item.id.clone()), r)
                 }
             });
         }
@@ -526,8 +524,8 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
             _ => continue,
         };
         into.push(match role {
-            Some(HelperRole::Helper) | None => Draft::at(kind, end, None).item(Some(item)),
-            Some(r) => Draft::at(Kind::HelperEnded, end, None).helper(Some(item.id.clone()), r),
+            Some(AgentRole::Builder) | None => Draft::at(kind, end, None).item(Some(item)),
+            Some(r) => Draft::at(Kind::AgentEnded, end, None).agent(Some(item.id.clone()), r),
         });
     }
 }
@@ -625,7 +623,7 @@ pub fn decision_counts(decisions: &[(String, String)]) -> (usize, usize) {
 }
 
 /// A worker result's exit status says the worker failed: a status other than 0. A signal alone
-/// is how a finished helper is told to end, so it is no failure.
+/// is how a finished agent is told to end, so it is no failure.
 fn exit_failed(text: &str) -> bool {
     lines(Some(text))
         .find_map(|l| l.strip_prefix("exit="))
@@ -634,22 +632,22 @@ fn exit_failed(text: &str) -> bool {
 
 fn from_workers(workers: &[(String, String)], idx: &Index, into: &mut Vec<Draft>) {
     for (folder, text) in workers {
-        let Some((role, item)) = helper_dir_parts(folder) else {
+        let Some((role, item)) = agent_dir_parts(folder) else {
             continue;
         };
         let item_id = idx.by_id(&item).map_or(item, |i| i.id.clone());
         let failed = exit_failed(text);
         for line in lines(Some(text)) {
             let (kind, value) = if let Some(v) = line.strip_prefix("started=") {
-                (Kind::HelperJoined, v)
+                (Kind::AgentJoined, v)
             } else if let Some(v) = line.strip_prefix("ended=") {
-                (Kind::HelperEnded, v)
+                (Kind::AgentEnded, v)
             } else {
                 continue;
             };
             if let Some((at, offset)) = stamp(value) {
-                let mut d = Draft::at(kind, at, Some(offset)).helper(Some(item_id.clone()), role);
-                d.failed = kind == Kind::HelperEnded && failed;
+                let mut d = Draft::at(kind, at, Some(offset)).agent(Some(item_id.clone()), role);
+                d.failed = kind == Kind::AgentEnded && failed;
                 into.push(d);
             }
         }
@@ -684,18 +682,18 @@ fn from_ended(text: Option<&str>, into: &mut Vec<Draft>) {
     }
 }
 
-/// The shift log's own line about the same helper that `d`, from another file, is about too.
+/// The shift log's own line about the same agent that `d`, from another file, is about too.
 fn own_line<'a>(kept: &'a mut [Draft], d: &Draft) -> Option<&'a mut Draft> {
     let mine = kept
         .iter_mut()
         .filter(|k| k.own && k.subject() == d.subject());
-    if d.kind == Kind::HelperEnded {
+    if d.kind == Kind::AgentEnded {
         // One that has left is gone until it, or another, takes the item up again, however late
         // something else says so.
         return mine
             .filter(|k| k.epoch <= d.epoch || (k.kind == d.kind && k.epoch <= d.epoch + 60))
             .max_by_key(|k| k.epoch)
-            .filter(|k| k.kind == Kind::HelperEnded);
+            .filter(|k| k.kind == Kind::AgentEnded);
     }
     mine.filter(|k| k.kind == d.kind)
         .min_by_key(|k| (k.epoch - d.epoch).abs())
@@ -707,14 +705,14 @@ fn collapse(drafts: Vec<Draft>) -> Vec<Draft> {
     let mut order: Vec<(Kind, String, i64)> = Vec::new();
     let mut kept: Vec<Draft> = Vec::new();
     for d in drafts {
-        // The shift log's own lines about a helper each stand; what other files say of it joins the
+        // The shift log's own lines about an agent each stand; what other files say of it joins the
         // nearest of them.
         if d.own {
             order.push((d.kind, d.subject(), i64::MIN));
             kept.push(d);
             continue;
         }
-        if d.kind.about_helper() {
+        if d.kind.about_agent() {
             if let Some(own) = own_line(&mut kept, &d) {
                 own.epoch = own.epoch.min(d.epoch);
                 own.failed |= d.failed && own.left.is_none();
@@ -814,8 +812,8 @@ pub struct Seat {
     /// Epoch seconds it ended; `None` while the records name no end.
     pub to: Option<i64>,
     pub item_id: String,
-    /// What the helper was there for; `None` for the shift's own worker.
-    pub role: Option<HelperRole>,
+    /// What the agent was there for; `None` for the shift's own worker.
+    pub role: Option<AgentRole>,
     pub host: String,
     /// Empty when the record names only the agent.
     pub model: String,
@@ -834,9 +832,9 @@ fn agent_of(spend: &Spend) -> Option<(String, String)> {
     (!host.is_empty()).then(|| (host.to_owned(), model.to_owned()))
 }
 
-/// A helper's own worker record as a seat: its launch, its agent and its end, once it has one.
+/// An agent's own worker record as a seat: its launch, its agent and its end, once it has one.
 fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
-    let (role, item_id) = helper_dir_parts(folder)?;
+    let (role, item_id) = agent_dir_parts(folder)?;
     let field = |name: &str| {
         lines(Some(text)).find_map(|l| l.strip_prefix(name)?.strip_prefix('=').map(str::trim))
     };
@@ -853,7 +851,7 @@ fn worker_seat(folder: &str, text: &str) -> Option<Seat> {
     })
 }
 
-/// Each time the shift log says a helper took an item up, as a seat that lasts until that helper's
+/// Each time the shift log says an agent took an item up, as a seat that lasts until that agent's
 /// next line about it.
 fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
     let mut out: Vec<(String, Seat)> = Vec::new();
@@ -878,18 +876,18 @@ fn logged_seats(text: Option<&str>, idx: &Index) -> Vec<Seat> {
             open.to = Some(at);
         }
         let (Some(c), Some(WorkerSeat::Host { host, model, .. })) =
-            (HELPER_START.captures(message), leaving::took(message))
+            (AGENT_START.captures(message), leaving::took(message))
         else {
             continue;
         };
-        if let Some(item_id) = idx.helper_item(name, Some(&c[2])) {
+        if let Some(item_id) = idx.agent_item(name, Some(&c[2])) {
             out.push((
                 name.to_owned(),
                 Seat {
                     from: at,
                     to: None,
                     item_id,
-                    role: Some(helper_role(name)),
+                    role: Some(agent_role(name)),
                     host,
                     model,
                     subagent: message.contains(") · ") && message.contains(" (subagent "),
@@ -940,8 +938,8 @@ impl Seat {
     }
 }
 
-/// Adds a helper's stretch from its launch, unless a session covers it. The launch names the model
-/// where a session of the same helper does not.
+/// Adds an agent's stretch from its launch, unless a session covers it. The launch names the model
+/// where a session of the same agent does not.
 fn add_worker(seats: &mut Vec<Seat>, launched: Seat) {
     for s in seats.iter_mut() {
         if s.unnamed() && s.same_part(&launched) && s.host == launched.host {
@@ -959,7 +957,7 @@ fn add_worker(seats: &mut Vec<Seat>, launched: Seat) {
     }
 }
 
-/// Adds a helper's stretch from the shift log, unless one on the same host covers it already.
+/// Adds an agent's stretch from the shift log, unless one on the same host covers it already.
 fn add_logged(seats: &mut Vec<Seat>, logged: Seat) {
     let mut covered = false;
     for s in seats
@@ -990,7 +988,7 @@ fn name_models(seats: &mut [Seat]) {
 }
 
 /// Who held each item and when, oldest first: every session the receipts and ledgers record, and
-/// each helper whose worker record names a stretch no session covers, such as one still working.
+/// each agent whose worker record names a stretch no session covers, such as one still working.
 #[must_use]
 pub fn seats(records: &Records) -> Vec<Seat> {
     let idx = Index {
@@ -1044,7 +1042,7 @@ pub fn order(punch_list: Option<&str>) -> Vec<(String, Vec<String>)> {
 mod tests {
     use super::{build, format_at, order, seats, stamp, Kind, Records};
     use crate::leaving::Why;
-    use crate::run_records::HelperRole;
+    use crate::run_records::AgentRole;
 
     #[test]
     fn a_recorded_time_reads_in_either_offset_spelling() {
@@ -1087,12 +1085,12 @@ mod tests {
         assert_eq!(
             told,
             [
-                (Kind::HelperJoined, None, false),
-                (Kind::HelperEnded, Some(Why::SignedOut), true),
-                (Kind::HelperJoined, None, false),
-                (Kind::HelperEnded, Some(Why::TakenOff), false),
-                (Kind::HelperJoined, None, false),
-                (Kind::HelperEnded, None, false),
+                (Kind::AgentJoined, None, false),
+                (Kind::AgentEnded, Some(Why::SignedOut), true),
+                (Kind::AgentJoined, None, false),
+                (Kind::AgentEnded, Some(Why::TakenOff), false),
+                (Kind::AgentJoined, None, false),
+                (Kind::AgentEnded, None, false),
             ]
         );
         let held: Vec<String> = seats(&records).into_iter().map(|s| s.host).collect();
@@ -1170,7 +1168,7 @@ mod tests {
     }
 
     #[test]
-    fn a_helper_and_a_reviewer_on_one_item_are_two_figures_and_a_failed_exit_is_marked() {
+    fn an_agent_and_a_reviewer_on_one_item_are_two_figures_and_a_failed_exit_is_marked() {
         let records = Records {
             punch_list: Some(LIST.into()),
             workers: vec![
@@ -1194,26 +1192,26 @@ mod tests {
             seen,
             [
                 (
-                    Kind::HelperJoined,
-                    Some(HelperRole::Helper),
+                    Kind::AgentJoined,
+                    Some(AgentRole::Builder),
                     false,
                     "2026-11-18T07:00:00+04:00"
                 ),
                 (
-                    Kind::HelperJoined,
-                    Some(HelperRole::Review),
+                    Kind::AgentJoined,
+                    Some(AgentRole::Review),
                     false,
                     "2026-11-18T07:00:00+04:00"
                 ),
                 (
-                    Kind::HelperEnded,
-                    Some(HelperRole::Review),
+                    Kind::AgentEnded,
+                    Some(AgentRole::Review),
                     false,
                     "2026-11-18T07:20:00+04:00"
                 ),
                 (
-                    Kind::HelperEnded,
-                    Some(HelperRole::Helper),
+                    Kind::AgentEnded,
+                    Some(AgentRole::Builder),
                     true,
                     "2026-11-18T07:30:00+04:00"
                 ),
@@ -1222,7 +1220,7 @@ mod tests {
     }
 
     #[test]
-    fn a_stopped_session_stops_its_item_and_a_helpers_session_is_the_helper() {
+    fn a_stopped_session_stops_its_item_and_a_agents_session_is_the_agent() {
         let (start, end) = (
             epoch("2026-11-18 06:00 +0400"),
             epoch("2026-11-18 06:40 +0400"),
@@ -1255,14 +1253,14 @@ mod tests {
             [
                 (Kind::ItemStarted, Some("n2co"), None),
                 (Kind::ItemStopped, Some("n2co"), None),
-                (Kind::HelperJoined, Some("t3re"), Some(HelperRole::Review)),
-                (Kind::HelperEnded, Some("t3re"), Some(HelperRole::Review)),
+                (Kind::AgentJoined, Some("t3re"), Some(AgentRole::Review)),
+                (Kind::AgentEnded, Some("t3re"), Some(AgentRole::Review)),
             ]
         );
     }
 
     #[test]
-    fn each_item_names_who_held_it_and_a_helper_still_working_has_no_end() {
+    fn each_item_names_who_held_it_and_a_agent_still_working_has_no_end() {
         let epoch = |text: &str| stamp(text).unwrap().0;
         let (start, taken, end) = (
             epoch("2026-11-18 06:00 +0400"),
@@ -1306,7 +1304,7 @@ mod tests {
                 ("n2co", None, "codex", "gpt-6.2-sol", start, Some(taken)),
                 (
                     "n2co",
-                    Some(HelperRole::Helper),
+                    Some(AgentRole::Builder),
                     "cursor",
                     "Composer-2.5",
                     start,
@@ -1315,7 +1313,7 @@ mod tests {
                 ("n2co", None, "claude", "claude-opus-5-5", taken, Some(end)),
                 (
                     "t3re",
-                    Some(HelperRole::Review),
+                    Some(AgentRole::Review),
                     "codex",
                     "gpt-6-luna",
                     epoch("2026-11-18 06:30 +0400"),
@@ -1339,8 +1337,8 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                (Kind::HelperJoined, Some(HelperRole::Review)),
-                (Kind::HelperEnded, Some(HelperRole::Review)),
+                (Kind::AgentJoined, Some(AgentRole::Review)),
+                (Kind::AgentEnded, Some(AgentRole::Review)),
             ]
         );
     }

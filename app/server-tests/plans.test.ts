@@ -71,7 +71,7 @@ Leave it.
 const cleanEnv = (): NodeJS.ProcessEnv => {
   const env = { ...process.env };
   delete env.NIGHTSHIFT_WORKSPACE;
-  delete env.NIGHTSHIFT_RUN;
+  delete env.NIGHTSHIFT_SHIFT;
   return env;
 };
 
@@ -207,7 +207,7 @@ describe("plans and decisions", () => {
     const role = { role: "helper", host: "cursor", model: "grok-4.7", effort: "xhigh" };
     const posted = await call("POST", `/api/projects/${projectId}/workers`, role);
     expect(posted.status).toBe(200);
-    await ns("workers", direct, ["--role", "helper", "--host", "cursor", "--model", "grok-4.7", "--effort", "xhigh"]);
+    await ns("agents", direct, ["--role", "builder", "--host", "cursor", "--model", "grok-4.7", "--effort", "xhigh"]);
     expect(await readFile(join(project, ".nightshift/rules.json"), "utf8")).toBe(await readFile(join(direct, ".nightshift/rules.json"), "utf8"));
 
     const created = await call("POST", `/api/projects/${projectId}/plans`, { name: "Gamma" });
@@ -223,12 +223,12 @@ describe("plans and decisions", () => {
       fallback: [{ host: "claude" }, { host: "cursor", model: "gpt-5.6-sol", effort: "xhigh" }],
     });
     expect(assigned.status).toBe(200);
-    await ns("workers", direct, [
+    await ns("agents", direct, [
       "--plan",
       "Alpha",
       "--item",
       "aa11",
-      "--worker",
+      "--builder",
       "cursor model grok-4.7 effort xhigh",
       "--review",
       "none",
@@ -255,7 +255,7 @@ describe("plans and decisions", () => {
     const { work: now } = (await (await call("GET", work)).json()) as { work: { order: { items: { number: number; files: string[] }[] }; suggestions: unknown[] } };
     expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
     expect(now.suggestions).toEqual([]);
-    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toContain("Worker: codex");
+    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toContain("Builder: codex");
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {
