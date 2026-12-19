@@ -1,0 +1,5 @@
+host=claude
+session=00000000-0000-4000-8000-0000000000c1
+model=claude-haiku
+output=shifts/sort-index/runtime/worker-output.log
+started=2026-12-02 10:00:00 (UTC+04:00)

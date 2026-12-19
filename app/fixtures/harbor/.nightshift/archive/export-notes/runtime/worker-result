@@ -1,0 +1,7 @@
+host=claude
+session=00000000-0000-4000-8000-0000000000a1
+model=claude-sonnet
+output=archive/export-notes/runtime/worker-output.log
+started=2026-11-18 06:00:00 (UTC+04:00)
+exit=0
+ended=2026-11-18 08:20:00 (UTC+04:00)
