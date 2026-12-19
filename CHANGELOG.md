@@ -3,6 +3,14 @@
 Installs pin to the `version` in `plugins/nightshift/.claude-plugin/plugin.json`, so every entry here is a
 version users receive. Dates are release dates; the tags carry the exact trees.
 
+## [0.60.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.59.0...v0.60.0) (2026-12-19)
+
+
+### Features
+
+* add network edge-case pack ([72e691e](https://github.com/orwa-mahmoud/nightshift/commit/72e691ef90f862901eba62587846ae2f328d7a11))
+* add network edge-case pack ([#414](https://github.com/orwa-mahmoud/nightshift/issues/414)) ([d132655](https://github.com/orwa-mahmoud/nightshift/commit/d13265529a5c11b96e5ef83bb10fbce77393a236))
+
 ## [0.59.0](https://github.com/orwa-mahmoud/nightshift/compare/v0.58.1...v0.59.0) (2026-12-18)
 
 
