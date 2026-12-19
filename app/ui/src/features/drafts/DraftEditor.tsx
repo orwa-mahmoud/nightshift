@@ -1,7 +1,8 @@
 import type { Draft, DraftKind, LabelsResponse } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Alert, Button, Group, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { labelChoices } from "@shared/labels/use-labels";
 import { useState } from "react";
@@ -34,7 +35,7 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
   const others = drafts.filter((other) => other.id !== draft?.id && (other.state === DRAFT_STATES.open || after.includes(other.id)));
   const save = () => { saving.send({ projectId, draftId: draft?.id ?? "", title: title.trim(), kind, body, priority, tags, after }); };
   return (
-    <Modal opened onClose={onClose} title={draft === null ? t("edit.new") : t("edit.change")} size="lg" radius="lg">
+    <Dialog opened onClose={onClose} title={draft === null ? t("edit.new") : t("edit.change")} size="lg" radius="lg">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -72,6 +73,6 @@ export const DraftEditor = ({ projectId, draft, drafts, labels, onClose }: Reado
           </Group>
         </Stack>
       </form>
-    </Modal>
+    </Dialog>
   );
 };

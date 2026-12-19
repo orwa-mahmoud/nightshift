@@ -67,7 +67,7 @@ describe("a planning council over HTTP", () => {
 
     const decision = await send(COUNCIL_PATHS.decisions(council.council.id), { question, text: "SQLite." });
     expect(decision.status, app.log()).toBe(204);
-    const record = await readFile(join(project, ".nightshift", "staging", "records", "label-the-folders.md"), "utf8");
+    const record = await readFile(join(project, ".nightshift", "plans", "label-the-folders", "plan-record.md"), "utf8");
     const decided = record.split("\n").find((line) => line.startsWith("- decided ·"));
     expect(decided).toContain("Which store?");
     expect(decided).toContain("decided: SQLite.");

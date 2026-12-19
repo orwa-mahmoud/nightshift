@@ -56,7 +56,8 @@
     "went": {
       "plan": "所在计划",
       "draft": "所在草稿"
-    }
+    },
+    "default": "默认："
   },
   "emptyFound": "没有决定符合你的选择。",
   "state": {

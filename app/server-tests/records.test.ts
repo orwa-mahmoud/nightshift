@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -13,38 +13,34 @@ import { pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, t
 
 const run = promisify(execFile);
 const harbor = fileURLToPath(new URL("../fixtures/harbor", import.meta.url));
-const FILED = "archive/2026-11-18/runs/export-notes";
+const FILED = "archive/export-notes";
 const FIRST_RECEIPT = "01-write-the-folder-export-w1ex";
 
-/** The archive folders each layout of the plugin gives one shift name, with its numbered repeats, and the date each opens with. */
-const LAYOUTS: Readonly<Record<string, string | null>> = {
+/**
+ * The archive folders each layout of the plugin gives one shift name, with its numbered repeats, and the day each was
+ * filed: the one the folder opens with, else the day the shift ended.
+ */
+const LAYOUTS: Readonly<Record<string, string>> = {
   "2026-11-18": "2026-11-18",
   "2026-11-18-shift-2": "2026-11-18",
-  "export-notes": null,
-  "export-notes-shift-2": null,
+  "export-notes": "2026-11-18",
+  "export-notes-shift-2": "2026-11-18",
   "2026-11-28-export-notes": "2026-11-28",
   "2026-11-28-export-notes-shift-2": "2026-11-28",
-  "shift-a11ce001e9701101": null,
+  "shift-a11ce001e9701101": "2026-11-18",
 };
 /** A folder that holds only part of a shift's files: the rest was filed elsewhere. */
 const PARTIAL = "2026-11-27-export-notes";
 
 const shotOf = (folder: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><title>${folder}</title></svg>\n`;
 
-/** Every `archive/<folder>/runs/<name>` on disk that holds a punch list, as the run ids the app gives them. */
+/** Every `archive/<folder>` on disk that holds a punch list, as the run ids the app gives them. */
 const filedOnDisk = async (project: string): Promise<string[]> => {
   const archive = join(project, ".nightshift/archive");
   const ids: string[] = [];
   for (const folder of await readdir(archive, { withFileTypes: true })) {
     if (!folder.isDirectory()) continue;
-    const runs = await readdir(join(archive, folder.name, "runs"), { withFileTypes: true }).catch((error: unknown) => {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") return [];
-      throw error;
-    });
-    for (const name of runs) {
-      const names = name.isDirectory() ? await readdir(join(archive, folder.name, "runs", name.name)) : [];
-      if (names.includes("punch-list.md")) ids.push(`${folder.name}~${name.name}`);
-    }
+    if ((await readdir(join(archive, folder.name))).includes("punch-list.md")) ids.push(`${folder.name}~${folder.name}`);
   }
   return ids.sort();
 };
@@ -78,24 +74,24 @@ describe("records over HTTP", () => {
   /** The same shift filed once in every layout, each copy with a receipt line, a picture and a timeline picture of its own. */
   const fileInEveryLayout = async () => {
     for (const folder of Object.keys(LAYOUTS)) {
-      const dir = state(`archive/${folder}/runs/export-notes`);
-      if (folder !== "2026-11-18") await cp(state(FILED), dir, { recursive: true });
+      const dir = state(`archive/${folder}`);
+      if (folder !== "export-notes") await cp(state(FILED), dir, { recursive: true });
       const receipt = join(dir, "receipts", `${FIRST_RECEIPT}.md`);
       await writeFile(receipt, `${await readFile(receipt, "utf8")}\n## Evidence\n\nFiled in ${folder}.\n\n![The shot](./${FIRST_RECEIPT}/shot.svg)\n`);
       await mkdir(join(dir, "receipts", FIRST_RECEIPT), { recursive: true });
       await writeFile(join(dir, "receipts", FIRST_RECEIPT, "shot.svg"), shotOf(folder));
       await writeFile(join(dir, "receipts", "timeline.svg"), shotOf(`timeline of ${folder}`));
     }
-    await mkdir(state(`archive/${PARTIAL}/runs/export-notes/run/usage`), { recursive: true });
-    await cp(state(`${FILED}/run/usage/segments.tsv`), state(`archive/${PARTIAL}/runs/export-notes/run/usage/segments.tsv`));
-    await mkdir(state(`archive/${PARTIAL}/runs/export-notes/receipts`), { recursive: true });
-    await cp(state(`${FILED}/receipts/README.md`), state(`archive/${PARTIAL}/runs/export-notes/receipts/README.md`));
+    await mkdir(state(`archive/${PARTIAL}/runtime/usage`), { recursive: true });
+    await cp(state(`${FILED}/runtime/usage/segments.tsv`), state(`archive/${PARTIAL}/runtime/usage/segments.tsv`));
+    await mkdir(state(`archive/${PARTIAL}/receipts`), { recursive: true });
+    await cp(state(`${FILED}/receipts/README.md`), state(`archive/${PARTIAL}/receipts/README.md`));
   };
 
   it("lists every filed run whatever layout named its archive folder, and opens each one's own records from the list and from a saved link", async () => {
     await fileInEveryLayout();
     const expected = await filedOnDisk(project);
-    expect(expected).toEqual(Object.keys(LAYOUTS).map((folder) => `${folder}~export-notes`).sort());
+    expect(expected).toEqual(Object.keys(LAYOUTS).map((folder) => `${folder}~${folder}`).sort());
 
     const list = (await (await get(`/api/projects/${projectId}/runs`)).json()) as RunsResponse;
     const filed = list.runs.filter((entry) => entry.place === RUN_PLACES.filed && entry.role === RUN_ROLES.shift);
@@ -104,21 +100,26 @@ describe("records over HTTP", () => {
     expect(new Set(filed.map((entry) => entry.id)).size).toBe(7);
     expect(Object.fromEntries(filed.map((entry) => [entry.archive, entry.filedOn]))).toEqual(LAYOUTS);
     expect(list.runs.some((entry) => entry.archive === PARTIAL)).toBe(false);
+    expect((await get(runPath(`${PARTIAL}~${PARTIAL}`))).status).toBe(404);
+    // Seven shifts had this name, and none of them was filed on that day.
     expect((await get(runPath(`${PARTIAL}~export-notes`))).status).toBe(404);
 
     for (const entry of filed) {
       const folder = entry.archive ?? "";
-      // Opened from the list, then again as a reload of the saved link would.
-      for (const pass of ["list", "reload"]) {
-        const opened = await get(runPath(entry.id));
-        expect(opened.status, `${entry.id} from the ${pass}`).toBe(200);
+      // Opened from the list, again as a reload of the saved link would, and from a link saved when the folder held the shift under its own name.
+      for (const id of [entry.id, entry.id, `${folder}~export-notes`]) {
+        const opened = await get(runPath(id));
+        expect(opened.status, id).toBe(200);
         const detail = (await opened.json()) as RunDetail;
         expect(detail.id).toBe(entry.id);
         expect(detail.archive).toBe(folder);
         expect(detail.items.map((item) => item.id)).toEqual(["w1ex", "n2co"]);
-        expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/runs/export-notes/receipts/${FIRST_RECEIPT}.md`);
-        expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/runs/export-notes/receipts/${FIRST_RECEIPT}/shot.svg`);
-        expect(detail.helpers.map((helper) => helper.id)).toEqual([`${folder}~export-notes-helper-n2co`]);
+        expect(detail.receipts.find((receipt) => receipt.id === FIRST_RECEIPT)?.path).toBe(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}.md`);
+        expect(detail.evidence.map((file) => file.path)).toContain(`.nightshift/archive/${folder}/receipts/${FIRST_RECEIPT}/shot.svg`);
+        expect(detail.helpers.map((helper) => helper.id)).toEqual([`${folder}~${folder}-helper-n2co`]);
+        // Whatever the folder is called, the helper's sessions and the decision carried on from the shift are still its own.
+        expect(detail.helpers[0]?.time).toEqual({ workingSeconds: 2700, pausedSeconds: 1200 });
+        expect(detail.review.findings.filter((finding) => finding.kind === FINDING_KINDS.needsDecision).map((finding) => finding.decisionId)).toEqual(["k7qm"]);
       }
       const receipt = (await (await get(runPath(entry.id, `/receipts/${FIRST_RECEIPT}`))).json()) as ReceiptDocument;
       expect(receipt.markdown).toContain(`Filed in ${folder}.`);
@@ -128,15 +129,35 @@ describe("records over HTTP", () => {
       expect(await (await get(runPath(entry.id, "/images/timeline.svg"))).text()).toBe(shotOf(`timeline of ${folder}`));
       const timeline = (await (await get(runPath(entry.id, "/timeline"))).json()) as TimelineResponse;
       expect(timeline.runId).toBe(entry.id);
-      expect(timeline.events.length).toBeGreaterThan(0);
+      expect(timeline.events.map((event) => event.kind)).toContain("decision-parked");
       // A helper's own page opens from the same folder as its shift.
-      expect((await get(runPath(`${folder}~export-notes-helper-n2co`))).status).toBe(200);
-      expect(((await (await get(runPath(`${folder}~export-notes-helper-n2co`, "/timeline"))).json()) as TimelineResponse).runId).toBe(entry.id);
+      expect((await get(runPath(`${folder}~${folder}-helper-n2co`))).status).toBe(200);
+      expect(((await (await get(runPath(`${folder}~${folder}-helper-n2co`, "/timeline"))).json()) as TimelineResponse).runId).toBe(entry.id);
     }
   });
 
+  it("opens a filed shift from a link saved before its folder took the shift's own name, and takes no action on it", async () => {
+    const saved = "2026-11-18~export-notes";
+    const now = "export-notes~export-notes";
+    expect(((await (await get(runPath(saved))).json()) as RunDetail).id).toBe(now);
+    expect(((await (await get(runPath(`${saved}-helper-n2co`))).json()) as RunDetail).id).toBe(`${now}-helper-n2co`);
+    expect(((await (await get(runPath(saved, "/timeline"))).json()) as TimelineResponse).runId).toBe(now);
+    expect((await get(runPath(saved, `/receipts/${FIRST_RECEIPT}`))).status).toBe(200);
+    await writeFile(state(`${FILED}/receipts/shot.svg`), shotOf("saved"));
+    expect(await (await get(runPath(saved, "/images/shot.svg"))).text()).toBe(shotOf("saved"));
+    // A day before the shift ended cannot be the day it was filed, and no shift had the other name.
+    expect((await get(runPath("2026-11-17~export-notes"))).status).toBe(404);
+    expect((await get(runPath("2026-11-18~import-notes"))).status).toBe(404);
+
+    // A live shift that takes the name later is another shift: nothing sent to the filed one reaches it.
+    await cp(state("shifts/tidy-logs"), state("shifts/export-notes"), { recursive: true });
+    for (const id of [saved, now]) expect((await post(runPath(id, "/messages"), { text: "Keep going." })).status, id).toBe(404);
+    expect(await readFile(state("shifts/export-notes/inbox/messages.md"), "utf8")).not.toContain("Keep going.");
+    expect((await post(runPath("export-notes", "/messages"), { text: "Keep going." })).status).toBe(200);
+  }, 60_000);
+
   it("keeps a run's morning page and other pages apart from its item receipts, and serves a record as the file it is", async () => {
-    const detail = (await (await get(runPath("2026-11-18~export-notes"))).json()) as RunDetail;
+    const detail = (await (await get(runPath("export-notes~export-notes"))).json()) as RunDetail;
     expect(Object.fromEntries(detail.receipts.map((receipt) => [receipt.id, receipt.kind]))).toEqual({
       "01-write-the-folder-export-w1ex": RECEIPT_KINDS.receipt,
       "02-keep-the-column-heading-n2co": RECEIPT_KINDS.receipt,
@@ -145,27 +166,27 @@ describe("records over HTTP", () => {
       "previous-report": RECEIPT_KINDS.page,
       "shift-map": RECEIPT_KINDS.page,
     });
-    const file = await get(`/api/projects/${projectId}/record-files/.nightshift/${FILED}/run/shift-log.md`);
+    const file = await get(`/api/projects/${projectId}/record-files/.nightshift/${FILED}/runtime/shift-log.md`);
     expect(file.status).toBe(200);
     expect(file.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(file.headers.get("content-security-policy")).toContain("default-src 'none'");
-    expect(await file.text()).toBe(await readFile(state(`${FILED}/run/shift-log.md`), "utf8"));
+    expect(await file.text()).toBe(await readFile(state(`${FILED}/runtime/shift-log.md`), "utf8"));
     // A decision gives its path from the records folder; the same file answers.
     expect((await get(`/api/projects/${projectId}/record-files/inbox/decisions/keep-the-column-name-k7qm.md`)).status).toBe(200);
-    for (const refused of ["rules.json", ".nightshift/rules.json", "..%2F..%2Fconfig/nightshift/projects.md", `.nightshift/${FILED}/run/usage/segments.tsv`, ".nightshift/runs/tidy-logs/no-such.md"]) {
+    for (const refused of ["rules.json", ".nightshift/rules.json", "..%2F..%2Fconfig/nightshift/projects.md", `.nightshift/${FILED}/runtime/usage/segments.tsv`, ".nightshift/shifts/tidy-logs/no-such.md"]) {
       expect((await get(`/api/projects/${projectId}/record-files/${refused}`)).status, refused).toBe(404);
     }
   });
 
   it("reports each gate check from the run's event log with every attempt, and never a check that did not run as passed", async () => {
-    const dir = state("runs/tidy-logs");
+    const dir = state("shifts/tidy-logs");
     const punch = await readFile(join(dir, "punch-list.md"), "utf8");
     await writeFile(join(dir, "punch-list.md"), punch.replace(/## Gates\n[\s\S]*?(?=\n## )/, "## Gates\n\nItem gate: `npm run lint` and `npm test`\n"));
     expect(await readFile(join(dir, "punch-list.md"), "utf8")).toContain("`npm run lint`");
-    await mkdir(join(dir, "run/events"), { recursive: true });
+    await mkdir(join(dir, "runtime/events"), { recursive: true });
     const event = (id: string, at: number, item: string, command: string, exit: number) => JSON.stringify({ id, at, kind: "check", item, reason: "item gate", data: { command, exit } });
     await writeFile(
-      join(dir, "run/events/hooks-test.jsonl"),
+      join(dir, "runtime/events/hooks-test.jsonl"),
       [event("e1", 1796150000, "", "npm test", 0), event("e2", 1796150100, "t1dy", "npm test", 1), event("e3", 1796150200, "t1dy", "npm test", 0), event("e4", 1796150300, "t1dy", "npm run lint", 127), "not an event"].join("\n"),
     );
     const detail = (await (await get(runPath("tidy-logs"))).json()) as RunDetail;
@@ -185,7 +206,7 @@ describe("records over HTTP", () => {
   it("summarises a filed run from its own records only: its carried decision, and the review order its morning page records", async () => {
     const morning = state(`${FILED}/receipts/morning-2026-11-18-a11ce001e9701101.md`);
     await writeFile(morning, `${await readFile(morning, "utf8")}\n## Review first\n\n- [2. Keep the column heading.](./02-keep-the-column-heading-n2co.md) — 1 parked decision\n- [1. Write the folder export.](./01-write-the-folder-export-w1ex.md) — done\n`);
-    const filed = (await (await get(runPath("2026-11-18~export-notes"))).json()) as RunDetail;
+    const filed = (await (await get(runPath("export-notes~export-notes"))).json()) as RunDetail;
     expect(filed.review.recordedOrder).toBe(true);
     expect(filed.review.first).toEqual(["02-keep-the-column-heading-n2co", "01-write-the-folder-export-w1ex"]);
     expect(filed.review.findings.filter((finding) => finding.kind === FINDING_KINDS.needsDecision).map((finding) => [finding.decisionId, finding.itemId, finding.receiptId])).toEqual([["k7qm", "n2co", "02-keep-the-column-heading-n2co"]]);
@@ -219,21 +240,23 @@ describe("records over HTTP", () => {
   const shape = (plan: Plan) => plan.items.map((item) => [item.number, item.title, item.state, item.worker, item.review, item.fallback]);
 
   it("shows a staged draft's items before any has an id, and leaves the file as it was", async () => {
-    await writeFile(state("staging/plans/draft.md"), UNTAGGED);
+    await mkdir(state("plans/draft"), { recursive: true });
+    await writeFile(state("plans/draft/punch-list.md"), UNTAGGED);
     const draft = await planOf("draft");
     expect(draft.items).toHaveLength(26);
     expect(draft.items.every((item) => item.id === null)).toBe(true);
     expect(draft.items.map((item) => item.number)).toEqual(Array.from({ length: 26 }, (_, index) => index + 1));
     expect(draft.items[25]?.title).toBe("26. Staged item 26.");
     expect(draft.gates).toEqual(["npm test"]);
-    expect(draft.path).toBe(".nightshift/staging/plans/draft.md");
+    expect(draft.path).toBe(".nightshift/plans/draft/punch-list.md");
     const listed = (await (await get(`/api/projects/${projectId}/plans`)).json()) as { plans: Plan[] };
     expect(listed.plans.find((plan) => plan.key === "draft")?.items).toHaveLength(26);
-    expect(await readFile(state("staging/plans/draft.md"), "utf8")).toBe(UNTAGGED);
+    expect(await readFile(state("plans/draft/punch-list.md"), "utf8")).toBe(UNTAGGED);
   });
 
   it("keeps a mixed draft's order, state and assignments across giving ids and reopening, and writes to an item by its id", async () => {
-    await writeFile(state("staging/plans/mixed.md"), MIXED);
+    await mkdir(state("plans/mixed"), { recursive: true });
+    await writeFile(state("plans/mixed/punch-list.md"), MIXED);
     const before = await planOf("mixed");
     expect(before.items.map((item) => item.id)).toEqual(["aa11", null, "cc33", null]);
     expect(shape(before)).toEqual([
@@ -242,7 +265,7 @@ describe("records over HTTP", () => {
       [3, "Name the file.", "stopped", null, null, []],
       [4, "Read the list.", "open", null, null, [{ host: "codex" }, { host: "cursor", model: "grok" }]],
     ]);
-    expect(await readFile(state("staging/plans/mixed.md"), "utf8")).toBe(MIXED);
+    expect(await readFile(state("plans/mixed/punch-list.md"), "utf8")).toBe(MIXED);
 
     const given = await post(`/api/projects/${projectId}/plans/mixed/item-ids`, {});
     expect(given.status).toBe(200);
@@ -254,14 +277,14 @@ describe("records over HTTP", () => {
     expect(new Set(ids).size).toBe(4);
     expect(shape(after)).toEqual(shape(before));
     // Only the id marks were added: every other line of the file is as it was.
-    const written = await readFile(state("staging/plans/mixed.md"), "utf8");
+    const written = await readFile(state("plans/mixed/punch-list.md"), "utf8");
     expect(written.replaceAll(/ <!-- id: [a-z0-9]+ -->/g, "")).toBe(MIXED.replaceAll(/ <!-- id: [a-z0-9]+ -->/g, ""));
     expect(written).toContain("- [ ] not an item\n");
 
     // Reopened, and given ids a second time: nothing moves.
     expect((await planOf("mixed")).items.map((item) => item.id)).toEqual(ids);
     await post(`/api/projects/${projectId}/plans/mixed/item-ids`, {});
-    expect(await readFile(state("staging/plans/mixed.md"), "utf8")).toBe(written);
+    expect(await readFile(state("plans/mixed/punch-list.md"), "utf8")).toBe(written);
 
     // The last of three items with one title is changed by its own id; the other two keep theirs.
     const assigned = await post(`/api/projects/${projectId}/plans/mixed/items/${ids[3] ?? ""}/assignment`, { worker: { host: "cursor" } });
@@ -273,16 +296,28 @@ describe("records over HTTP", () => {
   });
 
   it("hands the branch and the member settings Start was given to ns start-run, which records them for the run", async () => {
-    const started = await post(`/api/projects/${projectId}/runs`, { plan: "label-the-folders", host: "claude", branch: "shift/label-the-folders", settings: "mina" });
-    // The fixture names no work target, so the preflight that follows may refuse the worker; the run's choices are on record either way.
-    expect([200, 409]).toContain(started.status);
-    const firstLine = async (file: string) => (await readFile(state(`runs/label-the-folders/run/${file}`), "utf8")).split("\n")[0];
+    const request = { plan: "label-the-folders", host: "claude", branch: "shift/label-the-folders", settings: "mina" };
+    // The fixture's work target is another computer's folder: Start is refused, and the plan stays where it waits.
+    const early = await post(`/api/projects/${projectId}/runs`, request);
+    expect(early.status).toBe(409);
+    expect(await readdir(state("shifts"))).toEqual(["tidy-logs"]);
+    expect(await readdir(state("plans/label-the-folders"))).toContain("punch-list.md");
+
+    for (const args of [["init", "-q", "-b", "main"], ["-c", "user.name=Mina", "-c", "user.email=mina@example.com", "commit", "-q", "--allow-empty", "-m", "start"]]) await run("git", args, { cwd: project });
+    await writeFile(state("runtime/work-target"), `${await realpath(project)}\n`);
+    const started = await post(`/api/projects/${projectId}/runs`, request);
+    expect(started.status, app.log()).toBe(200);
+    // A site Git shares gives each shift's folder a tag of its own.
+    const shifts = (await readdir(state("shifts"))).sort();
+    expect(shifts).toEqual([expect.stringMatching(/^label-the-folders(-[0-9a-f]{6})?$/), "tidy-logs"]);
+    expect(await readdir(state("plans"))).toEqual(["retry-a-failed-export"]);
+    const firstLine = async (file: string) => (await readFile(state(`shifts/${shifts[0] ?? ""}/runtime/${file}`), "utf8")).split("\n")[0];
     expect(await firstLine("branch")).toBe("shift/label-the-folders");
     expect(await firstLine("member-settings")).toBe("mina");
     // A branch name the request cannot carry starts nothing.
     const refused = await post(`/api/projects/${projectId}/runs`, { plan: "retry-a-failed-export", host: "claude", branch: "no..such" });
     expect(refused.status).toBe(400);
-    expect((await readdir(state("runs"))).sort()).toEqual(["label-the-folders", "tidy-logs"]);
+    expect((await readdir(state("shifts"))).sort()).toEqual(shifts);
   }, 90_000);
 
   it("offers Start the checkout's branch, its other branches, the member settings and the coordinator default", async () => {

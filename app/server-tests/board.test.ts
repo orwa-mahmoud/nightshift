@@ -24,7 +24,7 @@ describe("a plan's proposal board over HTTP", () => {
   let root: string;
   let project: string;
   let app: RunningServer;
-  const planFile = () => join(project, ".nightshift", "staging", "plans", `${PLAN}.md`);
+  const planFile = () => join(project, ".nightshift", "plans", PLAN, "punch-list.md");
   const boardPath = () => BOARD_PATHS.board.replace(":projectId", projectIdOf(project)).replace(":planKey", PLAN);
   const headers = (extra: Record<string, string> = {}) => ({ [AUTH.headerName]: app.key, "content-type": "application/json", ...extra });
   const read = async () => (await (await fetch(`${app.url}${boardPath()}`, { headers: headers() })).json()) as BoardDetail;
@@ -46,7 +46,7 @@ describe("a plan's proposal board over HTTP", () => {
     }
     throw new Error("a route never ended");
   };
-  const runs = async () => (await readdir(join(project, ".nightshift", "runs"), { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+  const runs = async () => (await readdir(join(project, ".nightshift", "shifts"), { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
 
   beforeEach(async () => {
     root = await temporaryFolder("nightshift-board-");

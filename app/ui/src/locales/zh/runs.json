@@ -220,6 +220,7 @@
     "decisions": "决定"
   },
   "noDecisions": "本班次没有搁置任何决定。",
+  "decisionMissing": "找不到这个决定的记录。它可能已被移动或删除。",
   "noMoments": "还没有记录任何时刻。",
   "modelNotRecorded": "未记录模型",
   "receipt": {
@@ -334,6 +335,17 @@
       "needs-decision": "需要一个决定",
       "unverified": "未验证",
       "finished": "已完成"
+    },
+    "showItems": "查看条目",
+    "showDecisions": "查看决定",
+    "nothing": "这里没有内容",
+    "nothingLeft": "这个列表里已没有内容。",
+    "why": {
+      "finished": "班次已将其标记为完成。",
+      "stopped": "在完成之前被停止。",
+      "failed": "这些检查失败了：",
+      "noReceipt": "它没有回执，因此无从得知是如何检查的。",
+      "unverified": "未检查的内容："
     }
   },
   "log": {

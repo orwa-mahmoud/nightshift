@@ -1,12 +1,16 @@
 import type * as Three from "three";
-import type { Camera, Object3D, Scene } from "three";
-import { Mesh, Vector3 } from "three";
+import type { Camera, Scene } from "three";
+import { Mesh, Object3D, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FloorPalette, type FloorPick, FloorScene } from "./floor-scene";
-import type { Cast } from "./cast";
-import { STATION_STATES } from "./replay";
-import type { Actor, Paper, Stage } from "./stage";
+import { type Cast, castOf } from "./cast";
+import { floorAt, STATION_STATES } from "./replay";
+import { LEAD_DESK, type StandingDesk } from "./seating";
+import { SIX_EVENTS, SIX_ITEMS } from "./six-runs.fixture";
+import { type Actor, type Paper, type Stage, stageAt } from "./stage";
 
+/** Every scene drawn so far, in the order each was first drawn. */
+const scenes: Scene[] = [];
 const rendered: { scene: Scene | null; camera: Camera | null } = { scene: null, camera: null };
 
 // jsdom has no WebGL: only the renderer is replaced, and it keeps what it was asked to draw.
@@ -21,6 +25,7 @@ vi.mock("three", async (importOriginal) => {
       scene.updateMatrixWorld(true);
       camera.updateMatrixWorld(true);
       rendered.scene = scene;
+      if (!scenes.includes(scene)) scenes.push(scene);
       rendered.camera = camera;
     }
     readonly dispose = (): void => undefined;
@@ -45,17 +50,25 @@ const SECOND = paper("b2", 2);
 const OPUS = { id: "claude/Opus#1", host: "claude", name: "Opus", colour: "#aa3300", subagent: false, twin: null };
 const GROK = { id: "cursor/Grok#1", host: "cursor", name: "Grok", colour: "#0033aa", subagent: false, twin: null };
 const GPT = { id: "codex/GPT#1", host: "codex", name: "GPT", colour: "#11aa77", subagent: false, twin: null };
-const CAST: Cast = { figures: [OPUS, GROK], turns: [], slots: 2 };
-const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", coordinates: true, slot: 0, papers, asleep: papers.length === 0, waits: false });
-const grok = (itemId: string | null): Actor => ({ reads: false, figureId: GROK.id, workerId: itemId === null ? null : `helper-${itemId}`, coordinates: false, slot: itemId === null ? null : 1, papers: itemId === null ? [] : [itemId], asleep: itemId === null, waits: false });
+const ITEM = "b2";
+const desk = (id: string, place: number, near = 1, far = 0): StandingDesk => ({ id, itemId: id === LEAD_DESK ? null : id, place, near, far, chairs: new Map() });
+const [LEAD, SHARED] = [desk(LEAD_DESK, 0), desk(ITEM, 1)];
+const CAST: Cast = { figures: [OPUS, GROK], turns: [], seating: { moments: [], places: [{ near: 1, far: 0 }, { near: 3, far: 2 }] } };
+const chair = (deskId: string) => ({ deskId, side: "near", index: 0, since: 0 }) as const;
+const opus = (papers: readonly string[]): Actor => ({ reads: false, figureId: OPUS.id, workerId: "coordinator", role: "coordinator", lane: null, character: null, coordinates: true, seat: chair(papers[0] ?? LEAD_DESK), papers, asleep: papers.length === 0, waits: false });
+const onBench = (figureId: string): Actor => ({ reads: false, figureId, workerId: null, role: null, lane: null, character: null, coordinates: false, seat: null, papers: [], asleep: true, waits: false });
+const builds = (figureId: string): Actor => ({ ...onBench(figureId), workerId: `helper-${ITEM}`, role: "helper", seat: chair(ITEM), papers: [ITEM], asleep: false });
 /** Opus has the second item in hand and Grok sleeps on the bench. */
-const ALONE: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus(["b2"]), grok(null)], paused: false };
+const ALONE: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [OPUS.id] }], actors: [opus([ITEM]), onBench(GROK.id)], desks: [SHARED], paused: false };
 /** Grok has taken the second item over. */
-const HELPED: Stage = { decisionIds: [], notedBy: new Map(), departures: [], papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), grok("b2")], paused: false };
+const HELPED: Stage = { ...ALONE, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GROK.id] }], actors: [opus([]), builds(GROK.id)], desks: [LEAD, SHARED] };
 
 const picked = (node: Object3D): FloorPick | undefined => (node.userData as { pick?: FloorPick }).pick;
 
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
+
+/** Shown, with everything it belongs to. */
+const isSeen = (node: Object3D | null): boolean => node === null || (node.visible && isSeen(node.parent));
 
 const meshesWith = (match: (pick: FloorPick) => boolean): Mesh[] => {
   const found: Mesh[] = [];
@@ -108,6 +121,7 @@ describe("the floor scene", () => {
 
   afterEach(() => {
     container.remove();
+    scenes.length = 0;
     rendered.scene = null;
     rendered.camera = null;
     vi.unstubAllGlobals();
@@ -218,12 +232,12 @@ describe("the floor scene", () => {
   });
 
   it.each(["out-of-usage", "signed-out", "crashed", "stuck", "taken-off"] as const)("carries on to the same floor a jump shows when a helper leaves (%s) and another takes its item, its paper never off a desk", (reason) => {
-    const departure = { id: "left", workerId: "helper-b2", itemId: "b2", reason, said: null, at: 1, figureId: GROK.id, slot: 1, takenBy: null };
+    const departure = { id: "left", workerId: "helper-b2", itemId: "b2", reason, said: null, at: 1, figureId: GROK.id, chair: chair(ITEM), takenBy: null };
     const cast: Cast = { ...CAST, figures: [...CAST.figures, GPT] };
-    const bench = { ...grok(null), figureId: GPT.id };
+    const bench = onBench(GPT.id);
     const helped: Stage = { ...HELPED, actors: [...HELPED.actors, bench] };
-    const left: Stage = { ...helped, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, left: { figureId: GROK.id, slot: 1 } }], actors: [opus([]), grok(null), bench], departures: [departure] };
-    const taken: Stage = { ...left, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GPT.id] }], actors: [opus([]), grok(null), { ...grok("b2"), figureId: GPT.id }], departures: [{ ...departure, takenBy: GPT.id }] };
+    const left: Stage = { ...helped, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, left: { figureId: GROK.id, chair: chair(ITEM) } }], actors: [opus([]), onBench(GROK.id), bench], departures: [departure] };
+    const taken: Stage = { ...left, papers: [FIRST, { ...SECOND, state: STATION_STATES.working, holders: [GPT.id] }], actors: [opus([]), onBench(GROK.id), builds(GPT.id)], departures: [{ ...departure, takenBy: GPT.id }] };
     /** The screens on show with the item on them: the one on the empty desk, then that of whoever took over. */
     const screens = () => meshesWith((pick) => pick.kind === "station" && pick.itemId === "b2").filter((mesh) => mesh.getWorldPosition(new Vector3()).z > -1).length;
     const play = (scene: FloorScene) => { for (let frame = 0; frame < 1200 && scene.busy; frame += 1) nextFrame(); };
@@ -250,6 +264,93 @@ describe("the floor scene", () => {
     expect(scene.busy).toBe(false);
     expect(screens()).toBe(1);
     expect(placeOf("helper-b2").distanceTo(seat)).toBeLessThan(0.05);
+    scene.dispose();
+  });
+
+  /** A Reviewer and two more Builders joined Grok at the item's desk. */
+  const CROWD = ["attempt2", "attempt3", "review"];
+  const crowded = (): { readonly cast: Cast; readonly stage: Stage } => {
+    const extras = CROWD.map((role, index) => ({ ...GPT, id: `codex/GPT#${String(index + 1)}` }));
+    const actors = extras.map((figure, index): Actor => ({ ...builds(figure.id), workerId: `${CROWD[index] ?? ""}-${ITEM}`, role: index === 2 ? "review" : "attempt", lane: index === 2 ? null : index + 2, reads: index === 2, seat: { deskId: ITEM, side: index === 2 ? "far" : "near", index: index === 2 ? 0 : index + 1, since: 0 } }));
+    return { cast: { ...CAST, figures: [...CAST.figures, ...extras] }, stage: { ...HELPED, actors: [...HELPED.actors, ...actors], desks: [LEAD, desk(ITEM, 1, 3, 1)] } };
+  };
+
+  it("walks those who join an item to their own chairs round the desk already there, where a jump puts them", () => {
+    const { cast, stage } = crowded();
+    const before: Stage = { ...stage, actors: [...HELPED.actors, ...cast.figures.slice(2).map((figure) => onBench(figure.id))], desks: HELPED.desks };
+    const { scene } = open();
+    scene.build(stage.papers, cast, (figure) => figure.name ?? "");
+    scene.show(stage, false);
+    nextFrame();
+    const screens = () => meshesWith((pick) => pick.kind === "station" && pick.itemId === ITEM).filter((mesh) => mesh.getWorldPosition(new Vector3()).z > -1).length;
+    expect(screens()).toBe(3);
+    const everyone = [`helper-${ITEM}`, ...CROWD.map((role) => `${role}-${ITEM}`)];
+    const jumped = everyone.map(placeOf);
+    // Back before they came, the desk is as small as it was then.
+    scene.show(before, false);
+    nextFrame();
+    expect(screens()).toBe(1);
+    scene.show(stage, true);
+    expect(scene.figureOf(`review-${ITEM}`)).toBeUndefined();
+    for (let frame = 0; frame < 1200 && scene.busy; frame += 1) nextFrame();
+    nextFrame();
+    everyone.forEach((worker, index) => { expect(placeOf(worker).distanceTo(jumped[index] ?? new Vector3(Number.NaN))).toBeLessThan(0.05); });
+    const [planned] = scene.plan?.desks.filter((each) => each.itemId === ITEM) ?? [];
+    expect(planned?.seats.map((seat) => seat.agentId).toSorted()).toEqual(everyone.toSorted());
+    for (const seat of planned?.seats ?? []) {
+      const { x, z } = placeOf(seat.agentId);
+      expect(Math.hypot(x - seat.at.x, z - seat.at.z)).toBeLessThan(0.05);
+    }
+    scene.dispose();
+  });
+
+  it("acts a whole shift out moment by moment, and ends each one as a jump to it shows it", () => {
+    const at = (event: { readonly at: string }) => Date.parse(event.at);
+    const cast = castOf(SIX_EVENTS, [], { host: "claude", model: "claude-opus-5-5" });
+    const moments = [...new Set(SIX_EVENTS.map(at))].map((time) => stageAt(floorAt(SIX_ITEMS, SIX_EVENTS, time), cast, time));
+    const [played, jumped] = [open(), open()];
+    const [first] = moments;
+    if (first === undefined) throw new Error("the shift has no moments");
+    for (const { scene } of [played, jumped]) scene.build(first.papers, cast, (figure) => figure.name ?? "");
+    const signs = () => meshesWith((pick) => pick.kind === "station").filter((mesh) => isSeen(mesh)).length;
+    moments.forEach((stage, index) => {
+      played.scene.show(stage, index > 0);
+      jumped.scene.show(stage, false);
+      for (let frame = 0; frame < 2400 && played.scene.busy; frame += 1) nextFrame();
+      expect(played.scene.busy).toBe(false);
+      for (let frame = 0; frame < 20; frame += 1) nextFrame();
+      const drawn = scenes.map((scene) => {
+        rendered.scene = scene;
+        return { signs: signs(), figures: stage.actors.filter((actor) => actor.workerId !== null).map((actor) => placeOf(actor.workerId ?? "")) };
+      });
+      expect(drawn[0]?.signs).toBe(drawn[1]?.signs);
+      drawn[0]?.figures.forEach((place, figure) => { expect(place.distanceTo(drawn[1]?.figures[figure] ?? new Vector3(Number.NaN))).toBeLessThan(0.05); });
+    });
+    for (const { scene } of [played, jumped]) scene.dispose();
+  });
+
+  it("holds a directed figure as it was told through the frames, and gives it back", () => {
+    const { scene } = open();
+    build(scene);
+    scene.show(HELPED, false);
+    const figure = scene.figureOf(`helper-${ITEM}`);
+    if (figure === undefined) throw new Error("nobody sits there");
+    const prop = new Object3D();
+    const height = () => figure.hands[1].getWorldPosition(new Vector3()).y;
+    nextFrame();
+    const resting = height();
+    figure.pose({ arms: [{ raise: 0, out: 0 }, { raise: -Math.PI, out: 0 }], lean: 0 });
+    figure.hold(prop);
+    nextFrame();
+    nextFrame();
+    expect(height()).toBeGreaterThan(resting);
+    // Upright in a raised hand.
+    expect(new Vector3(0, 1, 0).transformDirection(prop.matrixWorld).y).toBeGreaterThan(0.9);
+    figure.pose(null);
+    figure.hold(null);
+    for (let frame = 0; frame < 60; frame += 1) nextFrame();
+    expect(prop.parent).toBeNull();
+    expect(Math.abs(height() - resting)).toBeLessThan(0.2);
     scene.dispose();
   });
 

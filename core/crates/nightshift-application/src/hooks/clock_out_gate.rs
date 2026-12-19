@@ -645,7 +645,8 @@ fn owned(
     if !unreadable && (!punch_file.is_some_and(Path::is_file) || gate.open == 0) {
         return clock_out_done(gate);
     }
-    // 3. Quitting time.
+    // 3. Quitting time. An extension the owner made and something interrupted is finished first.
+    nightshift_infra::deadline::settle(&gate.site);
     if gate.deadline_passed() {
         gate.log(&format!(
             "quitting time — shift ended, {}/{} done, items left open",

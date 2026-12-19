@@ -1,16 +1,23 @@
 import { plainText, parseInline } from "@shared/markdown/parse";
-import type { Cast } from "./cast";
-import type { Exit, FloorState, FloorStation, ParkedDecision, StationState } from "./replay";
-import { COORDINATOR, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
+import type { Cast, CharacterTag } from "./cast";
+import type { Exit, FloorState, FloorStation, ParkedDecision, StationState, WorkerRole } from "./replay";
+import { COORDINATOR, IN_HAND, READING_ROLES, STATION_STATES, WORKER_STATES } from "./replay";
+import { type Chair, type DeskSeat, seatingAt, SIDES, type StandingDesk } from "./seating";
 
-/** One figure at a moment: on the bench, or at its desk with the papers it has in hand. */
+/** One figure at a moment: on the bench, or at a desk with the papers it has in hand. */
 export interface Actor {
   readonly figureId: string;
   /** Who it is in the shift just then; null on the bench. */
   readonly workerId: string | null;
   readonly coordinates: boolean;
-  /** Where its desk stands; null on the bench. */
-  readonly slot: number | null;
+  /** What it is there for; null on the bench. */
+  readonly role: WorkerRole | null;
+  /** The number of the candidate it builds, or its own as a judge; null for everyone else. */
+  readonly lane: number | null;
+  /** The character it works as at this moment; null when the records name none. */
+  readonly character: CharacterTag | null;
+  /** Its chair; null on the bench. */
+  readonly seat: DeskSeat | null;
   /** The items in its hands, the one it works on last. */
   readonly papers: readonly string[];
   readonly asleep: boolean;
@@ -36,16 +43,14 @@ export interface Paper {
   readonly left: Desertion | null;
 }
 
-/** The desk of a figure that left its item there. */
+/** The chair a figure got up from when it left its item, at the item's desk. */
 export interface Desertion {
   readonly figureId: string;
-  readonly slot: number;
+  readonly chair: Chair;
 }
 
 /** A figure that left its item before it was done, and who has taken it over since. */
-export interface Departure extends Exit {
-  readonly figureId: string;
-  readonly slot: number;
+export interface Departure extends Exit, Desertion {
   /** The figure that took the item over; null while nobody has. */
   readonly takenBy: string | null;
 }
@@ -53,6 +58,8 @@ export interface Departure extends Exit {
 /** The workshop at one moment: who is where, and where each paper is. */
 export interface Stage {
   readonly actors: readonly Actor[];
+  /** The desks that stand: the coordinator's own, and one for each item in hand, shared by everyone on it. */
+  readonly desks: readonly StandingDesk[];
   readonly papers: readonly Paper[];
   /** Every decision waiting for the owner, at an item or not, in the order they were parked: the notes on the decisions board. */
   readonly decisionIds: readonly string[];
@@ -66,14 +73,12 @@ export interface Stage {
   readonly paused: boolean;
 }
 
-const IN_HAND: ReadonlySet<StationState> = new Set([STATION_STATES.working, STATION_STATES.review]);
-
 /** The item a worker is on goes last: the one its screen shows. */
 const currentLast = (papers: readonly string[], current: string | null): readonly string[] => (current !== null && papers.includes(current) ? [...papers.filter((id) => id !== current), current] : papers);
 
 /** Who brings each parked decision to the board, of those at a desk at this moment. */
 const notersOf = (parked: readonly ParkedDecision[], actors: readonly Actor[], papers: readonly Paper[], paused: boolean): ReadonlyMap<string, string> => {
-  const atDesk = actors.filter((actor) => actor.slot !== null);
+  const atDesk = actors.filter((actor) => actor.seat !== null);
   const messenger = paused ? undefined : atDesk.find((actor) => actor.coordinates)?.figureId;
   const noters = new Map<string, string>();
   for (const { decisionId, itemId, by } of parked) {
@@ -99,10 +104,14 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     const turn = turnOf(worker.id);
     return turn === undefined ? [] : [{ worker, turn }];
   });
-  /** The desk a worker had when it left. */
-  const deskOf = (exit: Exit): Desertion | null => {
+  const seating = seatingAt(cast.seating, at);
+  /** The chair a worker had when it left. */
+  const chairOf = (exit: Exit): Desertion | null => {
     const turn = cast.turns.findLast((each) => each.workerId === exit.workerId && each.from <= exit.at);
-    return turn === undefined ? null : { figureId: turn.figureId, slot: turn.slot };
+    if (turn === undefined) return null;
+    const desk = seatingAt(cast.seating, exit.at).desks.find((each) => each.itemId === exit.itemId);
+    const chair = desk?.chairs.get(exit.workerId) ?? { side: SIDES.near, index: 0 };
+    return { figureId: turn.figureId, chair };
   };
   const holdersOf = (station: FloorStation): readonly string[] => {
     if (!IN_HAND.has(station.state) || station.left !== null) return [];
@@ -120,33 +129,37 @@ export const stageAt = (state: FloorState, cast: Cast, at: number): Stage => {
     decisionIds: station.decisionIds,
     after: station.waitingOn.flatMap((id) => numberOf.get(id) ?? []),
     holders: holdersOf(station),
-    left: station.left === null ? null : deskOf(station.left),
+    left: station.left === null ? null : chairOf(station.left),
   }));
   const departures = state.exits.flatMap((exit): readonly Departure[] => {
-    const desk = deskOf(exit);
-    if (desk === null) return [];
+    const desertion = chairOf(exit);
+    if (desertion === null) return [];
     const next = cast.turns.find((turn) => turn.workerId === exit.workerId && turn.from > exit.at && turn.from <= at)?.figureId;
-    return [{ ...exit, ...desk, takenBy: next ?? papers.find((paper) => paper.itemId === exit.itemId)?.holders[0] ?? null }];
+    return [{ ...exit, ...desertion, takenBy: next ?? papers.find((paper) => paper.itemId === exit.itemId)?.holders[0] ?? null }];
   });
   const preparing = !state.paused && !state.ended && papers.every((paper) => paper.holders.length === 0) && papers.some((paper) => paper.state === STATION_STATES.waiting);
   const helpersHold = papers.some((paper) => paper.holders.some((holder) => holder !== coordinating?.figureId));
   const actors = cast.figures.map((figure): Actor => {
     const coordinates = coordinating?.figureId === figure.id;
     const helping = helpers.find(({ turn }) => turn.figureId === figure.id);
-    const current = coordinates ? (coordinator?.itemId ?? null) : (helping?.worker.itemId ?? null);
+    const worker = coordinates ? coordinator : helping?.worker;
+    const seat = (worker === undefined ? undefined : seating.seats.get(worker.id)) ?? null;
+    const current = seat?.deskId ?? null;
     const held = currentLast(papers.filter((paper) => paper.holders.includes(figure.id)).map((paper) => paper.itemId), current);
-    const slot = coordinates ? coordinating.slot : (helping?.turn.slot ?? null);
-    const waits = coordinates && slot !== null && held.length === 0 && helpersHold && !state.paused;
+    const waits = coordinates && seat !== null && held.length === 0 && helpersHold && !state.paused;
     return {
       figureId: figure.id,
-      workerId: coordinates ? COORDINATOR : (helping?.worker.id ?? null),
+      workerId: worker?.id ?? null,
       coordinates,
-      slot,
+      role: worker?.role ?? null,
+      lane: worker?.lane ?? null,
+      character: (coordinates ? coordinating : helping?.turn)?.character ?? null,
+      seat,
       papers: held,
-      asleep: slot === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
+      asleep: seat === null || (held.length === 0 && !(coordinates && preparing) && !waits) || (coordinates && state.paused),
       reads: coordinates ? preparing : helping !== undefined && READING_ROLES.has(helping.worker.role),
       waits,
     };
   });
-  return { actors, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), departures, paused: state.paused };
+  return { actors, desks: seating.desks, papers, decisionIds: state.parked.map((decision) => decision.decisionId), notedBy: notersOf(state.parked, actors, papers, state.paused), departures, paused: state.paused };
 };

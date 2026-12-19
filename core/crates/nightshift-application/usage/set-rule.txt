@@ -1,0 +1,27 @@
+ns set-rule — set one rule of rules.json, for one shift or for the project.
+
+  ns set-rule RULE VALUE --scope shift|project [--run NAME] [--project DIR]
+  ns set-rule RULE --unset --scope shift|project [--run NAME] [--project DIR]
+
+RULE is the rule's full name, its keys joined with dots: elevation.daemons.policy,
+forbiddenCommands, protectedDirs, toolDeny.WebSearch, stallMax. VALUE is the text itself for a rule
+that takes words, and JSON for a number, true or false, or a list. --unset takes the value out, so
+the next file or the built-in answers again. A name or a value the rules do not take is refused.
+
+--scope shift keeps the value in that shift's own rules file: it holds for the shift and the agents
+of its items, and no other shift sees it. --scope project writes the shared rules file: it holds
+for every shift without a value of its own, and after this one ends. The guards read the rules at
+each call, so a change holds from the next one, in the conversation and in every agent of the
+shift. A rule the watchman reads as it starts, such as watchMinutes, holds from its next start.
+
+While a shift the change reaches is armed, only the owner's own request makes it. It is proved by a
+message the owner wrote in this conversation within the last hour that names the rule, by a click
+in the app, or by running the command in a terminal no agent runs in. An agent runs it as one
+command on its own. A worker no person answers, a revived session and an item's agent are refused.
+The shift log gets the rule, the old and new values and the owner's words. With no shift armed the
+rule is written directly.
+
+Prints the rule with its new value and the old one, and a note for anything that still answers
+before it: a shift's own value, or a variable the session sets.
+
+Exit: 0 set · 1 usage or refused

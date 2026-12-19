@@ -74,7 +74,9 @@ pub fn fixture_path(path: &Path) -> String {
 }
 
 /// Files only the core writes and the recorded shell never did: each shift's event logs, its
-/// digests of the log lines it wrote and the work as a launch found it, the machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
+/// digests of the log lines it wrote, the work as a launch found it, the machine id their writers
+/// carry, the owner's messages kept while a shift is armed, and the person's own note of where a
+/// session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
@@ -85,6 +87,7 @@ pub fn native_only(path: &Path) -> bool {
         || path.contains("/runtime/events/")
         || path.ends_with("/runtime/.shift-log-own")
         || path.ends_with("/runtime/.worker-mark")
+        || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
 }

@@ -20,6 +20,10 @@ export const RUN_PATHS = {
   /** A portion of what one of the run's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/runs/:runId/commands/:callId/output",
   stop: "/api/projects/:projectId/runs/:runId/stop",
+  /** POST an `ExtendRequest`: move a running shift's deadline later. */
+  extend: "/api/projects/:projectId/runs/:runId/extend",
+  /** POST a `RuleChangeRequest`: set one rule for the shift or for its project. */
+  rule: "/api/projects/:projectId/runs/:runId/rule",
   /** POST a `WatchmanRequest`: arm the watchman of a running shift that has none. */
   watchman: "/api/projects/:projectId/runs/:runId/watchman",
   message: "/api/projects/:projectId/runs/:runId/messages",
@@ -118,6 +122,7 @@ export const RUN_OUTCOMES = {
   sent: "sent",
   /** A watchman watches the shift. */
   watched: "watched",
+  changed: "changed",
 } as const;
 
 export type RunOutcome = (typeof RUN_OUTCOMES)[keyof typeof RUN_OUTCOMES];
@@ -475,6 +480,15 @@ export interface RunActionReceipt {
   /** On a shift that started and whose watchman did not arm, so nothing revives its worker if it dies: why. */
   readonly unwatched?: { readonly reason: string };
 }
+
+/** How much later a shift ends: whole hours added to its deadline, or the moment itself. */
+export type ExtendRequest = { hours: number } | { until: string };
+
+/** One rule of rules.json by its dotted name: its new value, or `unset` to take its value out. */
+export type RuleChangeRequest = { rule: string; scope: "shift" | "project" } & (
+  | { value: unknown }
+  | { unset: true }
+);
 
 /** What arming a shift's watchman takes: the connection a revived worker runs on, when it is not its agent's default. */
 export interface WatchmanRequest {

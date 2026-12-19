@@ -372,3 +372,8 @@ policy-legacy-item-receipts	0	shift-policy#receipts.legacyItemReceipts	retired
 roster	3	roster	dir
 # Actions taken on the workspace as a whole, outside any run: one stream per writer and machine.
 workspace-events	3	events	dir
+# The owner's latest messages in the project's conversations while a shift is armed, kept for an hour,
+# and the passes they give the two commands that change a rule or the deadline.
+owner-requests	4	runtime/owner-requests	dir
+# An extension of the deadline that is decided and not yet in both places the deadline is kept.
+deadline-change	4	shifts/*/runtime/.deadline-change	file	parent

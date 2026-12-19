@@ -1,7 +1,8 @@
 import type { Draft } from "@contracts/drafts";
 import { DRAFT_KINDS, DRAFT_STATES } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, List, Modal, Stack, Text } from "@mantine/core";
+import { Alert, Button, Group, List, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { PlanPicker } from "@shared/plans/PlanPicker";
@@ -22,7 +23,7 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
   const missing = drafts.filter((other) => other.state === DRAFT_STATES.open && !ids.includes(other.id) && chosen.some((draft) => draft.after.includes(other.id)));
   const ideas = chosen.filter((draft) => draft.kind === DRAFT_KINDS.idea);
   return (
-    <Modal opened onClose={onClose} title={t("toPlan.title")} radius="lg">
+    <Dialog opened onClose={onClose} title={t("toPlan.title")} radius="lg">
       <Stack gap="md" data-testid="to-plan">
         <List size="sm" type="ordered">
           {chosen.map((draft) => (
@@ -46,6 +47,6 @@ export const ToPlanDialog = ({ projectId, chosen, drafts, onClose, onDone }: Rea
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };

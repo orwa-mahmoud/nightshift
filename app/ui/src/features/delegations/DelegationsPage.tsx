@@ -8,7 +8,8 @@ import type { ChatSessionSummary } from "@contracts/chat";
 import type { ProjectSummary } from "@contracts/projects";
 import { RECEIPT_STATUSES } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { reportError } from "@shared/api/report-error";
 import { clickCall, useCatalog } from "@shared/catalog/context";
 import { useReceiptProblem } from "@shared/catalog/receipt-problem";
@@ -222,7 +223,7 @@ export const DelegationsPage = () => {
       <Section title={t("history.label")}>
         <CallHistory />
       </Section>
-      <Modal opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.change") : t("actions.grantNew")} size="lg">
+      <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing?.kind === "change" ? t("actions.change") : t("actions.grantNew")} size="lg">
         {editing !== null && (
           <Stack gap="sm">
             <DelegationForm
@@ -235,7 +236,7 @@ export const DelegationsPage = () => {
             {save.error !== null && <StateView state={{ kind: "failed", message: save.error }} />}
           </Stack>
         )}
-      </Modal>
+      </Dialog>
     </Stack>
   );
 };

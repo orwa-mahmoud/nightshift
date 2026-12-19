@@ -1,7 +1,8 @@
 import { ERROR_CODES } from "@contracts/api";
 import type { FolderEntry, ProjectSummary } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Box, Button, Group, Modal, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Box, Button, Group, ScrollArea, Stack, Text, TextInput, Tooltip, UnstyledButton } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { errorCodeOf } from "@shared/api/client";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { clickCall, useCatalog } from "@shared/catalog/context";
@@ -79,7 +80,7 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} size="lg" title={t("add.title")}>
+    <Dialog opened={opened} onClose={onClose} size="lg" title={t("add.title")}>
       <Stack gap="sm">
         <Group gap="xs" align="flex-end" wrap="nowrap">
           <TextInput
@@ -137,6 +138,6 @@ export const AddProjectDialog = ({ opened, onClose, onAdded }: Readonly<{ opened
         </Box>
         {error !== null && <StateView state={{ kind: "failed", message: error }} />}
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };

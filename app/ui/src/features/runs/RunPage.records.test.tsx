@@ -77,6 +77,9 @@ const RUNS: Readonly<Record<string, Readonly<Record<string, RunDetail>>>> = {
   },
 };
 
+/** Earlier ids of filed runs, which the server still answers to with the run as it is now. */
+const EARLIER_IDS: Readonly<Record<string, string>> = { "2026-11-28~export-notes": "2026-11-28-export-notes-shift-2~export-notes" };
+
 const receiptText = (projectId: string, runId: string, receiptId: string): string =>
   receiptId.startsWith("morning-")
     ? `# Morning receipt\n\n## How it ended\n\n- Shift: a11ce001\n- Ending: done\n\n## Items\n\n- [1. Write it.](./01-write-it-a1aa.md) — ticked\n`
@@ -91,11 +94,12 @@ let restored: boolean;
 const answer = (url: string): Response | Promise<Response> => {
   asked.push(url);
   const [, projectId = "", runId = "", rest = ""] = /^\/api\/projects\/([^/]+)\/runs\/([^/]+)(.*)$/.exec(url) ?? [];
-  const run = RUNS[projectId]?.[decodeURIComponent(runId)];
+  const named = decodeURIComponent(runId);
+  const run = RUNS[projectId]?.[EARLIER_IDS[named] ?? named];
   if (url === "/api/projects") return json({ listPath: "/list", projects: [{ id: "p1", name: "harbor", path: "/work/harbor", state: "ready" }, { id: "p2", name: "keel", path: "/work/keel", state: "ready" }] });
   if (url.endsWith("/decisions")) {
     const id = /projects\/([^/]+)\//.exec(url)?.[1] ?? "";
-    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", run: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false }] });
+    return json({ decisions: [{ id: `d${id}`, title: `Keep the name in ${id}`, kind: "decision", status: "open", state: "open", run: "export-notes", item: "b2bb", by: "", created: "2026-11-18 07:05 (UTC+04:00)", answered: "", answeredAt: "", answer: "", archived: false, notice: false, text: "Keep it?\n\n**Default:** keep it.", path: "inbox/decisions/keep-dddd.md", receipt: null, ask: null, followUp: false, priority: null, tags: [] }] });
   }
   if (run === undefined) return json({ error: "not-found" }, 404);
   if (rest === "") {
@@ -129,13 +133,6 @@ const open = (path: string) => {
 const pageOf = async (runId: string) => {
   await waitFor(() => { expect(screen.getByTestId("run-page")).toHaveAttribute("data-run", runId); });
   return screen.getByTestId("run-page");
-};
-
-/** The open decision's dialog, once it shows the decision titled `title`; the dialog's own heading is short. */
-const decisionDialog = async (title: string): Promise<HTMLElement> => {
-  const dialog = await screen.findByRole("dialog");
-  await waitFor(() => { expect(within(dialog).getByTestId("decision-view")).toHaveTextContent(title); });
-  return dialog;
 };
 
 describe("a run's records, opened organised", () => {
@@ -224,13 +221,13 @@ describe("a run's records, opened organised", () => {
     expect(review).toHaveAttribute("data-mode", "progress");
     expect(within(page).getByText("Progress so far")).toBeInTheDocument();
     expect(within(review).getByText("suggested order")).toBeInTheDocument();
-    // Each group is a tile with its count; pressing one lists its findings in a drawer.
+    // Each group is a tile with its count; pressing one lists its cards in a dialog.
     const tiles = within(review).getAllByTestId("review-group");
-    expect(tiles.map((tile) => [tile.getAttribute("data-kind"), tile.textContent])).toEqual([
-      [FINDING_KINDS.failed, "2Failed"],
-      [FINDING_KINDS.needsDecision, "1Needs a decision"],
-      [FINDING_KINDS.unverified, "1Not verified"],
-      [FINDING_KINDS.finished, "2Finished"],
+    expect(tiles.map((tile) => [tile.getAttribute("data-kind"), tile.querySelector('[data-part="count"]')?.textContent])).toEqual([
+      [FINDING_KINDS.failed, "2"],
+      [FINDING_KINDS.needsDecision, "1"],
+      [FINDING_KINDS.unverified, "1"],
+      [FINDING_KINDS.finished, "2"],
     ]);
     const listOf = async (kind: string): Promise<HTMLElement> => {
       const tile = tiles.find((candidate) => candidate.getAttribute("data-kind") === kind);
@@ -252,21 +249,35 @@ describe("a run's records, opened organised", () => {
     expect(recordsIn(await listOf(FINDING_KINDS.finished))).toEqual(["01-write-it-a1aa", "02-check-it-b2bb"]);
     await userEvent.keyboard("{Escape}");
 
-    // A finding opens its own record, and the list gives way to it.
+    // A card opens its own record over the list; closing the record comes back to the card it was opened from.
     const unverified = await listOf(FINDING_KINDS.unverified);
     expect(recordsIn(unverified)).toEqual(["02-check-it-b2bb"]);
-    await userEvent.click(within(unverified).getByRole("button", { name: "2. Check it for Harbor export." }));
+    expect(within(unverified).getByTestId("run-finding")).toHaveTextContent("npm test");
+    const card = within(unverified).getByRole("button", { name: "2. Check it for Harbor export." });
+    await userEvent.click(card);
     expect(await screen.findByText(/Written in p1 for export-notes: 02-check-it-b2bb\./)).toBeInTheDocument();
+    // The two dialogs share a level, so the one drawn later is the one in view.
+    expect(unverified.compareDocumentPosition(screen.getByTestId("record-full")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.keyboard("{Escape}");
-    // The finding left with its list, so the focus comes back to the tile the list was opened from.
+    await waitFor(() => { expect(screen.queryByTestId("record-full")).toBeNull(); });
+    expect(unverified).toBeInTheDocument();
+    await waitFor(() => { expect(card).toHaveFocus(); });
+    await userEvent.keyboard("{Escape}");
     const unverifiedTile = tiles.find((tile) => tile.getAttribute("data-kind") === FINDING_KINDS.unverified);
     await waitFor(() => { expect(unverifiedTile).toHaveFocus(); });
+
     const waiting = await listOf(FINDING_KINDS.needsDecision);
-    expect(recordsIn(waiting)).toEqual(["dp1"]);
-    await userEvent.click(within(waiting).getByRole("button", { name: "Keep the name in Harbor export" }));
-    const decision = await decisionDialog("Keep the name in p1");
+    await userEvent.click(await within(waiting).findByRole("button", { name: "Keep the name in p1" }));
+    const decision = await waitFor(() => {
+      const open = screen.getByTestId("decision-view").closest<HTMLElement>('[role="dialog"]');
+      if (open === null) throw new Error("the decision is not in a dialog");
+      return open;
+    });
     expect(within(decision).getByTestId("decision-option")).toHaveTextContent("keep it.");
     expect(within(decision).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("decision-view")).toBeNull(); });
+    expect(waiting).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
     await router.navigate("/projects/p1/runs/2026-11-18~export-notes");
@@ -274,6 +285,15 @@ describe("a run's records, opened organised", () => {
     expect(within(filed).getByTestId("run-review")).toHaveAttribute("data-mode", "morning");
     expect(within(filed).getByText("Morning review")).toBeInTheDocument();
     expect(within(filed).getByText("the run's own order")).toBeInTheDocument();
+  });
+
+  it("opens a run from a link that holds its earlier id, at the part the link names, under the id it has now", async () => {
+    const router = open("/projects/p1/runs/2026-11-28~export-notes?section=log");
+    await pageOf("2026-11-28-export-notes-shift-2~export-notes");
+    expect(screen.getByText("Harbor export, filed again")).toBeInTheDocument();
+    expect(decodeURIComponent(router.state.location.pathname)).toBe("/projects/p1/runs/2026-11-28-export-notes-shift-2~export-notes");
+    expect(router.state.location.search).toBe("?section=log");
+    expect(router.state.historyAction).toBe("REPLACE");
   });
 
   it("keeps each of six runs' summary and links to its own project and run, through a switch during a load and a saved link", async () => {

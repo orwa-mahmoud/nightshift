@@ -1,5 +1,7 @@
-import { Text, type TextProps, UnstyledButton } from "@mantine/core";
+import { Paper, Text, type TextProps, UnstyledButton } from "@mantine/core";
 import { createContext, type ReactNode, useContext } from "react";
+import { classNames } from "@core/class-names";
+import surfaces from "../ui/surfaces.module.css";
 import classes from "./catalog-table.module.css";
 
 /** What opening the card being drawn does; null when its list opens nothing. */
@@ -16,6 +18,18 @@ export const OpenableCard = ({ onOpen, children }: Readonly<{ onOpen: (() => voi
       {children}
     </div>
   </CardOpen.Provider>
+);
+
+/** The cards of a list that is not a table, side by side as a table's are; `wide` for cards that carry sentences. */
+export const CardGrid = ({ wide = false, children }: Readonly<{ wide?: boolean; children: ReactNode }>) => (
+  <div className={classes.cardGrid} data-wide={wide}>{children}</div>
+);
+
+/** One card outside a table: the surface, the press and the focus ring a table's card has. */
+export const ListCard = ({ onOpen, children, ...data }: Readonly<{ onOpen?: (() => void) | undefined; children: ReactNode } & Record<`data-${string}`, string>>) => (
+  <Paper component="article" className={classNames(classes.card, onOpen === undefined ? undefined : surfaces.lift)} {...data}>
+    <OpenableCard onOpen={onOpen}>{children}</OpenableCard>
+  </Paper>
 );
 
 /**

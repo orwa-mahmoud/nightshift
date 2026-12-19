@@ -347,6 +347,12 @@ pub(crate) fn end_shift(site: &Site, who: &str, why: &str, how: &str) -> bool {
         log("clock-out refused: site lock stayed busy");
         return false;
     };
+    nightshift_infra::deadline::settle(site);
+    let passed = nightshift_infra::deadline::in_force(site)
+        .is_some_and(|at| nightshift_infra::clock::epoch_now() >= at);
+    if why == "deadline" && !passed {
+        return false;
+    }
     let (summary, detail) = match why {
         "stop" => {
             let reason = site

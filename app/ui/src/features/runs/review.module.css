@@ -60,7 +60,7 @@
 .tile {
   display: grid;
   grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
+  grid-template-rows: auto auto 1fr;
   column-gap: var(--mantine-spacing-sm);
   align-items: center;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
@@ -81,7 +81,13 @@
 
 .tile[data-empty="true"] {
   cursor: default;
-  opacity: 0.55;
+  border-style: dashed;
+  background: transparent;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
 }
 
 .tileIcon {
@@ -102,46 +108,50 @@
   color: var(--tile-colour);
 }
 
+.tile[data-empty="true"] .tileIcon {
+  filter: grayscale(1);
+}
+
 .tile[data-empty="true"] .tileCount {
   color: var(--mantine-color-dimmed);
 }
 
 .tileLabel {
   font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+}
+
+/* What a press opens, under the whole tile. */
+.tileOpens {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: end;
+  margin-top: var(--mantine-spacing-xs);
+  font-size: var(--mantine-font-size-xs);
   color: var(--mantine-color-dimmed);
 }
 
-.findings {
-  margin: 0 calc(-1 * var(--mantine-spacing-md));
-  border-top: 1px solid var(--mantine-color-default-border);
-}
-
-/* One finding: its title, which opens its record when it has one, and a short note. */
-.finding {
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-md);
-  transition: background-color 150ms ease;
-}
-
-.finding + .finding {
-  border-top: 1px solid var(--mantine-color-default-border);
-}
-
-.finding[data-opens="true"]:hover {
-  background-color: var(--mantine-color-default-hover);
-}
-
-.findingTitle {
-  display: block;
-  font-size: var(--mantine-font-size-sm);
-  font-weight: 500;
-  line-height: 1.45;
+.tile:not([data-empty="true"]) .tileOpens {
   color: var(--mantine-color-anchor);
-  text-align: start;
-  overflow-wrap: anywhere;
 }
 
-.findingTitle:hover {
-  text-decoration: underline;
+.tileChevron {
+  flex: none;
+  transition: transform 150ms ease;
+}
+
+.tile:hover .tileChevron {
+  transform: translateX(2px);
+}
+
+:global([dir="rtl"]) .tileChevron {
+  transform: scaleX(-1);
+}
+
+:global([dir="rtl"]) .tile:hover .tileChevron {
+  transform: translateX(-2px) scaleX(-1);
 }
 
 .note {

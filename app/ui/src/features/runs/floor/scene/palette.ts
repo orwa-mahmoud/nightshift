@@ -1,11 +1,11 @@
 import type { LeaveReason } from "@contracts/timeline";
-import type { StationState } from "../replay";
+import type { StationState, WorkerRole } from "../replay";
 
 /** The scene's colours, taken from the app's theme so the floor follows light and dark. */
 export interface FloorPalette {
   readonly station: Readonly<Record<StationState, string>>;
   /** The floor while the shift waits. */
-  readonly labels?: { readonly plan: string; readonly parking: string; readonly item: (number: number) => string; readonly left: Readonly<Record<LeaveReason, string>> };
+  readonly labels?: { readonly plan: string; readonly parking: string; readonly item: (number: number) => string; readonly role: (role: WorkerRole, lane: number | null) => string; readonly left: Readonly<Record<LeaveReason, string>> };
   readonly paused: string;
   readonly decision: string;
   /** The mark on an item whose work failed. */

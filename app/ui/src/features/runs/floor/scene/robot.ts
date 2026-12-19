@@ -1,5 +1,6 @@
-import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Sprite } from "three";
+import { Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Object3D, Sprite, Vector3 } from "three";
 import type { Figure } from "../cast";
+import type { DirectedFigure, Gaze, Posture } from "./figure";
 import { MATERIALS } from "./palette";
 import { at, badge, ball, block, capsule, nameTag, picture, post, type Solid } from "./shapes";
 
@@ -130,6 +131,11 @@ export class Robot {
   readonly #head = new Group();
   readonly #eyes: Solid[];
   readonly #arms: Object3D[];
+  readonly #hands: readonly [Group, Group] = [new Group(), new Group()];
+  readonly #grip = new Group();
+  /** What another part of the scene has it do; null for each part left to itself. */
+  #posture: Posture | null = null;
+  #gaze: Gaze | { readonly at: Vector3 } | null = null;
   readonly #legs: Object3D[];
   readonly #cap = new Group();
   readonly #paper: Solid;
@@ -188,11 +194,13 @@ export class Robot {
     this.#head.add(this.#cap);
     this.group.add(this.#head);
 
+    this.#hands[1].add(this.#grip);
     this.#arms = [-1, 1].map((side) => {
       const shoulder = at(new Group(), side * 0.27, 0.6, 0);
       shoulder.add(at(capsule(0.05, 0.2, color, { roughness: 0.4 }), 0, -0.13, 0));
       shoulder.add(at(ball(0.067, trim), 0, -0.26, 0),
-        at(block(0.123, 0.117, 0.14, MATERIALS.shell, 0.05), 0, -0.318, 0));
+        at(block(0.123, 0.117, 0.14, MATERIALS.shell, 0.05), 0, -0.318, 0),
+        at(this.#hands[side < 0 ? 0 : 1], 0, -0.318, 0));
       if (side > 0) {
         this.#marker.add(at(post(0.017, 0.017, 0.2, MATERIALS.cap), 0, 0, 0),
           at(post(0.018, 0, 0.045, trim), 0, -0.12, 0));
@@ -230,7 +238,7 @@ export class Robot {
     this.#tag.removeFromParent();
   }
 
-  /** The item it works on, written under its name; null for none. */
+  /** What it is there for, written under its name; null for nothing. */
   task(text: string | null): void {
     if (text === this.#task) return;
     this.#task = text;
@@ -264,6 +272,47 @@ export class Robot {
   carry(on: boolean): void {
     this.#carrying = on;
     this.#paper.visible = on;
+  }
+
+  /** The figure for whoever directs it where it sits. */
+  readonly directed: DirectedFigure = {
+    head: this.#head,
+    hands: this.#hands,
+    pose: (posture) => {
+      const given = this.#posture !== null && posture === null;
+      this.#posture = posture;
+      if (given) for (const arm of this.#arms) arm.rotation.z = 0;
+      this.#obey();
+    },
+    gaze: (gaze) => {
+      this.#gaze = gaze !== null && "at" in gaze ? { at: new Vector3().copy(gaze.at) } : gaze;
+      this.#obey();
+    },
+    hold: (prop) => {
+      for (const held of [...this.#grip.children]) held.removeFromParent();
+      if (prop !== null) this.#grip.add(prop);
+      this.#obey();
+    },
+  };
+
+  /** Takes the posture and gaze it was given, whatever its own pose would do. */
+  #obey(): void {
+    if (this.#posture !== null) {
+      const { arms, lean } = this.#posture;
+      arms.forEach(({ raise, out }, index) => this.#arms[index]?.rotation.set(raise, 0, out));
+      this.body.rotation.x = lean;
+    }
+    this.#grip.rotation.x = -(this.#arms[1]?.rotation.x ?? 0);
+    if (this.#gaze === null) return;
+    const { nod, turn, tilt } = "at" in this.#gaze ? this.#gazeAt(this.#gaze.at) : this.#gaze;
+    this.#head.rotation.set(nod, turn, tilt);
+  }
+
+  /** How far it turns its head to look at a place in the room, and no farther than a neck goes. */
+  #gazeAt(place: Vector3): Gaze {
+    const way = this.group.worldToLocal(place.clone()).sub(this.#head.position);
+    const within = (angle: number, down: number, up: number): number => Math.min(up, Math.max(down, angle));
+    return { nod: within(Math.atan2(-way.y, Math.hypot(way.x, way.z)), -0.4, 0.75), turn: within(Math.atan2(way.x, way.z), -1.1, 1.1), tilt: 0 };
   }
 
   get engaged(): boolean {
@@ -313,6 +362,7 @@ export class Robot {
     this.#moveHead(beat, ease);
     this.#head.position.y = 0.95 + (striding ? Math.abs(Math.sin(step)) * 0.04 : beat.breath * 0.008);
     this.#breathe(time);
+    this.#obey();
   }
 
   /** The marker reaches out to the board as the writing starts. */

@@ -1,7 +1,8 @@
 import type { Catalog, CatalogChange, CatalogEntry, CatalogGroup, CatalogScope } from "@contracts/catalogs";
 import { CATALOG_ACTIONS, CATALOG_SCOPES } from "@contracts/catalogs";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Modal, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Select, Stack, Text, TextInput } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { usePlans } from "@shared/plans/use-plans";
 import { readyProjects, useProjects } from "@shared/projects/use-projects";
 import type { TFunction } from "i18next";
@@ -151,7 +152,7 @@ export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<
   const folders = foldersFor(t, catalog, ask, key);
 
   return (
-    <Modal opened onClose={onClose} title={titleOf(t, ask, shipped)} centered data-testid="catalog-dialog">
+    <Dialog opened onClose={onClose} title={titleOf(t, ask, shipped)} centered data-testid="catalog-dialog">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -207,6 +208,6 @@ export const ChangeDialog = ({ place, catalog, ask, onClose, onDone }: Readonly<
           </Group>
         </Stack>
       </form>
-    </Modal>
+    </Dialog>
   );
 };

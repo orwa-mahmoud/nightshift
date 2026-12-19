@@ -46,10 +46,10 @@ describe("attributed actions over HTTP", () => {
     root = await temporaryFolder("nightshift-attestation-");
     project = join(root, "proj");
     const state = join(project, ".nightshift");
-    await mkdir(join(state, "staging/plans"), { recursive: true });
-    await writeFile(join(state, "state-version"), "3\n");
+    await mkdir(join(state, "plans/night"), { recursive: true });
+    await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "staging/plans/night.md"), PLAN);
+    await writeFile(join(state, "plans/night/punch-list.md"), PLAN);
     config = join(root, "config");
     await mkdir(join(config, "nightshift"), { recursive: true });
     await writeFile(join(config, "nightshift", "projects.md"), `${project}\n`);
@@ -92,8 +92,7 @@ describe("attributed actions over HTTP", () => {
 
     // An unsigned legacy record line, and a claim in Alice's name under a key nobody holds.
     const state = join(project, ".nightshift");
-    await mkdir(join(state, "staging/records"), { recursive: true });
-    await writeFile(join(state, "staging/records/night.md"), "# Record — night\n\n- approved · dave · 2026-01-01 09:00 · revision 1.2.3\n");
+    await writeFile(join(state, "plans/night/plan-record.md"), "# Record — night\n\n- approved · dave · 2026-01-01 09:00 · revision 1.2.3\n");
     const workspace = (await verified()).actions.find((a) => a.payload.actionId === agentAction)?.payload.workspace ?? "";
     await writeFile(join(state, "events/forged.jsonl"), `${impersonation(workspace)}\n`);
 
