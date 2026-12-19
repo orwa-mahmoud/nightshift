@@ -57,11 +57,7 @@ pub fn append_in(
     note: Note<'_>,
     id: Option<String>,
 ) -> io::Result<Option<Event>> {
-    fs::create_dir_all(dir)?;
     let file = dir.join(stream_name(writer));
-    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(io::Error::other(format!("{} is a link", file.display())));
-    }
     if let Some(named) = &id {
         // Already recorded under its own id: a second copy would differ only in its time.
         let held = fs::read_to_string(&file).unwrap_or_default();
@@ -78,14 +74,27 @@ pub fn append_in(
         reason: note.reason.to_owned(),
         data: note.data,
     };
+    append_event(dir, writer, &event)?;
+    Ok(Some(event))
+}
+
+/// Append `event`, which has its own id and time, to `writer`'s stream in the events folder `dir`.
+///
+/// # Errors
+/// The stream cannot be written, or is a link.
+pub fn append_event(dir: &Path, writer: &str, event: &Event) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let file = dir.join(stream_name(writer));
+    if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(io::Error::other(format!("{} is a link", file.display())));
+    }
     let mut stream = fs::OpenOptions::new()
         .create(true)
         .read(true)
         .append(true)
         .open(&file)?;
     let torn = ends_torn(&mut stream)?;
-    stream.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, event.line()).as_bytes())?;
-    Ok(Some(event))
+    stream.write_all(format!("{}{}\n", if torn { "\n" } else { "" }, event.line()).as_bytes())
 }
 
 /// Whether the stream's last line lacks its newline: an append an interruption cut short.
@@ -160,6 +169,20 @@ pub fn writer(role: &str) -> String {
 pub fn read(site: &Site) -> Merged {
     site.path("events")
         .map_or_else(Merged::default, |dir| read_folder(&dir))
+}
+
+/// The events of `writer`'s own stream in the events folder `dir`, oldest first; empty when it has
+/// none.
+///
+/// # Errors
+/// The stream is there and cannot be read.
+pub fn read_stream(dir: &Path, writer: &str) -> io::Result<Vec<Event>> {
+    let name = stream_name(writer);
+    match fs::read_to_string(dir.join(&name)) {
+        Ok(text) => Ok(merge(&[(name, text)]).events),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Every stream in the events folder `dir`, merged; empty when it holds none.

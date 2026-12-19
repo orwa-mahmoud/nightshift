@@ -11,6 +11,7 @@ macro_rules! put {
 
 pub mod agent_facts;
 pub mod agent_identity;
+pub mod allowance;
 pub mod archive;
 pub mod ask;
 pub mod attachment;

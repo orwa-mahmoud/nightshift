@@ -32,6 +32,8 @@ pub enum Kind {
     Attempt,
     /// A usage reading: tokens and model.
     Usage,
+    /// What a host says is left of the subscription an agent draws on.
+    Allowance,
     /// A command an agent ran, as its host reported it ended.
     Command,
     /// An attributed action: who did what to which revision, signed or not.
@@ -54,6 +56,7 @@ impl Kind {
             Self::Check => "check",
             Self::Attempt => "attempt",
             Self::Usage => "usage",
+            Self::Allowance => "allowance",
             Self::Command => "command",
             Self::Action => "action",
         }
@@ -74,6 +77,7 @@ impl Kind {
             Self::Check,
             Self::Attempt,
             Self::Usage,
+            Self::Allowance,
             Self::Command,
             Self::Action,
         ]

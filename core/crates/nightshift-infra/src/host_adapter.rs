@@ -12,6 +12,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::allowance::{self as said, Reading};
+
 use crate::fence::lease_pid_live;
 use crate::hosts::{Listing, Registration};
 use crate::lease;
@@ -88,6 +90,19 @@ pub trait HostAdapter {
     /// A reading could not be recorded.
     fn read_usage(&self, _site: &Site, _session: &str, _source: &str) -> io::Result<()> {
         Ok(())
+    }
+
+    /// What `record`, a conversation's own record or a headless worker's output, says is left of
+    /// the host's subscription, oldest first. `limited` holds the refusals already on record,
+    /// which a later reply may lift. A host that says nothing gives nothing.
+    fn allowance(&self, _record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        Vec::new()
+    }
+
+    /// The digest of the account `session` draws on, asked from inside that session's own hooks.
+    /// `None` when the host's records do not settle it.
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        None
     }
 
     /// What this host records after a pulse of the conversation that owns the shift.
@@ -263,6 +278,10 @@ pub fn worker_usage_record(site: &Site) {
     if let Some(adapter) = for_host(&host) {
         if let Err(e) = adapter.worker_usage(site, &log) {
             eprintln!("nightshift: the worker's usage was not recorded: {e}");
+        }
+        let session = session_line(site, 1);
+        if let Err(e) = crate::allowance::observe_output(site, adapter, &session, &log) {
+            eprintln!("nightshift: the worker's allowance was not recorded: {e}");
         }
     }
 }
@@ -446,6 +465,28 @@ impl HostAdapter for Claude {
         }
     }
 
+    fn allowance(&self, record: &Path, limited: &[Reading]) -> Vec<Reading> {
+        said::claude(crate::allowance::tail(record).lines(), limited)
+    }
+
+    /// The desktop app signs its own conversations in and names their account in the environment,
+    /// which a worker started from one inherits although it signs in as the CLI does. A key or a
+    /// token in the environment stands for an account nothing names.
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        let env = |name: &str| std::env::var(name).unwrap_or_default();
+        if CLAUDE_CREDENTIALS.iter().any(|name| !env(name).is_empty()) {
+            return None;
+        }
+        let worker = !env("NIGHTSHIFT_LEASE_NONCE").is_empty();
+        if env("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop" && !worker {
+            return said::claude_account_of(
+                &env("CLAUDE_CODE_ORGANIZATION_UUID"),
+                &env("CLAUDE_CODE_ACCOUNT_UUID"),
+            );
+        }
+        said::claude_account(&crate::host_checks::claude_state()?)
+    }
+
     /// Claude Code's limit note, its override of a blocking stop hook, or a usage-limit API error.
     fn limit_turn_ended(&self, record: &Path, override_too: bool) -> bool {
         crate::limits::claude_limit_turn(record, override_too)
@@ -595,6 +636,19 @@ impl HostAdapter for Codex {
         true
     }
 
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        said::codex(crate::allowance::tail(record).lines())
+    }
+
+    fn allowance_account(&self, _site: &Site, _session: &str) -> Option<String> {
+        if std::env::var_os("CODEX_API_KEY").is_some_and(|key| !key.is_empty()) {
+            return None;
+        }
+        let home = crate::paths::home().unwrap_or_default();
+        let text = fs::read_to_string(codex_home(&home).join("auth.json")).ok()?;
+        said::codex_account(&serde_json::from_str(&text).ok()?)
+    }
+
     /// The rollout's last completed turn failed with the usage-limit error.
     fn limit_turn_ended(&self, record: &Path, _override_too: bool) -> bool {
         crate::limits::codex_turn_error(record) == "usage_limit_exceeded"
@@ -643,11 +697,29 @@ impl HostAdapter for Antigravity {
         true
     }
 
+    /// Antigravity prints a refusal as its last words, and nothing while it is served. It names
+    /// the account only by email, so the account stays unknown.
+    fn allowance(&self, record: &Path, _limited: &[Reading]) -> Vec<Reading> {
+        crate::allowance::last_line(record)
+            .and_then(|(line, at)| said::antigravity(&line, at))
+            .into_iter()
+            .collect()
+    }
+
     /// Cancelling the turn in the agent panel sends `USER_CANCELED`.
     fn stop_released(&self, stop_status: &str) -> bool {
         stop_status == "USER_CANCELED"
     }
 }
+
+/// The environment variables that sign Claude Code in to something other than its own login.
+const CLAUDE_CREDENTIALS: [&str; 5] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+];
 
 /// Where Claude Code keeps its plugins.
 fn claude_plugins(home: &Path) -> PathBuf {

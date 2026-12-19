@@ -17,7 +17,8 @@ use nightshift_infra::shift_end::{self, rule};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
-    clock, evidence, gate_usage, hook_io, hosts, list_history, shift_log, status, usage, worker,
+    allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, pulse, shift_log, status,
+    usage, worker,
 };
 
 use super::Hook;
@@ -661,6 +662,7 @@ fn owned(
         ));
     }
     let transcript = Path::new(&hook.input.transcript);
+    note_allowance(gate, transcript);
     release_for_helpers(gate)
         .or_else(|| release_blocked_worker(gate, transcript))
         .or_else(|| release_at_limit(gate, transcript))
@@ -729,6 +731,19 @@ fn release_blocked_worker(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> 
         ),
     );
     Some(Answer::Release)
+}
+
+/// Records what the host said of its subscription as the turn ended, a refusal above all: no tool
+/// call follows one.
+fn note_allowance(gate: &Gate<'_>, transcript: &Path) {
+    let hook = gate.hook;
+    let session = hook.input.session_id.as_str();
+    if !pulse::usage_wanted(&gate.site, session) {
+        return;
+    }
+    if let Err(e) = allowance::observe(&gate.site, hook.adapter, session, transcript, false) {
+        eprintln!("nightshift: the allowance was not recorded: {e}");
+    }
 }
 
 /// A usage limit ends the turn whatever the gate answers: release with the shift still armed,
