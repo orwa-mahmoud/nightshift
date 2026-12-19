@@ -7,7 +7,7 @@ use std::path::Path;
 use nightshift_domain::session_words::codex_identity_kind;
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
-use nightshift_infra::{limits, watch};
+use nightshift_infra::{limits, progress, watch};
 
 use super::{Baseline, Clocked, Programs, Spawned, Watch, WatchHost};
 
@@ -95,7 +95,7 @@ impl Codex {
 
     fn spawn_rung(w: &mut Watch, rung: usize) -> Spawned {
         w.link_work_target();
-        let open_before = w.open_boxes();
+        let before = progress::read(&w.site).snapshot;
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "codex");
         if nightshift_infra::recovery::refusal(&scope).is_some() {
             w.refuse_scope(&scope, true);
@@ -139,7 +139,7 @@ impl Codex {
             return Spawned::Failed;
         }
         let limited = limits::codex_turn_error(Path::new(&rollout(w))) == "usage_limit_exceeded";
-        if watch::revival_proved(&w.site, w.interval_min, open_before, limited) {
+        if watch::revival_proved(&w.site, w.interval_min, &before, limited) {
             return Spawned::Revived;
         }
         w.log("watchman: revival child returned without moving the shift — not counting it as a resume");

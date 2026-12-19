@@ -103,7 +103,7 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
     let Ok((generation, nonce)) = lease::takeover(site, r.session, r.host) else {
         return Child::LeaseRefused;
     };
-    let mark = crate::worker::progress_mark(site);
+    crate::progress::mark_launch(site, &nonce);
     let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
     let (out, err) = if cli_worker {
         let Some(log) = site.path("worker-output") else {
@@ -134,7 +134,6 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         .env("NIGHTSHIFT_REVIVAL", "1")
         .env("NIGHTSHIFT_LEASE_GENERATION", generation.to_string())
         .env("NIGHTSHIFT_LEASE_NONCE", &nonce)
-        .env("NIGHTSHIFT_WORKER_MARK", &mark)
         .env("NIGHTSHIFT_WORKER_MODEL", &model)
         .env("NIGHTSHIFT_WORKER_EFFORT", &effort)
         .stdin(Stdio::null())

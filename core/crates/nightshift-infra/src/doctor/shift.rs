@@ -5,6 +5,7 @@ use super::{
     command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Origin, Record, Report,
     Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
+use crate::{progress, status};
 
 /// The runtime markers as read, reported after the state version.
 pub(super) struct Markers {
@@ -37,11 +38,10 @@ pub(super) fn markers(r: &mut Report, site: &Site, seen: &mut Seen) -> Markers {
     if is_link(&stall_path) {
         r.warn("stall path is not a usable file");
     } else if stall_path.is_file() {
-        stall = fs::read_to_string(&stall_path)
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        stall = status::stall_attempts(site);
+        for why in progress::unread(site) {
+            r.warn(format!("progress could not be read in full: {why}"));
+        }
     }
     r.fact(if seen.armed {
         "shift is armed"

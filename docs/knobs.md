@@ -238,8 +238,15 @@ copy of the rules file, and confirms `ns shift-policy resolve` still reads it.
 **Two cadences have no env override.** `watchRetrySeconds` is the space-separated pause list
 between revival attempts in one wake (shipped `"30 120"`), and `longUnitWarnMinutes` is `0` by
 default — set it positive to have the shift log warn that a live unit has run that many minutes
-with no durable checkpoint. It never resets or replaces the stall counter. Edit both in
+without progress. It never resets or replaces the stall counter. Edit both in
 `rules.json` between shifts.
+
+**What counts as progress.** The stall count, the long-unit warning and the watchman read the same
+thing: an item worked off, an evidence checkpoint, a new commit on the shift's branch or on the
+branch of an agent it handed an item to, merged or not, and anything new an agent wrote in a
+receipt, the snag log or the shift log. What the runtime writes itself never counts, and neither does
+work on branches the shift does not own. When a worktree or a record cannot be read, the shift log
+and Doctor say which one and what to do, and no stop attempt counts as stuck until it can.
 
 **Revival after a usage limit.** `watchAfterUsageLimit` (shipped `true`) lets the watchman revive a
 shift that stopped on a usage limit: on Codex it waits for the reset time Codex reported, then
