@@ -115,6 +115,8 @@ export const CharacterSkills = ({ skills, listing, onChange }: Readonly<{
           />
         ))}
       <Select
+        // A new picker after each change, so the words that found the last skill do not stay in it.
+        key={skills.map(valueOf).join(" ")}
         aria-label={t("skills.add")}
         placeholder={groups.length === 0 ? t("skills.noneToAdd") : t("skills.add")}
         data={groups}

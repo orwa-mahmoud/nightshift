@@ -51,7 +51,8 @@ Skills come from sources, listed under **Skills** on the Characters page:
   one-line description and the instructions. Change its description or instructions at any time.
 - **Libraries** — local folders of skill packages you add by a name and the folder's full path.
   Nightshift finds every `SKILL.md` in the folder and a few levels below it, skipping hidden
-  folders, `node_modules` and `target`. It only reads a library: it never changes, installs or runs
+  folders, `node_modules` and `target`. A linked folder that is itself a skill counts; links to
+  other folders are not followed. It only reads a library: it never changes, installs or runs
   anything in one.
 
 A skill is known by its source and its key, so two libraries can each hold a skill of the same

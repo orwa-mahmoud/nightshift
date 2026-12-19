@@ -65,7 +65,7 @@ const CharacterActions = ({ character, acts }: Readonly<{ character: Character; 
   const name = { name: character.name };
   return (
     <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         {!character.retired && (
           <Button size="compact-xs" variant="light" leftSection={<IconPencil size={14} />} aria-label={t("actions.editOf", name)} onClick={() => { acts.onEdit(character); }}>
             {t("actions.edit")}

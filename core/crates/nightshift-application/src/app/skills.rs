@@ -499,9 +499,9 @@ impl Skills {
         // Before the person's first skill their folder is not there, and nothing can be inside it.
         let own = std::fs::canonicalize(self.personal_folder())
             .unwrap_or_else(|_| self.personal_folder());
-        if path.starts_with(own) {
+        if path.starts_with(&own) || own.starts_with(&path) {
             return Err(SkillError::Invalid(
-                "your own skills are already offered: add a folder outside them".to_owned(),
+                "your own skills are already offered: add a folder that neither holds them nor is inside them".to_owned(),
             ));
         }
         let libraries = self.libraries()?;

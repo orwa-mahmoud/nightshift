@@ -55,7 +55,8 @@ pub fn read(folder: &Path) -> Result<Package, String> {
 
 /// Every package under `root`, by folder in name order: `root` itself when it holds a
 /// `SKILL.md`, else each folder below it that does, a few levels down at most. A package's own
-/// folders are not looked into, and links are not followed.
+/// folders are not looked into. A linked folder that is itself a package counts, as installers
+/// that link skills into place leave them; a link to any other folder is not followed.
 ///
 /// # Errors
 /// `root` is not there, or it or a folder in it cannot be read.
@@ -98,7 +99,8 @@ fn walk(folder: &Path, depth: usize, found: &mut Vec<Found>) -> Result<(), Strin
         let entry = entry.map_err(listing)?;
         let kind = entry.file_type().map_err(listing)?;
         let name = entry.file_name();
-        if kind.is_dir() && !passed_over(&name.to_string_lossy()) {
+        let linked_package = kind.is_symlink() && entry.path().join(SKILL_FILE).is_file();
+        if (kind.is_dir() || linked_package) && !passed_over(&name.to_string_lossy()) {
             below.push(entry.path());
         }
     }
@@ -277,6 +279,25 @@ mod tests {
             "{again}"
         );
         assert!(create(&personal, &copied).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_package_is_found_and_a_link_to_another_folder_is_not_followed() {
+        let root = folder("linked-packages");
+        package(&root.join("store/pdf"), "pdf");
+        let lib = root.join("lib");
+        fs::create_dir_all(&lib).expect("made");
+        std::os::unix::fs::symlink(root.join("store/pdf"), lib.join("pdf")).expect("linked");
+        // Links back to a folder above would be walked for ever if they were followed.
+        std::os::unix::fs::symlink(&root, lib.join("around")).expect("linked");
+        let keys: Vec<String> = scan(&lib)
+            .expect("it is read")
+            .into_iter()
+            .map(|f| f.package.expect("it reads").key)
+            .collect();
+        assert_eq!(keys, ["pdf"]);
         let _ = fs::remove_dir_all(&root);
     }
 

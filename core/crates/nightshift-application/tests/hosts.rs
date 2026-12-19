@@ -3647,6 +3647,29 @@ fn each_agent_is_offered_its_characters_enabled_skills_once_with_where_to_read_t
 }
 
 #[test]
+fn a_library_that_holds_the_persons_own_skills_is_refused() {
+    let computer = Computer::new("skills-own");
+    computer.install_all();
+    let (_chat, _councils, _characters, skills) = skills_on(&computer);
+    let listing = skills.list().expect("the skills are listed");
+    let own = std::path::PathBuf::from(
+        listing["sources"][0]["path"]
+            .as_str()
+            .expect("the person's own come first"),
+    );
+    std::fs::create_dir_all(&own).expect("the folder is made");
+    for path in [own.as_path(), own.parent().expect("it has a parent")] {
+        assert!(
+            skills
+                .add_library(&json!({ "name": "Mine", "path": path.to_string_lossy() }))
+                .is_err(),
+            "{} would list the same skills twice",
+            path.display()
+        );
+    }
+}
+
+#[test]
 fn a_missing_library_keeps_the_characters_skill_unoffered_until_its_folder_is_added_again() {
     let computer = Computer::new("skills-missing");
     computer.install_all();

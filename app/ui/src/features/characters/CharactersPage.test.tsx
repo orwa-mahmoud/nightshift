@@ -147,8 +147,9 @@ describe("the characters page", () => {
     expect(row).toHaveTextContent("Fill PDF forms.");
     expect(row).toHaveTextContent("Team");
     // The other library's skill of the same name is offered on its own.
-    await userEvent.click(within(form).getByRole("combobox", { name: "Add a skill" }));
+    await userEvent.type(within(form).getByRole("combobox", { name: "Add a skill" }), "aloud");
     await userEvent.click(await screen.findByRole("option", { name: "pdf — Read PDFs aloud." }));
+    expect(within(form).getByRole("combobox", { name: "Add a skill" })).toHaveValue("");
     await userEvent.click(within(form).getByRole("switch", { name: "Use pdf (Team)" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => {
