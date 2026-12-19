@@ -322,17 +322,6 @@ enum Inside {
 
 const BOX_PREFIX: &str = "- [ ] **";
 
-fn verifies(line: &str) -> bool {
-    let text = line.trim_start();
-    let text = text
-        .strip_prefix("- ")
-        .or_else(|| text.strip_prefix("* "))
-        .unwrap_or(text);
-    text.trim_start()
-        .strip_prefix("Verify:")
-        .is_some_and(|value| !value.trim().is_empty())
-}
-
 /// The first boxed block is the one copied into the plan.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Pasteable {
@@ -428,7 +417,7 @@ impl Scan {
             Inside::Text { boxed, verify } => {
                 self.inside = Inside::Text {
                     boxed: boxed || line.starts_with(BOX_PREFIX),
-                    verify: verify || (boxed && verifies(line)),
+                    verify: verify || (boxed && crate::plan_edit::names_a_check(line)),
                 };
             }
             Inside::Block => {}

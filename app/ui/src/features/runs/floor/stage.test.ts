@@ -4,6 +4,7 @@ import { castOf } from "./cast";
 import { playOn } from "./playback";
 import { floorAt } from "./replay";
 import { SIX_ITEMS, sixAt } from "./six-runs.fixture";
+import { seatingAt } from "./seating";
 import { stageAt } from "./stage";
 
 const seat = (from: string, to: string | null, itemId: string, host: string, model: string, role: TimelineSeat["role"] = null): TimelineSeat => ({
@@ -49,7 +50,7 @@ describe("the workshop at a moment", () => {
     const { actors, papers } = stageAt(floorAt(items, events, at), cast, at);
     const name = (id: string) => cast.figures.find((figure) => figure.id === id)?.name;
     return {
-      atDesks: actors.filter((actor) => actor.slot !== null).map((actor) => [name(actor.figureId), actor.papers, actor.asleep]),
+      atDesks: actors.filter((actor) => actor.seat !== null).map((actor) => [name(actor.figureId), actor.papers, actor.asleep]),
       hanging: papers.filter((paper) => paper.holders.length === 0).map((paper) => paper.itemId),
       waiting: actors.filter((actor) => actor.waits).map((actor) => name(actor.figureId)),
     };
@@ -82,9 +83,9 @@ describe("the workshop at a moment", () => {
       ["a1aa", "b2bb", "c3cc"].map((item, index) => seat(["06:00", "06:05", "06:20"][index] ?? "06:00", null, item, "cursor", "grok-4.7", "helper")),
       { host: "claude", model: "claude-opus-5-5" },
     );
-    const helpers = twice.turns.filter((turn) => turn.slot > 0);
+    const helpers = twice.turns.filter((turn) => turn.workerId !== "coordinator");
     expect(new Set(helpers.map((turn) => turn.figureId)).size).toBe(2);
-    expect(helpers[2]).toMatchObject({ figureId: helpers[0]?.figureId, slot: helpers[0]?.slot });
+    expect(helpers[2]?.figureId).toBe(helpers[0]?.figureId);
   });
 });
 
@@ -110,16 +111,17 @@ describe("an item that changes hands", () => {
 
   it("leaves the paper on the empty desk, neither done nor failed, and seats the next one there", () => {
     const paper = at("06:21").papers.find((each) => each.itemId === "b2bb");
-    expect(paper).toMatchObject({ state: "working", failed: false, holders: [], left: { slot: 1 } });
-    expect(at("06:30").actors.filter((actor) => actor.slot === 1).map((actor) => name(actor.figureId))).toEqual(["GPT 6.2"]);
+    expect(paper).toMatchObject({ state: "working", failed: false, holders: [], left: { chair: { side: "near", index: 0 } } });
+    expect(at("06:30").actors.filter((actor) => actor.seat?.deskId === "b2bb" && actor.seat.index === 0).map((actor) => name(actor.figureId))).toEqual(["GPT 6.2"]);
     expect(at("06:30").papers.find((each) => each.itemId === "b2bb")?.left).toBeNull();
   });
 
   it("keeps the empty desk its place while its paper lies there, and seats a helper of another item elsewhere", () => {
     const other = [...events, moment("helper-joined", "06:11", "c3cc", "helper")];
     const busy = castOf(other, [seat("06:11", null, "c3cc", "cursor", "grok-4.7", "helper")]);
-    expect(busy.turns.find((turn) => turn.workerId === "helper-c3cc")?.slot).toBe(2);
-    expect(busy.turns.filter((turn) => turn.workerId === "helper-b2bb").map((turn) => turn.slot)).toEqual([1, 1, 1]);
+    const places = (time: string) => Object.fromEntries(seatingAt(busy.seating, Date.parse(sixAt(time))).desks.map((desk) => [desk.id, desk.place]));
+    expect(places("06:11").c3cc).not.toBe(places("06:11").b2bb);
+    expect(places("06:30")).toMatchObject(places("06:11"));
   });
 
   it("numbers the figures of one model at work at once, the main agent's among them", () => {
@@ -167,7 +169,7 @@ describe("who reads and who brings a decision to the board", () => {
   });
 
   it("has a reviewer read its paper, and nobody else at a desk", () => {
-    const readers = stage("06:28").actors.filter((actor) => actor.slot !== null).map((actor) => [name(actor.figureId), actor.reads]);
+    const readers = stage("06:28").actors.filter((actor) => actor.seat !== null).map((actor) => [name(actor.figureId), actor.reads]);
     expect(readers).toEqual([["Opus 5.5", false], ["GPT 6.2", true]]);
   });
 });

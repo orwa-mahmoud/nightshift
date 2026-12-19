@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AUTH, ERROR_CODES } from "../contracts/api.js";
-import { ASK_OWNER_RUN } from "../contracts/plans.js";
+import { ASK_OWNER_RUN, PLAN_LACKS } from "../contracts/plans.js";
 import type { AskOwnerSettings, Decision, DecisionAnsweredBody, Plan, WorkerDefaults } from "../contracts/plans.js";
 import type { RunsResponse } from "../contracts/runs.js";
 import { nsCommand, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
@@ -81,17 +81,17 @@ const ns = (verb: string, project: string, args: readonly string[]) =>
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
   const state = join(project, ".nightshift");
-  await mkdir(join(state, "staging/plans"), { recursive: true });
-  await mkdir(join(state, "staging/records"), { recursive: true });
+  await mkdir(join(state, "plans/alpha"), { recursive: true });
+  await mkdir(join(state, "plans/beta"), { recursive: true });
   await mkdir(join(state, "inbox/decisions"), { recursive: true });
-  await mkdir(join(state, "runs/live"), { recursive: true });
-  await mkdir(join(state, "run"), { recursive: true });
+  await mkdir(join(state, "shifts/live"), { recursive: true });
+  await mkdir(join(state, "runtime"), { recursive: true });
   await mkdir(join(state, "archive"), { recursive: true });
-  await writeFile(join(state, "state-version"), "3\n");
+  await writeFile(join(state, "state-version"), "4\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
-  await writeFile(join(state, "staging/plans/alpha.md"), ALPHA);
-  await writeFile(join(state, "staging/plans/beta.md"), BETA);
-  await writeFile(join(state, "runs/live/punch-list.md"), PUNCH);
+  await writeFile(join(state, "plans/alpha/punch-list.md"), ALPHA);
+  await writeFile(join(state, "plans/beta/punch-list.md"), BETA);
+  await writeFile(join(state, "shifts/live/punch-list.md"), PUNCH);
   await writeFile(join(state, "inbox/decisions/keep-the-name-k7qm.md"), DECISION);
   await run("git", ["init", "-q"], { cwd: project });
   await run("git", ["config", "user.email", "dev@example.com"], { cwd: project });
@@ -136,7 +136,7 @@ describe("plans and decisions", () => {
   it("asks live: the settings a project and a run keep, one answer that takes effect once, and a late one as a follow-up", async () => {
     const asked = (id: string, until: number, onTimeout: string) =>
       `---\nkind: decision\nid: ${id}\nrun: live\nstatus: open\ncreated: 2026-11-18 07:05 (UTC+04:00)\nask-until: ${String(until)}\non-timeout: ${onTimeout}\nask-state: shown\n---\n# Pick the store ${id}\n\nDefault: the first.\n`;
-    const decisionsDir = join(project, ".nightshift/runs/live/inbox/decisions");
+    const decisionsDir = join(project, ".nightshift/shifts/live/inbox/decisions");
     await mkdir(decisionsDir, { recursive: true });
     const soon = Math.floor(Date.now() / 1000) + 600;
     await writeFile(join(decisionsDir, "pick-the-store-l1ve.md"), asked("l1ve", soon, "default"));
@@ -177,7 +177,7 @@ describe("plans and decisions", () => {
     expect((await call("POST", `/api/projects/${projectId}/decisions/l8te`, late)).status).toBe(200);
     expect((await call("POST", `/api/projects/${projectId}/decisions/l8te`, { answer: "answer", submission: "window-a-3" })).status).toBe(400);
 
-    const messages = await readFile(join(project, ".nightshift/runs/live/inbox/messages.md"), "utf8");
+    const messages = await readFile(join(project, ".nightshift/shifts/live/inbox/messages.md"), "utf8");
     expect(messages.split("\n## Owner").length - 1).toBe(2);
     expect(messages).toContain("Answer to the decision 'Pick the store l1ve' (l1ve): approved. The first.");
     expect(messages).toContain("(l8te): answered. Use the second. This answer came after the default was applied: it is a follow-up.");
@@ -192,7 +192,7 @@ describe("plans and decisions", () => {
     expect(one.plan.contract.includes("## Items")).toBe(false);
     const decisions = (await (await call("GET", `/api/projects/${harborId}/decisions`)).json()) as { decisions: Decision[] };
     expect(decisions.decisions.filter((decision) => decision.state === "open" && !decision.notice).map((decision) => decision.id)).toEqual(["k7qm"]);
-    expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/2026-11-18/runs/export-notes/receipts/02-keep-the-column-heading-n2co.md");
+    expect(decisions.decisions.find((decision) => decision.id === "k7qm")?.receipt).toBe("archive/export-notes/receipts/02-keep-the-column-heading-n2co.md");
     const workers = (await (await call("GET", `/api/projects/${harborId}/workers`)).json()) as { workers: WorkerDefaults };
     expect(workers.workers.helper).toEqual({ host: "", model: "", effort: "" });
     const templates = (await (await call("GET", `/api/projects/${harborId}/contract-templates`)).json()) as { templates: { id: string; text: string }[] };
@@ -213,8 +213,8 @@ describe("plans and decisions", () => {
     const created = await call("POST", `/api/projects/${projectId}/plans`, { name: "Gamma" });
     expect(created.status).toBe(200);
     await ns("plan-new", direct, ["--name", "Gamma"]);
-    expect(await readFile(join(project, ".nightshift/staging/plans/gamma.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/staging/plans/gamma.md"), "utf8"),
+    expect(await readFile(join(project, ".nightshift/plans/gamma/punch-list.md"), "utf8")).toBe(
+      await readFile(join(direct, ".nightshift/plans/gamma/punch-list.md"), "utf8"),
     );
 
     const assigned = await call("POST", `/api/projects/${projectId}/plans/alpha/items/aa11/assignment`, {
@@ -235,8 +235,8 @@ describe("plans and decisions", () => {
       "--fallback",
       "claude; cursor model gpt-5.6-sol effort xhigh",
     ]);
-    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toBe(
-      await readFile(join(direct, ".nightshift/staging/plans/alpha.md"), "utf8"),
+    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).toBe(
+      await readFile(join(direct, ".nightshift/plans/alpha/punch-list.md"), "utf8"),
     );
 
     const answered = await call("POST", `/api/projects/${projectId}/decisions/k7qm`, { answer: "approve", by: "Mina Chen", note: "keep it" });
@@ -247,6 +247,27 @@ describe("plans and decisions", () => {
 
   });
 
+  it("reads every plain way of saying how an item is checked, after a save and a reopen, and keeps the other warnings", async () => {
+    const path = `/api/projects/${projectId}/plans/alpha`;
+    const file = join(project, ".nightshift/plans/alpha/punch-list.md");
+    const uncheckedItems = async () => {
+      const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
+      expect(plan.lacks.map((lack) => lack.kind)).toContain(PLAN_LACKS.evidence);
+      return plan.lacks.find((lack) => lack.kind === PLAN_LACKS.verify)?.items ?? [];
+    };
+    await writeFile(file, ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move."));
+    expect(await uncheckedItems()).toEqual([2]);
+    const save = async (verify: string) => {
+      const { plan } = (await (await call("GET", path)).json()) as { plan: Plan };
+      expect((await call("POST", `${path}/edits`, { op: "change", item: "bb22", verify, revision: plan.items[1]?.revision })).status).toBe(200);
+      return uncheckedItems();
+    };
+    expect(await save("<!-- how -->")).toEqual([2]);
+    expect(await save("by looking at the pier")).toEqual([]);
+    expect(await save("the pier is in place")).toEqual([]);
+    expect(await readFile(file, "utf8")).toBe(ALPHA.replace("- Verify: stays", "- Verify by reading it twice").replace("- Verify: the move", "- Verify the move.\n  - Verify: the pier is in place"));
+  });
+
   it("keeps the files a suggestion names on an item that another worker is chosen for", async () => {
     const work = `/api/projects/${projectId}/plans/alpha/work`;
     const suggested = await call("POST", work, { op: "suggest", items: [{ item: "aa11", seat: { host: "claude" }, why: "It is short.", files: ["src/tide.ts"] }] });
@@ -255,14 +276,14 @@ describe("plans and decisions", () => {
     const { work: now } = (await (await call("GET", work)).json()) as { work: { order: { items: { number: number; files: string[] }[] }; suggestions: unknown[] } };
     expect(now.order.items.find((item) => item.number === 1)?.files).toEqual(["src/tide.ts"]);
     expect(now.suggestions).toEqual([]);
-    expect(await readFile(join(project, ".nightshift/staging/plans/alpha.md"), "utf8")).toContain("Builder: codex");
+    expect(await readFile(join(project, ".nightshift/plans/alpha/punch-list.md"), "utf8")).toContain("Builder: codex");
   });
 
   it("refuses a bad request, an unknown project and a default while a shift is armed", async () => {
     expect((await call("POST", `/api/projects/${projectId}/workers`, {})).status).toBe(400);
     expect((await call("GET", `/api/projects/no-such-project/plans`)).status).toBe(404);
-    await mkdir(join(project, ".nightshift/runs/live/run"), { recursive: true });
-    await writeFile(join(project, ".nightshift/runs/live/run/.shift-armed"), "");
+    await mkdir(join(project, ".nightshift/shifts/live/runtime"), { recursive: true });
+    await writeFile(join(project, ".nightshift/shifts/live/runtime/.shift-armed"), "");
     const before = await readFile(join(project, ".nightshift/rules.json"), "utf8");
     const refused = await call("POST", `/api/projects/${projectId}/workers`, { role: "helper", host: "cursor" });
     expect(refused.status).toBe(409);

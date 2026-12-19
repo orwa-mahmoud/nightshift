@@ -5,8 +5,10 @@ import { AUTHORITY, DELEGATION_PATHS, PERSON_CLICK_HEADER, REQUESTER } from "@co
 import { AllowedHere } from "@features/chat/AllowedHere";
 import { ActionCatalog, type CallOrigin } from "@shared/catalog/catalog";
 import { askAuthority } from "@shared/delegation/api";
+import { Dialog } from "@shared/ui/Dialog";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { overviewOf } from "../../test/agents";
 import { stubFetch } from "../../test/fetch-stub";
@@ -24,14 +26,20 @@ const ACTIONS: readonly Pick<ActionDescriptor, "key" | "kind">[] = [
 let granted: Delegation[];
 let grants: { change: DelegationChange; byPerson: boolean }[];
 
-const open = () => {
+/** A form a person is filling in when an agent asks. */
+const FormBehind = () => {
+  const [opened, setOpened] = useState(true);
+  return <Dialog opened={opened} onClose={() => { setOpened(false); }} title="A form"><input aria-label="Notes" /></Dialog>;
+};
+
+const open = (behind?: ReactNode) => {
   const catalog = new ActionCatalog();
   catalog.setAuthority(askAuthority);
   const ran: string[] = [];
   for (const action of ACTIONS) {
     catalog.register({ descriptor: { ...action, description: "An action.", arguments: NO_ARGUMENTS, jsonSchema: {}, projectArgument: "projectId" }, run: (args) => { ran.push([action.key, args.decisionId].join(" ")); } });
   }
-  renderWithProviders(<><ApprovalPrompt /><AllowedHere sessionId="s1" /></>, { catalog });
+  renderWithProviders(<><ApprovalPrompt />{behind}<AllowedHere sessionId="s1" /></>, { catalog });
   let calls = 0;
   const ask = async (key: string, args: Record<string, unknown>, conversation = "s1") => {
     calls += 1;
@@ -76,6 +84,20 @@ describe("asking before an agent's change", () => {
     });
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it("takes Escape as a no to the request alone, and keeps a dialog behind it with what was typed there", async () => {
+    const { ask, ran } = open(<FormBehind />);
+    await userEvent.type(await screen.findByLabelText("Notes"), "half a sentence");
+    const { answer: receipt } = await ask(...answer("a1"));
+    await screen.findByTestId("approval");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByTestId("approval")).toBeNull(); });
+    expect(receipt()).toMatchObject({ status: RECEIPT_STATUSES.rejected });
+    expect(ran).toEqual([]);
+    expect(screen.getByLabelText("Notes")).toHaveValue("half a sentence");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => { expect(screen.queryByLabelText("Notes")).toBeNull(); });
+  });
 
   it("asks in the person's words with the record's title, never its ids, and a title that says otherwise changes nothing", async () => {
     const { ask, ran } = open();

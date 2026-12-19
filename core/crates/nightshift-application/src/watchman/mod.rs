@@ -269,13 +269,8 @@ impl Watch {
     }
 
     fn deadline_passed(&self) -> bool {
-        let file = nightshift_infra::fence::deadline_file(&self.site);
-        let policy = nightshift_infra::work_target::policy_deadline(&self.site);
-        let target = match (file, policy) {
-            (Some(f), Some(p)) => Some(f.min(p)),
-            (f, p) => f.or(p),
-        };
-        target.is_some_and(|t| nightshift_infra::clock::epoch_now() >= t)
+        nightshift_infra::deadline::in_force(&self.site)
+            .is_some_and(|t| nightshift_infra::clock::epoch_now() >= t)
     }
 
     /// The recorded conversation's process: its pid and start time.
@@ -606,7 +601,14 @@ fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -
             h.clock_out_how()
         )),
     }
-    match h.clock_out(w, why) {
+    let mut clocked = h.clock_out(w, why);
+    let failed = matches!(clocked, Clocked::Failed | Clocked::FailedQuiet);
+    if failed && why == "deadline" && !w.deadline_passed() {
+        w.log("watchman: the deadline was extended while the shift was clocking out — it goes on");
+        pace.clock_wait_said = true;
+        clocked = Clocked::Waits;
+    }
+    match clocked {
         Clocked::Ended => {
             w.note(
                 match why {

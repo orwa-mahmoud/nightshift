@@ -1,4 +1,5 @@
-import { Button, type ButtonProps, Group, Modal, Stack, Text } from "@mantine/core";
+import { Button, type ButtonProps, Group, Stack, Text } from "@mantine/core";
+import { Dialog } from "./Dialog";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -17,7 +18,7 @@ interface DialogProps {
 export const ConfirmDialog = ({ opened, title, body, action, onClose, onConfirm }: Readonly<DialogProps>) => {
   const { t } = useTranslation();
   return (
-    <Modal opened={opened} onClose={onClose} title={title}>
+    <Dialog opened={opened} onClose={onClose} title={title}>
       <Stack gap="md" onClick={(event) => { event.stopPropagation(); }}>
         <Text component="div" size="sm">
           {body ?? t("confirm.irreversible")}
@@ -37,7 +38,7 @@ export const ConfirmDialog = ({ opened, title, body, action, onClose, onConfirm 
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };
 

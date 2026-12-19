@@ -11,17 +11,22 @@ const LONGEST_MS = 2.6 * SECOND_MS;
 /** A gap this long or longer takes the longest. */
 const LONG_GAP_MS = 60 * 60 * SECOND_MS;
 
+/** How many milliseconds of the shift pass in one of the viewer's on the way to the next moment; 1 once there is none. */
+export const paceOf = (times: readonly number[], from: number, speed: Speed): number => {
+  const next = times.find((time) => time > from);
+  if (next === undefined) return 1;
+  const gap = next - (times.findLast((time) => time <= from) ?? from);
+  const lasts = SHORTEST_MS + (LONGEST_MS - SHORTEST_MS) * Math.sqrt(Math.min(1, gap / LONG_GAP_MS));
+  return (gap * SPEEDS[speed]) / lasts;
+};
+
 /**
  * Where playback stands `passed` milliseconds after `from`. It runs from one moment to the next and
  * never past it, so the floor can act each one out before the next begins.
  */
 export const playOn = (times: readonly number[], from: number, passed: number, speed: Speed): number => {
   const next = times.find((time) => time > from);
-  if (next === undefined) return from;
-  const before = times.findLast((time) => time <= from) ?? from;
-  const gap = next - before;
-  const lasts = SHORTEST_MS + (LONGEST_MS - SHORTEST_MS) * Math.sqrt(Math.min(1, gap / LONG_GAP_MS));
-  return Math.min(next, from + (gap * passed * SPEEDS[speed]) / lasts);
+  return next === undefined ? from : Math.min(next, from + passed * paceOf(times, from, speed));
 };
 
 /** Replay neighbouring returns together for the duration of a walk to the desk.

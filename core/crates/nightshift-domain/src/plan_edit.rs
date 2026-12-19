@@ -14,12 +14,30 @@ use crate::{item_order, plan, plan_records, side_by_side};
 
 const INDENT: &str = "  ";
 const ITEMS: &str = "Items";
+/// What opens and closes a code block.
+const FENCES: [&str; 2] = ["```", "~~~"];
 
-/// A line of an item that says how it is checked, what shows it, or how it is committed.
+/// A line of an item that says how it is checked, what shows it, or how it is committed, by its
+/// name and a colon.
 static FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^- (?:\*\*)?(Verify|Evidence|Commit)(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$")
+    Regex::new(
+        r"(?i)^[-*] (?:\*\*)?(?:(Verify|Verification|How to verify)|(Evidence)|(Commit))(?:\*\*)?:(?:\*\*)?[ \t]*(.*)$",
+    )
+    .expect("compiles")
+});
+/// A line of an item that says how it is checked as a sentence: `Verify by running the tests`.
+static VERIFY_BY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[-*] (?:\*\*)?Verify(?:\*\*)? (by(?:\*\*)?(?::|[ \t]|$).*)$")
         .expect("compiles")
 });
+/// What a check says when it opens with `by`, as `VERIFY_BY` reads it.
+static BY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^by(?:\*\*)?(?::|[ \t]+|$)[ \t]*").expect("compiles"));
+/// What a field can hold and still say nothing: a comment, or a template's `<placeholder>`.
+static SAYS_NOTHING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->|<[^<>:]*>").expect("compiles"));
+/// The words a person leaves where the text is still to come.
+const TO_COME: [&str; 2] = ["tbd", "todo"];
 /// A line the screens show and change on its own.
 static KEPT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
@@ -95,14 +113,54 @@ fn dedented(body: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The field a bullet's first line opens and what that line says of it; `None` for any other line.
+fn field_on(line: &str) -> Option<(Field, String)> {
+    if let Some(c) = VERIFY_BY.captures(line) {
+        let rest = BY.replace(&c[1], "");
+        return Some((Field::Verify, format!("by {rest}").trim().to_owned()));
+    }
+    let c = FIELD.captures(line)?;
+    let field = Field::ALL
+        .into_iter()
+        .zip(1..)
+        .find_map(|(field, group)| c.get(group).map(|_| field))?;
+    Some((field, c[4].to_owned()))
+}
+
+/// Whether what a field says tells a person anything: a comment, a placeholder, a lone `by` or a
+/// mark that the text is still to come does not.
+fn tells(text: &str) -> bool {
+    let text = SAYS_NOTHING.replace_all(text, "");
+    let said = BY.replace(text.trim(), "");
+    let words = said.trim_matches(|c: char| !c.is_alphanumeric());
+    !words.is_empty() && !TO_COME.iter().any(|w| words.eq_ignore_ascii_case(w))
+}
+
+/// Whether a line, with or without its bullet, is an instruction that says how work is checked.
+#[must_use]
+pub fn names_a_check(line: &str) -> bool {
+    let text = line.trim_start();
+    let text = text
+        .strip_prefix("- ")
+        .or_else(|| text.strip_prefix("* "))
+        .unwrap_or(text);
+    field_on(&format!("- {}", text.trim_start()))
+        .is_some_and(|(field, says)| field == Field::Verify && tells(&says))
+}
+
 /// An item's lines as its bullets, each with the lines under it; a code block is never taken apart.
 fn bullets(body: &[String]) -> Vec<Bullet> {
     let mut out: Vec<Bullet> = Vec::new();
-    let mut fenced = false;
+    let mut fence: Option<&str> = None;
     for line in dedented(body) {
-        let opens = line.starts_with("- ") && !fenced;
-        if line.trim_start().starts_with("```") {
-            fenced = !fenced;
+        let opens = (line.starts_with("- ") || line.starts_with("* ")) && fence.is_none();
+        let marks = FENCES
+            .into_iter()
+            .find(|f| line.trim_start().starts_with(f));
+        match fence {
+            None => fence = marks,
+            Some(_) if marks == fence => fence = None,
+            Some(_) => {}
         }
         if !opens {
             match out.last_mut() {
@@ -117,12 +175,7 @@ fn bullets(body: &[String]) -> Vec<Bullet> {
         let kind = if KEPT.is_match(&line) {
             Kind::Kept
         } else {
-            FIELD.captures(&line).map_or(Kind::What, |c| {
-                Field::ALL
-                    .into_iter()
-                    .find(|f| f.word().eq_ignore_ascii_case(&c[1]))
-                    .map_or(Kind::What, Kind::Field)
-            })
+            field_on(&line).map_or(Kind::What, |(field, _)| Kind::Field(field))
         };
         out.push(Bullet {
             kind,
@@ -144,9 +197,7 @@ fn joined(bullets: &[&Bullet]) -> String {
 
 /// What a field's bullet says, its first line without the field's name.
 fn said(bullet: &Bullet) -> String {
-    let first = FIELD
-        .captures(&bullet.lines[0])
-        .map_or_default(|c| c[2].to_owned());
+    let first = field_on(&bullet.lines[0]).map_or_default(|(_, says)| says);
     std::iter::once(first.as_str())
         .chain(
             bullet.lines[1..]
@@ -157,6 +208,17 @@ fn said(bullet: &Bullet) -> String {
         .join("\n")
         .trim()
         .to_owned()
+}
+
+/// What every bullet of `field` says, in order: an item can name two checks on two lines.
+fn said_of(all: &[Bullet], field: Field) -> Option<String> {
+    let said: Vec<String> = all
+        .iter()
+        .filter(|b| b.kind == Kind::Field(field))
+        .map(said)
+        .filter(|s| !s.is_empty())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
 }
 
 /// What an item says under its line, without the lines the screens show on their own.
@@ -174,12 +236,6 @@ pub fn body_text(body: &[String]) -> String {
 #[must_use]
 pub fn parts(body: &[String]) -> Parts {
     let all = bullets(body);
-    let field = |f: Field| {
-        all.iter()
-            .find(|b| b.kind == Kind::Field(f))
-            .map(said)
-            .filter(|s| !s.is_empty())
-    };
     let what = joined(
         &all.iter()
             .filter(|b| b.kind == Kind::What)
@@ -187,17 +243,24 @@ pub fn parts(body: &[String]) -> Parts {
     );
     Parts {
         what: (!what.is_empty()).then_some(what),
-        verify: field(Field::Verify),
-        evidence: field(Field::Evidence),
-        commit: field(Field::Commit),
+        verify: said_of(&all, Field::Verify),
+        evidence: said_of(&all, Field::Evidence),
+        commit: said_of(&all, Field::Commit),
     }
 }
 
-/// A field as its bullet: the name, then what it says, its further lines under it.
+/// A field as its bullet: the name, then what it says, its further lines under it. A check that
+/// opens with `by` is written as the sentence it is.
 fn field_bullet(field: Field, text: &str) -> Bullet {
     let mut lines = text.trim().lines();
     let first = lines.next().unwrap_or_default();
-    let mut all = vec![format!("- {}: {first}", field.word())];
+    let mut all = vec![if field == Field::Verify && BY.is_match(first) {
+        format!("- {} by {}", field.word(), BY.replace(first, ""))
+            .trim_end()
+            .to_owned()
+    } else {
+        format!("- {}: {first}", field.word())
+    }];
     all.extend(lines.map(|l| {
         if l.trim().is_empty() {
             String::new()
@@ -237,6 +300,10 @@ fn rewritten(body: &[String], to: &Parts) -> Vec<String> {
         let Some(text) = to.field(field) else {
             continue;
         };
+        // The same words leave the line as its author wrote it.
+        if said_of(&all, field).is_some_and(|now| now == text.trim()) {
+            continue;
+        }
         let had = all.iter().position(|b| b.kind == Kind::Field(field));
         all.retain(|b| b.kind != Kind::Field(field));
         if text.trim().is_empty() {
@@ -712,20 +779,20 @@ pub fn lacks(text: &str) -> Vec<Lack> {
             }
         }
     }
-    let without = |has: fn(&Parts) -> bool| -> Vec<usize> {
+    let without = |part: fn(Parts) -> Option<String>| -> Vec<usize> {
         open.iter()
-            .filter(|i| !has(&parts(&i.body)))
+            .filter(|i| !part(parts(&i.body)).is_some_and(|says| tells(&says)))
             .map(|i| i.number)
             .collect()
     };
-    let unchecked = without(|p| p.verify.is_some());
+    let unchecked = without(|p| p.verify);
     if !unchecked.is_empty() {
         out.push(Lack::Verify(unchecked));
     }
     if crate::morning_read::gate_commands(text).is_empty() {
         out.push(Lack::Gates);
     }
-    let unshown = without(|p| p.evidence.is_some());
+    let unshown = without(|p| p.evidence);
     if !unshown.is_empty() {
         out.push(Lack::Evidence(unshown));
     }
@@ -798,6 +865,122 @@ mod tests {
         );
         assert_eq!(item(&off, "la1p"), "- [ ] **Light both lamps.** <!-- id: la1p -->\n  - Two lamps.\n  - [ ] not an item\n  - Verify: it shines\n    from the pier\n  - Worker: cursor");
         assert_eq!(plan_records::plan("", &off, None).items.len(), 3);
+    }
+
+    const CHECKED: &str = "# Punch List — Harbour\n\n## Items\n\n- [ ] **Light the lamp.** <!-- id: la1p -->\n  - Trim the wick.\n  - LINE\n  - Commit: `feat: light`\n";
+
+    fn checked(line: &str) -> (String, Parts, bool) {
+        let text = CHECKED.replace("LINE", line);
+        let lacking = lacks(&text).contains(&Lack::Verify(vec![1]));
+        let item = plan_records::plan("", &text, None).items.remove(0);
+        (text, parts(&item.body), lacking)
+    }
+
+    #[test]
+    fn every_way_to_say_how_an_item_is_checked_is_its_verification() {
+        for (line, says) in [
+            ("Verify: look from the pier.", "look from the pier."),
+            ("Verification: look from the pier.", "look from the pier."),
+            (
+                "**Verification:** look from the pier.",
+                "look from the pier.",
+            ),
+            ("How to verify: look from the pier.", "look from the pier."),
+            (
+                "Verify by looking from the pier.",
+                "by looking from the pier.",
+            ),
+            (
+                "**Verify by** looking from the pier.",
+                "by looking from the pier.",
+            ),
+            ("Verify by:\n    - looking", "by\n- looking"),
+            (
+                "Verification:\n\n    ```sh\n    npm test\n    ```",
+                "```sh\nnpm test\n```",
+            ),
+        ] {
+            let (text, found, lacking) = checked(line);
+            assert_eq!(found.verify.as_deref(), Some(says), "{line}");
+            assert_eq!(found.what.as_deref(), Some("- Trim the wick."), "{line}");
+            assert!(!lacking, "{line}");
+            assert!(lacks(&text).contains(&Lack::Evidence(vec![1])), "{line}");
+        }
+    }
+
+    #[test]
+    fn an_empty_check_prose_and_code_leave_an_item_unchecked() {
+        for line in [
+            "Verify:",
+            "Verify: <!-- how -->",
+            "Verify: <the command>",
+            "Verification: TBD",
+            "Verification: —",
+            "Verify by",
+            "Verify by: ...",
+            "Verify the owner's address on sign-up.",
+            "Verification comes with the next release.",
+            "The lamp says `Verify: yes` when it is lit.",
+            "`Verify by hand` is the button's label.",
+            "Write this:\n\n  ```text\n  - Verify: it shines\n  ```",
+            "Write this:\n\n  ~~~\n  ```\n  - Verify by looking\n  ~~~",
+        ] {
+            assert!(checked(line).2, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_check_keeps_its_words_and_its_one_place_when_the_item_changes() {
+        let change = |text: &str, parts: Parts| {
+            done(
+                text,
+                &Edit::Change {
+                    id: "la1p".into(),
+                    title: None,
+                    parts,
+                },
+            )
+        };
+        let verify = |says: &str| Parts {
+            verify: Some(says.to_owned()),
+            ..Parts::default()
+        };
+        for line in [
+            "Verification: look from the pier.",
+            "Verify by looking from the pier.",
+            "Verify: look.\n  - Verify by asking the keeper.",
+        ] {
+            let (text, found, _) = checked(line);
+            let evidence = Parts {
+                evidence: Some("`lamp.png`".to_owned()),
+                ..Parts::default()
+            };
+            let shown = change(&text, evidence);
+            assert!(shown.contains(&format!("  - {line}\n")), "{shown}");
+            // Saved again as it was read, every line stays as written.
+            assert_eq!(change(&text, found), text);
+        }
+        let (text, ..) = checked("Verify by looking from the pier.");
+        assert_eq!(
+            change(&text, verify("by asking\nthe keeper")),
+            CHECKED.replace("LINE", "Verify by asking\n    the keeper")
+        );
+        assert_eq!(
+            change(&text, verify("the keeper agrees")),
+            CHECKED.replace("LINE", "Verify: the keeper agrees")
+        );
+        // Two checks read as one part, so a change to it leaves neither behind.
+        let (two, found, _) = checked("Verify: look.\n  - Verify by asking the keeper.");
+        assert_eq!(
+            found.verify.as_deref(),
+            Some("look.\nby asking the keeper.")
+        );
+        let one = change(&two, verify("look.\nby asking the keeper twice."));
+        assert_eq!(
+            one,
+            CHECKED.replace("LINE", "Verify: look.\n    by asking the keeper twice.")
+        );
+        assert_eq!(change(&one, verify("")), CHECKED.replace("  - LINE\n", ""));
     }
 
     #[test]

@@ -20,9 +20,9 @@ const DAILY = { name: "Morning check", cadence: "daily", time: "07:30", prompt: 
 const seedProject = async (root: string): Promise<string> => {
   const project = join(root, "work");
   const state = join(project, ".nightshift");
-  await mkdir(join(state, "staging/plans"), { recursive: true });
-  await mkdir(join(state, "run"), { recursive: true });
-  await writeFile(join(state, "state-version"), "3\n");
+  await mkdir(join(state, "plans"), { recursive: true });
+  await mkdir(join(state, "runtime"), { recursive: true });
+  await writeFile(join(state, "state-version"), "4\n");
   await writeFile(join(state, "rules.json"), await readFile(template));
   await run("git", ["init", "-q"], { cwd: project });
   return project;

@@ -1,7 +1,8 @@
 import type { FindingDisposition, OpenFinding } from "@contracts/findings";
 import { FINDING_DISPOSITIONS } from "@contracts/findings";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Modal, Radio, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, Radio, Stack, Text, TextInput } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { InlineText } from "@shared/markdown/InlineText";
 import { useState } from "react";
@@ -17,7 +18,7 @@ export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectI
   const closing = useActionClick(FINDING_ACTIONS.close, onClose);
   const missing = as !== "ignored" && note.trim() === "";
   return (
-    <Modal opened onClose={onClose} title={t("close.title")} radius="lg">
+    <Dialog opened onClose={onClose} title={t("close.title")} radius="lg">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -51,6 +52,6 @@ export const CloseDialog = ({ projectId, finding, onClose }: Readonly<{ projectI
           </Group>
         </Stack>
       </form>
-    </Modal>
+    </Dialog>
   );
 };

@@ -86,14 +86,14 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             .into_iter()
             .map(|n| (n.clone(), root.join(&shifts).join(n), false))
             .collect();
-        dirs.extend(
-            kept(
-                "the archive",
-                crate::app::records::filed_shifts(&table, path),
-            )
-            .into_iter()
-            .map(|f| (f.name, f.dir, true)),
-        );
+        for filed in kept(
+            "the archive",
+            crate::app::records::filed_shifts(&table, path),
+        ) {
+            let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
+                .unwrap_or_else(|| filed.archive.clone());
+            dirs.push((name, filed.dir, true));
+        }
         let mut out = Vec::new();
         for (name, dir, filed) in dirs {
             let member = kept(

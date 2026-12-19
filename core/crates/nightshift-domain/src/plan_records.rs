@@ -391,29 +391,40 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 const FILED_PREFIX: &str = "archive/";
 
 /// The receipt that names the decision's item and belongs to its run, a live one first;
-/// `receipts` are `(item id, records-relative path)` pairs.
+/// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name
+/// while it was live with its records-relative folder, whatever that folder is called.
 #[must_use]
-pub fn linked_receipt(d: &Decision, receipts: &[(String, String)]) -> Option<String> {
+pub fn linked_receipt(
+    d: &Decision,
+    receipts: &[(String, String)],
+    filed: &[(String, String)],
+) -> Option<String> {
     if d.run.is_empty() || d.item.is_empty() {
         return None;
     }
     // Each path is read with a leading `/`, so a folder at the top matches as any other. The
     // shift's receipts are in its own folder, live or filed under its name.
     let live = format!("/{}/{}/", crate::layout::SHIFTS_FOLDER, d.run);
-    let filed = format!("/{FILED_PREFIX}");
-    let filed_here = format!("{filed}{}/", d.run);
+    let archive = format!("/{FILED_PREFIX}");
+    let filed_here: Vec<String> = filed
+        .iter()
+        .filter(|(name, _)| *name == d.run)
+        .map(|(_, folder)| format!("/{folder}/"))
+        .chain([format!("{archive}{}/", d.run)])
+        .collect();
     let mut matches: Vec<&String> = receipts
         .iter()
         .filter(|(item, path)| {
             let path = format!("/{path}");
-            *item == d.item && (path.contains(&live) || path.contains(&filed_here))
+            *item == d.item
+                && (path.contains(&live) || filed_here.iter().any(|f| path.starts_with(f)))
         })
         .map(|(_, path)| path)
         .collect();
     matches.sort();
     matches
         .iter()
-        .find(|p| !format!("/{p}").contains(&filed))
+        .find(|p| !format!("/{p}").contains(&archive))
         .or_else(|| matches.first())
         .map(|p| (*p).clone())
 }
@@ -549,14 +560,25 @@ mod tests {
             ),
         ];
         assert_eq!(
-            linked_receipt(&d, &receipts).as_deref(),
+            linked_receipt(&d, &receipts, &[]).as_deref(),
             Some("shifts/live/receipts/01-x-cc33.md")
         );
         // Once the shift is filed, its own archive folder holds the receipt, not another's.
         assert_eq!(
-            linked_receipt(&d, &receipts[..2]).as_deref(),
+            linked_receipt(&d, &receipts[..2], &[]).as_deref(),
             Some("archive/live/receipts/01-x-cc33.md")
         );
+        // A folder named by the day it was filed is the shift's all the same.
+        let filed = [("live".to_owned(), "archive/2026-11-18".to_owned())];
+        let by_day = [(
+            "cc33".to_owned(),
+            "archive/2026-11-18/receipts/01-x-cc33.md".to_owned(),
+        )];
+        assert_eq!(
+            linked_receipt(&d, &by_day, &filed).as_deref(),
+            Some("archive/2026-11-18/receipts/01-x-cc33.md")
+        );
+        assert_eq!(linked_receipt(&d, &by_day, &[]), None);
         assert_eq!(receipt_item_id("01-x-cc33.md").as_deref(), Some("cc33"));
     }
 

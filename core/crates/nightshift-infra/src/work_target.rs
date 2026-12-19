@@ -56,9 +56,7 @@ pub fn policy_shift_id(site: &Site) -> Option<String> {
 /// The deadline the current shift's snapshot records, when the snapshot is valid.
 #[must_use]
 pub fn policy_deadline(site: &Site) -> Option<i64> {
-    let path = site.path("shift-policy")?;
-    let text = fs::read_to_string(&path).ok();
-    ShiftPolicy::read(text.as_deref()).deadline_epoch()
+    crate::deadline::in_policy(site)
 }
 
 /// The worktree the shift on record works in: its record's path, when the record belongs to the

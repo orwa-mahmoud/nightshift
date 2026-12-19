@@ -86,13 +86,13 @@ describe("runs over HTTP", () => {
     expect(review?.standing).toBe("sent-back");
     expect(review?.verdicts.map((verdict) => verdict.verdict)).toEqual(["accepted", "sent-back"]);
     // The record sits beside the receipt, and the revision is a draft of its own.
-    const record = await readFile(join(project, ".nightshift/runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review.md"), "utf8");
+    const record = await readFile(join(project, ".nightshift/shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy/review.md"), "utf8");
     expect(record).toContain("Was the sample two lines?");
     const drafts = join(project, ".nightshift/staging/drafts");
     const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
     const draft = await readFile(join(drafts, revision ?? ""), "utf8");
     expect(draft).toContain("# Revision of 1. Drop empty log lines\n");
-    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../runs/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
+    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
     expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
@@ -104,7 +104,7 @@ describe("runs over HTTP", () => {
     await cp(harbor, project, { recursive: true });
     const command = (id: string, at: number, outcome: string, call: string) =>
       JSON.stringify({ id, at, kind: "command", worker: "s1", item: "1. Drop empty log lines.", reason: "npm test", data: { tool: "Bash", shown: "npm test", scope: "", outcome, result: outcome === "failed" ? "1 failed" : "3 passed", call, bytes: 9 } });
-    const events = join(project, ".nightshift/runs/tidy-logs/run/events");
+    const events = join(project, ".nightshift/shifts/tidy-logs/runtime/events");
     await mkdir(events, { recursive: true });
     await writeFile(join(events, "session-s1-laptop.jsonl"), `${command("command-t1", 1796148100, "failed", "t1")}\n${command("command-t2", 1796148200, "passed", "t2")}\n`);
     const data = join(root, "data");
@@ -135,7 +135,7 @@ describe("runs over HTTP", () => {
     root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const empty = join(project, ".nightshift", "runs", "2026-12-14");
+    const empty = join(project, ".nightshift", "shifts", "2026-12-14");
     await mkdir(empty, { recursive: true });
     await writeFile(join(empty, "punch-list.md"), "# Punch List\n\n## Items\n\n");
     const server = await startListed(root, project);
@@ -182,13 +182,13 @@ describe("runs over HTTP", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/svg+xml");
     expect(image.headers.get("content-security-policy")).toContain("default-src 'none'");
-    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/runs/tidy-logs/receipts/timeline.svg"), "utf8"));
+    expect(await image.text()).toBe(await readFile(join(harbor, ".nightshift/shifts/tidy-logs/receipts/timeline.svg"), "utf8"));
     for (const refused of ["01-drop-empty-log-lines-t1dy.md", "..%2Frules.json", "%2E%2E/%2E%2E/rules.json", "missing.svg"]) {
       const response = await fetch(`${app.url}/api/projects/${projectId}/runs/tidy-logs/images/${refused}`, { headers: headers(app) });
       expect(response.status, refused).toBe(404);
     }
 
-    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const filed = encodeURIComponent("export-notes~export-notes");
     const exported = (await (await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}`, { headers: headers(app) })).json()) as RunDetail;
     expect(exported.evidence.find((item) => item.id === "b-notes")?.kind).toBe("finding");
 
@@ -208,7 +208,7 @@ describe("runs over HTTP", () => {
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
-    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const filed = encodeURIComponent("export-notes~export-notes");
     const response = await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/${filed}/diff`, { headers: headers(app) });
     expect(response.status).toBe(200);
     const body = (await response.json()) as RunDiffResponse;
@@ -221,7 +221,7 @@ describe("runs over HTTP", () => {
     root = await temporaryFolder("nightshift-runs-");
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
-    const punchList = join(project, ".nightshift", "runs", "tidy-logs", "punch-list.md");
+    const punchList = join(project, ".nightshift", "shifts", "tidy-logs", "punch-list.md");
     await writeFile(punchList, [
       "# Punch List — Tidy the logs",
       "## Contract",
@@ -258,7 +258,7 @@ describe("runs over HTTP", () => {
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
-    const changed = ".nightshift/runs/tidy-logs/run/shift-log.md";
+    const changed = ".nightshift/shifts/tidy-logs/runtime/shift-log.md";
     const stream = await nextEvent(
       app,
       (event) => event.type === EVENT_TYPES.recordsChanged && event.paths.includes(changed),
@@ -279,11 +279,11 @@ describe("runs over HTTP", () => {
     root = await temporaryFolder("nightshift-timeline-");
     app = await startListed(root, harbor);
     const projectId = projectIdOf(harbor);
-    const filed = encodeURIComponent("2026-11-18~export-notes");
+    const filed = encodeURIComponent("export-notes~export-notes");
     const response = await fetch(`${app.url}/api/projects/${projectId}/runs/${filed}/timeline`, { headers: headers(app) });
     expect(response.status).toBe(200);
     const timeline = (await response.json()) as TimelineResponse;
-    expect(timeline.runId).toBe("2026-11-18~export-notes");
+    expect(timeline.runId).toBe("export-notes~export-notes");
     expect(timeline.events.map((event) => [event.kind, event.at, event.itemId])).toEqual([
       ["start", "2026-11-18T06:00:00+04:00", null],
       ["item-started", "2026-11-18T06:00:00+04:00", "w1ex"],
@@ -306,7 +306,7 @@ describe("runs over HTTP", () => {
     const project = join(root, "harbor");
     await cp(harbor, project, { recursive: true });
     app = await startListed(root, project);
-    const changed = ".nightshift/runs/tidy-logs/run/shift-log.md";
+    const changed = ".nightshift/shifts/tidy-logs/runtime/shift-log.md";
     const stream = await nextEvent(app, (event) => event.type === EVENT_TYPES.timeline);
     await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
     const line = "2026-12-01 22:45 (UTC+04:00) · watchman: revival returned — the night continues";
@@ -408,7 +408,7 @@ describe("run actions", () => {
 
   it("refuses to start a plan while the project's plan room is open, and writes nothing", async () => {
     const { root, right } = await copies();
-    await writeFile(join(right, ".nightshift", "run", "plan-room"), "host=codex\n");
+    await writeFile(join(right, ".nightshift", "runtime", "plan-room"), "host=codex\n");
     const before = await listing(right);
     const app = await startListed(root, right);
     try {
@@ -427,7 +427,7 @@ describe("run actions", () => {
 
   it("leaves the plan room on the person's request, and the start options say it is closed", async () => {
     const { root, right } = await copies();
-    const marker = join(right, ".nightshift", "run", "plan-room");
+    const marker = join(right, ".nightshift", "runtime", "plan-room");
     await writeFile(marker, "host=codex\n");
     const app = await startListed(root, right);
     try {

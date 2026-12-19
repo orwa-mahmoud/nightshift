@@ -1,6 +1,7 @@
 import type { ActionDispute, VerifiedAction } from "@contracts/attestation";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
+import { Button, Group, Stack, Text, Textarea } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { ApiError } from "@shared/api/client";
 import { StateView } from "@shared/ui/StateView";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ export const DisputeForm = ({ projectId, action, onClose }: Readonly<{ projectId
   };
   const problem = problemOf(dispute.error);
   return (
-    <Modal opened={action !== null} onClose={close} title={t("disputeForm.title")}>
+    <Dialog opened={action !== null} onClose={close} title={t("disputeForm.title")}>
       {action !== null && (
         <Stack gap="sm" data-testid="dispute-form">
           <Text size="sm">{t("disputeForm.body")}</Text>
@@ -64,6 +65,6 @@ export const DisputeForm = ({ projectId, action, onClose }: Readonly<{ projectId
           </Group>
         </Stack>
       )}
-    </Modal>
+    </Dialog>
   );
 };

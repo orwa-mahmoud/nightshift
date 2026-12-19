@@ -17,7 +17,8 @@ use serde_json::{json, Value};
 
 pub use super::records::RunError;
 use super::records::{
-    filed_shifts, in_run, layout, present, relative, run_dir, shared, text, unreadable,
+    current_id, filed_shifts, in_run, layout, present, relative, run_dir, shared, text, unreadable,
+    Filed,
 };
 
 use super::contract::{number, value};
@@ -123,6 +124,8 @@ pub struct Run {
     pub id: String,
     /// The archive folder a filed run is in, as the layout named it; none for a live run.
     pub archive: Option<String>,
+    /// The day a filed run was filed, or ended when its folder names no day.
+    pub filed_on: Option<String>,
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
@@ -138,19 +141,14 @@ pub struct Run {
     pub models: Vec<records::Model>,
     pub working_seconds: u64,
     pub paused_seconds: u64,
-    /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent.
+    /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent. A
+    /// filed run keeps the one it had while live, which its records name it by.
     pub run_name: String,
     /// The run's folder.
     pub dir: PathBuf,
 }
 
 impl Run {
-    /// The date a filed run's archive folder opens with, when it opens with one.
-    #[must_use]
-    pub fn filed_on(&self) -> Option<&str> {
-        self.archive.as_deref().and_then(records::archive_date)
-    }
-
     /// Items in `state`.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
@@ -209,6 +207,7 @@ fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
 struct Identity {
     id: String,
     archive: Option<String>,
+    filed_on: Option<String>,
     role: Role,
     parent_id: Option<String>,
     item_id: Option<String>,
@@ -367,6 +366,7 @@ fn load(
             .unwrap_or_else(|| who.id.clone()),
         id: who.id,
         archive: who.archive,
+        filed_on: who.filed_on,
         role: who.role,
         parent_id: who.parent_id,
         item_id: who.item_id,
@@ -386,18 +386,23 @@ fn load(
     })
 }
 
-/// A shift run folder and its agents.
+/// A shift's folder and its agents: the live shift `name`, or a filed one named by its folder.
 fn shift_and_agents(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
-    archive: Option<&str>,
     name: &str,
+    filed: Option<&Filed>,
     out: &mut Vec<Run>,
 ) -> Result<(), RunError> {
     if !records::is_run_name(name) {
         return Ok(());
     }
+    let archive = filed.map(|f| f.archive.as_str());
+    let (called, filed_on) = match filed {
+        Some(f) => (f.live_name(table)?, f.day(table)?),
+        None => (name.to_owned(), None),
+    };
     let id = records::shift_run_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
     let sessions: Vec<String> = receipts_of(table, project, dir)?
@@ -407,10 +412,11 @@ fn shift_and_agents(
     let who = Identity {
         id: id.clone(),
         archive: archive.map(str::to_owned),
+        filed_on: filed_on.clone(),
         role: Role::Shift,
         parent_id: None,
         item_id: None,
-        run_name: name.to_owned(),
+        run_name: called.clone(),
     };
     out.push(load(table, project, dir, who, &sessions)?);
     let agents = dir.join(AGENTS_FOLDER);
@@ -419,10 +425,11 @@ fn shift_and_agents(
         let Some((role, item)) = records::agent_dir_parts(&folder) else {
             continue;
         };
-        let run_name = records::agent_run_name(name, role, &item);
+        let run_name = records::agent_run_name(&called, role, &item);
         let who = Identity {
-            id: records::shift_run_id(archive, &run_name),
+            id: records::shift_run_id(archive, &records::agent_run_name(name, role, &item)),
             archive: archive.map(str::to_owned),
+            filed_on: filed_on.clone(),
             role: Role::Agent(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),
@@ -450,15 +457,15 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
         .map_err(|e| unreadable(&live, &e))?
         .0
     {
-        shift_and_agents(&table, project, &live.join(&name), None, &name, &mut out)?;
+        shift_and_agents(&table, project, &live.join(&name), &name, None, &mut out)?;
     }
     for filed in filed_shifts(&table, project)? {
         shift_and_agents(
             &table,
             project,
             &filed.dir,
-            Some(&filed.archive),
-            &filed.name,
+            &filed.archive,
+            Some(&filed),
             &mut out,
         )?;
     }
@@ -482,15 +489,16 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
     Ok(out)
 }
 
-/// The run `id` and the agents that belong to it.
+/// The run `id` and the agents that belong to it; an earlier id of a filed run names it too.
 ///
 /// # Errors
 /// No such run, or its records cannot be read.
 pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
+    let id = &current_id(&layout()?, project, id)?;
     let mut all = all(project)?;
     let at = all
         .iter()
-        .position(|r| r.id == id)
+        .position(|r| r.id == *id)
         .ok_or(RunError::NotFound)?;
     let run = all.remove(at);
     let agents = all
@@ -740,12 +748,16 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
     }))
 }
 
-/// The run's folder name and whether the run exists, for the actions.
+/// The name the actions on the run `run_id` take. A filed run takes none: a live one that has its
+/// name now is another shift.
 ///
 /// # Errors
-/// No such run, or its records cannot be read.
+/// No such live run, or its records cannot be read.
 pub fn action_name(project: &Path, run_id: &str) -> Result<String, RunError> {
     let (run, _) = one(project, run_id)?;
+    if run.archive.is_some() {
+        return Err(RunError::NotFound);
+    }
     Ok(run.run_name)
 }
 

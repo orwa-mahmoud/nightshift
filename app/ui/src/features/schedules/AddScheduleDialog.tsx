@@ -3,7 +3,8 @@ import { CADENCES, SCHEDULE_SCOPES, WEEKDAYS, SCHEDULE_ACCESS, type ScheduleAcce
 import type { AgentInfo, EffortSupport } from "@contracts/agents";
 import { EFFORT_SUPPORT, seatOf, seatText } from "@contracts/agents";
 import { NAMESPACES } from "@core/constants";
-import { Anchor, Autocomplete, Button, Chip, Collapse, Group, Modal, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Anchor, Autocomplete, Button, Chip, Collapse, Group, NumberInput, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { connectionOf, isSetUp, useAgents } from "@shared/agents/use-agents";
 import { useModelPreferences } from "@shared/settings/use-settings";
 import { ModelFlag } from "@shared/agents/ModelFlag";
@@ -202,7 +203,7 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
   };
 
   return (
-    <Modal opened={opened} onClose={onClose} size="lg" title={t("form.title")}>
+    <Dialog opened={opened} onClose={onClose} size="lg" title={t("form.title")}>
       <Stack gap="md">
         <TextInput label={t("form.name")} value={name} onChange={(event) => { setName(event.currentTarget.value); }} required data-autofocus />
         <Select
@@ -304,6 +305,6 @@ export const AddScheduleDialog = ({ opened, onClose, preset = null }: Readonly<{
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };

@@ -29,15 +29,15 @@ describe("the projects' health over HTTP", () => {
     // A run that has ended, whose archive was started and cut short before any record moved.
     ended = join(root, "ended");
     const state = join(ended, ".nightshift");
-    await mkdir(join(state, "runs/night/run"), { recursive: true });
-    await mkdir(join(state, "runs/night/receipts"), { recursive: true });
-    await mkdir(join(state, "run"), { recursive: true });
-    await writeFile(join(state, "state-version"), "3\n");
+    await mkdir(join(state, "shifts/night/runtime"), { recursive: true });
+    await mkdir(join(state, "shifts/night/receipts"), { recursive: true });
+    await mkdir(join(state, "runtime"), { recursive: true });
+    await writeFile(join(state, "state-version"), "4\n");
     await writeFile(join(state, "rules.json"), await readFile(join(pluginRoot, "config/nightshift-rules-template.json")));
-    await writeFile(join(state, "runs/night/punch-list.md"), DONE);
-    await writeFile(join(state, "runs/night/receipts/01-one-aa11.md"), "# 1. One\n\nDone.\n");
-    await writeFile(join(state, "runs/night/run/.ended"), "shiftId=abcdef0123456789\nshiftName=night\n");
-    await writeFile(join(state, "run/filing-night.journal"), "run=night\nshift=abcdef0123456789\ndest=archive/2026-12-12-night\ndate=2026-12-12\ncarry=false\nstarted=2026-12-12 09:00 (UTC+04:00)\n");
+    await writeFile(join(state, "shifts/night/punch-list.md"), DONE);
+    await writeFile(join(state, "shifts/night/receipts/01-one-aa11.md"), "# 1. One\n\nDone.\n");
+    await writeFile(join(state, "shifts/night/runtime/.ended"), "shiftId=abcdef0123456789\nshiftName=night\n");
+    await writeFile(join(state, "runtime/filing-night.journal"), "run=night\nshift=abcdef0123456789\ndest=archive/2026-12-12-night\ndate=2026-12-12\ncarry=false\nstarted=2026-12-12 09:00 (UTC+04:00)\n");
     // A folder on the list that holds no Nightshift state yet.
     bare = join(root, "bare");
     await mkdir(bare, { recursive: true });
@@ -64,8 +64,8 @@ describe("the projects' health over HTTP", () => {
     // The action spells the command as the person's system runs it: through PowerShell on Windows.
     expect(cut?.action).toContain("repair archive --shift night");
     // Reading changes nothing.
-    expect(await exists(join(ended, ".nightshift/run/filing-night.journal"))).toBe(true);
-    expect(await exists(join(ended, ".nightshift/runs/night/receipts/01-one-aa11.md"))).toBe(true);
+    expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(true);
+    expect(await exists(join(ended, ".nightshift/shifts/night/receipts/01-one-aa11.md"))).toBe(true);
     const one = (await (await send(`/api/projects/${projectIdOf(ended)}/health`)).json()) as ProjectHealth;
     expect(one.projectId).toBe(health.projectId);
     expect((await send("/api/projects/nobody/health")).status).toBe(404);
@@ -77,7 +77,7 @@ describe("the projects' health over HTTP", () => {
     for (const fix of [["pages"], ["repair", "archive", "--shift", "other"], ["stop-shift"], []]) {
       expect((await send(path, { fix })).status).toBe(400);
     }
-    expect(await exists(join(ended, ".nightshift/run/filing-night.journal"))).toBe(true);
+    expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(true);
 
     const repaired = await send(path, { fix: ["repair", "archive", "--shift", "night"] });
     expect(repaired.status).toBe(200);
@@ -86,8 +86,8 @@ describe("the projects' health over HTTP", () => {
     expect(body.said).toContain("ok archive of night is complete");
     // The finding is gone, the note is cleared, and the record is in the archive, once.
     expect(findingsOf(body.health).some((finding) => finding.text.includes("did not finish"))).toBe(false);
-    expect(await exists(join(ended, ".nightshift/run/filing-night.journal"))).toBe(false);
-    expect(await exists(join(ended, ".nightshift/runs/night"))).toBe(false);
+    expect(await exists(join(ended, ".nightshift/runtime/filing-night.journal"))).toBe(false);
+    expect(await exists(join(ended, ".nightshift/shifts/night"))).toBe(false);
     const filed = await run("find", [join(ended, ".nightshift/archive"), "-name", "01-one-aa11.md"]);
     expect(filed.stdout.trim().split("\n")).toHaveLength(1);
     // The fix is no longer on offer, so it cannot be run a second time.

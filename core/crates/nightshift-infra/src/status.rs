@@ -80,8 +80,8 @@ fn plain_or_read(path: Option<std::path::PathBuf>) -> String {
 }
 
 fn deadline(site: &Site) -> Option<String> {
-    let text = plain_text(site.path("deadline"))?;
-    deadline_remaining(text.lines().next().unwrap_or_default(), epoch_now())
+    let at = crate::deadline::in_force(site)?;
+    deadline_remaining(&at.to_string(), epoch_now())
 }
 
 /// One fact per run, when the workspace has more than one.

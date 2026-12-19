@@ -1,7 +1,8 @@
 import type { SkillSource, SkillsResponse, SkillSummary } from "@contracts/skills";
 import { SKILL_SOURCE_KINDS, SKILL_SOURCE_STATES } from "@contracts/skills";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Badge, Button, Group, Stack, Text, TextInput } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { addSkillLibrary, refreshSkills, removeSkillLibrary, useSkills } from "@shared/skills/api";
 import { QueryState } from "@shared/ui/QueryState";
 import { Section } from "@shared/ui/Section";
@@ -182,9 +183,9 @@ export const SkillLibrary = () => {
           </Stack>
         )}
       </QueryState>
-      <Modal opened={editing !== null} onClose={() => { setEditing(null); }} title={editing === null ? "" : titleOf(editing)} size="lg">
+      <Dialog opened={editing !== null} onClose={() => { setEditing(null); }} title={editing === null ? "" : titleOf(editing)} size="lg">
         {editing !== null && <SkillForm editing={editing} taken={listing?.skills ?? []} onOpen={(skill) => { setEditing({ kind: "open", skill }); }} onClose={() => { setEditing(null); }} />}
-      </Modal>
+      </Dialog>
     </Section>
   );
 };

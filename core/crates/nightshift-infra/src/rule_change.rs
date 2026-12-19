@@ -1,0 +1,272 @@
+//! One rule changed at the owner's request, for one shift or for the whole project, armed shifts
+//! included.
+//!
+//! A shift keeps a rule of its own in the rules file of its folder, which answers before the
+//! shared one for that shift and its agents alone. Every guard reads the rules at each call, so a
+//! change holds from the next call on. What an armed shift froze into its policy is brought in
+//! step in the same change; when that fails, the rules file goes back to what it was.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::layout;
+use nightshift_domain::rule_schema::{self, Rule};
+use serde_json::{Map, Value};
+
+use crate::decisions::ParkNotice;
+use crate::lock::PidLock;
+use crate::rules_loader::{self, load, Strictness};
+use crate::site::Site;
+use crate::{elevation, policy_write, shift_log, write};
+
+/// How often the site lock is tried, a fifth of a second apart.
+const LOCK_TRIES: u32 = 50;
+/// The schema the plugin ships for the rules file.
+const SCHEMA: &str =
+    include_str!("../../../../plugins/nightshift/config/nightshift-rules.schema.json");
+/// The rules that hold an extended regular expression every command is matched with.
+const PATTERNS: [&str; 2] = ["forbiddenCommands", "neverCommitPatterns"];
+/// The rules a session's own variable answers before the rules file does.
+const SESSION_OVERRIDES: [(&str, &str); 5] = [
+    ("forbiddenCommands", "NIGHTSHIFT_FORBIDDEN_COMMANDS"),
+    ("protectedDirs", "NIGHTSHIFT_PROTECTED_DIRS"),
+    ("expectedEmail", "NIGHTSHIFT_EXPECTED_EMAIL"),
+    ("neverCommitPatterns", "NIGHTSHIFT_NEVER_COMMIT_PATTERNS"),
+    ("toolDeny", "NIGHTSHIFT_TOOL_RULES"),
+];
+
+/// Where a change holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// The shift of the site and its agents, until it is filed.
+    Shift,
+    /// The project: every shift that has no value of its own, now and later.
+    Project,
+}
+
+/// A change that was made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub rule: String,
+    /// The values before and after as JSON; `None` where no file states one.
+    pub old: Option<Value>,
+    pub new: Option<Value>,
+    /// The rule already had this value.
+    pub same: bool,
+    /// What still keeps the change from holding somewhere, one sentence each.
+    pub notes: Vec<String>,
+}
+
+/// A value as a message and the log name it.
+#[must_use]
+pub fn shown(value: Option<&Value>) -> String {
+    value.map_or_else(|| "built-in".to_owned(), Value::to_string)
+}
+
+/// The shift an agent of one of its items works for, or the site itself.
+#[must_use]
+pub fn of_shift(site: &Site) -> Site {
+    site.parent_shift()
+        .map_or_else(|| site.clone(), |shift| site.for_shift(&shift))
+}
+
+/// Every armed shift of the project.
+#[must_use]
+pub fn live_shifts(site: &Site) -> Vec<Site> {
+    if !site.keeps_shifts() {
+        return Some(site.clone())
+            .filter(Site::is_live)
+            .into_iter()
+            .collect();
+    }
+    layout::shifts(site.state())
+        .iter()
+        .map(|name| site.for_shift(name))
+        .filter(|s| s.parent_shift().is_none() && s.is_live())
+        .collect()
+}
+
+fn document(file: &Path) -> Result<Map<String, Value>, String> {
+    let text =
+        fs::read_to_string(file).map_err(|e| format!("{} cannot be read: {e}", file.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{} cannot be read: {e}", file.display()))
+}
+
+/// What the rules in force for `site` state for `rule`, from the narrowest file that states it.
+fn stated(site: &Site, rule: &Rule) -> Result<Option<Value>, String> {
+    for file in rules_loader::layers(site)? {
+        if let Some(value) = rule.of(&document(&file)?) {
+            return Ok(Some(value.clone()));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the guards can run with `value`: a pattern must be one `grep -E` takes.
+fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
+    let name = rule.name();
+    let pattern = PATTERNS.contains(&name.as_str())
+        || (name.starts_with("elevation.") && name.ends_with(".pattern"));
+    match value.and_then(Value::as_str).filter(|_| pattern) {
+        Some(text) if !text.is_empty() && elevation::matches(text, &[]).is_none() => Err(format!(
+            "{name} is not a valid extended regular expression, so the guard it configures could not run"
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// The rules file a change of `scope` is written to.
+fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
+    match scope {
+        Scope::Shift => rules_loader::run_file_path(site).ok_or_else(|| {
+            "no shift is named to keep a rule of its own; name one, or change the rule for the project".to_owned()
+        }),
+        Scope::Project => site
+            .path("rules")
+            .filter(|f| f.is_file())
+            .ok_or_else(|| "this project has no rules file; run Setup first".to_owned()),
+    }
+}
+
+/// Put `text` at `file`, or with `None` remove it.
+fn put_back(file: &Path, text: Option<&str>) -> std::io::Result<()> {
+    match text {
+        Some(text) => write::replace(file, text),
+        None => write::drop_path(file),
+    }
+}
+
+/// Set the rule `name` to `value`, or with `None` take its value out of the file so the next one
+/// answers. `said` is how the owner asked, for the log of each armed shift the change reaches.
+///
+/// # Errors
+/// Why nothing was changed.
+pub fn change(
+    site: &Site,
+    name: &str,
+    value: Option<&str>,
+    scope: Scope,
+    said: &str,
+) -> Result<Changed, String> {
+    let site = &of_shift(site);
+    let schema: Value = serde_json::from_str(SCHEMA)
+        .map_err(|e| format!("the rules schema cannot be read: {e}"))?;
+    let rule = rule_schema::find(&schema, name).ok_or_else(|| {
+        format!("{name} is not a rule of rules.json; write its full name, such as elevation.daemons.policy or forbiddenCommands")
+    })?;
+    if scope == Scope::Shift && name == "shift.hours" {
+        return Err("shift.hours is the length new shifts start with; move this shift's deadline with ns extend".to_owned());
+    }
+    let new = value.map(|text| rule.read(text)).transpose()?;
+    usable(&rule, new.as_ref())?;
+    let file = target(site, scope)?;
+    let _held = site
+        .path("lock")
+        .and_then(|l| PidLock::acquire(&l, LOCK_TRIES))
+        .ok_or("another Nightshift command holds this project's lock; wait a moment, then run this again")?;
+    let old = stated(site, &rule)?;
+    let before = match fs::read_to_string(&file) {
+        Ok(text) => Some(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("{} cannot be read: {e}", file.display())),
+    };
+    let mut doc = match &before {
+        Some(_) => document(&file)?,
+        None => Map::new(),
+    };
+    let was = rule.of(&doc).cloned();
+    rule.put(&mut doc, new.as_ref())?;
+    let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
+    nightshift_domain::rules::scan(&next).map_err(|e| format!("the rules would not load: {e}"))?;
+    let reached: Vec<Site> = match scope {
+        Scope::Shift => vec![site.clone()],
+        Scope::Project => live_shifts(site),
+    };
+    if was != new {
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(|e| format!("{} was not made: {e}", dir.display()))?;
+        }
+        write::replace(&file, &next)
+            .map_err(|e| format!("{} could not be written: {e}", file.display()))?;
+    }
+    if let Err(why) = follow(&reached, &rule) {
+        return Err(undo(&file, before.as_deref(), &reached, &rule, &why));
+    }
+    let now = stated(site, &rule)?;
+    let same = was == new;
+    if !same {
+        let held = match scope {
+            Scope::Shift => "this shift",
+            Scope::Project => "the project",
+        };
+        let line = format!(
+            "rule changed at the owner's request: {} {} → {} for {held}; {said}",
+            rule.name(),
+            shown(if scope == Scope::Shift {
+                old.as_ref()
+            } else {
+                was.as_ref()
+            }),
+            shown(new.as_ref())
+        );
+        for shift in &reached {
+            shift_log::note(shift, &line);
+        }
+    }
+    Ok(Changed {
+        notes: notes(&rule, new.as_ref(), scope, &reached),
+        rule: rule.name(),
+        old,
+        new: now,
+        same,
+    })
+}
+
+/// Bring the policy of every shift in `reached` in step with the rules, once they read strictly.
+fn follow(reached: &[Site], rule: &Rule) -> Result<(), String> {
+    for shift in reached {
+        load(shift, Strictness::Strict, &ParkNotice)?;
+        policy_write::follow_rule(shift, rule)?;
+    }
+    Ok(())
+}
+
+/// Put the rules file back after `why`, and say what came of it.
+fn undo(file: &Path, before: Option<&str>, reached: &[Site], rule: &Rule, why: &str) -> String {
+    if let Err(e) = put_back(file, before) {
+        return format!(
+            "{why}; the change stands in {}, which could not be put back: {e}. Run the same command again to finish it",
+            file.display()
+        );
+    }
+    match follow(reached, rule) {
+        Ok(()) => format!("{why}; nothing was changed"),
+        // The policy that failed still holds what it did before the change.
+        Err(_) => format!("{why}; {} is as it was", file.display()),
+    }
+}
+
+/// What still answers before the value just written: a shift's own rule under a project's, and a
+/// variable this session sets.
+fn notes(rule: &Rule, new: Option<&Value>, scope: Scope, reached: &[Site]) -> Vec<String> {
+    let mut out = Vec::new();
+    if scope == Scope::Project {
+        for shift in reached {
+            let holds = stated(shift, rule).ok().flatten();
+            if holds.as_ref() != new {
+                out.push(format!(
+                    "the armed shift {} keeps a value of its own, {}; change it there with --scope shift",
+                    shift.selected_shift().unwrap_or_default(),
+                    shown(holds.as_ref())
+                ));
+            }
+        }
+    }
+    let first = rule.path.first().map(String::as_str);
+    for (_, variable) in SESSION_OVERRIDES.iter().filter(|(r, _)| first == Some(*r)) {
+        if std::env::var_os(variable).is_some_and(|v| !v.is_empty()) {
+            out.push(format!("{variable} is set in this session and answers before the rules file; a session started without it follows the rule"));
+        }
+    }
+    out
+}

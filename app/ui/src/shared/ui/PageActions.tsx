@@ -23,7 +23,7 @@ const NO_BAR: PageBarSlots = { title: null, tools: null, sections: null, search:
 const PageBarContext = createContext<PageBarSlots>(NO_BAR);
 export const PageBarProvider = PageBarContext.Provider;
 
-/** Puts `node` in one place of the frame's bar; without a bar, such as in a drawer, it stays where it is drawn. */
+/** Puts `node` in one place of the frame's bar; without a bar, such as in a dialog, it stays where it is drawn. */
 export const InPageBar = ({ slot, children }: Readonly<{ slot: keyof PageBarSlots; children: ReactNode }>) => {
   const target = useContext(PageBarContext)[slot];
   return target === null ? children : createPortal(children, target);
