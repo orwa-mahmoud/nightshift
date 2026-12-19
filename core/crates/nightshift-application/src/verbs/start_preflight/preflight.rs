@@ -310,6 +310,9 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
         return code;
     }
     m.work_mode(v);
+    if let Err(code) = m.repositories(v) {
+        return code;
+    }
     m.work_target(v);
     m.tree(v);
     let lease_valid = match m.ownership(v) {

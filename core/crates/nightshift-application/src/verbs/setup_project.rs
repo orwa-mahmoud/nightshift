@@ -6,20 +6,20 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_infra::repositories::{choose, Chosen};
 use nightshift_infra::site::Site;
-use nightshift_infra::work_mode::propose;
+use nightshift_infra::work_mode::{propose, WorkMode};
 
 const USAGE: &str = include_str!("../../usage/setup-project.txt");
 const PREFIX: &str = "setup-project";
 const TEMPLATE: &str = "config/nightshift-rules-template.json";
 
-/// How a work target is worked.
-const MODES: [&str; 2] = ["repository", "artifact"];
-
 #[derive(Default)]
 struct Opts {
     project: PathBuf,
     mode: String,
+    /// The repositories a workspace works on, as `ns work-target` takes each.
+    repositories: Vec<String>,
     profile: String,
     hours: String,
     execution: String,
@@ -43,6 +43,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         match flag {
             "--project" => o.project = value.into(),
             "--mode" => o.mode = value,
+            "--repository" => o.repositories.push(value),
             "--verificationProfile" => o.profile = value,
             "--hours" => o.hours = value,
             "--execution" => o.execution = value,
@@ -60,6 +61,13 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         return Err("--project is required".into());
     }
     known(&o)?;
+    if !o.repositories.is_empty() {
+        let workspace = WorkMode::Workspace.as_str();
+        if !(o.mode.is_empty() || o.mode == workspace) {
+            return Err(format!("--repository goes with --mode {workspace}"));
+        }
+        workspace.clone_into(&mut o.mode);
+    }
     Ok(o)
 }
 
@@ -67,7 +75,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 fn known(o: &Opts) -> Result<(), String> {
     use nightshift_domain::defaults::{EXECUTIONS, PROFILES, TOOLING};
     let checks: [(&str, &str, &[&str]); 4] = [
-        ("--mode", &o.mode, &MODES),
+        ("--mode", &o.mode, &WorkMode::ALL.map(WorkMode::as_str)),
         ("--verificationProfile", &o.profile, &PROFILES),
         ("--execution", &o.execution, &EXECUTIONS),
         ("--toolingPolicy", &o.tooling, &TOOLING),
@@ -145,15 +153,25 @@ fn work(o: &Opts) -> Result<PathBuf, String> {
         o.mode.clone()
     };
     let own = |words: &[&str]| -> Vec<String> { words.iter().map(|w| (*w).to_owned()).collect() };
+    let workspace = mode == WorkMode::Workspace.as_str();
+    if workspace {
+        let chosen: Vec<Chosen> = o.repositories.iter().map(|r| Chosen::parse(r)).collect();
+        choose(&project, &chosen).map_err(|wrong| wrong.join("; "))?;
+    }
     step("scaffold", &own(&["--project", &at]))?;
     let site = Site::open(&project, None).map_err(|e| e.to_string())?;
     let wrote_rules = rules(&site)?;
-    step(
-        "work-target",
-        &own(&["--project", &at, "--path", &at, "--mode", &mode]),
-    )?;
+    let mut target = own(&["--project", &at, "--mode", &mode]);
+    if workspace {
+        for repository in &o.repositories {
+            target.extend(own(&["--repository", repository]));
+        }
+    } else {
+        target.extend(own(&["--path", &at]));
+    }
+    step("work-target", &target)?;
     // A folder of notes has no repository toolchain: it keeps the fast profile and its own tools.
-    let artifact = mode == "artifact";
+    let artifact = mode == WorkMode::Artifact.as_str();
     let pick = |given: &str, shipped: &str| {
         if given.is_empty() {
             shipped.to_owned()

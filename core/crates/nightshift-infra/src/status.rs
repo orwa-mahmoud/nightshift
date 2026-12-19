@@ -608,6 +608,13 @@ fn work(out: &mut String, site: &Site) {
         .and_then(|_| work_target::work_target(site).ok())
         .map_or_default(|p| p.display().to_string());
     fact(out, "work target", &target);
+    if mode == Some(WorkMode::Workspace) {
+        let chosen = match crate::repositories::selected(site) {
+            Ok(all) => nightshift_domain::repositories::names(&all),
+            Err(wrong) => format!("unusable: {}", wrong.join("; ")),
+        };
+        fact(out, "repositories", &chosen);
+    }
     if mode == Some(WorkMode::Artifact) {
         fact(out, "isolation", "not-applicable (artifact mode)");
     } else if work_target::shift_worktree_current(site).is_some() {

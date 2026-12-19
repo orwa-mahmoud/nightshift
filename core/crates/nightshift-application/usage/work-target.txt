@@ -1,11 +1,19 @@
 ns work-target — records the folder a project's shifts work in, and its work mode.
 
   ns work-target --project DIR --path TARGET [--mode repository|artifact]
+  ns work-target --project DIR --mode workspace --repository [NAME=]PATH ...
 
 Writes TARGET's absolute canonical path to the project's work-target record and the mode
 (default repository) to its work-mode record, then prints `work-target <path> mode <mode>`. In
 repository mode TARGET is the top of the Git repository that holds it; in artifact mode it is
 TARGET itself, which must be a folder.
 
+In workspace mode DIR is a folder that is no Git repository itself and holds several. Each
+--repository names one of them to work on, by its path in DIR and, when its folder's name is not
+the one to use, a name of letters, digits, dots, dashes and underscores. Names differ, and no two
+are checkouts of the same repository. A `repository=<name> <path>` line is recorded and printed
+for each, and every other folder in DIR stays out of the shifts. Run again, it replaces the choice.
+
 Exit: 0 recorded · 1 usage, or TARGET is not a repository (or, in artifact mode, not a folder),
-      or the records could not be written · 2 TARGET is a disposable scratch path
+      or a repository cannot be chosen, or the records could not be written · 2 TARGET or DIR is
+      a disposable scratch path

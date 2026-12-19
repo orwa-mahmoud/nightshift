@@ -87,6 +87,7 @@ pub mod record_index;
 pub mod record_watch;
 pub mod records;
 pub mod recovery;
+pub mod repositories;
 pub mod retention;
 pub mod reviews;
 pub mod revival;
