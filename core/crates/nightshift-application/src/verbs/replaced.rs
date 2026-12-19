@@ -29,7 +29,7 @@ const VERB_FLAGS: [(&str, &str, &str); 5] = [
 pub fn line(verb: &str, args: &[String]) -> Option<String> {
     if let Some((old, now)) = VERBS.iter().find(|(old, _)| *old == verb) {
         return Some(format!(
-            "ns: {old} is now {now}: run ns {now}, whose usage ns {now} --help prints"
+            "ns: {old} is now {now}; ns {now} --help says what it takes"
         ));
     }
     args.iter().take_while(|a| *a != "--").find_map(|arg| {
