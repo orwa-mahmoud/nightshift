@@ -6,7 +6,8 @@ import { Inlines } from "@shared/markdown/Blocks";
 import { parseInline, plainText } from "@shared/markdown/parse";
 import { classNames } from "@core/class-names";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Box, Group, Paper, RingProgress, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Box, Group, Paper, RingProgress, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import type { OpensDecision } from "@shared/decisions/DecisionCard";
 import { useFormat } from "@shared/format";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { Section } from "@shared/ui/Section";
@@ -18,11 +19,13 @@ import { useTranslation } from "react-i18next";
 import { crewOf, neverWorked, type RunPace, workersOf } from "./run-insights";
 import { departuresOf, useDepartureWords } from "./floor/departures";
 import { byDay, MOMENT_MARKS } from "./moments";
+import type { ShiftDecisions } from "./shift-decisions";
 import moments from "./moments.module.css";
 import classes from "./run.module.css";
 import { InlineText } from "@shared/markdown/InlineText";
 
-const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
+/** The colour each state of an item is written in. */
+export const ITEM_COLOURS: Readonly<Record<ItemState, string>> = {
   [ITEM_STATES.open]: "var(--mantine-color-gray-5)",
   [ITEM_STATES.ticked]: "var(--mantine-color-teal-6)",
   [ITEM_STATES.stopped]: "var(--mantine-color-orange-6)",
@@ -274,8 +277,8 @@ export const ItemCards = ({ run, timeline, pace, onOpen }: Readonly<{ run: RunDe
   );
 };
 
-/** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. */
-export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; empty: string }>) => {
+/** The run's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
+export const Moments = ({ run, events, decisions, empty, onOpenDecision }: Readonly<{ run: RunDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const format = useFormat();
   if (events.length === 0) return <StateView state={{ kind: "empty", message: empty }} />;
@@ -294,6 +297,8 @@ export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; event
                 const mark = MOMENT_MARKS[event.kind];
                 const MarkIcon = mark.icon;
                 const about = [event.left === null ? null : t(`floor.left.${event.left}`), event.said, event.title].filter((part) => part !== null).join(" · ");
+                const decision = decisions.decisions.find((candidate) => candidate.id === event.decisionId);
+                const words = about === "" ? (decision?.title ?? "") : about;
                 return (
                   <Box component="li" key={event.id} className={moments.moment} __vars={{ "--mark": `var(--mantine-color-${mark.colour}-6)`, "--mark-soft": `var(--mantine-color-${mark.colour}-light)` }} data-kind={event.kind}>
                     <Text size="xs" c="dimmed" className={moments.time}>
@@ -313,10 +318,20 @@ export const Moments = ({ run, events, empty }: Readonly<{ run: RunDetail; event
                           </Badge>
                         )}
                       </Group>
-                      {about !== "" && (
-                        <Text size="sm" c="dimmed" lineClamp={2} title={plainText(parseInline(about))} className={moments.about}>
-                          <Inlines inline={parseInline(about)} />
+                      {words !== "" && decision === undefined && (
+                        <Text size="sm" c="dimmed" lineClamp={2} title={plainText(parseInline(words))} className={moments.about}>
+                          <Inlines inline={parseInline(words)} />
                         </Text>
+                      )}
+                      {decision !== undefined && (
+                        <UnstyledButton className={moments.opens} title={plainText(parseInline(words))} onClick={() => { onOpenDecision(decision); }}>
+                          <Text component="span" size="sm" lineClamp={2} className={moments.about}>
+                            <Inlines inline={parseInline(words)} />
+                          </Text>
+                        </UnstyledButton>
+                      )}
+                      {decisions.missing.some(({ id }) => id === event.decisionId) && (
+                        <Text size="xs" c="dimmed" data-testid="moment-missing">{t("decisionMissing")}</Text>
                       )}
                     </div>
                   </Box>

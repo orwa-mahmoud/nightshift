@@ -56,7 +56,8 @@
     "went": {
       "plan": "In the plan",
       "draft": "In the draft"
-    }
+    },
+    "default": "Default:"
   },
   "emptyFound": "No decision matches what you chose.",
   "state": {

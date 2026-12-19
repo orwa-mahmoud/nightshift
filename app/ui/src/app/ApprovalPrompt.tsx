@@ -3,7 +3,8 @@ import type { RunChecks, RunQuestions } from "@contracts/plans";
 import { isLasting } from "@contracts/catalog";
 import { DELEGATION_LEVELS } from "@contracts/delegation";
 import { NAMESPACES } from "@core/constants";
-import { Button, getDefaultZIndex, Group, Modal, ScrollArea, Stack, Text } from "@mantine/core";
+import { Button, getDefaultZIndex, Group, ScrollArea, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useFailureText } from "@shared/api/failure";
 import { reportError } from "@shared/api/report-error";
 import { APPROVAL_MODES, type PendingApproval } from "@shared/catalog/catalog";
@@ -191,9 +192,9 @@ export const ApprovalPrompt = () => {
     catalog.decide(first.call.idempotencyKey, false).catch((error: unknown) => { reportError(error, `approval:${first.call.key}`); });
   };
   return (
-    // Above every drawer and dialog a screen may have open, so an agent's request can always be answered.
-    <Modal opened onClose={decline} size="lg" title={first.mode === APPROVAL_MODES.draft ? tDelegation("draft.title") : t("title")} centered zIndex={getDefaultZIndex("max")}>
+    // Above every dialog a screen may have open, so an agent's request can always be answered.
+    <Dialog opened onClose={decline} size="lg" title={first.mode === APPROVAL_MODES.draft ? tDelegation("draft.title") : t("title")} centered zIndex={getDefaultZIndex("max")}>
       <Ask key={first.call.idempotencyKey} waiting={first} />
-    </Modal>
+    </Dialog>
   );
 };

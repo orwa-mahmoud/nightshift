@@ -98,6 +98,8 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: 
   const followUp = answer === "follow-up";
   const submission = useMutation({
     mutationFn: () => catalog.execute(clickCall(ANSWER_ACTION, { projectId: decision.projectId, decisionId: decision.id, answer, note, plan: followUp ? plan.trim() : "", ...(fields.priority === null ? {} : { priority: fields.priority }) })),
+    // Told by the save itself, not the form: a list that keeps its answered decisions swaps the form for the answer first.
+    onSuccess: (receipt) => { if (receipt.status === RECEIPT_STATUSES.executed) onAnswered(); },
     onError: (error) => { reportError(error, ANSWER_ACTION); },
   });
   /** Why the answer did not go through: the request failed, or the catalog refused it. Null when it did, or is not sent yet. */
@@ -108,11 +110,6 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: 
   };
   const error = answerError();
 
-  const send = () => {
-    submission.mutate(undefined, { onSuccess: (receipt) => {
-      if (receipt.status === RECEIPT_STATUSES.executed) onAnswered();
-    } });
-  };
   return (
     <Stack gap="sm" data-testid="decision-answer">
       <Stack gap={6}>
@@ -167,7 +164,7 @@ export const AnswerForm = ({ decision, onAnswered, initial = "approve", form }: 
             onChange={(value) => { set({ priority: value ?? "" }); }}
           />
         )}
-        <Button color={ANSWER_COLOURS[answer]} onClick={send} disabled={!isWhole(fields)} loading={submission.isPending}>
+        <Button color={ANSWER_COLOURS[answer]} onClick={() => { submission.mutate(); }} disabled={!isWhole(fields)} loading={submission.isPending}>
           {t(`answer.do.${answer}`)}
         </Button>
       </Group>

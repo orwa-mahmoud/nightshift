@@ -1,11 +1,10 @@
-import type { EvidenceLink, FindingKind, ReceiptLink, RunDetail, RunFinding } from "@contracts/runs";
-import { InlineText } from "@shared/markdown/InlineText";
-import { FINDING_KINDS, ITEM_STATES, RECEIPT_KINDS, REVIEW_STANDINGS, RUN_PLACES, RUN_STATES } from "@contracts/runs";
+import type { EvidenceLink, ReceiptLink, RunDetail } from "@contracts/runs";
+import { RECEIPT_KINDS } from "@contracts/runs";
 import { NAMESPACES } from "@core/constants";
-import { Badge, Drawer, Group, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Paper, Stack, Text } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";
-import { Blocks, Inlines } from "@shared/markdown/Blocks";
-import { parseBlocks, parseInline } from "@shared/markdown/parse";
+import { Blocks } from "@shared/markdown/Blocks";
+import { parseBlocks } from "@shared/markdown/parse";
 import { useReceipt } from "@shared/records/api";
 import { linkedPath, MARKDOWN_FILE, recordFileUrl, recordLinks } from "@shared/records/paths";
 import { ReceiptView } from "@shared/records/ReceiptView";
@@ -14,13 +13,9 @@ import { RecordReader } from "@shared/records/RecordReader";
 import { ShiftLogView } from "@shared/records/ShiftLogView";
 import { SummaryCards } from "@shared/records/SummaryCards";
 import { withKeys } from "@shared/ui/keys";
-import { Section } from "@shared/ui/Section";
 import { QueryState } from "@shared/ui/QueryState";
-import { IconAlertTriangle, IconCircleCheck, IconCircleX, IconGavel, IconListNumbers } from "@tabler/icons-react";
-import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import review from "./review.module.css";
-
 
 /**
  * A run's receipts in the order a person reads them: each item's receipt in item order, then
@@ -141,213 +136,4 @@ export const LogReader = ({ projectId, run, open, onOpen }: Readonly<{ projectId
     [run, t],
   );
   return <RecordReader projectId={projectId} entries={entries} openKey={open} onOpen={(key) => { onOpen(key === null ? null : (key as LogRecord)); }} />;
-};
-
-const FINDING_ICONS: Readonly<Record<FindingKind, ReactNode>> = {
-  [FINDING_KINDS.failed]: <IconCircleX size={16} color="var(--mantine-color-red-6)" />,
-  [FINDING_KINDS.needsDecision]: <IconGavel size={16} color="var(--mantine-color-blue-6)" />,
-  [FINDING_KINDS.unverified]: <IconAlertTriangle size={16} color="var(--mantine-color-yellow-7)" />,
-  [FINDING_KINDS.finished]: <IconCircleCheck size={16} color="var(--mantine-color-teal-6)" />,
-};
-
-/** The colour each group's count wears. */
-const FINDING_COLOURS: Readonly<Record<FindingKind, string>> = {
-  [FINDING_KINDS.failed]: "red",
-  [FINDING_KINDS.needsDecision]: "blue",
-  [FINDING_KINDS.unverified]: "yellow",
-  [FINDING_KINDS.finished]: "teal",
-};
-
-/** The groups of the summary, in the order a person needs them. */
-const FINDING_ORDER: readonly FindingKind[] = [FINDING_KINDS.failed, FINDING_KINDS.needsDecision, FINDING_KINDS.unverified, FINDING_KINDS.finished];
-
-interface ReviewProps {
-  readonly run: RunDetail;
-  readonly onOpenReceipt: (receiptId: string) => void;
-  /** Opens a decision the summary names; a decision the page cannot open shows as text. */
-  readonly onOpenDecision?: ((decisionId: string) => void) | undefined;
-}
-
-/** What clicking a finding opens: its decision where the page can open one, else its receipt; null when it names neither. */
-const openerOf = ({ finding, onOpenReceipt, onOpenDecision }: Readonly<Omit<ReviewProps, "run"> & { finding: RunFinding }>): (() => void) | null => {
-  const { decisionId, receiptId } = finding;
-  if (decisionId !== null && onOpenDecision !== undefined) return () => { onOpenDecision(decisionId); };
-  return receiptId === null ? null : () => { onOpenReceipt(receiptId); };
-};
-
-/** One line of the summary, as a link to its record when it has one the page can open. */
-const FindingLine = ({ run, finding, onOpenReceipt, onOpenDecision }: Readonly<ReviewProps & { finding: RunFinding }>) => {
-  const item = run.items.find((candidate) => candidate.id === finding.itemId);
-  const label = finding.decisionId === null && item !== undefined ? `${String(item.number)}. ${finding.title}` : finding.title;
-  const open = openerOf({ finding, onOpenReceipt, onOpenDecision });
-  return (
-    <div className={review.finding} data-opens={open !== null} data-testid="run-finding" data-kind={finding.kind} data-record={finding.decisionId ?? finding.receiptId ?? ""}>
-      {open === null ? (
-        <Text size="sm" fw={500} style={{ overflowWrap: "anywhere" }}>
-          <Inlines inline={parseInline(label)} />
-        </Text>
-      ) : (
-        <UnstyledButton className={review.findingTitle} onClick={open}>
-          <Inlines inline={parseInline(label)} />
-        </UnstyledButton>
-      )}
-      {finding.note !== null && (
-        <Text size="sm" c="dimmed" className={review.note}>
-          <Inlines inline={parseInline(finding.note)} />
-        </Text>
-      )}
-    </div>
-  );
-};
-
-/** One group of the summary as a tile: its kind, how many it holds, and a press that lists them. */
-const FindingTile = ({ kind, count, onOpen, ref }: Readonly<{ kind: FindingKind; count: number; onOpen: () => void; ref: Ref<HTMLButtonElement> }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  return (
-    <UnstyledButton
-      ref={ref}
-      className={review.tile}
-      onClick={onOpen}
-      disabled={count === 0}
-      data-empty={count === 0}
-      data-testid="review-group"
-      data-kind={kind}
-      __vars={{ "--tile-colour": `var(--mantine-color-${FINDING_COLOURS[kind]}-6)`, "--tile-soft": `var(--mantine-color-${FINDING_COLOURS[kind]}-light)` }}
-    >
-      <span className={review.tileIcon} aria-hidden>
-        {FINDING_ICONS[kind]}
-      </span>
-      <span className={review.tileCount}>{count}</span>
-      <span className={review.tileLabel}>{t(`review.kinds.${kind}`)}</span>
-    </UnstyledButton>
-  );
-};
-
-/** How the run's finished items stand with the person: comments still open, and how many were reviewed, sent back or wait. */
-const ReviewCounts = ({ run }: Readonly<{ run: RunDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  // Only a finished item is reviewed; one still open waits for the shift, not for the person.
-  const finished = new Set(run.items.filter((item) => item.state === ITEM_STATES.ticked).map((item) => item.id));
-  const of = run.reviews.filter((review) => finished.has(review.itemId));
-  if (of.length === 0) return null;
-  const count = (standing: string) => of.filter((review) => review.standing === standing).length;
-  const open = run.reviews.reduce((sum, review) => sum + review.open, 0);
-  return (
-    <Group gap="xs" mb="sm" data-testid="review-counts">
-      {open > 0 && (
-        <Badge variant="outline" color="orange" data-count="open">
-          {t("itemReview.counts.open", { count: open })}
-        </Badge>
-      )}
-      <Badge variant="light" color="teal" data-count="reviewed">
-        {t("itemReview.counts.reviewed", { count: count(REVIEW_STANDINGS.reviewed) })}
-      </Badge>
-      <Badge variant="light" color="orange" data-count="sent-back">
-        {t("itemReview.counts.sentBack", { count: count(REVIEW_STANDINGS.sentBack) })}
-      </Badge>
-      <Badge variant="light" color="gray" data-count="waiting">
-        {t("itemReview.counts.waiting", { count: count(REVIEW_STANDINGS.waiting) })}
-      </Badge>
-    </Group>
-  );
-};
-
-/**
- * The run's summary: how many items failed, wait for a decision, went unchecked or finished, as
- * tiles that each list their findings in a drawer, linked to their records, and the receipts to
- * read first. While the shift runs it is
- * its progress; once it has ended it is the morning review.
- */
-export const RunReviewCard = ({ run, onOpenReceipt, onOpenDecision }: Readonly<ReviewProps>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
-  const [listed, setListed] = useState<FindingKind | null>(null);
-  const running = run.place === RUN_PLACES.live && run.state === RUN_STATES.armed;
-  const groups = FINDING_ORDER.map((kind) => [kind, run.review.findings.filter((finding) => finding.kind === kind)] as const);
-  const shown = groups.find(([kind]) => kind === listed)?.[1] ?? [];
-  const first = run.review.first.map((id) => run.receipts.find((receipt) => receipt.id === id)).filter((receipt) => receipt !== undefined);
-  const tiles = useRef(new Map<FindingKind, HTMLButtonElement>());
-  /**
-   * A finding opens its record in the page's own reader, so the list gives way to it. The focus goes
-   * back to the list's tile first: the reader returns it there when it closes, as the finding it was
-   * opened from leaves with the list.
-   */
-  const giveWay = (): void => {
-    if (listed !== null) tiles.current.get(listed)?.focus({ preventScroll: true });
-    setListed(null);
-  };
-  const openReceipt = (receiptId: string): void => { giveWay(); onOpenReceipt(receiptId); };
-  const openDecision = onOpenDecision === undefined ? undefined : (decisionId: string): void => { giveWay(); onOpenDecision(decisionId); };
-  return (
-    <Section title={t(running ? "review.progress" : "review.morning")}>
-      <div data-testid="run-review" data-mode={running ? "progress" : "morning"}>
-        <ReviewCounts run={run} />
-        <Stack gap="md">
-          <div className={review.tiles}>
-            {groups.map(([kind, findings]) => (
-              <FindingTile
-                key={kind}
-                ref={(tile) => {
-                  if (tile === null) tiles.current.delete(kind);
-                  else tiles.current.set(kind, tile);
-                }}
-                kind={kind}
-                count={findings.length}
-                onOpen={() => { setListed(kind); }}
-              />
-            ))}
-          </div>
-          <Stack gap="xs" data-testid="review-first">
-            <Group gap={6}>
-              <IconListNumbers size={16} />
-              <Text size="sm" fw={600}>
-                {t("review.first")}
-              </Text>
-              <Badge variant="light" color="gray" size="sm">
-                {t(run.review.recordedOrder ? "review.recordedOrder" : "review.suggestedOrder")}
-              </Badge>
-            </Group>
-            {first.length === 0 ? (
-              <Text size="sm" c="dimmed">
-                {t("review.nothingYet")}
-              </Text>
-            ) : (
-              <ol className={review.steps}>
-                {first.map((receipt) => (
-                  <li key={receipt.id} className={review.step}>
-                    <UnstyledButton className={review.stepButton} onClick={() => { onOpenReceipt(receipt.id); }} data-testid="review-step">
-                      {/* The step is a flex row beside its number; the label stays one run of text. */}
-                      <span>
-                        <InlineText text={receiptLabel(run, receipt)} />
-                      </span>
-                    </UnstyledButton>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </Stack>
-        </Stack>
-      </div>
-      <Drawer
-        opened={listed !== null}
-        onClose={() => { setListed(null); }}
-        position="right"
-        size="lg"
-        title={
-          listed === null ? null : (
-            <Group gap={8}>
-              {FINDING_ICONS[listed]}
-              <Text fw={600}>{t(`review.kinds.${listed}`)}</Text>
-              <Badge variant="light" color={FINDING_COLOURS[listed]} size="sm">{shown.length}</Badge>
-            </Group>
-          )
-        }
-      >
-        <div className={review.findings} data-testid="review-findings" data-kind={listed ?? ""}>
-          {shown.map((finding, index) => (
-            <FindingLine key={`${finding.itemId ?? ""}-${finding.decisionId ?? ""}-${String(index)}`} run={run} finding={finding} onOpenReceipt={openReceipt} onOpenDecision={openDecision} />
-          ))}
-        </div>
-      </Drawer>
-    </Section>
-  );
 };

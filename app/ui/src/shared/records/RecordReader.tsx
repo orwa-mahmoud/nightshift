@@ -2,6 +2,7 @@ import { ActionIcon, Anchor, Box, Group, Modal, Text, Title, Tooltip, useDirecti
 import { IconArrowsMaximize, IconArrowsMinimize, IconChevronLeft, IconChevronRight, IconFileText, IconX } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDialogEscape } from "@shared/hooks/use-dialog-escape";
 import { useReturnFocus } from "@shared/hooks/use-return-focus";
 import { classNames } from "@core/class-names";
 import { InlineText } from "@shared/markdown/InlineText";
@@ -35,6 +36,8 @@ interface Props {
   /** Opens another record of the list, or closes the reader with null. */
   readonly onOpen: (key: string | null) => void;
   readonly surface?: ReaderSurface | undefined;
+  /** Where the focus goes on closing when the control that opened the reader has left the page. */
+  readonly focusInstead?: (() => HTMLElement | null) | undefined;
 }
 
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
@@ -56,7 +59,7 @@ const StepButton = ({ to, label, className, onOpen, children }: Readonly<{ to: R
  * an arrow at each side and the left and right keys slide to the record before and after it in the
  * list it came from, the place reads "3 of 12", and Escape returns to the page. "Open the file" is one click away in every view.
  */
-export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full }: Readonly<Props>) => {
+export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = READER_SURFACES.full, focusInstead }: Readonly<Props>) => {
   const { t } = useTranslation();
   const { dir } = useDirection();
   const [widened, setWidened] = useState(false);
@@ -71,7 +74,8 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     onOpen(null);
   };
   // The reader swaps a dialog for the full view while it stays open, so it returns the focus itself.
-  useReturnFocus(opened);
+  useReturnFocus(opened, focusInstead);
+  const escape = useDialogEscape(opened, close);
 
   // Which side the record now open was reached from, so it slides in from there; none for the first.
   const page = useRef<HTMLDivElement>(null);
@@ -157,7 +161,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
 
   if (full) {
     return (
-      <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false}>
+      <Modal.Root opened={opened} onClose={close} fullScreen transitionProps={{ duration: 0 }} returnFocus={false} {...escape}>
         <Modal.Content ref={page} data-testid="record-full">
           <Modal.Header style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}>
             <Group justify="space-between" wrap="nowrap" gap="md" w="100%" align="center">
@@ -190,7 +194,7 @@ export const RecordReader = ({ projectId, entries, openKey, onOpen, surface = RE
     );
   }
   return (
-    <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false}>
+    <Modal.Root opened={opened} onClose={close} size="lg" returnFocus={false} {...escape}>
       <Modal.Overlay />
       <Modal.Content radius="lg">
         <Modal.Header>

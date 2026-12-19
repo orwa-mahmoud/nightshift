@@ -69,6 +69,24 @@
   box-shadow: var(--surface-shadow-lifted);
 }
 
+/* The cards of a list that is not a table; a wide one holds a whole question. */
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--card-min, 260px), 100%), 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.cardGrid[data-wide="true"] {
+  --card-min: 380px;
+}
+
+.card {
+  border-radius: var(--mantine-radius-lg);
+  background: var(--surface-card);
+  border: var(--surface-border);
+  box-shadow: var(--surface-shadow);
+}
+
 /* The card's own content fills it edge to edge, so a press anywhere on the card lands on it. */
 .cardBody {
   position: relative;
@@ -102,11 +120,13 @@
 }
 
 /* The title is the card's button: the ring goes round the whole card it opens, inside its edge so a scrolling list never clips it. */
-.root .cardTitle:focus-visible {
+.root .cardTitle:focus-visible,
+.card .cardTitle:focus-visible {
   outline: none;
 }
 
-.root :global([data-adapttable-part="card"]):has(.cardTitle:focus-visible) {
+.root :global([data-adapttable-part="card"]):has(.cardTitle:focus-visible),
+.card:has(.cardTitle:focus-visible) {
   outline: 2px solid var(--mantine-primary-color-filled);
   outline-offset: -2px;
 }

@@ -1,6 +1,7 @@
 import type { Plan } from "@contracts/plans";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Autocomplete, Button, Modal, Select, Stack, Text } from "@mantine/core";
+import { Alert, Autocomplete, Button, Select, Stack, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { reportUnexplained, useFailureText } from "@shared/api/failure";
 import { QueryState } from "@shared/ui/QueryState";
 import { StateView } from "@shared/ui/StateView";
@@ -60,7 +61,7 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
   const chosenBranch = branch ?? data?.branch ?? "";
   const go = (trustFolder: boolean) => { onStart({ branch: chosenBranch.trim(), settings, ...(chosenSeat === null ? {} : { seat: chosenSeat }), ...(trustFolder ? { trustFolder } : {}) }); };
   return (
-    <Modal opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
+    <Dialog opened={opened} onClose={onClose} title={t("start.label")} radius="lg">
       <QueryState isPending={options.isPending} error={options.error} hasData={data !== undefined} onRetry={() => void options.refetch()} failureMessage={t("start.optionsFailed")}>
         {data !== undefined && (
           <Stack gap="sm" data-testid="start-dialog">
@@ -114,6 +115,6 @@ export const StartDialog = ({ projectId, plan, opened, onClose, planSeat, choice
           </Stack>
         )}
       </QueryState>
-    </Modal>
+    </Dialog>
   );
 };

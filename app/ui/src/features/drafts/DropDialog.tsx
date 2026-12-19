@@ -1,6 +1,7 @@
 import type { Draft } from "@contracts/drafts";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
+import { Alert, Button, Group, Stack, Text, Textarea } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useActionClick } from "@shared/catalog/use-action-click";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,7 @@ export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: 
   const [reason, setReason] = useState("");
   const dropping = useActionClick(DRAFT_ACTIONS.move, onClose);
   return (
-    <Modal opened onClose={onClose} title={t("drop.title")} radius="lg">
+    <Dialog opened onClose={onClose} title={t("drop.title")} radius="lg">
       <Stack gap="md">
         <Text size="sm" fw={600}>
           {draft.title}
@@ -34,6 +35,6 @@ export const DropDialog = ({ projectId, draft, onClose }: Readonly<{ projectId: 
           </Button>
         </Group>
       </Stack>
-    </Modal>
+    </Dialog>
   );
 };

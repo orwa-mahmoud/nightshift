@@ -1,7 +1,8 @@
 import type { ProjectSummary, SetupChoice, SetupRequest, SetupResponse } from "@contracts/projects";
 import { SETUP_CHOICES } from "@contracts/projects";
 import { NAMESPACES } from "@core/constants";
-import { Alert, Button, Code, Group, Modal, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Alert, Button, Code, Group, NumberInput, Select, Stack, Switch, Text } from "@mantine/core";
+import { Dialog } from "@shared/ui/Dialog";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -80,7 +81,7 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
   };
 
   return (
-    <Modal opened={project !== null} onClose={onClose} title={project === null ? "" : t("setup.title", { name: project.name })} size="lg">
+    <Dialog opened={project !== null} onClose={onClose} title={project === null ? "" : t("setup.title", { name: project.name })} size="lg">
       {project !== null && (
         <Stack gap="md" data-testid="project-setup">
           <Text size="sm" c="dimmed">
@@ -133,6 +134,6 @@ export const SetupDialog = ({ project, onClose, onSetUp, onChat }: SetupDialogPr
           </Group>
         </Stack>
       )}
-    </Modal>
+    </Dialog>
   );
 };
