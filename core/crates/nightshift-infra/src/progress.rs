@@ -84,8 +84,14 @@ pub fn read(site: &Site) -> Reading {
         return out;
     }
     let mut owned = Vec::new();
-    match work_target::recorded_worktree(site).and_then(|w| w.map(Worktree::on_branch).transpose())
-    {
+    // An agent's record is its own whichever shift id it carries; a shift's may be left by an
+    // earlier shift.
+    let record = if item.is_some() {
+        worktree(site)
+    } else {
+        work_target::recorded_worktree(site).and_then(|w| w.map(Worktree::on_branch).transpose())
+    };
+    match record {
         Ok(Some(worktree)) => owned.push(Owned::of(&shift, worktree, true)),
         Ok(None) => in_place(site, &shift, &mut out),
         Err(why) => {
@@ -96,10 +102,7 @@ pub fn read(site: &Site) -> Reading {
         for agent in helpers::of(site, &shift) {
             let own = site.for_shift(&agent);
             let live = !own.path("ended").is_some_and(|e| is_plain_file(&e));
-            let record = own.path("shift-worktree").map_or(Ok(None), |r| {
-                Worktree::read(&r).and_then(|w| w.map(Worktree::on_branch).transpose())
-            });
-            match record {
+            match worktree(&own) {
                 Ok(Some(worktree)) => owned.push(Owned::of(&agent, worktree, live)),
                 Err(why) if live => {
                     out.snapshot.unread.insert(branch(&agent, ""), why);
@@ -110,6 +113,16 @@ pub fn read(site: &Site) -> Reading {
     }
     branches(&mut out, owned);
     out
+}
+
+/// The worktree an agent is recorded to work in, when it has one.
+fn worktree(agent: &Site) -> Result<Option<Worktree>, String> {
+    let Some(record) = agent.path("shift-worktree") else {
+        return Ok(None);
+    };
+    Worktree::read(&record)?
+        .map(Worktree::on_branch)
+        .transpose()
 }
 
 /// The branch `owner` works on in `repository`, empty for the only one.
