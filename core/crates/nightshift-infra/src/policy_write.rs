@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch;
 use nightshift_domain::resolve::{builtin, freeze};
+use nightshift_domain::rule_schema::Rule;
 use serde_json::{Map, Value};
 
 use crate::decisions::ParkNotice;
@@ -230,6 +231,70 @@ fn add_frozen(site: &Site, doc: &mut Map<String, Value>) {
             freeze(rows.as_deref(), block).and_then(|f| serde_json::from_str::<Value>(&f).ok())
         {
             doc.insert(block.into(), frozen);
+        }
+    }
+}
+
+/// Bring the armed shift's policy in step with `rule`, just changed in the rules file: its frozen
+/// copy takes the rule's new value, a choice the policy took from the rule follows it, and an
+/// allowance for an elevation category the rule now decides is dropped. Everything else the policy
+/// holds stays.
+///
+/// # Errors
+/// The policy or the rules cannot be read, or the policy cannot be written.
+pub fn follow_rule(site: &Site, rule: &Rule) -> Result<(), String> {
+    let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    let unreadable = |e: String| format!("{} cannot be read: {e}", policy.display());
+    let text = fs::read_to_string(&policy).map_err(|e| unreadable(e.to_string()))?;
+    let doc: Map<String, Value> =
+        serde_json::from_str(&text).map_err(|e| unreadable(e.to_string()))?;
+    let rows = load(site, Strictness::Strict, &ParkNotice)?.rows;
+    let mut next = doc.clone();
+    let mut keys = rule.path.iter().map(String::as_str);
+    let (block, key) = (keys.next().unwrap_or_default(), keys.next());
+    if FROZEN_BLOCKS.contains(&block) && doc.contains_key(block) {
+        let frozen: Option<Value> =
+            freeze(Some(&rows), block).and_then(|f| serde_json::from_str(&f).ok());
+        let fresh = Map::from_iter(frozen.map(|f| (block.to_owned(), f)));
+        if let Some(value) = rule.of(&fresh) {
+            rule.put(&mut next, Some(value))?;
+        }
+        if block == "shift" {
+            take_choices(&fresh, &mut next);
+        }
+    }
+    if block == "elevation" {
+        if let Some(Value::Array(all)) = next.get_mut("allowances") {
+            all.retain(|a| key.is_some_and(|k| a.get("category") != Some(&k.into())));
+        }
+    }
+    if next == doc {
+        return Ok(());
+    }
+    let next = nightshift_domain::json::pretty(&Value::Object(next)) + "\n";
+    if let ShiftPolicy::Malformed(why) = ShiftPolicy::read(Some(&next)) {
+        return Err(format!("the shift policy would not read: {why}"));
+    }
+    write::replace(&policy, &next)
+        .map_err(|e| format!("{} could not be written: {e}", policy.display()))
+}
+
+/// The choices the policy keeps at its top that come from the shift block: the verification level
+/// its profile names and the tooling policy.
+fn take_choices(rules: &Map<String, Value>, doc: &mut Map<String, Value>) {
+    let of = |key: &str| rules.get("shift").and_then(|s| s.get(key));
+    let level = of("verificationProfile")
+        .and_then(Value::as_str)
+        .and_then(profile_level)
+        .and_then(|l| serde_json::from_str(l).ok());
+    for (key, value) in [
+        ("verificationLevel", level),
+        ("toolingPolicy", of("toolingPolicy").cloned()),
+    ] {
+        if let Some(value) = value.filter(|_| doc.contains_key(key)) {
+            doc.insert(key.to_owned(), value);
         }
     }
 }

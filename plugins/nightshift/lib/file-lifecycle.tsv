@@ -32,6 +32,7 @@ context-reset	temporary	core	the next session starts	-	shift-ended
 coordinator-stall	temporary	core	the coordinator works again	-	shift-ended
 cursor-launch	operational	core	the shift ends	-	kept
 deadline	operational	owner	the shift ends	shift-policy	kept
+deadline-change	operational	core	removed once the deadline file and the shift policy both hold it	deadline shift-policy	kept
 decision-index	derived	core	rebuilt by ns pages	parked project-decisions	kept
 decisions	historical	model	filed with the run by Archive	-	kept
 drafting-table	personal	owner	the owner's own file	drafts	kept
@@ -61,6 +62,7 @@ moves	temporary	core	removed once the move it journals is verified	-	kept
 mutex-scope	operational	core	removed by Reset	-	kept
 notified	temporary	core	the shift ends	-	shift-ended
 opportunity-map	personal	model	the owner's own file	-	kept
+owner-requests	temporary	core	an hour after the owner last wrote	-	shift-ended
 parked	historical	model	filed with the run by Archive	-	kept
 parking-entries	temporary	core	the parking lot is rebuilt by ns pages	parking-lot	shift-ended
 parking-lot	historical	model	filed with the run by Archive	parked	kept

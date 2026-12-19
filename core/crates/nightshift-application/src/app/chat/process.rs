@@ -1,5 +1,7 @@
 //! Running a conversation's agent: launching its process, its hooks, what happens when it exits, and its questions to the person and their answers.
 
+use nightshift_infra::owner_request;
+
 use super::{
     connectors, domain, folder_for, mpsc, number, text, value, values, Agent, Answer, Arc, Chat,
     ChatError, Event, Hooks, Launch, Path, PathBuf, Pending, State, Value, ASSISTANT_FOLDER,
@@ -52,8 +54,13 @@ impl Chat {
             summary.effort.as_deref(),
         )
         .map_err(fail)?;
-        let env = crate::app::agents::environment_for(&summary.host, summary.connection.as_deref())
-            .map_err(fail)?;
+        let mut env =
+            crate::app::agents::environment_for(&summary.host, summary.connection.as_deref())
+                .map_err(fail)?;
+        // Nobody answers a scheduled conversation, so nothing said there is a person's request.
+        if unattended.is_none() {
+            env.push((owner_request::CHAT_ENV.to_owned(), id.to_owned()));
+        }
         // The agent reads what the person attaches from the conversation's own folder.
         let attachments = self.attachments_folder(id);
         std::fs::create_dir_all(&attachments).map_err(|e| {

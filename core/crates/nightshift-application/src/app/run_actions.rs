@@ -401,6 +401,90 @@ pub fn stop(project: &Path, run: &str, reason: Option<&str>) -> Result<(), VerbE
     verbs::run_accepted_on(run, project, &a, |c| c == 0 || c == STOP_UNCONFIRMED).map(drop)
 }
 
+/// A later deadline for a shift, as a request's body asks for it: `hours` to add, or `until` as a
+/// time with its offset or an epoch in text.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_extend(body: &Value) -> Result<Vec<String>, Invalid> {
+    let f = object(body, &["hours", "until"])?;
+    match (f.get("hours"), f.get("until")) {
+        (Some(hours), None) => hours
+            .as_u64()
+            .filter(|n| *n > 0)
+            .map(|n| vec!["--hours".to_owned(), n.to_string()])
+            .ok_or(Invalid("hours".into())),
+        (None, Some(Value::String(until)))
+            if nightshift_infra::clock::parse_moment(until).is_ok() =>
+        {
+            Ok(vec!["--until".to_owned(), until.clone()])
+        }
+        _ => Err(Invalid("until".into())),
+    }
+}
+
+/// One rule's change, as a request's body asks for it: `rule`, its `value` or `unset`, and the
+/// `scope`, `shift` or `project`.
+///
+/// # Errors
+/// The field that cannot take its value.
+pub fn parse_rule(body: &Value) -> Result<Vec<String>, Invalid> {
+    let f = object(body, &["rule", "value", "unset", "scope"])?;
+    let text = |name: &str| match f.get(name) {
+        Some(Value::String(s)) if !s.is_empty() && !s.starts_with("--") => Ok(s.clone()),
+        _ => Err(Invalid(name.into())),
+    };
+    let rule = text("rule")?;
+    let value = match (f.get("value"), f.get("unset")) {
+        (None, Some(Value::Bool(true))) => "--unset".to_owned(),
+        (Some(Value::String(s)), None) if !s.starts_with("--") && !s.contains('\0') => s.clone(),
+        (Some(other), None) if !other.is_string() => other.to_string(),
+        _ => return Err(Invalid("value".into())),
+    };
+    let scope = text("scope")?;
+    if !["shift", "project"].contains(&scope.as_str()) {
+        return Err(Invalid("scope".into()));
+    }
+    Ok(vec![rule, value, "--scope".to_owned(), scope])
+}
+
+/// Run one of the owner's two commands on the shift `run` for the person's click, which is its
+/// proof.
+///
+/// # Errors
+/// No plugin, or the verb refused, with its reason.
+pub fn change_by_click(
+    project: &Path,
+    run: &str,
+    verb: &str,
+    change: &[String],
+) -> Result<(), VerbError> {
+    let refused = |why: &str| VerbError::Refused {
+        code: None,
+        stderr: format!("refuse {verb} {why}"),
+    };
+    let path = project.to_string_lossy();
+    let mut a = args(&[verb, "--project", &path]);
+    a.extend(change.iter().cloned());
+    a.extend(args(&["--run", run]));
+    let call = nightshift_domain::owner_request::call(verb, &a[1..]);
+    nightshift_infra::site::Site::open(project, None)
+        .map_err(|e| e.to_string())
+        .and_then(|site| {
+            nightshift_infra::owner_request::clicked(&site, &call).map_err(|e| e.to_string())
+        })
+        .map_err(|e| refused(&format!("the request could not be recorded: {e}")))?;
+    verbs::run_accepted_on(run, project, &a, |c| c == 0)
+        .map(drop)
+        .map_err(|e| match e {
+            VerbError::Refused { stderr, .. } if verbs::reason(&stderr).is_none() => {
+                let why = stderr.trim();
+                refused(why.strip_prefix(&format!("{verb}: ")).unwrap_or(why))
+            }
+            other => other,
+        })
+}
+
 /// Send the shift `run` a message.
 ///
 /// # Errors
@@ -575,7 +659,9 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{parse_message, parse_start, parse_stop, start_args, Invalid};
+    use super::{
+        parse_extend, parse_message, parse_rule, parse_start, parse_stop, start_args, Invalid,
+    };
 
     #[test]
     fn a_start_names_a_plan_and_a_host_and_nothing_else() {
@@ -615,6 +701,30 @@ mod tests {
         assert_eq!(
             parse_start(&json!({ "plan": "p", "host": "cursor", "trustFolder": "yes" })),
             Err(Invalid("trustFolder".into()))
+        );
+    }
+
+    #[test]
+    fn a_click_asks_for_one_length_or_one_rule() {
+        let words = |list: &[&str]| -> Vec<String> { list.iter().map(|w| (*w).into()).collect() };
+        assert_eq!(
+            parse_extend(&json!({ "hours": 12 })),
+            Ok(words(&["--hours", "12"]))
+        );
+        assert!(parse_extend(&json!({ "hours": 0 })).is_err());
+        assert!(parse_extend(&json!({ "until": "later" })).is_err());
+        assert!(parse_extend(&json!({ "hours": 1, "until": "2026-12-20T18:00Z" })).is_err());
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "value": 4, "scope": "shift" })),
+            Ok(words(&["stallMax", "4", "--scope", "shift"]))
+        );
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "unset": true, "scope": "project" })),
+            Ok(words(&["stallMax", "--unset", "--scope", "project"]))
+        );
+        assert_eq!(
+            parse_rule(&json!({ "rule": "stallMax", "value": 4, "scope": "all" })),
+            Err(Invalid("scope".into()))
         );
     }
 

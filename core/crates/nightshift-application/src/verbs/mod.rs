@@ -18,6 +18,7 @@ mod evidence_compare;
 mod evidence_unavailable;
 pub mod experience;
 mod export_support;
+mod extend;
 mod files;
 mod hosts;
 mod link_workspace;
@@ -45,6 +46,7 @@ mod schedule;
 mod schedule_records;
 mod schedule_tasks;
 mod send_message;
+mod set_rule;
 mod setup_project;
 pub mod share;
 mod shift_estimate;
@@ -102,6 +104,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("evidence-compare", evidence_compare::run),
     ("evidence-unavailable", evidence_unavailable::run),
     ("export-support", export_support::run),
+    ("extend", extend::run),
     ("files", files::run),
     ("hook", crate::hooks::run),
     ("hosts", hosts::run),
@@ -131,6 +134,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("schedule", schedule::run),
     ("recall", recall::run),
     ("repair", repair::run),
+    ("set-rule", set_rule::run),
     ("setup-project", setup_project::run),
     ("experience", experience::run),
     ("review", review::run),

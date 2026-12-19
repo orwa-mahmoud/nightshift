@@ -74,7 +74,7 @@ pub fn fixture_path(path: &Path) -> String {
 }
 
 /// Files only the core writes and the recorded shell never did: each shift's event logs, the
-/// machine id their writers carry, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
+/// machine id their writers carry, the owner's messages kept while a shift is armed, and the person's own note of where a session's transcript is. Their own tests check them; a shell comparison leaves them out.
 #[must_use]
 pub fn native_only(path: &Path) -> bool {
     let path = fixture_path(path);
@@ -83,6 +83,7 @@ pub fn native_only(path: &Path) -> bool {
         && path
             == ".home/AppData/Local/Microsoft/Windows/PowerShell/StartupProfileData-NonInteractive")
         || path.contains("/runtime/events/")
+        || path.contains("/runtime/owner-requests/")
         || path.ends_with(".config/nightshift/machine-id")
         || path.contains(".local/share/nightshift/sessions/")
 }
