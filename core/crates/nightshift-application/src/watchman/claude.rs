@@ -10,6 +10,7 @@ use nightshift_infra::host_adapter::CLAUDE_STREAM_ARGS;
 use nightshift_infra::limits;
 use nightshift_infra::process::{self, Alive};
 use nightshift_infra::progress;
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::watch;
@@ -217,7 +218,7 @@ impl Claude {
         }
     }
 
-    fn rung_prompt(w: &Watch, attempt: usize, total: usize) -> String {
+    fn rung_prompt(w: &Watch, attempt: usize, total: usize) -> Prompt {
         if attempt >= total && total > 1 {
             w.prompt_fresh.clone()
         } else {
@@ -225,7 +226,7 @@ impl Claude {
         }
     }
 
-    fn spawn_agent(w: &mut Watch, agent: &str, order: &str) -> Spawned {
+    fn spawn_agent(w: &mut Watch, agent: &str, order: &Prompt) -> Spawned {
         w.link_work_target();
         let scope = nightshift_infra::recovery::effective_scope(&w.site, "claude");
         if nightshift_infra::recovery::refusal(&scope).is_some() {
@@ -236,7 +237,7 @@ impl Claude {
         let before = progress::read(&w.site).snapshot;
         let mut argv: Vec<String> = agent.split_whitespace().map(str::to_owned).collect();
         if w.agent_is_default {
-            // The default rung ends in `-p`; the project goes in before it, the order after it.
+            // The default rung ends in `-p`; the project goes in before it.
             if argv.last().map(String::as_str) == Some("-p") {
                 argv.pop();
             }
@@ -244,7 +245,6 @@ impl Claude {
             argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
             argv.push("-p".to_owned());
         }
-        argv.push(order.to_owned());
         let child = revival::run_child(
             &w.site,
             &Revival {
@@ -254,6 +254,8 @@ impl Claude {
                 project_env: "CLAUDE_PROJECT_DIR",
                 project: &w.project,
                 argv,
+                is_owners: !w.agent_is_default,
+                prompt: order,
             },
         );
         if child == Child::LeaseRefused {

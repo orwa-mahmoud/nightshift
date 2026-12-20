@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use nightshift_domain::session_words::codex_identity_kind;
+use nightshift_infra::host_adapter::CODEX_READS_INPUT;
 use nightshift_infra::revival::{self, Child, Revival};
 use nightshift_infra::shift_records::session_line;
 use nightshift_infra::{limits, progress, watch};
@@ -102,24 +103,14 @@ impl Codex {
             return Spawned::Failed;
         }
         let sid = w.session();
-        let argv = if w.agent_is_default {
-            Self::codex_argv(w, rung, &scope, &sid)
-        } else {
-            let prompt = if rung == 1 {
-                &w.prompt_resume
-            } else {
-                &w.prompt_fresh
+        let (argv, is_resumed) = if w.agent_is_default {
+            let Some(line) = Self::codex_argv(w, rung, &scope, &sid) else {
+                return Spawned::Failed;
             };
-            Some(
-                w.agent
-                    .split_whitespace()
-                    .map(str::to_owned)
-                    .chain(std::iter::once(prompt.clone()))
-                    .collect(),
-            )
-        };
-        let Some(argv) = argv else {
-            return Spawned::Failed;
+            line
+        } else {
+            let words = w.agent.split_whitespace().map(str::to_owned);
+            (words.collect(), rung == 1)
         };
         let child = revival::run_child(
             &w.site,
@@ -130,6 +121,12 @@ impl Codex {
                 project_env: "CODEX_PROJECT_DIR",
                 project: &w.project,
                 argv,
+                is_owners: !w.agent_is_default,
+                prompt: if is_resumed {
+                    &w.prompt_resume
+                } else {
+                    &w.prompt_fresh
+                },
             },
         );
         if child == Child::LeaseRefused {
@@ -148,8 +145,8 @@ impl Codex {
 
     /// The `codex exec` command for a revival under `scope`: the first rung resumes the
     /// recorded thread `sid` when it is resumable, any other starts a fresh session on the
-    /// project. `None` for a scope that names no sandbox to launch in.
-    fn codex_argv(w: &Watch, rung: usize, scope: &str, sid: &str) -> Option<Vec<String>> {
+    /// project. Says which of the two it is; `None` for a scope that names no sandbox to launch in.
+    fn codex_argv(w: &Watch, rung: usize, scope: &str, sid: &str) -> Option<(Vec<String>, bool)> {
         let sandbox = scope.strip_prefix("recorded:");
         let kind = codex_identity_kind(sid);
         let resume = rung == 1 && kind == "resumable";
@@ -170,19 +167,16 @@ impl Codex {
             if let Some(mode) = mode {
                 argv.extend(["-c".into(), format!("sandbox_mode=\"{mode}\"")]);
             }
-            argv.extend([sid.to_owned(), w.prompt_resume.clone()]);
+            argv.push(sid.to_owned());
         } else {
             if let Some(mode) = mode {
                 argv.extend(["-s".into(), mode.to_owned()]);
             }
             argv.extend(outside);
-            argv.extend([
-                "--add-dir".into(),
-                w.project.display().to_string(),
-                w.prompt_fresh.clone(),
-            ]);
+            argv.extend(["--add-dir".into(), w.project.display().to_string()]);
         }
-        Some(argv)
+        argv.push(CODEX_READS_INPUT.to_owned());
+        Some((argv, resume))
     }
 }
 

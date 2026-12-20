@@ -23,6 +23,7 @@ use nightshift_domain::rules::AGENTS_BLOCK;
 use nightshift_domain::skill::{Package, SkillRef, SKILL_FILE};
 use nightshift_domain::worker_choice::name_ok;
 
+use crate::prompt::Prompt;
 use crate::site::Site;
 use crate::{hosts, lease, plugin, prefs, skills, worker, write};
 
@@ -358,18 +359,32 @@ pub fn brief(site: &Site) -> Result<String, String> {
     ))
 }
 
-/// `prompt` with what its session is told of the character it acts as. A brief that cannot be
-/// read is said in the shift log, and the prompt stands without it.
+/// `text` with what its session is told of the character it acts as.
+///
+/// # Errors
+/// As [`brief`].
+pub fn prompt(site: &Site, text: String) -> Result<Prompt, String> {
+    Ok(Prompt {
+        text,
+        brief: brief(site)?,
+        command: own_command(site),
+    })
+}
+
+/// As [`prompt`]: a brief that cannot be read is said in the shift log, and the prompt stands
+/// without it.
 #[must_use]
-pub fn told(site: &Site, prompt: String) -> String {
-    match brief(site) {
-        Ok(brief) if brief.is_empty() || prompt.is_empty() => prompt,
-        Ok(brief) => format!("{prompt}\n\n{brief}"),
-        Err(why) => {
-            crate::shift_log::note(site, &format!("a character could not be delivered: {why}"));
-            prompt
-        }
-    }
+pub fn told(site: &Site, text: String) -> Prompt {
+    prompt(site, text.clone()).unwrap_or_else(|why| {
+        crate::shift_log::note(site, &format!("a character could not be delivered: {why}"));
+        text.into()
+    })
+}
+
+/// The command that tells the agent of `site` who it acts as.
+fn own_command(site: &Site) -> String {
+    let shift = site.selected_shift().unwrap_or_default();
+    format!("{} --shift {shift}", command())
 }
 
 /// What a conversation that goes on is told, in case it lost who it acts as: one sentence, empty
@@ -384,9 +399,8 @@ pub fn reminder(site: &Site) -> String {
         format!("as {}", c.name)
     });
     format!(
-        " You work {who} in this shift: `{} --shift {}` prints what that means again.",
-        command(),
-        site.selected_shift().unwrap_or_default()
+        " You work {who} in this shift: `{}` prints what that means again.",
+        own_command(site)
     )
 }
 

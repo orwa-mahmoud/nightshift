@@ -32,11 +32,12 @@ const LIST: &str = r#"# Punch List — night
 - [ ] **3. Three.** <!-- id: cc33 -->
 "#;
 
-/// A `claude` that keeps the prompt it was given, then runs the script its test wrote.
-const CLAUDE: &str = r#"for last; do :; done
-[ "$1" = --version ] && exit 0
+/// A `claude` that keeps the prompt it was given and what the process list shows while it works,
+/// then runs the script its test wrote.
+const CLAUDE: &str = r#"[ "$1" = --version ] && exit 0
 printf '%s\n' "$@" > "$HOME/args.$NIGHTSHIFT_SHIFT"
-printf '%s' "$last" > "$HOME/told.$NIGHTSHIFT_SHIFT"
+cat > "$HOME/told.$NIGHTSHIFT_SHIFT"
+ps -A -ww -o args= | grep -F "$CLAUDE_PROJECT_DIR" > "$HOME/shown.$NIGHTSHIFT_SHIFT"
 [ -f "$HOME/asks" ] && . "$HOME/asks" > "$HOME/said.$NIGHTSHIFT_SHIFT" 2>&1
 echo work >> made.txt
 sleep 3
@@ -146,6 +147,21 @@ fn start(f: &Fixture, rest: &[&str]) -> String {
     said
 }
 
+/// A custom agent, whose command line is all it is given, was told how to read who it acts as and
+/// none of it, and reads it.
+fn reads_itself(f: &Fixture, agent: &str, told: &str) {
+    assert!(!told.contains("Bo writes short sentences."), "{told}");
+    assert!(
+        told.contains(&format!("character --shift {agent}")),
+        "{told}"
+    );
+    let (said, code) = ns(f, &["character", "--shift", agent]);
+    assert!(
+        code == 0 && said.contains("Bo writes short sentences."),
+        "{said}"
+    );
+}
+
 fn asks(f: &Fixture, script: &str) {
     fs::write(f.project.join(".home/asks"), script).expect("what it asks");
 }
@@ -177,6 +193,11 @@ NIGHTSHIFT_SHIFT=night "$NS_BIN" character --project "$CLAUDE_PROJECT_DIR"; echo
     }
     let args = home(&f, "args.night-builder-aa11");
     assert!(args.contains("--model\nopus"), "{args}");
+    let shown = home(&f, "shown.night-builder-aa11");
+    assert!(
+        shown.contains("--session-id") && !shown.contains("doubts every number"),
+        "{shown}"
+    );
 
     let said = home(&f, "said.night-builder-aa11");
     let answers: Vec<&str> = said.split("= ").collect();
@@ -269,7 +290,7 @@ fn a_shift_goes_on_with_what_it_took_through_an_edit_a_lost_source_a_resume_and_
     // The fallback takes the same item over as its own line says, on an agent of the owner's.
     start(&f, &["--custom", "quick"]);
     let told = ended(&f, "builder-aa11", "worker-output.log");
-    assert!(told.contains("Bo writes short sentences."), "{told}");
+    reads_itself(&f, "night-builder-aa11", &told);
     assert!(
         !told.contains("Ada") && !told.contains("personal/pdf"),
         "{told}"
@@ -328,8 +349,12 @@ fn a_builder_of_the_shift_and_a_subagent_work_as_their_lines_say() {
     let (f, _) = night("character-pool");
     let (said, code) = ns(&f, &["start-agent", "--item", "cc33"]);
     assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains("ok private quick takes its prompt on its command line"),
+        "{said}"
+    );
     let told = ended(&f, "builder-cc33", "worker-output.log");
-    assert!(told.contains("Bo writes short sentences."), "{told}");
+    reads_itself(&f, "night-builder-cc33", &told);
 
     let said = start(&f, &["--host", "claude", "--subagent", "a1b2c3"]);
     assert!(said.contains("have the subagent run `"), "{said}");
@@ -374,7 +399,7 @@ fn another_host_never_gets_the_model_of_the_first() {
     ended(&f, "builder-aa11", "agent");
     let args = home(&f, "args.night-builder-aa11");
     assert!(
-        args.contains("act as Ada") && !args.contains("--model"),
+        home(&f, "told.night-builder-aa11").contains("act as Ada") && !args.contains("--model"),
         "{args}"
     );
 }
@@ -405,6 +430,11 @@ fn a_coordinator_in_the_background_is_told_who_it_acts_as() {
         "{told}"
     );
     assert!(!home(&f, "args.later").contains("codex-only"));
+    let shown = home(&f, "shown.later");
+    assert!(
+        shown.contains("--session-id") && !shown.contains("keeps the plan in view"),
+        "{shown}"
+    );
     let (said, code) = ns(&f, &["stop-shift", "--shift", "later", "--reason", "done"]);
     assert_ne!(code, 2, "{said}");
 }
@@ -417,7 +447,7 @@ fn a_revived_coordinator_is_reminded_and_one_started_fresh_is_told_again() {
     f.file("shifts/night/runtime/.shift-session", "s1\n\n\n\nclaude\n");
     fs::write(
         f.project.join(".home/bin/claude"),
-        "#!/bin/sh\n[ \"$1\" = agents ] && { echo '[]'; exit 0; }\nfor last; do :; done\nprintf '%s\\n===\\n' \"$last\" >> \"$HOME/orders\"\nexit 1\n",
+        "#!/bin/sh\n[ \"$1\" = agents ] && { echo '[]'; exit 0; }\nprintf '%s\\n' \"$@\" >> \"$HOME/launched\"\nprintf '%s\\n===\\n' \"$(cat)\" >> \"$HOME/orders\"\nexit 1\n",
     )
     .expect("a claude that fails");
     let path = std::env::var("PATH").unwrap_or_default();

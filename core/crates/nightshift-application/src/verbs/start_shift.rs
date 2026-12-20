@@ -16,6 +16,7 @@ use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::deadline::{self, Ask};
 use nightshift_infra::fence::{self, Occupant};
 use nightshift_infra::plans::Waiting;
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::site::Site;
 use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
@@ -1083,7 +1084,7 @@ fn launch(
     program: &str,
     project_env: &str,
     scope: &str,
-    prompt: &str,
+    prompt: &Prompt,
     work: &Path,
 ) -> Result<u32, u8> {
     let o = r.o;
@@ -1124,6 +1125,7 @@ fn launch(
         Err(e) => {
             disarm();
             let (why, repair) = e.words(&o.host, program);
+            shift_log::note(site, &format!("no worker was started: {why}"));
             return Err(super::refuse(
                 &format!("worker {why}"),
                 Some(&format!("{repair}, then run this again")),
@@ -1212,6 +1214,10 @@ fn background(r: &Run) -> Result<(), u8> {
         eprintln!("start-shift: the shift log was not written: {e}");
     }
     ok(&format!("worker started for {} (pid {pid})", r.name));
+    let is_owners = !worker::owner_agent(site).is_empty();
+    if let Some(said) = prompt.held_back(&program).filter(|_| is_owners) {
+        ok(&format!("private {said}"));
+    }
     r.record_start();
     watchman(r);
     Ok(())

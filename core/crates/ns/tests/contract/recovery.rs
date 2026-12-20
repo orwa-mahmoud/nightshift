@@ -30,7 +30,7 @@ const RECEIPT: &str = "shifts/night/receipts/01-fix-it-aa11.md";
 const AGENT: &str = r#"#!/bin/sh
 case "$*" in
   agents*) echo '[]' ;;
-  *' -p '*|exec*)
+  *' -p'*|exec*)
     me=$(basename "$0")
     echo "$me $(echo "$*" | tr '\n' ' ')" >> "$HOME/launches"
     env > "$HOME/worker-env"

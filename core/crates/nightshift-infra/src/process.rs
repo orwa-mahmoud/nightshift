@@ -323,19 +323,53 @@ pub fn owner_command_merged(text: &str) -> Command {
 /// Stands for the program's exit status in the `then` of [`supervised`].
 pub const EXIT_STATUS: &str = "{exit-status}";
 
-/// The command line of a trampoline that runs `run` with `env` added, then `then` with the exit
-/// status in place of [`EXIT_STATUS`], and exits with that status. The variables `unset` are
-/// dropped first. On Unix the trampoline holds a no-op trap, so a stop that reaches the whole
-/// process group still lets it record the program's end; the program itself keeps the default
-/// handlers.
+/// What [`supervised`] runs, and what it is given beside its arguments.
+#[derive(Clone, Copy, Default)]
+pub struct Given<'a> {
+    /// What the program's environment gains.
+    pub env: &'a [(String, String)],
+    /// The variables dropped before it runs.
+    pub unset: &'a [&'a str],
+    /// The file it reads as its standard input; taken away as the program starts.
+    pub input: Option<&'a Path>,
+}
+
+/// A trampoline: its command line, and what its own environment holds for the program.
+pub struct Supervised {
+    argv: Vec<String>,
+    env: Vec<(String, String)>,
+}
+
+impl Supervised {
+    /// Start it as [`detach`] does.
+    ///
+    /// # Errors
+    /// As [`detach`].
+    pub fn detach(&self, dir: &Path, out: &Path) -> std::io::Result<Child> {
+        let env: Vec<_> = self.env.iter().map(|(k, v)| (&**k, &**v)).collect();
+        detach(dir, Some(out), &self.argv, &env)
+    }
+}
+
+/// The variable the trampoline is handed the `at`th value of the program's environment in. The
+/// process list shows every argument, so a value is never one.
+fn handed(at: usize) -> String {
+    format!("NIGHTSHIFT_HANDED_{at}")
+}
+
+/// A trampoline that runs `run` with what it is `given`, then `then` with the exit status in place
+/// of [`EXIT_STATUS`], and exits with that status. On Unix the trampoline holds a no-op trap, so a
+/// stop that reaches the whole process group still lets it record the program's end; the program
+/// itself keeps the default handlers.
 #[must_use]
-pub fn supervised(
-    run: &[String],
-    env: &[(String, String)],
-    unset: &[&str],
-    then: &[String],
-) -> Vec<String> {
-    sys::supervised(run, env, unset, then)
+pub fn supervised(run: &[String], given: Given<'_>, then: &[String]) -> Supervised {
+    Supervised {
+        argv: sys::supervised(run, given, then),
+        env: (0..)
+            .zip(given.env)
+            .map(|(at, (_, value))| (handed(at), value.clone()))
+            .collect(),
+    }
 }
 
 /// How a bounded command ended.
@@ -529,6 +563,7 @@ pub fn centiseconds(raw: &str) -> Option<i64> {
 #[cfg(unix)]
 mod sys {
     use super::{program, Alive, Row, Signal};
+    use std::fmt::Write as _;
     use std::process::{Command, Stdio};
 
     fn quiet(mut cmd: Command) -> Option<std::process::Output> {
@@ -732,19 +767,30 @@ mod sys {
         format!("'{}'", s.replace('\'', "'\\''"))
     }
 
-    pub fn supervised(
-        run: &[String],
-        env: &[(String, String)],
-        unset: &[&str],
-        then: &[String],
-    ) -> Vec<String> {
+    pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
         let mut script = String::from("trap : TERM INT HUP; ");
-        if !unset.is_empty() {
+        if !given.unset.is_empty() {
             script.push_str("unset ");
-            script.push_str(&unset.join(" "));
+            script.push_str(&given.unset.join(" "));
             script.push_str("; ");
         }
-        script.push_str("rc=127; if [ \"$#\" -gt 0 ]; then \"$@\"; rc=$?; fi;");
+        // The program's own shell, so what it is given stays out of what runs after it.
+        script.push_str("rc=127; if [ \"$#\" -gt 0 ]; then ( ");
+        for (at, (name, _)) in (0..).zip(given.env) {
+            let handed = super::handed(at);
+            nightshift_domain::put!(script, "export {name}=\"${handed}\"; unset {handed}; ");
+        }
+        if let Some(input) = given.input {
+            nightshift_domain::put!(script, "rm -f {}; ", word(&input.display().to_string()));
+        }
+        script.push_str("exec \"$@\" )");
+        if let Some(input) = given.input {
+            nightshift_domain::put!(script, " <{}", word(&input.display().to_string()));
+        }
+        script.push_str("; rc=$?; fi;");
+        for (at, _) in (0..).zip(given.env) {
+            nightshift_domain::put!(script, " unset {};", super::handed(at));
+        }
         for w in then {
             script.push(' ');
             if w == super::EXIT_STATUS {
@@ -760,10 +806,6 @@ mod sys {
             script,
             "ns-supervised".to_owned(),
         ];
-        if !env.is_empty() {
-            argv.push("env".to_owned());
-            argv.extend(env.iter().map(|(k, v)| format!("{k}={v}")));
-        }
         argv.extend(run.iter().cloned());
         argv
     }
@@ -1211,34 +1253,38 @@ mod sys {
         )
     }
 
-    pub fn supervised(
-        run: &[String],
-        env: &[(String, String)],
-        unset: &[&str],
-        then: &[String],
-    ) -> Vec<String> {
+    pub fn supervised(run: &[String], given: super::Given<'_>, then: &[String]) -> Vec<String> {
         let mut script = String::new();
-        for name in unset {
+        for name in given.unset {
             nightshift_domain::put!(
                 script,
                 "Remove-Item -LiteralPath {} -ErrorAction SilentlyContinue; ",
                 literal(&format!("Env:{name}"))
             );
         }
-        for (k, v) in env {
+        for (at, (name, _)) in (0..).zip(given.env) {
+            let handed = literal(&format!("Env:{}", super::handed(at)));
             nightshift_domain::put!(
                 script,
-                "Set-Item -LiteralPath {} -Value {}; ",
-                literal(&format!("Env:{k}")),
-                literal(v)
+                "Set-Item -LiteralPath {} -Value (Get-Item -LiteralPath {handed}).Value; Remove-Item -LiteralPath {handed}; ",
+                literal(&format!("Env:{name}"))
             );
+        }
+        let mut piped = "";
+        if let Some(input) = given.input {
+            let file = literal(&input.display().to_string());
+            nightshift_domain::put!(
+                script,
+                "$OutputEncoding = [Text.UTF8Encoding]::new($false); $said = [IO.File]::ReadAllText({file}); Remove-Item -LiteralPath {file}; "
+            );
+            piped = "$said | ";
         }
         script.push_str("$rc = 127; ");
         if !run.is_empty() {
             nightshift_domain::put!(
                 script,
                 // A command PowerShell runs itself sets no exit code; its success says it.
-                "& {}; $ok = $?; $rc = if ($null -ne $LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($ok) {{ 0 }} else {{ 1 }}; ",
+                "{piped}& {}; $ok = $?; $rc = if ($null -ne $LASTEXITCODE) {{ $LASTEXITCODE }} elseif ($ok) {{ 0 }} else {{ 1 }}; ",
                 call(run.iter().map(String::as_str))
             );
         }

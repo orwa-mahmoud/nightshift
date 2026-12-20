@@ -20,6 +20,7 @@ use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_infra::lock::PidLock;
+use nightshift_infra::prompt::Prompt;
 use nightshift_infra::site::Site;
 use nightshift_infra::work_target::Worktree;
 use nightshift_infra::{
@@ -929,31 +930,37 @@ fn launch(
     let o = h.o;
     let exe = std::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
-    let acts = cast::brief(&h.site).map_err(|why| {
+    let prompt = cast::prompt(&h.site, h.prompt()).map_err(|why| {
         let left = h.withdraw(work);
         super::refuse(
             &format!("character {why}"),
             Some(&format!("run this again; {left}")),
         )
     })?;
-    let mut text = h.prompt();
-    if !acts.is_empty() {
-        text.push_str("\n\n");
-        text.push_str(&acts);
-    }
     let env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
         .into_iter()
         .collect();
+    // The log keeps why, since nothing else is left of an agent that never ran.
+    let refused = |why: &str, repair: &str| {
+        h.log(&agent_line::line(
+            &h.name,
+            &format!("could not be started: {why}"),
+        ));
+        let left = h.withdraw(work);
+        super::refuse(&format!("worker {why}"), Some(&format!("{repair}; {left}")))
+    };
     if let Some(c) = custom {
-        return worker::custom_launch(&h.site, &exe, c, work, &text, &parent, &env).map_err(|_| {
-            let left = h.withdraw(work);
-            super::refuse(
-                "worker the custom worker could not be started",
-                Some(&format!("check that {} is on PATH; {left}", c.bin)),
-            )
-        });
+        let pid =
+            worker::custom_launch(&h.site, &exe, c, work, &prompt, &parent, &env).map_err(|e| {
+                refused(
+                    &format!("the custom agent {} could not be started: {e}", c.name),
+                    &format!("check that {} is on PATH and can run", c.bin),
+                )
+            })?;
+        tell_held_back(&prompt, &c.name);
+        return Ok(pid);
     }
     let project_env = hosts::field(&o.host, "PROJECT_ENV").unwrap_or_default();
     let project_env = project_env.split_whitespace().next().unwrap_or("");
@@ -965,21 +972,31 @@ fn launch(
         project_env,
         output: &out,
         scope,
-        prompt: &text,
+        prompt: &prompt,
         model: &h.model,
         effort: &h.effort,
         extra: &o.extra,
         env: &env,
         connection: "",
     };
-    worker::start_background(&h.site, &spec).map_err(|e| {
-        let left = h.withdraw(work);
+    let pid = worker::start_background(&h.site, &spec).map_err(|e| {
         let (why, repair) = e.words(&o.host, program);
-        super::refuse(&format!("worker {why}"), Some(&format!("{repair}; {left}")))
-    })
+        refused(&why, &repair)
+    })?;
+    if !worker::owner_agent(&h.site).is_empty() {
+        tell_held_back(&prompt, program);
+    }
+    Ok(pid)
 }
 
-/// Close the run of an agent whose worker is gone, its records and worktrees kept.
+/// Say what `program`, which takes its prompt as an argument, was not given there.
+fn tell_held_back(prompt: &Prompt, program: &str) {
+    if let Some(said) = prompt.held_back(program) {
+        ok(&format!("private {said}"));
+    }
+}
+
+/// Close the records of an agent whose worker is gone, its records and worktrees kept.
 fn agents_close(h: &Agent) {
     if let Err(e) = control::agent_close(&h.parent, &h.name) {
         eprintln!("start-agent: {} was not closed: {e}", h.words());
