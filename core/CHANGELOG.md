@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.2](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.2.1...core-v0.2.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* name each model the same way in receipts and their timeline ([f037bdf](https://github.com/orwa-mahmoud/nightshift/commit/f037bdf22a9f0b149e810bb007d06f27b8310ca1))
+* record a stopped review once ([27a461f](https://github.com/orwa-mahmoud/nightshift/commit/27a461ff61a8c6e85cd096f233ff65b5f0ebefe2))
+* say whether an agent's hooks run as they really do ([ad71699](https://github.com/orwa-mahmoud/nightshift/commit/ad716997081158728b89c5aeebf264123c9202d7))
+
 ## [0.2.1](https://github.com/orwa-mahmoud/nightshift/compare/core-v0.2.0...core-v0.2.1) (2026-12-20)
 
 
