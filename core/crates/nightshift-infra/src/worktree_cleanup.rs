@@ -317,21 +317,35 @@ fn note(site: &Site, record: &Path, looked: &Looked) {
     }
 }
 
+/// What came of a cleanup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Swept {
+    /// What became of each worktree looked at.
+    Looked(Vec<Looked>),
+    /// Another cleanup of this shift is at work, and looks at the same worktrees.
+    Busy,
+}
+
+/// What a cleanup says when another one is at work.
+pub const BUSY: &str = "another cleanup of this shift's worktrees is at work and sees to them";
+
 /// Look at the Builders' worktrees of the site's shift and take away the ones nothing needs any
-/// more. Answers what became of each one looked at.
+/// more.
 ///
 /// # Errors
-/// Another cleanup of this shift is at work, or the layout has no place for its lock.
-pub fn sweep(site: &Site, when: When) -> Result<Vec<Looked>, String> {
+/// The layout has no place for the cleanup's lock.
+pub fn sweep(site: &Site, when: When) -> Result<Swept, String> {
     let _held = if when == When::Asked {
         None
     } else {
         let tries = if when == When::Filing { PATIENT } else { ONCE };
-        let held = site
+        let lock = site
             .path("worktree-cleanup")
-            .and_then(|lock| PidLock::acquire(&lock, tries))
-            .ok_or("another cleanup of this shift's worktrees is at work")?;
-        Some(held)
+            .ok_or("this layout has no place for the cleanup's lock")?;
+        match PidLock::acquire(&lock, tries) {
+            Some(held) => Some(held),
+            None => return Ok(Swept::Busy),
+        }
     };
     let mut out = Vec::new();
     for (agent, ticked) in builders(site) {
@@ -346,7 +360,7 @@ pub fn sweep(site: &Site, when: When) -> Result<Vec<Looked>, String> {
             out.push(looked);
         }
     }
-    Ok(out)
+    Ok(Swept::Looked(out))
 }
 
 /// Start a cleanup beside the work when a ticked item still has a worktree that was not looked at

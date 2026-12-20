@@ -288,7 +288,9 @@ fn work_still_being_built_or_read_is_not_merged_and_a_missing_review_is_named() 
     let (said, code) = integrate(&f, &["--without-review", "no reviewer is signed in"]);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("refuse work the Reviewer of item aa11 is still at work on it"),
+        said.contains("refuse work the Reviewer of item aa11 is still at work on it")
+            && said
+                .contains("run `ns wait-agents --shift later` in the background and end the turn"),
         "{said}"
     );
     ns(&f, &["stop-shift", "--shift", "later-review-aa11"]);

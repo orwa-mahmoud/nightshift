@@ -25,7 +25,8 @@ drops the change; any other message leaves it waiting, and the question is put a
 an hour at most, and never past the shift. One message allows one change, once. An agent runs this as
 one command on its own, with the host's shell tool. A worker no person answers, a revived session and
 an item's agent are refused. The shift log gets the rule, the old and new values, the owner's words as
-written and how they were read. With no shift armed the rule is written directly.
+written and how they were read. A value that holds already, wherever it is stated, is said to and needs no
+request: nothing is written. With no shift armed the rule is written directly.
 
 Prints the rule with its new value and the old one, and a note for anything that still answers
 before it: a shift's own value, or a variable the session sets.

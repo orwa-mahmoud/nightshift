@@ -221,6 +221,15 @@ pub fn owner_change(
     }
 }
 
+/// The changes a call of `ns ask-owner` with `args` asks for, each as the call of `ns set-rule` that
+/// makes it.
+///
+/// # Errors
+/// They cannot be read.
+pub fn ask_owner_changes(args: &[String]) -> Result<Vec<Vec<String>>, String> {
+    ask_owner::changes(args)
+}
+
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()
@@ -252,6 +261,13 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
         println!("repair {r}");
     }
     1
+}
+
+/// How the Coordinator goes on while an agent of `shift` is still at work: it never waits in its turn.
+fn once_it_ended(shift: &str, then: &str) -> String {
+    format!(
+        "it ends by itself: go on with another item, or run `ns wait-agents --shift {shift}` in the background and end the turn; {then} once it has ended"
+    )
 }
 
 /// What a `--host` that names no registered host is told, with the hosts there are.

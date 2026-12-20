@@ -10,11 +10,11 @@ use std::time::Duration;
 use nightshift_domain::made_again::is_named_so;
 use nightshift_domain::worktree_keep::Keep;
 
-use crate::ignored::{self, reads_same, Ignored};
+use crate::ignored::{self, is_a_tools, reads_same, Ignored, Known};
 use crate::records::{field, set};
 use crate::work_target::Worktree;
 use crate::workspace::LINK_FILE;
-use crate::{git, process};
+use crate::{agent_edits, git, process};
 
 /// The field of a worktree's record that lists the files Nightshift copied in, as JSON.
 const COPIED: &str = "copied";
@@ -37,6 +37,15 @@ pub fn copied(record: &Path) -> Vec<String> {
     field(record, COPIED)
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
+}
+
+/// What is on record of the worktree `record` names beside what Git says of it.
+#[must_use]
+pub fn known(record: &Path) -> Known {
+    Known {
+        copies: copied(record),
+        edits: agent_edits::of(record),
+    }
 }
 
 /// Whether the worktree at `folder` has nothing Git calls changed but files Nightshift copied in
@@ -80,17 +89,20 @@ pub enum Into {
 /// # Errors
 /// Git cannot answer, or a folder cannot be read.
 pub fn private_files(w: &Worktree, into: Into) -> Result<Vec<String>, String> {
-    let copies = copied(w.record());
+    let known = known(w.record());
     let (_, ignored) = status(&w.path)?;
-    let (held, mut own) = sorted(&w.path, &copies, ignored);
+    let (held, mut own) = sorted(&w.path, &known.copies, ignored);
     if into == Into::Files {
         own.extend(kept_in(
             &w.path,
             &w.checkout,
-            &copies,
+            &known,
             &held.build,
             ignored::TIME,
         )?);
+    } else {
+        let folders = held.build.into_iter().filter(|e| e.ends_with('/'));
+        own.extend(folders.filter(|e| !is_a_tools(&w.path, e)));
     }
     own.extend(
         held.copies
@@ -228,11 +240,11 @@ fn sorted(folder: &Path, copies: &[String], ignored: Vec<String>) -> (Held, Vec<
 fn kept_in(
     folder: &Path,
     checkout: &Path,
-    copies: &[String],
+    known: &Known,
     build: &[String],
     time: Duration,
 ) -> Result<Vec<String>, String> {
-    let within = Ignored::new(folder, checkout, copies, time);
+    let within = Ignored::new(folder, checkout, known, time);
     let mut out = Vec::new();
     for entry in build.iter().filter(|e| e.ends_with('/')) {
         out.extend(within.kept_in(entry)?);
@@ -241,16 +253,15 @@ fn kept_in(
 }
 
 /// What `folder`, a worktree of `repository`, holds beside its commits, or why that keeps it.
-/// `copies` are the files Nightshift copied in.
 ///
 /// # Errors
 /// Why the worktree has to stay.
-pub fn read(folder: &Path, repository: &Path, copies: &[String]) -> Result<Held, Keep> {
+pub fn read(folder: &Path, repository: &Path, known: &Known) -> Result<Held, Keep> {
+    let copies = &known.copies;
     let (changed, ignored) = status(folder).map_err(Keep::Unreadable)?;
     let (mut held, mut own) = sorted(folder, copies, ignored);
     own.extend(
-        kept_in(folder, repository, copies, &held.build, ignored::TIME)
-            .map_err(Keep::Unreadable)?,
+        kept_in(folder, repository, known, &held.build, ignored::TIME).map_err(Keep::Unreadable)?,
     );
     let mut edited = Vec::new();
     for (new, path) in changed {
