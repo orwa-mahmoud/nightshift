@@ -1,0 +1,245 @@
+//! Where a shift stands between its sessions: whether work is left when it stops, the pause that
+//! opens then, the first tool call that ends it, and the history both leave in the usage records
+//! and the event log. A shift with work left is paused and its folder stays as it is; one with
+//! none is finished.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use nightshift_domain::events::Kind;
+use nightshift_domain::layout::{MARKS_FILE, PAUSES_FILE, RESUMES_FILE};
+use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::run_records::{self, Markers, RunState};
+use nightshift_domain::shift_history::{History, PauseWhy};
+
+use crate::site::Site;
+use crate::state_dir::is_plain_file;
+use crate::{events, records, usage};
+
+/// Whether an item of the shift is open or halted by its budget; `None` when it has no list to say
+/// so, and for an agent, which reads its shift's.
+#[must_use]
+pub fn unfinished(site: &Site) -> Option<bool> {
+    if site.parent_shift().is_some() {
+        return None;
+    }
+    let list = site.path("punch-list").filter(|p| p.is_file())?;
+    // A list that cannot be read is not a finished one.
+    let Ok(text) = fs::read_to_string(list) else {
+        return Some(true);
+    };
+    run_records::unfinished(punch::items(&text).iter().map(|i| i.state))
+}
+
+/// The shift's state from its markers and its list.
+#[must_use]
+pub fn state(site: &Site) -> RunState {
+    let plain = |key: &str| site.path(key).is_some_and(|p| is_plain_file(&p));
+    let markers = Markers {
+        stop: plain("stop"),
+        ended: plain("ended"),
+        armed: site.path("armed").is_some_and(|p| p.is_file()),
+    };
+    run_records::run_state(markers, false, unfinished(site))
+}
+
+/// Whether the shift left its work with items still to do: it can be resumed, and nothing of it
+/// is filed until its owner files it for good.
+#[must_use]
+pub fn paused(site: &Site) -> bool {
+    state(site) == RunState::Stopped && unfinished(site) == Some(true)
+}
+
+/// Why a shift that ends now leaves its work, and what the owner said: its stop-work order says
+/// so, and without one every item left is halted by its budget.
+fn why(site: &Site) -> (PauseWhy, String) {
+    let Some(order) = site.path("stop").filter(|p| is_plain_file(p)) else {
+        return (PauseWhy::Budget, String::new());
+    };
+    let line = records::first_line(&order).unwrap_or_default();
+    let said = line.rsplit_once(" · ").map_or(line.as_str(), |(s, _)| s);
+    match said.trim() {
+        "deadline" => (PauseWhy::Deadline, String::new()),
+        "stalled" => (PauseWhy::Stalled, String::new()),
+        said => (PauseWhy::Owner, said.to_owned()),
+    }
+}
+
+/// The last pause recorded, when nothing has worked since it.
+fn open_pause(site: &Site) -> Option<PauseWhy> {
+    let dir = usage::dir(site)?;
+    if !dir.join(usage::PAUSE_OPEN).is_file() {
+        return None;
+    }
+    let text = fs::read_to_string(dir.join(PAUSES_FILE)).ok()?;
+    PauseWhy::parse(text.lines().last()?.split('\t').nth(1)?)
+}
+
+/// Whether the shift is paused and nothing has worked on it since.
+#[must_use]
+pub fn is_open(site: &Site) -> bool {
+    open_pause(site).is_some()
+}
+
+/// The shift leaves its work at `at`. One that is already paused stays paused since it first
+/// stopped, whoever stops it again. Returns whether a pause began.
+///
+/// # Errors
+/// The pause could not be recorded.
+pub fn pause(site: &Site, why: PauseWhy, said: &str, at: i64) -> io::Result<bool> {
+    if is_open(site) {
+        return Ok(false);
+    }
+    let said = said.replace(['\t', '\r', '\n'], " ");
+    let said = if said == crate::control::STOPPED_BY_OWNER {
+        ""
+    } else {
+        said.trim()
+    };
+    let line = if said.is_empty() {
+        why.reason().to_owned()
+    } else {
+        format!("{}\t{said}", why.reason())
+    };
+    usage::open_pause(site, &line, at)?;
+    let kind = if why == PauseWhy::Owner {
+        Kind::OwnerStop
+    } else {
+        Kind::Paused
+    };
+    let reason = if said.is_empty() {
+        why.reason().to_owned()
+    } else {
+        format!("{}: {said}", why.reason())
+    };
+    events::record(
+        site,
+        &events::writer("runtime"),
+        events::note(kind, "", "", &reason),
+    );
+    Ok(true)
+}
+
+/// The shift ends with work left at `at`, for the reason its stop-work order gives.
+pub fn pause_at_end(site: &Site, at: i64) {
+    let (why, said) = why(site);
+    if let Err(e) = pause(site, why, &said, at) {
+        crate::shift_log::note(site, &format!("the pause was not recorded: {e}"));
+    }
+}
+
+/// A tool call came: the shift, or the session in it, is at work again.
+///
+/// # Errors
+/// The resume could not be recorded.
+pub fn worked(site: &Site) -> io::Result<()> {
+    if !usage::dir(site).is_some_and(|d| d.join(usage::PAUSE_OPEN).is_file()) {
+        return Ok(());
+    }
+    let resumed = is_open(site);
+    usage::resume(site, None)?;
+    if resumed {
+        events::record(
+            site,
+            &events::writer("runtime"),
+            events::note(Kind::Started, "", "", "the shift resumed"),
+        );
+    }
+    Ok(())
+}
+
+/// What the history of a shift is read from, wherever its folder is.
+pub struct Files<'a> {
+    /// The usage readings' folder.
+    pub usage: &'a Path,
+    pub policy: &'a Path,
+    pub ended: &'a Path,
+    /// Whether the shift is done: its end is then when it finished.
+    pub finished: bool,
+}
+
+/// The history the records at `files` tell.
+#[must_use]
+pub fn read_files(files: &Files<'_>) -> History {
+    let text = |name: &str| {
+        let file = files.usage.join(name);
+        if is_plain_file(&file) {
+            fs::read_to_string(file).unwrap_or_default()
+        } else {
+            String::new()
+        }
+    };
+    let policy = is_plain_file(files.policy)
+        .then(|| fs::read_to_string(files.policy).ok())
+        .flatten();
+    let planned = match ShiftPolicy::read(policy.as_deref()) {
+        ShiftPolicy::Ok(s) => s
+            .document
+            .get("createdAt")
+            .and_then(serde_json::Value::as_str)
+            .and_then(nightshift_domain::calendar::utc_epoch),
+        _ => None,
+    };
+    let finished = files
+        .finished
+        .then(|| records::field(files.ended, "endedAt"))
+        .flatten()
+        .and_then(|at| at.trim().parse().ok());
+    let mut history = History::read(
+        &text(MARKS_FILE),
+        &text(RESUMES_FILE),
+        &text(PAUSES_FILE),
+        (planned, finished),
+    );
+    // Start has prepared the shift to go on, and nothing has worked yet.
+    if files.usage.join(usage::PAUSE_OPEN).is_file() {
+        if let Some(last) = history.pauses.last_mut() {
+            let lasts = text(PAUSES_FILE)
+                .lines()
+                .last()
+                .and_then(|l| PauseWhy::parse(l.split('\t').nth(1)?))
+                .is_some();
+            if lasts {
+                last.to = None;
+            }
+        }
+    }
+    history
+}
+
+/// The history of the live shift `site` works on.
+#[must_use]
+pub fn read(site: &Site) -> History {
+    let at = |key: &str| site.path(key).unwrap_or_default();
+    read_files(&Files {
+        usage: &at("usage"),
+        policy: &at("shift-policy"),
+        ended: &at("ended"),
+        finished: state(site) == RunState::Ended,
+    })
+}
+
+/// The open items whose hard budget is spent as they stand now. A limit recorded as reached is
+/// dropped first for every open item whose budget the owner has raised above what it spent.
+///
+/// # Errors
+/// The budget record could not be rewritten.
+pub fn settle_budgets(site: &Site) -> io::Result<Vec<String>> {
+    let text = crate::punch_file::text(site);
+    let mut spent = Vec::new();
+    for item in punch::items(&text) {
+        if item.state != ItemState::Open
+            || crate::shift_records::budget_reached(site, &item.label, "hard").is_none()
+        {
+            continue;
+        }
+        if crate::pulse::hard_budget_spent(site, &item.label) {
+            spent.push(item.label);
+        } else {
+            crate::shift_records::budget_forget(site, &item.label)?;
+        }
+    }
+    Ok(spent)
+}

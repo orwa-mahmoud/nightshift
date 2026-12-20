@@ -118,6 +118,7 @@ fn from_events(events: &[Event]) -> Vec<Claim> {
                 &[Kind::Replied, Kind::Activity, Kind::OwnerStop],
             ),
             Kind::OwnerStop => (State::OwnerStop, &[Kind::Started]),
+            Kind::Paused => (State::Paused, &[Kind::Started]),
             Kind::Interrupted => (
                 State::Interrupted,
                 &[Kind::Revived, Kind::Activity, Kind::OwnerStop],

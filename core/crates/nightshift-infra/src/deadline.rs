@@ -133,6 +133,32 @@ pub fn in_force(site: &Site) -> Option<i64> {
     }
 }
 
+/// Takes a deadline that has passed out of the policy of a shift that goes on, so it does not end
+/// again at its first stop. The shift goes on without one.
+///
+/// # Errors
+/// The policy could not be read or written.
+pub fn lift_passed(site: &Site) -> Result<(), String> {
+    let Some(file) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    if written_in_policy(site).is_none_or(|at| at > clock::epoch_now()) {
+        return Ok(());
+    }
+    set_in_policy(&file, Value::Null)
+}
+
+/// Puts `deadline` in the policy at `file`, everything else of it as it was.
+fn set_in_policy(file: &std::path::Path, deadline: Value) -> Result<(), String> {
+    let unread = |e: String| format!("the shift policy {} cannot be read: {e}", file.display());
+    let text = fs::read_to_string(file).map_err(|e| unread(e.to_string()))?;
+    let mut doc: Map<String, Value> =
+        serde_json::from_str(&text).map_err(|e| unread(e.to_string()))?;
+    doc.insert("deadlineEpoch".to_owned(), deadline);
+    let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
+    write::replace(file, &next).map_err(|e| failed("the shift policy", file, &e))
+}
+
 fn failed(what: &str, at: &std::path::Path, e: &io::Error) -> String {
     format!("{what} {} could not be written: {e}", at.display())
 }
@@ -148,13 +174,7 @@ fn finish(site: &Site, change: &Change) -> Result<(), String> {
     }
     let policy = site.path("shift-policy").filter(|p| p.is_file());
     if let Some(file) = policy.filter(|_| written_in_policy(site) != Some(change.to)) {
-        let text = fs::read_to_string(&file)
-            .map_err(|e| format!("the shift policy {} cannot be read: {e}", file.display()))?;
-        let mut doc: Map<String, Value> = serde_json::from_str(&text)
-            .map_err(|e| format!("the shift policy {} cannot be read: {e}", file.display()))?;
-        doc.insert("deadlineEpoch".to_owned(), change.to.into());
-        let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
-        write::replace(&file, &next).map_err(|e| failed("the shift policy", &file, &e))?;
+        set_in_policy(&file, change.to.into())?;
     }
     // A finish that stopped after its line wrote it already.
     let logged = site

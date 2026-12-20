@@ -15,47 +15,57 @@
   "changes": [
     {
       "root": 0,
+      "dir": ".home/.config"
+    },
+    {
+      "root": 0,
+      "dir": ".home/.config/nightshift"
+    },
+    {
+      "root": 0,
       "dir": ".nightshift/usage"
+    },
+    {
+      "root": 0,
+      "path": ".home/.config/nightshift/machine-id",
+      "bytes": {
+        "text": "iwji\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/.watch-reason",
       "bytes": {
         "text": "owner-stop\n\n"
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/STOP",
       "bytes": {
-        "text": "stopped by owner · 2026-12-12 18:41:16 (UTC+04:00)\n"
-      },
-      "keptTime": false
+        "text": "stopped by owner · 2026-12-12 04:32:12 (UTC+04:00)\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 18:41:16 (UTC+04:00) · stopped by owner\n"
-      },
-      "keptTime": false
+        "text": "2026-12-12 04:32:12 (UTC+04:00) · stopped by owner\n"
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/usage/pause-open",
       "bytes": {
         "text": ""
-      },
-      "keptTime": false
+      }
     },
     {
       "root": 0,
       "path": ".nightshift/usage/pauses.tsv",
       "bytes": {
-        "text": "1797086476\towner stop-work\n"
-      },
-      "keptTime": false
+        "text": "1797726732\towner stop-work\n"
+      }
     }
   ]
 }

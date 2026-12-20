@@ -112,6 +112,7 @@ pub mod setup;
 pub mod sharing;
 pub mod shift_end;
 pub mod shift_folder;
+pub mod shift_history;
 pub mod shift_log;
 pub mod shift_records;
 pub mod shifts;

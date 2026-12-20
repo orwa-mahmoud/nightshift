@@ -538,12 +538,13 @@ pub fn finding_ids(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A run's state, as `ns status` reports it: stopped, then ended, then armed. A filed run that
-/// has lost its markers has ended.
+/// A run's state, as `ns status` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunState {
     Armed,
+    /// It left its work with items still to do: a live one is paused and can be resumed.
     Stopped,
+    /// It is done.
     Ended,
     NotArmed,
 }
@@ -559,12 +560,28 @@ pub struct Markers {
     pub armed: bool,
 }
 
-/// A run's state from its markers; `filed` for a run under the archive.
+/// Whether an item among `states` is open or halted by its budget; `None` with no item to say so.
 #[must_use]
-pub fn run_state(markers: Markers, filed: bool) -> RunState {
-    if markers.stop {
+pub fn unfinished(states: impl IntoIterator<Item = ItemState>) -> Option<bool> {
+    states
+        .into_iter()
+        .map(|s| s != ItemState::Ticked)
+        .reduce(|a, b| a || b)
+}
+
+/// A run's state from its markers and whether its items are `unfinished`; `filed` for a run under
+/// the archive, which has ended even when it lost its markers. A session that ended says nothing
+/// by itself: the run it worked is done only when its items are.
+#[must_use]
+pub fn run_state(markers: Markers, filed: bool, unfinished: Option<bool>) -> RunState {
+    let over = markers.ended || (!markers.armed && filed);
+    if (markers.stop || over) && unfinished == Some(true) {
         RunState::Stopped
-    } else if markers.ended || (!markers.armed && filed) {
+    } else if over && unfinished == Some(false) {
+        RunState::Ended
+    } else if markers.stop {
+        RunState::Stopped
+    } else if over {
         RunState::Ended
     } else if markers.armed {
         RunState::Armed

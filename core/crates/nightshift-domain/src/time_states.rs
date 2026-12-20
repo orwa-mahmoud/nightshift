@@ -12,6 +12,8 @@ pub enum State {
     Working,
     UsageLimit,
     OwnerStop,
+    /// The shift left its work with items still to do, and nobody stopped it.
+    Paused,
     Interrupted,
     Blocked,
     NoActivity,
@@ -19,10 +21,11 @@ pub enum State {
 
 impl State {
     /// Every state, in the order a legend lists them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Working,
         Self::UsageLimit,
         Self::OwnerStop,
+        Self::Paused,
         Self::Interrupted,
         Self::Blocked,
         Self::NoActivity,
@@ -32,7 +35,7 @@ impl State {
     #[must_use]
     pub fn rank(self) -> u8 {
         match self {
-            Self::OwnerStop => 5,
+            Self::OwnerStop | Self::Paused => 5,
             Self::UsageLimit => 4,
             Self::Interrupted => 3,
             Self::Blocked => 2,
@@ -48,6 +51,7 @@ impl State {
             Self::Working => "working",
             Self::UsageLimit => "usage limit",
             Self::OwnerStop => "owner stop",
+            Self::Paused => "paused",
             Self::Interrupted => "interrupted",
             Self::Blocked => "blocked",
             Self::NoActivity => "no activity recorded",
