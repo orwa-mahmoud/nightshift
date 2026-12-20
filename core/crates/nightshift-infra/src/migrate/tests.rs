@@ -243,9 +243,12 @@ fn whole(name: &str) -> Project {
     let said = format!("- proposed · Mina · 2026-12-01 10:00 (UTC+04:00) · revision {revision}\n");
     p.file("staging/records/export.md", &format!("# Record\n\n{said}"));
     p.file("staging/decisions/skip.md", &format!("# Skip\n\n{said}"));
+    let started =
+        fs::read_to_string(p.state().join("runs/night/punch-list.md")).expect("the shift's list");
+    let started = crate::plan_record::revision(&started);
     p.file(
         "staging/records/tonight.md",
-        "# Record\n\n- started · Mina · 2026-12-02 · run night\n",
+        &format!("# Record\n\n- started · Mina · 2026-12-02 · revision {started} · run night\n"),
     );
 
     brief(&p, "archive/2026-12-01/runs/day", "Day");

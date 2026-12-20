@@ -2,10 +2,11 @@
 //! `staging/records/`, and the notebook every plan shared, `staging/plan-record.md`. This says
 //! what each belongs to. [`settle`] files the ones of one shift with it.
 //!
-//! A record is a shift's only when something written says so: the start it names and the revision
-//! that shift works from, or the shift's own list naming the notebook's entry. A name, an age or a
-//! plan that is no longer there proves nothing: such a match is shown for the owner to decide.
+//! A record is a shift's only when it says so itself: the revision that shift works from, or the
+//! shift's own folder. A name, a topic, an age or a plan that is no longer there proves nothing:
+//! such a match is shown for the owner to decide, as is a discussion nobody closed.
 
+mod join;
 mod read;
 pub mod settle;
 mod shifts;
@@ -27,6 +28,9 @@ pub use shifts::{shifts, ShiftAt};
 
 /// How many digits of its text's digest name an entry of the notebook.
 const ENTRY_DIGITS: usize = 8;
+
+/// Why a record the project's repository tracks is nobody's to file.
+const TEAM_HOLDS: &str = "the project's repository holds it, so it is the team's, and only an edit made and committed there takes it out";
 
 /// Where an older planning record is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,11 +74,19 @@ pub struct Older {
 /// # Errors
 /// A record cannot be read, or Git cannot say what the project shares.
 pub fn read(site: &Site) -> Result<Vec<Older>, String> {
-    let mut all = records(site)?;
-    all.extend(entries(site)?.into_iter().filter(|e| {
-        matches!(e.owner, Owner::Shift(_) | Owner::Unsure { .. })
+    let mut all = everything(site)?;
+    all.retain(|e| {
+        e.is_record()
+            || matches!(e.owner, Owner::Shift(_) | Owner::Unsure { .. })
             || !inbox::handled(&e.text, PLAN_RECORD_CLOSED)
-    }));
+    });
+    Ok(all)
+}
+
+/// Every plan record and every entry of the notebook.
+fn everything(site: &Site) -> Result<Vec<Older>, String> {
+    let mut all = records(site)?;
+    all.extend(entries(site)?);
     Ok(all)
 }
 
@@ -90,18 +102,21 @@ pub fn of_shifts(site: &Site) -> BTreeSet<String> {
         .collect()
 }
 
-/// The text of each notebook entry that belongs to a waiting plan, or to a shift other than the
-/// one filed at `group`.
+/// The text of each notebook entry that may be filed with the shift at `group`: one that is its
+/// own. A workspace that keeps one shift at a time has no other for an entry nothing names, so
+/// there such a one goes along.
 ///
 /// # Errors
 /// As for [`read`].
-pub fn of_others(site: &Site, group: &str) -> Result<BTreeSet<String>, String> {
+pub fn of_group(site: &Site, group: &str) -> Result<BTreeSet<String>, String> {
+    let one_shift = !site.keeps_shifts();
     Ok(entries(site)?
         .into_iter()
         .filter(|e| match &e.owner {
-            Owner::Plan(_) | Owner::AtWork(_) => true,
-            Owner::Shift(dir) => dir != group,
-            _ => false,
+            Owner::Shift(dir) => dir == group,
+            Owner::Open(_) => one_shift,
+            Owner::Unsure { .. } => one_shift && e.concerns(group),
+            Owner::Plan(_) | Owner::AtWork(_) | Owner::Team => false,
         })
         .map(|e| e.text)
         .collect())
@@ -178,23 +193,18 @@ fn entries(site: &Site) -> Result<Vec<Older>, String> {
     let known = shifts(site);
     let waiting = read::waiting(site, &known);
     let team = team_files(site)?.contains(&file);
-    let topics: Vec<String> = found.iter().map(|(_, text)| read::topic(text)).collect();
     Ok(found
         .into_iter()
-        .zip(&topics)
-        .map(|((line, text), topic)| {
-            let once = topics.iter().filter(|t| *t == topic).count() == 1;
+        .map(|(line, text)| {
+            let topic = read::topic(&text);
             let owner = if team {
                 Owner::Team
             } else {
-                read::entry((&text, topic, once), &known, &waiting)
+                read::entry((&text, &topic), &known, &waiting)
             };
             Older {
                 file: file.clone(),
-                place: Place::Entry {
-                    line,
-                    topic: topic.clone(),
-                },
+                place: Place::Entry { line, topic },
                 text,
                 owner,
             }
@@ -276,7 +286,7 @@ impl Older {
             ),
             Owner::Plan(plan) => format!("{called} stays: it belongs to the waiting plan {plan}"),
             Owner::Team => {
-                format!("{called} stays: the project's repository holds it, so it is the team's")
+                format!("{called} stays: {TEAM_HOLDS}")
             }
             Owner::Open(why) => format!("{called} stays: {why}"),
             Owner::Unsure { why, shifts } => {

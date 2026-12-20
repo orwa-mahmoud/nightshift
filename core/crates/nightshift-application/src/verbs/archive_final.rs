@@ -139,6 +139,12 @@ impl Whole<'_> {
             }
             Err(why) => eprintln!("{VERB}: its older planning records were not looked at: {why}"),
         }
+        // What only the owner can tell is of this shift.
+        for one in older_records::read(self.site).unwrap_or_default() {
+            if one.unsure() && one.concerns(&dir) {
+                println!("{VERB}: {}", one.said(&str::to_owned));
+            }
+        }
     }
 
     fn incomplete(&self, left: &[Unfiled]) -> u8 {
