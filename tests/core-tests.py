@@ -5,11 +5,11 @@
   core-tests.py 2/4              the second of four shares
   core-tests.py [2/4] --list     the tests of it, and run none
   core-tests.py [2/4] --record FILE
-                                 write how long each took, for tests/shard-timings/core.tsv
+                                 write how long each took, for tests/shard-timings/core-<system>.tsv
 
 Every test is a process of its own, several at once, the longest first. The shares take about the
-same time each, by the seconds in tests/shard-timings/core.tsv, which leaves out the quick ones.
-Together the shares hold every test once: each machine compiles the same tests and deals them out
+same time each, by the seconds in tests/shard-timings/core-<system>.tsv, which leaves out the quick
+ones. Together the shares hold every test once: each machine compiles the same tests and deals them out
 the same way.
 
 Many tests wait for a process they started, so more of them run at once than there are processors.
@@ -28,7 +28,8 @@ import time
 from pathlib import Path
 
 CORE = Path(__file__).resolve().parents[1] / "core"
-TIMINGS = Path(__file__).resolve().parent / "shard-timings" / "core.tsv"
+SYSTEM = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+TIMINGS = Path(__file__).resolve().parent / "shard-timings" / f"core-{SYSTEM}.tsv"
 JOBS_PER_PROCESSOR = 2
 # A test quicker than this is left out of the timings, and one they do not name counts as this.
 QUICK_SECONDS = 0.5
