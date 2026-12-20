@@ -106,7 +106,7 @@ pub fn read(site: &Site) -> Reading {
                 Ok(Some(worktree)) => {
                     let standing = if !live {
                         Standing::Ended
-                    } else if helpers::abandoned(site, &agent) {
+                    } else if agents::abandoned(site, &agent) {
                         Standing::Abandoned
                     } else {
                         Standing::AtWork

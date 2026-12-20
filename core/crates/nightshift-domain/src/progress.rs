@@ -199,7 +199,11 @@ impl Snapshot {
                 .map(|(source, what)| (source.key(), json!(what)))
                 .collect()
         };
-        json!({"read": read, "unread": told(&self.unread), "notes": told(&self.notes)}).to_string()
+        let mut line = json!({"read": read, "unread": told(&self.unread)});
+        if !self.notes.is_empty() {
+            line["notes"] = told(&self.notes).into();
+        }
+        line.to_string()
     }
 
     /// The snapshot a line holds; `None` when the line holds none.
@@ -231,8 +235,12 @@ impl Snapshot {
             };
             out.read.insert(Source::parse(key)?, seen);
         }
-        for (name, told) in [("unread", &mut out.unread), ("notes", &mut out.notes)] {
-            for (key, what) in value.get(name)?.as_object()? {
+        let notes = value.get("notes").and_then(Value::as_object);
+        for (told, all) in [
+            (&mut out.unread, value.get("unread")?.as_object()?),
+            (&mut out.notes, notes.unwrap_or(&Map::new())),
+        ] {
+            for (key, what) in all {
                 told.insert(Source::parse(key)?, what.as_str()?.to_owned());
             }
         }
