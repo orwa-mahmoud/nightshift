@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::shift_records::AgentRole;
 use nightshift_infra::review_steps::{steps_in, Told};
 use serde_json::json;
 
@@ -26,7 +27,7 @@ fn read(f: &Fixture, number: &str) {
     let (said, code) = hand_out(f, "aa11", &["--custom", "quick", "--review"]);
     assert_eq!(code, 0, "{said}");
     assert!(
-        said.contains(&format!("ok helper later-review{number}-aa11\n")),
+        said.contains(&format!("ok agent later-review{number}-aa11:")),
         "{said}"
     );
     ended(&runtime(f, &format!("review{number}-aa11")));
@@ -74,7 +75,7 @@ fn work_is_merged_once_every_finding_is_fixed_and_read_again_or_set_aside() {
     refused(
         &f,
         &[],
-        "web was read by later-review-aa11, whose review ended without a verdict",
+        "web was read by the Reviewer of item aa11, whose review ended without a verdict",
     );
 
     say(
@@ -118,7 +119,11 @@ fn work_is_merged_once_every_finding_is_fixed_and_read_again_or_set_aside() {
     assert_eq!(code, 0, "{said}");
     ended(&runtime(&f, "builder-aa11"));
     commit(&web, "c.txt", "the fix");
-    refused(&f, &[], "web changed since later-review2-aa11 read it");
+    refused(
+        &f,
+        &[],
+        "web changed since the Reviewer of item aa11 (review 2) read it",
+    );
     read(&f, "3");
     let told = fs::read_to_string(runtime(&f, "review3-aa11").join("worker-output.log"))
         .expect("what it was told");
@@ -213,7 +218,7 @@ fn every_step_of_a_review_is_recorded_for_the_timeline() {
     let all = steps(&f);
     let words: Vec<String> = all
         .iter()
-        .map(|t| t.role.map_or_else(String::new, |r| r.word()))
+        .map(|t| t.role.map_or_else(String::new, AgentRole::word))
         .collect();
     assert_eq!(
         words,
@@ -250,7 +255,7 @@ fn what_the_coordinator_built_passes_the_same_review() {
     let said = refused(
         &f,
         &[],
-        "refuse web changed since later-review-aa11 read it",
+        "refuse web changed since the Reviewer of item aa11 read it",
     );
     assert!(said.contains("the coordinator's fix"), "{said}");
     read(&f, "2");

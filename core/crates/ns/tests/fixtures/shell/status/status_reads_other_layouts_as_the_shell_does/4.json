@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "status: no shift named c; shifts: a b\n"
+    "text": "status: there is no shift named c; shifts: a b\n"
   },
   "code": 1,
   "changes": []

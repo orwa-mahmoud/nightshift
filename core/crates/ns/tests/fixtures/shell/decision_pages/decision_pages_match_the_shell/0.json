@@ -34,7 +34,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/no-title-y01s.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [next decision →](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# · no title\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [next decision →](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\n"
       },
       "keptTime": false
     },
@@ -42,7 +42,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/notice-2026-12-12-revived-the-shift-after-a-crash-fjhl.md",
       "bytes": {
-        "text": "---\nkind: notice\nrun: night\nduring: Item 1 — First item.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 revived the shift after a crash\n"
+        "text": "---\nkind: notice\nshift: night\nduring: Item 1 — First item.\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# [notice] 2026-12-12 revived the shift after a crash\n"
       },
       "keptTime": false
     },
@@ -50,7 +50,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/ship-it-bc77.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](no-title-y01s.md) · [next decision →](which-database-ppci.md)\n<!-- /nightshift:nav -->\n\nDefault: yes\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Ship it?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](no-title-y01s.md) · [next decision →](which-database-ppci.md)\n<!-- /nightshift:nav -->\n\nDefault: yes\n"
       },
       "keptTime": false
     },
@@ -58,7 +58,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/which-database-ppci.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 1 — First item.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Which database?\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md) · [← previous decision](ship-it-bc77.md)\n<!-- /nightshift:nav -->\n\ndefault Postgres · why it matters\n\n  - Default: Postgres\n"
       },
       "keptTime": false
     },

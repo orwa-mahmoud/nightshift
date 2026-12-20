@@ -26,7 +26,7 @@ use crate::clock::{epoch_now, today};
 use crate::host_adapter::cursor_worker_id;
 use crate::lease;
 use crate::lock::PidLock;
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -35,8 +35,10 @@ use crate::{receipts as receipt_paths, shift_history, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
-/// The heading a worker's reply opens with.
-pub const MESSAGE_WORKER: &str = "## Worker · ";
+/// The heading an agent's reply opens with.
+pub const MESSAGE_AGENT: &str = "## Agent · ";
+/// What a messages file written before layout 4 calls that heading.
+pub const MESSAGE_EARLIER_AGENT: &str = "## Worker · ";
 /// The marker a parking-lot entry carries while the shift waits for the owner's reply.
 pub const ASK_OWNER_WAITING: &str = "waiting for owner";
 /// Minutes between progress notices when nothing sets it.
@@ -357,7 +359,7 @@ fn receipt_sections(site: &Site, label: &str) -> String {
 /// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
 /// votes. `None` for everyone else.
 fn competition_line(site: &Site, label: &str) -> Option<String> {
-    use nightshift_domain::run_records::AgentRole;
+    use nightshift_domain::shift_records::AgentRole;
     let (role, parent, item) = crate::competition::role_of(site)?;
     match role {
         AgentRole::Candidate(number) => {
@@ -385,7 +387,7 @@ fn competition_notice(text: &str, label: &str) -> Option<String> {
         .map(|i| i.id)
         .filter(|id| !id.is_empty())?;
     Some(format!(
-        "this item is a competition of {} candidates, {}, judged by {}{}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Helpers section of the nightshift skill for the verdict, the merge and the tick",
+        "this item is a competition of {} candidates, {}, judged by {}{}: do not build it yourself; start them with `ns competition start --item {id}`, carry on with other items while they work, and follow Competitions in the Agents section of the nightshift skill for the verdict, the merge and the tick",
         plan.count,
         plan.pace.words(),
         plan.judge.words(),
@@ -422,7 +424,7 @@ fn start_line(site: &Site, label: &str) -> String {
         .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
     if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Agents section of the nightshift skill says.");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {
@@ -534,7 +536,7 @@ fn started_line(site: &Site, active: &str) -> String {
     {
         eprintln!("nightshift: the receipt label was not tracked: {e}");
     }
-    // The shift log records the start, so the run's timeline shows the item in hand while it is
+    // The shift log records the start, so the shift's timeline shows the item in hand while it is
     // worked, not only once its session is counted.
     if let Some(number) = active
         .split_once('.')
@@ -594,7 +596,7 @@ fn notices(site: &Site) -> String {
     };
     let messages = message_notice(site);
     let ask = ask_owner_notice(site);
-    // A question or a request on a receipt, of this run or an earlier one, reaches the shift.
+    // A question or a request on a receipt, of this shift or an earlier one, reaches the shift.
     let comments = if armed(site) && !exists(site.path("stop")) {
         crate::reviews::notice(site)
     } else {

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::review_page::{self, Verdict};
 use nightshift_domain::review_step::Step;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::review_steps::{Said, Steps};
@@ -167,7 +167,7 @@ fn open(a: &Args) -> Result<Review, u8> {
         return Err(none());
     }
     Ok(Review {
-        reviewer: agent_run_name(&shift, AgentRole::Review(number), &a.item),
+        reviewer: agent_name(&shift, AgentRole::Review(number), &a.item),
         item: a.item.clone(),
         site,
         shift,

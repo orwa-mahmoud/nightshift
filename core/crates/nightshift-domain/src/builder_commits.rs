@@ -189,7 +189,7 @@ mod tests {
     fn a_branch_moved_up_to_the_shift_takes_none_of_its_commits() {
         // Nothing of its own yet, then one commit on top.
         let graph = "c1 base\nb1 base\nm1 c1 b1\n";
-        assert!(built(graph, "m1", "m1", &[]).is_empty());
+        assert_eq!(built(graph, "m1", "m1", &[]), Vec::<String>::new());
         assert_eq!(built(&format!("{graph}a1 m1\n"), "m1", "a1", &[]), ["a1"]);
         // Moved into the shift without a merge, its own log still says who made it.
         assert_eq!(built("a1 base\n", "a1", "a1", &["a1"]), ["a1"]);

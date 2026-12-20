@@ -1,3 +1,65 @@
+.page {
+  block-size: calc(100vh - 140px);
+}
+
+/* The scene and its lists side by side; on a narrow screen the lists follow the scene. */
+.panes {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-block-size: 0;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: 320px;
+}
+
+.controls {
+  flex-wrap: nowrap;
+}
+
+.slider {
+  flex: 1;
+}
+
+@media (max-width: 48em) {
+  .page {
+    block-size: auto;
+  }
+
+  .panes {
+    flex-direction: column;
+  }
+
+  .stage {
+    flex: none;
+    block-size: 60vw;
+    min-block-size: 220px;
+  }
+
+  .lists {
+    inline-size: auto;
+    block-size: 60vh;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+  }
+
+  .slider {
+    flex: 1 0 100%;
+  }
+}
+
 /* One moment of the shift: its mark, what happened, and when. */
 .moment {
   display: grid;

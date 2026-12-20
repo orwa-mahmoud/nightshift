@@ -1,4 +1,4 @@
-//! The findings a project has open, from the snag log of every run still live and the project's
+//! The findings a project has open, from the snag log of every shift still live and the project's
 //! own. Each stays in its log: closing one writes its disposition there, and one kept for later
 //! becomes a draft that its bullet links.
 
@@ -20,14 +20,14 @@ use crate::{trail, write};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     pub finding: Finding,
-    /// The run whose log holds it; empty for the project's own log.
+    /// The shift whose log holds it; empty for the project's own log.
     pub run: String,
     pub file: PathBuf,
-    /// The id and the title of the item it names, when the run's list has it.
+    /// The id and the title of the item it names, when the shift's list has it.
     pub item: Option<(String, String)>,
 }
 
-/// Each live snag log with the run it belongs to, the project's own last.
+/// Each live snag log with the shift it belongs to, the project's own last.
 fn logs(site: &Site) -> Vec<(String, PathBuf)> {
     let mut out: Vec<(String, PathBuf)> = crate::shifts::names(site)
         .into_iter()
@@ -45,7 +45,7 @@ fn logs(site: &Site) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The item numbered `number` in the run's list: its id and title.
+/// The item numbered `number` in the shift's list: its id and title.
 fn item_of(site: &Site, run: &str, number: usize) -> Option<(String, String)> {
     let list = fs::read_to_string(site.for_shift(run).path("punch-list")?).ok()?;
     let items = punch::items(&list);

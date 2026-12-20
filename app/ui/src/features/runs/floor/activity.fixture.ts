@@ -1,6 +1,5 @@
 import type { RunItem } from "@contracts/runs";
-import type { TimelineEvent, TimelineKind, TimelineResponse } from "@contracts/timeline";
-import type { ActivityRecord, AllowanceReading } from "./activity";
+import type { AllowanceReading, TimelineEvent, TimelineKind, TimelineRecord, TimelineResponse } from "@contracts/timeline";
 import type { CastSeat } from "./cast";
 
 /**
@@ -41,23 +40,23 @@ export const TOLD_EVENTS: TimelineEvent[] = [
   moment("20:56", "helper-joined", "c3cc", helper),
 ];
 
-type Who = Pick<ActivityRecord, "role" | "lane">;
-type Told<R = ActivityRecord> = R extends ActivityRecord ? Omit<R, "id" | "at" | "itemId" | "role" | "lane"> : never;
-const told = (time: string, itemId: string, { role, lane }: Who, what: Told): ActivityRecord => ({ id: `${what.kind}:${itemId}:${time}:${role ?? ""}${String(lane ?? "")}:${JSON.stringify(what).slice(0, 80)}`, at: iso(time), itemId, role, lane, ...what });
+type Who = Pick<TimelineRecord, "role" | "lane">;
+type Told<R = TimelineRecord> = R extends TimelineRecord ? Omit<R, "id" | "at" | "itemId" | "role" | "lane"> : never;
+const told = (time: string, itemId: string, { role, lane }: Who, what: Told): TimelineRecord => ({ id: `${what.kind}:${itemId}:${time}:${role ?? ""}${String(lane ?? "")}:${JSON.stringify(what)}`, at: iso(time), itemId, role, lane, ...what });
 const LEADS: Who = { role: null, lane: null };
 const BUILDS: Who = { role: "helper", lane: null };
 const READS: Who = { role: "review", lane: null };
 
 const revisions = (candidate: number) => ({ repo: `c${String(candidate)}-1` });
-const EXAMINED = [1, 2, 3].map((number) => ({ number, revisions: revisions(number) }));
-const votes = (time: string, lane: number, choice: number) => told(time, "b2bb", judge(lane), { kind: "competition-step", step: { kind: "ballot", ballot: { judge: lane, examined: EXAMINED, choice } } });
+const votes = (time: string, lane: number, choice: number, candidates: readonly number[] = [1, 2, 3]) =>
+  told(time, "b2bb", judge(lane), { kind: "competition-step", step: { kind: "ballot", ballot: { judge: lane, examined: candidates.map((number) => ({ number, revisions: revisions(number) })), choice } } });
 const presents = (time: string, candidate: number) => told(time, "b2bb", attempt(candidate), { kind: "competition-step", step: { kind: "presented", candidate, revisions: revisions(candidate) } });
 
 const CLAUDE = { host: "claude", account: "6f1c2a9b0d3e4f58", limit: "", window: "five-hour", remainingPercent: null, resetsAt: null, availability: "available" } as const satisfies AllowanceReading;
 const CODEX = { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35, resetsAt: iso("20:50"), availability: "available" } as const satisfies AllowanceReading;
 const reads = (time: string, itemId: string, who: Who, reading: AllowanceReading) => told(time, itemId, who, { kind: "allowance", reading });
 
-export const TOLD_RECORDS: ActivityRecord[] = [
+export const TOLD_RECORDS: TimelineRecord[] = [
   reads("20:01", "a1aa", BUILDS, { ...CLAUDE, remainingPercent: 80, resetsAt: iso("23:00") }),
   reads("20:02", "b2bb", attempt(1), { ...CLAUDE, window: "weekly", remainingPercent: 64 }),
   reads("20:02", "b2bb", attempt(2), { ...CLAUDE, window: null, availability: "unknown" }),
@@ -97,4 +96,31 @@ export const TOLD_SEATS: CastSeat[] = [
   seat("c3cc", "helper", null, "codex", GPT),
 ];
 
-export const TOLD_TIMELINE: TimelineResponse & { readonly records: readonly ActivityRecord[] } = { projectId: "p1", runId: "2026-12-01~choose-a-layout", events: TOLD_EVENTS, decisions: { parked: 0, answered: 0 }, after: {}, seats: TOLD_SEATS, records: TOLD_RECORDS };
+/** The person's own characters, as their marks are read when the shift is shown. */
+export const TOLD_CHARACTERS = [
+  { id: "Sunny", name: "Sunny", avatar: "☀", example: null },
+  { id: "Inspector", name: "Inspector", avatar: "IN", example: "inspector" },
+];
+
+export const TOLD_TIMELINE: TimelineResponse = { projectId: "p1", runId: "2026-12-01~choose-a-layout", events: TOLD_EVENTS, decisions: { parked: 0, answered: 0 }, after: {}, seats: TOLD_SEATS.map((each) => ({ ...each, character: each.character == null ? null : { id: each.character.name, name: each.character.name } })), records: TOLD_RECORDS };
+
+const CROWD_HOSTS = [["claude", OPUS], ["codex", GPT], ["cursor", "grok-4.7"], ["antigravity", "gemini-3.1-pro"]] as const;
+const CROWD_AT = "20:30";
+/** Who sits down one after another: a Builder, an item with its Judges, then a second Builder and its Reviewer. */
+const CROWD = [["a1aa", BUILDS], ["b2bb", attempt(1)], ["b2bb", attempt(2)], ["b2bb", judge(1)], ["b2bb", judge(2)], ["b2bb", judge(3)], ["c3cc", BUILDS], ["c3cc", READS]] as const;
+
+/** A shift with `agents` of them at work besides the Coordinator, spread over `allowances` hosts, and one agent whose allowance nobody knows once there are several. */
+export const crowdOf = (agents: number, allowances: number): TimelineResponse => {
+  const crew = CROWD.slice(0, agents);
+  const hostOf = (index: number): readonly [string, string] => CROWD_HOSTS[index % allowances] ?? CROWD_HOSTS[0];
+  return {
+    ...TOLD_TIMELINE,
+    events: [moment("20:00", "start"), ...crew.map(([itemId, who]) => moment("20:01", "helper-joined", itemId, who))],
+    seats: crew.map(([itemId, { role, lane }], index) => ({ ...seat(itemId, role, lane, hostOf(index)[0], hostOf(index)[1]), character: null })),
+    records: [
+      ...crew.slice(0, Math.max(1, agents - 1)).flatMap(([itemId, who], index) => ["five-hour", "weekly"].map((window, place) =>
+        reads(CROWD_AT, itemId, who, { host: hostOf(index)[0], account: `account-${String(index % allowances)}`, limit: "", window, remainingPercent: 88 - (index % allowances) * 21 - place * 9, resetsAt: iso("23:40"), availability: "available" }))),
+      ...(agents < 5 ? [] : [told(CROWD_AT, "b2bb", LEADS, { kind: "competition", strategy: "majority", candidates: [1, 2], judges: [1, 2, 3] }), presents("20:31", 1), presents("20:32", 2), votes("20:36", 1, 2, [1, 2]), votes("20:37", 2, 1, [1, 2])]),
+    ],
+  };
+};

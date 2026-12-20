@@ -450,7 +450,7 @@ fn the_finished_project_is_whole() {
     let has = |rel: &str| tree.contains_key(rel);
     for rel in [
         "shifts/night/agents/builder-ab12/runtime/worker-output.log",
-        "shifts/night/agents/builder1-ab12/runtime/helper",
+        "shifts/night/agents/builder1-ab12/runtime/agent",
         "shifts/night/receipts/01-one-ab12/competition.md",
         "shifts/night/receipts/01-one-ab12/candidates/candidate-1.md",
         "shifts/night/runtime/competition-told",
@@ -637,7 +637,7 @@ fn a_clone_that_pulled_a_migration_finishes_its_own_from_any_change() {
         assert!(finished.contains_key(rel), "{rel} is there: {finished:#?}");
     }
     assert_eq!(
-        finished["shifts/night/agents/builder1-ab12/runtime/helper"],
+        finished["shifts/night/agents/builder1-ab12/runtime/agent"],
         "parent=night\nitem=ab12\nrole=builder1\n"
     );
     assert_eq!(

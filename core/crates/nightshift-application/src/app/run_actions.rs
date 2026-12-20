@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use nightshift_domain::run_records::RunState;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::hosts;
 use nightshift_infra::owner_request::{self, InApp};
 use nightshift_infra::site::Site;
@@ -28,8 +28,8 @@ const NAME_MAX: usize = 200;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
 /// order is on disk, which is what was asked.
 const STOP_UNCONFIRMED: i32 = 2;
-/// The line `start-shift` prints once the run's folder exists.
-const STARTED_PREFIX: &str = "ok run ";
+/// The line `start-shift` prints once the shift's folder exists.
+const STARTED_PREFIX: &str = "ok shift ";
 
 /// A field of a request that cannot take its value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,7 +234,7 @@ pub fn start(
         .map(str::to_owned)
         .ok_or_else(|| {
             eprintln!(
-                "ns ui: start-shift in {} printed no run name",
+                "ns ui: start-shift in {} printed no shift name",
                 project.display()
             );
             VerbError::Refused {
@@ -351,7 +351,7 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
 /// How the running shift `run` is watched, by the contract's word; `None` for any other run.
 #[must_use]
 pub fn watch_state(project: &Path, run: &Run) -> Option<&'static str> {
-    if run.role != Role::Shift || run.state != RunState::Armed {
+    if run.role != Role::Shift || run.state != ShiftState::Armed {
         return None;
     }
     let site = nightshift_infra::site::Site::open(project, None)
@@ -377,7 +377,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         code: None,
         stderr: format!("refuse watchman {why}"),
     };
-    if run.role != Role::Shift || run.state != RunState::Armed {
+    if run.role != Role::Shift || run.state != ShiftState::Armed {
         return Err(refused(
             "only a running shift has a watchman, and this one is not running",
         ));

@@ -6,15 +6,23 @@ use std::fmt::Write as _;
 
 use nightshift_domain::competition::{Plan, Record, Standing, Verdict};
 use nightshift_domain::judging::{
-    listed, numbered, Authority, Ballot, Candidates, Finding, Judging, Reason, Settled, Strategy,
-    Vote,
+    listed, numbered, Authority, Ballot, Candidates, Finding, Judging, Reason, Recommended,
+    Settled, Strategy, Vote, Without,
 };
 use nightshift_domain::judging_words::{examined, read_examined};
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
 use nightshift_infra::judging::{self, Steps};
 
-use super::{launch, load, lock, planned, refuse, save, usage, Args, Item, Stop};
+use super::super::start_agent::quoted;
+use super::{launch, load, lock, planned, refuse, save, seat_args, usage, Args, Item, Stop};
+
+/// Who gives the choice nobody made: the recommended candidate, taken at the shift's end.
+const BY_DEFAULT: &str = "the default, no choice from the person";
+/// How such a choice is told from the others, whatever stands around it.
+const NO_CHOICE: &str = "no choice from the person";
+/// Whose word the Coordinator recorded, after the one it names.
+const FOR_A_JUDGE: &str = ", recorded by the Coordinator";
 
 /// A competition's record as one command changes it, with the steps it tells the timeline.
 struct Round<'a> {
@@ -28,13 +36,18 @@ struct Round<'a> {
     recommended: Option<Verdict>,
     /// The candidates are no longer the ones an open question to the owner is about.
     changed: bool,
+    /// What was taken and has commits no ballot examined.
+    unexamined: Vec<usize>,
 }
 
-fn strategy_of(p: &Plan, id: &str) -> Result<Strategy, Stop> {
+fn strategy_of(it: &Item, p: &Plan, id: &str) -> Result<Strategy, Stop> {
     p.strategy().map_err(|why| {
         refuse(
             format!("judging {why}"),
-            format!("set it with ns competition set --item {id} --judge \"<agents>\" --judging \"<strategy>\""),
+            format!(
+                "set it with {} --judge \"<agents>\" --judging \"<strategy>\"",
+                it.command("set", id)
+            ),
         )
     })
 }
@@ -52,7 +65,7 @@ impl<'a> Round<'a> {
     /// The record as it stands, its strategy, Judges and candidates brought up to date while nobody
     /// has decided. The caller holds the site lock.
     fn open(a: &'a Args, it: &'a Item, p: &Plan) -> Result<Self, Stop> {
-        let strategy = strategy_of(p, &a.item)?;
+        let strategy = strategy_of(it, p, &a.item)?;
         let mut record = load(a, it)?;
         let judging = record.judging.take().unwrap_or_default();
         let mut round = Self {
@@ -64,10 +77,13 @@ impl<'a> Round<'a> {
             steps: Steps::of(&it.site, &a.item, &it.label),
             recommended: None,
             changed: false,
+            unexamined: Vec::new(),
         };
+        let now = on_offer(a, it)?;
         if round.judging.settled.is_none() {
-            let now = on_offer(a, it)?;
             round.refresh(p, now);
+        } else {
+            round.unexamined = round.judging.unexamined(&now);
         }
         Ok(round)
     }
@@ -82,6 +98,19 @@ impl<'a> Round<'a> {
         let changes = self.judging.offer(now);
         self.steps.changed(&changes, &self.judging.candidates);
         self.changed |= !changes.is_empty();
+    }
+
+    /// The count and what to do next, or who it waits for.
+    fn count_or_wait(&mut self) -> String {
+        let running = self.running();
+        if self.judging.waiting(&running).is_empty() {
+            self.settle()
+        } else {
+            format!(
+                "ok {}\n",
+                judging::still_to_come(&self.judging, &running, &self.a.item, &self.it.reach)
+            )
+        }
     }
 
     fn running(&self) -> std::collections::BTreeSet<usize> {
@@ -105,7 +134,14 @@ impl<'a> Round<'a> {
                 listed(&outcome.missing)
             );
         }
-        if let Finding::Won(winner) = outcome.finding {
+        // A recommendation given since the last ballot stands.
+        let open = self
+            .judging
+            .recommended
+            .as_ref()
+            .is_none_or(|r| outcome.finding == Finding::Won(r.candidate) && r.with.is_empty());
+        if let (Finding::Won(winner), true) = (&outcome.finding, open) {
+            let winner = *winner;
             let verdict = Verdict {
                 take: winner,
                 with: Vec::new(),
@@ -133,6 +169,10 @@ impl<'a> Round<'a> {
                     with: Vec::new(),
                 });
             } else {
+                self.judging.recommended = Some(Recommended {
+                    candidate: winner,
+                    with: Vec::new(),
+                });
                 self.recommended = Some(verdict);
             }
         }
@@ -143,9 +183,13 @@ impl<'a> Round<'a> {
     /// What the Coordinator does now.
     fn next(&self, authority: Authority) -> String {
         let id = &self.a.item;
-        let choose = format!("ns competition judge --item {id} --candidate <n>");
+        let choose = self.it.judge_command(id, "<n>");
         if let Some(s) = &self.judging.settled {
-            return taken(&self.record, s.candidate, id);
+            return if self.unexamined.is_empty() {
+                taken(self.it, &self.record, s.candidate, id)
+            } else {
+                judging::unexamined_words(&self.unexamined, id, &self.it.reach)
+            };
         }
         match authority {
             Authority::Owner if !self.strategy.is_vote() => format!("the person decides: record your own recommendation with `{choose} --recommend --why \"<reason>\"`, park the choice, and carry on with the next item"),
@@ -153,7 +197,14 @@ impl<'a> Round<'a> {
                 let (_, said) = judging::answered(&self.it.site, id).unwrap_or_default();
                 format!("the person answered ({said}): record it with `{choose} --by \"the person\" --why \"<their words>\"`")
             }
-            Authority::Owner if self.recommended.is_some() => format!("the person decides: the vote's winner is put to them as a decision. Carry on with other items; when they answer, record it with `{choose} --by \"the person\" --why \"<their words>\"`. With no answer by the end of the shift, `{choose} --by \"the default, no choice from the person\" --why \"<reason>\"` takes the recommended one"),
+            Authority::Owner if self.judging.recommended.is_some() => {
+                let default = self
+                    .judging
+                    .recommended
+                    .as_ref()
+                    .map_or_default(|r| default_command(self.it, id, r));
+                format!("the person decides: the recommended candidate is put to them as a decision. Carry on with other items; when they answer, record it with `{choose} --by \"the person\" --why \"<their words>\"`. With no answer by the end of the shift, `{default}` takes the recommended one")
+            }
             Authority::Owner => format!("the person decides and the vote names nobody: compare the candidates' evidence and put your own recommendation to them with `{choose} --recommend --why \"<reason>\"`"),
             Authority::Coordinator | Authority::Verdict => format!("the Coordinator decides: compare the candidates' evidence and record your choice with `{choose} --why \"<reason>\"`"),
         }
@@ -189,20 +240,37 @@ pub(super) fn decider(by: Authority) -> &'static str {
 
 /// What the Coordinator does with the candidate taken. A check that fails leaves the verdict as it
 /// is and the branch unmerged.
-fn taken(record: &Record, candidate: usize, id: &str) -> String {
-    let branch = record
-        .candidates
-        .iter()
-        .find(|c| c.number == candidate)
-        .map_or("", |c| c.branch.as_str());
-    format!("candidate {candidate} is taken: run the item's checks with its branch {branch} merged, and keep the merge and tick only when they pass. If one fails, leave the branch unmerged and have its Builder fix it with `ns start-agent --item {id} --host <its host> --candidate {candidate}`, then ask the Judges again with `ns competition start --item {id} --judges`")
+fn taken(it: &Item, record: &Record, candidate: usize, id: &str) -> String {
+    let built = record.candidates.iter().find(|c| c.number == candidate);
+    let branch = built.map_or("", |c| c.branch.as_str());
+    let seat = built
+        .and_then(|c| seat_args(&c.seat))
+        .map_or_default(|seat| {
+            let words: Vec<String> = seat.iter().map(|w| quoted(w)).collect();
+            format!(" with `ns start-agent --item {id}{} {} --candidate {candidate} --follow-up \"<what failed>\"`", it.reach, words.join(" "))
+        });
+    format!("candidate {candidate} is taken: run the item's checks with its branch {branch} merged, and keep the merge and tick only when they pass. If one fails, leave the branch unmerged and have its Builder fix it{seat}, then ask the Judges again with `{} --judges`", it.command("start", id))
+}
+
+/// The command that takes what is recommended when the person gave no answer.
+fn default_command(it: &Item, id: &str, recommended: &Recommended) -> String {
+    let with: Vec<String> = recommended.with.iter().map(usize::to_string).collect();
+    let with = if with.is_empty() {
+        String::new()
+    } else {
+        format!(" --with {}", with.join(","))
+    };
+    format!(
+        "{}{with} --by \"{BY_DEFAULT}\" --why \"<reason>\"",
+        it.judge_command(id, &recommended.candidate.to_string())
+    )
 }
 
 fn put_to_owner(a: &Args, it: &Item, verdict: &Verdict) -> Result<(), Stop> {
     judging::ask(&it.site, &a.item, &it.label, verdict).map_err(|why| {
         refuse(
             format!("decision the choice was not put to the person: {why}"),
-            format!("run ns competition count --item {} again", a.item),
+            format!("run {} again", it.command("count", &a.item)),
         )
     })
 }
@@ -215,13 +283,14 @@ pub(super) fn ask(a: &Args, it: &Item, p: &Plan) -> Result<u8, Stop> {
     if let Some(settled) = round.judging.settled.clone() {
         let now = on_offer(a, it)?;
         let revised = |(n, at): (&usize, _)| now.get(n).is_some_and(|new| new != at);
-        if !round.judging.candidates.iter().any(revised) {
+        if round.unexamined.is_empty() && !round.judging.candidates.iter().any(revised) {
             println!(
                 "ok judges the competition is decided: candidate {} was taken",
                 settled.candidate
             );
             return Ok(0);
         }
+        round.judging.settled = None;
         round.refresh(p, now);
     }
     if round.judging.candidates.is_empty() {
@@ -236,59 +305,150 @@ pub(super) fn ask(a: &Args, it: &Item, p: &Plan) -> Result<u8, Stop> {
     let voted: Vec<usize> = (1..=total)
         .filter(|n| round.judging.standing(*n).is_some())
         .collect();
+    let without: Vec<usize> = round.judging.without.keys().copied().collect();
     round.close(held)?;
     for (number, spec) in (1..).zip(&p.judge.models) {
+        if without.contains(&number) {
+            println!("ok judge {number} is not started: the Coordinator went on without it");
+            continue;
+        }
+        let mut started = true;
         if voted.contains(&number) {
             println!("ok judge {number} has voted on these candidates");
         } else if judging::at_work(&it.site, &it.shift, &a.item).contains(&number) {
             println!("ok judge {number} is at work");
         } else if !launch(it, &a.item, "judge", number, spec) {
+            started = false;
             failed += 1;
         }
         held = lock(it)?;
         let mut round = Round::open(a, it, p)?;
-        round.judging.asked.insert(number);
+        if started {
+            round.judging.asked.insert(number);
+        } else {
+            round.judging.asked.remove(&number);
+        }
         round.close(held)?;
     }
     held = lock(it)?;
     let mut round = Round::open(a, it, p)?;
-    let waiting = round.judging.waiting(&round.running());
+    let running = round.running();
+    let waiting = round.judging.waiting(&running);
     if round.judging.settled.is_some() {
-        println!(
-            "ok judges have voted: ns competition show --item {}",
-            a.item
-        );
+        println!("ok judges have voted: {}", it.command("show", &a.item));
     } else if waiting.is_empty() {
         print!("{}", round.settle());
         round.close(held)?;
     } else {
-        println!("ok judges Judge {} to vote; the count runs with the last vote. If a Judge ends without one, run `ns competition count --item {}`", listed(&waiting), a.item);
+        println!(
+            "ok judges {}",
+            judging::still_to_come(&round.judging, &running, &a.item, &it.reach)
+        );
     }
     Ok(u8::from(failed > 0))
 }
 
-/// The number of the Judge that votes: the one that calls, or the one `--judge` names.
-fn voter(a: &Args, it: &Item) -> Result<usize, Stop> {
+/// The Judge a ballot is from, and whether the Coordinator records it for that Judge. An agent
+/// votes as what its own record says it is.
+fn voter(a: &Args, it: &Item) -> Result<(usize, bool), Stop> {
     let named = if a.judge.is_empty() {
         None
     } else {
         Some(super::number(&a.judge, "--judge")?)
     };
-    match (it.caller, named) {
-        (Some(AgentRole::Judge(own)), None) => Ok(own as usize),
-        (Some(AgentRole::Judge(own)), Some(n)) if n != own as usize => Err(refuse(
-            format!("ballot you are Judge {own}, not Judge {n}"),
+    let Some(caller) = &it.caller else {
+        return named
+            .map(|n| (n, true))
+            .ok_or_else(|| usage("vote needs --judge with the number of the Judge"));
+    };
+    let AgentRole::Judge(own) = caller.role else {
+        return Err(refuse(
+            "ballot only a Judge votes",
+            "leave the vote to the Judges",
+        ));
+    };
+    if !caller.works_on(it, &a.item) {
+        return Err(refuse(
+            format!(
+                "ballot you are Judge {own} of item {} in shift {}, not of item {} in shift {}",
+                caller.item, caller.shift, a.item, it.shift
+            ),
+            format!(
+                "vote on your own item, as ns competition show --item {} lists it",
+                caller.item
+            ),
+        ));
+    }
+    let own = own as usize;
+    if named.is_some_and(|n| n != own) {
+        return Err(refuse(
+            format!("ballot you are Judge {own}, not Judge {}", a.judge),
             format!("vote with --judge {own}"),
+        ));
+    }
+    Ok((own, false))
+}
+
+/// Refuses the Coordinator's word for Judge `judge` while that Judge can still give its own, or
+/// when it has.
+fn speaks_for(a: &Args, it: &Item, judging: &Judging, judge: usize) -> Result<(), Stop> {
+    let agents = nightshift_infra::competition::agents(&it.site, &it.shift, &a.item, true);
+    let running = judging::at_work(&it.site, &it.shift, &a.item);
+    let agent = agents.iter().find(|j| j.number as usize == judge);
+    if running.contains(&judge)
+        || agent.is_some_and(|j| nightshift_infra::agents::busy(&it.site, &j.agent))
+    {
+        return Err(refuse(
+            format!("ballot Judge {judge} is at work and gives its own"),
+            "carry on with other items; record one for a Judge only once it has ended without a vote",
+        ));
+    }
+    if agent.is_none() {
+        return Err(refuse(
+            format!("ballot Judge {judge} never started, so it has no word to record"),
+            judging::still_to_come(judging, &running, &a.item, &it.reach),
+        ));
+    }
+    if judging.standing(judge).is_some_and(|b| !b.by_coordinator) {
+        return Err(refuse(
+            format!("ballot Judge {judge} has voted itself"),
+            "its ballot stands; nothing is left to record for it",
+        ));
+    }
+    Ok(())
+}
+
+/// Who gives the verdict `ns competition judge` records. An agent speaks under its own name only.
+pub(super) fn speaker(a: &Args, it: &Item) -> Result<String, Stop> {
+    let said = a.by.split_whitespace().collect::<Vec<_>>().join(" ");
+    let Some(caller) = &it.caller else {
+        return Ok(if said.is_empty() {
+            "the coordinator".to_owned()
+        } else {
+            said
+        });
+    };
+    match caller.role {
+        AgentRole::Judge(own) if caller.works_on(it, &a.item) && a.recommend => {
+            Ok(format!("judge {own}"))
+        }
+        AgentRole::Judge(_) if caller.works_on(it, &a.item) => Err(refuse(
+            "judge a Judge recommends and does not decide",
+            "add --recommend",
         )),
-        (Some(AgentRole::Builder | AgentRole::Review(_) | AgentRole::Candidate(_)), _) => Err(
-            refuse("ballot only a Judge votes", "leave the vote to the Judges"),
-        ),
-        (_, Some(n)) => Ok(n),
-        (None, None) => Err(usage("vote needs --judge with the number of the Judge")),
+        _ => Err(refuse(
+            format!("judge you are no Judge of item {}", a.item),
+            "leave the verdict to its Judges, the Coordinator and the person",
+        )),
     }
 }
 
-fn ballot(a: &Args, judge: usize, offer: &Candidates) -> Result<Ballot, Stop> {
+fn ballot(
+    a: &Args,
+    it: &Item,
+    (judge, by_coordinator): (usize, bool),
+    offer: &Candidates,
+) -> Result<Ballot, Stop> {
     let vote = match (a.candidate, a.ranking.is_empty()) {
         (0, false) => Vote::Ranking(a.ranking.clone()),
         (n, true) if n > 0 => Vote::Single(n),
@@ -300,7 +460,7 @@ fn ballot(a: &Args, judge: usize, offer: &Candidates) -> Result<Ballot, Stop> {
     let said = a.examined.as_deref().ok_or_else(|| {
         refuse(
             "ballot names no revisions it examined",
-            format!("read the candidates at the commits ns competition show --item {} lists, then vote with the --examined it gives", a.item),
+            format!("read the candidates at the commits {} lists, then vote with the --examined it gives", it.command("show", &a.item)),
         )
     })?;
     Ok(Ballot {
@@ -309,13 +469,14 @@ fn ballot(a: &Args, judge: usize, offer: &Candidates) -> Result<Ballot, Stop> {
         vote,
         at: local_now(Precision::Minute),
         why: a.why.trim().to_owned(),
+        by_coordinator,
     })
 }
 
 /// Records one Judge's ballot, in place of its earlier one, and counts with the last.
 pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     let p = planned(a, it)?;
-    let judge = voter(a, it)?;
+    let (judge, for_it) = voter(a, it)?;
     let held = lock(it)?;
     let mut round = Round::open(a, it, &p)?;
     let decided = |candidate: usize| {
@@ -327,13 +488,17 @@ pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     if let Some(settled) = &round.judging.settled {
         return Err(decided(settled.candidate));
     }
-    let ballot = ballot(a, judge, &round.judging.candidates)?;
+    if for_it && round.judging.judges.contains_key(&judge) {
+        speaks_for(a, it, &round.judging, judge)?;
+    }
+    let ballot = ballot(a, it, (judge, for_it), &round.judging.candidates)?;
     if let Err(reason) = round.judging.check(&ballot) {
-        let reach = a
-            .project
-            .as_ref()
-            .filter(|_| !a.shift.is_empty())
-            .map_or_default(|project| judging::reach(project, &a.shift));
+        // The Judge names its own shift again, so it is told by it again.
+        let reach = if a.shift.is_empty() {
+            String::new()
+        } else {
+            judging::reach(&it.project, &a.shift)
+        };
         let offer = &round.judging.candidates;
         let command = judging::vote_command(&a.item, judge, round.strategy, offer, &reach);
         let repair = match reason {
@@ -357,6 +522,7 @@ pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
     let same = earlier.is_some_and(|b| b.vote == ballot.vote && b.why == ballot.why);
     let replaces = earlier.is_some() && !same;
     let mut out = format!("ok ballot of Judge {judge} for {}", ballot.vote.words());
+
     if same {
         out.push_str(" was already recorded");
     } else {
@@ -367,26 +533,30 @@ pub(super) fn vote(a: &Args, it: &Item) -> Result<String, Stop> {
             round.record.verdicts.push(Verdict {
                 take: *take,
                 with: a.with.clone(),
-                by: format!("judge {judge}"),
+                by: if for_it {
+                    format!("judge {judge}{FOR_A_JUDGE}")
+                } else {
+                    format!("judge {judge}")
+                },
                 standing: Standing::Recommended,
                 at: ballot.at.clone(),
                 why: ballot.why.clone(),
             });
         }
         round.judging.ballots.push(ballot);
+        // Whatever was recommended before did not know this ballot.
+        round.judging.recommended = None;
         out.push_str(if replaces {
             " recorded in place of its earlier one"
         } else {
             " recorded"
         });
     }
-    out.push('\n');
-    let waiting = round.judging.waiting(&round.running());
-    if waiting.is_empty() {
-        out.push_str(&round.settle());
-    } else {
-        put!(out, "ok still to vote: Judge {}\n", listed(&waiting));
+    if for_it {
+        out.push_str(" by the Coordinator, for a Judge that has ended");
     }
+    out.push('\n');
+    out.push_str(&round.count_or_wait());
     round.close(held)?;
     Ok(out)
 }
@@ -396,8 +566,18 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     let p = planned(a, it)?;
     let held = lock(it)?;
     let mut round = Round::open(a, it, &p)?;
+    if !a.without.is_empty() {
+        go_on_without(a, it, &mut round)?;
+        let out = format!(
+            "ok the Coordinator goes on without the vote of Judge {}\n{}",
+            listed(&a.without),
+            round.count_or_wait()
+        );
+        round.close(held)?;
+        return Ok(out);
+    }
     if round.judging.settled.is_none() {
-        still_waiting(a, &round.judging, &round.running())?;
+        still_waiting(a, it, &round.judging, &round.running())?;
         let out = round.settle();
         round.close(held)?;
         return Ok(out);
@@ -416,9 +596,70 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     Ok(out)
 }
 
+/// Records the Coordinator's decision to go on without the votes of the Judges `--without` names.
+fn go_on_without(a: &Args, it: &Item, round: &mut Round) -> Result<(), Stop> {
+    if it.caller.is_some() {
+        return Err(refuse(
+            "count only the Coordinator goes on without a Judge",
+            "leave the count to the Coordinator",
+        ));
+    }
+    let why = a.why.trim();
+    if why.is_empty() {
+        return Err(usage("--without needs --why with the reason"));
+    }
+    if let Some(settled) = &round.judging.settled {
+        return Err(refuse(
+            format!(
+                "count the competition is decided: candidate {} was taken",
+                settled.candidate
+            ),
+            format!("run {}", it.command("count", &a.item)),
+        ));
+    }
+    let running = round.running();
+    for n in &a.without {
+        if !round.judging.judges.contains_key(n) {
+            return Err(refuse(
+                format!("count {}: {}", a.item, Reason::UnknownJudge),
+                format!(
+                    "run {} for the Judges there are",
+                    it.command("show", &a.item)
+                ),
+            ));
+        }
+        if round.judging.standing(*n).is_some() {
+            return Err(refuse(
+                format!("count Judge {n} has voted, and its ballot counts"),
+                "leave it out of --without",
+            ));
+        }
+        if running.contains(n) {
+            let agent = agent_name(
+                &it.shift,
+                AgentRole::Judge(u32::try_from(*n).unwrap_or_default()),
+                &a.item,
+            );
+            return Err(refuse(
+                format!("count Judge {n} is at work"),
+                format!("wait for its vote, or end it first with ns stop-shift --shift {agent}"),
+            ));
+        }
+    }
+    let decided = Without {
+        at: local_now(Precision::Minute),
+        why: why.to_owned(),
+    };
+    for n in &a.without {
+        round.judging.without.insert(*n, decided.clone());
+    }
+    Ok(())
+}
+
 /// Refuses while a Judge is still to vote, with what brings its vote.
 fn still_waiting(
     a: &Args,
+    it: &Item,
     judging: &Judging,
     running: &std::collections::BTreeSet<usize>,
 ) -> Result<(), Stop> {
@@ -426,24 +667,12 @@ fn still_waiting(
     if waiting.is_empty() {
         return Ok(());
     }
-    let at_work: Vec<usize> = waiting
-        .iter()
-        .filter(|n| running.contains(n))
-        .copied()
-        .collect();
     Err(refuse(
         format!(
             "count no vote on the current candidates from Judge {}",
             listed(&waiting)
         ),
-        if at_work.len() == waiting.len() {
-            "they are at work: carry on with other items and count when they have ended".to_owned()
-        } else {
-            format!(
-                "ask them with ns competition start --item {} --judges",
-                a.item
-            )
-        },
+        judging::still_to_come(judging, running, &a.item, &it.reach),
     ))
 }
 
@@ -453,11 +682,10 @@ pub(super) fn decide(
     a: &Args,
     it: &Item,
     record: &mut Record,
-    verdict: &Verdict,
+    verdict: &mut Verdict,
 ) -> Result<Option<Authority>, Stop> {
     let chosen = verdict.standing == Standing::Chosen;
-    let judge_calls = matches!(it.caller, Some(AgentRole::Judge(_)));
-    let a_judge = judge_calls || verdict.by.to_lowercase().starts_with("judge ");
+    let a_judge = verdict.by.to_lowercase().starts_with("judge ");
     let person = verdict.by.to_lowercase().starts_with("the person");
     let plan = nightshift_domain::competition::of_label(&it.punch, &it.label);
     let voted = plan
@@ -468,10 +696,23 @@ pub(super) fn decide(
         if a_judge {
             return Err(refuse(
                 format!("judge this item is judged by {}", strategy.words()),
-                format!("vote with ns competition vote; ns competition show --item {} gives the command", a.item),
+                format!(
+                    "vote with ns competition vote; {} gives the revisions to name",
+                    it.command("show", &a.item)
+                ),
             ));
         }
         record.judging = Some(judged_by_vote(a, it, p, record, verdict, person)?);
+    }
+    let by = verdict.by.to_lowercase();
+    let one = by.strip_prefix("judge ").and_then(|n| n.parse().ok());
+    if let (false, None, Some(judge)) = (chosen, &it.caller, one) {
+        let held = record.judging.clone().unwrap_or_default();
+        speaks_for(a, it, &held, judge)?;
+        verdict.by.push_str(FOR_A_JUDGE);
+    }
+    if chosen && verdict.by.contains(NO_CHOICE) && plan.as_ref().is_some_and(|p| p.judge.person) {
+        only_the_default(a, it, record, verdict, voted.is_some())?;
     }
     let by = if person {
         Authority::Owner
@@ -483,6 +724,12 @@ pub(super) fn decide(
             _ => Authority::Coordinator,
         }
     };
+    if let Some(judging) = record.judging.as_mut().filter(|_| !chosen && !a_judge) {
+        judging.recommended = Some(Recommended {
+            candidate: verdict.take,
+            with: verdict.with.clone(),
+        });
+    }
     if let Some(judging) = record.judging.as_mut().filter(|_| chosen) {
         judging.settled = Some(Settled {
             by,
@@ -491,6 +738,72 @@ pub(super) fn decide(
         });
     }
     Ok((!a_judge).then_some(by))
+}
+
+/// Refuses to take as the default anything but what was recommended to the person, or anything at
+/// all once they have answered.
+fn only_the_default(
+    a: &Args,
+    it: &Item,
+    record: &Record,
+    verdict: &Verdict,
+    by_vote: bool,
+) -> Result<(), Stop> {
+    let choose = it.judge_command(&a.item, "<n>");
+    if let Some((_, said)) = judging::answered(&it.site, &a.item) {
+        return Err(refuse(
+            format!("judge the person answered ({said}), so there is no default"),
+            format!("record it with {choose} --by \"the person\" --why \"<their words>\""),
+        ));
+    }
+    let held = if by_vote {
+        record.judging.as_ref().and_then(|j| {
+            let won = || match j.count().finding {
+                Finding::Won(candidate) => Some(Recommended {
+                    candidate,
+                    with: Vec::new(),
+                }),
+                _ => None,
+            };
+            j.recommended.clone().or_else(won)
+        })
+    } else {
+        let given = |v: &&Verdict| {
+            v.standing == Standing::Recommended && !v.by.to_lowercase().starts_with("judge ")
+        };
+        record
+            .verdicts
+            .iter()
+            .rev()
+            .find(given)
+            .map(|v| Recommended {
+                candidate: v.take,
+                with: v.with.clone(),
+            })
+    };
+    let Some(held) = held else {
+        return Err(refuse(
+            "judge nothing is recommended, so there is no default to take",
+            format!(
+                "record your recommendation first with {choose} --recommend --why \"<reason>\""
+            ),
+        ));
+    };
+    let parts = |with: &[usize]| {
+        with.iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    if (held.candidate, parts(&held.with)) == (verdict.take, parts(&verdict.with)) {
+        return Ok(());
+    }
+    Err(refuse(
+        format!(
+            "judge the default is candidate {}, the recommended one",
+            held.candidate
+        ),
+        format!("take it with {}", default_command(it, &a.item, &held)),
+    ))
 }
 
 /// The judging as it stands when the Coordinator or the person speaks, refused when it is not
@@ -513,34 +826,40 @@ fn judged_by_vote(
                 "judge the competition is decided: candidate {} was taken",
                 settled.candidate
             ),
-            taken(record, settled.candidate, &a.item),
+            Round::open(a, it, p)?.next(Authority::Verdict),
         ));
     }
     let mut now = held;
     now.judges = numbered(&p.judge.models);
-    now.strategy = strategy_of(p, &a.item)?;
+    now.strategy = strategy_of(it, p, &a.item)?;
     now.owner_decides = p.judge.person;
-    match on_offer(a, it) {
-        Ok(offer) => drop(now.offer(offer)),
-        // The person's choice stands whatever can be read of the branches.
-        Err(_) if person => {}
-        Err(stop) => return Err(stop),
-    }
     if person {
+        // Their choice is of the candidates as they were last judged, whatever moved on since.
+        if now.candidates.is_empty() {
+            match judging::offer(&it.site, &it.shift, &a.item) {
+                Ok(offer) => drop(now.offer(offer)),
+                // Their choice stands whatever can be read of the branches.
+                Err(e) => eprintln!(
+                    "nightshift: the candidates of item {} were not read: {e}",
+                    a.item
+                ),
+            }
+        }
         return Ok(now);
     }
+    now.offer(on_offer(a, it)?);
     let running = judging::at_work(&it.site, &it.shift, &a.item);
-    still_waiting(a, &now, &running)?;
+    still_waiting(a, it, &now, &running)?;
     let outcome = now.count();
     let chosen = verdict.standing == Standing::Chosen;
     if let (Finding::Won(n), Authority::Verdict) = (&outcome.finding, outcome.authority) {
         return Err(refuse(
             format!("judge the vote chose candidate {n}, and it binds"),
-            format!("record it with ns competition count --item {}", a.item),
+            format!("record it with {}", it.command("count", &a.item)),
         ));
     }
     // Said when the shift ends with no answer, as the default the owner was shown.
-    let default = verdict.by.contains("no choice from the person");
+    let default = verdict.by.contains(NO_CHOICE);
     if chosen && outcome.authority == Authority::Owner && !default {
         return Err(refuse(
             "judge the person has the final say",
@@ -598,12 +917,14 @@ pub(super) fn show(a: &Args, it: &Item, record: &Record) -> String {
     let Some(mut judging) = record.judging.clone() else {
         return out;
     };
-    if let Some(settled) = &judging.settled {
-        if now
-            .get(&settled.candidate)
-            .is_some_and(|at| Some(at) != judging.candidates.get(&settled.candidate))
-        {
-            put!(out, "judging candidate {} has new commits since it was taken; `ns competition start --item {} --judges` asks the Judges again\n", settled.candidate, a.item);
+    if judging.settled.is_some() {
+        let moved = judging.unexamined(&now);
+        if !moved.is_empty() {
+            put!(
+                out,
+                "judging {}\n",
+                judging::unexamined_words(&moved, &a.item, &it.reach)
+            );
         }
     } else {
         judging.offer(now);
@@ -611,13 +932,23 @@ pub(super) fn show(a: &Args, it: &Item, record: &Record) -> String {
     for (n, seat) in &judging.judges {
         put!(
             out,
-            "ballot Judge {n} on {seat}: {}\n",
-            judging.ballot_words(*n)
+            "ballot Judge {n} on {seat}: {}{}\n",
+            judging.ballot_words(*n),
+            judging
+                .without
+                .get(n)
+                .map_or_default(|w| format!(": {}", w.why))
         );
     }
-    let waiting = judging.waiting(&judging::at_work(&it.site, &it.shift, &a.item));
+    let running = judging::at_work(&it.site, &it.shift, &a.item);
+    let waiting = judging.waiting(&running);
     if judging.settled.is_none() && !waiting.is_empty() {
-        put!(out, "count waits for Judge {}\n", listed(&waiting));
+        put!(
+            out,
+            "count waits for Judge {}: {}\n",
+            listed(&waiting),
+            judging::still_to_come(&judging, &running, &a.item, &it.reach)
+        );
         return out;
     }
     let outcome = judging.count();

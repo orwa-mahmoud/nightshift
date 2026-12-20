@@ -1,5 +1,5 @@
-//! Who works a plan's run: the agent that coordinates it, how many agents may work at once and
-//! which agents they are. Each is a line under the contract's `## Run`, so a plan starts with the
+//! Who works a plan's shift: the agent that coordinates it, how many agents may work at once and
+//! which agents they are. Each is a line under the contract's `## Shift`, so a plan starts with the
 //! same people from the app, a conversation and a terminal.
 
 use std::fmt;
@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::assignment::{self, Assignment, Unreadable};
 use crate::plan_edit::{self, Edit};
 use crate::plan_records::HostSeat;
-use crate::run_choices::{renamed, said, with_lines, HEADING};
+use crate::shift_choices::{renamed, said, with_lines, HEADING};
 use crate::worker_seats::{self, Seat};
 
 pub(crate) const MAIN: &str = "Main";
@@ -128,7 +128,7 @@ impl Builders {
     }
 }
 
-/// What a plan says about who works its run; a line it does not have is not said.
+/// What a plan says about who works its shift; a line it does not have is not said.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Team {
     /// The agent its `Main` line names.
@@ -138,7 +138,7 @@ pub struct Team {
     pub builders: Option<Builders>,
 }
 
-/// One change to who works a run; a part left out stays, and `Some(None)` takes its line off.
+/// One change to who works a shift; a part left out stays, and `Some(None)` takes its line off.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Change {
     pub main: Option<Option<Assignment>>,
@@ -209,15 +209,15 @@ impl Change {
                         let count = s["count"]
                             .as_u64()
                             .filter(|n| *n > 0)
-                            .ok_or("each helper's model says how many, from 1")?;
+                            .ok_or("each Builder's model says how many, from 1")?;
                         Ok((count, Assignment::from_json(&s["seat"])?))
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 let at_once = h["atOnce"]
                     .as_u64()
-                    .ok_or("a whole number says how many helpers may work at once")?;
+                    .ok_or("a whole number says how many Builders may work at once")?;
                 if at_once == 0 && !seats.is_empty() {
-                    return Err("with no helpers there are no helper models to name".to_owned());
+                    return Err("with no Builders there are no Builder models to name".to_owned());
                 }
                 Some(Some(Builders { at_once, seats }))
             }
@@ -291,7 +291,7 @@ mod tests {
     use crate::plan_edit;
     use serde_json::json;
 
-    const PLAN: &str = "# Punch List — Tides\n\n## Run\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n";
+    const PLAN: &str = "# Punch List — Tides\n\n## Shift\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n";
 
     #[test]
     fn what_is_chosen_is_written_and_read_back_the_same() {
@@ -344,14 +344,17 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_that_says_helpers_is_read_and_changed_in_its_one_line() {
-        let plan = PLAN.replace("- Checks: never", "- Helpers: at most 2 at once");
+    fn a_plan_in_earlier_words_is_read_and_changed_in_its_one_line() {
+        let plan = PLAN
+            .replace("- Checks: never", "- Helpers: at most 2 at once")
+            .replace("## Shift", "## Run");
         assert_eq!(Team::of(&plan).builders.map(|b| b.at_once), Some(2));
         let change = Change::from_json(&json!({ "helpers": { "atOnce": 3, "seats": [] } }))
             .expect("a change");
         let text = plan_edit::apply(&plan, &change.edit(&plan)).expect("written");
         assert_eq!(Team::of(&text).builders.map(|b| b.at_once), Some(3));
         assert_eq!(text.matches("at once").count(), 1, "{text}");
+        assert_eq!(text.matches("## ").count(), 2, "{text}");
     }
 
     #[test]

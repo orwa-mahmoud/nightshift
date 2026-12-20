@@ -4,9 +4,10 @@ use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::runs::Role;
-use nightshift_application::app::timeline::{self, Timeline};
-use nightshift_domain::run_records::AgentRole;
-use nightshift_domain::run_timeline::{format_at, Moment, Seat};
+use nightshift_application::app::timeline::{self, AllowanceTold, Timeline};
+use nightshift_domain::allowance::{Availability, Observation};
+use nightshift_domain::shift_records::AgentRole;
+use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
 use nightshift_infra::judging::Told;
 use nightshift_infra::review_steps;
 
@@ -24,7 +25,7 @@ pub fn moment_json(m: &Moment) -> Value {
         "decisionId": m.decision_id,
         "title": m.title,
         "role": m.role.map(|r| Role::Agent(r).word()),
-        "lane": m.role.and_then(nightshift_domain::run_records::AgentRole::number),
+        "lane": m.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "failed": m.failed,
         "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
         "said": m.said,
@@ -38,10 +39,11 @@ fn seat_json(s: &Seat) -> Value {
         "to": s.to,
         "itemId": s.item_id,
         "role": s.role.map(|r| Role::Agent(r).word()),
-        "lane": s.role.and_then(nightshift_domain::run_records::AgentRole::number),
+        "lane": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "host": s.host,
         "model": s.model,
         "subagent": s.subagent,
+        "character": s.character.as_ref().map(|c| json!({ "id": c.id, "name": c.name })),
     })
 }
 
@@ -75,13 +77,61 @@ fn review_json(t: &review_steps::Told) -> Value {
     Value::Object(out)
 }
 
-/// What the shift recorded of its competitions and its reviews, oldest first.
+/// What a host said of an allowance as the contract shapes it. An account is the digest its record
+/// holds; the session that spoke stays in the records, since the agent's role and item name it.
+fn allowance_json(t: &AllowanceTold) -> Value {
+    let Observation {
+        at,
+        source,
+        reading,
+        ..
+    } = &t.said;
+    let role = t.agent.as_ref().map(|(role, _)| *role);
+    let resets = reading.as_ref().and_then(|r| r.resets_at);
+    let availability = reading
+        .as_ref()
+        .map_or(Availability::Unknown, |r| r.availability);
+    json!({
+        "id": t.id,
+        "at": format_at(*at, 0),
+        "itemId": t.agent.as_ref().map(|(_, item)| item),
+        "role": role.map(|r| Role::Agent(r).word()),
+        "lane": role.and_then(AgentRole::number),
+        "kind": value("RECORD_KINDS", "allowance"),
+        "reading": {
+            "host": source.host,
+            "account": source.account,
+            "limit": reading.as_ref().map_or("", |r| r.limit.as_str()),
+            "window": reading.as_ref().map(|r| r.window.word()),
+            "remainingPercent": reading.as_ref().and_then(|r| r.remaining),
+            "resetsAt": resets.map(|at| format_at(at, 0)),
+            "availability": availability.word(),
+        },
+    })
+}
+
+/// Everything the shift recorded besides its moments, oldest first.
 fn records_json(t: &Timeline) -> Vec<Value> {
     let steps = t.steps.iter().map(|s| (s.at, step_json(s)));
+    let said = t.allowances.iter().map(|a| (a.said.at, allowance_json(a)));
     let reviews = t.reviews.iter().map(|s| (s.at, review_json(s)));
-    let mut all: Vec<(i64, Value)> = steps.chain(reviews).collect();
+    let mut all: Vec<(i64, Value)> = steps.chain(said).chain(reviews).collect();
     all.sort_by_key(|(at, _)| *at);
     all.into_iter().map(|(_, record)| record).collect()
+}
+
+/// A shift's timeline as the contract shapes it.
+#[must_use]
+pub fn timeline_json(project_id: &str, t: Timeline) -> Value {
+    json!({
+        "projectId": project_id,
+        "runId": t.run_id,
+        "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
+        "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
+        "records": records_json(&t),
+        "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
+        "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
+    })
 }
 
 /// The timeline of the shift `run_id` belongs to.
@@ -92,18 +142,7 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
         Err(a) => return a,
     };
     match timeline::counted(&project, run_id) {
-        Ok(t) => Answer::json(
-            status("ok"),
-            &json!({
-                "projectId": project_id,
-                "runId": t.run_id,
-                "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
-                "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
-                "after": t.after.clone().into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
-                "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
-                "records": records_json(&t),
-            }),
-        ),
+        Ok(t) => Answer::json(status("ok"), &timeline_json(project_id, t)),
         Err(e) => run_error("reading a timeline", e),
     }
 }

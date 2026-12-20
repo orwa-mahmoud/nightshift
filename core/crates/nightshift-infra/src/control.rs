@@ -10,6 +10,7 @@ use crate::clock::{local_now, Precision};
 use crate::process::{recorded, Alive};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
+use nightshift_domain::agent_line;
 
 fn is_link(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
@@ -158,7 +159,7 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
             &stop,
             format!("{reason} · {}\n", local_now(Precision::Second)),
         ) {
-            eprintln!("ns: the helper's stop-work order was not written: {e}");
+            eprintln!("ns: the agent's stop-work order was not written: {e}");
         }
     }
     let lease = crate::lease::load(&one).filter(|l| !l.pid.is_empty());
@@ -170,7 +171,7 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
             && crate::process::pid_alive(&pid) == Alive::Yes
         {
             if !term_group(&pid) {
-                eprintln!("ns: the helper's worker {pid} could not be signalled");
+                eprintln!("ns: the agent's process {pid} could not be signalled");
             }
             return Ok("stopped".into());
         }
@@ -183,21 +184,21 @@ pub fn agent_stop(site: &Site, agent: &str, reason: &str) -> Result<String, Stri
     }
     if !term_group(&lease.pid) {
         eprintln!(
-            "ns: the helper's worker {} could not be signalled",
+            "ns: the agent's process {} could not be signalled",
             lease.pid
         );
     }
     Ok("stopped".into())
 }
 
-/// Close an agent's run: its ending written and its armed marker gone.
+/// Close an agent's records: its ending written and its armed marker gone.
 ///
 /// # Errors
 /// The ending could not be written.
 pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
     let one = site.for_shift(agent);
     let (Some(ended), Some(armed)) = (one.path("ended"), one.path("armed")) else {
-        return Err(std::io::Error::other("no run paths"));
+        return Err(std::io::Error::other("the agent has no records"));
     };
     if is_link(&ended) {
         fs::remove_file(&ended)?;
@@ -208,16 +209,19 @@ pub fn agent_close(site: &Site, agent: &str) -> std::io::Result<()> {
     crate::review_steps::over(&one, true);
     // No process of its own closes the span of a subagent's work.
     if let Err(e) = crate::subagent_work::close(&one) {
-        eprintln!("ns: what helper {agent} spent was not recorded: {e}");
+        eprintln!(
+            "ns: what {} spent was not recorded: {e}",
+            agent_line::words(agent)
+        );
     }
     crate::write::drop_path(&armed)
 }
 
-/// Stop every live agent of `run`, one `helper <name> <item> <state>` line each.
+/// Stop every live agent of `run`, one `agent <name> <item> <state>` line each.
 ///
 /// # Errors
 /// An agent could not be stopped or closed; the lines are still given.
-pub fn stop_run_agents(site: &Site, run: &str, reason: &str) -> Result<String, String> {
+pub fn stop_agents(site: &Site, run: &str, reason: &str) -> Result<String, String> {
     let (mut out, mut ok) = (String::new(), true);
     for h in crate::agents::of(site, run) {
         if site
@@ -236,12 +240,12 @@ pub fn stop_run_agents(site: &Site, run: &str, reason: &str) -> Result<String, S
         }
         if let Err(e) = crate::shift_log::append(
             &site.for_shift(run),
-            &format!("helper {h} {state}: {reason}"),
+            &agent_line::line(&h, &format!("{state}: {reason}")),
         ) {
             eprintln!("ns: the shift log was not written: {e}");
         }
         let item = site.layout().agent_field(&h, "item").unwrap_or_default();
-        put!(out, "helper {h} {item} {state}\n");
+        put!(out, "agent {h} {item} {state}\n");
     }
     if ok {
         Ok(out)

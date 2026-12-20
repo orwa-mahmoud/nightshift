@@ -1,6 +1,6 @@
-//! `ns status`: the shift's status for the Status skill. In a workspace that keeps runs, every run
-//! gets one line, then the facts of the run named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
-//! one; with several runs and none named, the run lines are the report. Exit 0 report printed, 1
+//! `ns status`: the shift's status for the Status skill. In a workspace that keeps shifts, every shift
+//! gets one line, then the facts of the shift named with `--shift`, by `NIGHTSHIFT_SHIFT`, or the only
+//! one; with several shifts and none named, the shift lines are the report. Exit 0 report printed, 1
 //! usage.
 
 use std::path::PathBuf;
@@ -53,14 +53,14 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", status::report(&site.for_shift(&named)));
         return 0;
     }
-    match site.selected_shift() {
-        Some(only) => print!("{}", status::report(&site.for_shift(&only))),
-        None => print!("{}", status::runs_only(&site)),
+    match site.planned_shifts().as_slice() {
+        [only] => print!("{}", status::report(&site.for_shift(only))),
+        _ => print!("{}", status::shifts_only(&site)),
     }
     0
 }
 
-/// The project and the run the arguments name; the exit status when they ask for the usage or
+/// The project and the shift the arguments name; the exit status when they ask for the usage or
 /// are not ones the verb takes.
 fn parse(args: &[String]) -> Result<(PathBuf, String), u8> {
     let (mut project, mut named) = (super::default_project(), String::new());

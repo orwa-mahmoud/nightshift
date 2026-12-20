@@ -749,6 +749,27 @@ mod tests {
     }
 
     #[test]
+    fn filing_keeps_a_worktree_whose_commit_no_branch_holds() {
+        let bench = Bench::merged("detached");
+        let wt = bench.wt();
+        run(&wt, &["checkout", "-q", "--detach"]);
+        run(
+            &wt,
+            &["commit", "-q", "--allow-empty", "-m", "on no branch"],
+        );
+        let lost = run(&wt, &["rev-parse", "--short=7", "HEAD"]);
+        run(&wt, &["checkout", "-q", "shift-ab12"]);
+        let said = release(&bench.root, &bench.root.join("record"), "agent");
+        assert!(
+            matches!(&said, Released::Kept(why) if why.ends_with(&format!("commit {lost} is on no branch"))),
+            "{said:?}"
+        );
+        run(&wt, &["branch", "kept", &lost]);
+        let said = release(&bench.root, &bench.root.join("record"), "agent");
+        assert!(matches!(said, Released::Removed(_)), "{said:?}");
+    }
+
+    #[test]
     fn filing_in_a_copy_of_a_project_leaves_the_worktrees_of_the_original() {
         let bench = Bench::merged("copied");
         let copy = std::env::temp_dir().join(format!("ns-wt-copy-{}", std::process::id()));

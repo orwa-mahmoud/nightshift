@@ -838,8 +838,8 @@ pub fn canonical(s: &str) -> String {
     out
 }
 
-/// The run's rows laid over the shared ones, key by key: a value at the same path, or a whole
-/// array at the same name, replaces the shared one. The run's rows come first.
+/// The shift's rows laid over the shared ones, key by key: a value at the same path, or a whole
+/// array at the same name, replaces the shared one. The shift's rows come first.
 #[must_use]
 pub fn overlay(run: &[Row], shared: &[Row]) -> Vec<Row> {
     use std::collections::HashSet;

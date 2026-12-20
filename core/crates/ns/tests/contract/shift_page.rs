@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use nightshift_infra::run_page::write_page;
+use nightshift_infra::shift_page::write_page;
 use nightshift_infra::site::Site;
 
 fn copy_state(from: &Path, to: &Path) {
@@ -23,7 +23,7 @@ fn read(path: &Path) -> Option<String> {
 }
 
 #[test]
-fn run_pages_match_the_shell() {
+fn shift_pages_match_the_shell() {
     let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift/lib/lib.sh");
     let temp = std::env::temp_dir().join(format!("ns-run-page-{}", std::process::id()));
     let (mut compared, mut written) = (0, 0);

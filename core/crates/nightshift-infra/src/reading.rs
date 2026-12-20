@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::shifts;
 use nightshift_domain::reading::{parse, render, Read};
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 
 use crate::checkouts::{self, Checkout};
 use crate::repositories;
@@ -122,7 +122,7 @@ pub fn builder_of(site: &Site, shift: &str, item: &str, receipt: &str) -> Option
         .chosen()
         .and_then(|v| u32::try_from(v.take).ok());
     let role = chosen.map_or(AgentRole::Builder, AgentRole::Candidate);
-    let name = agent_run_name(shift, role, item);
+    let name = agent_name(shift, role, item);
     shifts(site.state()).contains(&name).then_some(name)
 }
 
@@ -177,7 +177,7 @@ pub fn for_judge(site: &Site, shift: &str, item: &str) -> Result<Vec<Read>, Stri
 pub fn reviews(site: &Site, shift: &str, item: &str) -> Vec<u32> {
     let mut all: Vec<u32> = agents::of(site, shift)
         .iter()
-        .filter_map(|name| nightshift_domain::run_records::agent_name_parts(name))
+        .filter_map(|name| nightshift_domain::shift_records::agent_name_parts(name))
         .filter(|(_, _, of)| of == item)
         .filter_map(|(_, role, _)| match role {
             AgentRole::Review(n) => Some(n),
@@ -191,7 +191,7 @@ pub fn reviews(site: &Site, shift: &str, item: &str) -> Vec<u32> {
 /// What review `number` of `item` in `shift` read.
 #[must_use]
 pub fn of_review(site: &Site, shift: &str, item: &str, number: u32) -> Vec<Read> {
-    let name = agent_run_name(shift, AgentRole::Review(number), item);
+    let name = agent_name(shift, AgentRole::Review(number), item);
     of(&site.for_shift(&name))
 }
 

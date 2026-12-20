@@ -176,7 +176,7 @@ impl Night {
     /// The sessions the receipts hold of the agent of `item`, each a line of its data.
     fn rows(&self, item: &str) -> Vec<String> {
         let dir = self.site().path("receipts").expect("its path");
-        let of_the_agent = format!(" run=night-builder-{item}");
+        let of_the_agent = format!(" shift=night-builder-{item}");
         let mut rows = Vec::new();
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let text = std::fs::read_to_string(entry.path()).expect("a receipt");
@@ -362,7 +362,7 @@ fn a_subagent_resumed_with_a_message_goes_on_for_its_item_without_the_pause() {
     let site = n.site();
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
     assert!(
-        log.contains("helper night-builder-aa11 resumed on item aa11 (subagent a1, "),
+        log.contains("Builder of item aa11 resumed (subagent a1, "),
         "{log}"
     );
     assert!(agents::running(&site, "night-builder-aa11"));
@@ -404,14 +404,13 @@ fn a_subagent_whose_session_ended_first_is_counted_to_its_last_line() {
     assert_eq!(rows.len(), 1, "{rows:#?}");
     assert_eq!(row(&rows[0]), ([t0, t0 + 30, 30], truth(&one)));
     let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
-    assert!(
-        log.contains("helper night-builder-aa11 left item aa11: crashed"),
-        "{log}"
-    );
+    assert!(log.contains("Builder of item aa11 left: crashed"), "{log}");
 
     // A shift revived in a conversation of its own hands the item to a new subagent.
     n.f.file("shifts/night/runtime/.shift-session", "s2\n\n\n\nclaude\n");
-    assert!(n.declare("aa11", "c3").contains("ok subagent c3 works"));
+    assert!(n
+        .declare("aa11", "c3")
+        .contains("ok subagent c3 is the Builder of item aa11"));
 }
 
 #[test]

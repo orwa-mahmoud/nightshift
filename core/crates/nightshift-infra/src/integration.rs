@@ -6,12 +6,13 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::builder_commits::Graph;
 use nightshift_domain::plan_records::{self, Review};
 use nightshift_domain::punch;
 use nightshift_domain::reading::{Read, Revision};
 use nightshift_domain::review_page::Finding;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
 
 use crate::checkouts::Checkout;
@@ -115,7 +116,7 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
             let into = &into.worktree;
             let tip = format!("refs/heads/{}", w.branch);
             if !git::succeeds(&into.path, &["rev-parse", "--verify", "--quiet", &tip]) {
-                return Err(format!("the branch {} of {agent} is gone", w.branch));
+                return Err(format!("the branch {} is gone", w.branch));
             }
             let there = w.path.is_dir();
             let dirty = there && revision::dirty(&w.path)?;
@@ -186,7 +187,7 @@ fn rounds(site: &Site, (shift, owner, item): (&str, &str, &str), repository: &st
                 .into_iter()
                 .find(|r| r.owner == owner && r.repository == repository)?;
             Some(Round {
-                reader: agent_run_name(shift, AgentRole::Review(n), item),
+                reader: agent_name(shift, AgentRole::Review(n), item),
                 read,
                 decided: review_record::page(site, &base, n).verdict.is_some(),
             })
@@ -340,13 +341,18 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
     let item = site.layout().agent_field(agent, "item").unwrap_or_default();
     let found = match parts(site, agent) {
         Ok(found) => found,
-        Err(why) => return vec![format!("{agent}: its work could not be read: {why}")],
+        Err(why) => {
+            return vec![format!(
+                "{}: its work could not be read: {why}",
+                agent_line::title(agent)
+            )]
+        }
     };
     found
         .iter()
         .filter(|p| p.holds_work() || !p.private.is_empty() || !p.sides.is_empty())
         .map(|p| {
-            let mut line = agent.to_owned();
+            let mut line = agent_line::title(agent);
             if !p.repository.is_empty() {
                 line.push(' ');
                 line.push_str(&p.repository);
@@ -372,10 +378,19 @@ pub fn lines(site: &Site, agent: &str) -> Vec<String> {
             put!(line, ", {state} into {}", p.into_branch);
             match reviewed(site, (&shift, agent, &item), p) {
                 Reviewed::No => {}
-                Reviewed::As(reader) => put!(line, ", reviewed by {reader}"),
-                Reviewed::NoVerdict(reader) => put!(line, ", read by {reader} with no verdict"),
+                Reviewed::As(reader) => put!(line, ", reviewed by {}", agent_line::words(&reader)),
+                Reviewed::NoVerdict(reader) => put!(
+                    line,
+                    ", read by {} with no verdict",
+                    agent_line::words(&reader)
+                ),
                 Reviewed::Changed(reader, at) => {
-                    put!(line, ", changed since {reader} read it at {}", at.short());
+                    put!(
+                        line,
+                        ", changed since {} read it at {}",
+                        agent_line::words(&reader),
+                        at.short()
+                    );
                 }
             }
             line
@@ -457,7 +472,7 @@ pub fn chosen(site: &Site, item: &str) -> Option<String> {
     let record = competition::load(&competition::file(site, &receipt_base(site, item)));
     let taken = u32::try_from(record.chosen()?.take).ok()?;
     let shift = site.selected_shift().unwrap_or_default();
-    Some(agent_run_name(&shift, AgentRole::Candidate(taken), item))
+    Some(agent_name(&shift, AgentRole::Candidate(taken), item))
 }
 
 /// The commit the shift's checkout stood on before the work of `part` was merged, when it was

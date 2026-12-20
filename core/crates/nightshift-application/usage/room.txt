@@ -6,7 +6,7 @@ ns room — your own room for the project, outside the repository.
 
 The room is <your Nightshift folder>/rooms/<project id>/. It keeps the pulled instructions you
 accepted, your personal records, and an optional layout.json, { "<key>": "<path in the room>" },
-that moves personal keys into it; a key the project shares, a key of each run, or one sharing is
+that moves personal keys into it; a key the project shares, a key of each shift, or one sharing is
 made of is not moved, and the reason is printed.
 
 --promote previews copying a room record into the shared tree, with the room records it links to and

@@ -41,7 +41,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/evidence-for-2-park-me-could-not-be-produced-lqci.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 1 — Hold me.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Evidence for 2. Park me. could not be produced\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nleave the item open and keep working · no device\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 1 — Hold me.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Evidence for 2. Park me. could not be produced\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nleave the item open and keep working · no device\n"
       },
       "keptTime": false
     },

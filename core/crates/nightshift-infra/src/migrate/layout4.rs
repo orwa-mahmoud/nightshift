@@ -8,12 +8,13 @@
 
 use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
 use nightshift_domain::layout::{
-    is_per_shift, AGENTS_FOLDER, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
+    is_per_shift, AGENTS_FOLDER, AGENT_RECORD, LAYOUT_3_AGENTS_FOLDER, LAYOUT_3_RUNTIME_FOLDER,
     LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER, UNNAMED_SHIFT,
 };
-use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::shift_records::AgentRole;
 
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
+use crate::rules_loader::LAST_SHIFT;
 
 use super::steps::same_file;
 use super::{entry, fs, inside_of, is_plain_file, is_plain_folder, ls, under, Plan, Record};
@@ -36,6 +37,10 @@ pub(super) const OLD_ACCOUNTS: &str = "attempts";
 const OLD_ACCOUNT: &str = "attempt-";
 /// What layout 3 called the note of the verdicts a shift was told about.
 const OLD_TOLD: &str = "attempts-told";
+/// What layout 3 called the last copy of a shift's own rules.
+pub(super) const OLD_SHIFT_RULES: &str = "last-rules-run.json";
+/// What layout 3 called the record of an agent.
+const OLD_AGENT_RECORD: &str = "helper";
 /// The words that record and the receipt's section opened with.
 const OLD_TITLE: &str = "# Attempts at ";
 const OLD_HEAD: &str = "| Attempt | Worked by | Run | Branch | Commits | Ended | Its account |";
@@ -360,7 +365,7 @@ impl Plan<'_> {
         let parts: Vec<&str> = rel.split('/').collect();
         match parts.as_slice() {
             [AGENTS_FOLDER, agent, RUNTIME_FOLDER, record]
-                if is_agent(agent) && self.record_name("helper").as_deref() == Some(record) =>
+                if is_agent(agent) && self.record_name(AGENT_RECORD).as_deref() == Some(record) =>
             {
                 self.lines(at, &agent_line, out);
             }
@@ -443,10 +448,19 @@ fn current_name(rel: &str, name: &str, folder: bool, competes: bool) -> String {
             .and_then(|r| r.strip_suffix('/'))
             .is_some_and(is_item_folder)
     };
+    let agent_runtime = || {
+        rel.strip_suffix(RUNTIME_FOLDER)
+            .and_then(|r| r.strip_suffix('/'))
+            .and_then(|r| r.strip_prefix(AGENTS_FOLDER))
+            .and_then(|r| r.strip_prefix('/'))
+            .is_some_and(is_agent)
+    };
     let current = match (folder, name) {
         (true, LAYOUT_3_RUNTIME_FOLDER) if rel.is_empty() || in_agent() => Some(RUNTIME_FOLDER),
         (true, LAYOUT_3_AGENTS_FOLDER) if rel.is_empty() => Some(AGENTS_FOLDER),
         (false, OLD_TOLD) if rel == RUNTIME_FOLDER => Some(TOLD),
+        (false, OLD_SHIFT_RULES) if rel == RUNTIME_FOLDER || agent_runtime() => Some(LAST_SHIFT),
+        (false, OLD_AGENT_RECORD) if agent_runtime() => Some(AGENT_RECORD),
         (false, OLD_RECORD) if competes => Some(FILE),
         (true, OLD_ACCOUNTS) if competes => Some(FOLDER),
         _ => None,
@@ -470,6 +484,8 @@ fn earlier_name(rel: &str, name: &str, folder: bool) -> Option<String> {
         LAYOUT_3_RUNTIME_FOLDER.to_owned(),
         LAYOUT_3_AGENTS_FOLDER.to_owned(),
         OLD_TOLD.to_owned(),
+        OLD_SHIFT_RULES.to_owned(),
+        OLD_AGENT_RECORD.to_owned(),
         OLD_RECORD.to_owned(),
         OLD_ACCOUNTS.to_owned(),
     ];

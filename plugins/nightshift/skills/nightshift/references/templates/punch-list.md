@@ -13,7 +13,7 @@
 - During a shift, asking the user is denied — park, don't ask. A decision that is genuinely the
   owner's is a decision file, in plain language, with the most sensible production-grade
   default chosen so work continues. A fact only the owner knows, such as a price, a date or a
-  policy, is one too: use a sensible value and park it. Never block the run waiting for an answer.
+  policy, is one too: use a sensible value and park it. Never block the shift waiting for an answer.
 - A bug found while working is fixed on this shift and recorded in `snag-log.md` with the fix as its
   disposition — never staged for later, never left for the owner to decide. Only a fix that would
   change behaviour users rely on is the owner's: park it as a decision file, with the default
@@ -27,14 +27,14 @@
 - **Done** — every box in the Items list is `- [x]`, or `- [-]` for an item stopped at its hard
   budget, which is never ticked. The ticks are the truth; no magic phrase ends it.
 - **Stop-work order** — `STOP` exists (the Nightshift Stop skill, or
-  `touch "$RUN/STOP"` on POSIX, or
-  `New-Item -ItemType File -Force "$RUN\STOP"` in native Windows
+  `touch "$SHIFT/STOP"` on POSIX, or
+  `New-Item -ItemType File -Force "$SHIFT\STOP"` in native Windows
   PowerShell). Open boxes stay
   open as the record of where work stopped.
 - **Quitting time** — past `deadline`, the gate clocks the shift out. Belongs to
   open-ended work: start NOTHING new past the whistle, finish the unit in hand, then clock out.
 - **Orderly clock-out** — if a shift must end with work in hand, commit it as a `wip:` commit
-  (repository mode) or mark the item's receipt under `$RUN/receipts/` in progress (artifact mode),
+  (repository mode) or mark the item's receipt under `$SHIFT/receipts/` in progress (artifact mode),
   plus one handover line in `shift-log.md`, then stop.
 
 ## The standard — what "done" means
@@ -44,12 +44,12 @@
 - Effort is never a reason to defer. "This deserves a focused session" — this IS the focused
   session. Size, difficulty, or hours already spent never justify a stub, a narrowed scope, or
   splitting an item for later. Only correctness does.
-- Run the checks, the commands of the `## Gates` block below, when this run's checks are due: as
-  `## Run` says when the plan has one, else as the resolved policy does. `ns punch-list next` says
+- Run the checks, the commands of the `## Gates` block below, when this shift's checks are due: as
+  `## Shift` says when the plan has one, else as the resolved policy does. `ns punch-list next` says
   which, with each item. A check that runs must be green.
 - No suppression — fix root causes. No lint disables without a written reason next to them.
-- One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$RUN/receipts/`. Local only. Never fake a tick.
-- Work alone, unless a line here names other workers.
+- One conventional commit per item in repository mode; one artifact receipt per item in artifact mode under `$SHIFT/receipts/`. Local only. Never fake a tick.
+- Work alone, unless a line here names other agents.
 
 ## Site discipline
 
@@ -69,7 +69,7 @@ item. Only the Items list changes.
 ## Gates
 
 <!-- Nightshift Setup fills this from your stack, or leaves it empty (no automated checks).
-     Item gate: the quick checks, run as often as this run's checks are due; one that runs must be green.
+     Item gate: the quick checks, run as often as this shift's checks are due; one that runs must be green.
      Site inspection: the heavier batch (coverage, dead code, Sonar), every N items or H hours. -->
 
 _None configured._

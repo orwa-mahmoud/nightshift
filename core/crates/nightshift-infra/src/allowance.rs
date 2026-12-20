@@ -38,9 +38,12 @@ pub(crate) fn written(path: &Path) -> Option<i64> {
     i64::try_from(at).ok()
 }
 
+/// The role the streams of observations are named for.
+pub const STREAM: &str = "allowance";
+
 /// The stream the observations of this machine go to.
 fn stream() -> String {
-    events::writer("allowance")
+    events::writer(STREAM)
 }
 
 /// Every observation of `site`'s shift, oldest first, from each machine that worked on it.
@@ -50,6 +53,16 @@ pub fn read(site: &Site) -> Vec<Observation> {
         .events
         .iter()
         .filter_map(Observation::of)
+        .collect()
+}
+
+/// Every observation in the events folder `dir`, oldest first, each with its event's id.
+#[must_use]
+pub fn told_in(dir: &Path) -> Vec<(String, Observation)> {
+    events::read_streams(dir, STREAM)
+        .events
+        .iter()
+        .filter_map(|e| Some((e.id.clone(), Observation::of(e)?)))
         .collect()
 }
 

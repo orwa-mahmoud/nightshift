@@ -38,7 +38,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/decisions/evidence-for-8-park-could-not-be-produced-brrx.md",
       "bytes": {
-        "text": "---\nkind: decision\nrun: night\nitem: Item 4 — Kind.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Evidence for 8. Park. could not be produced\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nleave the item open and keep working · not produced\n"
+        "text": "---\nkind: decision\nshift: night\nitem: Item 4 — Kind.\nstatus: open\ncreated: 2026-12-12 18:41 (UTC+04:00)\n---\n# Evidence for 8. Park. could not be produced\n\n<!-- nightshift:nav -->\n[Index](../../../../decisions.md)\n<!-- /nightshift:nav -->\n\nleave the item open and keep working · not produced\n"
       },
       "keptTime": false
     },

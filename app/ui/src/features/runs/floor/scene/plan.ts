@@ -23,13 +23,13 @@ const READ_AT = { x: CHAIRS.far.x + 0.12, z: -0.28 } as const;
 /** How high somebody sits. */
 export const SITS = SEAT_HEIGHT - 0.21;
 
-/** The room between the desks: a way beside each column, and one behind each row of chairs. */
-export const BETWEEN = { columns: 1.65, rows: 3.1 } as const;
+/** The room between the desks: a way beside each column, and one behind each row of chairs, where the names of the next row stand clear of this one. */
+export const BETWEEN = { columns: 1.65, rows: 3.4 } as const;
 const MOST_COLUMNS = 4;
 /** As wide as a row of desks may get before the rest stand behind it. */
 const WIDEST = MOST_COLUMNS * (DESK.width + BETWEEN.columns);
 /** How far the way along a column is from its right edge, and the one along a row from the desks' middle. */
-const WAY = { column: 0.2, row: 1.55 } as const;
+const WAY = { column: 0.2, row: 1.7 } as const;
 
 /** A chair on the floor and which way it faces. */
 export interface ChairSpot extends Spot {
@@ -51,13 +51,13 @@ export class DeskPlaces {
   readonly #columns: readonly { readonly left: number; readonly right: number; readonly desk: number }[];
   readonly #sizes: readonly DeskSize[];
 
-  /** `first` is the z of the first row, `aisle` that of the way before it. */
-  constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number) {
+  /** `first` is the z of the first row, `aisle` that of the way before it, `middle` the x the columns stand around. Where `room` is less than a full row takes, there are more rows instead, though two desks always stand beside each other. */
+  constructor(sizes: readonly DeskSize[], private readonly first: number, readonly aisle: number, middle = 0, private readonly room = WIDEST) {
     this.#sizes = sizes.length === 0 ? [{ near: 1, far: 0 }] : sizes;
     const widths = this.#fit();
     this.width = widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0);
     this.rows = Math.ceil(this.#sizes.length / widths.length);
-    let left = -this.width / 2;
+    let left = middle - this.width / 2;
     this.#columns = widths.map((desk) => {
       const column = { left, right: left + desk + BETWEEN.columns, desk };
       left = column.right;
@@ -69,7 +69,7 @@ export class DeskPlaces {
   #fit(): readonly number[] {
     for (let count = Math.min(MOST_COLUMNS, this.#sizes.length); count > 1; count -= 1) {
       const widths = this.#widths(count);
-      if (widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0) <= WIDEST) return widths;
+      if (widths.reduce((sum, width) => sum + width + BETWEEN.columns, 0) <= (count > 2 ? Math.min(WIDEST, this.room) : WIDEST)) return widths;
     }
     return this.#widths(1);
   }
@@ -84,6 +84,11 @@ export class DeskPlaces {
     const size = this.#sizes[place];
     const middle = column === undefined ? 0 : (column.left + column.right) / 2;
     return { x: middle - (size === undefined ? 0 : widthOf(size) - DESK.width) / 2, z: this.first + Math.floor(place / this.#columns.length) * BETWEEN.rows };
+  }
+
+  /** The place whose desk stands right before that of `place`, nearer to the person; there may be no desk there. */
+  before(place: number): number {
+    return place + this.#columns.length;
   }
 
   chair(place: number, chair: Chair): ChairSpot {

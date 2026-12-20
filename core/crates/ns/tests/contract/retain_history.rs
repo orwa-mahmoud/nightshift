@@ -565,7 +565,7 @@ fn nothing_is_removed_while_a_run_is_armed() {
     );
     assert_eq!(code, 2);
     assert!(
-        err.contains("refuse to delete while the shift is armed (run day)"),
+        err.contains("refuse to delete while the shift day is armed"),
         "{err}"
     );
     assert!(at(&f, "archive/2024-01-01").is_dir());

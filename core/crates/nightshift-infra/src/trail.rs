@@ -31,7 +31,7 @@ enum Kind {
     Decision,
     Draft,
     Receipt,
-    /// A plan, or a run's punch list, by how far its items have come: staged, filed, running.
+    /// A plan, or a shift's punch list, by how far its items have come: staged, filed, running.
     List(u8),
     /// A page that lists decisions or drafts.
     Index,
@@ -497,7 +497,7 @@ impl Listed {
     }
 }
 
-/// Whether the list at `rel` belongs to a run that has started: its contract and items are on
+/// Whether the list at `rel` belongs to a shift that has started: its contract and items are on
 /// record then, and only its boxes change.
 fn started(root: &Path, rel: &str) -> bool {
     let run = root

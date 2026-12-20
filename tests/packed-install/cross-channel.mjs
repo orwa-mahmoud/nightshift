@@ -127,7 +127,7 @@ project(harbor);
 // A run the plugin creates, steered from the app.
 plan(harbor, "greeting");
 const started = ns(harbor, ["start-shift", "--project", harbor, "--plan", "greeting", "--host", "claude"]);
-const pluginRun = /^ok run (\S+)/m.exec(started.text)?.[1];
+const pluginRun = /^ok shift (\S+)/m.exec(started.text)?.[1];
 check("the plugin starts the plan as a run", started.status === 0 && pluginRun !== undefined, started.text);
 
 let app = await startApp();

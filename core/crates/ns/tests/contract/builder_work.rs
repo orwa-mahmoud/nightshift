@@ -72,7 +72,7 @@ fn a_commit_on_no_branch_is_reported_kept_and_merged_once_it_is_on_the_branch() 
     let repair = repair_of(&said);
     let (status, _) = ns(&f, &["status"]);
     assert!(
-        status.contains("integration later-builder-aa11 api:") && status.contains(short),
+        status.contains("integration Builder of item aa11 api:") && status.contains(short),
         "{status}"
     );
 
@@ -154,7 +154,7 @@ fn a_builder_still_at_work_keeps_its_worktree_and_its_resources() {
     let (said, code) = integrate(&f);
     assert_eq!(code, 1, "{said}");
     assert!(
-        said.contains("refuse work later-builder-aa11 is still at work on it"),
+        said.contains("refuse work the Builder of item aa11 is still at work on it"),
         "{said}"
     );
     let held = ["db-0-api", "db-0-web", "db-1-api", "db-1-web"];
@@ -283,6 +283,40 @@ fn a_branch_open_in_another_worktree_is_named_before_the_plan_moves() {
         "{said}"
     );
     assert!(!said.contains("moved to"), "{said}");
+    assert!(f
+        .project
+        .join(".nightshift/plans/later/punch-list.md")
+        .is_file());
+}
+
+#[test]
+fn a_project_with_one_repository_names_a_branch_open_elsewhere_before_the_plan_moves() {
+    let f = crate::competition::shift("work-held-one", ITEM);
+    let other = f.project.join(".home/elsewhere");
+    let at = other.display().to_string();
+    git(
+        &f.project,
+        &["worktree", "add", "-q", "-b", "feat/held", &at],
+    );
+    f.file(
+        "plans/later/punch-list.md",
+        &format!("# Punch List — Later\n\n## Items\n\n{ITEM}"),
+    );
+    let args = [
+        "start-shift",
+        "--plan",
+        "later",
+        "--host",
+        "claude",
+        "--branch",
+        "feat/held",
+    ];
+    let (out, err, code) = crate::competition::ns_with(&f, &args, &[]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(
+        out.contains("refuse branch feat/held is checked out in"),
+        "{out}{err}"
+    );
     assert!(f
         .project
         .join(".nightshift/plans/later/punch-list.md")

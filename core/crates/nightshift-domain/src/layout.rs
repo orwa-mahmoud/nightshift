@@ -33,15 +33,15 @@ pub const RUNTIME_FOLDER: &str = "runtime";
 pub const STATE_FOLDER: &str = ".nightshift";
 /// The file in a project folder that points at records kept in another folder.
 pub const LINK_FILE: &str = ".nightshift-link";
-/// The file inside a run's `evidence` folder that holds its findings, one JSON record a line.
+/// The file inside a shift's `evidence` folder that holds its findings, one JSON record a line.
 pub const FINDINGS_FILE: &str = "findings.jsonl";
-/// The file inside a run's `usage` folder that holds its usage segments.
+/// The file inside a shift's `usage` folder that holds its usage segments.
 pub const SEGMENTS_FILE: &str = "segments.tsv";
-/// The file inside a run's `usage` folder that holds its tick and arm marks.
+/// The file inside a shift's `usage` folder that holds its tick and arm marks.
 pub const MARKS_FILE: &str = "marks.tsv";
-/// The file inside a run's `usage` folder that holds its pauses and their reasons.
+/// The file inside a shift's `usage` folder that holds its pauses and their reasons.
 pub const PAUSES_FILE: &str = "pauses.tsv";
-/// The file inside a run's `usage` folder that holds the times work resumed.
+/// The file inside a shift's `usage` folder that holds the times work resumed.
 pub const RESUMES_FILE: &str = "resumes.tsv";
 /// The index of filed shifts, at the top of the archive.
 pub const HISTORY_INDEX_FILE: &str = "history-index.md";
@@ -53,6 +53,8 @@ pub const LEGACY_HISTORY_HEADING: &str = "# Archived shifts";
 pub const HISTORY_SUBJECTS_FOLDER: &str = "history";
 /// The folder inside a shift's folder that holds the folders of its items' agents.
 pub const AGENTS_FOLDER: &str = "agents";
+/// The key of the record that names an agent's shift, item and role.
+pub const AGENT_RECORD: &str = "agent";
 /// The folder layout 3 kept a shift's agents in.
 pub const LAYOUT_3_AGENTS_FOLDER: &str = "helpers";
 /// The folder layout 3 kept runtime files in, inside a shift's folder, an agent's and at the top.
@@ -310,7 +312,7 @@ pub fn agent_number_ok(n: &str) -> bool {
 /// Judges, `judge<n>`.
 #[must_use]
 pub fn agent_role_ok(role: &str) -> bool {
-    use crate::run_records::{BUILDER, JUDGE, REVIEW};
+    use crate::shift_records::{BUILDER, JUDGE, REVIEW};
     let numbered = |word: &str| role.strip_prefix(word).is_some_and(agent_number_ok);
     let later_review = numbered(REVIEW) && role.strip_prefix(REVIEW) != Some("1");
     role == BUILDER || role == REVIEW || later_review || numbered(BUILDER) || numbered(JUDGE)
@@ -392,7 +394,9 @@ impl Layout<'_> {
     /// One `field=value` line of an agent's record.
     #[must_use]
     pub fn agent_field(&self, shift: &str, field: &str) -> Option<String> {
-        let record = self.table.path_at(layout_version(self.view), "helper")?;
+        let record = self
+            .table
+            .path_at(layout_version(self.view), AGENT_RECORD)?;
         let dir = shift_dir(self.view, shift)?;
         let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
         let text = self.view.read_text(&rel)?;
@@ -582,8 +586,8 @@ mod tests {
         armed\t4\tshifts/*/runtime/.shift-armed\tfile\n\
         usage\t3\truns/*/run/usage-*/\tdir\n\
         usage\t4\tshifts/*/runtime/usage-*/\tdir\n\
-        helper\t3\truns/*/run/helper\tfile\n\
-        helper\t4\tshifts/*/runtime/helper\tfile\n\
+        agent\t3\truns/*/run/helper\tfile\n\
+        agent\t4\tshifts/*/runtime/agent\tfile\n\
         plan-list\t4\tplans/*/punch-list.md\tfile\n\
         note\t0\trules.json#note\tfield\n";
 
@@ -666,7 +670,7 @@ mod tests {
             ],
         );
         view.files.insert(
-            "shifts/night/agents/builder-ab12/runtime/helper".into(),
+            "shifts/night/agents/builder-ab12/runtime/agent".into(),
             "parent=night\nitem=ab12\n".into(),
         );
         let t = table();
@@ -696,8 +700,8 @@ mod tests {
             "receipts/01-a.md"
         );
         assert_eq!(
-            filed_rel("shifts/night/agents/builder-ab12/runtime/helper"),
-            "agents/builder-ab12/runtime/helper"
+            filed_rel("shifts/night/agents/builder-ab12/runtime/agent"),
+            "agents/builder-ab12/runtime/agent"
         );
         assert_eq!(filed_rel("shifts/night"), "shifts/night");
         assert_eq!(filed_rel("inbox/snag-log.md"), "inbox/snag-log.md");

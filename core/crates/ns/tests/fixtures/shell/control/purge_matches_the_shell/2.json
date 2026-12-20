@@ -8,7 +8,7 @@
     "<root0.c>/.nightshift"
   ],
   "stdout": {
-    "text": "stopped <root0.c>/.nightshift\nrun night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\nreset <root0.c>/.nightshift\ndeadline removed\npurged <root0.c>/.nightshift\nplugin install was not touched\n"
+    "text": "stopped <root0.c>/.nightshift\nshift night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\nreset <root0.c>/.nightshift\ndeadline removed\npurged <root0.c>/.nightshift\nplugin install was not touched\n"
   },
   "stderr": {
     "text": ""

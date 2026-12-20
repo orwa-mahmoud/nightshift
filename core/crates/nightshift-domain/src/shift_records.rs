@@ -1,4 +1,4 @@
-//! A run's records as the app shows them: its id, its items, tokens and models, time, snags,
+//! A shift's records as the app shows them: its id, its items, tokens and models, time, snags,
 //! messages, shift log and state, read from the text of its files.
 
 use std::sync::LazyLock;
@@ -8,7 +8,7 @@ use regex::Regex;
 use crate::plan_records::{worker_in, worker_of_all, HostSeat};
 use crate::punch::{item_line, ItemState};
 
-/// The mark between a filed run's archive folder and its name, `2026-11-18~export-notes`. Neither
+/// The mark between a filed shift's archive folder and its name, `2026-11-18~export-notes`. Neither
 /// holds it, so the two come apart again without looking at the disk.
 pub const FILED_SEPARATOR: char = '~';
 
@@ -34,21 +34,21 @@ static SESSION_LINE: LazyLock<Regex> =
 static PAUSED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bpaused=([0-9]+)\b").expect("compiles"));
 static SESSION_RUN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\brun=(\S+)").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"\b(?:shift|run)=(\S+)").expect("compiles"));
 static MESSAGE_HEADING: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^##\s+(Owner|Worker)\s+·\s(.+)$").expect("compiles"));
+    LazyLock::new(|| Regex::new(r"^##\s+(Owner|Agent|Worker)\s+·\s(.+)$").expect("compiles"));
 
-/// Where a run is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
+/// Where a shift is: in the live `shifts/` folder, or filed in its own folder under `archive/`. The
 /// archive folder is named as the project's layout names it: a date, the shift's name, the date
 /// and the name, or `shift-<id>`, each with `-shift-N` for a repeat.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RunId {
+pub enum ShiftId {
     Live { name: String },
     Filed { archive: String, name: String },
 }
 
-impl RunId {
-    /// The run's folder name, which `ns --shift` takes.
+impl ShiftId {
+    /// The shift's folder name, which `ns --shift` takes.
     #[must_use]
     pub fn name(&self) -> &str {
         match self {
@@ -57,23 +57,23 @@ impl RunId {
     }
 }
 
-/// A run id the app gave out; `None` for anything else.
+/// A shift id the app gave out; `None` for anything else.
 #[must_use]
-pub fn parse_run_id(id: &str) -> Option<RunId> {
+pub fn parse_shift_id(id: &str) -> Option<ShiftId> {
     if let Some(c) = FILED_ID.captures(id) {
-        return Some(RunId::Filed {
+        return Some(ShiftId::Filed {
             archive: c[1].to_owned(),
             name: c[2].to_owned(),
         });
     }
-    LIVE_NAME.is_match(id).then(|| RunId::Live {
+    LIVE_NAME.is_match(id).then(|| ShiftId::Live {
         name: id.to_owned(),
     })
 }
 
-/// Whether `name` can be a run folder's name.
+/// Whether `name` can be a shift folder's name.
 #[must_use]
-pub fn is_run_name(name: &str) -> bool {
+pub fn is_shift_name(name: &str) -> bool {
     LIVE_NAME.is_match(name)
 }
 
@@ -93,9 +93,9 @@ pub fn archive_date(folder: &str) -> Option<&str> {
         .map(|m| m.as_str())
 }
 
-/// The id of the shift run `name`, filed in the archive folder `archive` when it was.
+/// The id of the shift `name`, filed in the archive folder `archive` when it was.
 #[must_use]
-pub fn shift_run_id(archive: Option<&str>, name: &str) -> String {
+pub fn listed_shift_id(archive: Option<&str>, name: &str) -> String {
     archive.map_or_else(
         || name.to_owned(),
         |a| format!("{a}{FILED_SEPARATOR}{name}"),
@@ -126,7 +126,7 @@ pub enum AgentRole {
 }
 
 impl AgentRole {
-    /// The role as an agent's folder and run name spell it: `builder` for the Builder of an item,
+    /// The role as an agent's folder and name spell it: `builder` for the Builder of an item,
     /// `builder<n>` for the Builder of candidate `n`, `review` for the first review and `review<n>`
     /// for a later one, and `judge<n>`.
     #[must_use]
@@ -198,10 +198,10 @@ impl AgentRole {
 pub fn agent_name_parts(name: &str) -> Option<(String, AgentRole, String)> {
     let c = AGENT_NAME.captures(name)?;
     let role = AgentRole::from_word(&c[2]).or_else(|| AgentRole::from_layout_3(&c[2]))?;
-    is_run_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
+    is_shift_name(&c[1]).then(|| (c[1].to_owned(), role, c[3].to_owned()))
 }
 
-/// Whether a record's `run=` value `recorded` names the agent called `name` now, whichever word it
+/// Whether a record's `shift=` value `recorded` names the agent called `name` now, whichever word it
 /// gives the role.
 fn names_agent(recorded: &str, name: &str) -> bool {
     recorded == name
@@ -223,9 +223,9 @@ pub fn agent_dir_parts(dir: &str) -> Option<(AgentRole, String)> {
     Some((AgentRole::from_word(&c[1])?, c[2].to_owned()))
 }
 
-/// An agent's run name.
+/// An agent's name.
 #[must_use]
-pub fn agent_run_name(shift: &str, role: AgentRole, item: &str) -> String {
+pub fn agent_name(shift: &str, role: AgentRole, item: &str) -> String {
     format!("{shift}-{}-{item}", role.word())
 }
 
@@ -326,7 +326,7 @@ pub fn worker_model(text: Option<&str>) -> Vec<Model> {
 
 /// One item as the app lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunItem {
+pub struct ShiftItem {
     pub number: u64,
     pub id: String,
     pub title: String,
@@ -354,7 +354,7 @@ fn items_block(markdown: &str) -> Option<Vec<&str>> {
 
 /// The items of a punch list. Without an Items section, only numbered checkbox lines count.
 #[must_use]
-pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
+pub fn items(markdown: Option<&str>) -> Vec<ShiftItem> {
     let Some(markdown) = markdown else {
         return Vec::new();
     };
@@ -367,10 +367,10 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             .map(|l| l.strip_suffix('\r').unwrap_or(l))
             .collect()
     });
-    let mut out: Vec<RunItem> = Vec::new();
+    let mut out: Vec<ShiftItem> = Vec::new();
     // The lines under the item being read, which hold its criteria when it lists any.
     let mut body: Vec<&str> = Vec::new();
-    let close = |out: &mut Vec<RunItem>, body: &mut Vec<&str>| {
+    let close = |out: &mut Vec<ShiftItem>, body: &mut Vec<&str>| {
         if let Some(last) = out.last_mut() {
             last.criteria = crate::done_criteria::in_body(body);
             last.competition = crate::competition::in_body(body);
@@ -397,7 +397,7 @@ pub fn items(markdown: Option<&str>) -> Vec<RunItem> {
             None => out.len() as u64 + 1,
         };
         let shown = numbered.as_ref().map_or(title.clone(), |c| c[2].to_owned());
-        out.push(RunItem {
+        out.push(ShiftItem {
             number,
             id: id.unwrap_or_else(|| number.to_string()),
             title: shown,
@@ -429,7 +429,7 @@ pub fn punch_title(markdown: Option<&str>) -> Option<String> {
 /// with the item it belongs to, when it belongs to one.
 #[must_use]
 pub fn link_receipts(
-    items: &mut [RunItem],
+    items: &mut [ShiftItem],
     receipt_ids: &[String],
 ) -> Vec<(String, Option<String>)> {
     let mut links = Vec::new();
@@ -452,7 +452,7 @@ pub fn link_receipts(
 }
 
 /// Working and paused seconds from the receipts' session lines: a shift counts every session, a
-/// agent only those whose `run=` names it.
+/// agent only those whose `shift=` names it.
 #[must_use]
 pub fn session_time(receipts: &[&str], run_name: &str, shift_name: &str) -> (u64, u64) {
     let (mut working, mut paused) = (0, 0);
@@ -505,7 +505,8 @@ pub enum Sender {
     Worker,
 }
 
-/// A run's messages: each `## Owner · <time>` or `## Worker · <time>` section, in order.
+/// A shift's messages: each `## Owner · <time>` or `## Agent · <time>` section, a heading an
+/// earlier layout wrote as `## Worker`, in order.
 #[must_use]
 pub fn messages(text: &str) -> Vec<(Sender, String, String)> {
     let mut out = Vec::new();
@@ -556,9 +557,9 @@ pub fn finding_ids(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A run's state, as `ns status` reports it.
+/// A shift's state, as `ns status` reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunState {
+pub enum ShiftState {
     Armed,
     /// It left its work with items still to do: a live one is paused and can be resumed.
     Stopped,
@@ -567,7 +568,7 @@ pub enum RunState {
     NotArmed,
 }
 
-/// The marker files a run's state is read from.
+/// The marker files a shift's state is read from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Markers {
     /// The stop-work order.
@@ -587,40 +588,40 @@ pub fn unfinished(states: impl IntoIterator<Item = ItemState>) -> Option<bool> {
         .reduce(|a, b| a || b)
 }
 
-/// A run's state from its markers and whether its items are `unfinished`; `filed` for a run under
+/// A shift's state from its markers and whether its items are `unfinished`; `filed` for a shift under
 /// the archive, which has ended even when it lost its markers. A session that ended says nothing
-/// by itself: the run it worked is done only when its items are.
+/// by itself: the shift it worked is done only when its items are.
 #[must_use]
-pub fn run_state(markers: Markers, filed: bool, unfinished: Option<bool>) -> RunState {
+pub fn shift_state(markers: Markers, filed: bool, unfinished: Option<bool>) -> ShiftState {
     let over = markers.ended || (!markers.armed && filed);
     if (markers.stop || over) && unfinished == Some(true) {
-        RunState::Stopped
+        ShiftState::Stopped
     } else if over && unfinished == Some(false) {
-        RunState::Ended
+        ShiftState::Ended
     } else if markers.stop {
-        RunState::Stopped
+        ShiftState::Stopped
     } else if over {
-        RunState::Ended
+        ShiftState::Ended
     } else if markers.armed {
-        RunState::Armed
+        ShiftState::Armed
     } else {
-        RunState::NotArmed
+        ShiftState::NotArmed
     }
 }
 
-/// Where a run's work lives: its branch, the commit it started from, and the checkout that holds
+/// Where a shift's work lives: its branch, the commit it started from, and the checkout that holds
 /// them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunBranch {
+pub struct ShiftBranch {
     pub branch: String,
     pub base: Option<String>,
     pub checkout: Option<String>,
 }
 
-/// A run's branch: from its worktree record's `branch=`, `base=` and `checkout=` lines, else from
+/// A shift's branch: from its worktree record's `branch=`, `base=` and `checkout=` lines, else from
 /// its branch record, the name alone.
 #[must_use]
-pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<RunBranch> {
+pub fn shift_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<ShiftBranch> {
     if let Some(text) = worktree {
         let field = |name: &str| {
             text.lines()
@@ -631,7 +632,7 @@ pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<R
                 .filter(|v| !v.is_empty())
         };
         if let Some(branch) = field("branch") {
-            return Some(RunBranch {
+            return Some(ShiftBranch {
                 branch,
                 base: field("base"),
                 checkout: field("checkout"),
@@ -639,7 +640,7 @@ pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<R
         }
     }
     let named = branch_file.map(str::trim).filter(|b| !b.is_empty())?;
-    Some(RunBranch {
+    Some(ShiftBranch {
         branch: named.to_owned(),
         base: None,
         checkout: None,
@@ -649,28 +650,28 @@ pub fn run_branch(worktree: Option<&str>, branch_file: Option<&str>) -> Option<R
 #[cfg(test)]
 mod tests {
     use super::{
-        archive_date, items, parse_run_id, run_branch, segments, session_time, shift_run_id, snags,
-        RunId,
+        archive_date, items, listed_shift_id, parse_shift_id, segments, session_time, shift_branch,
+        snags, ShiftId,
     };
     use crate::punch::ItemState;
 
     #[test]
     fn a_run_id_names_a_live_or_filed_run() {
         assert_eq!(
-            parse_run_id("tidy-logs"),
-            Some(RunId::Live {
+            parse_shift_id("tidy-logs"),
+            Some(ShiftId::Live {
                 name: "tidy-logs".into()
             })
         );
         assert_eq!(
-            parse_run_id("2026-11-18~export-notes"),
-            Some(RunId::Filed {
+            parse_shift_id("2026-11-18~export-notes"),
+            Some(ShiftId::Filed {
                 archive: "2026-11-18".into(),
                 name: "export-notes".into()
             })
         );
-        assert_eq!(parse_run_id("../rules"), None);
-        assert_eq!(parse_run_id("Tidy"), None);
+        assert_eq!(parse_shift_id("../rules"), None);
+        assert_eq!(parse_shift_id("Tidy"), None);
     }
 
     #[test]
@@ -685,10 +686,10 @@ mod tests {
             ("shift-a11ce001e9701101", None),
             ("20261128", None),
         ] {
-            let id = shift_run_id(Some(folder), "export-notes");
+            let id = listed_shift_id(Some(folder), "export-notes");
             assert_eq!(
-                parse_run_id(&id),
-                Some(RunId::Filed {
+                parse_shift_id(&id),
+                Some(ShiftId::Filed {
                     archive: folder.into(),
                     name: "export-notes".into()
                 }),
@@ -696,9 +697,9 @@ mod tests {
             );
             assert_eq!(archive_date(folder), date, "{folder}");
         }
-        assert_eq!(parse_run_id("a/b~export-notes"), None);
-        assert_eq!(parse_run_id("..~export-notes"), None);
-        assert_eq!(parse_run_id("2026-11-18~a~b"), None);
+        assert_eq!(parse_shift_id("a/b~export-notes"), None);
+        assert_eq!(parse_shift_id("..~export-notes"), None);
+        assert_eq!(parse_shift_id("2026-11-18~a~b"), None);
     }
 
     #[test]
@@ -750,13 +751,13 @@ mod tests {
 
     #[test]
     fn a_branch_comes_from_the_worktree_record_first() {
-        let b = run_branch(Some("branch=shift/x\nbase=abc\n"), Some("other")).unwrap();
+        let b = shift_branch(Some("branch=shift/x\nbase=abc\n"), Some("other")).unwrap();
         assert_eq!(
             (b.branch.as_str(), b.base.as_deref(), b.checkout),
             ("shift/x", Some("abc"), None)
         );
-        assert_eq!(run_branch(None, Some(" main \n")).unwrap().branch, "main");
-        assert_eq!(run_branch(None, None), None);
+        assert_eq!(shift_branch(None, Some(" main \n")).unwrap().branch, "main");
+        assert_eq!(shift_branch(None, None), None);
     }
 
     #[test]

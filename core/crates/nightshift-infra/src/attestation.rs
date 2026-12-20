@@ -2,7 +2,7 @@
 //! `ssh-keygen -Y sign` and `-Y verify`; a person's private keys stay in the keychain, or in files
 //! readable by them alone in their own user folder, never in a workspace. The roster is a folder of
 //! append-only streams, one per writer and machine, as the event logs are; actions are lines of
-//! the writer's own event stream, a run's or the workspace's.
+//! the writer's own event stream, a shift's or the workspace's.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -50,7 +50,7 @@ impl Store {
     }
 }
 
-/// A person's keys and trust: their user folder, and the keychain when it keeps keys between runs.
+/// A person's keys and trust: their user folder, and the keychain when it keeps keys between launches.
 #[derive(Debug, Clone)]
 pub struct Vault {
     folder: PathBuf,
@@ -475,7 +475,7 @@ pub fn append_roster(site: &Site, writer: &str, line: &Line) -> Result<(), Strin
         .map_err(|e| format!("{} cannot be written: {e}", file.display()))
 }
 
-/// The events folders actions live in: the workspace's own and each run's.
+/// The events folders actions live in: the workspace's own and each shift's.
 fn action_folders(site: &Site) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = site.path(WORKSPACE_EVENTS_KEY).into_iter().collect();
     for run in nightshift_domain::layout::shifts(site.state()) {
@@ -509,7 +509,7 @@ pub fn actions(site: &Site) -> Result<(Merged, BTreeMap<String, String>), String
     Ok((merged, first))
 }
 
-/// Append `signed` to `writer`'s stream: the run's when `run` names one, else the workspace's.
+/// Append `signed` to `writer`'s stream: the shift's when `run` names one, else the workspace's.
 /// Recording the same action again changes nothing.
 ///
 /// # Errors

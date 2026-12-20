@@ -13,7 +13,7 @@ use nightshift_domain::punch::{count_boxes, open_boxes_anywhere};
 use nightshift_domain::state_kind::{layout_note, StateKind};
 
 use crate::records::first_line;
-use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, kind, version_text};
 use crate::work_mode::WorkMode;

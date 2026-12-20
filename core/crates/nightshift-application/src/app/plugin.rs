@@ -97,7 +97,7 @@ fn at(source: Source, root: PathBuf, own_core: Option<PathBuf>) -> Runtime {
     if !root.join("runtime/ns").is_file() {
         let why = if root.join("skills").is_dir() {
             format!(
-                "{} holds Nightshift's skills and no runtime, so it can read no record and steer no run: install the full plugin",
+                "{} holds Nightshift's skills and no runtime, so it can read no record and steer no shift: install the full plugin",
                 root.display()
             )
         } else {

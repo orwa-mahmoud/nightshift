@@ -455,7 +455,7 @@ fn the_plans_limit_on_builders_holds_across_repositories_and_for_one_that_is_sta
     let [one] = refused.as_slice() else {
         panic!("one of them waits: {codes:?}");
     };
-    assert!(one.contains("1 of at most 1 are working"), "{one}");
+    assert!(one.contains("1 of 1 are at work"), "{one}");
     ns(&f, &["stop-shift"]);
 }
 
@@ -558,10 +558,19 @@ fn a_vote_is_for_a_candidates_commits_in_every_repository() {
     let own = [tip(&place(&f, "builder1-aa11", "api")), tip(&web)].join("+");
     assert!(before.starts_with(&format!("1={own},2=")), "{before}");
 
+    // The Judges end without a vote, so one can be recorded for them.
+    let (said, code) = compete(&["start", "--judges"]);
+    assert_eq!(code, 0, "{said}");
+    for agent in ["judge1-aa11", "judge2-aa11"] {
+        ended(&runtime(&f, agent));
+    }
     commit(&web, "c.txt", "a change in the other repository alone");
     assert_ne!(examined(), before);
     let (said, code) = vote(&before);
-    assert_eq!(code, 2, "{said}");
+    assert!(
+        code == 2 && said.contains("changed since it was examined: candidate 1"),
+        "{said}"
+    );
     let (said, code) = vote(&examined());
     assert_eq!(code, 0, "{said}");
 }

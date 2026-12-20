@@ -258,7 +258,7 @@ fn md_cell(s: &str) -> String {
 #[must_use]
 pub fn render(records: &[Value]) -> String {
     let mut md = String::from(
-        "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Helpers validate records; they do not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n",
+        "# Evidence ledger\n\nMachine source: `evidence/findings.jsonl`. Nightshift checks the records' shape; it does not\nverify a Nightshift tick or interpret domain meaning.\n\n| ID | Domain | Severity | Ladder | Status | Locator |\n| --- | --- | --- | --- | --- | --- |\n",
     );
     for rec in records {
         md.push('|');

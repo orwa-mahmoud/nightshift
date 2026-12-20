@@ -279,7 +279,7 @@ pub struct Decision {
     /// Relative to the records folder.
     pub path: String,
     pub receipt: Option<String>,
-    /// Its live card, when a run put it to the owner in the app.
+    /// Its live card, when a shift put it to the owner in the app.
     pub card: Option<crate::ask::Card>,
     /// Whether its answer came after the default had shipped.
     pub follow_up: bool,
@@ -358,7 +358,9 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answer,
         text,
         status: field("status"),
-        run: field("run"),
+        run: Some(field("shift"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| field("run")),
         item: field("item"),
         by: field("by"),
         created: field("created"),
@@ -393,7 +395,7 @@ pub fn receipt_item_id(file_name: &str) -> Option<String> {
 /// Where filed shifts live, relative to the records folder.
 const FILED_PREFIX: &str = "archive/";
 
-/// The receipt that names the decision's item and belongs to its run, a live one first;
+/// The receipt that names the decision's item and belongs to its shift, a live one first;
 /// `receipts` are `(item id, records-relative path)` pairs, and `filed` each filed shift's name
 /// while it was live with its records-relative folder, whatever that folder is called.
 #[must_use]
@@ -443,7 +445,7 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
     let workers = parsed
         .as_ref()
         .and_then(|v| v.get(crate::rules::AGENTS_BLOCK));
-    ["coordinator", crate::run_records::BUILDER, "reviewer"].map(|role| {
+    ["coordinator", crate::shift_records::BUILDER, "reviewer"].map(|role| {
         let seat = workers.and_then(|w| w.get(role));
         ["host", "model", "effort"].map(|f| {
             seat.and_then(|s| s.get(f))

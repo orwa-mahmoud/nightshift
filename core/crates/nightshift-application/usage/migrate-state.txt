@@ -27,9 +27,9 @@ that each migrated before either pulled hold the same records.
 
 It refuses while the shift is armed, while a watchman is alive and while a lock is held. It never
 overwrites, and it removes only the folders its own moves leave empty: a destination that already
-holds different content refuses the whole run by name. A signed record is never written again. The
-state-version marker is written last and a journal holds every step until then, so a run that
-stops anywhere is finished whole by running it again, and a second run changes nothing.
+holds different content refuses the whole migration and is named. A signed record is never written again. The
+state-version marker is written last and a journal holds every step until then, so one that
+stops anywhere is finished whole by running it again, and running it once more changes nothing.
 
 Explicit owner action only. Hooks, Start, Status, Archive and recovery never invoke this.
 

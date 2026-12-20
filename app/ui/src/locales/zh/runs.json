@@ -158,7 +158,8 @@
         "unspecified": "限额"
       },
       "draws": "使用者：{{who}}。",
-      "waits": "在限额处等待：{{who}}。"
+      "waits": "在限额处等待：{{who}}。",
+      "unreadBy": "额度未知：{{who}}。"
     },
     "competition": {
       "presenting": "正在展示候选 {{candidate}}。",
@@ -198,7 +199,13 @@
       "winner": "候选 {{candidate}} 获胜。",
       "combined": "结果合并了候选 {{candidates}}。",
       "noWinner": "没有选出候选。",
-      "voteDiffers": "投票曾倾向候选 {{candidate}}。"
+      "voteDiffers": "投票曾倾向候选 {{candidate}}。",
+      "standing": {
+        "none": "未投票",
+        "sealed": "已投票",
+        "stale": "需重投",
+        "invalid": "不计入"
+      }
     },
     "scene": "班次现场的 3D 画面。旁边的列表写明了画面中的内容。",
     "atDesks": "工位上",

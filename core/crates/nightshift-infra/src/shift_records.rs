@@ -79,7 +79,7 @@ pub fn budget_forget(site: &Site, label: &str) -> io::Result<()> {
 #[must_use]
 pub fn inbox_keys(site: &Site, kind: &str) -> Vec<String> {
     let file = if kind == "parking-lot" {
-        crate::run_page::parking_entries(site)
+        crate::shift_page::parking_entries(site)
     } else {
         site.path(kind)
     };

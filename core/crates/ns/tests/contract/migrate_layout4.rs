@@ -111,7 +111,12 @@ fn live_shift(f: &Fixture) {
         "runs/night/run/shift-policy.json",
         "{\"workers\": {\"helper\": {\"host\": \"cursor\"}}}\n",
     );
-    f.file("runs/night/rules.json", &layout_3_rules("name", "archive"));
+    for kept in ["rules.json", "run/last-rules-run.json"] {
+        f.file(
+            &format!("runs/night/{kept}"),
+            &layout_3_rules("name", "archive"),
+        );
+    }
     f.file(
         "runs/night/helpers/helper-ab12/run/helper",
         "parent=night\nitem=ab12\n",
@@ -195,10 +200,10 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
     }
     assert_eq!(read(&f, "shifts/night/runtime/shift-log.md"), "- started\n");
     assert_eq!(
-        read(&f, "shifts/night/agents/builder-ab12/runtime/helper"),
+        read(&f, "shifts/night/agents/builder-ab12/runtime/agent"),
         "parent=night\nitem=ab12\n"
     );
-    assert!(there(&f, "shifts/night/agents/review-ab12/runtime/helper"));
+    assert!(there(&f, "shifts/night/agents/review-ab12/runtime/agent"));
     let state = f
         .project
         .join(".nightshift")
@@ -210,7 +215,7 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
         "the agent's record names its log where it is now"
     );
     assert_eq!(
-        read(&f, "shifts/night/agents/builder2-cd34/runtime/helper"),
+        read(&f, "shifts/night/agents/builder2-cd34/runtime/agent"),
         "parent=night\nitem=cd34\nrole=builder2\nseat=claude\n",
         "a candidate's Builder keeps its number"
     );
@@ -314,9 +319,12 @@ fn settings_carry_over(f: &Fixture) {
         "my-agent --task {prompt}"
     );
     assert_eq!(rules["shifts"]["layout"], "name");
-    let copy: serde_json::Value =
-        serde_json::from_str(&read(f, "shifts/night/rules.json")).expect("the copy reads");
-    assert_eq!(copy["agents"]["builder"]["host"], "cursor");
+    for kept in ["rules.json", "runtime/last-rules-shift.json"] {
+        let copy: serde_json::Value =
+            serde_json::from_str(&read(f, &format!("shifts/night/{kept}")))
+                .expect("the copy reads");
+        assert_eq!(copy["agents"]["builder"]["host"], "cursor", "{kept}");
+    }
     let policy: serde_json::Value =
         serde_json::from_str(&read(f, "shifts/night/runtime/shift-policy.json"))
             .expect("the policy reads");
@@ -363,6 +371,16 @@ fn filed(f: &Fixture, root: &str) {
             &format!("{root}/{group}/runs/{name}/helpers/helper-ab12/run/worker-output.log"),
             "built\n",
         );
+        f.file(
+            &format!("{root}/{group}/runs/{name}/helpers/helper-ab12/run/helper"),
+            "parent=night\nitem=ab12\n",
+        );
+        for runtime in ["run", "helpers/helper-ab12/run"] {
+            f.file(
+                &format!("{root}/{group}/runs/{name}/{runtime}/last-rules-run.json"),
+                "{}\n",
+            );
+        }
     }
     f.file(
         &format!("{root}/2026-12-03/notes.md"),
@@ -453,6 +471,16 @@ fn a_date_layout_flattens_each_filing_in_place() {
     assert_eq!(read(&f, "archive/2026-12-02/.shift-id"), "bbbb2222\n");
     assert!(there(&f, "archive/2026-12-02/receipts/01-one-ab12.md"));
     assert!(!there(&f, "archive/2026-12-02/runs"), "{out}");
+    for carried in [
+        "agents/builder-ab12/runtime/agent",
+        "agents/builder-ab12/runtime/last-rules-shift.json",
+        "runtime/last-rules-shift.json",
+    ] {
+        assert!(
+            there(&f, &format!("archive/2026-12-02/{carried}")),
+            "{carried}: {out}"
+        );
+    }
     assert!(read(&f, "archive/history-index.md").contains("(2026-12-02/receipts/01-one-ab12.md)"));
 }
 

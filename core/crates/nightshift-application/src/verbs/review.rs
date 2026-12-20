@@ -106,7 +106,7 @@ fn parse(args: &[String]) -> Result<Args, Stop> {
     Ok(a)
 }
 
-/// The item a review is about: its run's site, its label, and where its record is.
+/// The item a review is about: its shift's site, its label, and where its record is.
 struct Item {
     site: Site,
     label: String,
@@ -126,8 +126,8 @@ fn item(a: &Args) -> Result<Item, Stop> {
     })?;
     let site = Site::choose(&workspace, Some(a.run.clone())).map_err(|e| {
         refuse(
-            format!("run {e}"),
-            "name a run of this project with --shift",
+            format!("shift {e}"),
+            "name a shift of this project with --shift",
         )
     })?;
     let run = site.selected_shift().unwrap_or_default();
@@ -136,8 +136,8 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .and_then(|p| fs::read_to_string(p).ok())
         .ok_or_else(|| {
             refuse(
-                format!("run {run} has no punch list"),
-                "name a run of this project with --shift",
+                format!("shift {run} has no punch list"),
+                "name a shift of this project with --shift",
             )
         })?;
     let found = punch::items(&punch)
@@ -145,7 +145,7 @@ fn item(a: &Args) -> Result<Item, Stop> {
         .find(|i| i.id == a.item)
         .ok_or_else(|| {
             refuse(
-                format!("item no item {} in run {run}", a.item),
+                format!("item no item {} in shift {run}", a.item),
                 "name the item by the id on its line",
             )
         })?;
@@ -250,14 +250,14 @@ fn destination(a: &Args, it: &Item) -> Result<(PathBuf, String), Stop> {
                 && !it.site.path("ended").is_some_and(|f| f.is_file());
             if !on {
                 return Err(refuse(
-                    format!("run {} has no shift on", a.run),
+                    format!("shift {} is not running", a.run),
                     "send it to the next shift (--to next) or to a plan",
                 ));
             }
             let file = it
                 .site
                 .path("punch-list")
-                .ok_or_else(|| usage("the run has no punch list"))?;
+                .ok_or_else(|| usage("the shift has no punch list"))?;
             Ok((file, "the running shift".to_owned()))
         }
         other => Err(usage(format!("--to is next, plan or now, not {other}"))),
@@ -270,7 +270,7 @@ fn origin(a: &Args, it: &Item, from: &Path) -> String {
         &from.display().to_string(),
         &it.receipt.display().to_string(),
     );
-    format!("[item {} of run {}]({link})", a.item, a.run)
+    format!("[item {} of shift {}]({link})", a.item, a.run)
 }
 
 /// Stage the revision of a finished item as a draft for a later shift.

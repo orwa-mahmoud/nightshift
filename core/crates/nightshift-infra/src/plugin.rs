@@ -67,6 +67,17 @@ pub fn launcher(root: &Path) -> std::process::Command {
     }
 }
 
+/// The folders of the copy at `root` that hold its launcher as the command `ns`.
+#[must_use]
+pub fn launcher_dirs(root: &Path) -> Vec<PathBuf> {
+    let windows = cfg!(windows).then(|| root.join("runtime/windows"));
+    windows
+        .into_iter()
+        .chain([root.join("runtime")])
+        .filter(|dir| dir.is_dir())
+        .collect()
+}
+
 /// Run one of the launcher's own verbs, which need no core, in the copy at `root`.
 ///
 /// # Errors

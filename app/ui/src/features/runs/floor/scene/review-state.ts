@@ -1,27 +1,8 @@
+import { REVIEW_STEPS } from "@contracts/timeline";
 import type { Vector3Like } from "three";
 import { SECOND_MS } from "@core/time";
 import { type Expression, EXPRESSIONS } from "./figure";
 
-/** What a review at a desk records, one step after another. */
-export const REVIEW_STEPS = {
-  /** The item's work is done and waits on the desk. */
-  finished: "finished",
-  asked: "asked",
-  findings: "findings",
-  changesRequested: "changesRequested",
-  /** Somebody took the returned paper up: whoever made it, or a replacement. */
-  fixStarted: "fixStarted",
-  fixed: "fixed",
-  /** The new revision is read, by the same Reviewer or another. */
-  askedAgain: "askedAgain",
-  approved: "approved",
-  integrated: "integrated",
-  /** The review is over and gave no verdict. */
-  ended: "ended",
-  checkFailed: "checkFailed",
-  mergeFailed: "mergeFailed",
-  cancelled: "cancelled",
-} as const;
 type Kind = typeof REVIEW_STEPS;
 
 /** One recorded step, `at` a moment of the shift in milliseconds; `by` is the figure that did it. */

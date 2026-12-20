@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::gates;
 use nightshift_domain::review_step::Step;
-use nightshift_domain::run_records::{agent_run_name, AgentRole};
+use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::checkouts::Checkout;
 use nightshift_infra::integration::{self, Part, Reviewed};
 use nightshift_infra::review_steps::{self, Said, Steps};
@@ -140,14 +141,15 @@ fn taken(o: &Opts, site: &Site, shift: &str) -> Result<String, u8> {
             )),
         ));
     };
-    let named = agent_run_name(shift, AgentRole::Candidate(o.candidate), &o.item);
+    let named = agent_name(shift, AgentRole::Candidate(o.candidate), &o.item);
     if o.candidate == 0 || named == taken {
         return Ok(taken);
     }
     Err(super::refuse(
         &format!(
-            "candidate {} was not taken: the verdict is for the work of {taken}",
-            o.candidate
+            "candidate {} was not taken: the verdict is for the work of {}",
+            o.candidate,
+            agent_line::words(&taken)
         ),
         Some("leave out --candidate to merge the one taken; parts of another are brought over by hand onto it"),
     ))
@@ -190,7 +192,7 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
     let base = receipts::base(&site, &label, Some(&o.item));
     let competes = nightshift_domain::competition::of_label(&text, &label).is_some();
     if o.candidate > 0 {
-        let name = agent_run_name(&shift, AgentRole::Candidate(o.candidate), &o.item);
+        let name = agent_name(&shift, AgentRole::Candidate(o.candidate), &o.item);
         if site.layout().agent_field(&name, "item").is_none() {
             return Err(super::refuse(
                 &format!("candidate item {} has no candidate {}", o.item, o.candidate),
@@ -230,7 +232,10 @@ impl Work<'_> {
             .find(|name| !all.iter().any(|p| p.repository == **name));
         if let Some(name) = unknown {
             return Err(super::refuse(
-                &format!("repository {agent} has no work in {name}"),
+                &format!(
+                    "repository {} has no work in {name}",
+                    agent_line::words(agent)
+                ),
                 Some("see each Builder's repositories with ns status"),
             ));
         }
@@ -259,7 +264,7 @@ impl Work<'_> {
             .into_iter()
             .map(|who| {
                 (
-                    format!("work {who} is still at work on it"),
+                    format!("work {} is still at work on it", agent_line::words(&who)),
                     "run this again once it has ended, which ns status shows".to_owned(),
                 )
             })
@@ -306,7 +311,7 @@ impl Work<'_> {
             Reviewed::As(_) => None,
             Reviewed::No => Some((format!("{name} was not reviewed yet"), again)),
             Reviewed::NoVerdict(reader) => Some((
-                format!("{name} was read by {reader}, whose review ended without a verdict"),
+                format!("{name} was read by {}, whose review ended without a verdict", agent_line::words(&reader)),
                 format!("{again}; when its page holds what it found in words, record that with ns review finding and ns review finish --item {item}"),
             )),
             Reviewed::Changed(reader, at) => {
@@ -317,7 +322,8 @@ impl Work<'_> {
                 };
                 Some((
                     format!(
-                        "{name} changed since {reader} read it: {} then, {now} now{made}",
+                        "{name} changed since {} read it: {} then, {now} now{made}",
+                        agent_line::words(&reader),
                         at.short()
                     ),
                     again,
@@ -523,7 +529,10 @@ impl Work<'_> {
             return None;
         }
         if !waiting.is_empty() {
-            self.waive(agent, &waiting);
+            self.waive(
+                &format!("the work of {}", agent_line::words(agent)),
+                &waiting,
+            );
         }
         let mut good = true;
         for p in &waiting {
@@ -630,14 +639,14 @@ impl Work<'_> {
         let paths: Vec<&Path> = places.iter().map(|c| c.worktree.path.as_path()).collect();
         let mine: Vec<String> = reading::reviews(&self.site, &self.shift, &self.o.item)
             .into_iter()
-            .map(|n| agent_run_name(&self.shift, AgentRole::Review(n), &self.o.item))
+            .map(|n| agent_name(&self.shift, AgentRole::Review(n), &self.o.item))
             .collect();
         reading::readers(&self.site, &self.shift, &paths)
             .into_iter()
             .filter(|who| mine.contains(who))
             .map(|who| {
                 (
-                    format!("work {who} is still reading it"),
+                    format!("work {} is still reading it", agent_line::words(&who)),
                     "run this again once it has ended, which ns status shows".to_owned(),
                 )
             })
@@ -706,7 +715,10 @@ fn integrate(o: &Opts) -> Result<(), u8> {
     let busy = |agent: &String| nightshift_infra::agents::busy(&work.site, agent);
     let Some(agent) = work.agent.clone().filter(|a| built || busy(a)) else {
         if let Some(agent) = &work.agent {
-            ok(&format!("work {agent} ended and left nothing to merge"));
+            ok(&format!(
+                "work {} ended and left nothing to merge",
+                agent_line::words(agent)
+            ));
             work.give_back(agent);
         }
         work.own_work()?;

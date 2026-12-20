@@ -144,7 +144,7 @@ mod tests {
         let alone = of(punch, &[]);
         assert!(alone.iter().all(|g| g.repository.is_none()));
         assert_eq!(alone.len(), 5);
-        assert!(wrong(punch, &[]).is_empty());
+        assert_eq!(wrong(punch, &[]), Vec::<String>::new());
     }
 
     #[test]

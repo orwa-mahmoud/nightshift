@@ -3,7 +3,7 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { AUTH } from "../contracts/api.js";
-import { EVENT_TYPES } from "../contracts/events.js";
+import { type AppEvent, EVENT_TYPES } from "../contracts/events.js";
 import { DIFF_PROBLEMS, ITEM_STATES, RUN_ERROR_CODES, RUN_OUTCOMES } from "../contracts/runs.js";
 import type { CommandOutput, ReceiptCommands, ReceiptDocument, ReviewResponse, RunActionReceipt, RunDetail, RunDiffResponse, RunsResponse } from "../contracts/runs.js";
 import type { TimelineEvent, TimelineResponse } from "../contracts/timeline.js";
@@ -29,6 +29,10 @@ const normalize = (text: string): string =>
     // An event's id is random, so the same event written twice carries two ids.
     .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
 
+/** The digests of a log's lines, which hold the time each was written; the log itself is compared beside them. */
+const OWN_LINES = "/.shift-log-own";
+const contentOf = (path: string, text: string): string => (path.endsWith(OWN_LINES) ? text.replace(/^[0-9a-f]{16}$/gm, "DIGEST") : normalize(text));
+
 /** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
 const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
 
@@ -36,12 +40,13 @@ const listing = async (root: string): Promise<[string, string][]> => {
   const out: [string, string][] = [];
   const walk = async (dir: string): Promise<void> => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.name === ".DS_Store") continue;
+      // `.shift-log-own` is a digest of log lines with their times, which differ between two calls.
+      if (entry.name === ".DS_Store" || entry.name === ".shift-log-own") continue;
       const abs = join(dir, entry.name);
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
       else if (entry.isDirectory()) await walk(abs);
-      else if (entry.isFile()) out.push([path, normalize(await readFile(abs, "utf8"))]);
+      else if (entry.isFile()) out.push([path, contentOf(path, await readFile(abs, "utf8"))]);
     }
   };
   await walk(root);
@@ -92,7 +97,7 @@ describe("runs over HTTP", () => {
     const [revision] = (await readdir(drafts)).filter((name) => name.startsWith("revision-of-1-drop-empty-log-lines-"));
     const draft = await readFile(join(drafts, revision ?? ""), "utf8");
     expect(draft).toContain("# Revision of 1. Drop empty log lines\n");
-    expect(draft).toContain("- Revises [item t1dy of run tidy-logs](../../shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
+    expect(draft).toContain("- Revises [item t1dy of shift tidy-logs](../../shifts/tidy-logs/receipts/01-drop-empty-log-lines-t1dy.md).");
     expect(draft).toContain("1. Blank lines at the end are still kept.");
     // An item still open has nothing to accept, and an action the route does not know is refused.
     expect((await fetch(`${base}/receipts/01-drop-empty-log-lines-t1dy/review`, { method: "POST", headers: headers(server), body: JSON.stringify({ action: "applaud" }) })).status).toBe(400);
@@ -323,6 +328,33 @@ describe("runs over HTTP", () => {
       await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs/timeline`, { headers: headers(app) })
     ).json()) as TimelineResponse;
     expect(timeline.events.at(-1)).toMatchObject({ kind: "revival", at: "2026-12-01T22:45:00+04:00" });
+  });
+
+  it("tells a live subscriber of an allowance read in an agent's own folder, as it is written", async () => {
+    root = await temporaryFolder("nightshift-timeline-records-");
+    const project = join(root, "harbor");
+    await cp(harbor, project, { recursive: true });
+    const agent = ".nightshift/shifts/tidy-logs/agents/builder-bb22/runtime";
+    await mkdir(join(project, agent), { recursive: true });
+    app = await startListed(root, project);
+    const heard = (name: string) => (event: AppEvent): boolean => event.type === EVENT_TYPES.recordsChanged && event.paths.some((path) => path.startsWith(`${agent}/${name}`));
+    const [stream, noise] = [await nextEvent(app, heard("events")), await nextEvent(app, heard("worker-output"))];
+    let isNoisy = false;
+    void noise.event.then(() => { isNoisy = true; });
+    await new Promise((resolve) => setTimeout(resolve, WATCH_START_MS));
+    await writeFile(join(project, agent, "worker-output.log"), "working\n");
+    await mkdir(join(project, agent, "events"));
+    const said = { id: "a1", at: 1796150700, kind: "allowance", worker: "session-1", data: { host: "codex", account: "0a1b2c3d4e5f6071", origin: "record", availability: "available", window: "five-hour", remainingPercent: 35.5, resetsAt: 1796160000 } };
+    await writeFile(join(project, agent, "events/allowance-m1.jsonl"), `${JSON.stringify(said)}\n`);
+    await stream.event;
+    stream.close();
+    noise.close();
+    expect(isNoisy).toBe(false);
+
+    const timeline = (await (await fetch(`${app.url}/api/projects/${projectIdOf(project)}/runs/tidy-logs/timeline`, { headers: headers(app) })).json()) as TimelineResponse;
+    expect(timeline.records).toEqual([
+      { id: "a1", at: "2026-12-01T18:45:00+00:00", itemId: "bb22", role: "helper", lane: null, kind: "allowance", reading: { host: "codex", account: "0a1b2c3d4e5f6071", limit: "", window: "five-hour", remainingPercent: 35.5, resetsAt: "2026-12-01T21:20:00+00:00", availability: "available" } },
+    ]);
   });
 });
 

@@ -6,7 +6,7 @@ use std::path::Path;
 use nightshift_domain::events::Kind;
 use nightshift_domain::reading::Read;
 use nightshift_domain::review_step::Step;
-use nightshift_domain::run_records::{agent_name_parts, AgentRole};
+use nightshift_domain::shift_records::{agent_name_parts, AgentRole};
 use serde_json::{Map, Value};
 
 use crate::site::Site;
