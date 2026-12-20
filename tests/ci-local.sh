@@ -126,7 +126,8 @@ job_validate() {
 
 job_host() {
   need bats host
-  (cd core && cargo test --workspace --locked)
+  cargo build --locked --manifest-path core/Cargo.toml
+  python3 tests/core-tests.py
   local jobs
   jobs="$(getconf _NPROCESSORS_ONLN)"
   if [ "$(uname -s)" = Darwin ]; then

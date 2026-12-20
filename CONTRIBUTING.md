@@ -105,6 +105,7 @@ The commands below cover broader verification when the change needs it.
 | Command | What it checks |
 | --- | --- |
 | `cargo test --workspace --locked` in `core/` | The core's unit tests and the contract suite. |
+| `tests/core-tests.py` | The same tests several at once, the longest first; `tests/core-tests.py 2/4` runs the second of four shares, as CI deals them out to its machines. `--record` writes the timings the shares are dealt by. |
 | `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` in `core/` | Format and lint for the core, as CI runs them. |
 | `tests/run-parallel.sh` | The Bats suite (documentation, skills, manifests, the installer, hook manifests, CI tooling) in parallel, 6 shards by default. It drives the built core, so build it first with `cargo build --manifest-path core/Cargo.toml`. |
 | `tests/run-shard.sh 1 1` | The Bats suite as CI runs it. `--list` prints its files without running Bats; `NIGHTSHIFT_SHARD_JOBS=4` runs four files at once. |

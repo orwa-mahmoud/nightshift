@@ -8,9 +8,9 @@
                                  write how long each took, for tests/shard-timings/core.tsv
 
 Every test is a process of its own, several at once, the longest first. The shares take about the
-same time each, by the seconds in tests/shard-timings/core.tsv; a test it does not name counts as
-the median one. Together the shares hold every test once: each machine compiles the same tests and
-deals them out the same way.
+same time each, by the seconds in tests/shard-timings/core.tsv, which leaves out the quick ones.
+Together the shares hold every test once: each machine compiles the same tests and deals them out
+the same way.
 
 Many tests wait for a process they started, so more of them run at once than there are processors.
 NIGHTSHIFT_CORE_TEST_JOBS names another number.
@@ -22,7 +22,6 @@ import argparse
 import concurrent.futures
 import json
 import os
-import statistics
 import subprocess
 import sys
 import time
@@ -31,6 +30,8 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parents[1] / "core"
 TIMINGS = Path(__file__).resolve().parent / "shard-timings" / "core.tsv"
 JOBS_PER_PROCESSOR = 2
+# A test quicker than this is left out of the timings, and one they do not name counts as this.
+QUICK_SECONDS = 0.5
 # A test that takes this long hangs.
 LIMIT_SECONDS = 600
 SLOWEST_SHOWN = 10
@@ -71,8 +72,7 @@ def timings():
 def dealt(tests, share, shares):
     """The tests of one share, the longest first: each test goes to the share with least to do."""
     known = timings()
-    median = statistics.median(known.values()) if known else 1.0
-    seconds = {test[0]: known.get(test[0], median) for test in tests}
+    seconds = {test[0]: known.get(test[0], QUICK_SECONDS) for test in tests}
     loads = [0.0] * shares
     mine = []
     for test in sorted(tests, key=lambda t: (-seconds[t[0]], t[0])):
@@ -142,7 +142,7 @@ def main():
                 failures.append(name)
                 print(f"\nFAILED {name} ({seconds:.1f}s)\n{failed}", flush=True)
     if given.record:
-        lines = (f"{name}\t{seconds:.2f}\n" for name, seconds in sorted(took.items()))
+        lines = (f"{name}\t{seconds:.1f}\n" for name, seconds in sorted(took.items()) if seconds >= QUICK_SECONDS)
         given.record.write_text("".join(lines), encoding="utf-8", newline="\n")
     print(f"\n{len(mine) - len(failures)} passed, {len(failures)} failed in {time.monotonic() - started:.0f}s; the slowest:")
     for name in sorted(took, key=took.get, reverse=True)[:SLOWEST_SHOWN]:

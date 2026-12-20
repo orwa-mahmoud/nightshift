@@ -43,13 +43,23 @@ if [ $# -ge 2 ]; then
   other="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 fi
 
-# check <image> <in-container arguments…> — one clean container.
+logs="$(mktemp -d "${TMPDIR:-/tmp}/packed-install.XXXXXX")"
+trap 'rm -rf "$logs"' EXIT
+count=0
+
+# check <image> <in-container arguments…> — one clean container, beside the others. Its output
+# is shown whole once it ends.
 check() {
-  image="$1"
-  shift
-  printf '== %s: %s\n' "$image" "$*"
-  docker run --rm --network none -v "$release":/release:ro -v "$here/packed-install":/tests:ro \
-    -v "$other":/other-core:ro "$image" sh /tests/in-container.sh "$@"
+  count=$((count + 1))
+  (
+    image="$1"
+    shift
+    printf '== %s: %s\n' "$image" "$*"
+    rc=0
+    docker run --rm --network none -v "$release":/release:ro -v "$here/packed-install":/tests:ro \
+      -v "$other":/other-core:ro "$image" sh /tests/in-container.sh "$@" || rc=$?
+    printf '%s\n' "$rc" >"$logs/$count.rc"
+  ) >"$logs/$count.log" 2>&1 &
 }
 
 check "$NODE_GLIBC" npm "linux-$cpu-gnu"
@@ -59,5 +69,19 @@ check "$BARE_MUSL" native
 check "$NODE_GIT" channels
 if [ "$other" != /dev/null ]; then
   check "$NODE_GIT" versions /other-core
+fi
+wait
+
+failed=0
+at=0
+while [ "$at" -lt "$count" ]; do
+  at=$((at + 1))
+  cat "$logs/$at.log"
+  # A check that wrote no status did not end.
+  [ "$(cat "$logs/$at.rc" 2>/dev/null)" = 0 ] || failed=$((failed + 1))
+done
+if [ "$failed" -ne 0 ]; then
+  printf 'packed-install: %s of %s containers failed\n' "$failed" "$count" >&2
+  exit 1
 fi
 printf 'packed-install: every container passed\n'

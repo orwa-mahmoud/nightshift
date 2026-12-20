@@ -26,12 +26,12 @@ permissions:
 #
 # tests/ci-paths.sh sorts the changed paths into classes, and each job runs for its own:
 #
-#   suite     linux, macos, windows-core, windows-native, remote-ssh, devcontainer
+#   suite     core, linux, macos, windows-native, remote-ssh, devcontainer
 #   lint      shellcheck (shell lint, and the core's format and lint)
 #   validate  validate
 #   docs      linux, for the docs contract alone
 #   prose     linux, for the skills contract alone
-#   app       app, app-server
+#   app       app, app-ui, app-server
 #   package   packed-install
 #
 # The core is built with the dev profile throughout. Every Linux job that only runs the core
@@ -59,14 +59,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Lint staged files for credentials and personal addresses
-        run: |
-          curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
-          export PATH="$RUNNER_TEMP:$PATH"
-          python3 tests/lint-privacy.py
-          python3 tests/test-privacy-lint.py
       - name: Classify changes
         id: class
         env:
@@ -99,6 +91,22 @@ jobs:
           core_version="$(cat core/version.txt)"
           printf 'core_version=%s\n' "$core_version" >>"$GITHUB_OUTPUT"
 
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint staged files for credentials and personal addresses
+        run: |
+          curl --fail --silent --show-error --location https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          export PATH="$RUNNER_TEMP:$PATH"
+          python3 tests/lint-privacy.py
+          python3 tests/test-privacy-lint.py
+
   shellcheck:
     needs: changes
     if: needs.changes.outputs.lint == 'true'
@@ -119,6 +127,7 @@ jobs:
           set -eu
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --doc
 
   validate:
     needs: changes
@@ -150,7 +159,7 @@ jobs:
   # The Linux core every job below shares: static musl, dev profile, reporting the release version.
   build-core:
     needs: changes
-    if: needs.changes.outputs.suite == 'true' || needs.changes.outputs.app == 'true' || needs.changes.outputs.package == 'true'
+    if: needs.changes.outputs.suite == 'true' || needs.changes.outputs.package == 'true'
     uses: ./.github/workflows/build-core.yaml
     with:
       targets: '["linux-x64"]'
@@ -158,6 +167,63 @@ jobs:
       version: ${{ needs.changes.outputs.core_version }}
       cache: restore
       retention-days: 1
+
+  # The core's own tests, dealt out to machines that each take about as long (tests/core-tests.py).
+  # Starting a program costs most on Windows, so Windows has the most machines.
+  core:
+    needs: changes
+    if: needs.changes.outputs.suite == 'true'
+    name: core (${{ matrix.system }} ${{ matrix.share }})
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: ubuntu, share: 1/2 }
+          - { system: ubuntu, share: 2/2 }
+          - { system: macos, share: 1/3 }
+          - { system: macos, share: 2/3 }
+          - { system: macos, share: 3/3 }
+          - { system: windows, share: 1/4 }
+          - { system: windows, share: 2/4 }
+          - { system: windows, share: 3/4 }
+          - { system: windows, share: 4/4 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-core
+      # The contract fixtures were recorded at UTC+04:00, and the core reads Windows' own zone,
+      # never TZ. The tests write many small files, which the runner's work drive takes fastest.
+      - name: Set the zone and the temporary folder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          tzutil /s "Arabian Standard Time"
+          "TEMP=$env:RUNNER_TEMP" >>$env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >>$env:GITHUB_ENV
+      # Windows PowerShell keeps a list of every module's commands, which takes it half a minute to
+      # make, writes it some seconds later, and makes it again in each process that ends before.
+      - name: Compile the core and its tests
+        run: |
+          set -eu
+          if [ "$RUNNER_OS" = Windows ]; then
+            env -u PSModulePath powershell.exe -NoProfile -NonInteractive \
+              -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue; Start-Sleep 12' &
+          fi
+          cargo test --manifest-path core/Cargo.toml --workspace --locked --no-run
+          wait
+          if [ "$RUNNER_OS" = Windows ]; then
+            ls -l "$LOCALAPPDATA/Microsoft/Windows/PowerShell/ModuleAnalysisCache"
+          fi
+      - name: Test the core
+        env:
+          SHARE: ${{ matrix.share }}
+        run: python3 tests/core-tests.py "$SHARE"
 
   linux:
     needs: changes
@@ -171,10 +237,6 @@ jobs:
       - uses: ./.github/actions/setup-core
       - name: Build the core
         run: cargo build --locked --manifest-path core/Cargo.toml
-      - name: Test the core
-        if: needs.changes.outputs.suite == 'true'
-        working-directory: core
-        run: cargo test --workspace --locked --no-fail-fast
       - name: Install bats
         run: sudo apt-get update && sudo apt-get install -y bats
       - name: Run the process, packaging and contract tests
@@ -209,9 +271,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-core
-      - name: Test the core
-        working-directory: core
-        run: cargo test --workspace --locked --no-fail-fast
+      - name: Build the core
+        run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Install bats
         run: brew install bats-core
       - name: Run the process, packaging and contract tests under macOS system bash
@@ -225,42 +286,11 @@ jobs:
           export NIGHTSHIFT_SHARD_JOBS
           tests/run-shard.sh 1 1
 
-  # The core runs Windows PowerShell itself whichever shell starts cargo, so one shell tests it.
-  # Starting a program costs far more on Windows, so the tests are shared among machines.
-  windows-core:
-    needs: changes
-    if: needs.changes.outputs.suite == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [units, 1/4, 2/4, 3/4, 4/4]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-core
-      # The contract fixtures were recorded at UTC+04:00. The core reads Windows' own zone, never TZ.
-      - name: Keep the zone the fixtures were recorded in
-        run: tzutil /s "Arabian Standard Time"
-      - name: Test the core
-        env:
-          PART: ${{ matrix.part }}
-        run: '& ./tests/windows/core-tests.ps1 $env:PART'
-
   windows-native:
     needs: changes
     if: needs.changes.outputs.suite == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [powershell, pwsh]
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -269,13 +299,21 @@ jobs:
       - name: Build the core
         working-directory: core
         run: cargo build --locked
-      - name: Install the core into a plugin copy under ${{ matrix.shell }}
+      - name: Install the core into a plugin copy under Windows PowerShell 5.1
+        shell: powershell
         run: '& ./tests/windows/install-core.ps1'
-      - name: Install the app's screens into the per-user store under ${{ matrix.shell }}
+      - name: Install the core into a plugin copy under PowerShell 7
+        shell: pwsh
+        run: '& ./tests/windows/install-core.ps1'
+      - name: Install the app's screens into the per-user store under Windows PowerShell 5.1
+        shell: powershell
+        run: '& ./tests/windows/install-ui.ps1'
+      - name: Install the app's screens into the per-user store under PowerShell 7
+        shell: pwsh
         run: '& ./tests/windows/install-ui.ps1'
 
   app:
-    needs: [changes, build-core]
+    needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -283,29 +321,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch the shared Linux core
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: core-linux-x64
-          path: ${{ runner.temp }}/core
-      - name: Place the core where the checkout's launcher finds it
-        run: install -D -m 755 "$RUNNER_TEMP/core/ns-linux-x64" core/target/debug/ns
       - uses: ./.github/actions/setup-app
-      - name: Check types
+      - name: Check types, and lint beside it
         working-directory: app
-        run: npm run typecheck
-      - name: Lint
-        working-directory: app
-        run: npm run lint
-      - name: Test the screens, and the server against the built core
-        working-directory: app
-        run: npx vitest run
+        run: |
+          set -eu
+          npm run lint >"$RUNNER_TEMP/lint.txt" 2>&1 &
+          lint=$!
+          types=0
+          npm run typecheck || types=$?
+          linted=0
+          wait "$lint" || linted=$?
+          cat "$RUNNER_TEMP/lint.txt"
+          [ "$types" -eq 0 ] && [ "$linted" -eq 0 ]
       - name: Build the screens
         working-directory: app
         run: npm run build
 
-  # The app's server is the core: its tests start real processes, so they also run where the
-  # platform differs from Linux.
+  app-ui:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-app
+      - name: Test the screens
+        working-directory: app
+        env:
+          SHARE: ${{ matrix.share }}
+        run: npx vitest run --project ui --shard "$SHARE"
+
+  # The app's server is the core: its tests start real processes, so they run on each system.
   app-server:
     needs: changes
     if: needs.changes.outputs.app == 'true'
@@ -314,7 +367,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
         shell: bash
@@ -469,7 +522,7 @@ jobs:
           if-no-files-found: ignore
 
   all-checks:
-    needs: [changes, shellcheck, validate, build-core, linux, macos, windows-core, windows-native, app, app-server, packed-install, remote-ssh, devcontainer]
+    needs: [changes, privacy, shellcheck, validate, build-core, core, linux, macos, windows-native, app, app-ui, app-server, packed-install, remote-ssh, devcontainer]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
