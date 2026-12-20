@@ -619,5 +619,23 @@
     "recordsGone": "The shift's own records are no longer here. This summary is what the history index kept.",
     "noDay": "Filing day not recorded",
     "delivered": "See what it delivered in History"
+  },
+  "watch": {
+    "title": "Nothing watches this shift",
+    "about": "If its agent's session ends before the work is done, nobody starts it again. The shift itself goes on as usual.",
+    "retry": "Turn the watchman on",
+    "why": "Why: {{reason}}",
+    "started": "The shift started, and its agent is at work.",
+    "openShifts": "Open the shifts"
+  },
+  "file": {
+    "label": "File this shift",
+    "about": "Instead of resuming it, you can file this shift for good. Nothing in it is lost.",
+    "title": "File {{title}}?",
+    "before": "Before it moves to the Archive, what is still open goes to the project:",
+    "items": "Unfinished items ({{count}}) become drafts, one each.",
+    "decisions": "Open decisions go to the project's decisions.",
+    "snags": "Open snags go to the project's snag log.",
+    "after": "A filed shift cannot be resumed. A new plan can take its drafts."
   }
 }

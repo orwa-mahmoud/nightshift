@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { API_PATHS } from "../contracts/api.js";
+import { HEALTH_PATHS, RETENTION_QUERY, type RetentionPreview } from "../contracts/health.js";
 import type { ProjectHistory } from "../contracts/history.js";
 import { PROJECT_PATHS, type ProjectsOverview } from "../contracts/projects.js";
 import { CARRIED_KINDS, PAUSE_REASONS, SHIFT_ERROR_CODES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetail, type ShiftsResponse } from "../contracts/shifts.js";
@@ -89,6 +90,31 @@ describe("a project's filed, paused and condensed shifts over HTTP", () => {
     expect(filed.status).toBe(409);
     expect((await call(app, `${shifts()}/day/resume`, { host: "Not A Host" })).status).toBe(400);
     expect(existsSync(join(project, ".nightshift/shifts/night"))).toBe(false);
+  });
+
+  it("files a paused shift on request, carries its open work, and names its place in the Archive", async () => {
+    const filed = await call(app, `${shifts()}/day/file`, {});
+    expect([filed.status, await filed.json()]).toEqual([200, { outcome: "filed", shiftId: "day~day" }]);
+    expect(existsSync(join(project, ".nightshift/shifts/day"))).toBe(false);
+    const detail = await read<ShiftDetail>(`${shifts()}/${encodeURIComponent("day~day")}`);
+    expect(detail).toMatchObject({ place: SHIFT_PLACES.filed });
+    expect(detail.carried).toHaveLength(3);
+    expect((await call(app, `${shifts()}/${encodeURIComponent("day~day")}/file`, {})).status).toBe(409);
+  });
+
+  it("offers a summarized shift's originals only once its summary covers every completed item", async () => {
+    const path = HEALTH_PATHS.retention.replace(":projectId", projectIdOf(project));
+    const preview = () => read<RetentionPreview>(`${path}?${RETENTION_QUERY.condensed}=1`);
+    expect(await preview()).toMatchObject({ candidates: [], protected: [{ why: "notCovered" }] });
+    await file("archive/history/shifts/night.md", `${SUMMARY}\n## 2. Dim the lamp. <!-- id: bb22 -->\nOutcome: It dims.\nVerification: Seen.\n`);
+    // What the shift left open still links to it, so it stays until that is settled.
+    expect(await preview()).toMatchObject({ candidates: [], protected: [{ why: "referenced" }] });
+    for (const folder of ["inbox", "staging"]) await removeFolder(join(project, ".nightshift", folder));
+    const [night] = (await preview()).candidates;
+    expect(night?.contents.some((one) => one.endsWith("punch-list.md"))).toBe(true);
+    const done = await call(app, path, { condensed: true, approved: [{ path: night?.path, fingerprint: night?.fingerprint }] });
+    expect(await done.json()).toMatchObject({ removed: [{ path: night?.path }], skipped: [] });
+    expect(existsSync(join(project, ".nightshift/archive/night"))).toBe(false);
   });
 
   it("names the project's last shift in the overview", async () => {

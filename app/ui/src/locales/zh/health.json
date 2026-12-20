@@ -242,5 +242,12 @@
     "evidenceMissing": "缺失：保留从未让它过期。",
     "expiredOn": "保留已于 {{date}} 让它过期。",
     "armed": "班次 {{shift}} 正在进行，所以在它结束之前什么都不会移除。"
+  },
+  "choice": {
+    "choose": "它属于哪个班次？",
+    "fileWith": "与 {{shift}} 一起归档",
+    "leave": "保持原样",
+    "left": "你让它留在原处。",
+    "decide": "重新决定"
   }
 }

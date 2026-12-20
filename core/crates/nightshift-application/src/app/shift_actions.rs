@@ -571,7 +571,8 @@ pub fn stop(project: &Path, shift: &str, reason: Option<&str>) -> Result<(), Ver
 /// How filing a shift for good went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Filed {
-    Done,
+    /// The shift is in the Archive, under this id.
+    As(String),
     /// Something is still where it was: what, why, and the command that goes on.
     Incomplete(String),
 }
@@ -588,6 +589,17 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
         ));
     }
     let path = project.to_string_lossy();
+    let filed = || -> Vec<(String, String)> {
+        let all = super::shifts::all(project).unwrap_or_else(|e| {
+            eprintln!("ns ui: the filed shifts of {path} cannot be listed: {e:?}");
+            Vec::new()
+        });
+        all.into_iter()
+            .filter(|s| s.archive.is_some() && s.role == Role::Shift)
+            .map(|s| (s.id, s.live_name))
+            .collect()
+    };
+    let before = filed();
     let verb = crate::verbs::archive_receipts::VERB;
     let a = args(&[
         verb,
@@ -610,7 +622,15 @@ pub fn file(project: &Path, shift: &Shift) -> Result<Filed, VerbError> {
         .collect();
     let said = said.join("\n");
     match ran.code {
-        Some(0) => Ok(Filed::Done),
+        // Its id names its place in the Archive now: the one that was not there before, else the one
+        // an earlier copy of its closed records already had.
+        Some(0) => {
+            let now = filed();
+            let new = now.iter().find(|one| !before.contains(one));
+            let same = || now.iter().find(|(_, name)| *name == shift.live_name);
+            let id = new.or_else(same).map(|(id, _)| id);
+            Ok(Filed::As(id.unwrap_or(&shift.id).clone()))
+        }
         Some(c) if c == i32::from(crate::verbs::archive_final::INCOMPLETE) => {
             eprintln!(
                 "ns ui: filing {} in {path} is incomplete: {said}",

@@ -872,7 +872,7 @@ fn file(project_id: &str, shift_id: &str) -> Answer {
         Err(e) => return record_error("finding a shift to file", e),
     };
     match shift_actions::file(&project, &shift) {
-        Ok(shift_actions::Filed::Done) => acted("filed", shift_id),
+        Ok(shift_actions::Filed::As(id)) => acted("filed", &id),
         Ok(shift_actions::Filed::Incomplete(why)) => refused(Some(&why)),
         Err(e) => verb_error(&e),
     }

@@ -36,6 +36,8 @@ export const QUERY_KEYS = {
   worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
   worktrees: (projectId: string, shiftId: string | null) => ["worktrees", projectId, shiftId ?? ""] as const,
   history: (projectId: string) => ["history", projectId] as const,
+  /** The records the project's condensed history stands for, checked against its summaries. */
+  originals: (projectId: string) => ["history", projectId, "originals"] as const,
   health: ["health"],
   projectHealth: (projectId: string) => ["health", projectId] as const,
   cleanPreview: (projectId: string, shift: string | null) => ["health", projectId, "clean", shift ?? ""] as const,
