@@ -11,6 +11,7 @@ use regex::Regex;
 use crate::competition::{self, Candidates};
 use crate::draft::Draft;
 use crate::judging::Strategy;
+use crate::line_ends;
 use crate::punch::{self, ItemState};
 use crate::worker_seats::Role;
 use crate::{item_order, plan, plan_records, repositories, shift_choices, side_by_side};
@@ -549,11 +550,17 @@ fn titled(title: &str, number: Option<u64>) -> Result<String, Refused> {
     Ok(number.map_or(ended.clone(), |n| format!("{n}. {ended}")))
 }
 
-/// Makes `edit` in the plan `text`.
+/// Makes `edit` in the plan `text`. A line the edit is not about stays as it is, its end included.
 ///
 /// # Errors
 /// The item is not there, or what was given cannot be written.
 pub fn apply(text: &str, edit: &Edit) -> Result<String, Refused> {
+    let next = applied(&text.replace("\r\n", "\n"), edit)?;
+    Ok(line_ends::kept(text, &next))
+}
+
+/// Makes `edit` in a plan whose lines all end with a line feed.
+fn applied(text: &str, edit: &Edit) -> Result<String, Refused> {
     match edit {
         Edit::Add {
             id,
@@ -608,7 +615,7 @@ fn add(
     }
     let next = plan::insert_items(text, &block);
     match place {
-        Some(place) if place <= items.len() => apply(
+        Some(place) if place <= items.len() => applied(
             &next,
             &Edit::Move {
                 id: id.to_owned(),
