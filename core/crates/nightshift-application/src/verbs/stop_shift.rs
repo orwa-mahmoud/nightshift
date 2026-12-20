@@ -281,6 +281,9 @@ pub fn run_stop(argv: &[String]) -> u8 {
     }
     let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
     if let Some((_, site)) = done {
+        if shift_history::paused(&site) {
+            println!("paused its folder stays whole; Start resumes it there");
+        }
         if (rc == 0 || rc == 2) && !stop_named_agent(&site, &reason) {
             rc = 2;
         }

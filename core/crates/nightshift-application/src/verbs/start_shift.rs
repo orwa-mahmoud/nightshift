@@ -196,7 +196,8 @@ impl Run<'_> {
         };
         for line in text.lines() {
             let relayed = kinds.iter().any(|p| line.starts_with(p))
-                || (name == "worktree" && line.starts_with("ok worktree "));
+                || (name == "worktree" && line.starts_with("ok worktree "))
+                || (name == "preflight" && line.starts_with("ok resume "));
             if relayed {
                 println!("{line}");
             }

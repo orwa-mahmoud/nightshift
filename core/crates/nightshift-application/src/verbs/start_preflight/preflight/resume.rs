@@ -130,6 +130,14 @@ impl Main<'_> {
             }
         }
         let last_pause = usage::last_pause(site);
+        if let Some(pause) = shift_history::read(site).open() {
+            v.ok(&format!(
+                "resume {} goes on in its own folder, paused since {}: {}",
+                site.selected_shift().unwrap_or_default(),
+                nightshift_infra::deadline::spoken(pause.from),
+                pause.why.words()
+            ));
+        }
         let open_now = self.punch_text().map_or(0, |t| count_boxes(&t, ' '));
         if open_now > 0 && gate_usage::start(site, last_pause).is_err() {
             v.warn("usage the accounting baseline for this Start could not be recorded");

@@ -6,7 +6,7 @@
     "<root0.c>"
   ],
   "stdout": {
-    "text": "stopped <root0.c>/.nightshift\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\n"
+    "text": "stopped <root0.c>/.nightshift\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\npaused its folder stays whole; Start resumes it there\n"
   },
   "stderr": {
     "text": ""
@@ -29,7 +29,7 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "iwji\n"
+        "text": "ukwc\n"
       }
     },
     {
@@ -43,14 +43,14 @@
       "root": 0,
       "path": ".nightshift/STOP",
       "bytes": {
-        "text": "stopped by owner · 2026-12-12 04:32:12 (UTC+04:00)\n"
+        "text": "stopped by owner · 2026-12-12 04:44:20 (UTC+04:00)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 04:32:12 (UTC+04:00) · stopped by owner\n"
+        "text": "2026-12-12 04:44:20 (UTC+04:00) · stopped by owner\n"
       }
     },
     {
@@ -64,7 +64,7 @@
       "root": 0,
       "path": ".nightshift/usage/pauses.tsv",
       "bytes": {
-        "text": "1797726732\towner stop-work\n"
+        "text": "1797727460\towner stop-work\n"
       }
     }
   ]

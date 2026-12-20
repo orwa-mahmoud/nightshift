@@ -8,7 +8,7 @@
     "night"
   ],
   "stdout": {
-    "text": "stopped <root0.c>/.nightshift\nrun night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\n"
+    "text": "stopped <root0.c>/.nightshift\nrun night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\npaused its folder stays whole; Start resumes it there\n"
   },
   "stderr": {
     "text": ""
@@ -39,28 +39,28 @@
       "root": 0,
       "path": ".home/.config/nightshift/machine-id",
       "bytes": {
-        "text": "akdv\n"
+        "text": "j1d4\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/STOP",
       "bytes": {
-        "text": "stopped by owner · 2026-12-12 04:32:11 (UTC+04:00)\n"
+        "text": "stopped by owner · 2026-12-12 04:44:19 (UTC+04:00)\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "bytes": {
-        "text": "# 2. Two\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 201h 50m |\n| wall | 201h 50m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 04:32 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 04:32 (UTC+04:00) | 201h 50m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **201h 50m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1797726731 726631 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n-->\n<!-- /usage -->\n\nWorking.\n"
+        "text": "# 2. Two\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 202h 2m |\n| wall | 202h 2m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 04:44 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 04:44 (UTC+04:00) | 202h 2m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **202h 2m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1797727459 727359 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n-->\n<!-- /usage -->\n\nWorking.\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.shift-log-own",
       "bytes": {
-        "text": "8ee4ee33bac7b274\n"
+        "text": "a5bfc7deee5012e7\n"
       }
     },
     {
@@ -72,30 +72,30 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night/runtime/events/runtime-akdv.jsonl",
+      "path": ".nightshift/shifts/night/runtime/events/runtime-j1d4.jsonl",
       "bytes": {
-        "text": "{\"id\":\"fjnj\",\"at\":1797726731,\"kind\":\"owner-stop\",\"reason\":\"owner stop-work\"}\n"
+        "text": "{\"id\":\"ifpx\",\"at\":1797727459,\"kind\":\"owner-stop\",\"reason\":\"owner stop-work\"}\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/item-sessions/02-two-bb22.md.tsv",
       "bytes": {
-        "text": "- 1797000100 1797726731 726631 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n"
+        "text": "- 1797000100 1797727459 727359 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-log.md",
       "bytes": {
-        "text": "2026-12-12 04:32:11 (UTC+04:00) · stopped by owner\n"
+        "text": "2026-12-12 04:44:19 (UTC+04:00) · stopped by owner\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/marks.tsv",
       "bytes": {
-        "text": "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n1797726731\t2. Two.\t\tpause\t\n"
+        "text": "1797000000\tarm\t\t\t\tabcdef0123456789\n1797000100\t1. One.\t\ttick\t\n1797727459\t2. Two.\t\tpause\t\n"
       }
     },
     {
@@ -109,7 +109,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/usage/pauses.tsv",
       "bytes": {
-        "text": "1797726731\towner stop-work\n"
+        "text": "1797727459\towner stop-work\n"
       }
     },
     {

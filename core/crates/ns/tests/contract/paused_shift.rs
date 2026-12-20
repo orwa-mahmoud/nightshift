@@ -252,11 +252,12 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
     n.prepare();
     n.work();
     let id = n.id();
-    assert!(!id.is_empty());
+    assert_ne!(id, "");
 
     // Its owner stops it an hour in, then again; its session clocks out.
     n.later(HOUR);
-    n.stop("lunch");
+    let said = n.stop("lunch");
+    assert!(said.contains("paused its folder stays whole"), "{said}");
     let log = n.text("shifts/night/runtime/usage/pauses.tsv");
     n.stop("still lunch");
     n.hook("clock-out-gate");
@@ -269,7 +270,12 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
     // The next day Start prepares it twice. It goes on with its first tool call, not before.
     n.later(DAY);
     n.prepare();
-    n.prepare();
+    let said = n.prepare();
+    assert!(
+        said.contains("ok resume night goes on in its own folder, paused since ")
+            && said.contains(": stopped by the owner\n"),
+        "{said}"
+    );
     assert!(n.history().open().is_some(), "nothing has worked yet");
     n.work();
     assert_eq!(n.id(), id, "the same shift");
@@ -433,4 +439,54 @@ fn a_title_alone_never_chooses_the_shift_that_goes_on() {
     assert!(out.contains("night is finished"), "{out}");
     let (out, code) = start("--plan", "night");
     assert!(code == 0 && out.contains("ok run night-shift-2\n"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
+    use crate::app_start::{until, App, Person, CLAUDE_COPY, SHIFT};
+    use serde_json::Value;
+
+    let person = Person::new("paused-app", &[CLAUDE_COPY]);
+    let app = App::opened_from(&person, CLAUDE_COPY);
+    let shift = format!("{}/night-work", app.shifts());
+    let history = || app.call("GET", &shift, &Value::Null).1["history"].clone();
+    // The worker's first tool call, in the conversation it binds.
+    let works = || {
+        person.f.file(
+            &format!("{SHIFT}/runtime/.shift-session"),
+            &format!("{SESSION}\n\n\n\nclaude\n"),
+        );
+        let site = Site::open(&person.f.project, Some("night-work".to_owned())).expect("the site");
+        nightshift_infra::pulse::marks(&site, SESSION, None).expect("the call is recorded");
+    };
+
+    assert_eq!(app.start("claude").0, 200);
+    works();
+    let running = history();
+    assert!(running["startedAt"].is_string(), "{running}");
+    assert_eq!(running["pauses"], serde_json::json!([]));
+
+    let (status, said) = app.call(
+        "POST",
+        &format!("{shift}/stop"),
+        &serde_json::json!({ "reason": "for tonight" }),
+    );
+    assert_eq!(status, 200, "{said}");
+    let paused = history();
+    assert_eq!(paused["pauses"][0]["why"], "owner", "{paused}");
+    assert_eq!(paused["pauses"][0]["said"], "for tonight");
+    assert_eq!(paused["pauses"][0]["to"], Value::Null);
+    assert_eq!(app.call("GET", &shift, &Value::Null).1["state"], "stopped");
+
+    crate::recovery::end_worker(&person, SHIFT);
+    until("the watchman outlived the stop", || {
+        person.watchman().is_none()
+    });
+    let (status, said) = app.start("claude");
+    assert_eq!(status, 200, "{said}");
+    works();
+    let resumed = history();
+    assert_eq!(resumed["pauses"].as_array().map(Vec::len), Some(1));
+    assert!(resumed["pauses"][0]["to"].is_string(), "{resumed}");
 }
