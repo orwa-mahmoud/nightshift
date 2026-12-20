@@ -221,6 +221,43 @@ pub fn model_lines(text: &str) -> String {
         .fold(String::new(), |out, line| out + line + "\n")
 }
 
+/// The text without the blocks the runtime writes into it and its line that names the item, and
+/// with each run of blank lines as one: what a person or an agent wrote. A block that never closes
+/// is text like any other.
+#[must_use]
+pub fn authored(text: &str) -> String {
+    let all: Vec<&str> = lines(text).map(bare).collect();
+    let mut out: Vec<&str> = Vec::new();
+    let mut at = 0;
+    while at < all.len() {
+        let line = all[at];
+        let end = Written::ALL
+            .into_iter()
+            .find(|b| b.opens(line))
+            .and_then(|b| (at + 1..all.len()).find(|&end| b.closes(all[end])));
+        if let Some(end) = end {
+            at = end + 1;
+            continue;
+        }
+        at += 1;
+        let named = line.starts_with("<!-- item: ") && line.ends_with("-->");
+        let extra = blank(line) && out.last().is_none_or(|l| blank(l));
+        if !named && !extra {
+            out.push(line);
+        }
+    }
+    while out.last().is_some_and(|l| blank(l)) {
+        out.pop();
+    }
+    out.join("\n")
+}
+
+/// Whether the text holds what the runtime measured: a usage or a commands block.
+#[must_use]
+pub fn is_measured(text: &str) -> bool {
+    lines(text).any(|l| Written::Usage.opens(l) || Written::Commands.opens(l))
+}
+
 /// A block the runtime writes into a receipt.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Written {

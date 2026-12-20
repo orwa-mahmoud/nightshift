@@ -98,6 +98,7 @@ pub mod recovery;
 pub mod repositories;
 pub mod retention;
 pub mod reviews;
+pub mod revise;
 pub mod revival;
 pub mod room;
 pub mod rule_change;

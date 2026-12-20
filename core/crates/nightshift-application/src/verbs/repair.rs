@@ -46,6 +46,9 @@ struct Args {
     check: bool,
 }
 
+/// What a repair says, and whether it looked only and found something still to file.
+type Told = (String, bool);
+
 fn parse(args: &[String]) -> Result<Args, Stop> {
     let mut a = Args::default();
     let mut i = 0;
@@ -204,7 +207,7 @@ fn rerun(ws: &Path, site: &Site, j: &Journal) -> Rerun {
     )
 }
 
-fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String, Stop> {
+fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, Stop> {
     let named = if j.run.is_empty() {
         "the shift"
     } else {
@@ -231,7 +234,8 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
     if !j.run.is_empty() && !run_dir.is_dir() {
         return already_filed(site, j, (named, &dest), (&whole, check));
     }
-    if let Some(why) = live_writer(&own, j.whole) {
+    let writer = live_writer(&own, j.whole);
+    if let Some(why) = writer.as_ref().filter(|_| !check) {
         return Err(refuse(
             format!("archive of {named} is not resumed: {why}"),
             "let the shift end, or stop it with ns stop-shift, then run ns repair archive again",
@@ -255,10 +259,13 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
         );
     }
     if check {
-        if j.whole && j.run != UNNAMED_SHIFT {
-            out.push_str(&ahead(site, &whole));
+        if let Some(why) = &writer {
+            put!(out, "ok archive it cannot be finished yet: {why}\n");
         }
-        return Ok(out);
+        if j.whole && j.run != UNNAMED_SHIFT {
+            out.push_str(&ahead(&own, &whole));
+        }
+        return Ok((out, true));
     }
     let resumed = if j.run == UNNAMED_SHIFT {
         merge_unnamed(site, &filing, j)
@@ -272,11 +279,8 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
             return Err(Stop::Incomplete);
         }
         Rerun::Failed(said) => {
-            print!("{out}");
-            return Err(refuse(
-                format!("archive of {named} did not finish: {said}"),
-                "fix what it names, then run ns repair archive again; what was filed stays filed and what is live stays live",
-            ));
+            print!("{out}refuse archive of {named} did not finish: {said}\nrepair fix what it names, then run ns repair archive again; what was filed stays filed and what is live stays live\n");
+            return Err(Stop::Incomplete);
         }
     }
     let after = files_under(&dest).len();
@@ -285,7 +289,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<String
         "ok archive of {named} is complete: {after} records are in {}\n",
         j.dest
     );
-    Ok(out)
+    Ok((out, false))
 }
 
 /// What finishing the filing will do beside moving records: the open work it carries and the
@@ -352,7 +356,7 @@ fn already_filed(
     j: &Journal,
     (named, dest): (&str, &Path),
     (whole, check): (&Whole<'_>, bool),
-) -> Result<String, Stop> {
+) -> Result<Told, Stop> {
     if !is_plain_folder(dest) {
         return Err(refuse(
             format!(
@@ -363,10 +367,13 @@ fn already_filed(
         ));
     }
     if check {
-        return Ok(format!(
-            "ok archive of {named} had finished; {} records are in {}; only its note is left\n",
-            files_under(dest).len(),
-            j.dest
+        return Ok((
+            format!(
+                "ok archive of {named} moved every record; {} are in {}; its links and its note are left to settle\n",
+                files_under(dest).len(),
+                j.dest
+            ),
+            true,
         ));
     }
     // The folder moved; its links and the pages that list it may not have followed yet.
@@ -374,10 +381,13 @@ fn already_filed(
         return Err(Stop::Incomplete);
     }
     archive_journal::close(site, &j.run);
-    Ok(format!(
-        "ok archive of {named} had finished; {} records are in {}; its note is cleared\n",
-        files_under(dest).len(),
-        j.dest
+    Ok((
+        format!(
+            "ok archive of {named} had finished; {} records are in {}; its note is cleared\n",
+            files_under(dest).len(),
+            j.dest
+        ),
+        false,
     ))
 }
 
@@ -412,10 +422,12 @@ fn archive(a: &Args) -> Result<String, Stop> {
         ));
     }
     let mut out = String::new();
-    for j in &journals {
-        out.push_str(&resume_one(&ws, &site, j, a.check)?);
-    }
     let mut waits = false;
+    for j in &journals {
+        let (said, left) = resume_one(&ws, &site, j, a.check)?;
+        out.push_str(&said);
+        waits |= left;
+    }
     for left in &leftovers {
         // A folder nobody asked to file is only named until its own name is given.
         if a.check || a.run.is_empty() {
@@ -425,7 +437,7 @@ fn archive(a: &Args) -> Result<String, Stop> {
             out.push_str(&finish_leftover(&ws, &site, left)?);
         }
     }
-    if waits && !a.check {
+    if waits {
         print!("{out}");
         return Err(Stop::Incomplete);
     }
@@ -510,7 +522,7 @@ fn finish_leftover(ws: &Path, site: &Site, left: &Leftover) -> Result<String, St
             };
             archive_journal::open(site, &j)
                 .map_err(|e| blocked(format!("its journal was not written: {e}")))?;
-            resume_one(ws, site, &j, false)
+            resume_one(ws, site, &j, false).map(|(said, _)| said)
         }
     }
 }

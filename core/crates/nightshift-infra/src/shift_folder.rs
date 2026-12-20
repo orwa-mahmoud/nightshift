@@ -12,15 +12,22 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{blocks, Move};
 use nightshift_domain::inbox::{self, Piece};
-use nightshift_domain::layout::{shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER};
+use nightshift_domain::layout::{
+    shift_dir, shift_tail, AGENTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER,
+};
 use nightshift_domain::lifecycle::{Lifecycle, Release};
 use nightshift_domain::plan;
+use nightshift_domain::receipt_sessions::{authored, is_measured};
 
 use crate::carry_forward::Unfiled;
 use crate::filing_links::{is_link, link_on_the_way, moving, place};
+use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{filing_git, folder_move, lock, process, receipt_ledger, watchman_start, write};
+use crate::{
+    agent_news, agents, filing_git, folder_move, lock, process, receipt_ledger, watchman_start,
+    write,
+};
 
 /// The record in a filed shift's folder that says whose it is.
 pub const CLAIM: &str = ".shift-id";
@@ -65,18 +72,37 @@ fn members(live: &Path) -> Vec<PathBuf> {
 }
 
 /// Where the per-shift `key` is inside a shift's folder; `None` for a shared key or a pattern.
-fn tail<'a>(site: &'a Site, key: &str) -> Option<&'a str> {
+pub(crate) fn tail<'a>(site: &'a Site, key: &str) -> Option<&'a str> {
     site.table()
         .path_at(LAYOUT_VERSION, key)
         .and_then(shift_tail)
         .filter(|t| !t.contains('*'))
 }
 
-/// What still works in the shift's folder `live` or in one of its agents': a process that holds a
-/// lease or a lock, or a watchman.
+/// What still works on the shift in the folder `live`: a process that holds a lease or a lock there
+/// or in the folder of one of its agents, a watchman, or an agent that may still write.
 #[must_use]
 pub fn at_work(site: &Site, live: &Path) -> Option<String> {
-    members(live).iter().find_map(|dir| {
+    let shift = file_name(live);
+    let site = &site.for_shift(&shift);
+    let agents = agents::of(site, &shift);
+    let mut dirs = members(live);
+    // An agent may still be kept beside the shift it is of.
+    for agent in &agents {
+        let dir = shift_dir(site.state(), agent).map(|rel| site.state().root().join(rel));
+        dirs.extend(dir.filter(|d| !dirs.contains(d)));
+    }
+    process_in(site, &dirs).or_else(|| {
+        agents
+            .iter()
+            .find(|agent| agents::may_write(site, agent))
+            .map(|agent| format!("{} is still at work", agent_news::title(agent)))
+    })
+}
+
+/// The process that works in one of `dirs`.
+fn process_in(site: &Site, dirs: &[PathBuf]) -> Option<String> {
+    dirs.iter().find_map(|dir| {
         let whose =
             |what: &str, pid: &str| format!("{what} {pid} still runs for {}", dir.display());
         let at = |key: &str| tail(site, key).map(|t| dir.join(t));
@@ -202,13 +228,47 @@ pub fn settle_receipts(receipts: &Path) -> Vec<Unfiled> {
         .collect()
 }
 
+/// Finish every change to a record that a process which stopped left part way, in the folders
+/// whose records are changed in place while a shift is filed.
+///
+/// # Errors
+/// Another process still makes one, or a file cannot be read or written.
+pub fn recover_records(site: &Site, live: &Path, filed: &Path) -> io::Result<()> {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for root in [live, filed] {
+        let keys = ["punch-list", "snag-log", "shift-log", "receipts", "parked"];
+        for at in keys.into_iter().filter_map(|key| tail(site, key)) {
+            let at = root.join(at);
+            let dir = if at.extension().is_some() {
+                at.parent().map(Path::to_path_buf)
+            } else {
+                Some(at)
+            };
+            dirs.extend(dir);
+        }
+    }
+    let project = ["project-snag-log", "drafting-table"];
+    dirs.extend(
+        project
+            .into_iter()
+            .filter_map(|key| site.path(key)?.parent().map(Path::to_path_buf)),
+    );
+    dirs.extend(site.path("project-decisions"));
+    dirs.extend(site.path("drafts"));
+    dirs.sort();
+    dirs.dedup();
+    dirs.iter()
+        .filter(|dir| is_plain_folder(dir))
+        .try_for_each(|dir| recover(dir))
+}
+
 /// How two copies of one file stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pair {
     /// Only the live side has it.
     Missing,
     Same,
-    /// Both have it, and what the live one holds can be added to the filed one.
+    /// Both have it, and the two make one record.
     Mergeable,
     Differs,
 }
@@ -472,17 +532,22 @@ impl Filing<'_> {
         if !is_plain_file(&live) || !there.is_file() {
             return Pair::Differs;
         }
-        let (Ok(a), Ok(b)) = (fs::read(&live), fs::read(&filed)) else {
-            return Pair::Differs;
-        };
+        match (fs::read(&live), fs::read(&filed)) {
+            (Ok(a), Ok(b)) => self.pair_of(rel, &a, &b),
+            _ => Pair::Differs,
+        }
+    }
+
+    /// How two contents of the file `rel` stand, the live one `a` and the filed one `b`.
+    fn pair_of(&self, rel: &Path, a: &[u8], b: &[u8]) -> Pair {
         // The filed folder's claim names the shift; the live one may not know its id yet.
         if a == b || rel == Path::new(CLAIM) {
             return Pair::Same;
         }
-        let (Ok(a), Ok(b)) = (String::from_utf8(a), String::from_utf8(b)) else {
+        let (Ok(a), Ok(b)) = (std::str::from_utf8(a), std::str::from_utf8(b)) else {
             return Pair::Differs;
         };
-        let (a, b) = self.read_from_the_archive(rel, &a, &b);
+        let (a, b) = self.read_from_the_archive(rel, a, b);
         if a == b || self.is_index(rel) {
             return Pair::Same;
         }
@@ -510,8 +575,9 @@ impl Filing<'_> {
         tail(self.site, "receipts-index").is_some_and(|t| Path::new(t) == rel)
     }
 
-    /// The filed text with what only the live one holds added, for the records that are filed in
-    /// parts: the punch list, the shift log, the snag log and the parking lot.
+    /// The two texts as one: the filed text with what only the live one holds added, for the
+    /// records that are filed in parts (the punch list, the shift log, the snag log and the parking
+    /// lot), and for any other page the one the runtime last wrote into, when nothing else differs.
     fn merged(&self, rel: &Path, live: &str, filed: &str) -> Option<String> {
         let is = |key: &str| tail(self.site, key).is_some_and(|t| Path::new(t) == rel);
         if is("punch-list") {
@@ -523,6 +589,8 @@ impl Filing<'_> {
         } else if rel == Path::new(IGNORE) {
             let more = live.lines().filter(|l| !filed.lines().any(|f| f == *l));
             Some(more.fold(ended(filed), |out, l| out + l + "\n"))
+        } else if rel.extension().is_some_and(|x| x == "md") {
+            one_page(live, filed).map(str::to_owned)
         } else {
             None
         }
@@ -572,36 +640,54 @@ impl Filing<'_> {
                 link.display()
             ));
         }
-        let gone = || {
-            fs::remove_file(&live).map_err(|e| {
-                format!(
-                    "{} holds it, but the live copy could not be removed: {e}",
-                    filed.display()
-                )
-            })
+        let kept = |e: io::Error| {
+            format!(
+                "{} holds it, but the live copy could not be removed: {e}",
+                filed.display()
+            )
         };
-        match self.pair(rel) {
-            Pair::Missing => move_file(&live, &filed),
-            Pair::Same => gone(),
-            Pair::Mergeable => {
-                let read = |p: &Path| {
-                    fs::read_to_string(p).map_err(|e| format!("{} cannot be read: {e}", p.display()))
-                };
-                let (a, b) = self.read_from_the_archive(rel, &read(&live)?, &read(&filed)?);
-                let now = self
-                    .merged(rel, &a, &b)
-                    .ok_or("it changed while it was filed; file the shift again")?;
-                write::replace(&filed, &now)
-                    .map_err(|e| format!("{} was not written: {e}", filed.display()))?;
-                if read(&filed)? != now {
-                    return Err(format!("{} does not read back as written", filed.display()));
-                }
-                gone()
-            }
-            Pair::Differs => Err(format!(
+        let differs = || {
+            format!(
                 "a different file is already filed at {}; both are kept: compare them, leave the right one in the archive and delete the live one",
                 filed.display()
-            )),
+            )
+        };
+        let stands = self.pair(rel);
+        if stands == Pair::Missing {
+            return move_file(&live, &filed);
+        }
+        if is_link(&live) {
+            return match stands {
+                Pair::Same => fs::remove_file(&live).map_err(kept),
+                _ => Err(differs()),
+            };
+        }
+        let read =
+            |p: &Path| fs::read(p).map_err(|e| format!("{} cannot be read: {e}", p.display()));
+        if stands == Pair::Differs {
+            return Err(differs());
+        }
+        // Compared again as it is now: the live one leaves only while it still reads so.
+        let (a, b) = (read(&live)?, read(&filed)?);
+        match self.pair_of(rel, &a, &b) {
+            Pair::Same => {}
+            Pair::Mergeable => {
+                let (a, b) = (String::from_utf8_lossy(&a), String::from_utf8_lossy(&b));
+                let (a, b) = self.read_from_the_archive(rel, &a, &b);
+                let now = self.merged(rel, &a, &b).ok_or_else(differs)?;
+                write::replace(&filed, &now)
+                    .map_err(|e| format!("{} was not written: {e}", filed.display()))?;
+                if read(&filed)? != now.as_bytes() {
+                    return Err(format!("{} does not read back as written", filed.display()));
+                }
+            }
+            Pair::Missing | Pair::Differs => return Err(differs()),
+        }
+        match revise(&live, &a, None).map_err(kept)? {
+            Revised::Done => Ok(()),
+            Revised::Changed => {
+                Err("it changed while it was filed; file the shift again".to_owned())
+            }
         }
     }
 
@@ -644,8 +730,13 @@ impl Filing<'_> {
                 moving.relink_where(&text, &dir(self.live), &dir(self.filed), |as_is, named| {
                     !there(as_is) && there(named)
                 });
-            if now != text {
-                write::replace(&page, &now)?;
+            if now != text
+                && revise(&page, text.as_bytes(), Some(now.as_bytes()))? == Revised::Changed
+            {
+                return Err(io::Error::other(format!(
+                    "{} changed while its links were updated",
+                    page.display()
+                )));
             }
         }
         Ok(())
@@ -701,6 +792,19 @@ fn ended(text: &str) -> String {
     }
 }
 
+/// The page two copies are when they differ only in what the runtime writes into it: the live one,
+/// which it wrote to last, unless only the filed one holds what the runtime measured.
+#[must_use]
+pub(crate) fn one_page<'a>(live: &'a str, filed: &'a str) -> Option<&'a str> {
+    (authored(live) == authored(filed)).then(|| {
+        if is_measured(live) || !is_measured(filed) {
+            live
+        } else {
+            filed
+        }
+    })
+}
+
 /// The path as a Git ignore pattern that names it alone.
 fn ignore_pattern(path: &str) -> String {
     let mut out = String::new();
@@ -748,7 +852,7 @@ fn merged_list(live: &str, filed: &str) -> Option<String> {
 
 /// The filed log with the lines the live one gained after it, which an earlier attempt may have
 /// added already.
-fn merged_log(live: &str, filed: &str) -> String {
+pub(crate) fn merged_log(live: &str, filed: &str) -> String {
     let body = live
         .split_once('\n')
         .filter(|(head, _)| head.starts_with("# "))
@@ -807,6 +911,21 @@ mod tests {
             "# Snag Log\n\n---\n\n- a · fixed in x\n- b · ignored\n  why\nCarried forward: [c](y.md) · open when filed on d\n"
         );
         assert_eq!(merged_entries(live, &once), once);
+    }
+
+    #[test]
+    fn a_page_that_differs_only_in_what_the_runtime_writes_is_one_page() {
+        let early = "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md) · [next](./2.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\nfive\n<!-- /usage -->\n\nDone.\n";
+        let late = "# 1. One\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\n<!-- usage -->\nnine\n<!-- /usage -->\n\nDone.\n\n<!-- commands -->\n| ls |\n<!-- /commands -->\n\n<!-- item: 1. One -->\n";
+        assert_eq!(one_page(late, early), Some(late));
+        assert_eq!(one_page("# 1. One\n\nDone.\n", late), Some(late));
+        for other in [
+            "# 1. Two\n\nDone.\n",
+            "# 1. One\n\nDone. More.\n",
+            "# 1. One\n\n<!-- usage -->\nDone.\n",
+        ] {
+            assert_eq!(one_page(other, early), None, "{other}");
+        }
     }
 
     #[test]
