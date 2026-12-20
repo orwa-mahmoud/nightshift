@@ -29,6 +29,10 @@ const normalize = (text: string): string =>
     // An event's id is random, so the same event written twice carries two ids.
     .replace(/"id":"[a-z0-9]+"(?=,"at":)/g, '"id":"EVENT"');
 
+/** The digests of a log's lines, which hold the time each was written; the log itself is compared beside them. */
+const OWN_LINES = "/.shift-log-own";
+const contentOf = (path: string, text: string): string => (path.endsWith(OWN_LINES) ? text.replace(/^[0-9a-f]{16}$/gm, "DIGEST") : normalize(text));
+
 /** An event log is named by its writer and the computer that wrote it, which differ between the two runs. */
 const normalizePath = (path: string): string => path.replace(/(\/events\/[a-z]+)-[a-z0-9]+\.jsonl$/, "$1-MACHINE.jsonl");
 
@@ -41,7 +45,7 @@ const listing = async (root: string): Promise<[string, string][]> => {
       const path = normalizePath(relative(root, abs).split(sep).join("/"));
       if (entry.isSymbolicLink()) out.push([path, `symlink:${await readlink(abs)}`]);
       else if (entry.isDirectory()) await walk(abs);
-      else if (entry.isFile()) out.push([path, normalize(await readFile(abs, "utf8"))]);
+      else if (entry.isFile()) out.push([path, contentOf(path, await readFile(abs, "utf8"))]);
     }
   };
   await walk(root);
