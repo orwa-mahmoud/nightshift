@@ -8,7 +8,8 @@
 #   repository owner  workflows, this gate, the two rosters    the repository owner's login
 #
 # Each role includes the ones above it. The Release Please branch never counts its author: the
-# release app opens it, and a releaser's approval is what releases.
+# release app opens it, and a releaser's approval is what releases. The plugin's release that carries
+# a core just released is the core's release too, and .github/ship-plugin.sh merges it.
 
 # The release app's own login: the pull requests it opens after a release, naming the published
 # core or screens in the plugin, merge as a maintainer's do.
@@ -43,7 +44,7 @@ merge_authorization() {
     ($owner | ascii_downcase) as $owner |
     def access_file:
       . == ".github/MAINTAINERS" or . == ".github/RELEASERS" or . == ".github/CODEOWNERS" or
-      . == ".github/release-merge-gate.sh" or
+      . == ".github/release-merge-gate.sh" or . == ".github/ship-plugin.sh" or
       startswith(".github/workflows/") or startswith(".github/actions/");
     def touches(f): any($files[]; any(.filename, .previous_filename; strings | f));
     def rank:

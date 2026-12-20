@@ -7,7 +7,9 @@ name: release-please
 #
 #   core     builds every target once; the GitHub release assets, their checksums and the npm
 #            platform packages are those same files. Once all are published and read back with
-#            the same digests, a pull request moves the plugin's pin to the new core.
+#            the same digests, the plugin's pin moves to the new core and the plugin is released
+#            with it, both through pull requests this run merges once their checks pass. What else
+#            the plugin's open release pull request holds is released with it.
 #   plugin   ships the pinned cores and the newest screens that fit them: the native archives on
 #            the release, and nightshift-agents on npm.
 #   app      ships the screens alone: an archive with its checksum on the release, and
@@ -99,8 +101,11 @@ jobs:
     needs: [release-please, build-core]
     if: always() && !cancelled() && needs.build-core.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: release-merge-check
+    outputs:
+      version: ${{ steps.pin.outputs.version }}
+      pin_commit: ${{ steps.pin.outputs.commit }}
     permissions:
       actions: read # fetch the cores this run built
       contents: read
@@ -139,7 +144,7 @@ jobs:
         working-directory: app
         env:
           # The release app uploads the assets and opens the pin pull request as its own bot, so
-          # the pull request runs the checks main requires and a releaser approves it.
+          # the pull request runs the checks main requires.
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           set -eu
@@ -147,6 +152,59 @@ jobs:
           git config user.email 'nightshift-release[bot]@users.noreply.github.com'
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           node tools/release.ts core --binaries "$RUNNER_TEMP/binaries" --remote github --publish
+      - name: Name the pin this release proposed
+        id: pin
+        run: |
+          set -eu
+          version="$(cat core/version.txt)"
+          commit="$(git rev-parse --verify "refs/heads/release/pin-core-$version")"
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >>"$GITHUB_OUTPUT"
+
+  # Only a release a releaser merged goes on to the plugin, never a core published again by hand.
+  ship-plugin:
+    needs: [release-please, publish-core]
+    if: always() && !cancelled() && needs.publish-core.result == 'success' && needs.release-please.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: release-merge-check
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: read
+    env:
+      CORE_VERSION: ${{ needs.publish-core.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_GATE_APP_ID: ${{ vars.RELEASE_GATE_APP_ID }}
+      RELEASE_GATE_INSTALLATION_ID: ${{ vars.RELEASE_GATE_INSTALLATION_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Issue the release app token
+        id: app
+        env:
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: bash .github/release-merge-gate.sh release-token
+      - name: Merge the plugin's pin
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PIN_COMMIT: ${{ needs.publish-core.outputs.pin_commit }}
+        run: .github/ship-plugin.sh pin "$CORE_VERSION" "$PIN_COMMIT"
+      # The run the merge starts waits for this one, so the pull request is brought up to date here.
+      # That run creates the releases and publishes them.
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
+      - name: Release the plugin with the core
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          RELEASE_GATE_PRIVATE_KEY: ${{ secrets.RELEASE_GATE_PRIVATE_KEY }}
+        run: .github/ship-plugin.sh release "$CORE_VERSION"
 
   publish-app:
     needs: release-please

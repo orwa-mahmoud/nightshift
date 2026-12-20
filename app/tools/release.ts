@@ -13,7 +13,8 @@
  *   core     `--binaries` holds one `ns-<asset>[.exe]` per target, built once. The release assets,
  *            their SHA256SUMS and the npm platform packages are made from those same files. Once
  *            every one is published and read back with the same digest, a pull request moves the
- *            plugin's pin (`plugins/nightshift/runtime/core-release.tsv`) to this core.
+ *            plugin's pin (`plugins/nightshift/runtime/core-release.tsv`) to this core. The release
+ *            workflow merges it and releases the plugin (`.github/ship-plugin.sh`).
  *   plugin   The pinned cores (`--pin-file` names a pin other than the checkout's, such as one a
  *            pull request proposes) are fetched from their release and checked against the pin, the
  *            newest screens published for the pinned contract are fetched and checked, and the
@@ -70,6 +71,8 @@ const say = (line: string): void => {
 /** Where a release is published. Reads never change it. */
 interface Remote {
   readonly name: string;
+  /** How often a package just published is looked for, and the seconds between looks. */
+  readonly settles: { readonly looks: number; readonly seconds: number };
   uploadAsset(tag: string, file: string): void;
   /** Fetch a release's asset to `to`; false when it is not there. */
   downloadAsset(tag: string, name: string, to: string): boolean;
@@ -102,8 +105,12 @@ const folderRemote = (root: string): Remote => {
     if (writesLeft <= 0) fail(`the folder remote refused to write ${what}: NIGHTSHIFT_RELEASE_FOLDER_WRITES is used up`);
     writesLeft -= 1;
   };
+  // A dry run of a registry that shows a package some looks after it took it.
+  const hidden = new Map<string, number>();
+  const lag = Number(process.env.NIGHTSHIFT_RELEASE_FOLDER_LAG ?? 0);
   return {
     name: `folder ${root}`,
+    settles: { looks: 3, seconds: 0 },
     uploadAsset: (tag, file) => {
       write(`${tag}/${basename(file)}`);
       mkdirSync(join(root, "releases", tag), { recursive: true });
@@ -117,7 +124,9 @@ const folderRemote = (root: string): Remote => {
     },
     downloadPackage: (name, version, to) => {
       const file = join(root, "npm", `${name}-${version}.tgz`);
-      if (!existsSync(file)) return false;
+      const looks = hidden.get(file) ?? 0;
+      if (looks > 0) hidden.set(file, looks - 1);
+      if (looks > 0 || !existsSync(file)) return false;
       cpSync(file, to);
       return true;
     },
@@ -125,6 +134,7 @@ const folderRemote = (root: string): Remote => {
       write(`${name}@${version}`);
       mkdirSync(join(root, "npm"), { recursive: true });
       cpSync(tarball, join(root, "npm", `${name}-${version}.tgz`));
+      hidden.set(join(root, "npm", `${name}-${version}.tgz`), lag);
       const all = tags();
       all[name] = { ...all[name], ...Object.fromEntries(packageTags.map((tag) => [tag, version])) };
       writeFileSync(tagsFile, `${JSON.stringify(all, null, 2)}\n`);
@@ -152,13 +162,15 @@ const githubRemote = (): Remote => {
   };
   return {
     name: "github",
+    // npm takes a package at once and shows it within minutes.
+    settles: { looks: 40, seconds: 15 },
     uploadAsset: (tag, file) => {
       run("gh", ["release", "upload", tag, file], repoRoot);
     },
     downloadAsset: fetchAsset,
     downloadPackage: (name, version, to) => {
       const folder = mkdtempSync(join(fetched, "package-"));
-      const packed = attempt(...npm(["pack", `${name}@${version}`, "--silent", "--pack-destination", folder]));
+      const packed = attempt(...npm(["pack", `${name}@${version}`, "--silent", "--prefer-online", "--pack-destination", folder]));
       const file = packed?.trim().split("\n").at(-1);
       if (file === undefined || file === "" || !existsSync(join(folder, file))) return false;
       cpSync(join(folder, file), to);
@@ -264,6 +276,15 @@ const heldPackage = (remote: Remote, name: string, version: string): string | un
   return remote.downloadPackage(name, version, file) ? file : undefined;
 };
 
+/** A package just published, fetched once the registry shows it; undefined when it never does. */
+const settledPackage = (remote: Remote, name: string, version: string): string | undefined => {
+  for (let look = 1; ; look += 1) {
+    const held = heldPackage(remote, name, version);
+    if (held !== undefined || look >= remote.settles.looks) return held;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, remote.settles.seconds * 1000);
+  }
+};
+
 const digestOf = (file: string | undefined): string | undefined => (file === undefined ? undefined : contentDigest(file));
 
 const packageStep = (remote: Remote, tarball: string, name: string, version: string, tags: readonly string[]): Step => ({
@@ -332,7 +353,7 @@ const releaseCore = (remote: Remote, binaries: string, targets: readonly string[
     if (held === undefined || sha256(held) !== core.sha256) fail(`${core.name} on the release ${tag} does not read back as ${core.sha256}; the pin stays where it is`);
   }
   for (const p of packages) {
-    const held = heldPackage(remote, p.name, version);
+    const held = settledPackage(remote, p.name, version);
     if (held === undefined || memberDigest(held, p.member) !== p.core.sha256) fail(`${p.name}@${version} on npm does not read back with the ${p.core.asset} core; the pin stays where it is`);
   }
   say("  verified  every published file reads back with its digest");

@@ -39,12 +39,15 @@ fail() {
 }
 
 # release <remote> <arguments…> — the release tool against a folder remote; its output in $out.
-# The remote takes at most $writes writes when that is set, as a publish cut off part way would.
+# The remote takes at most $writes writes when that is set, as a publish cut off part way would, and
+# shows a package only $lag looks after it took it.
 writes=""
+lag=""
 release() {
   remote="$1"
   shift
-  out="$(cd "$repo/app" && NIGHTSHIFT_RELEASE_FOLDER_WRITES="${writes:-Infinity}" node tools/release.ts "$@" --remote "folder:$remote" 2>&1)"
+  out="$(cd "$repo/app" && NIGHTSHIFT_RELEASE_FOLDER_WRITES="${writes:-Infinity}" NIGHTSHIFT_RELEASE_FOLDER_LAG="${lag:-0}" \
+    node tools/release.ts "$@" --remote "folder:$remote" 2>&1)"
 }
 
 # held <remote> — every file the remote holds, one per line.
@@ -110,6 +113,20 @@ release "$r" core --binaries "$binaries" --targets "$targets" --publish || fail 
 [ -f "$r/pulls/release/pin-core-$core/$pin_path" ] || fail "the retry proposed no pin" "$out"
 [ "$(held "$r")" = "$(held "$work/core-only")" ] || fail "the retried release differs from an uninterrupted one"
 ok "the retry keeps what was published, publishes the rest and proposes the pin"
+
+# npm shows a package some looks after it took it.
+r="$work/late-registry"
+lag=2
+release "$r" core --binaries "$binaries" --targets "$targets" --publish || fail "a package npm was late to show failed the release" "$out"
+[ -f "$r/pulls/release/pin-core-$core/$pin_path" ] || fail "a late registry left no pin" "$out"
+ok "a package npm is late to show is waited for"
+lag=9
+if release "$work/lost-package" core --binaries "$binaries" --targets "$targets" --publish; then
+  fail "a package npm never showed passed" "$out"
+fi
+[ ! -d "$work/lost-package/pulls" ] || fail "a package npm never showed was pinned"
+lag=""
+ok "a package npm never shows stops before the pin"
 
 # A published file whose content changed.
 printf 'changed\n' >"$r/releases/core-v$core/contract.txt"
