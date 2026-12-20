@@ -10,7 +10,7 @@ import { stubFetch } from "../../../test/fetch-stub";
 import { ChatView } from "./ChatView";
 
 const DETAIL: SessionDetail = {
-  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, runId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
+  session: { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "assistant", projectId: null, shiftId: null, title: "Which runs ended?", state: "working", createdAt: "2026-12-06T05:00:00Z", character: { character: null, from: null } },
   entries: [
     { kind: "message", role: "person", host: null, at: "2026-12-06T05:00:00Z", text: "Which runs ended?" },
     { kind: "message", role: "agent", host: "codex", at: "2026-12-06T05:00:05Z", text: "Two runs ended." },
@@ -128,23 +128,23 @@ describe("a session about a run", () => {
 
   it("asks which run when several are going, and starts bound to the one picked", async () => {
     const started: unknown[] = [];
-    const run = (id: string, title: string) => ({ id, title, role: "shift", archive: null, state: "armed" });
+    const run = (id: string, title: string) => ({ id, title, role: "coordinator", archive: null, state: "armed" });
     stubFetch(({ url, method, body }) => {
       if (method === "POST" && url === "/api/chat/sessions") {
         started.push(body);
-        return json({ ...DETAIL.session, id: "s9", purpose: "run", projectId: "p1", runId: (body as { runId: string }).runId });
+        return json({ ...DETAIL.session, id: "s9", purpose: "shift", projectId: "p1", shiftId: (body as { shiftId: string }).shiftId });
       }
       if (method !== "GET") return new Response(null, { status: 204 });
       if (url === "/api/chat/sessions") return json({ hosts: ["claude"], sessions: [] });
       if (url === "/api/agents") return json(OVERVIEW);
       if (url === "/api/agents/claude") return json(CLAUDE);
       if (url === "/api/settings") return json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
-      if (url === "/api/projects/p1/runs") return json({ runs: [run("export-notes", "Export notes"), run("tidy-logs", "Tidy logs"), { ...run("old", "Old"), state: "ended" }] });
+      if (url === "/api/projects/p1/shifts") return json({ shifts: [run("export-notes", "Export notes"), run("tidy-logs", "Tidy logs"), { ...run("old", "Old"), state: "ended" }] });
       return json(DETAIL);
     });
     renderWithProviders(
       <MemoryRouter>
-        <ChatView sessionId={null} place="panel" purpose="run" projectId="p1" />
+        <ChatView sessionId={null} place="panel" purpose="shift" projectId="p1" />
       </MemoryRouter>,
     );
     const user = userEvent.setup();
@@ -157,6 +157,6 @@ describe("a session about a run", () => {
     expect(screen.queryByRole("option", { name: "Old" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(started).toHaveLength(1); });
-    expect(started[0]).toMatchObject({ purpose: "run", projectId: "p1", runId: "tidy-logs" });
+    expect(started[0]).toMatchObject({ purpose: "shift", projectId: "p1", shiftId: "tidy-logs" });
   });
 });

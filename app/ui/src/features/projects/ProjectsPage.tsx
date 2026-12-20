@@ -185,7 +185,7 @@ const projectsColumnsOf = (t: TFunction<typeof NAMESPACES.projects>, click: Clic
     key: "runs",
     header: t("columns.runs"),
     sortable: true,
-    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastRun?.lastActivityAt ?? "",
+    sortValue: (project) => nowOf(project.id)?.running[0]?.lastActivityAt ?? nowOf(project.id)?.lastShift?.lastActivityAt ?? "",
     accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <ProjectRuns now={now} />}</NowCell>,
   },
   { key: "waiting", header: t("columns.waiting"), sortable: true, sortValue: (project) => nowOf(project.id)?.openDecisions.total ?? 0, accessor: (project) => <NowCell now={nowOf(project.id)}>{(now) => <><ProjectDecisions now={now} /><ProjectFindings now={now} /></>}</NowCell> },
@@ -393,7 +393,7 @@ export const ProjectsPage = () => {
       descriptor: {
         key: "project.open",
         kind: ACTION_KINDS.navigate,
-        description: "Open a project's page: its runs, plans, decisions and history.",
+        description: "Open a project's page: its shifts, plans, decisions and history.",
         projectArgument: "projectId",
         arguments: {
           type: "object",

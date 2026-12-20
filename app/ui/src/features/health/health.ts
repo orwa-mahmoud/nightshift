@@ -19,7 +19,7 @@ const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEAL
  * A finding about the computer is the same in every run's report: it is shown once, with no run.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
-  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: aboutComputer(finding) ? null : report.run, finding })));
+  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: aboutComputer(finding) ? null : report.shift, finding })));
   const seen = new Set<string>();
   const once = all.filter(({ finding }) => {
     if (!aboutComputer(finding)) return true;
@@ -40,7 +40,7 @@ export const splitComputer = (projects: readonly ProjectHealth[]): { readonly co
   const first = projects.find((health) => health.reports.some((report) => report.findings.some(aboutComputer)));
   if (first === undefined) return { computer: null, projects: own };
   const findings = projects.flatMap((health) => health.reports.flatMap((report) => report.findings.filter(aboutComputer)));
-  return { computer: { ...first, reports: [{ run: null, findings }] }, projects: own };
+  return { computer: { ...first, reports: [{ shift: null, findings }] }, projects: own };
 };
 
 /** How many findings a project has at each level. */

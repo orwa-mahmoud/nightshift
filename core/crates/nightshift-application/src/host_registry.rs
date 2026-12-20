@@ -376,10 +376,10 @@ fn offers_json(host: &str) -> Value {
     let set = |name| hosts::field(host, name).is_some_and(|v| !v.is_empty());
     offers(host).map_or(Value::Null, |o| {
         json!({
-            "chat": o.chat, "worker": o.worker, "schedule": o.schedule,
+            "chat": o.chat, "shift": o.worker, "schedule": o.schedule,
             "signInProbe": set("AUTH_ARGS"), "apiKey": set("KEY_ENV"),
             "pluginInstall": set("PLUGIN_INSTALL"),
-            "chatEffort": o.chat_effort.key(), "workerEffort": o.worker_effort.key(),
+            "chatEffort": o.chat_effort.key(), "shiftEffort": o.worker_effort.key(),
             "chatCompact": o.chat && chat_compact(host).is_some(),
         })
     })

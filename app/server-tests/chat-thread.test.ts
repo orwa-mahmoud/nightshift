@@ -104,7 +104,7 @@ describe("a conversation's events", () => {
 
   it("keeps every event in order, replays what a page missed once, and marks a turn cut short and a switch", async () => {
     const session = (await (await post(CHAT_PATHS.sessions, { host: "claude", purpose: "assistant" })).json()) as ChatSessionSummary;
-    expect(session.runId).toBeNull();
+    expect(session.shiftId).toBeNull();
     expect((await post(CHAT_PATHS.messages(session.id), { text: "Fix the heading." })).status).toBe(202);
 
     // The page goes away while the command runs: what it last heard is the call, not its result.
@@ -234,12 +234,12 @@ describe("a conversation's events", () => {
 
   it("binds a run session to one run, and remembers how much of each tool call to show", async () => {
     const projectId = projectIdOf(join(root, "harbor"));
-    const named = await post(CHAT_PATHS.sessions, { host: "claude", purpose: "run", projectId, runId: "tidy-logs" });
+    const named = await post(CHAT_PATHS.sessions, { host: "claude", purpose: "shift", projectId, shiftId: "tidy-logs" });
     expect(named.status).toBe(200);
-    expect(((await named.json()) as ChatSessionSummary).runId).toBe("tidy-logs");
-    expect((await post(CHAT_PATHS.sessions, { host: "claude", purpose: "run", projectId, runId: "no-such-run" })).status).toBe(400);
+    expect(((await named.json()) as ChatSessionSummary).shiftId).toBe("tidy-logs");
+    expect((await post(CHAT_PATHS.sessions, { host: "claude", purpose: "shift", projectId, shiftId: "no-such-shift" })).status).toBe(400);
     const plan = (await (await post(CHAT_PATHS.sessions, { host: "claude", purpose: "plan", projectId })).json()) as ChatSessionSummary;
-    expect(plan.runId).toBeNull();
+    expect(plan.shiftId).toBeNull();
 
     const before = (await (await fetch(`${app.url}${SETTINGS_PATHS.settings}`, { headers: headers() })).json()) as SettingsResponse;
     expect(before.settings.showToolCalls).toBe(true);

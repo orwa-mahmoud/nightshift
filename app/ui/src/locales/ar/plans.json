@@ -19,7 +19,7 @@
   "defaults": {
     "label": "افتراضيات المشروع",
     "coordinator": "المنسّق",
-    "helper": "المعاون",
+    "builder": "المعاون",
     "reviewer": "المراجع",
     "notSet": "غير محدد"
   },

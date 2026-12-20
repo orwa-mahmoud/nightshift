@@ -1,20 +1,20 @@
-import type { RunDetail } from "@contracts/runs";
-import { EVIDENCE_KINDS, ITEM_STATES, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
+import { EVIDENCE_KINDS, ITEM_STATES, RECEIPT_KINDS, SHIFT_PLACES, AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { describe, expect, it } from "vitest";
 import { evidenceGroups } from "./run-records";
 
 const RECEIPTS = ".nightshift/runs/night/receipts";
 
-const run: RunDetail = {
+const run: ShiftDetail = {
   id: "night",
-  place: RUN_PLACES.live,
+  place: SHIFT_PLACES.live,
   archive: null,
   filedOn: null,
-  role: RUN_ROLES.shift,
-  lane: null,
+  role: AGENT_ROLES.coordinator,
+  number: null,
   parentId: null,
   itemId: null,
-  state: RUN_STATES.armed,
+  state: SHIFT_STATES.armed,
   title: "Night",
   open: 1,
   ticked: 1,
@@ -26,15 +26,15 @@ const run: RunDetail = {
   snags: null,
   messages: null,
   shiftLog: null,
-  helpers: [],
+  agents: [],
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
-  attempts: [],
+  competitions: [],
   waitingChanges: [],
   items: [
-    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, receiptId: "01-first-aa11", criteria: [], worker: null },
-    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, receiptId: "02-second-bb22", criteria: [], worker: null },
+    { number: 1, id: "aa11", title: "First.", state: ITEM_STATES.ticked, receiptId: "01-first-aa11", criteria: [], builder: null },
+    { number: 2, id: "bb22", title: "Second.", state: ITEM_STATES.open, receiptId: "02-second-bb22", criteria: [], builder: null },
   ],
   receipts: [
     { id: "02-second-bb22", itemId: "bb22", path: `${RECEIPTS}/02-second-bb22.md`, kind: RECEIPT_KINDS.receipt },

@@ -31,11 +31,11 @@ const Place = ({ projectId, finding }: Readonly<{ projectId: string; finding: Op
   const { t } = useTranslation(NAMESPACES.findings);
   return (
     <Text size="xs" c="dimmed" component="div" style={{ position: "relative", zIndex: 1 }}>
-      {finding.runId === null ? (
+      {finding.shiftId === null ? (
         t("project")
       ) : (
-        <Anchor component={Link} to={projectRunPath(projectId, finding.runId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
-          {finding.run}
+        <Anchor component={Link} to={projectRunPath(projectId, finding.shiftId)} size="xs" onClick={(event) => { event.stopPropagation(); }}>
+          {finding.shift}
         </Anchor>
       )}
       {finding.item !== null && <bdi>{` · ${finding.item.title}`}</bdi>}

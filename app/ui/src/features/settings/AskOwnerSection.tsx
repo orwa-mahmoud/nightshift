@@ -1,6 +1,6 @@
 import type { AskKey, AskOwnerChange, AskOwnerSettings } from "@contracts/plans";
 import { ASK_MODES, ASK_TIMEOUTS } from "@contracts/plans";
-import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Button, Group, NumberInput, SegmentedControl, Select, Stack, Text } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
@@ -13,21 +13,21 @@ import { useTranslation } from "react-i18next";
 import { SettingRow } from "./SettingRow";
 
 /** The three settings of one project or one run, each changed as soon as it is chosen. */
-const AskOwnerRows = ({ projectId, runId, scope }: Readonly<{ projectId: string; runId: string | null; scope: string }>) => {
+const AskOwnerRows = ({ projectId, shiftId, scope }: Readonly<{ projectId: string; shiftId: string | null; scope: string }>) => {
   const { t } = useTranslation(NAMESPACES.settings);
   const { t: tCommon } = useTranslation();
-  const settings = useAskOwner(projectId, runId);
-  const change = useSetAskOwner(projectId, runId);
+  const settings = useAskOwner(projectId, shiftId);
+  const change = useSetAskOwner(projectId, shiftId);
   const set = (next: AskOwnerChange) => { change.mutate(next); };
   /** For a run, a value of its own can be handed back so the project's answers again. */
   const own = (key: AskKey, current: AskOwnerSettings) =>
-    runId !== null && current[key].source === "run" ? (
+    shiftId !== null && current[key].source === "shift" ? (
       <Button size="compact-xs" variant="subtle" onClick={() => { set({ unset: [key] }); }}>
         {t("askOwner.useProject")}
       </Button>
     ) : null;
   const from = (key: AskKey, current: AskOwnerSettings) => {
-    if (runId === null) return "";
+    if (shiftId === null) return "";
     const source = t(`askOwner.source.${current[key].source}`);
     return ` ${source}`;
   };
@@ -105,7 +105,7 @@ export const AskOwnerSection = () => {
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = chosen !== null && listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? "");
   const runs = useProjectRuns(projectId === "" ? null : projectId);
-  const live = (runs.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
+  const live = (runs.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
 
   return (
     <Section title={t("askOwner.title")}>
@@ -120,13 +120,13 @@ export const AskOwnerSection = () => {
               <Select aria-labelledby={labelId} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} />
             )}
           </SettingRow>
-          <AskOwnerRows key={projectId} projectId={projectId} runId={null} scope="project" />
+          <AskOwnerRows key={projectId} projectId={projectId} shiftId={null} scope="project" />
           {live.map((run) => (
             <Stack key={run.id} gap={4}>
               <Text size="sm" fw={600}>
                 {t("askOwner.run", { name: run.title === "" ? run.id : run.title })}
               </Text>
-              <AskOwnerRows projectId={projectId} runId={run.id} scope={run.id} />
+              <AskOwnerRows projectId={projectId} shiftId={run.id} scope={run.id} />
             </Stack>
           ))}
         </Stack>

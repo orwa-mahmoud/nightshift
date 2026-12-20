@@ -101,14 +101,14 @@
     "commands": "コマンド",
     "heading": "節",
     "place": "位置",
-    "worker": "作成",
+    "builder": "作成",
     "review": "レビュー",
     "fallback": "引き継ぎ",
     "checks": "確認を実行するとき",
     "questions": "あなたにしか決められないとき",
     "hours": "続けてよい時間",
-    "main": "メインのエージェント",
-    "helpers": "ヘルパー",
+    "coordinator": "メインのエージェント",
+    "builders": "ヘルパー",
     "seat": "エージェントとモデル"
   },
   "by": {

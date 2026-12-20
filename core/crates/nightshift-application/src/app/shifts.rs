@@ -1,4 +1,4 @@
-//! A project's runs as the app shows them: every live and filed shift and its agents, read from
+//! A project's shifts as the app shows them: every live and filed shift and its agents, read from
 //! their records, and the actions a person takes on one, which go through the plugin's own verbs
 //! so the records keep one writer.
 
@@ -15,9 +15,9 @@ use nightshift_infra::checkouts;
 use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
 
-pub use super::records::RunError;
+pub use super::records::RecordError;
 use super::records::{
-    agents_of, current_id, filed_shifts, in_folder, layout, present, relative, run_dir, shared,
+    agents_of, current_id, filed_shifts, folder_of, in_folder, layout, present, relative, shared,
     text, unreadable, Filed,
 };
 
@@ -28,7 +28,7 @@ const RECEIPTS_INDEX: &str = "README.md";
 const RECEIPT_SUFFIX: &str = ".md";
 const EVENT_STREAM_SUFFIX: &str = ".jsonl";
 
-/// Which kind of run.
+/// Whose records they are: a shift's own, which are its Coordinator's, or an agent's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Shift,
@@ -39,15 +39,16 @@ impl Role {
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
-            Self::Shift => value("RUN_ROLES", "shift"),
-            Self::Agent(AgentRole::Builder) => value("RUN_ROLES", "helper"),
-            Self::Agent(AgentRole::Review(_)) => value("RUN_ROLES", "review"),
-            Self::Agent(AgentRole::Candidate(_)) => value("RUN_ROLES", "attempt"),
-            Self::Agent(AgentRole::Judge(_)) => value("RUN_ROLES", "judge"),
+            Self::Shift => value("AGENT_ROLES", "coordinator"),
+            Self::Agent(AgentRole::Builder | AgentRole::Candidate(_)) => {
+                value("AGENT_ROLES", "builder")
+            }
+            Self::Agent(AgentRole::Review(_)) => value("AGENT_ROLES", "reviewer"),
+            Self::Agent(AgentRole::Judge(_)) => value("AGENT_ROLES", "judge"),
         }
     }
 
-    /// The number of the candidate a Builder makes, or of a Judge; `None` for every other run.
+    /// The number of the candidate a Builder makes, or of a Judge; `None` for everyone else.
     #[must_use]
     pub fn number(self) -> Option<u32> {
         match self {
@@ -57,7 +58,7 @@ impl Role {
     }
 }
 
-/// What a file in a run's receipts folder is.
+/// What a file in a shift's receipts folder is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiptKind {
     /// An item's receipt.
@@ -79,7 +80,7 @@ impl ReceiptKind {
     }
 }
 
-/// A receipt of the run.
+/// A receipt of the shift.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReceiptLink {
     pub id: String,
@@ -88,7 +89,7 @@ pub struct ReceiptLink {
     pub kind: ReceiptKind,
 }
 
-/// A finding or a file the run kept as evidence.
+/// A finding or a file the shift kept as evidence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvidenceLink {
     pub id: String,
@@ -96,7 +97,7 @@ pub struct EvidenceLink {
     pub finding: bool,
 }
 
-/// A run's snag log.
+/// A shift's snag log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snags {
     pub path: String,
@@ -104,27 +105,27 @@ pub struct Snags {
     pub filed: Option<(String, String)>,
 }
 
-/// A run's messages.
+/// A shift's messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Thread {
     pub path: String,
     pub messages: Vec<(Sender, String, String)>,
 }
 
-/// A run's shift log.
+/// A shift's log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Log {
     pub path: String,
     pub lines: Vec<String>,
 }
 
-/// One run, read whole.
+/// One shift, read whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Run {
+pub struct Shift {
     pub id: String,
-    /// The archive folder a filed run is in, as the layout named it; none for a live run.
+    /// The archive folder a filed shift is in, as the layout named it; none for a live shift.
     pub archive: Option<String>,
-    /// The day a filed run was filed, or ended when its folder names no day.
+    /// The day a filed shift was filed, or ended when its folder names no day.
     pub filed_on: Option<String>,
     pub role: Role,
     pub parent_id: Option<String>,
@@ -142,20 +143,20 @@ pub struct Run {
     pub working_seconds: u64,
     pub paused_seconds: u64,
     /// The name `ns --shift` takes: the shift's folder, or `<shift>-<role>-<item>` for an agent. A
-    /// filed run keeps the one it had while live, which its records name it by.
-    pub run_name: String,
-    /// The run's folder.
+    /// filed shift keeps the one it had while live, which its records name it by.
+    pub live_name: String,
+    /// The shift's folder.
     pub dir: PathBuf,
 }
 
-impl Run {
+impl Shift {
     /// Items in `state`.
     #[must_use]
     pub fn count(&self, state: ItemState) -> usize {
         self.items.iter().filter(|i| i.state == state).count()
     }
 
-    /// A live run that never started and holds no item: the empty list setup leaves, with nothing to show.
+    /// A live shift that never started and holds no item: the empty list setup leaves, with nothing to show.
     #[must_use]
     pub fn is_empty_and_unstarted(&self) -> bool {
         self.archive.is_none()
@@ -175,8 +176,8 @@ impl Run {
 }
 
 /// Every plain file under `folder`, sorted.
-fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
-    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), RunError> {
+fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RecordError> {
+    fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), RecordError> {
         let (folders, files) = record_files::entries(dir).map_err(|e| unreadable(dir, &e))?;
         let mut names: Vec<(String, bool)> = folders
             .into_iter()
@@ -203,7 +204,7 @@ fn files_under(folder: &Path) -> Result<Vec<PathBuf>, RunError> {
     Ok(found)
 }
 
-/// Who a run folder is before its records are read.
+/// Who a shift folder is before its records are read.
 struct Identity {
     id: String,
     archive: Option<String>,
@@ -211,15 +212,15 @@ struct Identity {
     role: Role,
     parent_id: Option<String>,
     item_id: Option<String>,
-    run_name: String,
+    live_name: String,
 }
 
-/// The receipts of a run folder: `(id, project-relative path, text)`, by name.
+/// The receipts of a shift folder: `(id, project-relative path, text)`, by name.
 fn receipts_of(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
-) -> Result<Vec<(String, String, String)>, RunError> {
+) -> Result<Vec<(String, String, String)>, RecordError> {
     let folder = in_folder(table, dir, "receipts")?;
     let (_, files) = record_files::entries(&folder).map_err(|e| unreadable(&folder, &e))?;
     let mut out = Vec::new();
@@ -238,15 +239,15 @@ fn receipts_of(
     Ok(out)
 }
 
-/// The files a run kept as evidence, under its receipts' folders and its evidence folder, and the
+/// The files a shift kept as evidence, under its receipts' folders and its evidence folder, and the
 /// findings its findings file names, by id.
 fn evidence_of(
     table: &LayoutTable,
     project: &Path,
     dir: &Path,
     receipts: &[(String, String, String)],
-) -> Result<Vec<EvidenceLink>, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { in_folder(table, dir, key) };
+) -> Result<Vec<EvidenceLink>, RecordError> {
+    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts_dir = at("receipts")?;
     let evidence_dir = at("evidence")?;
     let findings_file = evidence_dir.join(FINDINGS_FILE);
@@ -292,8 +293,8 @@ fn load(
     dir: &Path,
     who: Identity,
     session_texts: &[String],
-) -> Result<Run, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { in_folder(table, dir, key) };
+) -> Result<Shift, RecordError> {
+    let at = |key: &str| -> Result<PathBuf, RecordError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
     let evidence = evidence_of(table, project, dir, &receipts)?;
 
@@ -329,7 +330,7 @@ fn load(
     if models.is_empty() {
         models = records::worker_model(text(&at("worker-result")?)?.as_deref());
     }
-    let read_with_path = |key: &str| -> Result<Option<(String, String)>, RunError> {
+    let read_with_path = |key: &str| -> Result<Option<(String, String)>, RecordError> {
         let file = at(key)?;
         Ok(text(&file)?.map(|t| (t, relative(project, &file))))
     };
@@ -359,12 +360,12 @@ fn load(
         who.archive.is_some(),
         records::unfinished(items.iter().map(|i| i.state)),
     );
-    let shift_name = records::agent_name_parts(&who.run_name)
-        .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
+    let shift_name = records::agent_name_parts(&who.live_name)
+        .map_or_else(|| who.live_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
     let (working_seconds, paused_seconds) =
-        records::session_time(&sessions, &who.run_name, &shift_name);
-    Ok(Run {
+        records::session_time(&sessions, &who.live_name, &shift_name);
+    Ok(Shift {
         title: records::punch_title(punch.as_deref())
             .or_else(|| who.item_id.clone())
             .unwrap_or_else(|| who.id.clone()),
@@ -385,7 +386,7 @@ fn load(
         models,
         working_seconds,
         paused_seconds,
-        run_name: who.run_name,
+        live_name: who.live_name,
         dir: dir.to_path_buf(),
     })
 }
@@ -397,8 +398,8 @@ fn shift_and_agents(
     dir: &Path,
     name: &str,
     filed: Option<&Filed>,
-    out: &mut Vec<Run>,
-) -> Result<(), RunError> {
+    out: &mut Vec<Shift>,
+) -> Result<(), RecordError> {
     if !records::is_shift_name(name) {
         return Ok(());
     }
@@ -420,11 +421,11 @@ fn shift_and_agents(
         role: Role::Shift,
         parent_id: None,
         item_id: None,
-        run_name: called.clone(),
+        live_name: called.clone(),
     };
     out.push(load(table, project, dir, who, &sessions)?);
     for (role, item, folder) in agents_of(dir)? {
-        let run_name = records::agent_name(&called, role, &item);
+        let live_name = records::agent_name(&called, role, &item);
         let who = Identity {
             id: records::listed_shift_id(archive, &records::agent_name(name, role, &item)),
             archive: archive.map(str::to_owned),
@@ -432,19 +433,19 @@ fn shift_and_agents(
             role: Role::Agent(role),
             parent_id: Some(id.clone()),
             item_id: Some(item),
-            run_name,
+            live_name,
         };
         out.push(load(table, project, &folder, who, &sessions)?);
     }
     Ok(())
 }
 
-/// Every run of the project at `project`, live then filed, each agent titled by its item and
+/// Every shift of the project at `project`, live then filed, each agent titled by its item and
 /// all sorted by id.
 ///
 /// # Errors
 /// The records are there but cannot be read.
-pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
+pub fn all(project: &Path) -> Result<Vec<Shift>, RecordError> {
     let table = layout()?;
     let root = project.join(STATE_FOLDER);
     let mut out = Vec::new();
@@ -470,45 +471,47 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
     }
     let titles: Vec<(String, String)> = out
         .iter()
-        .filter_map(|run| {
-            let parent = out.iter().find(|p| Some(&p.id) == run.parent_id.as_ref())?;
+        .filter_map(|shift| {
+            let parent = out
+                .iter()
+                .find(|p| Some(&p.id) == shift.parent_id.as_ref())?;
             let item = parent
                 .items
                 .iter()
-                .find(|i| Some(&i.id) == run.item_id.as_ref())?;
-            Some((run.id.clone(), item.title.clone()))
+                .find(|i| Some(&i.id) == shift.item_id.as_ref())?;
+            Some((shift.id.clone(), item.title.clone()))
         })
         .collect();
     for (id, title) in titles {
-        if let Some(run) = out.iter_mut().find(|r| r.id == id) {
-            run.title = title;
+        if let Some(shift) = out.iter_mut().find(|r| r.id == id) {
+            shift.title = title;
         }
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
 
-/// The run `id` and the agents that belong to it; an earlier id of a filed run names it too.
+/// The shift `id` and the agents that belong to it; an earlier id of a filed shift names it too.
 ///
 /// # Errors
-/// No such run, or its records cannot be read.
-pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
+/// No such shift, or its records cannot be read.
+pub fn one(project: &Path, id: &str) -> Result<(Shift, Vec<Shift>), RecordError> {
     let id = &current_id(&layout()?, project, id)?;
     let mut all = all(project)?;
     let at = all
         .iter()
         .position(|r| r.id == *id)
-        .ok_or(RunError::NotFound)?;
-    let run = all.remove(at);
+        .ok_or(RecordError::NotFound)?;
+    let shift = all.remove(at);
     let agents = all
         .into_iter()
         .filter(|r| r.parent_id.as_deref() == Some(id))
         .collect();
-    Ok((run, agents))
+    Ok((shift, agents))
 }
 
-/// The event streams of a run folder, each `(name, text)`; none when the run keeps no log.
-fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)>, RunError> {
+/// The event streams of a shift folder, each `(name, text)`; none when the shift keeps no log.
+fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)>, RecordError> {
     let folder = in_folder(table, dir, "events")?;
     let mut streams = Vec::new();
     for name in super::records::file_names(&folder, |n| n.ends_with(EVENT_STREAM_SUFFIX))? {
@@ -519,20 +522,20 @@ fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)
     Ok(streams)
 }
 
-/// The open decisions parked for `run`: those in its own folder, and those carried to the
+/// The open decisions parked for `shift`: those in its own folder, and those carried to the
 /// project's inbox that name it.
-fn open_decisions(project: &Path, run: &Run) -> Result<Vec<review::OpenDecision>, RunError> {
-    let own = format!("{}/", relative(&project.join(STATE_FOLDER), &run.dir));
+fn open_decisions(project: &Path, shift: &Shift) -> Result<Vec<review::OpenDecision>, RecordError> {
+    let own = format!("{}/", relative(&project.join(STATE_FOLDER), &shift.dir));
     let all = super::plans::all_decisions(project).map_err(|e| match e {
-        super::plans::PlansError::Unreadable(why) => RunError::Unreadable(why),
-        other => RunError::Unreadable(format!("the decisions of {}: {other:?}", run.id)),
+        super::plans::PlansError::Unreadable(why) => RecordError::Unreadable(why),
+        other => RecordError::Unreadable(format!("the decisions of {}: {other:?}", shift.id)),
     })?;
     Ok(all
         .into_iter()
         .filter(|d| d.status == super::plans::OPEN && !d.notice)
         .filter(|d| {
             d.path.starts_with(&own)
-                || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.run == run.run_name)
+                || (d.path.starts_with(super::plans::DECISIONS_DIR) && d.shift == shift.live_name)
         })
         .map(|d| review::OpenDecision {
             id: d.id,
@@ -542,26 +545,26 @@ fn open_decisions(project: &Path, run: &Run) -> Result<Vec<review::OpenDecision>
         .collect())
 }
 
-/// When the run's checks run and where they stand, for its page: the cadence, when they last ran,
-/// how many items are done since, and whether they are due. `None` when the run leaves the cadence
+/// When the shift's checks run and where they stand, for its page: the cadence, when they last ran,
+/// how many items are done since, and whether they are due. `None` when the shift leaves the cadence
 /// to words of its own, or names no check.
 ///
 /// # Errors
-/// The run's records cannot be read.
-pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
+/// The shift's records cannot be read.
+pub fn checking(project: &Path, shift: &Shift) -> Result<Option<Value>, RecordError> {
     let table = layout()?;
-    let punch = text(&in_folder(&table, &run.dir, "punch-list")?)?.unwrap_or_default();
+    let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = nightshift_infra::site::Site::open(project, None)
-        .map_err(|e| RunError::Unreadable(format!("the layout table: {e:?}")))?
-        .for_shift(&run.run_name);
+        .map_err(|e| RecordError::Unreadable(format!("the layout table: {e:?}")))?
+        .for_shift(&shift.live_name);
     let Some(checks) = nightshift_infra::pulse::checks::checks_of(&site, &punch) else {
         return Ok(None);
     };
     if gates.is_empty() {
         return Ok(None);
     }
-    let events = nightshift_domain::events::merge(&event_streams(&table, &run.dir)?).events;
+    let events = nightshift_domain::events::merge(&event_streams(&table, &shift.dir)?).events;
     let ticked: Vec<String> = nightshift_domain::punch::items(&punch)
         .into_iter()
         .filter(|i| i.state == ItemState::Ticked)
@@ -572,7 +575,7 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     let started = events.iter().map(|e| e.at).min().unwrap_or(now);
     let at =
         nightshift_domain::shift_choices::standing(checks, &events, &gates, &ticked, started, now);
-    let live = run.state == ShiftState::Armed;
+    let live = shift.state == ShiftState::Armed;
     Ok(Some(json!({
         "checks": checks.to_json(),
         "lastRanAt": at.last.map(nightshift_domain::calendar::utc_text),
@@ -581,43 +584,43 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     })))
 }
 
-/// What a run's page says beyond its records: every gate check with its attempts, and the
+/// What a shift's page says beyond its records: every gate check with its attempts, and the
 /// review summary. Agents' own logs count toward their shift.
 ///
 /// # Errors
-/// The run's records cannot be read.
+/// The shift's records cannot be read.
 pub fn insight(
     project: &Path,
-    run: &Run,
-    agents: &[Run],
-) -> Result<(Vec<review::Check>, review::Review), RunError> {
+    shift: &Shift,
+    agents: &[Shift],
+) -> Result<(Vec<review::Check>, review::Review), RecordError> {
     let table = layout()?;
-    let mut streams = event_streams(&table, &run.dir)?;
+    let mut streams = event_streams(&table, &shift.dir)?;
     for agent in agents {
         for (name, stream) in event_streams(&table, &agent.dir)? {
-            streams.push((format!("{}/{name}", agent.run_name), stream));
+            streams.push((format!("{}/{name}", agent.live_name), stream));
         }
     }
     let merged = nightshift_domain::events::merge(&streams);
     for line in &merged.unreadable {
         eprintln!(
             "ns ui: a line of the event log of shift {} is not an event: {line}",
-            run.id
+            shift.id
         );
     }
-    let punch = text(&in_folder(&table, &run.dir, "punch-list")?)?;
-    let checks = review::checks(punch.as_deref(), &run.items, &merged.events);
-    let receipts: Vec<(String, String)> = receipts_of(&table, project, &run.dir)?
+    let punch = text(&in_folder(&table, &shift.dir, "punch-list")?)?;
+    let checks = review::checks(punch.as_deref(), &shift.items, &merged.events);
+    let receipts: Vec<(String, String)> = receipts_of(&table, project, &shift.dir)?
         .into_iter()
         .map(|(id, _, markdown)| (id, markdown))
         .collect();
-    let receipts_dir = in_folder(&table, &run.dir, "receipts")?;
+    let receipts_dir = in_folder(&table, &shift.dir, "receipts")?;
     let mut mornings = Vec::new();
     for name in super::records::file_names(&receipts_dir, super::timeline::is_morning)? {
         mornings.extend(text(&receipts_dir.join(name))?);
     }
-    let decisions = open_decisions(project, run)?;
-    let summary = review::review(&run.items, &receipts, &checks, &decisions, &mornings);
+    let decisions = open_decisions(project, shift)?;
+    let summary = review::review(&shift.items, &receipts, &checks, &decisions, &mornings);
     Ok((checks, summary))
 }
 
@@ -625,39 +628,39 @@ pub fn insight(
 ///
 /// # Errors
 /// The layout names no place for the records.
-pub fn history(run: &Run) -> Result<Option<History>, RunError> {
-    if run.role != Role::Shift {
+pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
+    if shift.role != Role::Shift {
         return Ok(None);
     }
     let table = layout()?;
-    let at = |key: &str| in_folder(&table, &run.dir, key);
+    let at = |key: &str| in_folder(&table, &shift.dir, key);
     Ok(Some(shift_history::read_files(&shift_history::Files {
         usage: &at("usage")?,
         policy: &at("shift-policy")?,
         ended: &at("ended")?,
-        finished: run.state == ShiftState::Ended,
+        finished: shift.state == ShiftState::Ended,
     })))
 }
 
 /// A receipt's id, project-relative path, item and text.
 ///
 /// # Errors
-/// No such run or receipt, or it cannot be read.
+/// No such shift or receipt, or it cannot be read.
 pub fn receipt(
     project: &Path,
-    run_id: &str,
+    shift_id: &str,
     receipt_id: &str,
-) -> Result<(ReceiptLink, String), RunError> {
-    let (run, _) = one(project, run_id)?;
-    let link = run
+) -> Result<(ReceiptLink, String), RecordError> {
+    let (shift, _) = one(project, shift_id)?;
+    let link = shift
         .receipts
         .into_iter()
         .find(|r| r.id == receipt_id)
-        .ok_or(RunError::NotFound)?;
+        .ok_or(RecordError::NotFound)?;
     let table = layout()?;
     let file =
-        in_folder(&table, &run.dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
-    let markdown = text(&file)?.ok_or(RunError::NotFound)?;
+        in_folder(&table, &shift.dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
+    let markdown = text(&file)?.ok_or(RecordError::NotFound)?;
     Ok((link, markdown))
 }
 
@@ -681,26 +684,26 @@ pub fn image_type(path: &str) -> Option<&'static str> {
         .map(|(_, v)| *v)
 }
 
-/// An image from the run's receipts folder and its type.
+/// An image from the shift's receipts folder and its type.
 ///
 /// # Errors
-/// No such run or image, a path the app does not serve, or an image too large to send.
+/// No such shift or image, a path the app does not serve, or an image too large to send.
 pub fn image(
     project: &Path,
-    run_id: &str,
+    shift_id: &str,
     path: &str,
-) -> Result<(Vec<u8>, &'static str), RunError> {
-    let kind = image_type(path).ok_or(RunError::NotFound)?;
-    let dir = run_dir(project, run_id)?.ok_or(RunError::NotFound)?;
+) -> Result<(Vec<u8>, &'static str), RecordError> {
+    let kind = image_type(path).ok_or(RecordError::NotFound)?;
+    let dir = folder_of(project, shift_id)?.ok_or(RecordError::NotFound)?;
     let table = layout()?;
     let file = in_folder(&table, &dir, "receipts")?.join(path);
     let bytes = record_files::bytes(&file, number("RECEIPT_IMAGE_MAX_BYTES"))
         .map_err(|e| unreadable(&file, &e))?
-        .ok_or(RunError::NotFound)?;
+        .ok_or(RecordError::NotFound)?;
     Ok((bytes, kind))
 }
 
-/// What a run changed on its branch since it started.
+/// What a shift changed on its branch since it started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diff {
     pub branch: String,
@@ -709,10 +712,10 @@ pub struct Diff {
     pub patch: String,
 }
 
-/// Why a run shows no diff.
+/// Why a shift shows no diff.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NoDiff {
-    /// The run's records name no branch.
+    /// The shift's records name no branch.
     NoBranch,
     /// Git could not read `branch` in `folder`; `why` is Git's own report.
     Unreadable {
@@ -722,23 +725,23 @@ pub enum NoDiff {
     },
 }
 
-/// The run's diff, or why there is none. A workspace's is that of each repository in turn, every
+/// The shift's diff, or why there is none. A workspace's is that of each repository in turn, every
 /// path under its repository's name.
 ///
 /// # Errors
-/// No such run, or its records cannot be read.
-pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunError> {
-    let (run, _) = one(project, run_id)?;
+/// No such shift, or its records cannot be read.
+pub fn diff(project: &Path, shift_id: &str) -> Result<Result<Diff, NoDiff>, RecordError> {
+    let (shift, _) = one(project, shift_id)?;
     let table = layout()?;
-    let only = in_folder(&table, &run.dir, "shift-worktree")?;
-    let runtime = only.parent().unwrap_or(&run.dir);
+    let only = in_folder(&table, &shift.dir, "shift-worktree")?;
+    let runtime = only.parent().unwrap_or(&shift.dir);
     let several: Vec<PathBuf> = checkouts::records_in(runtime)
         .into_iter()
         .filter(|record| *record != only)
         .collect();
     if several.is_empty() {
         let worktree = text(&only)?;
-        let branch = text(&in_folder(&table, &run.dir, "shift-branch")?)?;
+        let branch = text(&in_folder(&table, &shift.dir, "shift-branch")?)?;
         return Ok(
             match records::shift_branch(worktree.as_deref(), branch.as_deref()) {
                 Some(at) => diff_of(project, &at, ""),
@@ -814,61 +817,61 @@ fn diff_of(project: &Path, at: &records::ShiftBranch, repository: &str) -> Resul
     })
 }
 
-/// The name the actions on the run `run_id` take. A filed run takes none: a live one that has its
+/// The name the actions on the shift `shift_id` take. A filed shift takes none: a live one that has its
 /// name now is another shift.
 ///
 /// # Errors
-/// No such live run, or its records cannot be read.
-pub fn action_name(project: &Path, run_id: &str) -> Result<String, RunError> {
-    let (run, _) = one(project, run_id)?;
-    if run.archive.is_some() {
-        return Err(RunError::NotFound);
+/// No such live shift, or its records cannot be read.
+pub fn action_name(project: &Path, shift_id: &str) -> Result<String, RecordError> {
+    let (shift, _) = one(project, shift_id)?;
+    if shift.archive.is_some() {
+        return Err(RecordError::NotFound);
     }
-    Ok(run.run_name)
+    Ok(shift.live_name)
 }
 
-/// One lane of an item's attempts as the run page shows it.
+/// The Builder of one candidate, or one Judge, as the shift's page shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AttemptLane {
+pub struct Competitor {
     pub number: usize,
-    /// Who works it: the seat its run recorded, else the one the item names.
+    /// Who works it: the seat its records hold, else the one the item names.
     pub seat: String,
-    /// `waiting` until its run exists, then `running`, `ended` or `stopped`.
+    /// `waiting` until it started, then `running`, `ended` or `stopped`.
     pub state: String,
-    pub run: Option<String>,
+    pub agent: Option<String>,
     pub branch: String,
     pub commits: String,
     /// Its own account, relative to the project, when it wrote one.
     pub account: Option<String>,
 }
 
-/// An item's several attempts: what it asks for, how each lane stands, and every verdict.
+/// An item's competition: what it asks for, how each candidate stands, and every verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ItemAttempts {
+pub struct ItemCompetition {
     pub item_id: String,
     pub plan: nightshift_domain::competition::Plan,
-    pub lanes: Vec<AttemptLane>,
-    pub judges: Vec<AttemptLane>,
+    pub candidates: Vec<Competitor>,
+    pub judges: Vec<Competitor>,
     pub verdicts: Vec<nightshift_domain::competition::Verdict>,
     /// The Judges' ballots and their count; `None` while no Judge was asked.
     pub judging: Option<nightshift_domain::judging::Judging>,
 }
 
-/// The attempts of every item of the run that asks for several. A lane whose run is gone shows
+/// The competition of every item of the shift that has one. A candidate whose agent is gone shows
 /// as the record kept it.
 ///
 /// # Errors
 /// The layout keeps no receipts folder.
-pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError> {
+pub fn competitions(project: &Path, shift: &Shift) -> Result<Vec<ItemCompetition>, RecordError> {
     use nightshift_infra::competition as on_disk;
-    let folder = in_folder(&layout()?, &run.dir, "receipts")?;
-    // A filed run has no live agents to read; its record says how each lane ended.
-    let site = run
+    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    // A filed shift has no live agents to read; its record says how each candidate ended.
+    let site = shift
         .archive
         .is_none()
-        .then(|| nightshift_infra::site::Site::open(project, Some(run.run_name.clone())).ok())
+        .then(|| nightshift_infra::site::Site::open(project, Some(shift.live_name.clone())).ok())
         .flatten();
-    Ok(run
+    Ok(shift
         .items
         .iter()
         .filter_map(|item| {
@@ -887,10 +890,10 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                 .map_or_default(|b| on_disk::load(&folder.join(b).join(on_disk::FILE)));
             let live = |judges: bool| {
                 site.as_ref()
-                    .map_or_default(|s| on_disk::agents(s, &run.run_name, &item.id, judges))
+                    .map_or_default(|s| on_disk::agents(s, &shift.live_name, &item.id, judges))
             };
             let now = live(false);
-            let lanes = (1..=plan.count)
+            let candidates = (1..=plan.count)
                 .map(|n| {
                     let kept = record.candidates.iter().find(|l| l.number == n);
                     let account = base
@@ -903,29 +906,29 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                         .filter(|f| f.is_file())
                         .map(|f| relative(project, &f));
                     match (now.iter().find(|l| l.number as usize == n), kept) {
-                        (Some(l), _) => AttemptLane {
+                        (Some(l), _) => Competitor {
                             number: n,
                             seat: l.seat.clone(),
                             state: l.state.word().to_owned(),
-                            run: Some(l.agent.clone()),
+                            agent: Some(l.agent.clone()),
                             branch: l.branch.clone(),
                             commits: l.commits.clone(),
                             account,
                         },
-                        (None, Some(l)) => AttemptLane {
+                        (None, Some(l)) => Competitor {
                             number: n,
                             seat: l.seat.clone(),
                             state: l.state.clone(),
-                            run: Some(l.agent.clone()).filter(|r| !r.is_empty()),
+                            agent: Some(l.agent.clone()).filter(|r| !r.is_empty()),
                             branch: l.branch.clone(),
                             commits: l.commits.clone(),
                             account,
                         },
-                        (None, None) => AttemptLane {
+                        (None, None) => Competitor {
                             number: n,
                             seat: plan.seats[n - 1].clone(),
                             state: "waiting".to_owned(),
-                            run: None,
+                            agent: None,
                             branch: String::new(),
                             commits: String::new(),
                             account,
@@ -935,20 +938,20 @@ pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError
                 .collect();
             let judges = live(true)
                 .into_iter()
-                .map(|l| AttemptLane {
+                .map(|l| Competitor {
                     number: l.number as usize,
                     seat: l.seat,
                     state: l.state.word().to_owned(),
-                    run: Some(l.agent),
+                    agent: Some(l.agent),
                     branch: String::new(),
                     commits: String::new(),
                     account: None,
                 })
                 .collect();
-            Some(ItemAttempts {
+            Some(ItemCompetition {
                 item_id: item.id.clone(),
                 plan,
-                lanes,
+                candidates,
                 judges,
                 verdicts: record.verdicts,
                 judging: record.judging,
@@ -965,14 +968,14 @@ pub struct ItemReview {
     pub review: nightshift_domain::review::Review,
 }
 
-/// The review record of every item of the run that has a receipt; an item nobody commented on or
+/// The review record of every item of the shift that has a receipt; an item nobody commented on or
 /// judged has an empty one.
 ///
 /// # Errors
 /// The layout keeps no receipts folder.
-pub fn reviews(run: &Run) -> Result<Vec<ItemReview>, RunError> {
-    let folder = in_folder(&layout()?, &run.dir, "receipts")?;
-    Ok(run
+pub fn reviews(shift: &Shift) -> Result<Vec<ItemReview>, RecordError> {
+    let folder = in_folder(&layout()?, &shift.dir, "receipts")?;
+    Ok(shift
         .items
         .iter()
         .filter_map(|item| {

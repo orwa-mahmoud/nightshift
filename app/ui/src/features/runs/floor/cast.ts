@@ -1,6 +1,6 @@
 import type { TimelineEvent, TimelineSeat } from "@contracts/timeline";
 import { TIMELINE_KINDS } from "@contracts/timeline";
-import { RUN_ROLES } from "@contracts/runs";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { SECOND_MS } from "@core/time";
 import { modelColourOf, modelNameOf } from "@shared/models/models";
 import { COORDINATOR, workerId } from "./replay";
@@ -81,7 +81,7 @@ const coordinatorStretches = (seats: readonly CastSeat[], known: Agent): readonl
 /** The agent a helper was: the seat of its role on its item that began nearest to when it joined. */
 const helperAgent = (seats: readonly CastSeat[], event: TimelineEvent, at: number): Agent =>
   seats
-    .filter((seat) => seat.role === (event.role ?? RUN_ROLES.helper) && seat.lane === event.lane && seat.itemId === event.itemId)
+    .filter((seat) => seat.role === (event.role ?? AGENT_ROLES.builder) && seat.number === event.number && seat.itemId === event.itemId)
     .reduce<CastSeat | null>((best, seat) => (best === null || Math.abs(seat.from * SECOND_MS - at) < Math.abs(best.from * SECOND_MS - at) ? seat : best), null) ?? UNKNOWN;
 
 const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastSeat[]): readonly Stretch[] => {
@@ -89,11 +89,11 @@ const helperStretches = (events: readonly TimelineEvent[], seats: readonly CastS
   const closed: Stretch[] = [];
   for (const event of events) {
     if (event.itemId === null) continue;
-    const id = workerId(event.role ?? RUN_ROLES.helper, event.lane, event.itemId);
+    const id = workerId(event.role ?? AGENT_ROLES.builder, event.number, event.itemId);
     const at = Date.parse(event.at);
     const begun = open.get(id);
-    if (event.kind === TIMELINE_KINDS.helperJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(seats, event, at), from: at });
-    if (event.kind === TIMELINE_KINDS.helperEnded && begun !== undefined) {
+    if (event.kind === TIMELINE_KINDS.agentJoined && begun === undefined) open.set(id, { workerId: id, agent: helperAgent(seats, event, at), from: at });
+    if (event.kind === TIMELINE_KINDS.agentEnded && begun !== undefined) {
       closed.push({ ...begun, to: at });
       open.delete(id);
     }

@@ -1,7 +1,7 @@
-import type { RunRole } from "./runs.js";
+import type { AgentRole } from "./shifts.js";
 
 /** One shift's timeline. The UI and the server read the path from here only. */
-export const TIMELINE_PATH = "/api/projects/:projectId/runs/:runId/timeline" as const;
+export const TIMELINE_PATH = "/api/projects/:projectId/shifts/:shiftId/timeline" as const;
 
 /**
  * What a shift's records can place on a clock. The words a person reads for each kind live in the
@@ -11,8 +11,8 @@ export const TIMELINE_KINDS = {
   start: "start",
   itemStarted: "item-started",
   itemFinished: "item-finished",
-  helperJoined: "helper-joined",
-  helperEnded: "helper-ended",
+  agentJoined: "agent-joined",
+  agentEnded: "agent-ended",
   /** The item closed stopped, without being done. */
   itemStopped: "item-stopped",
   usageLimit: "usage-limit",
@@ -22,7 +22,7 @@ export const TIMELINE_KINDS = {
   clockOut: "clock-out",
 } as const;
 
-/** Why a helper left an item before it was done. */
+/** Why an agent left an item before it was done. */
 export const LEAVE_REASONS = { outOfUsage: "out-of-usage", signedOut: "signed-out", crashed: "crashed", stuck: "stuck", takenOff: "taken-off" } as const;
 export type LeaveReason = (typeof LEAVE_REASONS)[keyof typeof LEAVE_REASONS];
 
@@ -36,13 +36,13 @@ export interface TimelineEvent {
   readonly itemId: string | null;
   readonly decisionId: string | null;
   readonly title: string | null;
-  /** For a helper's moment, what that helper is there for; null for every other moment. */
-  readonly role: Exclude<RunRole, "shift"> | null;
-  /** The lane an attempt or a judge works, from 1; null for every other moment. */
-  readonly lane: number | null;
-  /** A helper's end whose worker exited with a failure status. */
+  /** For an agent's moment, what that agent is there for; null for every other moment. */
+  readonly role: Exclude<AgentRole, "coordinator"> | null;
+  /** The number of the candidate a Builder makes, or of a Judge, from 1; null for every other moment. */
+  readonly number: number | null;
+  /** An agent's end whose process exited with a failure status. */
   readonly failed: boolean;
-  /** Why a helper left its item before it was done, when the records say; null for every other moment. */
+  /** Why an agent left its item before it was done, when the records say; null for every other moment. */
   readonly left: LeaveReason | null;
   /** The agent's own words about why it left; null when it said none. */
   readonly said: string | null;
@@ -55,13 +55,13 @@ export interface TimelineSeat {
   /** Epoch seconds it ended; null while the records name no end. */
   readonly to: number | null;
   readonly itemId: string;
-  /** What the helper was there for; null for the shift's own worker. */
+  /** What the agent was there for; null for the Coordinator. */
   readonly role: TimelineEvent["role"];
-  readonly lane: number | null;
+  readonly number: number | null;
   readonly host: string;
   /** Empty when the record names only the agent. */
   readonly model: string;
-  /** A subagent of the coordinator's own session held it, not a worker of its own. */
+  /** A subagent of the Coordinator's own session held it, not an agent with records of its own. */
   readonly subagent: boolean;
   /** The character its assignment names, by its id and the name it had then, and nothing else of it; null for none. */
   readonly character: { readonly id: string; readonly name: string } | null;
@@ -70,8 +70,8 @@ export interface TimelineSeat {
 /** What else a shift records about its items and its agents, besides the moments. */
 export const RECORD_KINDS = { review: "review", competition: "competition", competitionStep: "competition-step", allowance: "allowance" } as const;
 
-/** When something was recorded, at which item, and by whom: an agent by its role, lane and item; the coordinator with no role. */
-export type RecordStamp = Pick<TimelineEvent, "id" | "at" | "itemId" | "role" | "lane">;
+/** When something was recorded, at which item, and by whom: an agent by its role, number and item; the Coordinator with no role. */
+export type RecordStamp = Pick<TimelineEvent, "id" | "at" | "itemId" | "role" | "number">;
 
 /** What can happen in the review of an item's work. */
 export const REVIEW_STEPS = {
@@ -225,7 +225,7 @@ export type TimelineRecord = RecordStamp &
 
 export interface TimelineResponse {
   readonly projectId: string;
-  readonly runId: string;
+  readonly shiftId: string;
   readonly events: readonly TimelineEvent[];
   /** The shift's decisions as their records stand: notices are neither, and an ignored decision is answered. */
   readonly decisions: { readonly parked: number; readonly answered: number };

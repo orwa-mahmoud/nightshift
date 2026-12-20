@@ -1,5 +1,5 @@
-import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/runs";
-import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, RUN_PATHS } from "@contracts/runs";
+import type { CommentKind, ItemReview, ReceiptComment, ReviewAction, ReviewResponse, RevisionPlace } from "@contracts/shifts";
+import { COMMENT_KINDS, REVIEW_STANDINGS, REVISION_PLACES, SHIFT_PATHS } from "@contracts/shifts";
 import { SHIPPED_COMMENT_KIND } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Badge, Button, Code, Group, NumberInput, Paper, Select, Stack, Text, Textarea } from "@mantine/core";
@@ -22,16 +22,16 @@ const KIND_COLOURS = { [COMMENT_KINDS.note]: "gray", [COMMENT_KINDS.question]: "
 
 export interface ReviewTarget {
   readonly projectId: string;
-  readonly runId: string;
+  readonly shiftId: string;
   readonly receiptId: string;
 }
 
 /** Sends one review action for a receipt's item, and has the run read again so every count follows. */
-const useReviewAction = ({ projectId, runId, receiptId }: ReviewTarget) => {
+const useReviewAction = ({ projectId, shiftId, receiptId }: ReviewTarget) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(RUN_PATHS.receiptReview, { projectId, runId, receiptId }), "POST", action),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.run(projectId, runId) }),
+    mutationFn: (action: ReviewAction) => sendJson<ReviewResponse>(fillPath(SHIFT_PATHS.receiptReview, { projectId, shiftId, receiptId }), "POST", action),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.run(projectId, shiftId) }),
   });
 };
 

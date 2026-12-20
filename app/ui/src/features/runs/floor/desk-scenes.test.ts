@@ -121,9 +121,9 @@ describe("the scenes at the desks", () => {
     expect(before).toBe(0);
     stand(scene, "20:12");
     expect([seen("review-paper"), seen("item-paper")]).toEqual([1, sheets - 1]);
-    expect(inHandsOf("review-glasses")).toBe("review-a1aa");
+    expect(inHandsOf("review-glasses")).toBe("reviewer-a1aa");
     stand(scene, "20:15");
-    expect(inHandsOf("review-paper")).toBe("helper-a1aa");
+    expect(inHandsOf("review-paper")).toBe("builder-a1aa");
     stand(scene, "20:05");
     expect([seen("review-paper"), seen("item-paper")]).toEqual([0, sheets]);
   });
@@ -140,7 +140,7 @@ describe("the scenes at the desks", () => {
     expect([1, 2, 3].map((candidate) => find(`paper:${String(candidate)}`).position.y < 1)).toEqual([true, true, true]);
     expect(inHandsOf("paddle:1")).toBe("judge2-b2bb");
     stand(scene, "20:41");
-    expect(inHandsOf("trophy:2")).toBe("attempt2-b2bb");
+    expect(inHandsOf("trophy:2")).toBe("builder2-b2bb");
     stand(scene, "20:30");
     expect(seen("screen")).toBe(screens);
     expect([drawn.scene?.getObjectByName("trophy:2"), drawn.scene?.getObjectByName("paper:1")]).toEqual([undefined, undefined]);
@@ -150,7 +150,7 @@ describe("the scenes at the desks", () => {
     const scene = open();
     stand(scene, "20:38");
     const places = [1, 2, 3].map((candidate) => {
-      const builder = scene.plan?.desks.flatMap((desk) => desk.seats).find((seat) => seat.agentId === `attempt${String(candidate)}-b2bb`);
+      const builder = scene.plan?.desks.flatMap((desk) => desk.seats).find((seat) => seat.agentId === `builder${String(candidate)}-b2bb`);
       const paper = find(`paper:${String(candidate)}`).getWorldPosition(new Vector3());
       expect(Math.abs(paper.x - (builder?.at.x ?? NaN))).toBeLessThan(0.5);
       return paper;
@@ -192,7 +192,7 @@ describe("the scenes at the desks", () => {
     nextFrame(4);
     expect([scene.busy, drawn.scene?.getObjectByName("review-glasses")]).toEqual([true, undefined]);
     settle(scene);
-    expect(inHandsOf("review-glasses")).toBe("review-a1aa");
+    expect(inHandsOf("review-glasses")).toBe("reviewer-a1aa");
   });
 
   it("acts the last moment out to its end, then shows what a jump to it shows", () => {

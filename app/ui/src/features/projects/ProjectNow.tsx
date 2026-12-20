@@ -42,14 +42,14 @@ export const ProjectRuns = ({ now }: Readonly<{ now: ProjectOverview }>) => {
   if (now.running.length > 0) {
     return now.running.map((run) => (
       <Line key={run.link} strong icon={<IconPlayerPlay size={ICON} color="var(--mantine-color-teal-6)" style={{ flex: "none" }} />} to={run.link}>
-        {t("now.running", { run: run.run, done: run.itemsDone, total: run.items })}
+        {t("now.running", { run: run.shift, done: run.itemsDone, total: run.items })}
       </Line>
     ));
   }
-  if (now.lastRun === null) return null;
+  if (now.lastShift === null) return null;
   return (
-    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastRun.link}>
-      {[now.lastRun.lastActivityAt === null ? null : format.dateTime(now.lastRun.lastActivityAt), now.lastRun.run].filter((part) => part !== null).join(" · ")}
+    <Line icon={<IconHistory size={ICON} style={{ flex: "none" }} />} to={now.lastShift.link}>
+      {[now.lastShift.lastActivityAt === null ? null : format.dateTime(now.lastShift.lastActivityAt), now.lastShift.shift].filter((part) => part !== null).join(" · ")}
     </Line>
   );
 };
@@ -120,7 +120,7 @@ export const ProjectNow = ({ projectId }: Readonly<{ projectId: string }>) => {
       </Stack>
     );
   }
-  const quiet = now.running.length === 0 && now.lastRun === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
+  const quiet = now.running.length === 0 && now.lastShift === null && now.openDecisions.total === 0 && now.openFindings.total === 0 && now.plansWaiting.length === 0 && waitingDrafts(now) === 0;
   return (
     <Stack gap={4} data-testid="project-now">
       <ProjectRuns now={now} />

@@ -1,5 +1,5 @@
-import type { AttemptChoiceResponse, AttemptLane, AttemptVerdict, ItemAttempts, RunDetail } from "@contracts/runs";
-import { LANE_STATES, RUN_PATHS, RUN_PLACES, VERDICT_STANDINGS } from "@contracts/runs";
+import type { CandidateChoiceResponse, CompetitionAgent, CompetitionVerdict, ItemCompetition, ShiftDetail } from "@contracts/shifts";
+import { CANDIDATE_STATES, SHIFT_PATHS, SHIFT_PLACES, VERDICT_STANDINGS } from "@contracts/shifts";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Code, Group, MultiSelect, Paper, Select, Stack, Table, Text, Textarea } from "@mantine/core";
 import { errorCodeOf, sendJson } from "@shared/api/client";
@@ -16,10 +16,10 @@ const VERDICT_KEYS = {
   recommended: { alone: "attempts.recommended", combined: "attempts.recommendedWith" },
 } as const;
 
-const STATE_COLOURS = { [LANE_STATES.waiting]: "gray", [LANE_STATES.running]: "blue", [LANE_STATES.ended]: "teal", [LANE_STATES.stopped]: "orange" } as const;
+const STATE_COLOURS = { [CANDIDATE_STATES.waiting]: "gray", [CANDIDATE_STATES.running]: "blue", [CANDIDATE_STATES.ended]: "teal", [CANDIDATE_STATES.stopped]: "orange" } as const;
 
 /** The verdict in one line: what was taken or recommended, and what it combines. */
-const VerdictLine = ({ verdict }: Readonly<{ verdict: AttemptVerdict }>) => {
+const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const combined = verdict.with.length > 0;
   const chosen = verdict.standing === VERDICT_STANDINGS.chosen;
@@ -41,7 +41,7 @@ const VerdictLine = ({ verdict }: Readonly<{ verdict: AttemptVerdict }>) => {
   );
 };
 
-const LaneRow = ({ projectId, lane, taken }: Readonly<{ projectId: string; lane: AttemptLane; taken: boolean }>) => {
+const LaneRow = ({ projectId, lane, taken }: Readonly<{ projectId: string; lane: CompetitionAgent; taken: boolean }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   return (
     <Table.Tr data-testid="attempt-lane" data-lane={lane.number} data-state={lane.state} data-taken={taken}>
@@ -78,18 +78,18 @@ const LaneRow = ({ projectId, lane, taken }: Readonly<{ projectId: string; lane:
 };
 
 /** The person's own choice among the attempts that were made: one to take, others to bring parts from, and why. */
-const Choice = ({ projectId, run, attempts }: Readonly<{ projectId: string; run: RunDetail; attempts: ItemAttempts }>) => {
+const Choice = ({ projectId, run, attempts }: Readonly<{ projectId: string; run: ShiftDetail; attempts: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
-  const made = attempts.lanes.filter((lane) => lane.state !== LANE_STATES.waiting);
+  const made = attempts.candidates.filter((lane) => lane.state !== CANDIDATE_STATES.waiting);
   const [open, setOpen] = useState(false);
   const [take, setTake] = useState<string | null>(null);
   const [combine, setCombine] = useState<string[]>([]);
   const [why, setWhy] = useState("");
   const send = useMutation({
     mutationFn: () =>
-      sendJson<AttemptChoiceResponse>(fillPath(RUN_PATHS.itemAttempts, { projectId, runId: run.id, itemId: attempts.itemId }), "POST", {
+      sendJson<CandidateChoiceResponse>(fillPath(SHIFT_PATHS.itemCompetition, { projectId, shiftId: run.id, itemId: attempts.itemId }), "POST", {
         take: Number(take),
         ...(combine.length === 0 ? {} : { with: combine.map(Number) }),
         why: why.trim(),
@@ -149,7 +149,7 @@ const Choice = ({ projectId, run, attempts }: Readonly<{ projectId: string; run:
 /** Who judges, in the person's words. */
 const useJudgeWords = () => {
   const { t } = useTranslation(NAMESPACES.runs);
-  return (judge: ItemAttempts["judge"]): string => {
+  return (judge: ItemCompetition["judge"]): string => {
     const others = [...(judge.coordinator ? [t("attempts.judge.coordinator")] : []), ...judge.models];
     if (!judge.person) return others.join(", ");
     return others.length === 0 ? t("attempts.judge.person") : t("attempts.judge.personAfter", { others: others.join(", ") });
@@ -157,14 +157,14 @@ const useJudgeWords = () => {
 };
 
 /** One item's attempts: what it asked for, each lane, the judges, the verdict in force and the ones before it. */
-const ItemLanes = ({ projectId, run, attempts }: Readonly<{ projectId: string; run: RunDetail; attempts: ItemAttempts }>) => {
+const ItemLanes = ({ projectId, run, attempts }: Readonly<{ projectId: string; run: ShiftDetail; attempts: ItemCompetition }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
   const judgeWords = useJudgeWords();
   const item = run.items.find((candidate) => candidate.id === attempts.itemId);
   const chosen = attempts.verdicts.findLast((verdict) => verdict.standing === VERDICT_STANDINGS.chosen);
   const shown = chosen ?? attempts.verdicts.at(-1);
   const earlier = attempts.verdicts.filter((verdict) => verdict !== shown);
-  const live = run.place === RUN_PLACES.live;
+  const live = run.place === SHIFT_PLACES.live;
   const waits = live && chosen === undefined && attempts.judge.person;
   return (
     <Paper withBorder radius="md" p="md" component="section" data-testid="item-attempts" data-item={attempts.itemId}>
@@ -187,7 +187,7 @@ const ItemLanes = ({ projectId, run, attempts }: Readonly<{ projectId: string; r
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {attempts.lanes.map((lane) => (
+              {attempts.candidates.map((lane) => (
                 <LaneRow key={lane.number} projectId={projectId} lane={lane} taken={chosen?.take === lane.number} />
               ))}
             </Table.Tbody>
@@ -231,15 +231,15 @@ const ItemLanes = ({ projectId, run, attempts }: Readonly<{ projectId: string; r
 };
 
 /** The lanes and the verdict of every item of the run that was set for several attempts; nothing for a run with none. */
-export const AttemptLanes = ({ projectId, run }: Readonly<{ projectId: string; run: RunDetail }>) => {
+export const AttemptLanes = ({ projectId, run }: Readonly<{ projectId: string; run: ShiftDetail }>) => {
   const { t } = useTranslation(NAMESPACES.runs);
-  if (run.attempts.length === 0) return null;
+  if (run.competitions.length === 0) return null;
   return (
     <Stack gap="sm" data-testid="attempt-lanes">
       <Text component="h3" size="sm" fw={600} m={0}>
         {t("attempts.title")}
       </Text>
-      {run.attempts.map((attempts) => (
+      {run.competitions.map((attempts) => (
         <ItemLanes key={attempts.itemId} projectId={projectId} run={run} attempts={attempts} />
       ))}
     </Stack>

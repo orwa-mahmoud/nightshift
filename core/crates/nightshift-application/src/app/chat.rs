@@ -95,8 +95,8 @@ pub struct Summary {
     pub effort: Option<String>,
     pub purpose: Purpose,
     pub project_id: Option<String>,
-    /// The run a run session is bound to: a project alone does not say which run.
-    pub run_id: Option<String>,
+    /// The shift a shift session is bound to: a project alone does not say which shift.
+    pub shift_id: Option<String>,
     pub title: String,
     pub state: State,
     pub created_at: String,
@@ -111,7 +111,7 @@ impl Summary {
         json!({
             "id": self.id, "host": self.host, "connection": self.connection, "model": self.model,
             "effort": self.effort, "purpose": self.purpose.key(),
-            "projectId": self.project_id, "runId": self.run_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
+            "projectId": self.project_id, "shiftId": self.shift_id, "title": self.title, "state": self.state.key(), "createdAt": self.created_at,
             "character": self.character.to_json(),
         })
     }
@@ -124,9 +124,10 @@ impl Summary {
             connection: s("connection"),
             model: s("model"),
             effort: s("effort"),
-            purpose: Purpose::from_key(&s("purpose")?)?,
+            purpose: Purpose::from_record(&s("purpose")?)?,
             project_id: s("projectId"),
-            run_id: s("runId"),
+            // A session kept by an earlier app names its shift `runId`.
+            shift_id: s("shiftId").or_else(|| s("runId")),
             title: s("title")?,
             state: State::Ended,
             created_at: s("createdAt")?,
@@ -617,24 +618,24 @@ impl Chat {
         self.start_on(seat, purpose, project, None)
     }
 
-    /// The run a run session is for: the one named, when the project has it, else the project's
-    /// only run that is still going. Several going and none named is refused, since a project
-    /// alone does not say which run is meant.
-    fn run_for(folder: &str, named: Option<String>) -> Result<String, ChatError> {
-        let runs = super::runs::all(std::path::Path::new(folder)).map_err(|e| {
+    /// The shift a shift session is for: the one named, when the project has it, else the project's
+    /// only shift that is still going. Several going and none named is refused, since a project
+    /// alone does not say which shift is meant.
+    fn shift_for(folder: &str, named: Option<String>) -> Result<String, ChatError> {
+        let shifts = super::shifts::all(std::path::Path::new(folder)).map_err(|e| {
             ChatError::Invalid(format!("the project's shifts could not be read: {e:?}"))
         })?;
         if let Some(id) = named {
-            return runs
+            return shifts
                 .iter()
                 .any(|r| r.id == id)
                 .then_some(id.clone())
                 .ok_or_else(|| ChatError::Invalid(format!("the project has no shift {id}")));
         }
-        let going: Vec<&str> = runs
+        let going: Vec<&str> = shifts
             .iter()
             .filter(|r| {
-                r.role == super::runs::Role::Shift
+                r.role == super::shifts::Role::Shift
                     && r.archive.is_none()
                     && r.state != nightshift_domain::shift_records::ShiftState::Ended
             })
@@ -643,27 +644,27 @@ impl Chat {
         match going.as_slice() {
             [only] => Ok((*only).to_owned()),
             [] => Err(ChatError::Invalid(
-                "a session about a shift needs one, and the project has none going: name it with runId"
+                "a session about a shift needs one, and the project has none going: name it with shiftId"
                     .into(),
             )),
             several => Err(ChatError::Invalid(format!(
-                "a session about a shift needs it named with runId: the project has {} going ({})",
+                "a session about a shift needs it named with shiftId: the project has {} going ({})",
                 several.len(),
                 several.join(", ")
             ))),
         }
     }
 
-    /// [`Chat::start`], for a session bound to one run of its project.
+    /// [`Chat::start`], for a session bound to one shift of its project.
     ///
     /// # Errors
-    /// As [`Chat::start`], and a run session whose run cannot be told.
+    /// As [`Chat::start`], and a shift session whose shift cannot be told.
     pub fn start_on(
         &self,
         seat: &Seat,
         purpose: Purpose,
         project: Option<String>,
-        run: Option<String>,
+        shift: Option<String>,
     ) -> Result<Summary, ChatError> {
         Self::check_seat(seat).map_err(ChatError::Invalid)?;
         let project = if purpose == Purpose::Assistant {
@@ -677,7 +678,7 @@ impl Chat {
                 purpose.key()
             )));
         }
-        self.open(seat, purpose, project, run)
+        self.open(seat, purpose, project, shift)
     }
 
     /// Start a scheduled prompt's conversation, in its project's folder when it has one. It belongs
@@ -701,7 +702,7 @@ impl Chat {
         seat: &Seat,
         purpose: Purpose,
         project: Option<String>,
-        run: Option<String>,
+        shift: Option<String>,
     ) -> Result<Summary, ChatError> {
         let (cwd, name) = match project.as_deref() {
             None => (self.own_folder()?, None),
@@ -709,13 +710,13 @@ impl Chat {
                 ChatError::Invalid(format!("no project {id} in the person's project list"))
             })?,
         };
-        let run_id = if purpose == Purpose::Run {
-            Some(Self::run_for(&cwd, run)?)
+        let shift_id = if purpose == Purpose::Shift {
+            Some(Self::shift_for(&cwd, shift)?)
         } else {
             None
         };
         let summary = Summary {
-            run_id,
+            shift_id,
             id: nightshift_infra::ids::uuid().map_err(ChatError::Store)?,
             host: seat.host.clone(),
             connection: seat.connection.clone(),
@@ -811,17 +812,17 @@ impl Chat {
                 live.stored.summary.project_id.clone(),
                 live.stored
                     .summary
-                    .run_id
+                    .shift_id
                     .clone()
-                    .map(|run| (live.stored.cwd.clone(), run)),
+                    .map(|shift| (live.stored.cwd.clone(), shift)),
             )
         };
         let needs_handoff = !running && !has_conversation;
         let handoff = match (running, bound) {
             (true, _) => None,
-            // A session bound to a run starts over from that run's records. What was said in
+            // A session bound to a shift starts over from that shift's records. What was said in
             // the conversation stays on the person's screen and goes to no other agent.
-            (false, Some((folder, run))) => Self::run_handoff(&folder, &run),
+            (false, Some((folder, shift))) => Self::shift_handoff(&folder, &shift),
             (false, None) => domain::handoff(
                 &self.read_transcript(id)?,
                 super::settings::handoff_chars(&self.person_settings()?),
@@ -1191,5 +1192,25 @@ impl Chat {
     #[must_use]
     pub fn bridge(&self) -> &Arc<Bridge> {
         &self.bridge
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Purpose, Summary};
+
+    #[test]
+    fn a_session_kept_by_an_earlier_app_is_still_bound_to_its_shift() {
+        let kept = json!({
+            "id": "s1", "host": "claude", "purpose": "run", "projectId": "p1", "runId": "night",
+            "title": "Night", "createdAt": "2026-12-01T20:00:00Z",
+        });
+        let read = Summary::from_json(&kept).expect("it reads");
+        assert_eq!(read.purpose, Purpose::Shift);
+        assert_eq!(read.shift_id.as_deref(), Some("night"));
+        let written = Summary::from_json(&read.to_json()).expect("it reads again");
+        assert_eq!(written.shift_id, read.shift_id);
     }
 }

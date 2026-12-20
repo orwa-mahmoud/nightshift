@@ -1,14 +1,14 @@
-import type { RunItem } from "@contracts/runs";
+import type { ShiftItem } from "@contracts/shifts";
 import type { TimelineEvent, TimelineKind } from "@contracts/timeline";
 import { describe, expect, it } from "vitest";
 import { glanceOf } from "./glance";
 import { type FloorState, floorAt, spanOf, withLive } from "./replay";
 import { DECISION_ID, SIX_EVENTS, SIX_ITEMS, SIX_ORDER, sixAt } from "./six-runs.fixture";
 
-const ITEMS: RunItem[] = [
-  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], worker: null },
-  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [], worker: null },
-  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [], worker: null },
+const ITEMS: ShiftItem[] = [
+  { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], builder: null },
+  { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: "02-keep", criteria: [], builder: null },
+  { number: 3, id: "s3op", title: "Stop here.", state: "stopped", receiptId: null, criteria: [], builder: null },
 ];
 
 const at = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null): TimelineEvent => ({
@@ -18,8 +18,8 @@ const at = (time: string, kind: TimelineKind, itemId: string | null = null, deci
   itemId,
   decisionId,
   title: null,
-  role: kind === "helper-joined" || kind === "helper-ended" ? "helper" : null,
-  lane: null,
+  role: kind === "agent-joined" || kind === "agent-ended" ? "builder" : null,
+  number: null,
   failed: false, left: null, said: null,
 });
 
@@ -31,9 +31,9 @@ const EVENTS: TimelineEvent[] = [
   at("07:05", "decision-parked", "n2co", "k7qm"),
   at("07:10", "item-started", "n2co"),
   at("07:10", "usage-limit"),
-  at("07:12", "helper-joined", "n2co"),
+  at("07:12", "agent-joined", "n2co"),
   at("07:30", "revival", "n2co"),
-  at("08:05", "helper-ended", "n2co"),
+  at("08:05", "agent-ended", "n2co"),
   at("08:15", "item-finished", "n2co"),
   at("08:20", "decision-answered", "n2co", "k7qm"),
   at("08:30", "clock-out"),
@@ -44,9 +44,9 @@ const station = (state: FloorState, itemId: string) => state.stations.find((cand
 
 describe("replaying a shift on the floor", () => {
   it("puts a moment that is told late at its own time, and one it has already in once", () => {
-    const read = [at("02:10", "start"), at("02:12", "helper-joined", "a1aa")];
-    const crashed = at("02:11", "helper-ended", "b2bb");
-    expect(withLive(read, [crashed, at("02:12", "helper-joined", "a1aa")]).map((event) => event.id)).toEqual([read[0]?.id, crashed.id, read[1]?.id]);
+    const read = [at("02:10", "start"), at("02:12", "agent-joined", "a1aa")];
+    const crashed = at("02:11", "agent-ended", "b2bb");
+    expect(withLive(read, [crashed, at("02:12", "agent-joined", "a1aa")]).map((event) => event.id)).toEqual([read[0]?.id, crashed.id, read[1]?.id]);
   });
 
   it("covers the shift from its first moment to its last", () => {
@@ -58,7 +58,7 @@ describe("replaying a shift on the floor", () => {
     const state = floorAt(ITEMS, EVENTS, moment("06:30"));
     expect(station(state, "w1ex")?.state).toBe("working");
     expect(station(state, "n2co")?.state).toBe("waiting");
-    expect(state.workers).toEqual([{ id: "coordinator", role: "coordinator", lane: null, itemId: "w1ex", state: "working" }]);
+    expect(state.workers).toEqual([{ id: "coordinator", role: "coordinator", number: null, itemId: "w1ex", state: "working" }]);
   });
 
   it("lights a parked decision, pauses at a usage limit, and brings a helper in", () => {
@@ -68,8 +68,8 @@ describe("replaying a shift on the floor", () => {
     expect(state.paused).toBe(true);
     expect(state.workers).toEqual(
       expect.arrayContaining([
-        { id: "coordinator", role: "coordinator", lane: null, itemId: "n2co", state: "paused" },
-        { id: "helper-n2co", role: "helper", lane: null, itemId: "n2co", state: "working" },
+        { id: "coordinator", role: "coordinator", number: null, itemId: "n2co", state: "paused" },
+        { id: "builder-n2co", role: "builder", number: null, itemId: "n2co", state: "working" },
       ]),
     );
   });
@@ -86,7 +86,7 @@ describe("replaying a shift on the floor", () => {
   it("ends at clock-out, and shows a stopped item as stopped once the shift is over", () => {
     const end = floorAt(ITEMS, EVENTS, moment("08:30"));
     expect(end.ended).toBe(true);
-    expect(end.workers).toEqual([{ id: "coordinator", role: "coordinator", lane: null, itemId: null, state: "away" }]);
+    expect(end.workers).toEqual([{ id: "coordinator", role: "coordinator", number: null, itemId: null, state: "away" }]);
     expect(station(end, "s3op")).toMatchObject({ state: "stopped", failed: true });
     expect(station(floorAt(ITEMS, EVENTS, moment("08:00")), "s3op")?.state).toBe("waiting");
     expect(end.last?.kind).toBe("clock-out");
@@ -96,7 +96,7 @@ describe("replaying a shift on the floor", () => {
     const events = [...EVENTS, at("20:47", "revival"), at("20:47", "item-started", "s3op")];
     const resumed = floorAt(ITEMS, events, moment("20:47"));
     expect(resumed.ended).toBe(false);
-    expect(resumed.workers).toEqual([{ id: "coordinator", role: "coordinator", lane: null, itemId: "s3op", state: "working" }]);
+    expect(resumed.workers).toEqual([{ id: "coordinator", role: "coordinator", number: null, itemId: "s3op", state: "working" }]);
     expect(floorAt(ITEMS, events, moment("09:00")).ended).toBe(true);
   });
 
@@ -126,67 +126,67 @@ const EXPECTED: readonly { readonly time: string; readonly workers: readonly str
   { time: "06:00", workers: ["coordinator"], stations: { a1aa: "working", ...WAITING, g7gg: "blocked" } },
   {
     time: "06:01",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc"],
     stations: { a1aa: "working", ...WAITING, b2bb: "working", c3cc: "working", g7gg: "blocked" },
   },
   {
     time: "06:02",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc", "helper-d4dd", "helper-e5ee"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc", "builder-d4dd", "builder-e5ee"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working", e5ee: "working", f6ff: "waiting", g7gg: "blocked" },
   },
   {
     time: "06:03",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working", e5ee: "working", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:10",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:20",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working!", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:25",
-    workers: ["coordinator", "helper-b2bb", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-b2bb", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:30",
-    workers: ["coordinator", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:31",
-    workers: ["coordinator", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff", "review-b2bb"],
+    workers: ["coordinator", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff", "reviewer-b2bb"],
     stations: { a1aa: "working", b2bb: "review", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:40",
-    workers: ["coordinator", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "working^1", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:45",
-    workers: ["coordinator", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "working", b2bb: "done^1", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "blocked" },
   },
   {
     time: "06:50",
-    workers: ["coordinator", "helper-c3cc", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-c3cc", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "done", b2bb: "done^1", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "waiting" },
   },
   {
     time: "06:55",
-    workers: ["coordinator", "helper-d4dd", "helper-c3cc", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-d4dd", "builder-c3cc", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "done", b2bb: "done^1", c3cc: "working", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "working" },
   },
   {
     time: "07:00",
-    workers: ["coordinator", "helper-d4dd", "helper-e5ee", "helper-f6ff"],
+    workers: ["coordinator", "builder-d4dd", "builder-e5ee", "builder-f6ff"],
     stations: { a1aa: "done", b2bb: "done^1", c3cc: "done", d4dd: "working#2", e5ee: "working?", f6ff: "working", g7gg: "working" },
   },
 ];
@@ -209,11 +209,11 @@ describe("six runs at once on the floor", () => {
   it("puts the coordinator where it last started, and every helper at its own item", () => {
     expect(shownAt("06:03").workers.map((worker) => [worker.id, worker.itemId])).toEqual([
       ["coordinator", "a1aa"],
-      ["helper-b2bb", "b2bb"],
-      ["helper-c3cc", "c3cc"],
-      ["helper-d4dd", "d4dd"],
-      ["helper-e5ee", "e5ee"],
-      ["helper-f6ff", "f6ff"],
+      ["builder-b2bb", "b2bb"],
+      ["builder-c3cc", "c3cc"],
+      ["builder-d4dd", "d4dd"],
+      ["builder-e5ee", "e5ee"],
+      ["builder-f6ff", "f6ff"],
     ]);
     expect(shownAt("06:55").workers.find((worker) => worker.id === "coordinator")?.itemId).toBe("g7gg");
   });

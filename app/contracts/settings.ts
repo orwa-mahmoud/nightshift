@@ -130,7 +130,7 @@ export interface CharacterSettings {
 export const DEFAULT_CHARACTERS: CharacterSettings = { plain: false };
 
 /** What a model picker is for: a conversation, or one of a shift's three roles. */
-export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", helper: "helper", reviewer: "reviewer" } as const;
+export const MODEL_ROLES = { chat: "chat", coordinator: "coordinator", builder: "builder", reviewer: "reviewer" } as const;
 export type ModelRole = (typeof MODEL_ROLES)[keyof typeof MODEL_ROLES];
 
 /** A connection as the model choices name it: its agent, a slash, its own id. Models of two connections never share a choice. */

@@ -24,7 +24,7 @@
     "unknown-project": "这个项目不在你的项目列表里。",
     "plugin-missing": "Nightshift 插件还没有安装。请先在代理里安装它，然后再试。",
     "ns-refused": "Nightshift 拒绝了该更改。",
-    "run-action-failed": "Nightshift 没有执行。原因在运行应用的终端里。",
+    "shift-action-failed": "Nightshift 没有执行。原因在运行应用的终端里。",
     "folder-untrusted": "代理只在你信任的文件夹中工作，而这个项目的文件夹还没有被信任。请在开始计划时信任它。",
     "plan-room-open": "这个项目的计划室还开着，开着时不会开始班次。请离开计划室，然后再开始计划。",
     "decision-answered": "另一个回答先对这个决定生效了。",

@@ -46,7 +46,7 @@
   },
   "from": {
     "owner": "أنت",
-    "worker": "الوردية"
+    "agent": "الوردية"
   },
   "actions": {
     "stop": "إيقاف الوردية",
@@ -88,8 +88,8 @@
       "start": "بدأت الوردية",
       "item-started": "بدأ البند",
       "item-finished": "انتهى البند",
-      "helper-joined": "انضمّ معاون",
-      "helper-ended": "انتهى المعاون",
+      "agent-joined": "انضمّ معاون",
+      "agent-ended": "انتهى المعاون",
       "item-stopped": "توقف البند",
       "usage-limit": "حدّ الاستخدام",
       "revival": "أُعيدت الوردية",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "المنسّق",
-      "helper": "المعاون",
-      "review": "المراجع",
-      "attempt": "المحاولة {{lane}}",
+      "builder": "المعاون",
+      "reviewer": "المراجع",
+      "candidate": "المحاولة {{lane}}",
       "judge": "الحكم {{lane}}"
     },
     "glance": {

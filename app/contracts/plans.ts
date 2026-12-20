@@ -1,4 +1,5 @@
 import type { ItemState } from "./punch-list.js";
+import type { Strategy } from "./timeline.js";
 
 export { ITEM_STATES, type ItemState } from "./punch-list.js";
 
@@ -13,7 +14,7 @@ export type ReviewSeat = Seat | "none";
 
 /** Who builds, who reviews and what takes over, as a plan's lines name them; null or empty where they name none. */
 export interface PlanRoles {
-  readonly worker: Seat | null;
+  readonly builder: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
 }
@@ -36,24 +37,26 @@ export interface PlanItem {
   readonly state: ItemState;
   /** The key of the priority its own line names, kept from the draft it came from; null when it names none. */
   readonly priority: string | null;
-  readonly worker: Seat | null;
+  readonly builder: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
-  /** The several attempts the item asks for; null for an item worked once. */
-  readonly attempts: PlanAttempts | null;
+  /** The competition the item asks for; null for an ordinary item. */
+  readonly competition: PlanCompetition | null;
 }
 
-/** What an item asks for when it is to be attempted several times. */
-export interface PlanAttempts {
+/** What an item asks for when several candidates are to be made of it. */
+export interface PlanCompetition {
   readonly count: number;
   /** `together`, `groups` or `sequential`. */
   readonly pace: string;
   /** The pace as the item's own line writes it. */
   readonly paceWords: string;
-  /** One seat for each attempt, as a worker line writes it; empty for the item's own worker. */
-  readonly lanes: readonly string[];
+  /** One seat for each candidate, as a Builder's line writes it; empty for the item's own Builder. */
+  readonly candidates: readonly string[];
   /** Who judges, as the item's own line writes it. */
   readonly judge: string;
+  /** How the Judges' ballots are counted; null when the item's line names none that can be read. */
+  readonly strategy: Strategy | null;
 }
 
 /** One waiting plan: its contract is the text above `## Items`, and its record is the attribution file. */
@@ -73,28 +76,27 @@ export interface Plan {
   readonly sections: readonly PlanSection[];
   /** What the plan lacks, the gravest first: a list to read, never a block on its start. */
   readonly lacks: readonly PlanLack[];
-  /** How its run would work; null when the plan's file could not be read whole. */
-  readonly run: PlanRun | null;
+  /** How its shift would work; null when the plan's file could not be read whole. */
+  readonly shift: PlanShift | null;
   readonly team: PlanTeam;
 }
 
-/** How many helpers of one agent a plan asks for. */
-export interface HelperSeats {
+/** How many Builders of one agent a plan asks for. */
+export interface BuilderSeats {
   readonly count: number;
   readonly seat: Seat;
 }
 
-/** How many helpers may work at once, 0 for none, and the agents they are; no agents leaves them to the coordinator. */
-export interface PlanHelpers {
+/** How many Builders may work at once, 0 for none, and the agents they are; no agents leaves them to the Coordinator. */
+export interface PlanBuilders {
   readonly atOnce: number;
-  readonly seats: readonly HelperSeats[];
+  readonly seats: readonly BuilderSeats[];
 }
 
-/** Who works a plan's run, as the plan's own lines say it; null where they do not. */
+/** Who works a plan's shift, as the plan's own lines say it; null where they do not. */
 export interface PlanTeam {
-  /** The agent that coordinates the run. */
-  readonly main: Seat | null;
-  readonly helpers: PlanHelpers | null;
+  readonly coordinator: Seat | null;
+  readonly builders: PlanBuilders | null;
 }
 
 /** How an open item stands beside the others, by its place. */
@@ -147,7 +149,7 @@ export interface PlanWork {
   readonly order: PlanOrder;
   readonly history: readonly ModelHistory[];
   readonly suggestions: readonly WorkSuggestion[];
-  /** The agents set to ask before they run a command, each with the settings file that says so. In the background nobody can answer, so a worker's commands are refused. */
+  /** The agents set to ask before they run a command, each with the settings file that says so. In the background nobody can answer, so an agent's commands are refused. */
   readonly asksFirst: readonly { readonly host: string; readonly file: string }[];
 }
 
@@ -160,35 +162,35 @@ export interface PlanWorkResponse {
   readonly work: PlanWork;
 }
 
-/** When a run's checks, the commands its gates name, run. All but `never` also run them at the end. */
+/** When a shift's checks, the commands its gates name, run. All but `never` also run them at the end. */
 export const CHECK_TIMES = { never: "never", end: "end", item: "item", items: "items", minutes: "minutes" } as const;
-export interface RunChecks {
+export interface ShiftChecks {
   readonly kind: (typeof CHECK_TIMES)[keyof typeof CHECK_TIMES];
   /** For `items` and `minutes`, how many. */
   readonly count: number | null;
 }
 
 /** What happens to a question only the owner can answer: its default ships, or the shift asks, waits, and then does as `onTimeout` says. */
-export interface RunQuestions {
+export interface ShiftQuestions {
   readonly ask: boolean;
   readonly minutes: number | null;
   readonly onTimeout: AskTimeout;
 }
 
-/** Where a choice comes from: the plan's own lines, the project's rules, or the default every run starts with. */
-export const RUN_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
-export interface RunChoice<T> {
+/** Where a choice comes from: the plan's own lines, the project's rules, or the default every shift starts with. */
+export const SHIFT_CHOICE_SOURCES = ["plan", "project", "built-in"] as const;
+export interface ShiftChoice<T> {
   readonly value: T;
-  readonly source: (typeof RUN_CHOICE_SOURCES)[number];
+  readonly source: (typeof SHIFT_CHOICE_SOURCES)[number];
 }
 
-/** How a plan's run works: written on the plan, and in that run's own rules once it starts. */
-export interface PlanRun {
+/** How a plan's shift works: written on the plan, and in that shift's own rules once it starts. */
+export interface PlanShift {
   /** Null when the project leaves the cadence to words of the plan's own. */
-  readonly checks: RunChoice<RunChecks | null>;
-  readonly questions: RunChoice<RunQuestions>;
-  /** Whole hours the run may last; 0 is no limit. */
-  readonly hours: RunChoice<number>;
+  readonly checks: ShiftChoice<ShiftChecks | null>;
+  readonly questions: ShiftChoice<ShiftQuestions>;
+  /** Whole hours the shift may last; 0 is no limit. */
+  readonly hours: ShiftChoice<number>;
 }
 
 export interface PlanSection {
@@ -228,9 +230,9 @@ export type PlanEdit =
   | { readonly op: "remove"; readonly item: PlanItemRef; readonly revision?: string }
   | { readonly op: "gates"; readonly commands: readonly string[]; readonly revision?: string }
   | { readonly op: "section"; readonly heading: string; readonly text: string; readonly revision?: string }
-  | { readonly op: "run"; readonly checks?: RunChecks; readonly questions?: RunQuestions; readonly hours?: number }
+  | { readonly op: "shift"; readonly checks?: ShiftChecks; readonly questions?: ShiftQuestions; readonly hours?: number }
   | { readonly op: "touches"; readonly item: PlanItemRef; readonly files: readonly string[]; readonly revision?: string }
-  | { readonly op: "team"; readonly main?: Seat | null; readonly helpers?: PlanHelpers | null };
+  | { readonly op: "team"; readonly coordinator?: Seat | null; readonly builders?: PlanBuilders | null };
 
 export interface PlanEditResponse {
   readonly plan: Plan;
@@ -276,7 +278,7 @@ export const DECISION_STATES = {
 export type DecisionState = (typeof DECISION_STATES)[keyof typeof DECISION_STATES];
 
 /** What a decisions request can sort by. */
-export const DECISION_SORTS = ["parked", "answered", "run", "title", "state"] as const;
+export const DECISION_SORTS = ["parked", "answered", "shift", "title", "state"] as const;
 export type DecisionSort = (typeof DECISION_SORTS)[number];
 
 /** The query parameters of a decisions request; each is left out to ask for nothing in particular. */
@@ -285,7 +287,7 @@ export const DECISION_QUERY = {
   state: "state",
   /** `decision` or `notice`. */
   kind: "kind",
-  run: "run",
+  shift: "shift",
   item: "item",
   by: "by",
   /** Days as `YYYY-MM-DD`. */
@@ -308,7 +310,7 @@ export interface Decision {
   readonly kind: string;
   readonly status: string;
   readonly state: DecisionState;
-  readonly run: string;
+  readonly shift: string;
   readonly item: string;
   readonly by: string;
   readonly created: string;
@@ -326,7 +328,7 @@ export interface Decision {
   readonly text: string;
   readonly path: string;
   readonly receipt: string | null;
-  /** Its live card, when a run put it to the owner in the app; null for any other decision. */
+  /** Its live card, when a shift put it to the owner in the app; null for any other decision. */
   readonly ask: DecisionCard | null;
   /** Whether its answer came after the default had shipped. */
   readonly followUp: boolean;
@@ -356,8 +358,8 @@ export interface DecisionCard {
   readonly state: CardState;
 }
 
-/** Where a setting's value comes from: the run's own rules file, the shared rules file, or the built-in default. */
-export const ASK_SOURCES = ["run", "rules", "built-in"] as const;
+/** Where a setting's value comes from: the shift's own rules file, the shared rules file, or the built-in default. */
+export const ASK_SOURCES = ["shift", "rules", "built-in"] as const;
 export type AskSource = (typeof ASK_SOURCES)[number];
 
 export interface AskSetting<T> {
@@ -365,7 +367,7 @@ export interface AskSetting<T> {
   readonly source: AskSource;
 }
 
-/** How the owner is asked about a parked decision, for a project or for one of its runs. */
+/** How the owner is asked about a parked decision, for a project or for one of its shifts. */
 export interface AskOwnerSettings {
   readonly mode: AskSetting<AskMode>;
   readonly waitMinutes: AskSetting<number>;
@@ -384,8 +386,8 @@ export interface AskOwnerChange {
   readonly unset?: readonly AskKey[];
 }
 
-/** The query parameter that names the run whose settings are asked for; without it, the project's. */
-export const ASK_OWNER_RUN = "run";
+/** The query parameter that names the shift whose settings are asked for; without it, the project's. */
+export const ASK_OWNER_SHIFT = "shift";
 
 /** The body of the answer when another answer to the decision took effect first. */
 export interface DecisionAnsweredBody {
@@ -407,28 +409,28 @@ export interface DecisionLabelsRequest {
   readonly tags?: readonly string[];
 }
 
-export const WORKER_ROLES = {
+export const SEAT_ROLES = {
   coordinator: "coordinator",
-  helper: "helper",
+  builder: "builder",
   reviewer: "reviewer",
 } as const;
 
-export type WorkerRole = (typeof WORKER_ROLES)[keyof typeof WORKER_ROLES];
+export type SeatRole = (typeof SEAT_ROLES)[keyof typeof SEAT_ROLES];
 
-export interface WorkerSeat {
+export interface AgentSeat {
   readonly host: string;
   readonly model: string;
   readonly effort: string;
 }
 
-export interface WorkerDefaults {
-  readonly coordinator: WorkerSeat;
-  readonly helper: WorkerSeat;
-  readonly reviewer: WorkerSeat;
+export interface AgentDefaults {
+  readonly coordinator: AgentSeat;
+  readonly builder: AgentSeat;
+  readonly reviewer: AgentSeat;
 }
 
-export interface WorkersResponse {
-  readonly workers: WorkerDefaults;
+export interface AgentDefaultsResponse {
+  readonly agents: AgentDefaults;
 }
 
 /** What Start offers before it runs a plan. */
@@ -439,14 +441,14 @@ export interface StartOptions {
   /** The member settings the project keeps, by the name `ns start-shift --settings` takes. */
   readonly settings: readonly string[];
   /** The coordinator default, which names the host a shift starts on; its host is empty when none is set. */
-  readonly coordinator: WorkerSeat;
+  readonly coordinator: AgentSeat;
   /** The project's plan room is open, and a shift never starts while it is. */
   readonly planRoomOpen: boolean;
 }
 
 /** Who an item names, as a change sends it. A null clears that line. */
 export interface ItemAssignment {
-  readonly worker: Seat | null;
+  readonly builder: Seat | null;
   readonly review: ReviewSeat | null;
   readonly fallback: readonly Seat[];
 }
@@ -460,9 +462,10 @@ export const PLAN_PATHS = {
   decision: "/api/projects/:projectId/decisions/:decisionId",
   /** POST a `DecisionLabelsRequest`. */
   decisionLabels: "/api/projects/:projectId/decisions/:decisionId/labels",
-  /** How the owner is asked about a parked decision; `?run=` names one run. */
+  /** How the owner is asked about a parked decision; `?shift=` names one shift. */
   askOwner: "/api/projects/:projectId/ask-owner",
-  workers: "/api/projects/:projectId/workers",
+  /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
+  agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",
   /** POST a `PlanEdit`. */
   planEdit: "/api/projects/:projectId/plans/:planKey/edits",

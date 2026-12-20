@@ -14,7 +14,7 @@ const HOLDING = -1.3;
 export type ReviewPlayer = Pick<DirectedFigure, "head" | "hands" | "pose"> & { gaze(gaze: Gaze | null): void };
 
 /** The names of what a review brings to the desk, as its object tree has them. */
-export const REVIEW_PROPS = { paper: "review-paper", notes: "review-notes", approval: "review-approval", glasses: "review-glasses", pen: "review-pen", stamp: "review-stamp", thumb: "review-thumb", magnifier: "review-magnifier", failed: "review-failed", ended: "review-ended", cancelled: "review-cancelled" } as const;
+export const REVIEW_PROPS = { paper: "review-paper", notes: "reviewer-notes", approval: "reviewer-approval", glasses: "review-glasses", pen: "reviewer-pen", stamp: "reviewer-stamp", thumb: "reviewer-thumb", magnifier: "reviewer-magnifier", failed: "reviewer-failed", ended: "review-ended", cancelled: "reviewer-cancelled" } as const;
 
 const grouped = (name: string, ...parts: readonly Object3D[]): Group => {
   const group = named(name, new Group());

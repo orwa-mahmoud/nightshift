@@ -123,12 +123,12 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             </Text>
             <Text size="xs" c="dimmed">
               {[
-                item.worker === null ? null : `${t("worker")}: ${seatLabel(item.worker)}`,
+                item.builder === null ? null : `${t("worker")}: ${seatLabel(item.builder)}`,
                 item.review === null ? null : `${t("review")}: ${reviewText(item.review, t("reviewNone"))}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(seatLabel).join(", ")}`,
-                item.attempts === null ? null : t("attempts", { count: item.attempts.count, pace: item.attempts.paceWords }),
-                item.attempts === null ? null : t("attemptLanes", { lanes: item.attempts.lanes.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
-                item.attempts === null ? null : t("attemptJudge", { judge: item.attempts.judge }),
+                item.competition === null ? null : t("attempts", { count: item.competition.count, pace: item.competition.paceWords }),
+                item.competition === null ? null : t("attemptLanes", { lanes: item.competition.candidates.map((lane) => (lane === "" ? t("attemptOwn") : lane)).join(", ") }),
+                item.competition === null ? null : t("attemptJudge", { judge: item.competition.judge }),
               ]
                 .filter((part) => part !== null)
                 .join(" · ")}

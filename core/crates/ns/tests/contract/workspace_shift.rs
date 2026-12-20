@@ -469,7 +469,7 @@ fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
     }
     let (said, code) = ns(&f, &["integrate", "--item", "bb22"]);
     assert_eq!(code, 0, "{said}");
-    let shown = nightshift_application::app::runs::diff(&f.project, "later")
+    let shown = nightshift_application::app::shifts::diff(&f.project, "later")
         .expect("the run reads")
         .expect("its diff");
     assert_eq!(shown.branch, "feat/later");

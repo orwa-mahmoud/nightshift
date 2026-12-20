@@ -82,7 +82,7 @@ export const DecisionView = ({ decision, onAnswered, initial, form }: Readonly<{
           {t(`state.${decision.state}`)}
         </Badge>
         <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-          {[decision.projectName, decision.run, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
+          {[decision.projectName, decision.shift, decision.item, decision.created === "" ? "" : t("card.parkedOn", { when: format.dateTime(decision.created) })].filter((part) => part !== "").join(" · ")}
         </Text>
       </Group>
       {parts.options.length > 0 && (

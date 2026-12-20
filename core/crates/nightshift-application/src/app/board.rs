@@ -22,7 +22,7 @@ use super::catalog::Sink;
 use super::contract::{text, value};
 use super::council::{Consult, CouncilError, Councils, Heard, PlanFiles, PlanText, Written};
 use super::delegations::Delegations;
-use super::run_actions::{self, Start};
+use super::shift_actions::{self, Start};
 
 /// Why a board request did not do what was asked.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +54,7 @@ fn from_council(e: CouncilError) -> BoardError {
 
 /// What starts an approved plan.
 pub trait Starts: Send + Sync {
-    /// Start `request` in `project`; the started run's name.
+    /// Start `request` in `project`; the started shift's name.
     ///
     /// # Errors
     /// Why it did not start, in words a person reads.
@@ -66,7 +66,7 @@ pub struct NsStarts;
 
 impl Starts for NsStarts {
     fn start(&self, project: &Path, request: &Start) -> Result<String, String> {
-        run_actions::checked_start(project, request)
+        shift_actions::checked_start(project, request)
             .map(|started| started.shift)
             .map_err(|e| e.to_string())
     }
@@ -546,7 +546,7 @@ impl Boards {
     }
 
     /// Dispatch the approved revision once. A representative's dispatch needs a delegation that
-    /// runs it; a dispatch of an approval that already started answers its run; a plan changed
+    /// runs it; a dispatch of an approval that already started answers its shift; a plan changed
     /// since its approval is refused with what changed.
     fn dispatch(
         &self,
@@ -622,7 +622,7 @@ impl Boards {
         if let Some(e) = effort {
             asked["effort"] = json!(e);
         }
-        let start = run_actions::parse_start(&asked)
+        let start = shift_actions::parse_start(&asked)
             .map_err(|f| BoardError::Invalid(format!("the dispatch's {} is not one", f.0)))?;
         let started = self.starts.start(project, &start);
         if let Err(why) = &started {

@@ -1,4 +1,4 @@
-import { RUN_ROLES } from "@contracts/runs";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { type AllowanceReading, AVAILABILITY, RECORD_KINDS, type RecordStamp, REVIEW_STEPS, type TimelineEvent, TIMELINE_KINDS, type TimelineRecord, type TimelineResponse, type TimelineSeat } from "@contracts/timeline";
 import { COORDINATOR, workerId } from "./replay";
 import type { CompetitionRecord, CompetitionStep } from "./scene/competition-state";
@@ -40,7 +40,7 @@ export interface FloorActivity {
 
 export const NO_ACTIVITY: FloorActivity = { reviews: new Map(), competitions: new Map(), readings: [], limits: [], wakes: [], subagents: new Set() };
 
-const agentOf = ({ role, lane, itemId }: RecordStamp): string => (role === null || itemId === null ? COORDINATOR : workerId(role, lane, itemId));
+const agentOf = ({ role, number, itemId }: RecordStamp): string => (role === null || itemId === null ? COORDINATOR : workerId(role, number, itemId));
 
 /** One item's review as its moments and records are read in order. */
 class ReviewLog {
@@ -54,11 +54,11 @@ class ReviewLog {
 
   moment(event: TimelineEvent, at: number): void {
     const by = agentOf(event);
-    const [reviews, joined, ended] = [event.role === RUN_ROLES.review, event.kind === TIMELINE_KINDS.helperJoined, event.kind === TIMELINE_KINDS.helperEnded];
+    const [reviews, joined, ended] = [event.role === AGENT_ROLES.reviewer, event.kind === TIMELINE_KINDS.agentJoined, event.kind === TIMELINE_KINDS.agentEnded];
     const broke = event.failed || event.left !== null;
     if (reviews && joined) this.add({ kind: this.#read ? REVIEW_STEPS.askedAgain : REVIEW_STEPS.asked, at, by });
     if (reviews && ended && !this.#judged) this.add({ kind: broke ? REVIEW_STEPS.cancelled : REVIEW_STEPS.ended, at });
-    if (event.role !== RUN_ROLES.helper) return;
+    if (event.role !== AGENT_ROLES.builder || event.number !== null) return;
     if (joined) {
       this.#made = null;
       if (this.#read) this.add({ kind: REVIEW_STEPS.fixStarted, at, by });
@@ -111,7 +111,7 @@ const readingOf = (record: RecordOf<"allowance">, at: number): TimedReading => {
 };
 
 /** Moments after which an agent works again. */
-const WAKES: ReadonlySet<string> = new Set([TIMELINE_KINDS.start, TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.helperJoined, TIMELINE_KINDS.revival]);
+const WAKES: ReadonlySet<string> = new Set([TIMELINE_KINDS.start, TIMELINE_KINDS.itemStarted, TIMELINE_KINDS.agentJoined, TIMELINE_KINDS.revival]);
 
 /**
  * What the scenes at the desks show, from the timeline's moments and whatever else is recorded. This is
@@ -121,7 +121,7 @@ const WAKES: ReadonlySet<string> = new Set([TIMELINE_KINDS.start, TIMELINE_KINDS
  * not say what a review found, who voted for what, or what is left of an allowance: without records of
  * those, no finding, approval, vote or level is ever shown.
  */
-export const activityOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], seats: readonly Pick<TimelineSeat, "subagent" | "role" | "lane" | "itemId">[] = []): FloorActivity => {
+export const activityOf = (events: readonly TimelineEvent[], records: readonly TimelineRecord[], seats: readonly Pick<TimelineSeat, "subagent" | "role" | "number" | "itemId">[] = []): FloorActivity => {
   const reviews = new Map<string, ReviewLog>();
   const competitions = new Map<string, OpenCompetition>();
   const readings: TimedReading[] = [];
@@ -169,7 +169,7 @@ export const activityOf = (events: readonly TimelineEvent[], records: readonly T
     readings,
     limits,
     wakes,
-    subagents: new Set(seats.flatMap(({ subagent, role, lane, itemId }) => (subagent && role !== null ? [workerId(role, lane, itemId)] : []))),
+    subagents: new Set(seats.flatMap(({ subagent, role, number, itemId }) => (subagent && role !== null ? [workerId(role, number, itemId)] : []))),
   };
 };
 

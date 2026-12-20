@@ -1,7 +1,7 @@
 import type { AttachRecordRequest, RecordAttachment } from "@contracts/chat";
 import { RECORD_ATTACHMENTS } from "@contracts/chat";
-import type { RunDetail } from "@contracts/runs";
-import { RUN_ROLES } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
+import { AGENT_ROLES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { ActionIcon, Loader, Menu, ScrollArea, Text, Tooltip } from "@mantine/core";
 import { useProjectRuns } from "@shared/decisions/ask-owner";
@@ -30,7 +30,7 @@ export interface RecordChoice {
 const fileName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 /** A run's receipts, evidence and shift log, each by its path inside the project as the run's own screen names it. */
-const runChoices = (run: RunDetail, named: (run: string, name: string) => string) => {
+const runChoices = (run: ShiftDetail, named: (run: string, name: string) => string) => {
   const title = run.title === "" ? run.id : run.title;
   const choice = (record: RecordAttachment, path: string, label: string): RecordChoice => ({ key: `${record}:${path}`, label, request: { record, path } });
   return {
@@ -44,11 +44,11 @@ const runChoices = (run: RunDetail, named: (run: string, name: string) => string
  * The project's records, read only while the menu is open: its decisions and plans, and the
  * receipts, evidence and shift log of the run the conversation is bound to, or of each live run.
  */
-const useRecordChoices = (projectId: string, runId: string | null, open: boolean) => {
+const useRecordChoices = (projectId: string, shiftId: string | null, open: boolean) => {
   const { t } = useTranslation(NAMESPACES.chat);
-  const runs = useProjectRuns(open && runId === null ? projectId : null);
-  const runIds = runId === null ? (runs.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null).map((run) => run.id) : [runId];
-  const details = useQueries({ queries: runIds.map((id) => ({ ...runQuery(projectId, id), enabled: open })) });
+  const runs = useProjectRuns(open && shiftId === null ? projectId : null);
+  const shiftIds = shiftId === null ? (runs.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null).map((run) => run.id) : [shiftId];
+  const details = useQueries({ queries: shiftIds.map((id) => ({ ...runQuery(projectId, id), enabled: open })) });
   const decisions = useQuery({ ...decisionsQuery(projectId), enabled: open });
   const plans = usePlans(projectId, open);
   const named = (run: string, name: string) => t("attachments.records.inRun", { run, name });
@@ -70,16 +70,16 @@ const useRecordChoices = (projectId: string, runId: string | null, open: boolean
 interface Props {
   readonly projectId: string;
   /** The run the conversation is bound to; null offers the records of each live run. */
-  readonly runId: string | null;
+  readonly shiftId: string | null;
   readonly onPick: (choice: RecordChoice) => void;
   readonly disabled?: boolean;
 }
 
 /** One click attaches one of the project's records, listed by kind. */
-export const RecordMenu = ({ projectId, runId, onPick, disabled = false }: Readonly<Props>) => {
+export const RecordMenu = ({ projectId, shiftId, onPick, disabled = false }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const [open, setOpen] = useState(false);
-  const { groups, pending, failed } = useRecordChoices(projectId, runId, open);
+  const { groups, pending, failed } = useRecordChoices(projectId, shiftId, open);
   const filled = Object.values(RECORD_ATTACHMENTS).filter((record) => groups[record].length > 0);
   return (
     <Menu opened={open} onChange={setOpen} position="top-end" withinPortal>

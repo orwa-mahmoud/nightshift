@@ -19,9 +19,9 @@ fn fail(message: &str) -> u8 {
 }
 
 /// The findings of one report as the Health page reads them, under the shift they are about.
-fn findings_json(run: Option<&str>, findings: &[Finding]) -> serde_json::Value {
+fn findings_json(shift: Option<&str>, findings: &[Finding]) -> serde_json::Value {
     serde_json::json!({
-        "run": run,
+        "shift": shift,
         "findings": findings.iter().map(|f| serde_json::json!({
             "level": f.level.word(),
             "area": f.area,

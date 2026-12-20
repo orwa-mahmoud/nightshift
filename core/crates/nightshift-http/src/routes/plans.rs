@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
-use nightshift_application::app::contract::{error, path_match, status, value};
+use nightshift_application::app::contract::{error, path_match, status, text, value};
 use nightshift_application::app::plan_edits;
 use nightshift_application::app::plans::{self, PlansError};
 use nightshift_application::app::{projects, who_works};
@@ -71,7 +71,7 @@ pub(super) fn seat_json(s: &HostSeat) -> Value {
 
 fn roles_json(r: &Roles) -> Value {
     json!({
-        "worker": r.worker.as_ref().map(seat_json),
+        "builder": r.worker.as_ref().map(seat_json),
         "review": r.review.as_ref().map(|r| match r {
             Review::None => json!("none"),
             Review::Seat(s) => seat_json(s),
@@ -98,8 +98,8 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
         "path": plans::plan_path(project, &p.key).ok(),
         "sections": extras.as_ref().map_or_else(|| json!([]), |e| e.sections.clone()),
         "lacks": extras.as_ref().map_or_else(|| json!([]), |e| e.lacks.clone()),
-        "run": extras.as_ref().map(|e| e.run.clone()),
-        "team": extras.as_ref().map_or_else(|| json!({ "main": null, "helpers": null }), |e| e.team.clone()),
+        "shift": extras.as_ref().map(|e| e.shift.clone()),
+        "team": extras.as_ref().map_or_else(|| json!({ "coordinator": null, "builders": null }), |e| e.team.clone()),
         "name": p.name,
         "contract": p.contract,
         "gates": nightshift_domain::morning_read::gate_commands(&p.contract),
@@ -116,14 +116,14 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
             "revision": written(&i.id),
             "priority": priority(&i.priority),
             "state": item_state(i.state),
-            "worker": roles["worker"],
+            "builder": roles["builder"],
             "review": roles["review"],
             "fallback": roles["fallback"],
-            "attempts": i.competition.as_ref().map(|a| json!({
+            "competition": i.competition.as_ref().map(|a| json!({
                 "count": a.count,
                 "pace": a.pace.word(),
                 "paceWords": a.pace.words(),
-                "lanes": a.seats,
+                "candidates": a.seats,
                 "judge": a.judge.words(),
                 "strategy": a.judging.as_ref().ok().map(|s| s.key()),
             })),
@@ -134,7 +134,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
 
 fn decision_json(d: &Decision) -> Value {
     json!({
-        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "run": d.run, "item": d.item,
+        "id": d.id, "title": d.title, "kind": d.kind, "status": d.status, "shift": d.shift, "item": d.item,
         "by": d.by, "created": d.created, "answered": d.answered, "answeredAt": d.answered_at,
         "answer": d.answer, "state": d.state.word(), "archived": d.archived, "notice": d.notice,
         "text": d.text, "path": d.path, "receipt": d.receipt,
@@ -146,7 +146,7 @@ fn decision_json(d: &Decision) -> Value {
 }
 
 /// The decisions a request's address asks for: `state` (several, comma-separated), `kind`
-/// (`decision` or `notice`), `run`, `item`, `by`, `parkedFrom`, `parkedTo`, `answeredFrom`,
+/// (`decision` or `notice`), `shift`, `item`, `by`, `parkedFrom`, `parkedTo`, `answeredFrom`,
 /// `answeredTo` (days), `q` (words), `sort` and `order` (`asc` or `desc`). `None` for a value no
 /// decision can have, so a mistyped filter is refused instead of answering with nothing.
 fn decision_query(url: &str) -> Option<Query> {
@@ -188,7 +188,7 @@ fn decision_query(url: &str) -> Option<Query> {
     Some(Query {
         states,
         notice,
-        run: text("run"),
+        shift: text("shift"),
         item: text("item"),
         by: text("by"),
         parked_from: day("parkedFrom")?,
@@ -215,13 +215,13 @@ fn start_options_json(o: &plans::StartOptions) -> Value {
     })
 }
 
-fn workers_json(seats: &[RoleSeat; 3]) -> Value {
+fn agent_defaults_json(seats: &[RoleSeat; 3]) -> Value {
     let one = role_seat_json;
     json!({
-        "workers": {
-            value("WORKER_ROLES", "coordinator"): one(&seats[0]),
-            value("WORKER_ROLES", "helper"): one(&seats[1]),
-            value("WORKER_ROLES", "reviewer"): one(&seats[2]),
+        "agents": {
+            value("SEAT_ROLES", "coordinator"): one(&seats[0]),
+            value("SEAT_ROLES", "builder"): one(&seats[1]),
+            value("SEAT_ROLES", "reviewer"): one(&seats[2]),
         }
     })
 }
@@ -235,12 +235,12 @@ pub(super) fn ok(v: &Value) -> Answer {
     Answer::json(status("ok"), v)
 }
 
-/// How the owner is asked about a parked decision: read with GET, changed with POST. `run` names
-/// one run of the project; without it the project's own settings answer.
+/// How the owner is asked about a parked decision: read with GET, changed with POST. `shift` names
+/// one shift of the project; without it the project's own settings answer.
 fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
-    let run = match nightshift_domain::url_text::query_value(call.url, "run") {
+    let shift = match nightshift_domain::url_text::query_value(call.url, text("ASK_OWNER_SHIFT")) {
         None => None,
-        Some(id) => match nightshift_application::app::runs::action_name(p, &id) {
+        Some(id) => match nightshift_application::app::shifts::action_name(p, &id) {
             Ok(name) => Some(name),
             Err(_) => return Answer::not_found(),
         },
@@ -253,7 +253,7 @@ fn ask_owner(call: &Call, p: &std::path::Path) -> Answer {
         },
         _ => return Answer::not_found(),
     };
-    plans::ask_owner(p, run.as_deref(), change.as_ref()).map_or_else(
+    plans::ask_owner(p, shift.as_deref(), change.as_ref()).map_or_else(
         |e| failed("reading how the owner is asked", e),
         |settings| {
             let mut out = serde_json::Map::new();
@@ -316,8 +316,8 @@ fn answer_for(call: &Call, path: &str) -> Option<Answer> {
     if let Some(h) = at("askOwner") {
         return Some(with(&h[0], &|p| ask_owner(call, &p)));
     }
-    if let Some(h) = at("workers") {
-        return Some(with(&h[0], &|p| workers_answer(call, &p)));
+    if let Some(h) = at("agentDefaults") {
+        return Some(with(&h[0], &|p| agent_defaults_answer(call, &p)));
     }
     if let Some(h) = at("planWork") {
         return Some(with(&h[0], &|p| work_answer(call, &p, &h[0], &h[1])));
@@ -410,16 +410,16 @@ fn decisions_answer(call: &Call, p: &Path) -> Answer {
 }
 
 /// The project's role defaults, or one set from the request's body.
-fn workers_answer(call: &Call, p: &Path) -> Answer {
+fn agent_defaults_answer(call: &Call, p: &Path) -> Answer {
     match call.method {
-        "GET" => plans::workers(p).map_or_else(
+        "GET" => plans::agent_defaults(p).map_or_else(
             |e| failed("reading the role defaults", e),
-            |w| ok(&workers_json(&w)),
+            |w| ok(&agent_defaults_json(&w)),
         ),
         "POST" => with_body(call, |b| {
-            plans::set_workers(p, &b).map_or_else(
+            plans::set_agent_defaults(p, &b).map_or_else(
                 |e| failed("setting a role default", e),
-                |w| ok(&workers_json(&w)),
+                |w| ok(&agent_defaults_json(&w)),
             )
         }),
         _ => Answer::not_found(),

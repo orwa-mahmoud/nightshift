@@ -2,7 +2,7 @@ import { ERROR_CODES, HTTP_STATUS } from "@contracts/api";
 import type { ChatAttachment, SessionDetail } from "@contracts/chat";
 import { CHAT_PATHS } from "@contracts/chat";
 import { PLAN_PATHS } from "@contracts/plans";
-import { RUN_PATHS } from "@contracts/runs";
+import { SHIFT_PATHS } from "@contracts/shifts";
 import { DEFAULT_VOICE } from "@contracts/settings";
 import { fillPath } from "@shared/api/paths";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -14,7 +14,7 @@ import { type StubRequest, stubFetch } from "../../../test/fetch-stub";
 import { renderWithProviders } from "../../../test/render";
 import { ChatView } from "./ChatView";
 
-const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", runId: null, title: "Plan the export", state: "idle", createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
+const SESSION: SessionDetail["session"] = { id: "s1", host: "claude", connection: null, model: null, effort: null, purpose: "plan", projectId: "p1", shiftId: null, title: "Plan the export", state: "idle", createdAt: "2026-12-13T05:00:00Z", character: { character: null, from: null } };
 const DETAIL: SessionDetail = { session: SESSION, entries: [], pending: [], events: [], lastSeq: 0, turn: 0, partial: "", thinking: "", queue: { revision: 0, mode: "each", messages: [] } };
 
 const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({
@@ -32,7 +32,7 @@ const attachment = (over: Partial<ChatAttachment>): ChatAttachment => ({
 });
 
 const RECEIPT_PATH = ".nightshift/runs/2026-12-12/receipts/3-export.md";
-const RUN = { id: "export-notes", title: "Export notes", role: "shift", archive: null, state: "armed", receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/runs/2026-12-12/shift-log.md", lines: [] } };
+const RUN = { id: "export-notes", title: "Export notes", role: "coordinator", archive: null, state: "armed", receipts: [{ id: "3", itemId: "3", path: RECEIPT_PATH, kind: "receipt" }], evidence: [], shiftLog: { path: ".nightshift/runs/2026-12-12/shift-log.md", lines: [] } };
 
 /** What the server answers each upload, record and message; each test sets its own. */
 let answers: { upload: (request: StubRequest) => Response; send: (request: StubRequest) => Response };
@@ -56,8 +56,8 @@ beforeEach(() => {
     if (url === "/api/agents") return Response.json(overviewOf(["claude"], { titles: { claude: "Claude Code" } }));
     if (url.startsWith("/api/agents/")) return new Response(null, { status: HTTP_STATUS.notFound });
     if (url === "/api/settings") return Response.json({ settings: { voice: DEFAULT_VOICE, showToolCalls: true }, hasOwnBackground: false });
-    if (url === fillPath(RUN_PATHS.runs, { projectId: "p1" })) return Response.json({ projectId: "p1", runs: [RUN] });
-    if (url === fillPath(RUN_PATHS.run, { projectId: "p1", runId: RUN.id })) return Response.json(RUN);
+    if (url === fillPath(SHIFT_PATHS.shifts, { projectId: "p1" })) return Response.json({ projectId: "p1", shifts: [RUN] });
+    if (url === fillPath(SHIFT_PATHS.shift, { projectId: "p1", shiftId: RUN.id })) return Response.json(RUN);
     if (url === fillPath(PLAN_PATHS.decisions, { projectId: "p1" })) return Response.json({ decisions: [] });
     if (url === fillPath(PLAN_PATHS.plans, { projectId: "p1" })) return Response.json({ plans: [] });
     return Response.json(DETAIL);

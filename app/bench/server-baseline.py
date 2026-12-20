@@ -172,8 +172,8 @@ def main():
             projects = [server.request("POST", "/api/projects/add", {"path": ws})["project"]["id"]
                         for ws in workspaces]
             first = urllib.parse.quote(projects[0])
-            routes = ["/api/projects", f"/api/projects/{first}/runs",
-                      f"/api/projects/{first}/runs/{RUN}", f"/api/projects/{first}/history"]
+            routes = ["/api/projects", f"/api/projects/{first}/shifts",
+                      f"/api/projects/{first}/shifts/{RUN}", f"/api/projects/{first}/history"]
             latency = {}
             for route in routes:
                 times = []

@@ -10,11 +10,11 @@ export interface OpenFinding {
   readonly evidence: string;
   /** The day it was found, as `YYYY-MM-DD`; empty when the log gives none. */
   readonly day: string;
-  /** The run whose log holds it, by name; empty for the project's own log. */
-  readonly run: string;
-  /** That run's id, for its page; null when the run has none. */
-  readonly runId: string | null;
-  /** The item it names, when the run's list has it. */
+  /** The shift whose log holds it, by name; empty for the project's own log. */
+  readonly shift: string;
+  /** That shift's id, for its page; null when the shift has none. */
+  readonly shiftId: string | null;
+  /** The item it names, when the shift's list has it. */
   readonly item: { readonly id: string; readonly title: string } | null;
   /** The log's file, relative to the project. */
   readonly path: string;

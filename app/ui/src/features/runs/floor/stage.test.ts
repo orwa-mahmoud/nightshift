@@ -12,7 +12,7 @@ const seat = (from: string, to: string | null, itemId: string, host: string, mod
   to: to === null ? null : Date.parse(sixAt(to)) / 1000,
   itemId,
   role,
-  lane: null,
+  number: null,
   host,
   model,
   subagent: false,
@@ -26,7 +26,7 @@ const moment = (kind: TimelineKind, time: string, itemId: string | null, role: C
   decisionId: null,
   title: null,
   role,
-  lane: null,
+  number: null,
   failed: false,
   left: null,
   said: null,
@@ -37,13 +37,13 @@ describe("the workshop at a moment", () => {
   const events = [
     moment("start", "06:00", null),
     moment("item-started", "06:00", "a1aa"),
-    moment("helper-joined", "06:10", "a1aa", "helper"),
-    moment("helper-ended", "06:30", "a1aa", "helper"),
+    moment("agent-joined", "06:10", "a1aa", "builder"),
+    moment("agent-ended", "06:30", "a1aa", "builder"),
     moment("item-finished", "06:40", "a1aa"),
     moment("item-started", "07:00", "b2bb"),
     moment("clock-out", "08:00", null),
   ];
-  const cast = castOf(events, [seat("06:00", "06:40", "a1aa", "claude", "claude-opus-5-5"), seat("06:10", "06:30", "a1aa", "cursor", "grok-4.7-xhigh", "helper"), seat("07:00", "07:50", "b2bb", "codex", "gpt-6.2-sol")]);
+  const cast = castOf(events, [seat("06:00", "06:40", "a1aa", "claude", "claude-opus-5-5"), seat("06:10", "06:30", "a1aa", "cursor", "grok-4.7-xhigh", "builder"), seat("07:00", "07:50", "b2bb", "codex", "gpt-6.2-sol")]);
   const items = SIX_ITEMS.slice(0, 2);
   const stage = (time: string) => {
     const at = Date.parse(sixAt(time));
@@ -79,8 +79,8 @@ describe("the workshop at a moment", () => {
 
   it("makes one model at work twice at once two figures, and the same figure again once it is free", () => {
     const twice = castOf(
-      [moment("helper-joined", "06:00", "a1aa", "helper"), moment("helper-joined", "06:05", "b2bb", "helper"), moment("helper-ended", "06:10", "a1aa", "helper"), moment("helper-joined", "06:20", "c3cc", "helper")],
-      ["a1aa", "b2bb", "c3cc"].map((item, index) => seat(["06:00", "06:05", "06:20"][index] ?? "06:00", null, item, "cursor", "grok-4.7", "helper")),
+      [moment("agent-joined", "06:00", "a1aa", "builder"), moment("agent-joined", "06:05", "b2bb", "builder"), moment("agent-ended", "06:10", "a1aa", "builder"), moment("agent-joined", "06:20", "c3cc", "builder")],
+      ["a1aa", "b2bb", "c3cc"].map((item, index) => seat(["06:00", "06:05", "06:20"][index] ?? "06:00", null, item, "cursor", "grok-4.7", "builder")),
       { host: "claude", model: "claude-opus-5-5" },
     );
     const helpers = twice.turns.filter((turn) => turn.workerId !== "coordinator");
@@ -91,14 +91,14 @@ describe("the workshop at a moment", () => {
 
 describe("an item that changes hands", () => {
   // Claude is signed out, Grok is taken off by the person, and GPT finishes what they left.
-  const left = (time: string, reason: LeaveReason) => ({ ...moment("helper-ended", time, "b2bb", "helper"), left: reason });
+  const left = (time: string, reason: LeaveReason) => ({ ...moment("agent-ended", time, "b2bb", "builder"), left: reason });
   const events = [
     moment("start", "06:00", null), moment("item-started", "06:00", "a1aa"),
-    moment("helper-joined", "06:10", "b2bb", "helper"), left("06:11", "signed-out"),
-    moment("helper-joined", "06:12", "b2bb", "helper"), left("06:20", "taken-off"),
-    moment("helper-joined", "06:25", "b2bb", "helper"), moment("helper-ended", "06:40", "b2bb", "helper"), moment("item-finished", "06:41", "b2bb"),
+    moment("agent-joined", "06:10", "b2bb", "builder"), left("06:11", "signed-out"),
+    moment("agent-joined", "06:12", "b2bb", "builder"), left("06:20", "taken-off"),
+    moment("agent-joined", "06:25", "b2bb", "builder"), moment("agent-ended", "06:40", "b2bb", "builder"), moment("item-finished", "06:41", "b2bb"),
   ];
-  const cast = castOf(events, [seat("06:00", null, "a1aa", "cursor", "grok-4.7"), seat("06:10", "06:11", "b2bb", "claude", "claude-opus-5-5", "helper"), seat("06:12", "06:20", "b2bb", "cursor", "grok-4.7", "helper"), seat("06:25", "06:40", "b2bb", "codex", "gpt-6.2-sol", "helper")]);
+  const cast = castOf(events, [seat("06:00", null, "a1aa", "cursor", "grok-4.7"), seat("06:10", "06:11", "b2bb", "claude", "claude-opus-5-5", "builder"), seat("06:12", "06:20", "b2bb", "cursor", "grok-4.7", "builder"), seat("06:25", "06:40", "b2bb", "codex", "gpt-6.2-sol", "builder")]);
   const at = (time: string) => stageAt(floorAt(SIX_ITEMS, events, Date.parse(sixAt(time))), cast, Date.parse(sixAt(time)));
   const name = (id: string | null) => cast.figures.find((figure) => figure.id === id)?.name ?? null;
   const told = (time: string) => at(time).departures.map((each) => [name(each.figureId), each.reason, name(each.takenBy)]);
@@ -117,8 +117,8 @@ describe("an item that changes hands", () => {
   });
 
   it("keeps the empty desk its place while its paper lies there, and seats a helper of another item elsewhere", () => {
-    const other = [...events, moment("helper-joined", "06:11", "c3cc", "helper")];
-    const busy = castOf(other, [seat("06:11", null, "c3cc", "cursor", "grok-4.7", "helper")]);
+    const other = [...events, moment("agent-joined", "06:11", "c3cc", "builder")];
+    const busy = castOf(other, [seat("06:11", null, "c3cc", "cursor", "grok-4.7", "builder")]);
     const places = (time: string) => Object.fromEntries(seatingAt(busy.seating, Date.parse(sixAt(time))).desks.map((desk) => [desk.id, desk.place]));
     expect(places("06:11").c3cc).not.toBe(places("06:11").b2bb);
     expect(places("06:30")).toMatchObject(places("06:11"));
@@ -136,16 +136,16 @@ describe("who reads and who brings a decision to the board", () => {
   const events = [
     moment("start", "06:00", null),
     moment("item-started", "06:00", "a1aa"),
-    moment("helper-joined", "06:10", "a1aa", "helper"),
-    decided("decision-parked", "06:15", "a1aa", "d1", "helper"),
+    moment("agent-joined", "06:10", "a1aa", "builder"),
+    decided("decision-parked", "06:15", "a1aa", "d1", "builder"),
     decided("decision-parked", "06:16", null, "d2"),
-    moment("helper-ended", "06:20", "a1aa", "helper"),
-    moment("helper-joined", "06:25", "a1aa", "review"),
+    moment("agent-ended", "06:20", "a1aa", "builder"),
+    moment("agent-joined", "06:25", "a1aa", "reviewer"),
     decided("decision-parked", "06:27", "a1aa", "d3"),
     decided("decision-answered", "06:30", null, "d1"),
     moment("usage-limit", "06:40", null),
   ];
-  const cast = castOf(events, [seat("06:00", null, "a1aa", "claude", "claude-opus-5-5"), seat("06:10", "06:20", "a1aa", "cursor", "grok-4.7-xhigh", "helper"), seat("06:25", null, "a1aa", "codex", "gpt-6.2-sol", "review")]);
+  const cast = castOf(events, [seat("06:00", null, "a1aa", "claude", "claude-opus-5-5"), seat("06:10", "06:20", "a1aa", "cursor", "grok-4.7-xhigh", "builder"), seat("06:25", null, "a1aa", "codex", "gpt-6.2-sol", "reviewer")]);
   const name = (id: string | undefined) => cast.figures.find((figure) => figure.id === id)?.name;
   const stage = (time: string) => {
     const at = Date.parse(sixAt(time));

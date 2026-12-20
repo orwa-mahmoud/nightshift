@@ -1,6 +1,6 @@
 import type { ChangeSessionRequest, SessionPurpose, TranscriptEntry } from "@contracts/chat";
 import { ATTACHMENT_KINDS, CHAT_PATHS, RECORD_ATTACHMENTS, SESSION_PURPOSES, SESSION_STATES } from "@contracts/chat";
-import { RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { DEFAULT_SHOW_TOOL_CALLS } from "@contracts/settings";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Button, Group, Loader, ScrollArea, Select, Stack, Text } from "@mantine/core";
@@ -51,7 +51,7 @@ interface Props {
   readonly purpose?: SessionPurpose;
   readonly projectId?: string;
   /** For a run session: the run it is for, when the place that opened it knows. */
-  readonly runId?: string;
+  readonly shiftId?: string;
   readonly onStarted?: (sessionId: string) => void;
   readonly onMove?: (place: ChatPlace, sessionId: string) => void;
 }
@@ -60,7 +60,7 @@ interface Props {
 const entryText = (entry: TranscriptEntry): string => `${entry.at ?? ""} ${entry.kind} ${entry.text}`;
 
 /** One conversation: its turns, the reply being written, what the agent waits on, and the composer. */
-export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, runId, onStarted, onMove }: Readonly<Props>) => {
+export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistant, projectId, shiftId, onStarted, onMove }: Readonly<Props>) => {
   const { t } = useTranslation(NAMESPACES.chat);
   const failure = useFailureText();
   const queryClient = useQueryClient();
@@ -78,11 +78,11 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
   /** What the message being written answers and quotes. */
   const [attached, setAttached] = useState<Attached>(NOTHING_ATTACHED);
   // A run session is about one run. A project alone does not say which, so with several going the person picks.
-  const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.run && runId === undefined;
+  const choosesRun = sessionId === null && purpose === SESSION_PURPOSES.shift && shiftId === undefined;
   const projectRuns = useProjectRuns(choosesRun ? (projectId ?? null) : null);
-  const going = (projectRuns.data?.runs ?? []).filter((run) => run.role === RUN_ROLES.shift && run.archive === null && run.state !== RUN_STATES.ended);
+  const going = (projectRuns.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
   const [pickedRun, setPickedRun] = useState<string | null>(null);
-  const forRun = runFor(runId, going, pickedRun);
+  const forRun = runFor(shiftId, going, pickedRun);
   const needsRun = choosesRun && going.length > 1 && forRun === null;
   const bottom = useRef<HTMLDivElement>(null);
   const session = detail.data?.session ?? null;
@@ -189,7 +189,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           host,
           purpose,
           ...(projectId === undefined ? {} : { projectId }),
-          ...(purpose === SESSION_PURPOSES.run && forRun !== null ? { runId: forRun } : {}),
+          ...(purpose === SESSION_PURPOSES.shift && forRun !== null ? { shiftId: forRun } : {}),
           ...(chosen.connection === null ? {} : { connection: chosen.connection }),
           ...(chosen.model === null ? {} : { model: chosen.model }),
           ...(chosen.effort === null ? {} : { effort: chosen.effort }),
@@ -225,7 +225,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
     });
   // Records belong to a project: the assistant's conversations have none to attach.
   const recordProject = session?.projectId ?? projectId ?? null;
-  const recordRun = session?.runId ?? runId ?? null;
+  const recordRun = session?.shiftId ?? shiftId ?? null;
   useAction(
     () => ({
       descriptor: {
@@ -285,7 +285,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
       return carried;
     });
   // A run has one agent: its conversation is never rewound into a second one.
-  const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.run;
+  const rewinds = sessionId !== null && (session?.purpose ?? purpose) !== SESSION_PURPOSES.shift;
   useAction(
     () => ({
       descriptor: {
@@ -425,7 +425,7 @@ export const ChatView = ({ sessionId, place, purpose = SESSION_PURPOSES.assistan
           files={files}
           sessionId={attachmentSession}
           onFiles={attachFiles}
-          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} runId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
+          {...(recordProject === null ? {} : { records: <RecordMenu projectId={recordProject} shiftId={recordRun} onPick={(choice) => void attachChoice(choice)} disabled={needsRun} /> })}
           {...(host === null ? {} : { seat: <SeatPicker seat={{ host, connection: seat.connection, model: seat.model, effort: seat.effort }} projectId={session?.projectId ?? projectId ?? null} onChange={change} /> })}
           {...(working && sessionId !== null ? { onStop: () => void run(() => stopSession(sessionId)) } : {})}
           aside={host === null ? undefined : <ContextRing sessionId={sessionId} agent={agentTitle(host)} context={context} window={window} canCompact={canCompact} />}

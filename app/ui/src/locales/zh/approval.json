@@ -101,14 +101,14 @@
     "commands": "命令",
     "heading": "部分",
     "place": "位置",
-    "worker": "负责构建",
+    "builder": "负责构建",
     "review": "负责审查",
     "fallback": "接替",
     "checks": "何时运行检查",
     "questions": "只有你能决定时",
     "hours": "可以持续多久",
-    "main": "主代理",
-    "helpers": "助手",
+    "coordinator": "主代理",
+    "builders": "助手",
     "seat": "代理和模型"
   },
   "by": {

@@ -93,13 +93,13 @@ describe("the WebMCP door", () => {
     catalog.register(shown);
     catalog.register(action("notes.read", ACTION_KINDS.read, () => available));
     catalog.register({
-      descriptor: { key: "run.stop", kind: ACTION_KINDS.destructive, description: "Stop the run.", arguments: NO_ARGUMENTS },
+      descriptor: { key: "shift.stop", kind: ACTION_KINDS.destructive, description: "Stop the shift.", arguments: NO_ARGUMENTS },
       run: vi.fn(),
     });
     catalog.setStateSource(place("/"));
     const standin = new StandIn();
     publish(catalog, standin);
-    await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(["dock_move", "notes_read", "run_stop"]);
+    await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(["dock_move", "notes_read", "shift_stop"]);
 
     const dock = standin.tools.get("dock_move");
     expect(dock?.description).toBe(
@@ -115,8 +115,8 @@ describe("the WebMCP door", () => {
       expectedRevision: { type: "number" },
     });
     expect(standin.tools.get("notes_read")?.annotations).toEqual({ readOnlyHint: true });
-    expect(standin.tools.get("run_stop")?.annotations).toEqual({ consequentialHint: true });
-    expect(standin.tools.get("run_stop")?.inputSchema.required).toEqual([]);
+    expect(standin.tools.get("shift_stop")?.annotations).toEqual({ consequentialHint: true });
+    expect(standin.tools.get("shift_stop")?.inputSchema.required).toEqual([]);
     expect(standin.waits).toHaveLength(1);
     await standin.waits[0];
 
@@ -125,11 +125,11 @@ describe("the WebMCP door", () => {
     await new Promise((resolve) => setTimeout(resolve, WEB_MCP_SETTLE_MS + 150));
     expect(standin.registerTool).toHaveBeenCalledTimes(calls);
     expect(standin.waits).toHaveLength(1);
-    expect(standin.names()).toEqual(["dock_move", "notes_read", "run_stop"]);
+    expect(standin.names()).toEqual(["dock_move", "notes_read", "shift_stop"]);
 
     available = false;
     catalog.setStateSource(place("/elsewhere"));
-    await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(["dock_move", "run_stop"]);
+    await expect.poll(() => standin.names(), { timeout: 3000 }).toEqual(["dock_move", "shift_stop"]);
     expect(standin.names()).toEqual(catalog.list().map((entry) => toolNameOf(entry.key)).sort());
   });
 

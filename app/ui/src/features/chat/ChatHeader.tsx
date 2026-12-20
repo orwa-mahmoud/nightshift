@@ -30,9 +30,9 @@ export const ChatHeader = ({ session, sessionId, place, purpose, working, onMove
             {t(`state.${session.state}`)}
           </Badge>
         )}
-        {session?.runId != null && (
+        {session?.shiftId != null && (
           <Badge size="xs" variant="outline" color="gray" data-testid="chat-run">
-            {t("run.bound", { run: session.runId })}
+            {t("run.bound", { run: session.shiftId })}
           </Badge>
         )}
       </Group>

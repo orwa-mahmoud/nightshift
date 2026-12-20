@@ -13,7 +13,7 @@ pub const UNNAMED: &str = "-";
 /// One session. `None` is a figure the line left out, which is not zero.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Spend {
-    pub run: Option<String>,
+    pub shift: Option<String>,
     pub host: Option<String>,
     pub model: Option<String>,
     pub checkpoint: Option<String>,
@@ -87,7 +87,7 @@ pub fn parse(line: &str) -> Option<Spend> {
     };
     let (host, model) = host_and_model(extra("host"));
     Some(Spend {
-        run: extra(SHIFT_FIELD)
+        shift: extra(SHIFT_FIELD)
             .or_else(|| extra(EARLIER_SHIFT_FIELD))
             .map(str::to_owned),
         host,
@@ -163,7 +163,7 @@ mod tests {
             (Some(1_796_148_000), Some(1800), Some(500), Some(1000))
         );
         assert_eq!(
-            (s.host.as_deref(), s.model.as_deref(), s.run.as_deref()),
+            (s.host.as_deref(), s.model.as_deref(), s.shift.as_deref()),
             (Some("claude"), Some("claude-haiku"), Some("tidy-logs"))
         );
         assert_eq!(parse("a b c"), None);

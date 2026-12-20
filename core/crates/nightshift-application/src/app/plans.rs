@@ -11,7 +11,7 @@ use nightshift_domain::plan_records::{self as records, Decision, Plan};
 use nightshift_domain::punch::is_item_id;
 use nightshift_infra::record_index::{self, Index, Query, Stamp};
 
-use super::records::{folder_names, has_extension, layout, text, RunError};
+use super::records::{folder_names, has_extension, layout, text, RecordError};
 use super::verbs::{self, VerbError};
 
 /// The folders a walk for decisions and receipts does not enter: other checkouts, a shift's own
@@ -33,10 +33,10 @@ const ANSWERS: [&str; 6] = [
 ];
 /// The exit status `ns decide` gives an answer that lost to an earlier one.
 const DECIDE_ANSWERED: i32 = 3;
-const ROLES: [&str; 3] = ["coordinator", "helper", "reviewer"];
-/// The folder name, below any run or the project inbox, that holds parked decisions.
+const ROLES: [&str; 3] = ["coordinator", "builder", "reviewer"];
+/// The folder name, below any shift or the project inbox, that holds parked decisions.
 pub(super) const DECISIONS_DIR: &str = "inbox/decisions";
-/// The folder name that holds a run's receipts.
+/// The folder name that holds a shift's receipts.
 const RECEIPTS_DIR: &str = "receipts";
 /// An open decision's status.
 pub(super) const OPEN: &str = "open";
@@ -60,11 +60,11 @@ pub enum PlansError {
     Unreadable(String),
 }
 
-impl From<RunError> for PlansError {
-    fn from(e: RunError) -> Self {
+impl From<RecordError> for PlansError {
+    fn from(e: RecordError) -> Self {
         match e {
-            RunError::NotFound => Self::NotFound,
-            RunError::Unreadable(why) => Self::Unreadable(why),
+            RecordError::NotFound => Self::NotFound,
+            RecordError::Unreadable(why) => Self::Unreadable(why),
         }
     }
 }
@@ -305,7 +305,7 @@ pub fn decisions(project: &Path, query: &Query) -> Result<Vec<Decision>, PlansEr
 ///
 /// # Errors
 /// The rules file cannot be read.
-pub fn workers(project: &Path) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn agent_defaults(project: &Path) -> Result<[records::RoleSeat; 3], PlansError> {
     let rules = folder(project, "rules")?;
     Ok(records::role_defaults(text(&rules)?.as_deref()))
 }
@@ -361,7 +361,10 @@ pub(super) fn base(verb: &str, project: &Path) -> Vec<String> {
 ///
 /// # Errors
 /// The request is not one, no plugin, or the verb refused.
-pub fn set_workers(project: &Path, body: &Value) -> Result<[records::RoleSeat; 3], PlansError> {
+pub fn set_agent_defaults(
+    project: &Path,
+    body: &Value,
+) -> Result<[records::RoleSeat; 3], PlansError> {
     let f = object(body, &["role", "host", "model", "effort"])?;
     let role = f
         .get("role")
@@ -369,12 +372,6 @@ pub fn set_workers(project: &Path, body: &Value) -> Result<[records::RoleSeat; 3
         .filter(|r| ROLES.contains(r))
         .ok_or(PlansError::Invalid)?;
     let mut args = base("agents", project);
-    // The app's contract calls an item's Builder `helper`.
-    let role = if role == "helper" {
-        nightshift_domain::shift_records::BUILDER
-    } else {
-        role
-    };
     args.extend(["--role".to_owned(), role.to_owned()]);
     let mut named = false;
     for key in ["host", "model", "effort"] {
@@ -387,7 +384,7 @@ pub fn set_workers(project: &Path, body: &Value) -> Result<[records::RoleSeat; 3
         return Err(PlansError::Invalid);
     }
     run(project, &args)?;
-    workers(project)
+    agent_defaults(project)
 }
 
 /// Start a plan named `name` from the shipped template.
@@ -433,7 +430,7 @@ fn seat(v: &Value) -> Result<String, PlansError> {
     Ok(out)
 }
 
-/// Name who does a plan item's work: its worker, its review and its fallbacks; a null clears a line.
+/// Name who does a plan item's work: its Builder, its review and its fallbacks; a null clears a line.
 ///
 /// # Errors
 /// No such plan, the request is not one, no plugin, or the verb refused.
@@ -445,7 +442,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
     if !is_item_id(item) {
         return Err(PlansError::Invalid);
     }
-    let f = object(body, &["worker", "review", "fallback"])?;
+    let f = object(body, &["builder", "review", "fallback"])?;
     if f.is_empty() {
         return Err(PlansError::Invalid);
     }
@@ -456,7 +453,7 @@ pub fn assign(project: &Path, key: &str, item: &str, body: &Value) -> Result<Pla
         "--item".to_owned(),
         item.to_owned(),
     ]);
-    if let Some(w) = f.get("worker") {
+    if let Some(w) = f.get("builder") {
         args.extend([
             "--builder".to_owned(),
             if w.is_null() { String::new() } else { seat(w)? },
@@ -579,7 +576,7 @@ pub fn start_options(project: &Path) -> Result<StartOptions, PlansError> {
         })
         .collect();
     settings.sort();
-    let [coordinator, _, _] = workers(project)?;
+    let [coordinator, _, _] = agent_defaults(project)?;
     let plan_room_open = nightshift_infra::site::Site::open(project, None)
         .is_ok_and(|site| nightshift_infra::plan_room::is_open(&site));
     Ok(StartOptions {
@@ -687,7 +684,7 @@ pub fn label(project: &Path, id: &str, body: &Value) -> Result<Decision, PlansEr
 pub struct AskSetting {
     pub key: String,
     pub value: String,
-    /// `run`, `rules` or `built-in`.
+    /// `shift`, `rules` or `built-in`.
     pub source: String,
 }
 
@@ -713,7 +710,7 @@ fn ask_owner_changes(body: &Value) -> Result<Vec<String>, PlansError> {
     Ok(flags)
 }
 
-/// How the owner is asked about a parked decision, for the project or for the run named, after
+/// How the owner is asked about a parked decision, for the project or for the shift named, after
 /// the changes `body` asks for, when it asks for any: `mode`, `waitMinutes`, `onTimeout`, and
 /// `unset`, the keys to hand back to the next source.
 ///
@@ -721,12 +718,12 @@ fn ask_owner_changes(body: &Value) -> Result<Vec<String>, PlansError> {
 /// The request is not one, no plugin, or the verb refused.
 pub fn ask_owner(
     project: &Path,
-    run_name: Option<&str>,
+    live_name: Option<&str>,
     body: Option<&Value>,
 ) -> Result<Vec<AskSetting>, PlansError> {
     let mut args = base("ask-owner", project);
-    if let Some(run) = run_name {
-        args.extend(["--shift".to_owned(), run.to_owned()]);
+    if let Some(shift) = live_name {
+        args.extend(["--shift".to_owned(), shift.to_owned()]);
     }
     if let Some(body) = body {
         args.extend(ask_owner_changes(body)?);
@@ -743,11 +740,7 @@ pub fn ask_owner(
             Some(AskSetting {
                 key: parts.next()?.to_owned(),
                 value: parts.next()?.to_owned(),
-                // The app's contract calls a shift's own rules file `run`.
-                source: match parts.next()? {
-                    "shift" => "run".to_owned(),
-                    other => other.to_owned(),
-                },
+                source: parts.next()?.to_owned(),
             })
         })
         .collect();

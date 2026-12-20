@@ -8,7 +8,7 @@
   },
   "areas": {
     "project": "The project",
-    "runs": "Its runs",
+    "shifts": "Its runs",
     "rules": "Its rules",
     "hooks": "Hooks",
     "watchman": "The watchman",

@@ -25,7 +25,7 @@ use nightshift_domain::scheduled::{self, Schedule, Start};
 
 use super::contract::{list, value, values};
 use super::projects::{self, State};
-use super::records::{file_names, has_extension, text, RunError};
+use super::records::{file_names, has_extension, text, RecordError};
 use super::verbs::{self, VerbError};
 
 /// How often the timer looks at what is due.
@@ -60,8 +60,8 @@ impl From<VerbError> for ScheduleError {
     }
 }
 
-impl From<RunError> for ScheduleError {
-    fn from(e: RunError) -> Self {
+impl From<RecordError> for ScheduleError {
+    fn from(e: RecordError) -> Self {
         Self::Unreadable(format!("{e:?}"))
     }
 }
@@ -149,7 +149,7 @@ pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
             ScheduleError::Unreadable(format!("the starts in {}: {e}", schedules.display()))
         })?
         .join(id);
-    let outcomes = values("RUN_OUTCOMES");
+    let outcomes = values("START_OUTCOMES");
     let mut out = Vec::new();
     for name in file_names(&dir, |n| has_extension(n, "md"))? {
         if let Some(t) = text(&dir.join(name))? {
@@ -162,7 +162,7 @@ pub fn starts(place: &Place, id: &str) -> Result<Vec<Start>, ScheduleError> {
 
 /// How a start ended.
 fn outcome(key: &str) -> String {
-    value("RUN_OUTCOMES", key).to_owned()
+    value("START_OUTCOMES", key).to_owned()
 }
 
 /// Record that every due time of `s` from `first` through `last` was missed while the app was closed.
@@ -710,7 +710,7 @@ impl Scheduler {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
                 let env =
                     super::agents::worker_environment(&seat.host, seat.connection.as_deref())?;
-                let request = super::run_actions::Start {
+                let request = super::shift_actions::Start {
                     plan: plan.clone(),
                     host: seat.host,
                     connection: seat.connection,
@@ -721,7 +721,7 @@ impl Scheduler {
                     branch: None,
                     trust_folder: false,
                 };
-                super::run_actions::start(Path::new(project), &request, &env)
+                super::shift_actions::start(Path::new(project), &request, &env)
                     .map(|started| started.shift)
                     .map_err(|e| format!("{e:?}"))
             }),

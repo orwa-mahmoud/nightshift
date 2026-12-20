@@ -11,7 +11,7 @@
   "empty": {
     "assistant": "Ask anything about your projects. The assistant can show you what it means in the app.",
     "plan": "Say what you want done in this project. The agent plans it with you and writes the plan; nothing is built until the plan runs.",
-    "run": "The agent runs a plan of this project item by item and leaves a receipt for each.",
+    "shift": "The agent runs a plan of this project item by item and leaves a receipt for each.",
     "review": "The agent reads a finished run of this project and tells you what holds up and what does not.",
     "setup": "The agent sets Nightshift up in this project and asks for what it needs."
   },
@@ -36,7 +36,7 @@
   "purpose": {
     "assistant": "Assistant",
     "plan": "Plan",
-    "run": "Run",
+    "shift": "Run",
     "review": "Review",
     "setup": "Setup"
   },
@@ -62,7 +62,7 @@
   "projectSession": {
     "start": "Start a session",
     "plan": "Plan with an agent",
-    "run": "Run a plan with an agent",
+    "shift": "Run a plan with an agent",
     "review": "Review a run with an agent"
   },
   "marks": {

@@ -1,6 +1,6 @@
 import { ConfirmButton } from "@shared/ui/ConfirmButton";
-import type { ScheduleRunSummary, ScheduleSummary } from "@contracts/schedules";
-import { CADENCES, RUN_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
+import type { ScheduleStart, ScheduleSummary } from "@contracts/schedules";
+import { CADENCES, START_OUTCOMES, WEEKDAYS, SCHEDULE_ACCESS } from "@contracts/schedules";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES, QUERY_KEYS } from "@core/constants";
 import { Alert, Anchor, Badge, Button, Group, SimpleGrid, Stack, Text, Title } from "@mantine/core";
@@ -32,16 +32,16 @@ import { enumOf } from "@shared/catalog/arguments";
 type SchedulesT = TFunction<typeof NAMESPACES.schedules>;
 type Format = ReturnType<typeof useFormat>;
 const OUTCOME_COLORS: Readonly<Record<string, string>> = {
-  [RUN_OUTCOMES.done]: "teal",
-  [RUN_OUTCOMES.stopped]: "orange",
-  [RUN_OUTCOMES.skipped]: "gray",
-  [RUN_OUTCOMES.missed]: "orange",
-  [RUN_OUTCOMES.failed]: "red",
+  [START_OUTCOMES.done]: "teal",
+  [START_OUTCOMES.stopped]: "orange",
+  [START_OUTCOMES.skipped]: "gray",
+  [START_OUTCOMES.missed]: "orange",
+  [START_OUTCOMES.failed]: "red",
 };
 
-const tookSeconds = (run: ScheduleRunSummary) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / SECOND_MS)));
+const tookSeconds = (run: ScheduleStart) => (run.ended === null ? null : Math.max(0, Math.round((Date.parse(run.ended) - Date.parse(run.started)) / SECOND_MS)));
 
-const RunOutcome = ({ run }: Readonly<{ run: ScheduleRunSummary }>) => {
+const ShiftOutcome = ({ run }: Readonly<{ run: ScheduleStart }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   if (run.outcome === null) return <Badge variant="light">{t("runs.unfinished")}</Badge>;
   return (
@@ -52,7 +52,7 @@ const RunOutcome = ({ run }: Readonly<{ run: ScheduleRunSummary }>) => {
 };
 
 /** Where a run went: its shift in the project, or the conversation it held. */
-const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleRunSummary; projectId: string | null }>) => {
+const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleStart; projectId: string | null }>) => {
   const { t } = useTranslation(NAMESPACES.schedules);
   if (run.shift !== null && projectId !== null) {
     return (
@@ -64,9 +64,9 @@ const RunLink = ({ run, projectId }: Readonly<{ run: ScheduleRunSummary; project
   return run.session === null ? "—" : t("runs.session", { id: run.session });
 };
 
-const runColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleRunSummary>[] => [
+const runColumnsOf = (t: SchedulesT, format: Format, projectId: string | null): ColumnInput<ScheduleStart>[] => [
   { key: "started", header: t("runs.started"), sortable: true, accessor: (run) => format.dateTime(run.started) },
-  { key: "outcome", header: t("runs.outcome"), accessor: (run) => <RunOutcome run={run} /> },
+  { key: "outcome", header: t("runs.outcome"), accessor: (run) => <ShiftOutcome run={run} /> },
   { key: "took", header: t("runs.took"), accessor: (run) => format.duration(tookSeconds(run)) },
   { key: "tokens", header: t("runs.tokens"), accessor: (run) => format.number(run.tokens) },
   { key: "link", header: t("runs.link"), accessor: (run) => <RunLink run={run} projectId={projectId} /> },
@@ -79,15 +79,15 @@ const RunsTable = ({ schedule }: Readonly<{ schedule: ScheduleSummary }>) => {
   const columns = useMemo(() => runColumnsOf(t, format, schedule.projectId), [t, format, schedule.projectId]);
   return (
     <QueryState isPending={runs.isPending} error={runs.error} hasData={runs.data !== undefined} onRetry={() => void runs.refetch()}>
-      {(runs.data?.runs.length ?? 0) === 0 ? (
+      {(runs.data?.starts.length ?? 0) === 0 ? (
         <Text size="sm" c="dimmed">
           {t("runs.none")}
         </Text>
       ) : (
-        <CatalogTable<ScheduleRunSummary>
+        <CatalogTable<ScheduleStart>
           tableId={`schedule-runs-${scheduleKeyOf(schedule).replace("/", "-")}`}
           label={t("runs.title")}
-          rows={[...(runs.data?.runs ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
+          rows={[...(runs.data?.starts ?? [])].sort((left, right) => Date.parse(right.started) - Date.parse(left.started))}
           rowKey={(run) => run.id}
           columns={columns}
           toolsIn="list"
@@ -307,7 +307,7 @@ export const SchedulesPage = () => {
             name: { type: "string", description: "What the schedule is called." },
             cadence: { type: "string", enum: [...CADENCES], description: "How often it runs." },
             projectId: { type: "string", enum: [PERSON, ...readyIds], description: "The project it belongs to, or empty for the person." },
-            every: { type: "number", minimum: 1, description: "For minutes or hours: how many between runs." },
+            every: { type: "number", minimum: 1, description: "For minutes or hours: how many between starts." },
             time: { type: "string", description: "The local time it runs, HH:MM." },
             weekdays: { type: "string", description: `For weekly: the days, comma-separated, from ${WEEKDAYS.join(", ")}.` },
             monthday: { type: "number", minimum: 1, maximum: 31, description: "For monthly: the day of the month." },
@@ -315,15 +315,15 @@ export const SchedulesPage = () => {
             prompt: { type: "string", description: "What the agent does each time." },
             plan: { type: "string", description: "For a project schedule: the plan it starts as a shift." },
             clean: { type: "string", enum: ["", ...CLEAN_MODES], description: "For a project schedule: run Cleaner, recording what it finds (preview) or removing it (apply)." },
-            skill: { type: "string", description: "A skill the run uses." },
-            context: { type: "string", description: "Background the run starts with." },
+            skill: { type: "string", description: "A skill it works with." },
+            context: { type: "string", description: "Background it starts with." },
             host: { type: "string", description: "The agent that runs it." },
             model: { type: "string", description: "The agent's model." },
             effort: { type: "string", description: "The model's effort." },
             access: { type: "string", enum: ["", ...Object.values(SCHEDULE_ACCESS)], description: "For a prompt: what its agent may reach with no one to answer it. project works in the project and its git history and never asks, and what reaches past them, the network included, is refused; full lifts the sandbox." },
             overlap: { type: "string", enum: ["", ...OVERLAPS], description: "If it is still running when the next time comes." },
             missed: { type: "string", enum: ["", ...MISSED], description: "If a time passes while the app is closed." },
-            limit: { type: "number", minimum: 1, description: "The longest one run may take, in minutes." },
+            limit: { type: "number", minimum: 1, description: "The longest one start may take, in minutes." },
             timezone: { type: "string", description: "The time zone its times are in." },
           },
           required: ["name", "cadence"],
@@ -342,7 +342,7 @@ export const SchedulesPage = () => {
 
   useAction(
     () => ({
-      descriptor: { key: "schedule.open", kind: ACTION_KINDS.navigate, description: "Open a schedule: its last runs, and running it now, pausing or removing it.", arguments: scheduleArgument("The schedule.") },
+      descriptor: { key: "schedule.open", kind: ACTION_KINDS.navigate, description: "Open a schedule: its last starts, and running it now, pausing or removing it.", arguments: scheduleArgument("The schedule.") },
       isAvailable: () => keys.length > 0,
       run: (args) => { setOpenKey(scheduleKeyOf(find(args.schedule))); },
     }),
@@ -374,7 +374,7 @@ export const SchedulesPage = () => {
   );
   useAction(
     () => ({
-      descriptor: { key: "schedule.remove", kind: ACTION_KINDS.destructive, description: "Remove a schedule and the record of its runs.", arguments: scheduleArgument("The schedule.") },
+      descriptor: { key: "schedule.remove", kind: ACTION_KINDS.destructive, description: "Remove a schedule and the record of its starts.", arguments: scheduleArgument("The schedule.") },
       isAvailable: () => keys.length > 0,
       run: act("remove"),
     }),

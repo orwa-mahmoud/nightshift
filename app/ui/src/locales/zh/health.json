@@ -8,7 +8,7 @@
   },
   "areas": {
     "project": "项目",
-    "runs": "它的运行",
+    "shifts": "它的运行",
     "rules": "它的规则",
     "hooks": "钩子",
     "watchman": "看守",

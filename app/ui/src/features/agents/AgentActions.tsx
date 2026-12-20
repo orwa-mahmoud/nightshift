@@ -14,7 +14,7 @@ export const AgentActions = () => {
       descriptor: {
         key: TRY_AGENT,
         kind: ACTION_KINDS.write,
-        description: "Try an agent with one tiny request and say what came back: ready, signed out, out of usage, or why not. It spends a little of the person's usage, so offer it first and run it only on their yes. Use it before a run needs an agent whose sign-in cannot be read.",
+        description: "Try an agent with one tiny request and say what came back: ready, signed out, out of usage, or why not. It spends a little of the person's usage, so offer it first and run it only on their yes. Use it before a shift needs an agent whose sign-in cannot be read.",
         arguments: { type: "object", properties: { seat: { type: "string", description: "`host`, or `host model <id>` to try it on the model the run will use." } }, required: ["seat"], additionalProperties: false },
       },
       run: async (args) => {

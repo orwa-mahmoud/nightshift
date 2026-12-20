@@ -1,4 +1,4 @@
-import type { RunDetail } from "@contracts/runs";
+import type { ShiftDetail } from "@contracts/shifts";
 import type { TimelineKind, TimelineResponse } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -38,8 +38,8 @@ const RUN = {
   place: "filed",
   archive: "2026-11-18",
   filedOn: "2026-11-18",
-  role: "shift",
-  lane: null,
+  role: "coordinator",
+  number: null,
   parentId: null,
   itemId: null,
   state: "ended",
@@ -52,21 +52,21 @@ const RUN = {
   models: [],
   time: { workingSeconds: 0, pausedSeconds: 0 },
   items: [
-    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], worker: null },
-    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: null, criteria: [], worker: null },
+    { number: 1, id: "w1ex", title: "Write the folder export.", state: "ticked", receiptId: "01-write", criteria: [], builder: null },
+    { number: 2, id: "n2co", title: "Keep the column heading.", state: "ticked", receiptId: null, criteria: [], builder: null },
   ],
   receipts: [{ id: "01-write", itemId: "w1ex", path: ".nightshift/archive/2026-11-18/runs/export-notes/receipts/01-write.md", kind: "receipt" }],
   evidence: [],
   snags: null,
   messages: null,
   shiftLog: null,
-  helpers: [],
+  agents: [],
   checks: [], checking: null,
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
-  attempts: [],
+  competitions: [],
   waitingChanges: [],
-} satisfies RunDetail;
+} satisfies ShiftDetail;
 
 const moment = (time: string, kind: TimelineKind, itemId: string | null = null, decisionId: string | null = null) => ({
   id: `${kind}:${time}`,
@@ -76,13 +76,13 @@ const moment = (time: string, kind: TimelineKind, itemId: string | null = null, 
   decisionId,
   title: null,
   role: null,
-  lane: null,
+  number: null,
   failed: false, left: null, said: null,
 });
 
 const TIMELINE = {
   projectId: "p1",
-  runId: RUN.id,
+  shiftId: RUN.id,
   events: [moment("06:00", "start"), moment("06:00", "item-started", "w1ex"), moment("07:10", "usage-limit"), moment("07:30", "revival", "n2co"), moment("08:30", "clock-out")],
   decisions: { parked: 0, answered: 0 },
   after: {},
@@ -109,7 +109,7 @@ describe("the shift floor", () => {
 
   const start = (): ActionCatalog => {
     const catalog = new ActionCatalog();
-    const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:runId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/runs/${RUN.id}/floor`] });
+    const router = createMemoryRouter([{ path: "/projects/:projectId/runs/:shiftId/floor", element: <FloorPage /> }], { initialEntries: [`/projects/p1/runs/${RUN.id}/floor`] });
     renderWithProviders(<RouterProvider router={router} />, { catalog });
     return catalog;
   };
@@ -188,18 +188,18 @@ describe("the shift floor", () => {
       state: "armed",
       items: SIX_ITEMS,
       receipts: [{ id: "01-draw-a1aa", itemId: "a1aa", path: ".nightshift/runs/export-notes/receipts/01-draw-a1aa.md", kind: "receipt" }],
-      helpers: [
-        { ...RUN, id: "export-notes-helper-d4dd", role: "helper", parentId: RUN.id, itemId: "d4dd", title: "Helper on item 4" },
-        { ...RUN, id: "export-notes-helper-e5ee", role: "helper", parentId: RUN.id, itemId: "e5ee", title: "Helper on item 5" },
+      agents: [
+        { ...RUN, id: "export-notes-helper-d4dd", role: "builder", parentId: RUN.id, itemId: "d4dd", title: "Helper on item 4" },
+        { ...RUN, id: "export-notes-helper-e5ee", role: "builder", parentId: RUN.id, itemId: "e5ee", title: "Helper on item 5" },
       ],
-    } satisfies RunDetail;
+    } satisfies ShiftDetail;
     const DECISION = {
       id: DECISION_ID,
       title: "Which folder?",
       kind: "decision",
       status: "open",
       state: "open",
-      run: "export-notes",
+      shift: "export-notes",
       item: "e5ee",
       by: "",
       created: "2026-11-18 06:10 (UTC+04:00)",

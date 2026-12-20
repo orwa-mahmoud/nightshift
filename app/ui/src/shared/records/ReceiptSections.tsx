@@ -1,4 +1,4 @@
-import { CRITERION_ANSWERS } from "@contracts/runs";
+import { CRITERION_ANSWERS } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Badge, Group, List, Paper, Spoiler, Stack, Text, Tooltip } from "@mantine/core";
 import type { BlockContext } from "@shared/markdown/Blocks";

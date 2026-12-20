@@ -5,7 +5,7 @@
 use std::fs;
 use std::process::Command;
 
-use nightshift_application::app::runs;
+use nightshift_application::app::shifts;
 use nightshift_domain::events::Kind;
 use nightshift_domain::shift_history::{History, PauseWhy};
 use nightshift_domain::shift_records::ShiftState;
@@ -227,13 +227,13 @@ impl Night {
     }
 
     /// The shift as the app reads it, from its live or its filed folder.
-    fn in_app(&self) -> (runs::Run, History) {
-        let run = runs::all(&self.0.project)
+    fn in_app(&self) -> (shifts::Shift, History) {
+        let run = shifts::all(&self.0.project)
             .expect("the shifts read")
             .into_iter()
-            .find(|r| r.run_name == "night")
+            .find(|r| r.live_name == "night")
             .expect("night is listed");
-        let history = runs::history(&run)
+        let history = shifts::history(&run)
             .expect("its history reads")
             .expect("a shift has one");
         (run, history)

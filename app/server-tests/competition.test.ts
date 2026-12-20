@@ -2,8 +2,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PlanResponse } from "../contracts/plans.js";
-import { ATTEMPT_PACES, LANE_STATES, VERDICT_STANDINGS } from "../contracts/runs.js";
-import type { AttemptChoiceResponse, RunDetail, RunsResponse } from "../contracts/runs.js";
+import { COMPETITION_PACES, CANDIDATE_STATES, VERDICT_STANDINGS } from "../contracts/shifts.js";
+import type { CandidateChoiceResponse, ShiftDetail, ShiftsResponse } from "../contracts/shifts.js";
 import { call, pluginRoot, projectIdOf, registerProjects, removeFolder, startServer, temporaryFolder, type RunningServer } from "./support/server.js";
 
 const ITEM = `- [ ] **1. Speed up the export.** <!-- id: aa11 -->
@@ -45,11 +45,11 @@ describe("a competition at one item, over HTTP", () => {
 
   const send = (path: string, body?: unknown) =>
     call(app, path, body);
-  const detail = async (): Promise<RunDetail> => {
-    const all = (await (await send(`/api/projects/${projectId}/runs`)).json()) as RunsResponse;
-    const night = all.runs.find((candidate) => candidate.id.includes("night"));
+  const detail = async (): Promise<ShiftDetail> => {
+    const all = (await (await send(`/api/projects/${projectId}/shifts`)).json()) as ShiftsResponse;
+    const night = all.shifts.find((candidate) => candidate.id.includes("night"));
     if (night === undefined) throw new Error("the run is not listed");
-    return (await (await send(`/api/projects/${projectId}/runs/${night.id}`)).json()) as RunDetail;
+    return (await (await send(`/api/projects/${projectId}/shifts/${night.id}`)).json()) as ShiftDetail;
   };
 
   beforeEach(async () => {
@@ -80,36 +80,36 @@ describe("a competition at one item, over HTTP", () => {
 
   it("shows an item's lanes and verdicts on its run, and none for an item worked once", async () => {
     const night = await detail();
-    expect(night.attempts).toHaveLength(1);
-    const [attempts] = night.attempts;
+    expect(night.competitions).toHaveLength(1);
+    const [attempts] = night.competitions;
     expect(attempts).toMatchObject({
       itemId: "aa11",
       count: 3,
-      pace: ATTEMPT_PACES.groups,
+      pace: COMPETITION_PACES.groups,
       paceWords: "in groups of 2",
       judge: { person: true, coordinator: true, models: [] },
     });
-    expect(attempts?.lanes).toEqual([
-      { number: 1, seat: "claude model opus", state: LANE_STATES.ended, run: "night-builder1-aa11", branch: "shift/night-builder1-aa11", commits: "3", account: `.nightshift/shifts/night/receipts/${BASE}/candidates/candidate-1.md` },
-      { number: 2, seat: "codex", state: LANE_STATES.ended, run: "night-builder2-aa11", branch: "shift/night-builder2-aa11", commits: "1", account: null },
+    expect(attempts?.candidates).toEqual([
+      { number: 1, seat: "claude model opus", state: CANDIDATE_STATES.ended, agent: "night-builder1-aa11", branch: "shift/night-builder1-aa11", commits: "3", account: `.nightshift/shifts/night/receipts/${BASE}/candidates/candidate-1.md` },
+      { number: 2, seat: "codex", state: CANDIDATE_STATES.ended, agent: "night-builder2-aa11", branch: "shift/night-builder2-aa11", commits: "1", account: null },
       // The third lane names no seat and has not started: the item's own worker takes it.
-      { number: 3, seat: "", state: LANE_STATES.waiting, run: null, branch: "", commits: "", account: null },
+      { number: 3, seat: "", state: CANDIDATE_STATES.waiting, agent: null, branch: "", commits: "", account: null },
     ]);
     expect(attempts?.verdicts).toEqual([{ take: 1, with: [], by: "the coordinator", standing: VERDICT_STANDINGS.recommended, at: "2026-12-13 10:00 (UTC+04:00)", why: "It passes the bench." }]);
   });
 
   it("records the person's choice, a combination included, and writes it into the receipt", async () => {
     const night = await detail();
-    const path = `/api/projects/${projectId}/runs/${night.id}/items/aa11/attempts`;
+    const path = `/api/projects/${projectId}/shifts/${night.id}/items/aa11/competition`;
     expect((await send(path, { take: 2 })).status).toBe(400);
     expect((await send(path, { take: 2, with: [2], why: "x" })).status).toBe(400);
-    expect((await send(`/api/projects/${projectId}/runs/${night.id}/items/bb22/attempts`, { take: 1, why: "x" })).status).toBe(404);
+    expect((await send(`/api/projects/${projectId}/shifts/${night.id}/items/bb22/competition`, { take: 1, why: "x" })).status).toBe(404);
 
     const chosen = await send(path, { take: 2, with: [1], why: "Two is simpler; keep the cache from one." });
     expect(chosen.status).toBe(200);
-    const body = (await chosen.json()) as AttemptChoiceResponse;
-    expect(body.attempts?.verdicts.at(-1)).toMatchObject({ take: 2, with: [1], by: "the person", standing: VERDICT_STANDINGS.chosen, why: "Two is simpler; keep the cache from one." });
-    expect(body.attempts?.verdicts).toHaveLength(2);
+    const body = (await chosen.json()) as CandidateChoiceResponse;
+    expect(body.competition?.verdicts.at(-1)).toMatchObject({ take: 2, with: [1], by: "the person", standing: VERDICT_STANDINGS.chosen, why: "Two is simpler; keep the cache from one." });
+    expect(body.competition?.verdicts).toHaveLength(2);
 
     const receipt = await readFile(join(receipts, `${BASE}.md`), "utf8");
     expect(receipt).toContain("## Progress\n\nTwo candidates built.\n\n## Competition\n\nCandidate 2 with parts of 1 was taken, by the person, ");
@@ -123,7 +123,7 @@ describe("a competition at one item, over HTTP", () => {
 
   it("marks a plan's item with its attempts, lanes and judge", async () => {
     const plan = (await (await send(`/api/projects/${projectId}/plans/next`)).json()) as PlanResponse;
-    expect(plan.plan.items[0]?.attempts).toEqual({ count: 3, pace: ATTEMPT_PACES.groups, paceWords: "in groups of 2", lanes: ["claude model opus", "codex", ""], judge: "person after coordinator", strategy: "coordinator" });
-    expect(plan.plan.items[1]?.attempts).toBeNull();
+    expect(plan.plan.items[0]?.competition).toEqual({ count: 3, pace: COMPETITION_PACES.groups, paceWords: "in groups of 2", candidates: ["claude model opus", "codex", ""], judge: "person after coordinator", strategy: "coordinator" });
+    expect(plan.plan.items[1]?.competition).toBeNull();
   });
 });

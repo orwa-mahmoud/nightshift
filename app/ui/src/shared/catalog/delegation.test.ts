@@ -10,7 +10,7 @@ const ANA: CallOrigin = {
   projectId: "p1",
 };
 
-const START = "assistant.run.start";
+const START = "assistant.shift.start";
 
 /** Answers every call with whatever `decide` says now, and counts how often it was asked. */
 const authorityOf = (decide: (request: AuthorityRequest) => Authority) => {
@@ -27,9 +27,9 @@ const startAction = (catalog: ActionCatalog) => {
   const releases: (() => void)[] = [];
   const run = vi.fn(
     (_args: Readonly<Record<string, unknown>>, signal: AbortSignal) =>
-      new Promise<{ runId: string }>((resolve, reject) => {
+      new Promise<{ shiftId: string }>((resolve, reject) => {
         signal.addEventListener("abort", () => { reject(new Error("aborted")); });
-        releases.push(() => { resolve({ runId: `run-${String(releases.length)}` }); });
+        releases.push(() => { resolve({ shiftId: `run-${String(releases.length)}` }); });
       }),
   );
   catalog.register({

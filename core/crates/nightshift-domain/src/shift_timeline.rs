@@ -42,12 +42,12 @@ impl Kind {
         match self {
             Self::Start => "start",
             Self::ItemStarted => "itemStarted",
-            Self::AgentJoined => "helperJoined",
+            Self::AgentJoined => "agentJoined",
             Self::UsageLimit => "usageLimit",
             Self::Revival => "revival",
             Self::DecisionParked => "decisionParked",
             Self::DecisionAnswered => "decisionAnswered",
-            Self::AgentEnded => "helperEnded",
+            Self::AgentEnded => "agentEnded",
             Self::ItemStopped => "itemStopped",
             Self::ItemFinished => "itemFinished",
             Self::ClockOut => "clockOut",
@@ -83,7 +83,7 @@ impl Kind {
 /// The files one shift's timeline is read from; a missing file is `None`.
 #[derive(Debug, Clone, Default)]
 pub struct Records {
-    pub run_id: String,
+    pub shift_id: String,
     pub punch_list: Option<String>,
     pub shift_log: Option<String>,
     pub ended: Option<String>,
@@ -466,7 +466,7 @@ fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a ShiftItem> {
 /// shift's own worker.
 fn session_role(spend: &Spend, item: &ShiftItem) -> Option<AgentRole> {
     spend
-        .run
+        .shift
         .as_deref()
         .and_then(agent_name_parts)
         .filter(|(_, _, of)| *of == item.id)
@@ -1093,7 +1093,7 @@ mod tests {
                 "builder-w1ex".into(),
                 "host=codex\nstarted=2026-12-16 22:10:47 (UTC+04:00)\n".into(),
             )],
-            run_id: "night".into(),
+            shift_id: "night".into(),
             ..Records::default()
         };
         let told: Vec<(Kind, Option<Why>, bool)> = build(&records, |k| k.key().to_owned())
@@ -1127,7 +1127,7 @@ mod tests {
                 "builder-w1ex".into(),
                 "host=cursor\nmodel=grok-4.7\nstarted=2026-12-16 18:33:10 (UTC+00:00)\n".into(),
             )],
-            run_id: "night".into(),
+            shift_id: "night".into(),
             ..Records::default()
         };
         let told: Vec<(String, String)> = seats(&records)

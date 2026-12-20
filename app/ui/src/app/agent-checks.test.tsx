@@ -13,8 +13,8 @@ import { AgentChecks } from "@features/plans/AgentChecks";
 
 const PLAN: Plan = {
   key: "tides", name: "Tides", path: null, contract: "", gates: [], roles: NO_ROLES, record: null, ...NOTHING_LACKS,
-  team: { main: { host: "claude" }, helpers: null },
-  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, worker: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], attempts: null, priority: null, ...NO_PARTS }],
+  team: { coordinator: { host: "claude" }, builders: null },
+  items: [{ id: "t1de", number: 1, title: "Note the tide.", body: "", state: ITEM_STATES.open, builder: { host: "antigravity", model: "hydrogen" }, review: null, fallback: [], competition: null, priority: null, ...NO_PARTS }],
 };
 
 describe("whether a plan's agents can work", () => {

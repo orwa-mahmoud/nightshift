@@ -42,6 +42,16 @@ fn answers_decision(key: &str) -> bool {
     list("DECISION_ACTIONS").iter().any(|a| a == key)
 }
 
+/// The delegation with every action an earlier app named by a key that has changed under its key now.
+fn current_actions(mut d: Delegation) -> Delegation {
+    for action in &mut d.actions {
+        if let Some(now) = super::contract::replaced("REPLACED_ACTIONS", action) {
+            now.clone_into(action);
+        }
+    }
+    d
+}
+
 impl Delegations {
     /// The delegations kept in `app_folder`, which `chat`'s sessions' calls are decided by.
     #[must_use]
@@ -75,6 +85,7 @@ impl Delegations {
                 serde_json::from_str::<Value>(text)
                     .map_err(|e| format!("the delegation {id} is not JSON: {e}"))
                     .and_then(|v| Delegation::from_json(&v))
+                    .map(current_actions)
                     .map_err(DelegationError::Store)
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -264,6 +275,19 @@ mod tests {
         assert_eq!(
             values("DESTINATION_KINDS"),
             nightshift_domain::find::Kind::ALL.map(nightshift_domain::find::Kind::key)
+        );
+    }
+
+    #[test]
+    fn a_delegation_kept_by_an_earlier_app_covers_the_same_actions_by_their_names_now() {
+        let mut kept = nightshift_domain::delegation::Delegation::from_json(
+            &serde_json::json!({ "id": "d1", "representative": null, "level": "execute", "createdAt": "2026-12-01T20:00:00Z" }),
+        )
+        .expect("it reads");
+        kept.actions = vec!["run.stop".into(), "plan.start".into()];
+        assert_eq!(
+            super::current_actions(kept).actions,
+            ["shift.stop", "plan.start"]
         );
     }
 }

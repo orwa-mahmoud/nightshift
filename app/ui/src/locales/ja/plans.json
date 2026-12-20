@@ -19,7 +19,7 @@
   "defaults": {
     "label": "プロジェクトの既定",
     "coordinator": "コーディネーター",
-    "helper": "ヘルパー",
+    "builder": "ヘルパー",
     "reviewer": "レビュアー",
     "notSet": "未設定"
   },

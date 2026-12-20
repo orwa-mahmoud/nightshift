@@ -263,8 +263,9 @@ fn the_winner_is_revised(f: &Fixture) {
 
     // Filed, the same ballots come to the same outcome.
     let read = |id: &str| {
-        let (run, _) = nightshift_application::app::runs::one(&f.project, id).expect("the shift");
-        let all = nightshift_application::app::runs::attempts(&f.project, &run).expect("attempts");
+        let (run, _) = nightshift_application::app::shifts::one(&f.project, id).expect("the shift");
+        let all =
+            nightshift_application::app::shifts::competitions(&f.project, &run).expect("attempts");
         all.into_iter()
             .next()
             .and_then(|a| a.judging)
@@ -280,7 +281,7 @@ fn the_winner_is_revised(f: &Fixture) {
         &[],
     );
     assert_eq!(code, 0, "{out}{err}");
-    let runs = nightshift_application::app::runs::all(&f.project).expect("the shifts");
+    let runs = nightshift_application::app::shifts::all(&f.project).expect("the shifts");
     let filed = runs
         .iter()
         .find(|r| r.archive.is_some() && r.parent_id.is_none());
