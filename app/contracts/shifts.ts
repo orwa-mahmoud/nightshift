@@ -23,6 +23,8 @@ export const SHIFT_PATHS = {
   /** A portion of what one of the shift's commands printed; `offset` and `limit` count characters. */
   commandOutput: "/api/projects/:projectId/shifts/:shiftId/commands/:callId/output",
   stop: "/api/projects/:projectId/shifts/:shiftId/stop",
+  /** POST a `ResumeRequest`: go on with a paused shift in place. */
+  resume: "/api/projects/:projectId/shifts/:shiftId/resume",
   /** POST an `ExtendRequest`: move a running shift's deadline later. The person's own click (`PERSON_CLICK_HEADER`) does it at once; any other call is answered `waiting`, and the person accepts it at `waitingChange`. */
   extend: "/api/projects/:projectId/shifts/:shiftId/extend",
   /** POST a `RuleChangeRequest`: set one rule for the shift or for its project; a click and any other call are told apart as for `extend`. */
@@ -444,6 +446,10 @@ export interface ShiftSummary {
   readonly tokens: TokenCount;
   readonly models: readonly ShiftModel[];
   readonly time: ShiftTime;
+  /** Its items by title, in list order, so a list can be searched by them. */
+  readonly itemTitles: readonly string[];
+  /** The pause a live shift stands in; null while it works, once it is done, and for an agent. */
+  readonly pause: ShiftPause | null;
 }
 
 export interface ShiftChecking {
@@ -492,7 +498,24 @@ export interface ShiftHistory {
   readonly pauses: readonly ShiftPause[];
 }
 
+/** What a filed shift left open: an unanswered decision, an unfinished item, or an open snag. */
+export const CARRIED_KINDS = { decision: "decision", item: "item", snag: "snag" } as const;
+export type CarriedKind = (typeof CARRIED_KINDS)[keyof typeof CARRIED_KINDS];
+
+/** A record a shift left open when it was filed, and where in the project it went. */
+export interface CarriedRecord {
+  readonly kind: CarriedKind;
+  readonly title: string;
+  /** How it stood when the shift was filed, as the reference in its place says. */
+  readonly status: string;
+  readonly filedOn: string;
+  /** The file it is in now, relative to the project. */
+  readonly path: string;
+}
+
 export interface ShiftDetail extends ShiftSummary {
+  /** The work a filed shift left open and where it went; none for a live shift. */
+  readonly carried: readonly CarriedRecord[];
   /** Only on a shift: its agents share it. */
   readonly history?: ShiftHistory;
   /** How it is watched, as `ns status` and `ns doctor` say it; only on a shift that is running. */
@@ -623,6 +646,16 @@ export interface ShiftActionReceipt {
   readonly unwatched?: { readonly reason: string };
   /** With `waiting`: the change the person is asked about. */
   readonly change?: WaitingChange;
+}
+
+/** What resuming a shift may change; left out, the agent its list names goes on, else the one that worked it. */
+export interface ResumeRequest {
+  readonly host?: string;
+  readonly connection?: string;
+  readonly model?: string;
+  readonly effort?: string;
+  /** The person trusts the project's folder, after a resume answered `folder-untrusted`. */
+  readonly trustFolder?: boolean;
 }
 
 /** How much later a shift ends: whole hours added to its deadline, or the moment itself. */

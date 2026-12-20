@@ -9,6 +9,7 @@ import { HistoryEntryCards, SummaryCards } from "./SummaryCards";
 
 const ENTRY: FiledShift = {
   folder: "2026-11-18",
+  records: null,
   title: "Export notes to a folder",
   version: "0.53.0",
   objective: "Export notes to a folder",

@@ -1,0 +1,96 @@
+import type { ColumnInput } from "@adapttable/mantine";
+import type { ShiftSummary } from "@contracts/shifts";
+import { NAMESPACES } from "@core/constants";
+import { Badge, Group, Progress, Stack, Text } from "@mantine/core";
+import { InlineText } from "@shared/markdown/InlineText";
+import { modelColourOf, modelNameOf } from "@shared/models/models";
+import { CardTitle } from "@shared/table/CardTitle";
+import { useFormat } from "@shared/format";
+import type { TFunction } from "i18next";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { standingKey, STANDING_COLOURS, standingOf } from "./standing";
+
+type Words = TFunction<typeof NAMESPACES.runs>;
+type Format = ReturnType<typeof useFormat>;
+
+const PERCENT = 100;
+
+const tokensOf = (shift: ShiftSummary): number => shift.tokens.input + shift.tokens.output;
+export const itemsOf = (shift: ShiftSummary): number => shift.open + shift.ticked + shift.stopped;
+export const doneShare = (shift: ShiftSummary): number => (itemsOf(shift) === 0 ? 0 : shift.ticked / itemsOf(shift));
+
+export const ShiftProgress = ({ shift }: Readonly<{ shift: ShiftSummary }>) => <Progress value={doneShare(shift) * PERCENT} color="teal" size="sm" radius="xl" />;
+
+/** How a shift, or one of its agents, stands. */
+export const StandingBadge = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  return (
+    <Badge variant="light" color={STANDING_COLOURS[standingOf(shift)]} style={{ flex: "none" }}>
+      {t(standingKey(shift))}
+    </Badge>
+  );
+};
+
+/** The models that worked a shift, each by its name and in its colour. */
+export const ShiftModels = ({ shift }: Readonly<{ shift: ShiftSummary }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const names = [...new Map(shift.models.map((model) => [modelNameOf(model.model) ?? "", model.model])).entries()];
+  return (
+    <Group gap={10}>
+      {names.map(([name, model]) => (
+        <Group key={name} gap={5} wrap="nowrap">
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: modelColourOf(model) }} />
+          <Text size="xs">{name === "" ? t("modelNotRecorded") : name}</Text>
+        </Group>
+      ))}
+    </Group>
+  );
+};
+
+/** The columns every list of shifts has, around the ones of its own. */
+export const shiftColumns = (t: Words, format: Format, own: ColumnInput<ShiftSummary>): ColumnInput<ShiftSummary>[] => [
+  { key: "title", header: t("columns.title"), sortable: true, sortValue: (shift) => shift.title, accessor: (shift) => <InlineText text={shift.title} /> },
+  own,
+  {
+    key: "ticked",
+    header: t("columns.items"),
+    sortable: true,
+    sortValue: doneShare,
+    accessor: (shift) => (
+      <Stack gap={4} miw={110}>
+        <Text size="xs">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
+        <ShiftProgress shift={shift} />
+      </Stack>
+    ),
+  },
+  { key: "working", header: t("columns.working"), sortable: true, sortValue: (shift) => shift.time.workingSeconds, accessor: (shift) => format.duration(shift.time.workingSeconds) },
+  { key: "tokens", header: t("columns.tokens"), sortable: true, sortValue: tokensOf, accessor: (shift) => (tokensOf(shift) === 0 ? "—" : format.compact(tokensOf(shift))) },
+  { key: "models", header: t("columns.models"), accessor: (shift) => <ShiftModels shift={shift} /> },
+];
+
+/** One shift's card: its name and standing, its items done, what `children` says of it now, its time and tokens, and the models that worked it. */
+export const ShiftCard = ({ shift, children }: Readonly<{ shift: ShiftSummary; children: ReactNode }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  return (
+    <Stack gap="xs" data-testid="shift-card" data-shift={shift.id}>
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <CardTitle fw={600} lineClamp={2}>
+          <InlineText text={shift.title} />
+        </CardTitle>
+        <StandingBadge shift={shift} />
+      </Group>
+      <ShiftProgress shift={shift} />
+      <Text size="xs" c="dimmed">{t("itemCount", { ticked: shift.ticked, total: itemsOf(shift) })}</Text>
+      {children}
+      <Text size="xs" c="dimmed">
+        {/* A shift that worked and counted no tokens kept no usage record; it did not work for free. */}
+        {tokensOf(shift) === 0 && shift.time.workingSeconds > 0
+          ? t("timeNoTokens", { time: format.duration(shift.time.workingSeconds) })
+          : t("timeAndTokens", { time: format.duration(shift.time.workingSeconds), tokens: format.compact(tokensOf(shift)) })}
+      </Text>
+      <ShiftModels shift={shift} />
+    </Stack>
+  );
+};

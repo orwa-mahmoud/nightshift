@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
+use nightshift_domain::carry::{self, Kind as Carry, Reference};
 use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::shift_history::History;
+use nightshift_domain::shift_history::{History, Pause};
 use nightshift_domain::shift_records::{
     self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
 };
@@ -641,6 +642,70 @@ pub fn history(shift: &Shift) -> Result<Option<History>, RecordError> {
         ended: &at("ended")?,
         finished: shift.state == ShiftState::Ended,
     })))
+}
+
+/// The pause a live shift stands in; `None` for one that is not paused, and for an agent.
+///
+/// # Errors
+/// The layout names no place for the records.
+pub fn standing_pause(shift: &Shift) -> Result<Option<Pause>, RecordError> {
+    if shift.archive.is_some() || shift.state != ShiftState::Stopped {
+        return Ok(None);
+    }
+    Ok(history(shift)?
+        .and_then(|h| h.pauses.into_iter().next_back())
+        .filter(|p| p.to.is_none()))
+}
+
+/// A record a filed shift left open, and where it went when the shift was filed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Carried {
+    pub kind: Carry,
+    pub reference: Reference,
+    /// Where it is now, relative to the project.
+    pub path: String,
+}
+
+/// The work a filed shift left open, as the references it keeps say where each went; none for a
+/// live shift.
+///
+/// # Errors
+/// The shift's records cannot be read.
+pub fn carried(project: &Path, shift: &Shift) -> Result<Vec<Carried>, RecordError> {
+    let mut out = Vec::new();
+    if shift.archive.is_none() || shift.role != Role::Shift {
+        return Ok(out);
+    }
+    let table = layout()?;
+    let mut read = |kind: Carry, file: &Path, text: &str| {
+        let folder = relative(project, file.parent().unwrap_or(&shift.dir));
+        out.extend(
+            text.lines()
+                .filter_map(carry::read_reference)
+                .map(|reference| {
+                    let target = reference.target.split('#').next().unwrap_or_default();
+                    Carried {
+                        kind,
+                        path: nightshift_domain::archive::resolve(&folder, target),
+                        reference,
+                    }
+                }),
+        );
+    };
+    for (kind, key) in [(Carry::Item, "punch-list"), (Carry::Snag, "snag-log")] {
+        let file = in_folder(&table, &shift.dir, key)?;
+        if let Some(found) = text(&file)? {
+            read(kind, &file, &found);
+        }
+    }
+    let parked = in_folder(&table, &shift.dir, "parked")?;
+    for name in super::records::file_names(&parked, |n| n.ends_with(RECEIPT_SUFFIX))? {
+        let file = parked.join(name);
+        if let Some(found) = text(&file)?.filter(|t| carry::is_reference(t)) {
+            read(Carry::Decision, &file, &found);
+        }
+    }
+    Ok(out)
 }
 
 /// A receipt's id, project-relative path, item and text.

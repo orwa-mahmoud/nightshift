@@ -3,8 +3,7 @@
 use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{error, path_match, status, value};
-use nightshift_application::app::history;
-use nightshift_domain::history_index::FiledShift;
+use nightshift_application::app::history::{self, Entry, Summarized};
 use nightshift_domain::usage_rollup::{Filter, Overview, Totals};
 
 use super::{internal, Call};
@@ -52,7 +51,8 @@ fn overview_json(o: &Overview) -> Value {
     })
 }
 
-fn shift_json(s: &FiledShift) -> Value {
+fn entry_json(entry: &Entry) -> Value {
+    let s = &entry.shift;
     let mut out = json!({
         "folder": s.folder,
         "title": s.title,
@@ -63,11 +63,31 @@ fn shift_json(s: &FiledShift) -> Value {
         "workTarget": s.work_target,
         "branch": s.branch,
         "base": s.base,
+        "records": entry.records,
     });
     for (name, key) in SHIFT_FIELDS {
         out[name] = json!(s.field(key));
     }
     out
+}
+
+/// A shift's delivery summary as the contract shapes it.
+fn summary_json(s: &Summarized) -> Value {
+    json!({
+        "folder": s.folder,
+        "path": s.path,
+        "title": s.delivery.title,
+        "usage": s.delivery.usage,
+        "records": s.records,
+        "completed": s.coverage.completed,
+        "covered": s.coverage.covered,
+        "missing": s.coverage.missing,
+        "items": s.delivery.items.iter().map(|i| json!({
+            "number": i.number, "id": i.id, "title": i.title,
+            "outcome": i.outcome, "verification": i.verification, "limitations": i.limitations,
+            "decisions": i.decisions, "references": i.references,
+        })).collect::<Vec<_>>(),
+    })
 }
 
 /// The filter a usage request asks for, or what is wrong with it.
@@ -125,7 +145,8 @@ pub fn route(call: &Call) -> Option<Answer> {
                 "projectId": project.id,
                 "name": project.name,
                 "indexPath": found.index_path,
-                "entries": found.entries.iter().map(shift_json).collect::<Vec<_>>(),
+                "entries": found.entries.iter().map(entry_json).collect::<Vec<_>>(),
+                "summaries": found.summaries.iter().map(summary_json).collect::<Vec<_>>(),
                 "condensed": found.condensed,
                 "subjects": found.subjects.iter().map(|(name, text)| json!({ "name": name, "text": text })).collect::<Vec<_>>(),
                 "usage": overview_json(&found.usage),

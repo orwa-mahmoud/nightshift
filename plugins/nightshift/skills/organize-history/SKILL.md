@@ -105,6 +105,30 @@ Write facts, not narration. One fact appears once: the summary points at the det
 does not repeat the summary. Link each fact to its source record with a link relative to the detail
 file (`../<folder>/receipts/…`), so the agent can open the original while it still exists.
 
+## A delivery summary for each shift
+
+Beside the subjects, write one file for each filed shift this review covers, `history/shifts/<folder>.md`
+at the archive root, named as the shift's archive folder. The app shows it in History, so it must read
+on its own once the shift's records are gone. It has every completed item, also one later work replaced:
+
+~~~markdown
+# <the shift's title>
+
+Items: <how many items the shift completed>
+Usage: <time and tokens, as its records give them>
+Missing: <n. title of a completed item you could not cover>; … — leave the line out when there is none
+
+## <n>. <the item's title> <!-- id: <its id> -->
+Outcome: <what shipped>
+Verification: <what was checked, and the result>
+Limitations: <what it does not do>
+Decisions: <each decision about it, with the answer and the reason written out>
+References: <commits and pull requests>
+~~~
+
+Leave out a field the records say nothing about. Never read a tick as proof: an item with no recorded
+outcome or check keeps that field out, and the app shows it as not covered. Links are relative to the file.
+
 ## Find the records
 
 Records live in more than one layout, depending on the workspace's age. Look in all of them and do
@@ -151,9 +175,9 @@ and keep going; never guess what it said.
 
 ## Write
 
-Write the detail files first, then the `## Condensed history` section of the index. When a subject's
-file or block already exists, update it in place rather than adding a second. A new subject starts
-with `Removed: none`.
+Write the detail files and the delivery summaries first, then the `## Condensed history` section of
+the index. When a subject's file or block already exists, update it in place rather than adding a
+second. A new subject starts with `Removed: none`.
 
 Writing changes and deletes no original record. Every fact keeps the path of the record it came
 from, so a reader goes from the summary to the original decision or evidence; a heading, an id or a

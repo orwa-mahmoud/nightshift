@@ -73,6 +73,8 @@
     "setTeam": "Choose the Coordinator and Builders",
     "acceptSuggestions": "Use the suggestions on a plan",
     "tryAgent": "Try an agent with one tiny request",
+    "resumeShift": "Resume a paused shift",
+    "stopAgent": "Stop one agent of a shift",
     "setRoles": "Choose who works every item of a plan",
     "setCompetition": "Set an item's competition",
     "setRepositories": "Choose the repositories an item works in"
@@ -128,5 +130,11 @@
     "delegation": "Your delegation",
     "setting": "Your setting"
   },
-  "allowed": "Allowed: {{what}}"
+  "allowed": "Allowed: {{what}}",
+  "target": {
+    "agent": "{{who}} of item {{number}} · shift {{title}}",
+    "only": "Only this agent stops. The shift and its other agents go on.",
+    "agents_one": "Stops with it: {{count}} agent at work: {{names}}.",
+    "agents_other": "Stops with it: {{count}} agents at work: {{names}}."
+  }
 }

@@ -98,13 +98,13 @@ pub struct Place {
     pub teammate: Option<String>,
 }
 
-/// The session in its place; a line that names its shift keeps that shift.
+/// The session in its place. A line may name the agent it was: its sessions are its shift's.
 #[must_use]
 pub fn place(s: &Spend, at: &Place) -> Placed {
     Placed {
         project_id: at.project_id.clone(),
         project_name: at.project_name.clone(),
-        shift: s.shift.clone().unwrap_or_else(|| at.shift.clone()),
+        shift: at.shift.clone(),
         filed: at.filed,
         teammate: at.teammate.clone(),
         host: s.host.clone(),
