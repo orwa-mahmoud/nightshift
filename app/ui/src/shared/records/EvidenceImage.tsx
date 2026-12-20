@@ -1,4 +1,5 @@
 import { HTTP_STATUS } from "@contracts/api";
+import { sessionHeaders, withPass } from "@shared/api/session";
 import { PathText } from "@shared/ui/PathText";
 import { Button, Group, Image, Paper, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconFileOff } from "@tabler/icons-react";
@@ -14,7 +15,7 @@ const RETRY_PARAM = "attempt";
 /** Why an image did not show: the server has no such file, or it has one that did not arrive or cannot be drawn. */
 const reasonOf = async (src: string): Promise<ImageState> => {
   try {
-    const response = await fetch(src, { credentials: "same-origin" });
+    const response = await fetch(src, { credentials: "same-origin", headers: sessionHeaders() });
     return response.status === HTTP_STATUS.notFound ? IMAGE_STATES.missing : IMAGE_STATES.failed;
   } catch {
     // The request itself failed, so the file may well be there.
@@ -51,7 +52,7 @@ const Frame = ({ src, label, fileName, optional = false }: Readonly<Props>) => {
           <Paper radius="sm" p="xs" bg="white" style={{ overflowX: "auto" }}>
             <Image
               key={address}
-              src={address}
+              src={withPass(address)}
               alt={label === "" ? fileName : label}
               fit="contain"
               w="auto"

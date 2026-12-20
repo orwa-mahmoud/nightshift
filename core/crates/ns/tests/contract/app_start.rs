@@ -150,15 +150,16 @@ impl App {
             .spawn()
             .expect("the app starts");
         let mut lines = BufReader::new(child.stdout.take().expect("its output")).lines();
-        let link = lines
+        // The line for agents names the app's address, then its key.
+        let said = lines
             .by_ref()
             .map_while(Result::ok)
-            .find(|l| l.starts_with("http://") && l.contains("key="))
-            .expect("the app prints its link");
+            .find(|l| l.contains("x-nightshift-key: "))
+            .expect("the app prints its key");
         std::thread::spawn(move || lines.map_while(Result::ok).for_each(drop));
-        let key = link.rsplit_once("key=").expect("a key").1.to_owned();
-        let port = link
-            .trim_start_matches("http://127.0.0.1:")
+        let after = |mark: &str| said.split_once(mark).expect("a mark").1;
+        let key = after("x-nightshift-key: ").to_owned();
+        let port = after("http://127.0.0.1:")
             .split('/')
             .next()
             .and_then(|p| p.parse().ok())

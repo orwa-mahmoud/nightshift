@@ -9,7 +9,7 @@
   },
   "runRefused": "Nightshift did not do that. {{why}}",
   "errors": {
-    "unauthorized": "This browser is not signed in to the app. Open it with the link the terminal printed when you started it.",
+    "unauthorized": "This browser is not signed in to the app. Run ns ui in a terminal, then open the link it prints.",
     "forbidden-origin": "This request came from another site, so the app refused it.",
     "forbidden-host": "The app only answers on this computer's own address.",
     "not-found": "That page does not exist.",

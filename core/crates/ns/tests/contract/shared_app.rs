@@ -27,12 +27,12 @@ impl Drop for Person {
     }
 }
 
-/// The address, the page and the key of a link a start printed.
+/// The address, the page and the code of a link a start printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Link {
     port: u16,
     page: String,
-    key: String,
+    code: String,
 }
 
 impl Person {
@@ -101,6 +101,27 @@ impl Person {
         (out.status.code().unwrap_or(-1), link, said)
     }
 
+    /// The status the app answers a browser that gives the code of `link`.
+    fn signs_in(&self, link: &Link) -> u16 {
+        let body = json!({ "code": link.code }).to_string();
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", link.port)).expect("the app");
+        write!(
+            stream,
+            "POST /api/sign-in HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            link.port,
+            body.len()
+        )
+        .expect("it is asked");
+        let mut said = String::new();
+        stream.read_to_string(&mut said).expect("it answers");
+        let key = self.recorded()["key"].as_str().expect("a key").to_owned();
+        assert!(!said.contains(&key), "{said}");
+        said.split(' ')
+            .nth(1)
+            .and_then(|s| s.parse().ok())
+            .expect("a status")
+    }
+
     fn record(&self) -> PathBuf {
         let app = self.f.project.join("home/config/nightshift/app");
         assert!(
@@ -124,14 +145,14 @@ impl Person {
 }
 
 fn link_of(line: &str) -> Option<Link> {
-    let (address, key) = line
+    let (address, code) = line
         .strip_prefix("http://127.0.0.1:")?
-        .split_once("?key=")?;
+        .split_once("?code=")?;
     let (port, page) = address.split_at(address.find('/')?);
     Some(Link {
         port: port.parse().ok()?,
         page: page.to_owned(),
-        key: key.to_owned(),
+        code: code.to_owned(),
     })
 }
 
@@ -143,7 +164,11 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
     let (code, second, said) = p.opens("keel", &["--plan", "Night Work"]);
     let second = second.expect("a link");
     assert_eq!(code, 0, "{said}");
-    assert_eq!((second.port, &second.key), (first.port, &first.key));
+    assert_eq!(second.port, first.port);
+    assert_ne!(second.code, first.code, "each link signs a browser in");
+    assert_eq!(p.signs_in(&second), 200);
+    assert_eq!(p.signs_in(&second), 401, "once");
+    assert_eq!(p.signs_in(&first), 200);
     assert!(second.page.ends_with("/plans/night-work"), "{second:?}");
     assert!(!second.page.starts_with(&first.page), "another project");
     assert!(
@@ -191,7 +216,8 @@ fn starts_at_the_same_instant_make_one_server() {
         );
         left.push((child, printed));
     }
-    assert!(links.iter().all(|l| *l == links[0]), "{links:#?}");
+    let at = |l: &Link| (l.port, l.page.clone());
+    assert!(links.iter().all(|l| at(l) == at(&links[0])), "{links:#?}");
     let serving = p.recorded()["pid"].as_str().expect("a process").to_owned();
     for (mut child, _printed) in left {
         if child.id().to_string() == serving {
@@ -211,7 +237,12 @@ fn a_record_a_crash_left_is_no_obstacle_and_a_stranger_on_its_port_never_sees_th
     crashed.kill().expect("it is killed");
     crashed.wait().expect("it is gone");
     let next = p.serve("harbor", &[]);
-    assert_ne!(next.key, first.key, "a server of its own");
+    let key = p.recorded()["key"].as_str().expect("a key").to_owned();
+    let stale = Link {
+        port: next.port,
+        ..first
+    };
+    assert_eq!(p.signs_in(&stale), 401, "a server of its own");
     assert_eq!(p.recorded()["port"], next.port);
 
     // A record that names a live process, on a port another program answers on.
@@ -236,7 +267,7 @@ fn a_record_a_crash_left_is_no_obstacle_and_a_stranger_on_its_port_never_sees_th
         .recv_timeout(Duration::from_secs(10))
         .expect("it was asked to prove itself");
     assert!(asked.starts_with("GET /api/instance?word="), "{asked}");
-    assert!(!asked.contains(&next.key), "{asked}");
+    assert!(!asked.contains(&key), "{asked}");
     assert!(heard.try_recv().is_err(), "and was asked nothing more");
 }
 

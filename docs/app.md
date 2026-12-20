@@ -17,8 +17,13 @@ It opens your browser at that project, or at the waiting plan you name, and adds
 list yet. Opening a page starts no work.
 
 One app serves every project and every agent. When it is running already, `ns ui` opens that one and ends.
-When none runs, the command becomes the app and stays until you stop it. The link it prints signs your
-browser in, so keep it to yourself.
+When none runs, the command becomes the app and stays until you stop it.
+
+The link it prints signs one browser in, once, so keep it to yourself; run `ns ui` again for another. The
+browser gets a session of its own, which the page keeps and sends to this app alone, and which ends when the
+app stops. The app's key never goes to the browser, and no cookie is set, so a page another program serves on
+this computer cannot use your sign-in. The command also prints the key itself, for an agent that calls the
+app's catalog over MCP: anyone who has it can use the app until it stops.
 
 When an app of another version is running, the command says so and leaves it alone: close that one, then run
 the command again. `--no-open` prints the link without opening the browser, `--port` picks another port, and

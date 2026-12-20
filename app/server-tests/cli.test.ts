@@ -29,7 +29,7 @@ describe("ns ui", () => {
     await expect.poll(() => running.printed()).toContain(PLUGIN_INSTALL_URL);
     const printed = running.printed();
     expect(printed).toMatch(/Nightshift is running at http:\/\/127\.0\.0\.1:\d+/);
-    expect(printed).toContain(`?${AUTH.queryParam}=`);
+    expect(printed).toContain(`?${AUTH.codeParam}=`);
     expect(printed).toContain(`${CATALOG_MCP_PATH} with the header ${AUTH.headerName}`);
   });
 
