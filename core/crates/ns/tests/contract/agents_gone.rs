@@ -1,6 +1,6 @@
 //! An agent whose process is gone is told as gone to whoever reads the run, before anyone logs it.
 
-use nightshift_infra::agents::{dropped_out, gone_unsaid, of};
+use nightshift_infra::agents::{dropped_out, gone_unsaid, of, surely_ended, worker_result};
 use nightshift_infra::site::Site;
 
 use crate::support::{agent_at_work, Fixture};
@@ -168,22 +168,23 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timel
                 ("NIGHTSHIFT_WORKER_SETTLE_SECONDS", "2".to_owned()),
             ],
         );
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-        while std::fs::read_to_string(&log)
-            .unwrap_or_default()
-            .matches("Builder of item aa11 left")
-            .count()
-            <= time
-        {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let said = || std::fs::read_to_string(&log).unwrap_or_default();
+        let left = || said().matches("Builder of item aa11 left").count();
+        // Its process goes last, after the record of how it ended.
+        let gone = || {
+            of(&site, "night").iter().all(|agent| {
+                worker_result(&site, agent, "exit").is_some() && surely_ended(&site, agent)
+            })
+        };
+        while left() <= time || !gone() {
             assert!(
                 std::time::Instant::now() < deadline,
-                "the helper never left: {out}{err}\n{}",
-                std::fs::read_to_string(&log).unwrap_or_default()
+                "the agent never left: {out}{err}\n{}",
+                said()
             );
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        // The worker's own record of its end lands just after the line.
-        std::thread::sleep(std::time::Duration::from_secs(1));
     }
     nightshift_application::app::timeline::of(&fixture.project, "night")
         .expect("the timeline reads")
@@ -218,4 +219,41 @@ fn an_agent_that_hits_the_weekly_limit_leaves_out_of_usage_however_soon_it_exits
             "{name}: its desk turn"
         );
     }
+}
+
+/// A worker can be over before the process that starts it has written so: its end is told after its
+/// start, and once.
+#[test]
+fn an_agent_that_ends_before_its_start_is_written_is_told_as_left_after_it() {
+    let fixture = Fixture::new("agent-ends-first");
+    fixture.file("state-version", "4\n");
+    fixture.file("shifts/night/punch-list.md", "# Punch List — night\n");
+    let mut starter = crate::support::sleeper();
+    let record = format!("parent=night\nitem=aa11\nstarter={}\n", starter.id());
+    let at = "shifts/night/agents/builder-aa11/runtime";
+    fixture.file(&format!("{at}/agent"), &record);
+    fixture.file(&format!("{at}/worker-result"), "host=claude\n");
+    let state = fixture.project.join(".nightshift");
+    let mut done = std::process::Command::new(env!("CARGO_BIN_EXE_ns"));
+    done.arg("worker-done")
+        .arg(state.join(at).join("worker-result"))
+        .arg("1")
+        .arg(&fixture.project)
+        .arg("night-builder-aa11");
+    crate::support::without_worker_marks(&mut done);
+    let mut done = done.spawn().expect("it starts");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let site = Site::open(&fixture.project, Some("night".to_owned())).expect("the site opens");
+    nightshift_infra::shift_log::append(&site, "Builder of item aa11 started (pid 1)")
+        .expect("the start is written");
+    assert!(done.wait().expect("it ends").success());
+    starter.kill().expect("the starter is stopped");
+    starter.wait().expect("the starter is reaped");
+    let log = std::fs::read_to_string(site.path("shift-log").expect("its path")).expect("the log");
+    let said: Vec<&str> = log.lines().filter(|l| l.contains("item aa11")).collect();
+    assert_eq!(said.len(), 2, "{log}");
+    assert!(
+        said[0].contains("started") && said[1].contains("left"),
+        "{log}"
+    );
 }

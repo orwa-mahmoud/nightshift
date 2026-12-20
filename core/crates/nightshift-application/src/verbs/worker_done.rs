@@ -34,6 +34,7 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
             return;
         }
     };
+    agents::wait_for_start(&site);
     let agent = rc == 0 && !run.is_empty() && site.layout().agent_field(run, "parent").is_some();
     let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
     if agent && !ended {
@@ -91,6 +92,7 @@ pub fn run_custom(args: &[String]) -> u8 {
     let workspace = PathBuf::from(ns).parent().map_or_default(Path::to_path_buf);
     match Site::open(&workspace, Some(agent.clone())) {
         Ok(site) => {
+            agents::wait_for_start(&site);
             let custom = Custom {
                 name: worker.clone(),
                 format: format.clone(),

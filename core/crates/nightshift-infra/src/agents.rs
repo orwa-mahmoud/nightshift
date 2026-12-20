@@ -277,6 +277,28 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
         .collect()
 }
 
+/// How often a worker that ended looks for the line of its start.
+const START_LOOK: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Waits until the shift log says the agent of `site` took its item up, while the process that
+/// starts it lives to write that line. A worker can end before its start is on record, and its end
+/// written first would read as an earlier one. A stop order ends the wait: no start is written then.
+pub fn wait_for_start(site: &Site) {
+    let Some(agent) = site.selected_shift() else {
+        return;
+    };
+    let told = || {
+        site.path("shift-log")
+            .and_then(|log| std::fs::read_to_string(log).ok())
+            .is_some_and(|log| last_said(&log, &agent).is_some_and(|line| line.took_up()))
+    };
+    let stopped = || site.path("stop").is_some_and(|s| s.exists());
+    // Asked in this order: the line is written before its writer ends.
+    while starting(site, &agent) && !told() && !stopped() {
+        std::thread::sleep(START_LOOK);
+    }
+}
+
 /// Says in the shift log why the agent of `site` left its item before it was done, once for each
 /// time it took it up. A shift that is no agent, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
