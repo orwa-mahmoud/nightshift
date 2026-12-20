@@ -66,7 +66,7 @@
     "review": "和智能体一起审阅班次"
   },
   "marks": {
-    "moved": "{{title}} 更改了页面。",
+    "moved": "对话“{{title}}”更改了页面。",
     "movedOutside": "有智能体更改了页面。",
     "takeBack": "恢复页面",
     "dismiss": "关闭"

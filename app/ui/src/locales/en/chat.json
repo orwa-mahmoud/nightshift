@@ -66,7 +66,7 @@
     "review": "Review a shift with an agent"
   },
   "marks": {
-    "moved": "{{title}} changed the screen.",
+    "moved": "The chat “{{title}}” changed the screen.",
     "movedOutside": "An agent changed the screen.",
     "takeBack": "Take the screen back",
     "dismiss": "Dismiss"

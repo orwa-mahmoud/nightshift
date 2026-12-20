@@ -15,7 +15,7 @@ describe("the mark an agent's move leaves", () => {
     renderWithProviders(
       <RouterProvider router={router} />,
     );
-    expect(await screen.findByText("Which shifts ended? changed the screen.")).toBeInTheDocument();
+    expect(await screen.findByText("The chat “Which shifts ended?” changed the screen.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Take the screen back" }));
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe("/decisions?q=harbor");
     expect(done).toHaveBeenCalled();
