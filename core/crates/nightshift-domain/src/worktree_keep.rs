@@ -7,6 +7,8 @@ use std::fmt;
 pub enum Pending {
     Review,
     Decision,
+    /// The competition took the work of this other Builder, named in words.
+    NotTaken(String),
     Retry,
     /// The item's box is still open, so its checks are not behind it.
     Tick,
@@ -27,6 +29,10 @@ impl fmt::Display for Pending {
         match self {
             Self::Review => f.write_str("a review is still pending"),
             Self::Decision => f.write_str("a decision is still pending"),
+            Self::NotTaken(taken) => write!(
+                f,
+                "the competition took the work of {taken} and not this one, which stays for comparison"
+            ),
             Self::Retry => f.write_str("its Builder stopped before the item was done"),
             Self::Tick => f.write_str("its item is not ticked yet"),
             Self::Check(command) => {
@@ -108,9 +114,11 @@ impl Keep {
         matches!(
             self,
             Self::InUse(_)
+                | Self::Occupied(_)
                 | Self::Waiting(
                     Pending::Review
                         | Pending::Decision
+                        | Pending::NotTaken(_)
                         | Pending::Retry
                         | Pending::Tick
                         | Pending::Merge(_)
@@ -191,8 +199,8 @@ impl Pending {
                 at.remove(false)
             ),
             Self::Teardown => format!("put that right, then {} tries again", at.again()),
-            Self::SetOff => format!(
-                "remove it yourself when you need it no more, with {}",
+            Self::NotTaken(_) | Self::SetOff => format!(
+                "remove it yourself when you need it no more, with {}; its branch stays",
                 at.remove(false)
             ),
         }
@@ -216,7 +224,11 @@ impl Keep {
                     at.remove(false)
                 )
             }
-            Self::Waiting(_) | Self::NotMerged { .. } | Self::InUse(_) | Self::Unreadable(_)
+            Self::Waiting(_)
+            | Self::NotMerged { .. }
+            | Self::InUse(_)
+            | Self::Occupied(_)
+            | Self::Unreadable(_)
                 if at.filed =>
             {
                 format!(
@@ -247,7 +259,7 @@ impl Keep {
                 at.git(&give_up(command))
             ),
             Self::Occupied(_) => {
-                "end it, or have it leave that folder; on macOS and Linux `kill <id>` ends one".to_owned()
+                "nothing has to be done; it goes by itself once nobody is in it".to_owned()
             }
             Self::OtherBranch { recorded, .. } => format!(
                 "go back with {}",
@@ -315,7 +327,9 @@ fn give_up(command: &str) -> String {
 /// How many files a sentence names before it counts the rest.
 const NAMED: usize = 5;
 
-fn named(files: &[String]) -> String {
+/// `files` in a sentence: the first few, and how many more there are.
+#[must_use]
+pub fn named(files: &[String]) -> String {
     let shown = files
         .iter()
         .take(NAMED)

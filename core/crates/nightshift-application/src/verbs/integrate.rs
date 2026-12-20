@@ -1,20 +1,24 @@
 //! `ns integrate`: merge a Builder's finished work into the shift's own worktrees, repository by
 //! repository, once nobody writes or reads it and the review that was asked for read what is there.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use nightshift_domain::agent_line;
 use nightshift_domain::gates;
+use nightshift_domain::made_again::is_secret;
 use nightshift_domain::punch::ItemState;
+use nightshift_domain::put;
 use nightshift_domain::review_step::Step;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
+use nightshift_domain::worktree_keep::named;
 use nightshift_infra::checkouts::Checkout;
 use nightshift_infra::integration::{self, Part, Reviewed, Since};
 use nightshift_infra::review_steps::{self, Said, Steps};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::worktree_cleanup::{sweep, When};
+use nightshift_infra::worktree_cleanup::{sweep, Swept, When, BUSY};
 use nightshift_infra::{
     cast, checkouts, commit_credit, competition, git, own_work, process, punch_file, reading,
     receipts, records, repositories, resources, shift_log, work_target, worktree_release,
@@ -101,9 +105,6 @@ struct Work<'a> {
     shift: String,
     /// Whether the item's box is ticked, so nobody can be started on it.
     ticked: bool,
-    /// Another item of the shift, an open one before one that is done, which later commits may
-    /// belong to.
-    other: Option<String>,
     receipt: PathBuf,
     /// The Builder, or the candidate's; `None` when the Coordinator built the item itself.
     agent: Option<String>,
@@ -203,11 +204,6 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
             Some("name the item the later commits belong to by the id on its line"),
         ));
     }
-    let other = items
-        .iter()
-        .filter(|i| i.id != o.item && !i.id.is_empty())
-        .min_by_key(|i| i.state != ItemState::Open)
-        .map(|i| i.id.clone());
     let (label, ticked) = items
         .into_iter()
         .find(|i| i.id == o.item)
@@ -240,7 +236,6 @@ fn open(o: &Opts) -> Result<Work<'_>, u8> {
         site,
         shift,
         ticked,
-        other,
         agent,
     })
 }
@@ -306,36 +301,52 @@ impl Work<'_> {
         }
     }
 
-    /// The processes at work in the worktree of `p`, this command's own line left out. It may have
-    /// been typed there.
-    fn occupied(p: &Part) -> Vec<(String, String)> {
+    /// Say what else is in the worktree of `p`, this command's own line left out: it may have been
+    /// typed there. A merge reads the branch and leaves that folder alone, so nothing waits for it.
+    fn say_occupied(p: &Part) {
         if p.unreachable.is_some() || !p.path.is_dir() {
-            return Vec::new();
+            return;
         }
-        let inside = match process::inside(&p.path) {
-            Ok(inside) => inside,
-            Err(why) => {
-                println!(
-                    "warn {} cannot tell what works in its worktree: {why}",
-                    p.name()
-                );
-                return Vec::new();
-            }
-        };
+        // One that cannot be told keeps the folder later, with the reason.
         let own = process::line();
-        inside
+        let inside: Vec<String> = process::inside(&p.path)
+            .unwrap_or_default()
             .iter()
             .filter(|one| !own.contains(&one.pid))
-            .map(|one| {
-                (
-                    format!("{} {one} is at work in {}", p.name(), p.path.display()),
-                    format!(
-                        "end it or have it leave that folder, on macOS and Linux with `kill {}`, then run this again",
-                        one.pid
-                    ),
-                )
-            })
-            .collect()
+            .map(ToString::to_string)
+            .collect();
+        if !inside.is_empty() {
+            ok(&format!(
+                "{} its folder stays while {} is in {}; the merge does not wait for that",
+                p.name(),
+                named(&inside),
+                p.path.display()
+            ));
+        }
+    }
+
+    /// Say which files of `p` Git ignores and a merge leaves behind, and how one that belongs to the
+    /// work comes along. A file that holds a secret is never the one to add.
+    fn say_private(p: &Part) {
+        if p.private.is_empty() {
+            return;
+        }
+        let (secret, plain): (Vec<String>, Vec<String>) =
+            p.private.iter().cloned().partition(|f| is_secret(f));
+        let mut said = format!(
+            "{} keeps files Git ignores in {}, which no merge brings along: {}",
+            p.name(),
+            p.path.display(),
+            named(&[plain.clone(), secret].concat())
+        );
+        if let Some(first) = plain.first() {
+            put!(
+                said,
+                "; add each one that belongs to the work, as with `git -C \"{}\" add -f \"{first}\"`, commit it and run this again",
+                p.path.display()
+            );
+        }
+        println!("warn {said}");
     }
 
     /// The agents at work in `paths`, each as what keeps the work from being merged.
@@ -345,7 +356,7 @@ impl Work<'_> {
             .map(|who| {
                 (
                     format!("work {} is still at work on it", agent_line::words(&who)),
-                    "run this again once it has ended, which ns status shows".to_owned(),
+                    super::once_it_ended(&self.shift, "run this again"),
                 )
             })
             .collect()
@@ -427,9 +438,19 @@ impl Work<'_> {
                 } else {
                     format!(", since then {}", what.join("; "))
                 };
-                let repair = match &self.other {
-                    Some(other) if !since.changed.is_empty() => format!("{again}; when those commits are another item's, go on with `ns integrate --item {item} --commits-of {other} --shift {shift}`, with the id of the item they belong to"),
-                    _ => again,
+                let theirs = |id: &str| {
+                    format!("go on with `ns integrate --item {item} --commits-of {id} --shift {shift}`")
+                };
+                let repair = match &since.item {
+                    _ if since.changed.is_empty() => again,
+                    Some(other) => format!(
+                        "what changed was built for item {other}: {}; or {again}",
+                        theirs(other)
+                    ),
+                    None => format!(
+                        "{again}; when those commits are another item's, {}, with that item's id in place of ID",
+                        theirs("ID")
+                    ),
                 };
                 Some((
                     format!(
@@ -706,10 +727,11 @@ impl Work<'_> {
                 paths.push(&p.into);
             }
         }
-        let mut busy = self.at_work(agent, &paths);
-        busy.extend(waiting.iter().flat_map(|p| Self::occupied(p)));
-        if !Self::refused(&busy) {
+        if !Self::refused(&self.at_work(agent, &paths)) {
             return None;
+        }
+        for p in &waiting {
+            Self::say_occupied(p);
         }
         for p in &chosen {
             if !p.waits() && p.holds_work() {
@@ -727,15 +749,7 @@ impl Work<'_> {
                     p.name()
                 );
             }
-            if let Some(first) = p.private.first() {
-                println!(
-                    "warn {} keeps files Git ignores in {}: {}; add one that belongs to the work, as with `git -C \"{}\" add -f \"{first}\"`, and commit it",
-                    p.name(),
-                    p.path.display(),
-                    p.private.join(", "),
-                    p.path.display()
-                );
-            }
+            Self::say_private(p);
             for side in p.sides.iter().filter(|s| s.taken_back) {
                 println!(
                     "warn {} its Builder took commit {} back; only {} still names it",
@@ -895,7 +909,7 @@ impl Work<'_> {
             .map(|who| {
                 (
                     format!("work {} is still reading it", agent_line::words(&who)),
-                    "run this again once it has ended, which ns status shows".to_owned(),
+                    super::once_it_ended(&self.shift, "run this again"),
                 )
             })
             .collect()
@@ -1022,7 +1036,8 @@ fn integrate(o: &Opts) -> Result<(), u8> {
 /// of it.
 fn release(site: &Site) {
     match sweep(site, When::Working) {
-        Ok(all) => {
+        Ok(Swept::Busy) => ok(BUSY),
+        Ok(Swept::Looked(all)) => {
             for one in all {
                 if one.needs_attention() {
                     println!("warn {one}");

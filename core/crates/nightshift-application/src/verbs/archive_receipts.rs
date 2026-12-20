@@ -15,7 +15,7 @@ use nightshift_infra::archive_journal;
 use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
-use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, When, SETTING};
+use nightshift_infra::worktree_cleanup::{enabled, sweep, Fate, Swept, When, BUSY, SETTING};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
@@ -453,7 +453,11 @@ pub(super) fn release_shift_worktree(site: &Site) {
 /// Builder's goes when nothing needs it any more, and each one that stays is named with why.
 pub(super) fn release_agents(site: &Site, run_dir: &Path) {
     let mut looked = match sweep(site, When::Filing) {
-        Ok(all) => all,
+        Ok(Swept::Looked(all)) => all,
+        Ok(Swept::Busy) => {
+            println!("{VERB}: {BUSY}");
+            return;
+        }
         Err(why) => {
             eprintln!("{VERB}: kept the Builders' worktrees: {why}");
             return;

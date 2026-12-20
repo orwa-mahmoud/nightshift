@@ -269,9 +269,12 @@ pub fn follows(site: &Site, rule: &Rule) -> Result<bool, String> {
     following(site, rule).map(|next| next.is_none())
 }
 
+/// A shift's policy file, and what it has to hold.
+type Next = (PathBuf, Map<String, Value>);
+
 /// The policy file and what it has to hold to follow `rule`; `None` when it does already or there is
 /// none.
-fn following(site: &Site, rule: &Rule) -> Result<Option<(PathBuf, Map<String, Value>)>, String> {
+fn following(site: &Site, rule: &Rule) -> Result<Option<Next>, String> {
     let Some(policy) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
         return Ok(None);
     };

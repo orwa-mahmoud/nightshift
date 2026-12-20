@@ -251,6 +251,13 @@ fn refuse(verdict: &str, repair: Option<&str>) -> u8 {
     1
 }
 
+/// How the Coordinator goes on while an agent of `shift` is still at work: it never waits in its turn.
+fn once_it_ended(shift: &str, then: &str) -> String {
+    format!(
+        "it ends by itself: go on with another item, or run `ns wait-agents --shift {shift}` in the background and end the turn; {then} once it has ended"
+    )
+}
+
 /// What a `--host` that names no registered host is told, with the hosts there are.
 fn unknown_host() -> String {
     let names = nightshift_infra::hosts::names()

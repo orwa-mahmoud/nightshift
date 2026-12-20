@@ -245,8 +245,10 @@ fn a_review_stands_while_the_coordinator_goes_on_with_the_next_item() {
         "refuse web changed since the Reviewer of item aa11 read it",
     );
     assert!(said.contains("item two needs it so"), "{said}");
-    let whose = "`ns integrate --item aa11 --commits-of bb22 --shift later`";
+    // Nothing on record says whose the commit is, so no item is named for it.
+    let whose = "`ns integrate --item aa11 --commits-of ID --shift later`";
     assert!(said.contains(whose), "{said}");
+    assert!(!said.contains("bb22"), "{said}");
     let (said, code) = integrate(&f, &["--commits-of", "zz99"]);
     assert_eq!(code, 1, "{said}");
     passes(&f, &["--commits-of", "bb22"]);
@@ -318,6 +320,9 @@ fn a_change_of_reviewed_files_is_seen_whichever_way_it_came_in() {
         "refuse web changed since the Reviewer of item aa11 read it",
     );
     assert!(said.contains("merge item two"), "{said}");
+    // What it brought in was built for the other item, and that is on record.
+    let theirs = "`ns integrate --item aa11 --commits-of bb22 --shift later`";
+    assert!(said.contains(theirs), "{said}");
 }
 
 #[test]
@@ -459,14 +464,17 @@ fn work_in_the_middle_of_something_is_not_merged() {
         .stdin(std::process::Stdio::piped())
         .spawn()
         .expect("started");
-    refused(
-        &f,
-        &[],
-        &format!("cat (process {}) is at work in", busy.id()),
+    // It is nobody's work, so the merge goes on and only the folder waits for it.
+    let said = passes(&f, &[]);
+    let who = format!("cat (process {})", busy.id());
+    assert!(
+        said.contains(&format!("ok web its folder stays while {who} is in "))
+            && said.contains("ok web merged ")
+            && !said.contains("kill"),
+        "{said}"
     );
     drop(busy.stdin.take());
     busy.wait().expect("ended");
-    passes(&f, &[]);
 }
 
 #[test]
