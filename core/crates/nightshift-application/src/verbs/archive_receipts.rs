@@ -825,7 +825,27 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
             return file_whole(&whole, &t, o);
         }
     }
-    file_closed(site, o, (&run, &date, rotate), &t)
+    file_closed(site, o, (&run, &date, rotate), &t)?;
+    if armed {
+        println!("{VERB}: {}", not_over(site, &run));
+    }
+    Ok(())
+}
+
+/// Why an armed shift stays where it is, and what files it: one with nothing left to do waits only
+/// for its clock-out, which no session may come back to make.
+fn not_over(site: &Site, run: &str) -> String {
+    let punch = site.path("punch-list").unwrap_or_default();
+    let (name, flag) = if run.is_empty() {
+        ("the shift".to_owned(), String::new())
+    } else {
+        (run.to_owned(), format!(" --shift {run}"))
+    };
+    if matches!(open_count(&punch), Some((0, 0))) {
+        format!("{name} stays live: every item is done, but it never clocked out. Run ns stop-shift{flag}, then ns {VERB}{flag}")
+    } else {
+        format!("{name} stays live: it has not ended, so only what is closed was copied")
+    }
 }
 
 /// What still works on the ended shift `run`, which nothing is taken from until it is done.
