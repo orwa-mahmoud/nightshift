@@ -355,7 +355,7 @@ pub struct Settled {
     pub with: Vec<usize>,
 }
 
-/// The Coordinator's decision to go on without a Judge's vote.
+/// The Coordinator's decision to go on without a Judge's vote, or without a candidate nobody built.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Without {
     pub at: String,
@@ -420,6 +420,9 @@ pub struct Judging {
     pub asked: BTreeSet<usize>,
     /// The Judges the Coordinator decided to go on without, for the candidates on offer now.
     pub without: BTreeMap<usize, Without>,
+    /// The candidates the Coordinator decided to go on without, since no Builder of theirs could
+    /// start. One that is built after all is a candidate as any other.
+    pub unbuilt: BTreeMap<usize, Without>,
     /// What is recommended to the owner, of the candidates on offer now.
     pub recommended: Option<Recommended>,
     /// Who decided, and what; `None` while nobody has.
@@ -447,6 +450,7 @@ impl Judging {
             self.without.clear();
             self.recommended = None;
             self.settled = None;
+            self.unbuilt.retain(|n, _| !self.candidates.contains_key(n));
         }
         changes
     }
@@ -694,6 +698,9 @@ impl Judging {
             "without": self.without.iter().map(|(judge, w)| json!({
                 "judge": judge, "at": w.at, "why": w.why,
             })).collect::<Vec<_>>(),
+            "unbuilt": self.unbuilt.iter().map(|(candidate, w)| json!({
+                "candidate": candidate, "at": w.at, "why": w.why,
+            })).collect::<Vec<_>>(),
             "recommended": self.recommended.as_ref().map(|r| json!({
                 "candidate": r.candidate, "with": r.with,
             })),
@@ -735,18 +742,8 @@ impl Judging {
                 .map_or(Ok(Vec::new()), |_| numbers(v, "asked"))?
                 .into_iter()
                 .collect(),
-            without: v
-                .get("without")
-                .map_or(Ok(&Vec::new()), |_| list(v, "without"))?
-                .iter()
-                .map(|w| {
-                    let decided = Without {
-                        at: text_field(w, "at")?,
-                        why: text_field(w, "why")?,
-                    };
-                    Ok((number(w, "judge")?, decided))
-                })
-                .collect::<Result<_, String>>()?,
+            without: gone_on_without(v, "without", "judge")?,
+            unbuilt: gone_on_without(v, "unbuilt", "candidate")?,
             recommended: v
                 .get("recommended")
                 .filter(|r| !r.is_null())
@@ -764,6 +761,24 @@ impl Judging {
                 .transpose()?,
         })
     }
+}
+
+/// The decisions to go on without somebody in the field `key`, each by its `of`; none in a record
+/// that has no such field.
+fn gone_on_without(v: &Value, key: &str, of: &str) -> Result<BTreeMap<usize, Without>, String> {
+    if v.get(key).is_none() {
+        return Ok(BTreeMap::new());
+    }
+    list(v, key)?
+        .iter()
+        .map(|w| {
+            let decided = Without {
+                at: text_field(w, "at")?,
+                why: text_field(w, "why")?,
+            };
+            Ok((number(w, of)?, decided))
+        })
+        .collect()
 }
 
 impl Settled {

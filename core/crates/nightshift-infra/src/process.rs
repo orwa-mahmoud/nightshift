@@ -87,6 +87,12 @@ pub fn recorded(pid: &str, start: &str) -> Alive {
     }
 }
 
+/// When a process started, in UNIX seconds, to the second or so; `None` when the system cannot say.
+#[must_use]
+pub fn started(pid: &str) -> Option<i64> {
+    numeric(pid).then(|| sys::started(pid)).flatten()
+}
+
 /// Windows PowerShell, from the system folder every Windows install keeps it in, so a `PATH`
 /// without it still finds it; the bare name, found on `PATH`, when `SystemRoot` is not set.
 #[must_use]
@@ -575,6 +581,11 @@ mod sys {
         quiet(cmd).map_or_default(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
+    pub fn started(pid: &str) -> Option<i64> {
+        let lived = super::centiseconds(&ps(pid, &["-o", "etime="])?)? / 100;
+        Some(crate::clock::epoch_now() - lived)
+    }
+
     pub fn name(pid: &str) -> Option<String> {
         ps(pid, &["-o", "comm="]).map(|c| program(&c))
     }
@@ -876,6 +887,10 @@ mod sys {
             .ok()
             .and_then(native::start_time)
             .unwrap_or_default()
+    }
+
+    pub fn started(pid: &str) -> Option<i64> {
+        nightshift_domain::calendar::utc_epoch(&start_time(pid))
     }
 
     /// The checks Windows answers itself, through a handle to the process or to a snapshot of
@@ -1309,6 +1324,13 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(700));
         assert_eq!(super::pid_alive(&pid), super::Alive::No);
         child.wait().unwrap();
+    }
+
+    #[test]
+    fn a_process_started_about_when_it_did() {
+        let now = crate::clock::epoch_now();
+        let mine = super::started(&std::process::id().to_string()).expect("its start");
+        assert!((now - 600..=now + 2).contains(&mine), "{mine} at {now}");
     }
 
     #[test]

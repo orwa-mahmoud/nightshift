@@ -396,7 +396,7 @@ const JUDGING_CLOSE: &str = " -->";
 pub fn judging_text(j: &Judging) -> String {
     let outcome = j.count();
     let mut out = format!(
-        "Judging: {}{}.\n\n| Judge | On | Vote | Why |\n| ---: | --- | --- | --- |\n",
+        "Judging: {}{}.\n",
         j.strategy.words(),
         if j.owner_decides {
             ", the person has the final say"
@@ -404,6 +404,14 @@ pub fn judging_text(j: &Judging) -> String {
             ""
         }
     );
+    let unbuilt = j.unbuilt_words();
+    if !unbuilt.is_empty() {
+        out.push('\n');
+        for line in unbuilt {
+            put!(out, "- {}\n", one_line(&line));
+        }
+    }
+    out.push_str("\n| Judge | On | Vote | Why |\n| ---: | --- | --- | --- |\n");
     for (n, seat) in &j.judges {
         put!(
             out,

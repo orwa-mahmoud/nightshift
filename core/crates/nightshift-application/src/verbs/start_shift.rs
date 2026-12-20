@@ -22,8 +22,8 @@ use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
     archive, cast, clock, folder_move, hosts, migrate, plan_record, plans, records, recovery,
-    resources, rules_check, scaffold, shift_history, shift_log, shifts, trail, usage, work_target,
-    worker, workspace,
+    resources, rules_check, scaffold, shift_history, shift_log, shift_records, shifts, trail,
+    usage, work_target, worker, workspace,
 };
 
 use crate::casting::{self, Casting};
@@ -493,7 +493,9 @@ fn start_lock(site: &Site) -> Result<Held, u8> {
                 "start another Start of {} is under way (process {pid})",
                 site.selected_shift().unwrap_or_default()
             ),
-            Some("see who works the shift with ns status once it is through"),
+            Some(&format!(
+                "run this again once it is through; if it hangs, end process {pid} first"
+            )),
         )
     })
 }
@@ -640,37 +642,97 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
 /// How many times the site lock is tried before Start is refused.
 const LOCK_TRIES: u32 = 20;
 
-/// The process that works the shift already, when this Start asked for a background worker: it has
-/// nothing left to start. Refuses any other Start of a shift somebody works, and one of a shift
-/// whose worker was told to stop and has not left yet, naming who it is.
+/// The background worker that works the shift already, by its process, when this Start asked for
+/// one: it has nothing left to start. Refuses any other Start of a shift somebody works, and one of
+/// a shift whose worker was told to stop and has not left yet, naming who it is.
 fn at_work(r: &Run) -> Result<Option<String>, u8> {
     let name = &r.name;
-    let pid = match fence::occupant(&r.site) {
-        None => return Ok(None),
-        Some(Occupant::Seen { host, at }) => {
-            return Err(super::refuse(
-                &format!(
-                    "session a conversation on {host} works {name}, last seen at {}",
-                    deadline::spoken(at)
-                ),
-                Some("go on in that conversation, or pause the shift with ns stop-shift and let its turn end, then run this again"),
+    let Some(by) = fence::occupant(&r.site) else {
+        return Ok(None);
+    };
+    let paused = fence::site_paused(&r.site);
+    if let (Occupant::Worker(pid), false, true) = (&by, paused, r.o.background) {
+        return Ok(Some(pid.clone()));
+    }
+    let works = by.works(name);
+    let what = match (&by, paused) {
+        (Occupant::Worker(pid), true) => {
+            format!("worker process {pid} still works {name}, which was told to stop")
+        }
+        (_, true) => format!("session {works}: it was told to stop, and its turn goes on"),
+        (_, false) => format!("session {works}"),
+    };
+    Err(super::refuse(&what, Some(&by.gives_way(&r.site))))
+}
+
+/// What this Start asked of a shift whose worker goes on as it was started, each in words.
+fn not_applied(r: &Run) -> Vec<String> {
+    let (o, site) = (r.o, &r.site);
+    let mut out = Vec::new();
+    let runs_on = shift_records::session_host(site);
+    let settings = first_line(&site.path("member-settings").unwrap_or_default());
+    for (what, asked, has) in [
+        ("host", &o.host, runs_on),
+        ("model", &o.model, shift_records::launch_model(site)),
+        ("effort", &o.effort, shift_records::launch_effort(site)),
+        ("settings", &o.settings, settings),
+    ] {
+        if !asked.is_empty() && *asked != has {
+            let has = if has.is_empty() {
+                "what it was started with".to_owned()
+            } else {
+                has
+            };
+            out.push(format!(
+                "{what} {asked} was not applied: the worker keeps {has}"
             ));
         }
-        Some(Occupant::Worker(pid) | Occupant::Conversation(pid)) => pid,
-    };
-    if fence::site_paused(&r.site) {
-        return Err(super::refuse(
-            &format!("worker process {pid} still works {name}, which was told to stop"),
-            Some("it leaves as its turn ends; run this again then"),
+    }
+    if !o.extra.is_empty() {
+        out.push(format!(
+            "arguments {} were not applied: the worker keeps what it was started with",
+            o.extra.join(" ")
         ));
     }
-    if r.o.background {
-        return Ok(Some(pid));
+    out
+}
+
+/// Says that the length asked for changed nothing, and what does.
+fn length_kept(r: &Run) -> Result<(), u8> {
+    let Some(at) = until(r)? else {
+        return Ok(());
+    };
+    let now = deadline::in_force(&r.site);
+    if now == Some(at) {
+        return Ok(());
     }
-    Err(super::refuse(
-        &format!("session an agent already works {name} (process {pid})"),
-        Some("see how it goes with ns status, or pause it with ns stop-shift before it is started here"),
-    ))
+    warn(&format!(
+        "length the shift was not given the end {}: a worker is at work, and it {}",
+        deadline::spoken(at),
+        now.map_or_else(
+            || "goes on without one".to_owned(),
+            |now| format!("still ends at {}", deadline::spoken(now))
+        )
+    ));
+    if now.is_some_and(|now| at > now) {
+        println!(
+            "repair move its end with ns extend --project \"{}\" --shift {} --until {at}",
+            r.site.workspace().display(),
+            r.name
+        );
+    } else {
+        println!("repair {}", started_anew(r));
+    }
+    Ok(())
+}
+
+/// How a shift at work takes what only a Start gives.
+fn started_anew(r: &Run) -> String {
+    format!(
+        "pause it with ns stop-shift --project \"{}\" --shift {}, and start it this way once its worker has left",
+        r.site.workspace().display(),
+        r.name
+    )
 }
 
 fn opening(o: &Opts) -> Result<Site, u8> {
@@ -767,6 +829,14 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
             "worker already running for {} (pid {pid})",
             r.name
         ));
+        let kept = not_applied(r);
+        for what in &kept {
+            warn(what);
+        }
+        if !kept.is_empty() {
+            println!("repair {}", started_anew(r));
+        }
+        length_kept(r)?;
         return Err(0);
     }
     if !o.branch.is_empty() {

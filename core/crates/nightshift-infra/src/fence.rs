@@ -9,7 +9,7 @@ use crate::process::{recorded, Alive};
 use crate::shift_records::{session_line, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
-use crate::{clock, hosts};
+use crate::{agents, clock, hosts, open_calls, turn};
 
 fn plain(site: &Site, key: &str) -> bool {
     site.path(key).is_some_and(|p| is_plain_file(&p))
@@ -38,35 +38,86 @@ pub fn deadline_passed(site: &Site) -> bool {
 pub enum Occupant {
     /// The headless worker the lease was issued to, by its process.
     Worker(String),
-    /// The agent a person talks to, by its process.
-    Conversation(String),
+    /// The conversation of `host` a person talks to, by its process.
+    Conversation { host: String, pid: String },
     /// A conversation of `host` whose process is not on record, seen at work at `at`.
     Seen { host: String, at: i64 },
 }
 
-/// Who works the site's shift now; `None` when nobody is known to. The recorded processes decide.
-/// Without one, a conversation counts while its last tool call is within the idle window and came
-/// after any pause of the shift, since one that was told to leave ends its turn.
+/// The command `verb` on the site's shift, as it runs from anywhere.
+#[must_use]
+pub fn shift_command(site: &Site, verb: &str) -> String {
+    let shift = site
+        .selected_shift()
+        .filter(|s| !s.is_empty())
+        .map_or_default(|s| format!(" --shift {s}"));
+    format!(
+        "ns {verb} --project \"{}\"{shift}",
+        site.workspace().display()
+    )
+}
+
+impl Occupant {
+    /// That this one works `shift`, as a refusal says it: who, and how they are known.
+    #[must_use]
+    pub fn works(&self, shift: &str) -> String {
+        match self {
+            Self::Worker(pid) => format!("a headless worker works {shift} (process {pid})"),
+            Self::Conversation { host, pid } => {
+                format!("a conversation on {host} works {shift} (process {pid})")
+            }
+            Self::Seen { host, at } => format!(
+                "a conversation on {host} works {shift} (last seen at {})",
+                crate::deadline::spoken(*at)
+            ),
+        }
+    }
+
+    /// What lets the site's shift start again while this one works it.
+    #[must_use]
+    pub fn gives_way(&self, site: &Site) -> String {
+        match (self, site_paused(site)) {
+            (Self::Worker(pid), true) => format!("it leaves as its turn ends: run this again then, or end process {pid} to start at once"),
+            (Self::Worker(_), false) => format!("leave the shift to it, see how it goes with ns status, or pause the shift with {} and run this again once it has left", shift_command(site, "stop-shift")),
+            (_, true) => format!("let its turn end, then run this again. When nothing runs there, {} takes the shift from it, with its deadline and its id, and this starts it", shift_command(site, "reset-shift")),
+            (_, false) => format!("go on in that conversation, or pause the shift with {} and run this again once its turn has ended", shift_command(site, "stop-shift")),
+        }
+    }
+}
+
+/// Who works the site's shift now; `None` when nobody does, or the shift is not live.
 #[must_use]
 pub fn occupant(site: &Site) -> Option<Occupant> {
-    if !site.is_live() {
-        return None;
-    }
+    site.is_live().then(|| holder(site)).flatten()
+}
+
+/// Who holds the site's shift and is at work on it, whatever its markers say. The recorded
+/// processes decide who: a headless worker works as long as it lives, and a conversation while its
+/// turn goes on or an agent of it works. Without a process on record the conversation is known by
+/// its last tool call, which came after any pause of the shift, since one that was told to leave
+/// ends its turn.
+#[must_use]
+pub fn holder(site: &Site) -> Option<Occupant> {
     let lease = lease::load(site);
     if let Some(l) = lease.as_ref().filter(|l| lease_pid_live(l)) {
-        return Some(if l.nonce.is_empty() {
-            Occupant::Conversation(l.pid.clone())
-        } else {
-            Occupant::Worker(l.pid.clone())
+        if !l.nonce.is_empty() {
+            return Some(Occupant::Worker(l.pid.clone()));
+        }
+        return (!rests(site, &l.host, &l.session, &l.pid)).then(|| Occupant::Conversation {
+            host: l.host.clone(),
+            pid: l.pid.clone(),
         });
     }
     let pid: String = session_line(site, 3)
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect();
+    let recorded_host = || crate::shift_records::session_host(site);
     if !pid.is_empty() {
-        let alive = recorded(&pid, &session_line(site, 4)) == Alive::Yes;
-        return alive.then_some(Occupant::Conversation(pid));
+        let host = recorded_host();
+        let works = recorded(&pid, &session_line(site, 4)) == Alive::Yes
+            && !rests(site, &host, &session_line(site, 1), &pid);
+        return works.then_some(Occupant::Conversation { host, pid });
     }
     // A worker that is gone, or one that never got its process, is no conversation.
     let worker = |l: &Lease| !l.pid.is_empty() || !l.nonce.is_empty();
@@ -74,11 +125,62 @@ pub fn occupant(site: &Site) -> Option<Occupant> {
         return None;
     }
     let at = crate::shift_records::pulse_epoch(site)?;
-    let history = crate::shift_history::read(site);
-    let host = lease.map_or_else(|| crate::shift_records::session_host(site), |l| l.host);
-    (clock::epoch_now() - at < crate::idle::window(site) * 60
-        && history.open().is_none_or(|pause| at > pause.from))
-    .then_some(Occupant::Seen { host, at })
+    let told_to_leave = crate::shift_history::read(site)
+        .open()
+        .is_some_and(|pause| at <= pause.from);
+    if told_to_leave && !open_calls::any(site) {
+        return None;
+    }
+    let (host, session) = lease.map_or_else(
+        || (recorded_host(), session_line(site, 1)),
+        |l| (l.host, l.session),
+    );
+    (!rests(site, &host, &session, "")).then_some(Occupant::Seen { host, at })
+}
+
+/// Whether nothing works in the conversation `session` on `host`, whose process is `pid` when it
+/// is on record: its turn is over and no agent it waits for is at work. A shift told to stop does
+/// not wait for the turn that starts it again either.
+fn rests(site: &Site, host: &str, session: &str, pid: &str) -> bool {
+    if site_paused(site) && asks(host, session, pid) {
+        return true;
+    }
+    turn::over(site, host, session) && !agents_at_work(site, host, session)
+}
+
+/// Whether this process was started by that conversation: its host names the conversation to what
+/// it runs, or is an ancestor of it.
+fn asks(host: &str, session: &str, pid: &str) -> bool {
+    let named = ["SESSION_ENV", "DETECT_ENV"]
+        .into_iter()
+        .filter_map(|field| hosts::field(host, field))
+        .any(|names| {
+            names
+                .split_whitespace()
+                .any(|name| std::env::var(name).is_ok_and(|id| id == session))
+        });
+    (named && !session.is_empty())
+        || (!pid.is_empty()
+            && crate::process::ancestor(host, std::process::id()).as_deref() == Some(pid))
+}
+
+/// Whether an agent of the shift, or any subagent of its conversation, is at work.
+fn agents_at_work(site: &Site, host: &str, session: &str) -> bool {
+    let shift = site.selected_shift().unwrap_or_default();
+    if !shift.is_empty()
+        && agents::of(site, &shift)
+            .iter()
+            .any(|agent| agents::at_work(site, agent))
+    {
+        return true;
+    }
+    let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
+    let since = std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(window))
+        .unwrap_or(std::time::UNIX_EPOCH);
+    hosts::adapter(host)
+        .zip(turn::transcript(site, session))
+        .is_some_and(|(adapter, transcript)| adapter.live_subagents(&transcript, since) > 0)
 }
 
 /// The first word of the watchman's last reason.

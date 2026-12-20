@@ -46,7 +46,7 @@ pub fn hold(site: &Site) -> Result<Held, Busy> {
     if std::env::var(HELD_BY).is_ok_and(|pid| !pid.is_empty() && pid == holder()) {
         return Ok(Held::ByItsStart);
     }
-    PidLock::acquire(&dir, TRIES)
+    PidLock::acquire_for_long(&dir, TRIES)
         .map(Held::Taken)
         .ok_or_else(|| Busy(holder()))
 }

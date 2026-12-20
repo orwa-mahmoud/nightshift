@@ -178,6 +178,20 @@ impl Judging {
             .unwrap_or_default()
     }
 
+    /// The candidates the Coordinator went on without, a line each.
+    #[must_use]
+    pub fn unbuilt_words(&self) -> Vec<String> {
+        self.unbuilt
+            .iter()
+            .map(|(n, w)| {
+                format!(
+                    "Candidate {n} was not built, and the Coordinator went on without it, {}: {}",
+                    w.at, w.why
+                )
+            })
+            .collect()
+    }
+
     /// The ballots that do not count, a line each.
     #[must_use]
     pub fn set_aside_words(&self, outcome: &Outcome) -> Vec<String> {
