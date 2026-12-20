@@ -168,8 +168,8 @@
       "all": "All model lists",
       "roles": {
         "chat": "Conversations",
-        "coordinator": "The coordinator of a shift",
-        "builder": "Helpers",
+        "coordinator": "Coordinators",
+        "builder": "Builders",
         "reviewer": "Reviewers"
       },
       "project": "The project {{name}}",

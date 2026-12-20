@@ -34,7 +34,7 @@
     "items": "Items",
     "receipts": "Receipts",
     "evidence": "Evidence",
-    "snags": "Snags",
+    "snags": "Findings",
     "log": "Shift log",
     "messages": "Messages",
     "changes": "What changed",
@@ -193,7 +193,7 @@
       "tied": "Tied for last place: {{candidates}}. None of them can be eliminated.",
       "noValidBallots": "No ballot counts.",
       "recommended": {
-        "vote": "The vote favors candidate {{candidate}}.",
+        "vote": "The vote favours candidate {{candidate}}.",
         "coordinator": "The Coordinator recommends candidate {{candidate}}."
       },
       "recommendedCombined": "The Coordinator recommends combining candidates {{candidates}}.",
@@ -210,7 +210,7 @@
       "winner": "Candidate {{candidate}} wins.",
       "combined": "The result combines candidates {{candidates}}.",
       "noWinner": "No candidate was chosen.",
-      "voteDiffers": "The vote had favored candidate {{candidate}}.",
+      "voteDiffers": "The vote had favoured candidate {{candidate}}.",
       "standing": {
         "none": "No vote",
         "sealed": "Voted",
@@ -230,7 +230,7 @@
       "returned": "The Reviewer asked for changes and handed the work back.",
       "fixing": "The changes are being made.",
       "approved": "The Reviewer approved the work.",
-      "integrated": "The approved work is integrated.",
+      "integrated": "The approved work is merged.",
       "ended": "The review ended and recorded no verdict.",
       "checkFailed": "A check failed.",
       "mergeFailed": "The work could not be merged.",
@@ -603,7 +603,7 @@
     "kinds": {
       "item": "Unfinished item",
       "decision": "Open decision",
-      "snag": "Open snag"
+      "snag": "Open finding"
     },
     "openIn": "Open in {{place}}"
   },

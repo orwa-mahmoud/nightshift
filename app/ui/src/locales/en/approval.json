@@ -30,7 +30,7 @@
     "assignItem": "Choose who works an item",
     "setAgents": "Change who works by default",
     "startShift": "Start a shift",
-    "stopShift": "Stop a shift or a helper",
+    "stopShift": "Stop a shift",
     "messageShift": "Send a message to a shift",
     "relay": "Pass your words to another conversation",
     "convene": "Start a council on a plan",

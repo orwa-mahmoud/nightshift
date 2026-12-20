@@ -1,24 +1,24 @@
 {
   "table": "未解決の指摘",
-  "about": "シフトが見つけて残したものです。直したものは各シフトの不具合ログにあります。",
+  "about": "シフトが見つけて、未解決のまま残したものです。直したものは各シフトの指摘ログにあります。",
   "empty": "未解決の指摘はありません。",
-  "project": "終わったシフトからの持ち越し",
+  "project": "終了したシフトからの引き継ぎ",
   "found": "{{when}}に発見",
-  "kept": "下書きとして残し、ログとつなげました。",
+  "kept": "下書きとして保存し、元のログとリンクしました。",
   "seeDrafts": "下書きを見る",
   "columns": {
     "finding": "指摘",
-    "evidence": "見えたこと",
+    "evidence": "見つかった内容",
     "shift": "シフトと項目",
-    "day": "発見"
+    "day": "発見日"
   },
   "actions": {
     "close": "閉じる",
-    "keep": "後で"
+    "keep": "後で対応"
   },
   "close": {
     "title": "この指摘を閉じる",
-    "as": "どうなったか",
+    "as": "対応の結果",
     "commit": "直したコミット",
     "why": "理由",
     "optional": "任意",
@@ -29,13 +29,13 @@
     "ignored": "無視",
     "answered": "回答済み",
     "rejected-because": "問題ではない",
-    "accepted-tradeoff": "このまま受け入れ"
+    "accepted-tradeoff": "このまま受け入れる"
   },
   "means": {
-    "fixed": "不具合はなくなりました。",
+    "fixed": "問題は解消しました。",
     "ignored": "対応しません。",
-    "answered": "出た疑問に答えがあります。",
-    "rejected-because": "これが意図した動きです。",
-    "accepted-tradeoff": "分かったうえで払う代償です。"
+    "answered": "疑問には回答があります。",
+    "rejected-because": "意図どおりの動作です。",
+    "accepted-tradeoff": "承知のうえで受け入れるコストです。"
   }
 }

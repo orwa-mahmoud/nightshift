@@ -48,7 +48,7 @@
     "took": "Took",
     "tokens": "Tokens",
     "link": "Opened",
-    "session": "Session {{id}}",
+    "session": "Conversation {{id}}",
     "shift": "Shift {{id}}",
     "unfinished": "Still running"
   },

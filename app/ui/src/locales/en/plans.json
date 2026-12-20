@@ -26,8 +26,8 @@
   },
   "start": {
     "label": "Start this plan",
-    "host": "On",
-    "hostHint": "The project has no coordinator default, so pick the agent the shift starts on.",
+    "host": "Agent",
+    "hostHint": "The project has no default Coordinator, so pick the agent the shift starts on.",
     "hostFromPlan": "The plan names the agent the shift starts on. Change it here for this start.",
     "trustTitle": "Do you trust this folder?",
     "trust": "The agent asks before it works in a new folder: once you trust it, it can run code and change files there.",
@@ -454,7 +454,7 @@
     },
     "changed": {
       "title": "It changed while you were writing",
-      "body": "Someone changed this in an editor or in another session. It now says:",
+      "body": "Someone changed this in an editor or in another window. It now says:",
       "theirs": "Take what it says now",
       "mine": "Keep mine"
     }

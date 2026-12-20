@@ -32,7 +32,7 @@
     },
     "chiefOfStaff": {
       "name": "Chief of staff",
-      "instructions": "Keeps the work moving: tracks what is open, chases loose ends and summarises where things stand."
+      "instructions": "Keeps the work moving: tracks what is open, chases loose ends and summarizes where things stand."
     },
     "architect": {
       "name": "Architect",

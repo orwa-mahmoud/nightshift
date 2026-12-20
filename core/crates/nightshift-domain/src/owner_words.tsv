@@ -47,7 +47,7 @@ en	ask.allow	Allow {cat} {where}? The agents could then run such commands withou
 en	ask.deny	Forbid {cat} {where}? The agents would then be stopped when they run such commands. ({rule}: {old} → {new})
 en	ask.set	Change {rule} from {old} to {new} {where}? The agents would follow it from their next command.
 en	ask.extend	Move the end of the shift {shift} from {old} to {new}? The agents would then keep working until the new time.
-en	ask.built-in	the built-in value
+en	ask.built-in	Nightshift's default
 en	answer	Answer "yes" or "no".
 ar	open	(من فضلك|لو سمحت|رجاء)~
 ar	close	~(من فضلك|لو سمحت|رجاء|شكرا|الآن)
@@ -83,12 +83,12 @@ ar	no	لا|كلا|لا شكرا|إلغاء|ألغ ذلك|ألغ|ألغي|ألغ�
 ar	no.allow	لا تسمح|لا تسمحي|لا تسمح به|لا تسمح بها|لا تسمح بذلك|امنعه|اتركه ممنوعا
 ar	where.shift	حتى تنتهي الوردية {shift}
 ar	where.project	للمشروع كله، هذه الوردية وكل وردية بعدها
-ar	ask.allow	هل أسمح بـ {cat} {where}؟ سيتمكن الوكلاء عندها من تشغيل هذه الأوامر دون إيقافهم. ({rule}: {old} → {new})
+ar	ask.allow	هل أسمح بـ {cat} {where}؟ سيتمكن الوكلاء عندها من تشغيل هذه الأوامر من دون إيقافهم. ({rule}: {old} → {new})
 ar	ask.deny	هل أمنع {cat} {where}؟ سيوقَف الوكلاء عندها إذا شغّلوا هذه الأوامر. ({rule}: {old} → {new})
-ar	ask.set	هل أغيّر {rule} من {old} إلى {new} {where}؟ سيتبعه الوكلاء من أمرهم التالي.
+ar	ask.set	هل أغيّر {rule} من {old} إلى {new} {where}؟ سيتبعه الوكلاء بدءًا من الأمر التالي.
 ar	ask.extend	هل أنقل نهاية الوردية {shift} من {old} إلى {new}؟ سيواصل الوكلاء العمل عندها حتى الوقت الجديد.
-ar	ask.built-in	القيمة المدمجة
-ar	answer	أجب بـ "نعم" أو "لا".
+ar	ask.built-in	القيمة الافتراضية في Nightshift
+ar	answer	أجب بـ«نعم» أو «لا».
 zh	open	请
 zh	close	~(谢谢|吧)
 zh	cat.sudo	sudo|root权限
@@ -120,11 +120,11 @@ zh	no	不|不是|不行|不要|不用|不可以|不同意|取消|算了|先别|�
 zh	no.allow	不允许|别允许|不要允许|禁止|不准|保持禁止
 zh	where.shift	（直到班次 {shift} 结束）
 zh	where.project	（整个项目：本班次和以后的每个班次）
-zh	ask.allow	是否允许 {cat}{where}？之后代理运行这类命令时不会被阻止。（{rule}：{old} → {new}）
-zh	ask.deny	是否禁止 {cat}{where}？之后代理运行这类命令时会被阻止。（{rule}：{old} → {new}）
-zh	ask.set	是否把 {rule} 从 {old} 改为 {new}{where}？代理从下一条命令起遵守它。
-zh	ask.extend	是否把班次 {shift} 的结束时间从 {old} 推迟到 {new}？之后代理会一直工作到新的时间。
-zh	ask.built-in	内置值
+zh	ask.allow	是否允许 {cat}{where}？之后智能体运行这类命令时不会被阻止。（{rule}：{old} → {new}）
+zh	ask.deny	是否禁止 {cat}{where}？之后智能体运行这类命令时会被阻止。（{rule}：{old} → {new}）
+zh	ask.set	是否把 {rule} 从 {old} 改为 {new}{where}？智能体从下一条命令起遵守它。
+zh	ask.extend	是否把班次 {shift} 的结束时间从 {old} 推迟到 {new}？之后智能体会一直工作到新的时间。
+zh	ask.built-in	Nightshift 的默认值
 zh	answer	请回答“是”或“不”。
 ja	close	~(お願いします|ありがとう)
 ja	cat.sudo	sudo|root権限
@@ -156,11 +156,11 @@ ja	no	いいえ|いや|だめ|ダメ|だめです|やめて|やめてくださ�
 ja	no.allow	許可しないで|許可しないでください|許可しない|許可しません|禁止して|禁止のままにして
 ja	where.shift	（シフト {shift} が終わるまで）
 ja	where.project	（プロジェクト全体、このシフトと以後のすべてのシフト）
-ja	ask.allow	{cat} を許可しますか{where}？エージェントはこの種のコマンドを止められずに実行できるようになります。（{rule}：{old} → {new}）
-ja	ask.deny	{cat} を禁止しますか{where}？エージェントがこの種のコマンドを実行すると止められるようになります。（{rule}：{old} → {new}）
+ja	ask.allow	{cat} を許可しますか{where}？エージェントはこの種のコマンドを止められずに実行できるようになります。（{rule}: {old} → {new}）
+ja	ask.deny	{cat} を禁止しますか{where}？エージェントがこの種のコマンドを実行すると止められるようになります。（{rule}: {old} → {new}）
 ja	ask.set	{rule} を {old} から {new} に変更しますか{where}？エージェントは次のコマンドから従います。
 ja	ask.extend	シフト {shift} の終了を {old} から {new} に延ばしますか？エージェントは新しい時刻まで作業を続けます。
-ja	ask.built-in	組み込みの値
+ja	ask.built-in	Nightshift の既定値
 ja	answer	「はい」か「いいえ」で答えてください。
 hi	open	कृपया_
 hi	close	~(कृपया|धन्यवाद|प्लीज)
@@ -192,14 +192,14 @@ hi	yes.allow	अनुमति है|अनुमति दो|अनुमत
 hi	yes.extend	बढ़ा दो|बढ़ा दें|बढ़ाओ|इसे बढ़ा दो
 hi	no	नहीं|जी नहीं|बिल्कुल नहीं|मत करो|मत करें|न करें|रद्द करो|रद्द करें|रहने दो|रहने दें|अभी नहीं|रुको|रुकें
 hi	no.allow	अनुमति मत दो|अनुमति मत दें|अनुमति न दें|इसकी अनुमति मत दो|इसकी अनुमति न दें
-hi	where.shift	शिफ्ट {shift} खत्म होने तक
-hi	where.project	पूरे प्रोजेक्ट में, इस शिफ्ट और आगे की हर शिफ्ट के लिए
-hi	ask.allow	क्या {where} {cat} की अनुमति दूं? तब एजेंट ऐसे कमांड बिना रोके चला सकेंगे। ({rule}: {old} → {new})
-hi	ask.deny	क्या {where} {cat} को रोक दूं? तब एजेंट ऐसे कमांड चलाने पर रोके जाएंगे। ({rule}: {old} → {new})
-hi	ask.set	क्या {where} {rule} को {old} से बदलकर {new} कर दूं? एजेंट इसे अगले कमांड से मानेंगे।
-hi	ask.extend	क्या शिफ्ट {shift} का अंत {old} से बढ़ाकर {new} कर दूं? तब एजेंट नए समय तक काम करते रहेंगे।
-hi	ask.built-in	पहले से तय मान
-hi	answer	"हां" या "नहीं" में जवाब दें।
+hi	where.shift	शिफ़्ट {shift} ख़त्म होने तक
+hi	where.project	पूरे प्रोजेक्ट में, इस शिफ़्ट और आगे की हर शिफ़्ट के लिए
+hi	ask.allow	क्या {where} {cat} की अनुमति दूँ? तब एजेंट ऐसी कमांड बिना रोके चला सकेंगे। ({rule}: {old} → {new})
+hi	ask.deny	क्या {where} {cat} को रोक दूँ? तब एजेंट ऐसी कमांड चलाने पर रोके जाएँगे। ({rule}: {old} → {new})
+hi	ask.set	क्या {where} {rule} को {old} से बदलकर {new} कर दूँ? एजेंट इसे अगली कमांड से मानेंगे।
+hi	ask.extend	क्या शिफ़्ट {shift} का अंत {old} से बढ़ाकर {new} कर दूँ? तब एजेंट नए समय तक काम करते रहेंगे।
+hi	ask.built-in	Nightshift का डिफ़ॉल्ट
+hi	answer	“हाँ” या “नहीं” में उत्तर दें।
 ru	open	пожалуйста~
 ru	close	~(пожалуйста|спасибо|сейчас)
 ru	cat.sudo	sudo|root-доступ
@@ -232,9 +232,9 @@ ru	no	нет|не надо|не нужно|отмена|отмени|отмен�
 ru	no.allow	не разрешай|не разрешайте|не разрешаю|запрети|оставь запрет
 ru	where.shift	до конца смены {shift}
 ru	where.project	для всего проекта: этой смены и всех следующих
-ru	ask.allow	Разрешить {cat} {where}? Тогда агенты смогут выполнять такие команды без остановки. ({rule}: {old} → {new})
-ru	ask.deny	Запретить {cat} {where}? Тогда агентов остановят при запуске таких команд. ({rule}: {old} → {new})
-ru	ask.set	Изменить {rule} с {old} на {new} {where}? Агенты будут следовать этому со следующей команды.
+ru	ask.allow	Разрешить {cat} {where}? Тогда агенты смогут выполнять такие команды без блокировки. ({rule}: {old} → {new})
+ru	ask.deny	Запретить {cat} {where}? Тогда такие команды агентов будут блокироваться. ({rule}: {old} → {new})
+ru	ask.set	Изменить {rule} с {old} на {new} {where}? Агенты учтут это со следующей команды.
 ru	ask.extend	Перенести конец смены {shift} с {old} на {new}? Тогда агенты продолжат работу до нового времени.
-ru	ask.built-in	«встроенное значение»
+ru	ask.built-in	«значение Nightshift по умолчанию»
 ru	answer	Ответьте «да» или «нет».

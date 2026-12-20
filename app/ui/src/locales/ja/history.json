@@ -10,35 +10,35 @@
   "views": {
     "projects": "プロジェクト",
     "models": "モデル",
-    "teammates": "チームメイト",
+    "teammates": "チームメンバー",
     "time": "シフト別",
     "summaries": "要約"
   },
   "tiles": {
     "working": "作業時間",
-    "paused": "一時停止",
+    "paused": "一時停止時間",
     "input": "入力トークン",
     "output": "出力トークン",
     "workingNote": "エージェントが作業した時間",
-    "pausedNote": "シフトが止まっていた時間",
+    "pausedNote": "シフトが一時停止していた時間",
     "inputNote": "キャッシュではなく新たに読んだ分",
     "outputNote": "エージェントが書いた分"
   },
   "board": {
     "projects": "プロジェクト別の作業時間",
     "models": "モデル別の作業時間",
-    "teammates": "チームメイト別の作業時間",
+    "teammates": "チームメンバー別の作業時間",
     "order": "長い順",
     "share": "作業時間の割合",
     "project": "プロジェクト",
     "model": "モデル",
-    "teammate": "チームメイト",
+    "teammate": "チームメンバー",
     "shifts": "シフト別の作業時間",
     "shift": "シフト"
   },
   "notRecorded": "記録なし",
   "modelNotRecorded": "モデルの記録なし",
-  "teammatesLater": "2人目がシフトを保管すると、チームメイト別の表示が出ます",
+  "teammatesLater": "2 人目がシフトをアーカイブすると、チームメンバー別に表示できます",
   "filters": {
     "period": "期間",
     "periods": {
@@ -60,9 +60,9 @@
   "entry": {
     "version": "バージョン {{version}}",
     "groups": {
-      "outcome": "どう終わったか",
-      "work": "何をしようとしたか",
-      "place": "どこで動いたか",
+      "outcome": "結果",
+      "work": "目的",
+      "place": "実行場所",
       "notes": "記録について"
     },
     "fields": {
@@ -74,7 +74,7 @@
       "objective": "目的",
       "contracts": "契約",
       "verification": "検証",
-      "sources": "出典",
+      "sources": "情報源",
       "limits": "制限",
       "host": "ホスト",
       "shiftId": "シフト",
@@ -83,11 +83,11 @@
       "base": "開始地点",
       "commits": "コミット",
       "evidence": "証拠",
-      "earlier": "それ以前",
-      "recordGaps": "記録の欠け"
+      "earlier": "以前の記録",
+      "recordGaps": "記録の欠落"
     }
   },
-  "nothingCondensed": "まだ要約はありません。履歴の片付けが保管済みのシフトを読むと、それぞれの成果がここに出ます。",
+  "nothingCondensed": "まだ要約はありません。履歴の整理でアーカイブ済みのシフトを読むと、それぞれの成果がここに表示されます。",
   "openArchive": "アーカイブを開く",
   "delivery": {
     "coverage": "完了項目 {{completed}} 件中 {{covered}} 件を収録",
@@ -95,7 +95,7 @@
     "fields": {
       "outcome": "結果",
       "verification": "検証",
-      "limitations": "制限",
+      "limitations": "制限事項",
       "decisions": "判断",
       "references": "コミットとプルリクエスト"
     },
@@ -104,11 +104,11 @@
     "recordsGone": "元の記録は削除され、この要約だけが残っています。"
   },
   "subjects": {
-    "title": "いまも有効な判断",
-    "about": "要約済みのシフトが決めたことを主題ごとに、理由、置き換えたもの、未決のものとともに示します。",
+    "title": "現在も有効な判断",
+    "about": "要約済みのシフトで決まったことを、主題ごとに、理由、置き換えたもの、未決のものと一緒に示します。",
     "details": "詳細",
     "fields": {
-      "Now": "いま有効",
+      "Now": "現在有効",
       "Why": "理由",
       "Replaced": "置き換えたもの",
       "Open": "未決",
@@ -117,15 +117,15 @@
     }
   },
   "cleanup": {
-    "title": "履歴の片付け",
-    "about": "エージェントが保管済みのシフトを読み、それぞれの成果といまも有効なことを履歴に書きます。会話の中で進み、あなたも追えます。",
+    "title": "履歴の整理",
+    "about": "エージェントがアーカイブ済みのシフトを読み、それぞれの成果と現在も有効なことを履歴に書きます。作業は会話の中で進み、いつでも確認できます。",
     "delete": "要約したあと元の記録を削除する",
-    "deleteHint": "オフなら元の記録はすべて残ります。オンなら、要約を書いたあとに対象のファイルを正確に示し、あなたが承認したものだけを削除します。",
+    "deleteHint": "オフの場合、元の記録はすべて残ります。オンの場合、エージェントは要約を書いた後に対象のファイルを一覧で示し、承認されたものだけを削除します。",
     "start": "開始",
     "needsAgent": "履歴を整理するには、Nightshift プラグインの入ったエージェントをインストールしてください。",
     "message": {
-      "organize-history": "organize-history スキルで、このプロジェクトの保管済み履歴を整理してください。原文はすべて残してください。",
-      "history-cleanup": "history-cleanup スキルで、このプロジェクトの保管済み履歴を片付けてください。整理したあと、消してよい原文を提案し、私のはいを待ってください。"
+      "organize-history": "organize-history スキルで、このプロジェクトのアーカイブ済みの履歴を整理してください。元の記録はすべて残してください。",
+      "history-cleanup": "history-cleanup スキルで、このプロジェクトのアーカイブ済みの履歴を整理してください。整理した後、削除してよい元の記録を提案し、承認を待ってください。"
     }
   }
 }

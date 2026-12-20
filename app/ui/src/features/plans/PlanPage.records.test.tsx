@@ -179,7 +179,7 @@ describe("a plan's view", () => {
     expect(branchBox).toHaveValue("shift/2026-12-06-a-local-ui");
     expect(within(dialog).getByRole("combobox", { name: "Settings" })).toHaveValue("The project's own rules");
     // Only the branch and the settings are asked for: the coordinator default names the agent.
-    expect(within(dialog).queryByRole("combobox", { name: "On" })).toBeNull();
+    expect(within(dialog).queryByRole("combobox", { name: "Agent" })).toBeNull();
 
     await userEvent.clear(branchBox);
     await userEvent.type(branchBox, "shift/retry-the-export");
@@ -223,7 +223,7 @@ describe("a plan's view", () => {
     await screen.findAllByTestId("plan-item");
     await userEvent.click(screen.getByRole("button", { name: "Start this plan" }));
     const dialog = await screen.findByTestId("start-dialog");
-    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "On" })).toHaveValue("codex · gpt-5 · high"); });
+    await waitFor(() => { expect(within(dialog).getByRole("combobox", { name: "Agent" })).toHaveValue("codex · gpt-5 · high"); });
     await userEvent.click(within(dialog).getByRole("button", { name: "Start in the background" }));
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5", effort: "high" } }]); });
   });
@@ -253,7 +253,7 @@ describe("a plan's view", () => {
     const dialog = await screen.findByTestId("start-dialog");
     const go = within(dialog).getByRole("button", { name: "Start in the background" });
     expect(go).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole("combobox", { name: "On" }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Agent" }));
     await userEvent.click(await screen.findByRole("option", { name: /gpt-5/ }));
     await userEvent.click(go);
     await waitFor(() => { expect(posts).toEqual([{ url: "/api/projects/p1/shifts", body: { plan: "draft", host: "codex", background: true, model: "gpt-5" } }]); });

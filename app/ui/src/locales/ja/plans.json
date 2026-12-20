@@ -3,18 +3,18 @@
   "columns": {
     "name": "計画",
     "items": "項目",
-    "open": "未了",
+    "open": "未完了",
     "agents": "エージェント"
   },
-  "empty": "このプロジェクトに待っている計画はありません。",
+  "empty": "このプロジェクトに開始待ちの計画はありません。",
   "contract": "契約",
   "items": "項目",
-  "builtBy": "作る人",
-  "review": "レビューする人",
-  "fallback": "引き継ぐ人",
+  "builtBy": "ビルダー",
+  "review": "レビュアー",
+  "fallback": "引き継ぎ",
   "reviewNone": "レビューなし",
   "inherit": "プロジェクトの既定",
-  "fromPlan": "計画から: {{seat}}",
+  "fromPlan": "計画の指定: {{seat}}",
   "then": " → ",
   "changeRoles": "変更",
   "defaults": {
@@ -26,384 +26,384 @@
   },
   "start": {
     "label": "この計画を開始",
-    "host": "担当",
-    "hostHint": "プロジェクトにコーディネーターの既定がないので、シフトを始めるエージェントを選んでください。",
-    "hostFromPlan": "計画がシフトを始めるエージェントを指定しています。今回だけ変えるならここで選んでください。",
+    "host": "エージェント",
+    "hostHint": "プロジェクトに既定のコーディネーターがないため、シフトを開始するエージェントを選んでください。",
+    "hostFromPlan": "シフトを開始するエージェントは計画で指定されています。今回だけ変える場合は、ここで選んでください。",
     "trustTitle": "このフォルダーを信頼しますか？",
     "trust": "エージェントは新しいフォルダーで作業する前に確認します。信頼すると、そこでコードを実行し、ファイルを変更できます。",
-    "trustAndStart": "フォルダーを信頼して始める",
+    "trustAndStart": "フォルダーを信頼して開始",
     "planRoomTitle": "計画ルームが開いています",
-    "planRoom": "計画の会話がまだこのプロジェクトの作業を形にしていて、その上でシフトは始まりません。計画ができたらルームを出てください。",
+    "planRoom": "計画の会話が続いている間は、シフトを開始できません。計画ができたら、計画ルームを出てください。",
     "leavePlanRoom": "計画ルームを出る",
     "go": "バックグラウンドで開始",
     "branch": {
       "label": "ブランチ",
       "agent": "エージェントに任せる",
-      "agentSays": "プランとプロジェクトの命名規則から、新しいブランチに名前を付けます。",
+      "agentSays": "計画とプロジェクトの命名規則に沿って、新しいブランチに名前を付けます。",
       "instruction": "名前の付け方（任意）",
       "instructionExample": "主な機能にちなんだ名前にする",
       "name": "この名前を使う",
-      "nameSays": "新しい名前か、プロジェクトにあるブランチ。",
+      "nameSays": "新しい名前か、プロジェクトにあるブランチを指定します。",
       "field": "ブランチ名",
       "empty": "名前を入力するか、エージェントに任せてください。",
       "problems": {
         "spaces": "ブランチ名に空白は使えません。ハイフンを使ってください。",
-        "characters": "Gitが予約している文字が含まれています。英数字、ハイフン、スラッシュを使ってください。",
-        "dash": "ブランチ名をダッシュで始めることはできません。",
+        "characters": "Git が予約している文字が含まれています。英数字、ハイフン、スラッシュを使ってください。",
+        "dash": "ブランチ名をハイフンで始めることはできません。",
         "slashes": "スラッシュで始めたり終えたり、2つ続けたりすることはできません。",
         "dots": "ドットで終えたり、2つ続けたり、区切りの先頭に置いたりすることはできません。",
         "lock": "ブランチ名のどの部分も .lock で終えることはできません。",
-        "reserved": "Git自身が使う言葉です。別の名前を選んでください。",
+        "reserved": "Git 自身が使う名前です。別の名前を選んでください。",
         "long": "名前が長すぎます。短くしてください。",
-        "clash": "この名前で始まる、または続くブランチがすでにあり、Gitは両方を保てません。",
+        "clash": "この名前で始まるか、この名前の一部にあたるブランチがすでにあり、Git は両方を保持できません。",
         "held": "そのブランチは別のフォルダーで開かれています。別のものを選ぶか、先にそちらを閉じてください。",
-        "refused": "Gitがこの名前を受け付けません。別の名前を選んでください。"
+        "refused": "Git ではこの名前を使えません。別の名前を選んでください。"
       }
     },
     "settings": "設定",
-    "noSettings": "プロジェクト自身のルール",
-    "optionsFailed": "開始のためのブランチと設定を読めませんでした。",
-    "movedOn": "プランはシフトになりましたが、エージェントは開始しませんでした。プランの内容はすべてシフトにあり、そこから開始できます。",
+    "noSettings": "プロジェクトのルール",
+    "optionsFailed": "開始に必要なブランチと設定を読み取れませんでした。",
+    "movedOn": "計画はシフトになりましたが、エージェントは開始しませんでした。計画の内容はすべてシフトにあり、シフトのページから開始できます。",
     "openShifts": "シフトを開く"
   },
   "saved": "保存しました",
   "templates": {
     "punch-list": "新しい計画の契約テンプレート",
-    "failed": "契約テンプレートを読めませんでした。"
+    "failed": "契約のテンプレートを読み取れませんでした。"
   },
   "openOfTotal": "{{total}} 項目中 {{open}} 件が未完了",
   "gates": {
     "label": "ゲート",
-    "none": "契約はゲートのコマンドを指名していません。"
+    "none": "契約にゲートのコマンドがありません。"
   },
   "contractEmpty": "この計画には契約の本文がありません。",
-  "contractOpening": "開いています",
+  "contractOpening": "冒頭",
   "read": "ここで計画を読む",
   "council": {
     "label": "計画の評議会",
-    "intro": "これを、好きな数のモデルと一緒に計画します。決めるのはあなたです。",
-    "none": "この計画に取り組んだ評議会はまだありません。",
-    "listFailed": "このプロジェクトの評議会を読めませんでした。",
+    "intro": "複数のモデルと一緒に計画できます。決めるのはあなたです。",
+    "none": "この計画を扱った評議会はまだありません。",
+    "listFailed": "このプロジェクトの評議会を読み取れませんでした。",
     "busy": "ラウンド進行中",
     "discussion": "議論",
-    "revision": "計画の改訂 {{revision}}",
-    "followsCouncil": "評議会のまま",
+    "revision": "計画のリビジョン {{revision}}",
+    "followsCouncil": "評議会と同じ",
     "start": {
-      "label": "評議会を始める",
-      "title": "計画の評議会を始める",
-      "hint": "各参加者のエージェント、接続、モデルを選びます。一つのエージェントが、好きな数の参加者として座れます。ラベルとグループは任意で、参加者は後から加わったり離れたりできます。",
+      "label": "評議会を開く",
+      "title": "計画の評議会を開く",
+      "hint": "参加者ごとにエージェント、接続、モデルを選びます。1 つのエージェントが複数の参加者を担当することもできます。ラベルとグループは任意です。参加者は後から追加したり外したりできます。",
       "addSeat": "参加者を追加",
-      "removeSeat": "参加者 {{index}} を取り除く",
-      "go": "評議会を始める",
+      "removeSeat": "参加者 {{index}} を外す",
+      "go": "評議会を開く",
       "seatName": "参加者 {{index}}"
     },
     "seat": {
       "model": "エージェントとモデル",
       "modelOf": "{{name}} のエージェントとモデル",
       "modelPlaceholder": "エージェントを選ぶ",
-      "effort": "強度",
-      "effortOf": "{{name}} の強度",
+      "effort": "推論強度",
+      "effortOf": "{{name}} の推論強度",
       "defaultEffort": "モデルの既定",
-      "effortInModel": "モデルに設定",
+      "effortInModel": "モデルに含まれる設定",
       "label": "ラベル",
       "labelOf": "{{name}} のラベル",
       "labelPlaceholder": "任意",
       "groups": "グループ",
       "groupsOf": "{{name}} のグループ",
-      "context": "伝えられること",
-      "contextOf": "{{name}} に伝えられること",
+      "context": "伝える内容",
+      "contextOf": "{{name}} に伝える内容",
       "character": "キャラクター",
       "characterOf": "{{name}} のキャラクター",
-      "characterPlaceholder": "プロジェクトかあなたの既定"
+      "characterPlaceholder": "プロジェクトまたは自分の既定"
     },
     "settings": {
       "label": "評議会の設定",
       "councilDefault": "評議会の既定",
       "notSet": "未設定",
-      "context": "参加者に伝えられること",
-      "contextHint": "各参加者が自分のものを持てます。",
+      "context": "参加者に伝える内容",
+      "contextHint": "参加者ごとに設定することもできます。",
       "contexts": {
-        "changes": "直前のターンから変わったこと",
-        "transcript": "言われたことすべて、一語一語"
+        "changes": "前回の発言以降の変更点",
+        "transcript": "発言の全文"
       },
-      "autonomy": "自律",
-      "autonomyHint": "参加者は、あなたに戻る前にどこまで進むか。",
+      "autonomy": "自律性",
+      "autonomyHint": "参加者が確認を求めずに、どこまで進めるかを決めます。",
       "autonomies": {
-        "manual": "手動: すべてのやり取りをあなたが指示",
-        "collaborative": "協働: 一度やり取りしてから、判断をあなたに持ってきます",
-        "autonomous": "自律: 立場が変わらなくなるまで見直し、直します"
+        "manual": "手動: やり取りのたびに指示する",
+        "collaborative": "協働: 一度やり取りしてから、判断を求める",
+        "autonomous": "自律: どの立場も変わらなくなるまで、見直しと修正を続ける"
       },
-      "independentFirst": "独立した最初の回答",
-      "independentFirstHint": "自分の最初の回答を出す前に、誰も他の人の最初の回答を見ません。",
+      "independentFirst": "最初の回答は独立して出す",
+      "independentFirstHint": "自分の最初の回答を出すまで、ほかの参加者の回答は見えません。",
       "pace": "ペース",
-      "paceHint": "一度に何人が答えるか。",
+      "paceHint": "同時に回答する人数です。",
       "paces": {
-        "together": "全員に、一緒に尋ねる",
-        "groups": "一度に一つのグループ",
-        "sequential": "一人ずつ"
+        "together": "指名した全員が同時に",
+        "groups": "1 グループずつ",
+        "sequential": "1 人ずつ順番に"
       },
-      "capacity": "このコンピュータにはプロセッサが {{cpus}} 個あります。",
-      "nothingRunning": "今、アプリのエージェント会話は動いていません。",
-      "running": "今動いているもの: {{running}}。",
-      "ownerDecides": "あなたに残る判断",
-      "ownerDecidesHint": "あなた自身の言葉で。参加者はこれらをあなたに持ってきます。",
-      "ownerDecidesPlaceholder": "判断を加えて Enter",
-      "editing": "誰が計画を編集するか",
+      "capacity": "このコンピューターのプロセッサ数: {{cpus}}。",
+      "nothingRunning": "現在、アプリで進行中のエージェントとの会話はありません。",
+      "running": "進行中: {{running}}。",
+      "ownerDecides": "自分で決めること",
+      "ownerDecidesHint": "自分の言葉で書いてください。参加者はこれらを決めずに、判断を求めます。",
+      "ownerDecidesPlaceholder": "判断を入力して Enter を押す",
+      "editing": "計画を編集する人",
       "editings": {
-        "one": "一人の参加者",
-        "named": "名指しされた参加者",
-        "owner": "あなただけ",
+        "one": "参加者 1 人",
+        "named": "指定した参加者",
+        "owner": "自分だけ",
         "all": "全員"
       },
       "editor": "編集する参加者",
       "firstParticipant": "最初の参加者",
       "editors": "編集者",
-      "verifying": "編集を読み返す人",
+      "verifying": "編集後に内容を確認する人",
       "verifyings": {
-        "off": "誰もいない",
-        "others": "編集者以外の何人かの参加者",
-        "named": "名指しされた参加者"
+        "off": "なし",
+        "others": "編集者以外の指定人数",
+        "named": "指定した参加者"
       },
       "verifierCount": "参加者の人数",
-      "verifiers": "検証する人",
-      "warnAtTokens": "トークンで警告",
-      "warnAtTokensHint": "参加者の使用量がこれに達すると警告します。空なら決して警告しません。",
+      "verifiers": "確認する人",
+      "warnAtTokens": "警告するトークン数",
+      "warnAtTokensHint": "参加者の使用量がこの値に達すると警告します。空欄にすると警告しません。",
       "budgetTokens": "トークンの予算",
-      "budgetTokensHint": "これに達した参加者は、それ以上ターンを取りません。空なら予算なしです。",
-      "turns": "ターンの順序",
-      "ownOrder": "評議会自身の順序を使う",
+      "budgetTokensHint": "この値に達した参加者は、それ以上発言しません。空欄にすると予算を設けません。",
+      "turns": "発言の順序",
+      "ownOrder": "評議会の既定の順序を使う",
       "earlier": "{{label}} を前へ",
       "later": "{{label}} を後へ"
     },
     "actions": {
-      "ask": "尋ねる",
-      "challenge": "これに異議を唱える",
+      "ask": "質問",
+      "challenge": "異議を出す",
       "verify": "独立して検証",
-      "compare": "回答を比べる",
+      "compare": "回答を比較",
       "apply": "計画に適用"
     },
     "composer": {
       "label": "評議会へのメッセージ",
-      "hint": "@all、@label、@group と書いて誰かに宛てるか、下で受け手を選んでください。名指しも選択もなければ全員に届きます。",
+      "hint": "@all、@label、@group で相手を指定するか、下で宛先を選びます。どちらもなければ全員に届きます。",
       "to": "宛先",
-      "toAll": "全員、または @名前 の通り",
+      "toAll": "全員、または @ で指定した相手",
       "participants": "参加者",
       "groups": "グループ",
-      "stop": "ラウンドを止める",
-      "busy": "ラウンドが進行中です。終わってからもう一度送るか、止めてください。"
+      "stop": "ラウンドを停止",
+      "busy": "ラウンドが進行中です。終わってからもう一度送信するか、停止してください。"
     },
     "participants": {
       "label": "参加者",
-      "edits": "計画を編集する",
+      "edits": "計画を編集",
       "states": {
-        "idle": "待機",
+        "idle": "発言待ち",
         "answering": "回答中",
         "stopped": "停止",
-        "left": "離脱"
+        "left": "退出"
       },
       "noUsage": "使用量はまだ報告されていません",
-      "usage": "{{tokens}} トークン使用",
+      "usage": "{{tokens}} トークンを使用",
       "labelOf": "{{label}} のラベル",
       "groupsOf": "{{label}} のグループ",
-      "contextOf": "{{label}} に伝えられること",
-      "open": "その会話を開く",
-      "leave": "離脱",
+      "contextOf": "{{label}} に伝える内容",
+      "open": "会話を開く",
+      "leave": "外す",
       "leaveOf": "{{label}} を評議会から外す",
       "add": "評議会に加える",
       "newSeat": "新しい参加者",
       "characterOf": "{{label}} のキャラクター"
     },
     "entries": {
-      "none": "まだ何も言われていません。下で評議会に尋ねてください。",
+      "none": "まだ発言はありません。下から評議会に質問してください。",
       "owner": "あなた",
       "everyone": "全員",
-      "asked": "{{by}} が {{to}} に質問 {{question}} を尋ねました",
-      "answeredAlone": "{{participant}} が質問 {{question}} に単独で答えました",
-      "answered": "{{participant}} が他の後に質問 {{question}} に答えました",
-      "changed": "立場を変えた",
-      "kept": "立場を保った",
-      "edited": "{{participant}} が計画を改訂 {{from}} から {{to}} へ編集しました",
-      "editRefused": "{{participant}} の編集は拒否されました。改訂 {{from}}、より古いものに対して作られました",
-      "editRefusedHint": "読まれた後に計画が変わりました。参加者は編集の前にもう一度読みます。",
-      "verified": "{{participant}} が改訂 {{revision}} を検証しました",
-      "decided": "{{by}} が質問 {{question}} を決めました",
-      "joined": "{{participant}} が評議会に加わりました",
-      "left": "{{participant}} が評議会を離れました",
-      "warning": "{{participant}} は {{tokens}} トークンを使い、あなたの警告を超えました",
-      "budget": "{{participant}} は {{tokens}} トークンで予算に達し、それ以上ターンを取りません"
+      "asked": "{{by}} が {{to}} に質問 {{question}} をしました",
+      "answeredAlone": "{{participant}} が質問 {{question}} に単独で回答しました",
+      "answered": "{{participant}} がほかの参加者の後に質問 {{question}} に回答しました",
+      "changed": "立場を変更",
+      "kept": "立場を維持",
+      "edited": "{{participant}} が計画をリビジョン {{from}} から {{to}} に編集しました",
+      "editRefused": "{{participant}} の編集は拒否されました。古いリビジョン {{from}} をもとにしていたためです",
+      "editRefusedHint": "参加者が読んだ後に計画が変更されました。編集する前にもう一度読み直します。",
+      "verified": "{{participant}} がリビジョン {{revision}} を検証しました",
+      "decided": "{{by}} が質問 {{question}} を決定しました",
+      "joined": "{{participant}} が評議会に参加しました",
+      "left": "{{participant}} が評議会から退出しました",
+      "warning": "{{participant}} の使用量が {{tokens}} トークンになり、警告の値を超えました",
+      "budget": "{{participant}} は {{tokens}} トークンで予算に達したため、これ以上発言しません"
     },
     "decide": {
-      "label": "決める",
-      "text": "質問 {{question}} についてのあなたの判断",
-      "hint": "各参加者の立場とともに、計画の記録に残ります。",
+      "label": "決定",
+      "text": "質問 {{question}} への判断",
+      "hint": "各参加者の立場と一緒に、計画の記録に残ります。",
       "go": "判断を記録",
       "cancel": "キャンセル"
     },
     "problems": {
-      "busy": "この評議会でラウンドが進行中です。終わるまで待つか、止めてください。",
-      "refused": "評議会はそれを拒否しました: {{detail}}"
+      "busy": "この評議会でラウンドが進行中です。終わるまで待つか、停止してください。",
+      "refused": "評議会が拒否しました: {{detail}}"
     }
   },
   "board": {
     "label": "提案ボード",
-    "intro": "計画とは別にアイデアを進めます。一人でも評議会とでも。受け入れるまで、ここの何も計画を変えません。",
+    "intro": "計画とは別に、1 人でも評議会とでもアイデアを検討できます。承認するまで、ここでの内容は計画に反映されません。",
     "show": "ボードを開く",
     "hide": "ボードを閉じる",
-    "readFailed": "この計画のボードを読めませんでした。",
-    "alone": "このボードは一人で進めています。",
-    "withCouncil": "このボードは提案を計画の評議会へ回します。",
+    "readFailed": "この計画のボードを読み取れませんでした。",
+    "alone": "このボードは 1 人で使っています。",
+    "withCouncil": "このボードの提案は、計画の評議会に送られます。",
     "proposals": "提案",
-    "apart": "受け入れたか脇へ",
+    "apart": "承認または見送り",
     "empty": "ボードにはまだ提案がありません。",
     "stages": {
-      "propose": "提案する",
-      "review": "見直す",
+      "propose": "提案",
+      "review": "レビュー",
       "challenge": "異議",
       "revise": "改訂",
       "approve": "承認",
       "verify": "検証",
       "sequence": "順序",
-      "dispatch": "送り出す"
+      "dispatch": "開始"
     },
     "states": {
       "open": "未決",
-      "accepted": "受け入れ",
-      "set-aside": "脇へ",
-      "later": "後のために残す"
+      "accepted": "承認済み",
+      "set-aside": "見送り",
+      "later": "後で検討"
     },
     "scopes": {
       "idea": "アイデア",
-      "section": "節",
+      "section": "セクション",
       "plan": "計画全体"
     },
     "workflow": {
-      "label": "段階",
+      "label": "ステージ",
       "board": "ボード",
-      "stagesOf": "{{name}} の段階",
-      "none": "段階はありません。どの手順も、望むときにあなたが取ります。",
-      "follows": "ボードの段階に従います。",
+      "stagesOf": "{{name}} のステージ",
+      "none": "ステージはありません。どの手順も好きなときに進められます。",
+      "follows": "ボードのステージに従います。",
       "earlier": "{{name}} の {{stage}}（{{index}}）を前へ",
       "later": "{{name}} の {{stage}}（{{index}}）を後へ",
       "remove": "{{name}} から {{stage}}（{{index}}）を外す",
-      "add": "段階",
-      "addTo": "{{name}} に加える段階",
-      "addStage": "段階を追加",
-      "followBoard": "ボードの段階に従う"
+      "add": "ステージ",
+      "addTo": "{{name}} に追加するステージ",
+      "addStage": "ステージを追加",
+      "followBoard": "ボードのステージに従う"
     },
     "proposal": {
-      "by": "{{by}} がボードに置いた",
-      "target": "{{target}} について",
-      "disagreement": "不一致",
+      "by": "提案者: {{by}}",
+      "target": "対象: {{target}}",
+      "disagreement": "意見の相違",
       "earlier": "{{title}} を前へ",
       "later": "{{title}} を後へ",
-      "accept": "計画に受け入れる",
-      "keepForLater": "後のために残す",
+      "accept": "承認して計画に入れる",
+      "keepForLater": "後で検討",
       "reopen": "もう一度開く",
-      "setAside": "脇へ置く",
-      "acceptedAt": "改訂 {{revision}} から計画の中",
-      "acceptedAs": "改訂 {{revision}} から、項目 {{item}} として計画の中",
-      "waiting": "改訂 {{revision}} は {{stage}} のために {{to}} へ回されました。{{waiting}} を待っています",
-      "savedHolds": "保存された計画は、まだそれを含みます。",
-      "savedMissing": "保存された計画は、そのすべてを含まなくなりました。欠け: {{missing}}",
-      "combinedInto": "{{title}} にまとめました"
+      "setAside": "見送る",
+      "acceptedAt": "リビジョン {{revision}} から計画に反映",
+      "acceptedAs": "リビジョン {{revision}} から、項目 {{item}} として計画に反映",
+      "waiting": "リビジョン {{revision}} を「{{stage}}」のため {{to}} に送りました。{{waiting}} の回答待ちです",
+      "savedHolds": "保存済みの計画に残っています。",
+      "savedMissing": "保存済みの計画から一部がなくなりました。不足: {{missing}}",
+      "combinedInto": "{{title}} に統合しました"
     },
     "panels": {
       "revise": "改訂",
       "reviseOf": "{{title}} を改訂",
-      "route": "回す",
-      "routeOf": "{{title}} を回す",
-      "compare": "比べる",
-      "compareOf": "{{title}} の改訂を比べる",
-      "workflow": "段階",
-      "workflowOf": "{{title}} の段階"
+      "route": "送る",
+      "routeOf": "{{title}} を送る",
+      "compare": "比較",
+      "compareOf": "{{title}} のリビジョンを比較",
+      "workflow": "ステージ",
+      "workflowOf": "{{title}} のステージ"
     },
     "revise": {
-      "label": "新しい改訂",
-      "labelOf": "{{title}} の新しい改訂",
-      "save": "改訂を保存"
+      "label": "新しいリビジョン",
+      "labelOf": "{{title}} の新しいリビジョン",
+      "save": "リビジョンを保存"
     },
     "route": {
-      "alone": "このボードには回す評議会がありません。提案を参加者に送るには、この計画で評議会を始めてください。",
-      "stage": "段階",
-      "stageOf": "{{title}} が回される段階",
-      "mode": "どう",
-      "modeOf": "{{title}} の回し方",
+      "alone": "このボードには提案を送る評議会がありません。参加者に提案を送るには、この計画で評議会を開いてください。",
+      "stage": "ステージ",
+      "stageOf": "{{title}} を送るステージ",
+      "mode": "方法",
+      "modeOf": "{{title}} の送り方",
       "modes": {
-        "independent": "それぞれ単独",
-        "together": "一緒に、互いが見える",
-        "ordered": "一人ずつ"
+        "independent": "それぞれ独立して",
+        "together": "一緒に、互いの回答を見ながら",
+        "ordered": "1 人ずつ順番に"
       },
       "to": "参加者",
       "orderedHint": "選んだ順に答えます。",
-      "send": "最新の改訂を送る"
+      "send": "最新のリビジョンを送る"
     },
     "compare": {
       "left": "左",
       "right": "右",
-      "leftOf": "左の {{title}} の改訂",
-      "rightOf": "右の {{title}} の改訂",
-      "revision": "改訂 {{number}}",
-      "byAt": "改訂 {{number}}、{{by}}、{{at}}",
-      "against": "計画の改訂 {{revision}} に対して書かれた",
-      "noResponses": "この改訂にはまだ誰も答えていません。",
-      "response": "{{participant}} が {{stage}} で",
+      "leftOf": "左の {{title}} のリビジョン",
+      "rightOf": "右の {{title}} のリビジョン",
+      "revision": "リビジョン {{number}}",
+      "byAt": "リビジョン {{number}}、{{by}}、{{at}}",
+      "against": "計画のリビジョン {{revision}} をもとに作成",
+      "noResponses": "このリビジョンにはまだ回答がありません。",
+      "response": "{{participant}}（{{stage}}）",
       "positions": {
-        "agrees": "それを保つ",
-        "disagrees": "それを保たない",
-        "none": "立場なし"
+        "agrees": "支持する",
+        "disagrees": "支持しない",
+        "none": "立場の表明なし"
       }
     },
     "combine": {
-      "pick": "まとめるために {{title}} を選ぶ",
-      "hint_other": "提案を {{count}} 件選びました。まとめたあと、原本は脇へ置かれます。",
-      "title": "まとめた提案の題名",
-      "text": "まとめた提案の本文",
-      "go": "まとめる"
+      "pick": "{{title}} を統合の対象に選ぶ",
+      "hint_other": "提案を {{count}} 件選択中です。統合すると、元の提案は見送りになります。",
+      "title": "統合した提案のタイトル",
+      "text": "統合した提案の本文",
+      "go": "統合"
     },
     "add": {
-      "title": "題名",
+      "title": "タイトル",
       "scope": "対象",
       "target": "見出しまたは項目",
-      "targetHint": "それが変える計画の見出し、または項目の識別子。",
+      "targetHint": "変更する計画の見出し、または項目の ID です。",
       "text": "提案",
       "textHints": {
-        "idea": "新しい項目。計画の中で読まれるとおりに。",
-        "section": "計画のその部分への編集です。各ブロックに、探す本文を計画の中でちょうど一度、それからそれが何になるか。",
-        "plan": "計画全体への編集です。検索と置換のブロックとして、または目標に照らして評価するものとして。"
+        "idea": "計画に入る形で、新しい項目を書きます。",
+        "section": "計画のその部分への編集です。各ブロックに、検索する文（計画の中に 1 回だけ出てくるもの）と、置き換え後の文を書きます。",
+        "plan": "計画全体への編集を検索と置換のブロックで書くか、目標に照らして評価してほしいことを書きます。"
       },
-      "go": "ボードに置く",
+      "go": "ボードに追加",
       "editBlock": "検索と置換のブロックを追加"
     },
     "sequence": {
-      "label": "提案された順序",
-      "none": "計画には、並べる未完了の項目がありません。",
-      "cycle": "これらの項目は円になって互いを待っています: {{items}}",
-      "unmet": "項目 {{item}} は {{missing}} を待っていますが、計画にはそれがありません。",
-      "written": "計画に書かれたとおりです。項目を動かして位置を変えます。識別子と、それが待つものはそのままです。",
+      "label": "提案の順序",
+      "none": "並べ替える未完了の項目が計画にありません。",
+      "cycle": "これらの項目は互いに待ち合っています: {{items}}",
+      "unmet": "項目 {{item}} は {{missing}} を待っていますが、計画にありません。",
+      "written": "計画に書かれている順序です。項目を動かすと位置だけが変わり、ID と待っている項目は変わりません。",
       "earlier": "{{title}} を一つ前へ",
       "later": "{{title}} を一つ後へ"
     },
     "launch": {
       "label": "承認と開始",
-      "hint": "改訂を承認しても、何も始まりません。ここから送り出すか、ページ上部から手で始めるか、スケジュールするか、後のために残してください。",
-      "schedule": "この計画をスケジュールする",
-      "notApproved": "開始を承認された計画の改訂はありません。",
-      "approved": "改訂 {{revision}} は {{at}} に開始を承認されました。",
-      "movedTitle": "承認の後に計画が変わりました",
-      "moved": "改訂 {{approved}} を承認しました。計画は今、改訂 {{now}} です。現状の計画を承認するまで送り出しは拒否され、拒否は変わったことを列挙します。",
-      "approve": "開始のために改訂 {{revision}} を承認",
-      "approveNone": "計画には、まだ承認する改訂がありません",
-      "seat": "シフトを始めるエージェント",
-      "dispatch": "承認された改訂を送り出す",
-      "dispatchedAs": "改訂 {{revision}} は {{at}} にシフトとして送り出されました",
-      "failed": "改訂 {{revision}} を始められませんでした: {{failure}}"
+      "hint": "リビジョンを承認しても、何も開始されません。ここから開始するか、ページの上部から手動で開始するか、スケジュールに入れるか、後に残してください。",
+      "schedule": "この計画をスケジュールに入れる",
+      "notApproved": "開始を承認した計画のリビジョンはありません。",
+      "approved": "リビジョン {{revision}} の開始を {{at}} に承認しました。",
+      "movedTitle": "承認後に計画が変更されました",
+      "moved": "承認したのはリビジョン {{approved}} ですが、計画は現在リビジョン {{now}} です。現在の計画を承認するまで開始できません。変更点は拒否のメッセージに表示されます。",
+      "approve": "リビジョン {{revision}} の開始を承認",
+      "approveNone": "承認できる計画のリビジョンがまだありません",
+      "seat": "シフトを開始するエージェント",
+      "dispatch": "承認済みのリビジョンを開始",
+      "dispatchedAs": "リビジョン {{revision}} を {{at}} に開始しました。シフト:",
+      "failed": "リビジョン {{revision}} を開始できませんでした: {{failure}}"
     },
     "problems": {
-      "stale": "最後に読んでからボードが変わりました。今の状態で表示しています。変更をもう一度してください。",
-      "refused": "ボードはそれを拒否しました: {{detail}}",
-      "planChanged": "最後に読んでから、計画は改訂 {{revision}} に進みました。ボードと計画は今の状態で表示しています。まだ合うなら、もう一度受け入れてください。",
-      "approvalOutdated": "承認した改訂の後に計画が変わったので、何も送り出されませんでした。現状の計画を承認すると送り出せます。変わったこと:",
-      "notAuthorized": "代表がそれをすることを許す委任がありません: {{detail}}"
+      "stale": "最後に読み込んだ後でボードが変更されました。現在の内容を表示しています。もう一度変更してください。",
+      "refused": "ボードが拒否しました: {{detail}}",
+      "planChanged": "最後に読み込んだ後で、計画がリビジョン {{revision}} に進みました。ボードと計画は現在の内容を表示しています。問題がなければ、もう一度承認してください。",
+      "approvalOutdated": "承認した後に計画が変更されたため、開始しませんでした。開始するには現在の計画を承認してください。変更点:",
+      "notAuthorized": "代表にこの操作を許可する委任がありません: {{detail}}"
     },
     "changes": {
       "item": {
@@ -420,12 +420,12 @@
   },
   "new": {
     "label": "新しい計画",
-    "message": "plan スキルでこのプロジェクトの計画ルームを開いてください。まず何を作りたいかを私に聞き、それから一緒に計画を組み立ててください。",
-    "needsAgent": "計画を作るには、Nightshift プラグイン付きのエージェントをインストールしてください。"
+    "message": "plan スキルでこのプロジェクトの計画ルームを開いてください。まず何を作りたいかを質問し、それから一緒に計画を組み立ててください。",
+    "needsAgent": "計画を作るには、Nightshift プラグインの入ったエージェントをインストールしてください。"
   },
   "pick": {
     "placeholder": "計画を選ぶか、新しい名前を入力",
-    "starts": "新しい計画を始めます: {{name}}"
+    "starts": "新しい計画を作成します: {{name}}"
   },
   "edit": {
     "item": "項目を編集",
@@ -437,46 +437,46 @@
     "removeTitle": "この項目を削除しますか？",
     "title": "タイトル",
     "what": "作るもの",
-    "verify": "確認の方法",
-    "evidence": "示すもの",
+    "verify": "確認方法",
+    "evidence": "完了を示すもの",
     "commit": "コミットメッセージ",
     "heading": "見出し",
     "text": "本文",
     "commands": "コマンド",
-    "addSection": "節を追加",
+    "addSection": "セクションを追加",
     "hints": {
-      "what": "1つずつ箇条書きで。「After item 2.」で待つ項目を書きます。",
-      "verify": "完了とする前に満たすこと。コマンド、または画面の確認。",
-      "evidence": "読み手が見られるもの。スクリーンショットなど。省略できます。",
+      "what": "やることを 1 つずつ箇条書きにします。「After item 2.」と書くと、その項目を待ちます。",
+      "verify": "完了とみなす条件です。コマンドや画面での確認など。",
+      "evidence": "スクリーンショットなど、後から見て確かめられるもの。省略できます。",
       "commit": "省略できます。",
-      "commands": "1行に1つ、入力するとおりに。"
+      "commands": "コマンドを 1 行に 1 つ、入力するとおりに書きます。"
     },
     "changed": {
       "title": "書いている間に変更されました",
-      "body": "エディターか別のセッションで変更されました。今の内容：",
-      "theirs": "今の内容を使う",
+      "body": "エディターまたは別のウィンドウで変更されました。現在の内容:",
+      "theirs": "現在の内容を使う",
       "mine": "自分の内容を使う"
     }
   },
   "lacks": {
-    "label": "プランへの提案",
-    "note": "これらの提案は任意で、プランの開始を妨げません。",
-    "item": "項目{{item}}",
+    "label": "計画へのアドバイス",
+    "note": "これらのアドバイスは任意です。このままでも計画を開始できます。",
+    "item": "項目 {{item}}",
     "verify": "作業が正しいことをエージェントがどう確認するかを書いてください。",
     "evidence": "スクリーンショット、テスト結果、ログなど、証拠として残すものを指定してください。",
-    "gates": "作業全体を確認するコマンドがありません。",
-    "addGates": "確認を追加",
-    "missing": "項目{{item}}は項目{{other}}を待ちますが、プランにありません。",
-    "later": "項目{{item}}は後に来る項目{{other}}を待っています。",
+    "gates": "作業全体をチェックするコマンドがありません。",
+    "addGates": "チェックを追加",
+    "missing": "項目 {{item}} は項目 {{other}} を待ちますが、計画にありません。",
+    "later": "項目 {{item}} は後に来る項目 {{other}} を待っています。",
     "verifyHeading": "確認方法の指定がありません",
     "evidenceHeading": "証拠の指定がありません"
   },
   "shift": {
     "label": "シフトの進め方",
     "source": {
-      "plan": "このプランで設定。",
+      "plan": "この計画で設定。",
       "project": "プロジェクトの設定。",
-      "built-in": "初期設定。"
+      "built-in": "Nightshift の既定値。"
     },
     "units": {
       "items": "項目",
@@ -484,75 +484,75 @@
       "hours": "時間"
     },
     "checks": {
-      "label": "確認を実行するとき",
-      "count": "いくつごと",
-      "plan": "プランの記述どおり",
+      "label": "チェックを実行するタイミング",
+      "count": "間隔",
+      "plan": "計画の記述どおり",
       "never": "実行しない",
       "end": "最後に1回",
       "item": "項目ごと",
       "items": "一定の項目数ごと",
       "minutes": "一定の時間ごと",
       "says": {
-        "never": "確認は実行されません。",
-        "end": "確認は最後の項目の後に1回実行されます。",
-        "item": "確認は各項目を完了にする前と、最後にもう一度実行されます。",
-        "items": "確認は{{number}}項目ごとと、最後にもう一度実行されます。",
-        "minutes": "確認は{{number}}分ごとと、最後にもう一度実行されます。",
-        "plan": "確認の時期はプランの記述に従います。"
+        "never": "チェックは実行しません。",
+        "end": "最後の項目の後に、チェックを 1 回実行します。",
+        "item": "各項目を完了にする前と、最後にもう一度チェックを実行します。",
+        "items": "{{number}} 項目ごとと、最後にもう一度チェックを実行します。",
+        "minutes": "{{number}} 分ごとと、最後にもう一度チェックを実行します。",
+        "plan": "チェックのタイミングは計画の記述に従います。"
       }
     },
     "questions": {
-      "label": "あなたにしか決められないとき",
-      "go-on": "既定で進める",
-      "default": "確認し、返事がなければ既定で進める",
-      "defer": "確認し、返事がなければ保留する",
+      "label": "判断が必要なとき",
+      "go-on": "既定の回答で進める",
+      "default": "質問し、回答がなければ既定の回答を使う",
+      "defer": "質問し、回答がなければ未決のままにする",
       "says": {
-        "go-on": "シフトは既定を選んで進み、質問はあなたに残します。",
-        "default": "確認して{{number}}分待ち、その後は既定で進めます。",
-        "defer": "確認して{{number}}分待ち、その後は別の作業を進めます。",
-        "wait": "確認し、返事があるまで待ちます。"
+        "go-on": "既定の回答を選んで先に進み、質問は後で見られるように残します。",
+        "default": "質問して {{number}} 分待ち、その後は既定の回答を使います。",
+        "defer": "質問して {{number}} 分待ち、その後はほかの作業を進めます。",
+        "wait": "質問し、回答があるまで待ちます。"
       },
       "waitMinutes": "待つ時間（分）",
-      "wait": "確認し、返事を待つ"
+      "wait": "質問し、回答を待つ"
     },
     "hours": {
-      "label": "続けてよい時間",
+      "label": "実行時間の上限",
       "count": "時間",
-      "none": "一覧が終わるまで",
-      "some": "最長の時間を決める",
+      "none": "リストが完了するまで",
+      "some": "時間を指定する",
       "says": {
         "none": "すべての項目が終わると終了します。",
-        "some": "{{number}}時間後は新しい作業を始めず、手元の作業を終えます。"
+        "some": "{{number}} 時間後は新しい作業を始めず、進行中の作業を終わらせます。"
       }
     }
   },
   "team": {
-    "label": "誰が何を担当するか",
+    "label": "担当",
     "main": {
       "says": {
-        "none": "プランを開始するときにエージェントを選びます。プランを進め、項目を割り振ります。",
-        "some": "プランを進め、項目を割り振ります。"
+        "none": "計画を開始するときにエージェントを選びます。計画を進め、項目を割り振ります。",
+        "some": "計画を進め、項目を割り振ります。"
       }
     },
     "builders": {
       "label": "ビルダー",
-      "contract": "契約のとおり",
-      "none": "なし: コーディネーターが作る",
+      "contract": "契約に従う",
+      "none": "なし: コーディネーターが自分で作る",
       "some": "同時に指定数まで",
       "count": "同時に動くビルダーの数",
       "atOnce": "同時",
       "says": {
         "contract": "契約でビルダーが認められていない限り、コーディネーターが単独で作業します。",
-        "none": "コーディネーターがすべての項目を自分で行います。",
-        "some": "同時に動くビルダーは {{number}} までです。"
+        "none": "すべての項目をコーディネーターが自分で作業します。",
+        "some": "同時に動くビルダーは最大 {{number}} です。"
       }
     },
     "models": {
-      "label": "ビルダーの顔ぶれ",
-      "count": "{{number}} 番目の人数",
+      "label": "使うビルダー",
+      "count": "{{number}} 番目のビルダーの数",
       "add": "ビルダーを追加",
       "any": "コーディネーターが選びます。",
-      "named": "担当の指定がない項目を受け持ちます。代わりが入ることもあります。"
+      "named": "担当の指定がない項目を受け持ちます。必要に応じて、引き継ぎ役に替わることがあります。"
     },
     "every": {
       "label": "すべての項目",
@@ -562,24 +562,24 @@
   "order": {
     "together": {
       "label": "同時に進められる",
-      "why": "触れるファイルが異なり、待つものもありません。"
+      "why": "変更するファイルが異なり、待つ項目もありません。"
     },
     "inTurn": {
       "label": "順番に",
-      "why": "同じファイルに触れます: {{files}}"
+      "why": "同じファイルを変更します: {{files}}"
     },
     "waiting": {
-      "label": "待つ",
+      "label": "待機",
       "why": "{{items}} の完了後。"
     },
     "unclear": {
       "label": "判断材料が足りない",
-      "why": "ファイルの記載がなく、同じものに触れる可能性があります。"
+      "why": "ファイルの指定がないため、同じファイルを変更する可能性があります。"
     }
   },
   "earlier": {
     "label": "このプロジェクトのこれまでの項目",
-    "none": "判断できるだけの項目がまだありません。",
+    "none": "判断できるだけの実績がまだありません。",
     "done": "{{items}} 件中 {{done}} 件完了",
     "sentBack": "差し戻し: {{count}}",
     "usually": "通常 {{time}}"
@@ -593,10 +593,10 @@
     "ignore": "無視",
     "unsure": "判断材料が足りない",
     "builder": "提案: {{agent}}",
-    "files": "触れる見込み: {{files}}",
+    "files": "変更する見込み: {{files}}",
     "note": "提案は、使うまで何も変えません。",
-    "needsAgent": "提案を頼むには、エージェントをインストールしてサインインしてください。",
-    "message": "プラン「{{name}}」（{{key}}）で誰が何を担当するかを提案してください。plan.work で読み、各項目が触れるファイルをプロジェクトで確認してください。未完了の項目ごとに、難しさと確認のしやすさからモデルを提案し、これまでの項目が十分あればその結果も使ってください。判断材料が足りないときは、そのことと足りないものを伝えてください。plan.suggest で示し、プランは何も変えず、最後に何が同時に進められるかとその理由を二、三文で伝えてください。"
+    "needsAgent": "提案を受けるには、エージェントをインストールしてサインインしてください。",
+    "message": "計画「{{name}}」（{{key}}）の担当を提案してください。plan.work で計画を読み、各項目がどのファイルを変更するかをプロジェクトで確認してください。未完了の項目ごとに、難しさと確認のしやすさからモデルを提案し、これまでの項目が十分あればその結果も使ってください。判断材料が足りないときは、そのことと足りないものを伝えてください。提案は plan.suggest で示し、計画は何も変えず、最後に、何を同時に進められるかとその理由を 2、3 文で伝えてください。"
   },
   "agents": {
     "assigned_other": "割り当て済みエージェント {{count}}",
@@ -608,23 +608,23 @@
     },
     "places": {
       "coordinator": "コーディネーター",
-      "any-builder": "どの項目も担当するビルダー {{number}}",
+      "any-builder": "全項目のビルダー {{number}}",
       "builder": "ビルダー",
       "reviewer": "レビュアー",
       "candidate": "候補 {{number}} のビルダー",
       "judge": "ジャッジ {{number}}",
-      "fallback": "引き継ぎ {{number}}"
+      "fallback": "引き継ぎ役 {{number}}"
     },
     "fields": {
       "model": "エージェントとモデル",
       "modelOf": "{{name}} のエージェントとモデル",
-      "effort": "労力",
-      "effortOf": "{{name}} の労力",
+      "effort": "推論強度",
+      "effortOf": "{{name}} の推論強度",
       "character": "キャラクター",
       "characterOf": "{{name}} のキャラクター"
     },
     "from": {
-      "character": "キャラクターの希望: {{agent}}",
+      "character": "キャラクターの好み: {{agent}}",
       "builder": "項目のビルダーと同じ: {{agent}}",
       "project": "プロジェクトの既定: {{agent}}"
     },
@@ -632,26 +632,26 @@
     "startersChoice": "開始時に選択",
     "noCharacter": "キャラクターなし",
     "notHere": "{{character}}（このコンピューターにありません）",
-    "as": "{{character}} としての {{agent}}",
-    "usePreferred": "{{character}} の希望を使う: {{agent}}",
+    "as": "{{agent}}（{{character}}）",
+    "usePreferred": "{{character}} の好みを使う: {{agent}}",
     "reset": "{{character}} 本来の設定に戻す",
     "skills": {
       "label": "スキル: {{total}} 件中 {{on}} 件オン",
       "count_other": "スキル {{count}}",
-      "use": "{{name}} の {{source}} の {{skill}}",
+      "use": "{{name}} に {{source}} の {{skill}} を使う",
       "here": "ここで変更",
       "addFor": "{{name}} にスキルを追加"
     },
     "of": "{{title}} の担当",
-    "onItem": "項目{{item}}、{{role}}",
+    "onItem": "項目 {{item}}、{{role}}",
     "everyItem": "すべての項目、{{role}}",
     "remove": "{{name}} を外す",
-    "addFallback": "次に引き継ぐ人を追加",
-    "fallbackFromPlan": "プランの全項目向けの指定に従います。",
+    "addFallback": "次の引き継ぎ役を追加",
+    "fallbackFromPlan": "全項目向けの計画の指定に従います。",
     "noneOffered": "該当するエージェントがありません",
     "show": "各エージェントを表示",
     "hide": "エージェントを隠す",
-    "unreadable": "各エージェントの担当内容を読み取れませんでした。",
+    "unreadable": "各エージェントがどのキャラクターで作業するかを読み取れませんでした。",
     "problems": {
       "label": "開始前に選んでください",
       "unknown-character": "{{character}} はこのコンピューターのキャラクターにありません。",
@@ -665,8 +665,8 @@
       "unreadable-skill": "スキル {{skill}} はオンですが、提供元から読み取れません。"
     },
     "misread": {
-      "plan": "プランの {{line}} 行",
-      "item": "項目{{item}}の {{line}} 行",
+      "plan": "計画の {{line}} 行",
+      "item": "項目 {{item}} の {{line}} 行",
       "why": "読み取れません:"
     },
     "oneOfTheBuilders": "シフトのビルダーの1人",
@@ -674,21 +674,21 @@
   },
   "competition": {
     "label": "作り方",
-    "once": "1回",
-    "compared": "コンペとして",
+    "once": "通常",
+    "compared": "コンペ",
     "onceSays": "1人のビルダーが作ります。",
     "comparedSays": "複数のビルダーがそれぞれ候補を作り、最も良いものを採用します。",
     "count": "候補の数",
     "candidates": "件の候補",
     "pace": {
-      "label": "作る順番",
+      "label": "作るタイミング",
       "together": "すべて同時に",
       "groups": "グループごとに",
-      "sequential": "1件ずつ順番に",
-      "size": "グループの件数",
+      "sequential": "1 件ずつ順番に",
+      "size": "1 グループの件数",
       "atOnce": "件ずつ"
     },
-    "ownBuilder": "ビルダーの指定がない候補を担当",
+    "ownBuilder": "ビルダーの指定がない候補の担当",
     "judges": "ジャッジ",
     "noJudges": "ジャッジの指定はありません。コーディネーターが候補を比べます。",
     "addJudge": "ジャッジを追加",
@@ -696,19 +696,19 @@
       "label": "勝者の決め方",
       "coordinator": {
         "name": "コーディネーターが決定",
-        "says": "ジャッジが推薦し、コーディネーターが証拠を比べて決めます。"
+        "says": "ジャッジが推奨し、コーディネーターが証拠を比べて決めます。"
       },
       "majority": {
         "name": "多数決",
-        "says": "各ジャッジが1つの候補に投票します。半数を超えるジャッジが選んだ候補が勝ちます。"
+        "says": "各ジャッジが 1 つの候補に投票します。半数を超えるジャッジが選んだ候補が勝ちます。"
       },
       "ranked": {
         "name": "順位投票",
-        "says": "各ジャッジが全候補に順位を付けます。半数を超える候補が出るまで、最下位が1つずつ外れます。"
+        "says": "各ジャッジがすべての候補に順位を付けます。半数を超える票を得る候補が出るまで、最下位が 1 つずつ脱落します。"
       }
     },
     "votesNeedJudges": "投票にはジャッジが必要です。",
-    "person": "最終決定は自分がする",
+    "person": "最終決定は自分で行う",
     "you": "あなた",
     "inPlan": "候補 {{count}} 件、{{pace}}",
     "builtBy": "ビルダー: {{names}}",

@@ -11,24 +11,24 @@
   },
   "about": {
     "shifts": "班次可以承接的现成工作。",
-    "evidence": "要收集什么，才能不再次运行就判断一个结果。",
-    "gates": "必须通过的检查，按每种项目。",
-    "edge-cases": "值得做一次测试的情形，按工作种类分组。",
-    "receipts": "条目回执可以采用的形式；其中一种是当前生效的形式。",
-    "priorities": "事情有多重要，最紧急的在前。每个决定和草稿可以有一个。",
-    "tags": "事情与什么有关。一个决定或草稿可以有多个。"
+    "evidence": "需要收集什么，才能不重新运行就判断结果。",
+    "gates": "各类项目必须通过的检查。",
+    "edge-cases": "值得测试的情况，按工作类型分组。",
+    "receipts": "条目回执可以采用的格式，其中一种是当前使用的格式。",
+    "priorities": "事情有多重要，最紧急的排在最前。每个决定和草稿可以设置一个。",
+    "tags": "事情与什么有关。一个决定或草稿可以有多个标签。"
   },
   "sources": {
-    "shipped": "随附",
+    "shipped": "自带",
     "team": "团队的",
     "person": "你的",
     "folder": "来自文件夹"
   },
   "sourceHelp": {
-    "shipped": "随 Nightshift 而来。复制它再改，或者隐藏它。",
+    "shipped": "Nightshift 自带。可以复制后更改，也可以隐藏。",
     "team": "保存在项目里，通过 Git 共享。",
-    "person": "保存在你的电脑上，用于你的每个项目。",
-    "folder": "来自项目规则所指名的文件夹 {{name}}。"
+    "person": "保存在你的电脑上，供你的所有项目使用。",
+    "folder": "来自项目规则指定的文件夹 {{name}}。"
   },
   "scopes": {
     "team": "团队的目录",
@@ -36,50 +36,50 @@
   },
   "filter": {
     "sources": "显示",
-    "hidden": "显示隐藏的",
-    "none": "这个目录里没有相符的。",
-    "empty": "这个文件夹里还没有任何东西。"
+    "hidden": "显示已隐藏的",
+    "none": "这个目录中没有匹配的条目。",
+    "empty": "这个文件夹是空的。"
   },
   "topLevel": "顶层",
-  "count_other": "{{count}} 条条目",
-  "replaces": "取代 {{sources}} 的条目",
+  "count_other": "{{count}} 个条目",
+  "replaces": "取代{{sources}}条目",
   "hiddenFor": {
     "team": "对团队隐藏",
     "me": "对你隐藏"
   },
   "card": {
-    "open": "打开 {{title}}",
+    "open": "打开“{{title}}”",
     "use": "使用",
     "hours": "{{hours}} 小时",
-    "earlier": "将{{title}}前移",
-    "later": "将{{title}}后移"
+    "earlier": "将“{{title}}”前移",
+    "later": "将“{{title}}”后移"
   },
   "facts": {
-    "title": "Nightshift 从中读取什么",
-    "ending": "结尾",
-    "match": "匹配为",
+    "title": "Nightshift 读取的内容",
+    "ending": "结束方式",
+    "match": "匹配方式",
     "files": "它收集的文件",
-    "min": "至少",
+    "min": "最少",
     "type": "文件种类",
     "color": "颜色"
   },
   "factValues": {
-    "finite": "有限：它的条目做完就结束",
-    "open-ended": "开放：一直运行到时间结束",
-    "stack": "一套技术栈，靠它的文件认出",
+    "finite": "有限：条目完成即结束",
+    "open-ended": "开放：运行到时间用完为止",
+    "stack": "技术栈，根据其文件识别",
     "plugin": "插件自己的检查",
-    "fallback": "没有其他匹配时的后备",
+    "fallback": "没有其他匹配时的后备选项",
     "image": "图片",
     "text": "文本",
-    "json": "JSON 格式",
+    "json": "JSON 文件",
     "any": "任何文件"
   },
   "problems": {
-    "title_other": "{{count}} 条条目已损坏，不在目录中",
+    "title_other": "{{count}} 个条目有错误，没有列入目录",
     "line": "第 {{line}} 行",
-    "whole": "这条条目",
-    "open": "打开它来修复",
-    "inEntry": "在修好这一点之前，这条条目不在目录里："
+    "whole": "条目",
+    "open": "打开并修复",
+    "inEntry": "修复以下问题之前，这个条目不会列入目录："
   },
   "add": {
     "menu": "添加",
@@ -89,80 +89,80 @@
   "folder": {
     "actions": "文件夹 {{title}}",
     "newInside": "在此文件夹中新建条目",
-    "newFolderInside": "在里面新建文件夹",
+    "newFolderInside": "在其中新建文件夹",
     "rename": "重命名或移动",
     "hide": "隐藏",
     "show": "重新显示",
     "delete": "删除文件夹",
-    "shippedNote": "随 Nightshift 而来的文件夹保持原位；你的和团队的可以重命名和移动。"
+    "shippedNote": "Nightshift 自带的文件夹位置固定；你的和团队的文件夹可以重命名和移动。"
   },
   "entry": {
-    "where": "它的文件",
+    "where": "文件",
     "edit": "编辑",
-    "copy": "复制再改",
+    "copy": "复制后更改",
     "move": "移动或重命名",
     "hide": "隐藏",
     "show": "重新显示",
     "delete": "删除",
-    "use": "放进一个计划",
-    "hunt": "从它开始一次搜寻",
-    "failed": "这条条目无法读取。",
+    "use": "放入计划",
+    "hunt": "用它开始 Hunt",
+    "failed": "无法读取这个条目。",
     "preview": "放入计划后的样子",
     "receiptUse": "要让每份回执都采用这种形式，请把它的文件写入项目的 rules.json："
   },
   "form": {
     "title": "标题",
-    "description": "它是做什么的",
-    "text": "条目的文本",
+    "description": "用途",
+    "text": "条目内容",
     "saveTo": "保存到",
-    "copyNote": "这条条目在原地不属于你改。保存会写出一份取代它的副本。",
+    "copyNote": "你不能在原处更改这个条目。保存时会写入一份取代它的副本。",
     "save": "保存",
     "cancel": "取消",
     "keep": "保持原样"
   },
   "dialog": {
-    "where": "哪里",
-    "folderKey": "位于",
+    "where": "位置",
+    "folderKey": "所在文件夹",
     "name": "名称",
-    "nameHelp": "用连字符连接的小写词。",
+    "nameHelp": "小写英文单词，用连字符连接。",
     "groupTitle": "标题",
-    "groupDescription": "文件夹是做什么的",
+    "groupDescription": "文件夹的用途",
     "plan": "计划",
-    "planHelp": "一个计划的名字。不存在的会被开始。",
+    "planHelp": "计划的名称。不存在时会新建。",
     "confirm": "确认",
     "cancel": "取消",
     "newFolder": "新建文件夹",
     "newEntry": "新建条目",
-    "moveEntry": "移动 {{title}}",
-    "moveFolder": "移动文件夹 {{title}}",
-    "copyEntry": "复制 {{title}}",
-    "useEntry": "把 {{title}} 放进一个计划",
-    "deleteEntry": "删除 {{title}}？",
-    "deleteEntryBody": "它的文件会从 {{scope}} 移除。如果 Nightshift 在同一位置附带一条条目，就会重新使用那一条。",
-    "deleteShipped": "隐藏 {{title}}？",
-    "deleteShippedBody": "这条条目随 Nightshift 而来，所以不能删除。可以隐藏，以后再显示。",
-    "deleteFolder": "删除文件夹 {{title}}？",
-    "deleteFolderBody": "只有空文件夹可以删除。",
+    "moveEntry": "移动“{{title}}”",
+    "moveFolder": "移动文件夹“{{title}}”",
+    "copyEntry": "复制“{{title}}”",
+    "useEntry": "将“{{title}}”放入计划",
+    "deleteEntry": "删除“{{title}}”？",
+    "deleteEntryBody": "它的文件会从{{scope}}中移除。如果 Nightshift 在同一位置自带条目，会重新使用自带的条目。",
+    "deleteShipped": "隐藏“{{title}}”？",
+    "deleteShippedBody": "这个条目是 Nightshift 自带的，不能删除。可以隐藏，以后再显示。",
+    "deleteFolder": "删除文件夹“{{title}}”？",
+    "deleteFolderBody": "只能删除空文件夹。",
     "delete": "删除",
     "hideInstead": "改为隐藏",
     "project": "项目"
   },
   "refused": {
-    "key": "不能使用那个名字。请用连字符连接的小写词，文件夹之间用 /。",
-    "taken": "那个位置已经有东西。请另选一个名字，或打开已有的那个。",
-    "holds": "文件夹里还有东西。请先移动或删除里面的内容。",
-    "missing": "那条条目或文件夹不在你选的目录里，所以那里没有可改的东西。",
+    "key": "不能使用这个名称。请使用以连字符连接的小写英文单词，文件夹之间用 / 分隔。",
+    "taken": "这个位置已被占用。请另选名称，或打开已有的内容。",
+    "holds": "文件夹不是空的。请先移动或删除其中的内容。",
+    "missing": "你选择的目录中没有这个条目或文件夹，因此无法更改。",
     "refused": "Nightshift 没有做这项更改：{{detail}}"
   },
   "done": {
     "used": "已加入计划 {{plan}}。",
-    "huntStarted": "一个会话正在编排这次班次。它在面板里开着。",
-    "needsAgent": "没有安装带 Nightshift 插件的代理，所以不能从应用开始搜寻。请从代理页安装一个。"
+    "huntStarted": "智能体正在组合班次，对话已在面板中打开。",
+    "needsAgent": "没有安装带有 Nightshift 插件的智能体，无法从应用开始 Hunt。请在智能体页面安装一个。"
   },
   "hunt": {
-    "message": "用 Nightshift Hunt 技能，从这个目录条目 `{{key}}` 为这个项目编排一次班次。开始之前先把班次给我看。"
+    "message": "用 Nightshift Hunt 技能，根据目录条目 `{{key}}` 为这个项目组合一个班次。开始之前先把班次给我看。"
   },
-  "pluginMissing": "目录随 Nightshift 插件而来，而它没有任何一份被安装。请从代理页安装它。",
+  "pluginMissing": "目录随 Nightshift 插件提供，但还没有安装插件。请在智能体页面安装。",
   "page": {
     "intro": "班次所依赖的一切，集中在一个地方，供所有项目使用：现成的工作、要收集的证据、要通过的检查、值得测试的情况以及回执的格式。计划从这里取用所需内容。",
     "kinds": "目录种类"
@@ -172,18 +172,18 @@
     "results_other": "所有目录中共有 {{count}} 个匹配"
   },
   "sort": {
-    "order": "按排定顺序",
+    "order": "按原有顺序",
     "label": "排序",
     "name": "按名称",
-    "source": "你的和团队的优先"
+    "source": "你的和团队的在前"
   },
   "editor": {
     "sections": "章节",
-    "raw": "编辑原始 Markdown",
+    "raw": "编辑 Markdown 源文本",
     "intro": "第一个章节之前",
     "heading": "标题",
-    "body": "{{heading}} 的内容",
-    "removeSection": "删除章节 {{heading}}",
+    "body": "“{{heading}}”的内容",
+    "removeSection": "删除章节“{{heading}}”",
     "addSection": "添加章节"
   }
 }
