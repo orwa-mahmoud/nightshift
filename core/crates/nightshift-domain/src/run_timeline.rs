@@ -13,6 +13,7 @@ use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
 use crate::run_records::{agent_dir_parts, agent_name_parts, items, AgentRole, RunItem};
 use crate::session_spend::{self, Spend};
+use crate::shift_history::History;
 use crate::worker_seats::Seat as WorkerSeat;
 
 /// What a moment is.
@@ -289,8 +290,9 @@ fn stamp_in(value: &str) -> Option<(i64, i64)> {
     stamp_parts(&STAMP_IN.captures(value)?)
 }
 
-/// `2026-11-18T06:00:00+04:00`: the moment in the offset it was recorded at.
-fn format_at(epoch: i64, offset: i64) -> String {
+/// `2026-11-18T06:00:00+04:00`: the moment `epoch` in the offset it was recorded at, in minutes.
+#[must_use]
+pub fn format_at(epoch: i64, offset: i64) -> String {
     let local = epoch + offset * 60;
     let (y, m, d) = civil_from_days(local.div_euclid(86_400));
     let secs = local.rem_euclid(86_400);
@@ -457,10 +459,21 @@ fn from_pauses(text: Option<&str>, into: &mut Vec<Draft>) {
     }
 }
 
-fn from_resumes(text: Option<&str>, into: &mut Vec<Draft>) {
-    for line in lines(text) {
+/// Work seen again after a gap: the shift started again when the gap was a pause of the shift, and
+/// was revived otherwise.
+fn from_resumes(records: &Records, into: &mut Vec<Draft>) {
+    let text = |t: &Option<String>| t.clone().unwrap_or_default();
+    let history = History::read(
+        &text(&records.marks),
+        &text(&records.resumes),
+        &text(&records.pauses),
+        (None, None),
+    );
+    for line in lines(records.resumes.as_deref()) {
         if let Some(at) = epoch(line.split('\t').next()) {
-            into.push(Draft::at(Kind::Revival, at, None));
+            let again = history.pauses.iter().any(|p| p.to == Some(at));
+            let kind = if again { Kind::Start } else { Kind::Revival };
+            into.push(Draft::at(kind, at, None));
         }
     }
 }
@@ -750,7 +763,7 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
     from_shift_log(records.shift_log.as_deref(), &idx, &mut drafts);
     from_marks(records.marks.as_deref(), &idx, &mut drafts);
     from_pauses(records.pauses.as_deref(), &mut drafts);
-    from_resumes(records.resumes.as_deref(), &mut drafts);
+    from_resumes(records, &mut drafts);
     for (name, text) in &records.receipts {
         from_sessions(name, text, true, &idx, &mut drafts);
     }

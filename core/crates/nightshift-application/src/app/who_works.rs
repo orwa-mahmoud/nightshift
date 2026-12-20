@@ -20,7 +20,7 @@ use nightshift_infra::hosts;
 use super::council::{NsPlans, PlanFiles};
 use super::plan_edits::{self, revision};
 use super::plans::{self, PlansError};
-use super::records::{in_run, layout, RunError};
+use super::records::{in_folder, layout, RunError};
 use super::{history, runs, settings};
 
 /// What an agent suggested for one item, with the item's text as it read then: a suggestion made
@@ -96,22 +96,16 @@ fn built_by(lines: &[String]) -> Option<(String, String, u64)> {
 /// How every closed item of the project's runs went, by the agent and model that built it.
 fn went(project: &Path) -> Result<BTreeMap<(String, String), Went>, RunError> {
     let table = layout()?;
-    let (receipts, ledgers) = (
-        in_run(&table, "receipts")?,
-        in_run(&table, "item-sessions")?,
-    );
     let mut out: BTreeMap<(String, String), Went> = BTreeMap::new();
     for run in runs::all(project)?.iter().filter(|r| r.parent_id.is_none()) {
         let reviews = runs::reviews(run)?;
+        let receipts = in_folder(&table, &run.dir, "receipts")?;
+        let ledgers = in_folder(&table, &run.dir, "item-sessions")?;
         for item in run.items.iter().filter(|i| i.state != ItemState::Open) {
             let Some(receipt) = &item.receipt_id else {
                 continue;
             };
-            let lines = history::receipt_lines(
-                &run.dir.join(&receipts),
-                &run.dir.join(&ledgers),
-                &format!("{receipt}.md"),
-            );
+            let lines = history::receipt_lines(&receipts, &ledgers, &format!("{receipt}.md"));
             let Some((host, model, seconds)) = built_by(&lines) else {
                 continue;
             };

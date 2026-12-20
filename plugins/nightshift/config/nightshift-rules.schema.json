@@ -240,7 +240,7 @@
         "codexAccess": {
           "type": "string",
           "enum": ["project", "full"],
-          "description": "project lets a scheduled Codex run edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
+          "description": "project lets Codex, started on a schedule, edit, test and commit in the project and never ask for an approval; what reaches past it, the network included, is refused. full runs it without the sandbox. Missing is treated as project; ns schedule --access overrides it."
         },
         "accessNote": {
           "type": "string",
@@ -704,7 +704,7 @@
         "runtimeLogDays": {
           "type": "integer",
           "minimum": 0,
-          "description": "Expire the historical logs the agent's host writes outside any run (today the scheduled-run log) once they are this many whole days old. 0 keeps forever."
+          "description": "Expire the historical logs the agent's host writes outside any run (today the log of scheduled starts) once they are this many whole days old. 0 keeps forever."
         },
         "archiveDays": {
           "type": "integer",

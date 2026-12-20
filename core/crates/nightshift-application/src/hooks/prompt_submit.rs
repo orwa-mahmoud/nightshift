@@ -1,11 +1,11 @@
 //! The prompt hook. The owner's own exit command closes the plan room: a prompt whose first word
 //! is `nightshift:plan-exit` or `nightshift:start` (after `/` or `$`). While the room binds this
 //! conversation, every other owner message carries one line reminding the model that it is
-//! planning, not building. While a shift is armed, what the owner writes is kept for an hour as the
-//! proof of a change they ask for. On a host whose adapter knows conversations the shift moved away from,
+//! planning, not building. The owner's latest message is kept for an hour as the proof of a change of
+//! an armed shift they ask for. On a host whose adapter knows conversations the shift moved away from,
 //! the first typed message there is turned back with a pointer, unless it asks the shift to stop.
 
-use nightshift_infra::{hook_io, owner_request, plan_room, punch_file, state_dir};
+use nightshift_infra::{hook_io, plan_room, punch_file, state_dir};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
@@ -26,11 +26,7 @@ pub fn run(hook: &Hook) -> u8 {
         return 0;
     };
     super::note_copy(hook, &site);
-    if site.is_live() {
-        if let Err(e) = owner_request::hear(&site, hook.host, session, &hook.input.prompt) {
-            eprintln!("nightshift: the owner's message was not kept, so it proves no change of the shift's rules or deadline: {e}");
-        }
-    }
+    super::hear(hook, &site, "prompt-submit", &hook.input.prompt);
     if let Some(word) = plan_room_exit_word(&hook.input.prompt) {
         // A host that fires the expansion event closes the room there, from the command it ran.
         if !hook_io::listed(hook.host, "CONTEXT_EVENTS", "UserPromptExpansion")

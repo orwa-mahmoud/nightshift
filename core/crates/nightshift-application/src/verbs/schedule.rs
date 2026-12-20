@@ -22,6 +22,9 @@ use nightshift_infra::workspace::workspace_root;
 
 const USAGE: &str = include_str!("../../usage/schedule.txt");
 
+/// What every entry asks its agent: the skill that starts the shift.
+const START: &str = "/nightshift:start";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Generate,
@@ -131,11 +134,12 @@ struct Entry {
     timer: PathBuf,
     systemd_dir: PathBuf,
     log: String,
-    run: String,
+    /// The command the entry runs, and one at the default agent for the checks.
+    line: String,
     sample: String,
-    /// The Task Scheduler task, the run it names and the agent it starts.
+    /// The Task Scheduler task, the shift it names and the agent it starts.
     task: String,
-    run_name: String,
+    shift: String,
     agent: String,
     /// What the owner is told of the access a narrowed scheduled agent runs with; empty for none.
     note: String,
@@ -213,32 +217,33 @@ fn entry(a: &Args) -> Result<Entry, u8> {
     let site = Site::open(&project, super::named_shift())
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}")))?;
     let id = schedule_id(&project);
-    let (run_env, run_name) = run_of(&site, a.mode)?;
+    let (shift_env, shift) = shift_of(&site, a.mode)?;
     let log = site
         .path("scheduled-log")
         .map_or_default(|p| p.display().to_string());
     let (qproject, qstart, qlog) = (
         shell_quote(&project.display().to_string()),
-        shell_quote("/nightshift:start"),
+        shell_quote(START),
         shell_quote(&log),
     );
     let default_agent = hosts::default_schedule_agent();
     let (agent, note) = scheduled_agent(a, &site)?;
     let os = os_for(&a.target)?;
     let label = format!("com.nightshift.{id}");
-    let systemd_dir = std::env::var_os("XDG_CONFIG_HOME")
-        .map_or_else(|| home().join(".config"), PathBuf::from)
-        .join("systemd/user");
+    let systemd_dir = nightshift_infra::registrations::systemd_folder();
     let unit = format!("nightshift-{id}");
     Ok(Entry {
-        run: format!("cd {qproject} && {run_env}{agent} {qstart} >> {qlog} 2>&1"),
+        line: format!(
+            "cd {qproject} && {}{shift_env}{agent} {qstart} >> {qlog} 2>&1",
+            path_env()
+        ),
         sample: format!("cd {qproject} && {default_agent} {qstart} >> {qlog} 2>&1"),
         plist: home().join(format!("Library/LaunchAgents/{label}.plist")),
         service: systemd_dir.join(format!("{unit}.service")),
         timer: systemd_dir.join(format!("{unit}.timer")),
         marker: format!("# nightshift:{id}"),
         task: nightshift_domain::schedule::task_name(&project.display().to_string()),
-        run_name,
+        shift,
         agent,
         note,
         host,
@@ -250,6 +255,12 @@ fn entry(a: &Args) -> Result<Entry, u8> {
         systemd_dir,
         log,
     })
+}
+
+/// The `PATH` the entry gives its agent: the one it is printed with. launchd, cron and systemd start
+/// with the system's folders alone, where neither the agent's CLI nor what it calls is found.
+fn path_env() -> String {
+    std::env::var("PATH").map_or_default(|path| format!("PATH={} ", shell_quote(&path)))
 }
 
 /// The workspace `host` names, itself or through its link, once it holds readable records.
@@ -297,20 +308,20 @@ fn schedule_id(project: &Path) -> String {
     )
 }
 
-/// The run the entry starts, as the environment its command sets and by name; none for a
-/// workspace without runs. Generating an entry with several runs and none named is refused.
-fn run_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
+/// The shift the entry starts, as the environment its command sets and by name; none for a
+/// workspace without shifts. Generating an entry with several shifts and none named is refused.
+fn shift_of(site: &Site, mode: Mode) -> Result<(String, String), u8> {
     if !site.keeps_shifts() {
         return Ok((String::new(), String::new()));
     }
-    if let Some(run) = site.selected_shift() {
-        return Ok((format!("NIGHTSHIFT_SHIFT={} ", shell_quote(&run)), run));
+    if let Some(shift) = site.selected_shift() {
+        return Ok((format!("NIGHTSHIFT_SHIFT={} ", shell_quote(&shift)), shift));
     }
-    let runs = nightshift_domain::layout::shifts(site.state());
-    if mode == Mode::Generate && !runs.is_empty() {
-        let list: String = runs.iter().fold(String::new(), |l, r| l + r + " ");
+    let shifts = nightshift_domain::layout::shifts(site.state());
+    if mode == Mode::Generate && !shifts.is_empty() {
+        let list = shifts.join(" ");
         return Err(fail(&format!(
-            "several runs and none named - set NIGHTSHIFT_SHIFT to one of: {list}"
+            "several shifts and none named: set NIGHTSHIFT_SHIFT to one of {list}"
         )));
     }
     Ok((String::new(), String::new()))
@@ -356,9 +367,9 @@ impl Entry {
         super::schedule_tasks::Task {
             workspace: self.workspace_text(),
             name: &self.task,
-            run: &self.run_name,
+            shift: &self.shift,
             agent: &self.agent,
-            prompt: "/nightshift:start",
+            prompt: START,
             log: &self.log,
         }
     }
@@ -661,7 +672,7 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
     }
     out.push(String::new());
     if e.os == Os::TaskScheduler {
-        out.push("Task uses the current interactive user token, starts a missed run when that user is next logged in, and never wakes a sleeping or powered-off machine.".into());
+        out.push("Task uses the current interactive user token, makes up for a missed start when that user is next logged in, and never wakes a sleeping or powered-off machine.".into());
     }
     out.push("Preflight writes nothing and registers nothing.".into());
     for line in out {
@@ -674,7 +685,7 @@ fn preflight(e: &Entry, agent: &str) -> u8 {
 fn posix_lines(e: &Entry, scheduled: &[&str], out: &mut Vec<String>) -> bool {
     let mut failed = false;
     out.push(format!("OK   generated label {}", e.label));
-    out.push(format!("OK   run log {}", e.log));
+    out.push(format!("OK   output log {}", e.log));
     out.push(if e.os == Os::Launchd {
         format!("OK   launchd plist path {}", e.plist.display())
     } else {
@@ -682,7 +693,7 @@ fn posix_lines(e: &Entry, scheduled: &[&str], out: &mut Vec<String>) -> bool {
     });
     let (qproject, qstart, qlog) = (
         shell_quote(&e.project.display().to_string()),
-        shell_quote("/nightshift:start"),
+        shell_quote(START),
         shell_quote(&e.log),
     );
     for h in scheduled {
@@ -722,13 +733,13 @@ fn task_lines(e: &Entry, out: &mut Vec<String>) -> bool {
         super::schedule_tasks::TASK_PATH,
         e.task
     ));
-    out.push(format!("OK   run log {}", e.log));
+    out.push(format!("OK   output log {}", e.log));
     let bin = e.agent.split_whitespace().next().unwrap_or_default();
     let bin = bin.trim_matches(['\'', '"']);
     out.push(if on_path(bin).is_some() {
         format!("OK   selected agent executable {bin}")
     } else {
-        format!("WARN selected agent {bin} is not on PATH - the scheduled run cannot start on this machine")
+        format!("WARN selected agent {bin} is not on PATH - a scheduled start cannot start it")
     });
     false
 }
@@ -744,7 +755,7 @@ fn host_lines(e: &Entry, scheduled: &[&str], agent: &str, out: &mut Vec<String>)
         match on_path(bin) {
             Some(path) => out.push(format!("OK   binary {}", path.display())),
             None => out.push(format!(
-                "WARN {bin} is not on PATH — a {} scheduled run cannot start",
+                "WARN {bin} is not on PATH — a scheduled start cannot start {}",
                 title.split(' ').next().unwrap_or_default()
             )),
         }
@@ -847,7 +858,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
             "Note: the punch list has no open items. A scheduled start works the list it finds and"
         );
         println!(
-            "promotes nothing, so queue the work before {at} or the run will find nothing to do."
+            "promotes nothing, so queue the work before {at} or the start will find nothing to do."
         );
         for line in parked_work(
             e,
@@ -869,7 +880,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
     match e.os {
         Os::Launchd => {
             print!("{}", launchd_text(e, h, m));
-            println!("A Mac that is asleep at {at} runs nothing — launchd defers the job to the next wake.");
+            println!("A Mac that is asleep at {at} starts nothing — launchd defers the start to the next wake.");
             println!(
                 "To have the machine wake for it: sudo pmset repeat wakeorpoweron MTWRFSU {at}:00"
             );
@@ -877,7 +888,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
         Os::Systemd => print!("{}", systemd_text(e, hh, mm)),
         Os::Cron => {
             print!("{}", cron_text(e, h, m));
-            println!("A machine that is asleep or off at {at} runs nothing — cron does not defer missed jobs.");
+            println!("A machine that is asleep or off at {at} starts nothing — cron does not make up for a missed start.");
         }
         Os::TaskScheduler => {
             let (Ok(hour), Ok(minute)) = (hh.parse(), mm.parse()) else {
@@ -894,7 +905,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
                 e.task,
                 task.register_command(&xml)
             );
-            println!("The task runs only in the current user session. StartWhenAvailable catches a missed time after login, but Nightshift does not wake or power on the machine.");
+            println!("The task starts only in the current user session. StartWhenAvailable catches a missed time after login, but Nightshift does not wake or power on the machine.");
         }
     }
     let program = std::env::current_exe().unwrap_or_default();
@@ -903,7 +914,7 @@ fn generate(e: &Entry, at: &str) -> u8 {
         shell_quote(&program.display().to_string()),
         shell_quote(&e.project.display().to_string())
     );
-    println!("Output of each run lands in {}", e.log);
+    println!("Output of each start lands in {}", e.log);
     0
 }
 
@@ -938,7 +949,7 @@ Then install it:
 "#,
         plist = e.plist.display(),
         label = e.label,
-        run = xml_escape(&e.run),
+        run = xml_escape(&e.line),
         qplist = shell_quote(&e.plist.display().to_string())
     )
 }
@@ -986,7 +997,7 @@ Owner actions — Nightshift runs none of these:
         service = e.service.display(),
         timer = e.timer.display(),
         wd = systemd_escape(&e.project.display().to_string()),
-        exec = shell_quote(&systemd_escape(&e.run)),
+        exec = shell_quote(&systemd_escape(&e.line)),
         qdir = q(&e.systemd_dir),
         unit = e.unit,
         qservice = q(&e.service),
@@ -995,7 +1006,7 @@ Owner actions — Nightshift runs none of these:
 }
 
 fn cron_text(e: &Entry, h: &str, m: &str) -> String {
-    let line = format!("{m} {h} * * * {}  {}", e.run, e.marker);
+    let line = format!("{m} {h} * * * {}  {}", e.line, e.marker);
     format!(
         "Add this line to your crontab (`crontab -e`):\n\n  {line}\n\nOr install it in one command:\n\n  ( crontab -l 2>/dev/null; echo \"{line}\" ) | crontab -\n\n"
     )

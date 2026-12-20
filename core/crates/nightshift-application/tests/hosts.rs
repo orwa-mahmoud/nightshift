@@ -877,6 +877,37 @@ fn a_scheduled_prompt_refuses_what_its_agent_asks_instead_of_waiting() {
 }
 
 #[test]
+fn a_scheduled_prompt_works_in_its_project_as_a_conversation_of_its_own() {
+    let computer = Computer::new("schedule-project");
+    computer.install_all();
+    // The project has a shift going; the prompt is not one more agent on it.
+    let project = project_with_a_run(&computer);
+    let path = nightshift_application::app::projects::by_id(&project)
+        .expect("the list reads")
+        .expect("the project is listed")
+        .path;
+    let (spawner, _started) = recording_spawner();
+    let chat = chat_with(spawner, &computer);
+    let mut record = schedule("prompt", "host: claude\n");
+    record.project_path = Some(path.clone());
+    let session = ChatPrompts(Arc::clone(&chat))
+        .start_prompt(&record)
+        .expect("the prompt starts");
+    let kept = chat.session(&session.session_id).expect("it is kept");
+    assert_eq!(kept.project_id.as_deref(), Some(project.as_str()));
+    assert_eq!(kept.run_id, None);
+    (session.stop)();
+
+    // With no shift at all it starts the same.
+    std::fs::remove_dir_all(std::path::Path::new(&path).join(".nightshift/shifts"))
+        .expect("the shift is gone");
+    let session = ChatPrompts(Arc::clone(&chat))
+        .start_prompt(&record)
+        .expect("the prompt starts without a shift");
+    (session.stop)();
+}
+
+#[test]
 fn a_schedule_keeps_the_effort_it_was_saved_with_through_a_prompt_and_a_plan() {
     let computer = Computer::new("schedule-effort");
     computer.install_all();

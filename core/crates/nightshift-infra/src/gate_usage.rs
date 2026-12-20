@@ -70,6 +70,16 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
         &mut f,
         format!("{}\tarm\t\t\t\t{generation}\n", crate::clock::epoch_now()).as_bytes(),
     )?;
+    crate::events::record(
+        site,
+        &crate::events::writer("runtime"),
+        crate::events::note(
+            nightshift_domain::events::Kind::Started,
+            "",
+            "",
+            "the shift armed",
+        ),
+    );
     let mut seen = String::new();
     for kind in ["parking-lot", "snag-log"] {
         for key in records::inbox_keys(site, kind)

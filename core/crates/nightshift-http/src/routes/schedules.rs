@@ -1,4 +1,4 @@
-//! Schedules: the list with each one's next due time, a schedule's runs, and the changes, which go
+//! Schedules: the list with each one's next due time, a schedule's starts, and the changes, which go
 //! through the plugin's `ns schedule`.
 
 use serde_json::{json, Map, Value};
@@ -121,10 +121,11 @@ pub fn route(shared: &Shared, call: &Call) -> Option<Answer> {
             status("created"),
             schedules::add(&place, b.get("fields")),
         ),
-        "runs" => match schedules::id_of(b.get("id")).and_then(|id| schedules::runs(&place, &id)) {
-            Ok(runs) => Answer::json(
+        "runs" => match schedules::id_of(b.get("id")).and_then(|id| schedules::starts(&place, &id))
+        {
+            Ok(starts) => Answer::json(
                 status("ok"),
-                &json!({ "runs": runs.iter().map(|r| json!({
+                &json!({ "runs": starts.iter().map(|r| json!({
                     "id": r.id, "started": r.started, "ended": r.ended, "outcome": r.outcome,
                     "tokens": r.tokens, "session": r.session, "shift": r.shift,
                 })).collect::<Vec<_>>() }),

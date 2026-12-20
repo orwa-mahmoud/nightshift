@@ -16,6 +16,11 @@ use crate::archive_whole::{
 };
 use crate::support::{sleeper, Fixture};
 
+/// The shift's list with every item ticked.
+fn done() -> String {
+    LIST.replace("- [ ]", "- [x]").replace("- [-]", "- [x]")
+}
+
 /// An agent of the shift, with what its start recorded.
 fn agent(f: &Fixture, name: &str, item: &str, result: &str) {
     let at = format!("shifts/night/agents/{name}/runtime");
@@ -103,11 +108,15 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
             "shifts/night/agents/review-bb22/runtime"
         };
         let reading = worktree(&f, &format!("{record}/shift-worktree"), "review");
-        let before = all(&f);
-        for args in [
-            &["archive-receipts", "--shift", "night", "--carry-forward"][..],
-            &["archive-receipts", "--shift", "night"][..],
+        for (list, args) in [
+            (done(), &["archive-receipts", "--shift", "night"][..]),
+            (
+                LIST.to_owned(),
+                &["archive-receipts", "--shift", "night", "--carry-forward"][..],
+            ),
         ] {
+            f.file("shifts/night/punch-list.md", &list);
+            let before = all(&f);
             let (out, code) = ns(&f, args);
             assert_eq!(code, INCOMPLETE, "{kind}: {out}");
             assert!(out.contains("nothing was changed"), "{kind}: {out}");
@@ -321,12 +330,27 @@ fn a_shift_archived_while_it_was_armed_is_filed_later_without_a_person() {
     for carry in [true, false] {
         let f = night(&format!("safety-armed-{carry}"));
         let one = "shifts/night/receipts/01-one-aa11.md";
-        f.file(one, &receipt("five", ""));
+        if !carry {
+            f.file("shifts/night/punch-list.md", &done());
+        }
+        let ended = "shifts/night/runtime/.ended";
+        let ending = read(&f, ended);
+        fs::remove_file(state(&f).join(ended)).expect("it has not ended");
         f.file("shifts/night/runtime/.shift-armed", "");
-        let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
-        assert_eq!(code, 0, "{out}");
-        assert!(there(&f, "archive/night/receipts/01-one-aa11.md"));
+        f.file(
+            "shifts/night/runtime/shift-policy.json",
+            "{\"schemaVersion\":1,\"shiftId\":\"abcdef0123456789\",\"createdAt\":\"2026-12-11T00:00:00Z\",\"source\":\"start-defaults\",\"deadlineEpoch\":null,\"verificationLevel\":\"final\",\"toolingPolicy\":\"existing-tools\"}\n",
+        );
+        // Copied twice while it works: the second copy has what was measured since.
+        for tokens in ["four", "five"] {
+            f.file(one, &receipt(tokens, ""));
+            let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
+            assert_eq!(code, 0, "{out}");
+            let filed = read(&f, "archive/night/receipts/01-one-aa11.md");
+            assert!(filed.contains(tokens), "{filed}");
+        }
         fs::remove_file(state(&f).join("shifts/night/runtime/.shift-armed")).expect("it ends");
+        f.file(ended, &ending);
         f.file(
             one,
             &receipt("nine", "\n<!-- commands -->\nls\n<!-- /commands -->\n"),
@@ -343,7 +367,7 @@ fn a_shift_archived_while_it_was_armed_is_filed_later_without_a_person() {
             "{filed}"
         );
         assert!(!there(&f, one));
-        assert_eq!(there(&f, "shifts/night"), !carry);
+        assert!(!there(&f, "shifts/night"));
         assert!(!there(&f, "runtime/filing-night.journal"));
     }
 }
@@ -444,6 +468,7 @@ fn a_snag_edited_between_its_copy_and_its_reference_stands_once_in_its_newest_wo
 #[test]
 fn a_filing_that_leaves_a_record_behind_says_so_until_it_is_settled() {
     let f = night("safety-left");
+    f.file("shifts/night/punch-list.md", &done());
     f.file("archive/night/.shift-id", "abcdef0123456789\n");
     let filed = "archive/night/receipts/01-one-aa11.md";
     f.file(filed, "# 1. One\n\nSomething else.\n");

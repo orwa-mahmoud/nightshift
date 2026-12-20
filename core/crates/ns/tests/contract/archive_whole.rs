@@ -478,9 +478,11 @@ fn what_the_archive_already_has_of_a_shift_is_completed_and_a_different_file_is_
 {
     let f = night("whole-parts");
     // An earlier archive filed what was closed and left the rest live.
-    let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
-    assert_eq!(code, 0, "{out}");
-    assert!(there(&f, "archive/night/receipts/01-one-aa11.md") && there(&f, "shifts/night"));
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    f.file(
+        "archive/night/receipts/01-one-aa11.md",
+        "# 1. One\n\nDone.\n",
+    );
     f.file("archive/night/notes.txt", "other notes\n");
     f.file("archive/night/report.tmp.1", "not a leftover\n");
 

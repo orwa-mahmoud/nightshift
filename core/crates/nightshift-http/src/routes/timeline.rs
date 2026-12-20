@@ -5,7 +5,9 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::runs::Role;
 use nightshift_application::app::timeline;
-use nightshift_domain::run_timeline::{Moment, Seat};
+use nightshift_domain::run_records::AgentRole;
+use nightshift_domain::run_timeline::{format_at, Moment, Seat};
+use nightshift_infra::judging::Told;
 
 use super::runs::{ready_project, run_error};
 use crate::Answer;
@@ -42,6 +44,23 @@ fn seat_json(s: &Seat) -> Value {
     })
 }
 
+/// A step of a competition: what was recorded, with its time, its item and, for a ballot, the Judge
+/// that cast it.
+fn step_json(t: &Told) -> Value {
+    let judge = t.data.get("step").map(|s| &s["ballot"]["judge"]);
+    let judge = judge.and_then(Value::as_u64);
+    let role = judge
+        .and_then(|n| u32::try_from(n).ok())
+        .map(AgentRole::Judge);
+    let mut out = t.data.clone();
+    out.insert("id".into(), json!(t.id));
+    out.insert("at".into(), json!(format_at(t.at, 0)));
+    out.insert("itemId".into(), json!(t.item));
+    out.insert("role".into(), json!(role.map(|r| Role::Agent(r).word())));
+    out.insert("lane".into(), json!(judge));
+    Value::Object(out)
+}
+
 /// The timeline of the shift `run_id` belongs to.
 #[must_use]
 pub fn answer(project_id: &str, run_id: &str) -> Answer {
@@ -59,8 +78,40 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
                 "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
                 "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
                 "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
+                "records": t.steps.iter().map(step_json).collect::<Vec<_>>(),
             }),
         ),
         Err(e) => run_error("reading a timeline", e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{json, step_json, Told};
+
+    #[test]
+    fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
+        let told = |data: serde_json::Value| Told {
+            id: "competition-aa11-00004-d89c705a".into(),
+            at: 1_797_728_280,
+            item: "aa11".into(),
+            data: data.as_object().cloned().unwrap_or_default(),
+        };
+        let ballot = json!({ "kind": "ballot", "ballot": { "judge": 2, "choice": 1 } });
+        assert_eq!(
+            step_json(&told(json!({ "kind": "competition-step", "step": ballot }))),
+            json!({
+                "kind": "competition-step", "step": ballot, "itemId": "aa11",
+                "id": "competition-aa11-00004-d89c705a", "at": "2026-12-20T00:58:00+00:00",
+                "role": "judge", "lane": 2,
+            })
+        );
+        let opened = step_json(&told(
+            json!({ "kind": "competition", "candidates": [1, 2] }),
+        ));
+        assert_eq!(
+            (&opened["role"], &opened["lane"]),
+            (&json!(null), &json!(null))
+        );
     }
 }

@@ -373,7 +373,7 @@ fn the_owners_next_turn_brings_back_one_watchman_that_revives_the_same_shift() {
 }
 
 /// End the worker the shift's lease names.
-fn end_worker(person: &Person, shift: &str) {
+pub(crate) fn end_worker(person: &Person, shift: &str) {
     let lease = person.text(&format!("{shift}/runtime/.shift-lease"));
     let pid: u32 = lease
         .lines()

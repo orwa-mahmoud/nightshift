@@ -500,3 +500,36 @@ mod published {
         assert_eq!(asked["screens"]["ready"], "1.1.0", "{asked}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn only_the_installers_own_options_go_back_to_the_launcher() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("ns-install-ui-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("runtime")).expect("the folder is made");
+    let (launcher, called) = (root.join("runtime/ns"), root.join("called"));
+    let script = format!(
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n",
+        called.display()
+    );
+    std::fs::write(&launcher, script).expect("the launcher is written");
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).expect("runs");
+    let run = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_ns"))
+            .arg("install-ui")
+            .args(args)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", &root)
+            .output()
+            .expect("ns runs")
+    };
+    for args in [&["--help"][..], &["-h"], &["--nope", "1"], &["--version"]] {
+        let out = run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert!(!out.stdout.is_empty(), "{args:?} says how it is used");
+    }
+    assert!(!called.exists(), "the launcher would start the core again");
+    assert_eq!(run(&["--list"]).status.code(), Some(0));
+    let calls = std::fs::read_to_string(&called).expect("it was called");
+    assert_eq!(calls, "install-ui --list\n");
+    std::fs::remove_dir_all(&root).expect("removed");
+}
