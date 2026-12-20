@@ -20,6 +20,10 @@ pub const FIRST_SHIFT_FOLDER_LAYOUT: u32 = 3;
 pub const SHIFTS_FOLDER: &str = "shifts";
 /// The folder layout 3 held the live shifts in.
 pub const LAYOUT_3_SHIFTS_FOLDER: &str = "runs";
+/// The folder inside a schedules folder that holds each schedule's starts, one folder each.
+pub const STARTS_FOLDER: &str = "starts";
+/// The folder layout 3 held them in.
+pub const LAYOUT_3_STARTS_FOLDER: &str = "runs";
 /// The folder that holds the plans waiting to start, one folder each.
 pub const PLANS_FOLDER: &str = "plans";
 /// The folder inside a shift's folder, and inside an agent's, that holds its runtime files.

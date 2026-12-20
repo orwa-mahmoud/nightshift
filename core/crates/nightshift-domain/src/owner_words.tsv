@@ -1,0 +1,239 @@
+# The words an owner asks for a change in, in the app's six languages: what they mean, a tab, then
+# the words, separated by |. The longest phrase at a place in a message is the one read there.
+# yes: an answer whatever follows it. fine: one only when nothing unread follows it. no: takes back
+# or limits what is said beside it. hour: one hour, or the unit after a number. filler: says nothing
+# of its own. A word of a message that is not here leaves the sentence it stands in unread.
+
+# English
+allow	allow|allows|allowed|permit|permitted|enable|enabled|let|you can|you may|you are allowed to|you're allowed to|turn on|switch on|unblock|stop blocking|stop denying|stop forbidding|ok to|okay to|fine to
+deny	deny|denied|block|blocked|forbid|forbidden|disallow|disable|disabled|prohibit|ban|turn off|switch off|don't allow|dont allow|do not allow|never allow|stop allowing|not allowed|no longer allowed
+set	set|change|switch|put|make
+unset	unset|reset|clear|remove|back to the default|to its default
+category:sudo	sudo|root access|root commands|root
+category:containers	container|containers|docker|docker containers
+category:global-packages	global-packages|global package|global packages|global installs|packages globally|install packages globally
+category:daemons	daemon|daemons|background service|background services|background process|background processes|background-services
+category:external-services	external-services|external service|external services|outside services
+more	extend|extended|prolong|lengthen|add|more|another|extra|additional|longer|later
+until	until|till|til|'til
+to	to
+hour	hour|hr|an hour
+hours	hours|hrs|h
+noon	noon|midday
+midnight	midnight
+am	am|a.m|in the morning
+pm	pm|p.m|in the evening|in the afternoon
+tomorrow	tomorrow
+number:1	one
+number:2	two|a couple of|couple of
+number:3	three
+number:4	four
+number:5	five
+number:6	six
+number:7	seven
+number:8	eight
+number:9	nine
+number:10	ten
+number:11	eleven
+number:12	twelve
+number:24	twenty four|twenty-four
+shift	this shift|this shift only|the current shift|this one only|tonight only|for tonight
+project	this project|the project|whole project|project wide|project-wide|every shift|all shifts|all the shifts|each shift|project
+ask	can you|could you|would you|will you|can we|could we|can i have|may i have
+yes	yes|yep|yeah|yup|confirm|confirmed|i confirm|approved|i approve|go ahead|do it|please do|absolutely|definitely
+fine	ok|okay|sure|fine|correct|right|y|sounds good|good|great|perfect|agreed|of course|👍|✅|no problem
+no	no|nope|nah|cancel|wait|hold on|stop|but|except|if|unless|never mind|nevermind|leave it|instead|not yet|forget it|maybe|later on|when|once|should|would
+not	not|don't|dont|do not|never|without|won't|cannot|can't
+and	and|then|also|plus
+filler	please|pls|thanks|thank you|now|just|only|it|the|a|an|by|for|of|on|in|at|us|me|i want you to|i want to|i'd like you to|i'd like to|let's|lets|shift|the shift|the night shift|deadline|the deadline|quitting time|the rule|rule|rules|run|running|to run|to use|to start|to install|to create|use|start|install|create|work|working|keep|keep going|keep it running|keep it going|keep running|keep working|continue|go on|give|give it|tonight|today|here|too|as well|again|from now on|right away|o'clock|hey|hi|hello|is|are|be|that|this|its|them|any|all|you|with|up|longer than that
+
+# Arabic
+allow	اسمح|اسمحي|اسمحوا|اسمح له|اسمح لها|السماح|مسموح|فعل|شغل|يمكنك|تستطيع|تقدر|اذن|أعطه الإذن
+deny	امنع|امنعي|منع|احظر|حظر|ممنوع|عطل|لا تسمح|لا تسمحي|أوقف السماح
+set	اجعل|غير|اضبط|حول
+unset	أعد|أرجع للافتراضي
+category:sudo	sudo|ب sudo|صلاحيات الجذر
+category:containers	الحاويات|حاويات|بالحاويات|دوكر|بدوكر
+category:global-packages	الحزم العامة|بالحزم العامة|حزم عامة|الحزم العالمية
+category:daemons	الخدمات في الخلفية|خدمات الخلفية|بخدمات الخلفية|بالخدمات الخلفية|الخدمات الخلفية|خدمات خلفية|بخدمات في الخلفية|العمليات في الخلفية|عمليات الخلفية|بعمليات الخلفية
+category:external-services	الخدمات الخارجية|بالخدمات الخارجية|خدمات خارجية
+more	مدد|مددي|تمديد|مد|أضف|أضيفي|زد|زيد|زيادة|أخرى|اخرى|إضافية|إضافيتين|كمان|أكثر|أطل
+until	حتى|لحد|لغاية|إلى
+hour	ساعة|بساعة
+hours	ساعات|بساعات
+two-hours	ساعتين|ساعتان|بساعتين
+noon	الظهر|ظهرا|منتصف النهار
+midnight	منتصف الليل
+am	صباحا|الصباح
+pm	مساء|المساء
+tomorrow	غدا|بكرا|بكرة
+number:1	واحدة
+number:3	ثلاث|ثلاثة|تلات
+number:4	أربع|أربعة
+number:5	خمس|خمسة
+number:6	ست|ستة
+number:7	سبع|سبعة
+number:8	ثماني|ثمانية|ثمان
+number:9	تسع|تسعة
+number:10	عشر|عشرة
+number:12	اثنتي عشرة|اثنا عشر
+shift	لهذه الوردية|هذه الوردية|لهذه الوردية فقط|في هذه الوردية
+project	للمشروع|المشروع|للمشروع كله|كل الورديات|لكل الورديات|المشروع كله
+ask	هل يمكنك|ممكن|هل تستطيع
+yes	نعم|أجل|ايوه|أيوا|اي|أؤكد|موافق|موافقة|اعتمد|نفذ
+fine	حسنا|تمام|طيب|أوكي|اوك|صحيح|ماشي|بالتأكيد
+no	لا|كلا|ألغ|الغ|إلغاء|انتظر|توقف|لكن|إلا|إذا|اذا|ليس الآن|اتركه|ربما|بدل
+not	لم|لن|ليس|ليست|بدون|أبدا
+and	ثم|أيضا
+filler	من فضلك|لو سمحت|رجاء|شكرا|الآن|فقط|الوردية|الورديه|للوردية|بالوردية|موعد الانتهاء|الموعد|بتشغيل|تشغيل|باستخدام|استخدام|بـ|ب|ل|في|على|الليلة|اليوم|العمل|استمر|استمري|واصل|لمدة|مدة|بمقدار|الساعة|وقت
+
+# Hindi
+allow	अनुमति दो|अनुमति दें|अनुमति दीजिए|अनुमति है|इजाज़त दो|इजाज़त दें|चलाने दो|चलाने दें|चालू करो|चालू करें|आप चला सकते हैं|आप चला सकती हैं
+deny	अनुमति मत दो|अनुमति न दें|अनुमति मत दें|रोको|रोकें|रोक दो|रोक दें|बंद करो|बंद करें|मना करो|मना करें
+set	सेट करो|सेट करें|बदलो|बदलें
+category:sudo	sudo|रूट एक्सेस
+category:containers	कंटेनर|कंटेनरों|डॉकर
+category:global-packages	ग्लोबल पैकेज|ग्लोबल पैकेजों|वैश्विक पैकेज
+category:daemons	डेमन|डेमनों|बैकग्राउंड सेवा|बैकग्राउंड सेवाएँ|बैकग्राउंड सेवाएं|बैकग्राउंड सेवाओं|बैकग्राउंड सर्विस|पृष्ठभूमि सेवाएँ|पृष्ठभूमि सेवाओं
+category:external-services	बाहरी सेवा|बाहरी सेवाएँ|बाहरी सेवाएं|बाहरी सेवाओं
+more	बढ़ाओ|बढ़ाएँ|बढ़ाएं|बढ़ा दो|बढ़ा दें|बढ़ा दीजिए|और|जोड़ो|जोड़ें|जोड़ दो|अतिरिक्त
+until	तक
+hour	घंटा|घंटे|घण्टा|घण्टे
+noon	दोपहर|दोपहर 12 बजे
+midnight	आधी रात
+am	सुबह
+pm	शाम|रात
+tomorrow	कल
+number:1	एक
+number:2	दो
+number:3	तीन
+number:4	चार
+number:5	पाँच|पांच
+number:6	छह|छः
+number:7	सात
+number:8	आठ
+number:9	नौ
+number:10	दस
+number:12	बारह
+shift	इस शिफ्ट|सिर्फ इस शिफ्ट|इस शिफ़्ट|सिर्फ़ इस शिफ़्ट
+project	प्रोजेक्ट|पूरे प्रोजेक्ट|इस प्रोजेक्ट|सभी शिफ्ट|हर शिफ्ट
+ask	क्या आप
+yes	हाँ|हां|जी हाँ|जी हां|मंज़ूर|मंजूर|पुष्टि करता हूँ|पुष्टि करती हूँ|कर दो|कर दें|कर दीजिए
+fine	ठीक है|ठीक|सही|सही है|जी|बिल्कुल|अच्छा
+no	नहीं|रद्द|रुको|रुकिए|रुकें|लेकिन|मगर|अगर|यदि|रहने दो|अभी नहीं|शायद|के बजाय
+not	मत|न|ना|बिना|कभी नहीं
+and	फिर|भी
+filler	कृपया|धन्यवाद|अब|अभी|बस|सिर्फ|सिर्फ़|शिफ्ट|शिफ़्ट|को|के लिए|की|के|का|में|से|समय सीमा|समय|आज|आज रात|चलाने|चलाने की|इस्तेमाल|बजे|चलाओ|चलने दो|चलने दें|जारी रखो|जारी रखें|इसे
+
+# Japanese
+allow	許可して|許可してください|許可する|許可します|許可|使ってよい|使っていい|使っていいです|使ってもいい|使ってもいいです|実行していい|実行してもいい|起動していい|起動してもいい|動かしていい|有効にして|有効にしてください
+deny	許可しないで|許可しないでください|許可しない|禁止して|禁止してください|禁止|拒否して|拒否してください|拒否|無効にして|無効にしてください
+set	設定して|設定してください|変更して|変更してください|にして|にしてください
+category:sudo	sudo|root権限
+category:containers	コンテナ|コンテナー|docker
+category:global-packages	グローバルパッケージ
+category:daemons	デーモン|バックグラウンドサービス|バックグラウンドプロセス|常駐サービス|バックグラウンドのサービス
+category:external-services	外部サービス
+more	延長して|延長してください|延長する|延長|延ばして|延ばしてください|伸ばして|追加して|追加してください|追加|あと|もう|さらに
+until	まで|までに
+hour	時間
+noon	正午|昼
+midnight	真夜中|深夜0時
+am	午前|朝
+pm	午後|夜
+tomorrow	明日
+number:1	一
+number:2	二
+number:3	三
+number:4	四
+number:5	五
+number:6	六
+number:7	七
+number:8	八
+number:9	九
+number:10	十
+shift	このシフト|このシフトだけ|このシフトのみ|今回のシフト
+project	プロジェクト|このプロジェクト|プロジェクト全体|すべてのシフト|全シフト
+yes	はい|はいお願いします|承認します|承認|確認しました|お願いします|進めて|進めてください|実行して|実行してください
+fine	いいです|いいですよ|いいよ|了解|了解です|大丈夫|大丈夫です|ok|オーケー|うん|そうです
+no	いいえ|いや|だめ|ダメ|やめて|やめてください|キャンセル|待って|待ってください|でも|ただし|もし|以外|なら|不要|取り消し
+not	ない|しない|しないで
+and	そして|それから|また|と
+filler	ください|して|を|に|は|が|の|で|も|へ|だけ|のみ|今|今夜|今日|シフト|締め切り|締切|期限|実行|起動|使用|利用|稼働|動かして|続けて|続けてください|時|します|ね|よ
+
+# Russian
+allow	разреши|разрешите|разрешить|разрешаю|разрешено|позволь|позвольте|включи|включите|можно|можешь|можете|разблокируй
+deny	запрети|запретите|запретить|запрещаю|запрещено|заблокируй|отключи|отключите|не разрешай|не разрешайте|нельзя
+set	установи|установите|поставь|поставьте|измени|измените|сделай|сделайте
+unset	сбрось|сбросьте
+category:sudo	sudo|root-доступ|доступ root
+category:containers	контейнеры|контейнер|контейнеров|docker|докер
+category:global-packages	глобальные пакеты|глобальных пакетов
+category:daemons	демоны|демонов|демон|фоновые службы|фоновых служб|фоновые сервисы|фоновых сервисов|фоновые процессы|фоновых процессов|службы в фоне
+category:external-services	внешние сервисы|внешних сервисов|внешние службы|внешних служб
+more	продли|продлите|продлить|продлеваю|добавь|добавьте|добавить|ещё|дополнительно|дольше
+until	до
+hour	час|часа
+hours	часов|ч
+noon	полудня|полдня
+midnight	полуночи
+am	утра
+pm	вечера|дня
+tomorrow	завтра
+number:1	один
+number:2	два|пару
+number:3	три
+number:4	четыре
+number:5	пять
+number:6	шесть
+number:7	семь
+number:8	восемь
+number:9	девять
+number:10	десять
+number:12	двенадцать
+shift	эту смену|этой смены|на эту смену|для этой смены|только для этой смены
+project	проекта|всего проекта|для проекта|для всего проекта|всех смен|для всех смен
+yes	да|подтверждаю|подтверждено|согласен|согласна|давай|давайте|выполняй
+fine	хорошо|ладно|ок|окей|верно|правильно|конечно|ага|угу|отлично
+no	нет|отмена|отмени|отмените|подожди|подождите|стой|стоп|но|кроме|если|оставь|не надо|не сейчас|может быть|вместо
+not	не|никогда|без|ни
+and	и|потом|также|затем
+filler	пожалуйста|спасибо|сейчас|только|смену|смена|смены|дедлайн|срок|на|для|в|с|эту|это|её|сегодня|сегодня ночью|снова|работай|работайте|продолжай|продолжайте|запускать|запуск|использовать|ставить|теперь|тоже
+
+# Chinese
+allow	允许|准许|可以用|可以使用|可以运行|可以启动|你可以|启用|开启|放开|解除禁止
+deny	禁止|不允许|不准|禁用|拒绝|不要允许|关闭
+set	设置为|设为|设置|改为|改成|把
+category:sudo	sudo|root权限|root 权限
+category:containers	容器|docker
+category:global-packages	全局包|全局安装包|全局软件包
+category:daemons	守护进程|后台服务|后台进程
+category:external-services	外部服务
+more	延长|再加|增加|加上|加|多|再|延后|推迟
+until	到|直到|至
+hour	小时|个小时|钟头|个钟头
+noon	中午|正午
+midnight	午夜|半夜
+am	上午|早上|凌晨
+pm	下午|晚上
+tomorrow	明天
+number:1	一
+number:2	二|两
+number:3	三
+number:4	四
+number:5	五
+number:6	六
+number:7	七
+number:8	八
+number:9	九
+number:10	十
+number:12	十二
+shift	这个班次|本班次|此班次|仅本班次|只在这个班次|这一班
+project	项目|整个项目|本项目|这个项目|所有班次|每个班次
+ask	能不能|可否|能否|你能
+yes	是的|确认|同意|批准|没错|请执行|执行吧
+fine	好|好的|行|可以|对|是|嗯|没问题|好吧|没关系
+no	不|不是|不要|不用|取消|等等|等一下|但是|但|除了|如果|算了|先别|别|也许|停
+not	没|没有|无
+and	然后|并且|并|和|还有|以及
+filler	请|谢谢|现在|只|仅|班次|截止时间|截止|时间|在|的|了|吧|为|给|让|它|今晚|今天|运行|启动|使用|继续|点|点钟|个|也|一下|吗

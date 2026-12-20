@@ -7,11 +7,12 @@ still resolves, every old path written as plain text in the punch list, the park
 snag log, every conflict, and everything left in place because no Nightshift file has its
 name. Each shift's folder moves whole into shifts/, with its runtime/ and agents/ folders, each
 agent named for its role; each filed shift moves out of its archive group into the folder the
-archive layout gives it, and a group that holds several shifts, or a shift already filed
-elsewhere, stays as filed and is named. Each waiting plan gets a folder of its own under plans/,
+archive layout gives it, the shifts of one group told apart by their identities; a group whose
+shifts cannot be told apart, or a shift already filed elsewhere, stays as filed and is named. Each waiting plan gets a folder of its own under plans/,
 with its record, the decision threads written at its revisions and a new identity; a plan a shift
 started from unchanged stays where it is. The settings follow in the rules and in every copy a
-shift keeps, and so do the Git ignore lines. A top-level entry in the owner's catalog folders, in
+shift keeps, and so do the Git ignore lines: a private record stays private at its new place, and Git sees none
+of the records while an apply runs. Evidence, and a project saved in a record, stay as found. A top-level entry in the owner's catalog folders, in
 the project and in the user folder, moves into the catalog folder its name or title matches; one
 that matches no folder is named and stays. Nothing changes until it runs with --apply, which
 performs exactly what the preview lists. When that apply moves or rewrites a record, it tells the
@@ -20,8 +21,8 @@ model to bring the old records up to date.
 It refuses while the shift is armed, while a watchman is alive and while a lock is held. It never
 overwrites, and it removes only the folders its own moves leave empty: a destination that already
 holds different content refuses the whole migration and is named. A signed record is never written again. The
-state-version marker is written last and the moves are journaled, so one that stops part way is
-finished, links included, by running it again, and running it once more changes nothing.
+state-version marker is written last and a journal holds every step until then, so one that
+stops anywhere is finished whole by running it again, and running it once more changes nothing.
 
 Explicit owner action only. Hooks, Start, Status, Archive and recovery never invoke this.
 

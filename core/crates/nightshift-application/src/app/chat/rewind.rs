@@ -70,7 +70,7 @@ impl Chat {
             model: from.model.clone(),
             effort: from.effort.clone(),
         };
-        let new = self.start_on(&seat, from.purpose, from.project_id.clone(), None)?;
+        let new = self.open(&seat, from.purpose, from.project_id.clone(), None)?;
         // The new conversation shows, and is told, what came before the message.
         let carried = domain::transcript_before(&self.read_transcript(id)?, said_before);
         self.with_store(|store| {

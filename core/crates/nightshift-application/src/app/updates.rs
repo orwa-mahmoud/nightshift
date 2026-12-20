@@ -222,14 +222,28 @@ impl Release {
     }
 }
 
-/// `ns install-ui`: download a release of the screens and install it; the installer's own
-/// options (`--from`, `--list`, `--pin`, `--unpin`, `--remove`) go to it unchanged.
+const INSTALL_UI_USAGE: &str = include_str!("../../usage/install-ui.txt");
+
+/// The installer's own options. The launcher hands the installer a call that holds one, and the
+/// core every other, so any other call must be answered by the core: sent back, the two would
+/// start each other without end.
+const INSTALLER_OPTIONS: [&str; 5] = ["--from", "--list", "--pin", "--unpin", "--remove"];
+
+/// `ns install-ui`: download a release of the screens and install it; a call with one of the
+/// [`INSTALLER_OPTIONS`] goes to the installer unchanged.
 #[must_use]
 pub fn install_ui_verb(args: &[String]) -> u8 {
     let release = match args {
         [] => Release::Newest,
         [flag] if flag == "--named" => Release::Named,
         [flag, version] if flag == "--version" => Release::Version(version.clone()),
+        _ if !args
+            .iter()
+            .any(|arg| INSTALLER_OPTIONS.contains(&arg.as_str())) =>
+        {
+            print!("{INSTALL_UI_USAGE}");
+            return 2;
+        }
         _ => {
             let Some(root) = plugin::root() else {
                 eprintln!("install-ui: no plugin folder holds the installer");

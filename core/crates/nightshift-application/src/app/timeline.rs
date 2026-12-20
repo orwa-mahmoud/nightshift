@@ -2,14 +2,16 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{LayoutTable, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER};
+use nightshift_domain::layout::{
+    LayoutTable, LAYOUT_3_SHIFTS_FOLDER, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER,
+};
 use nightshift_domain::shift_records as records;
 use nightshift_domain::shift_timeline::{self, Moment, Records};
 
 use super::contract::value;
 use super::records::{
-    current_id, file_names, filed_shift, filed_shifts, folder_names, has_extension, head, in_run,
-    layout, shared, shift_dir, Filed, RunError, MORNING,
+    agents_of, current_id, file_names, filed_shift, filed_shifts, has_extension, head, in_folder,
+    in_run, layout, shared, shift_dir, Filed, RunError, MORNING,
 };
 
 /// A receipt file the timeline reads: a Markdown receipt that is not an index, a morning page, a
@@ -96,7 +98,7 @@ fn shift_of(
     let Some(archive) = archive else {
         return Ok(Some((name.clone(), name, dir)));
     };
-    let filed = Filed { archive, dir };
+    let filed = Filed { archive, name, dir };
     Ok(Some((filed.id(), filed.live_name(table)?, filed.dir)))
 }
 
@@ -127,7 +129,7 @@ fn read_shift(
     name: &str,
     dir: &Path,
 ) -> Result<Records, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+    let at = |key: &str| -> Result<PathBuf, RunError> { in_folder(table, dir, key) };
     let receipts_dir = at("receipts")?;
     let skipped = receipts_pages(table)?;
     let usage = at("usage")?;
@@ -146,14 +148,10 @@ fn read_shift(
             .into_iter()
             .filter(|(n, t)| run_field(t) == name && !own.iter().any(|(o, _)| o == n))
             .collect();
-    let agents = dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     let mut workers = Vec::new();
-    for folder in folder_names(&agents)? {
-        if records::agent_dir_parts(&folder).is_none() {
-            continue;
-        }
-        if let Some(text) = head(&agents.join(&folder).join(in_run(table, "worker-result")?))? {
-            workers.push((folder, text));
+    for (role, item, folder) in agents_of(dir)? {
+        if let Some(text) = head(&in_folder(table, &folder, "worker-result")?)? {
+            workers.push((format!("{}-{item}", role.word()), text));
         }
     }
     workers.sort();
@@ -237,8 +235,14 @@ fn filed_touched(
     project: &Path,
     filed: &str,
 ) -> Result<Option<String>, RunError> {
-    let archive = filed.split('/').next().unwrap_or("").to_owned();
-    Ok(filed_shift(table, project, &archive, &archive)?.map(|dir| Filed { archive, dir }.id()))
+    let mut parts = filed.split('/');
+    let archive = parts.next().unwrap_or("");
+    let name = match (parts.next(), parts.next()) {
+        (Some(LAYOUT_3_SHIFTS_FOLDER), Some(name)) => name,
+        _ => archive,
+    };
+    Ok(filed_shift(table, project, archive, name)?
+        .map(|_| records::listed_shift_id(Some(archive), name)))
 }
 
 /// The shifts a carried decision `file` names, live or filed, by id. `shifts` and `carried` are

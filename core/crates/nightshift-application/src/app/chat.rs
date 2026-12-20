@@ -257,7 +257,7 @@ pub struct Chat {
     store: Lazy,
     /// `http://127.0.0.1:<port>`, where a session's MCP endpoint is.
     origin: String,
-    /// Who waits to hear how a session's turn ends, by session: a scheduled prompt run.
+    /// Who waits to hear how a session's turn ends, by session: a scheduled prompt.
     watchers: Mutex<BTreeMap<String, Sender<&'static str>>>,
     /// Held while a conversation's line is read and written, so two changes never cross.
     lines: Mutex<()>,
@@ -677,6 +677,32 @@ impl Chat {
                 purpose.key()
             )));
         }
+        self.open(seat, purpose, project, run)
+    }
+
+    /// Start a scheduled prompt's conversation, in its project's folder when it has one. It belongs
+    /// to no shift: a plan's schedule starts one, a prompt's does not.
+    ///
+    /// # Errors
+    /// The host offers no chat, the project is not in the person's list, or the session cannot be
+    /// kept.
+    pub(super) fn start_scheduled(
+        &self,
+        seat: &Seat,
+        project: Option<String>,
+    ) -> Result<Summary, ChatError> {
+        Self::check_seat(seat).map_err(ChatError::Invalid)?;
+        self.open(seat, Purpose::Assistant, project, None)
+    }
+
+    /// Keeps a new conversation of `purpose` in `project`'s folder, or the app's own with none.
+    fn open(
+        &self,
+        seat: &Seat,
+        purpose: Purpose,
+        project: Option<String>,
+        run: Option<String>,
+    ) -> Result<Summary, ChatError> {
         let (cwd, name) = match project.as_deref() {
             None => (self.own_folder()?, None),
             Some(id) => folder_for(Some(id)).ok_or_else(|| {
@@ -846,8 +872,7 @@ impl Chat {
         Ok(())
     }
 
-    /// Keep what the person wrote as the proof of a change it may ask for, when a shift of the
-    /// conversation's project is armed.
+    /// Keep what the person wrote as the proof of a change of an armed shift it may ask for.
     fn keep_request(&self, id: &str, text: &str) {
         let folder = self
             .lock()
@@ -857,7 +882,7 @@ impl Chat {
         let site = folder
             .and_then(|f| nightshift_infra::workspace::workspace_root(&f).ok())
             .and_then(|w| nightshift_infra::site::Site::open(&w, None).ok())
-            .filter(nightshift_infra::site::Site::is_live);
+            .filter(|site| site.path("owner-requests").is_some());
         if let Some(site) = site {
             if let Err(e) = owner_request::keep(&site, &owner_request::chat(id), text, false) {
                 eprintln!("ns ui: the message of the conversation {id} was not kept, so it proves no change of a shift's rules or deadline: {e}");

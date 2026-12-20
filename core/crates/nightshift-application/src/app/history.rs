@@ -14,7 +14,7 @@ use nightshift_domain::usage_rollup::{self, Filter, Overview, Place, Placed};
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    file_names, folder_names, has_extension, head, in_run, layout, shared, RunError,
+    file_names, folder_names, has_extension, head, in_folder, layout, shared, RunError,
 };
 use super::timeline::is_receipt;
 
@@ -64,8 +64,8 @@ pub(super) fn receipt_lines(receipts: &Path, ledgers: &Path, name: &str) -> Vec<
 /// A run's session lines, every item's.
 fn run_lines(table: &nightshift_domain::layout::LayoutTable, dir: &Path) -> Vec<String> {
     let read = || -> Result<Vec<String>, RunError> {
-        let receipts = dir.join(in_run(table, "receipts")?);
-        let ledgers = dir.join(in_run(table, "item-sessions")?);
+        let receipts = in_folder(table, dir, "receipts")?;
+        let ledgers = in_folder(table, dir, "item-sessions")?;
         let skipped = super::timeline::receipts_pages(table)?;
         let mut lines = Vec::new();
         for name in file_names(&receipts, |n| is_receipt(n, &skipped))? {
@@ -91,14 +91,14 @@ fn sessions_of(project: &Summary) -> Vec<Placed> {
             crate::app::records::filed_shifts(&table, path),
         ) {
             let name = kept("a filed shift's name", filed.live_name(&table).map(Some))
-                .unwrap_or_else(|| filed.archive.clone());
+                .unwrap_or_else(|| filed.name.clone());
             dirs.push((name, filed.dir, true));
         }
         let mut out = Vec::new();
         for (name, dir, filed) in dirs {
             let member = kept(
                 "member settings",
-                head(&dir.join(in_run(&table, "member-settings")?)),
+                head(&in_folder(&table, &dir, "member-settings")?),
             );
             let at = Place {
                 project_id: project.id.clone(),

@@ -481,5 +481,21 @@
     "cancel": "取消",
     "chosen": "你的选择已记录。班次已被告知并会合并它。",
     "failed": "选择没有被记录。"
+  },
+  "waitingChanges": {
+    "title": "有智能体请求更改",
+    "extend": "将此班次推迟 {{length}} 结束",
+    "until": "让此班次运行到 {{when}}",
+    "set": {
+      "shift": "仅在此班次将规则 {{rule}} 设为 {{value}}",
+      "project": "在整个项目中将规则 {{rule}} 设为 {{value}}"
+    },
+    "unset": {
+      "shift": "仅在此班次移除规则 {{rule}} 的值",
+      "project": "在整个项目中移除规则 {{rule}} 的值"
+    },
+    "accept": "接受",
+    "decline": "拒绝",
+    "note": "在您接受之前不会有任何更改。"
   }
 }

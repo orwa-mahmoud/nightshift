@@ -1,13 +1,18 @@
 //! The typed-command hook, for a host that fires an event when the owner types a command, before
 //! it expands, with the command's name in `command_name` (Claude Code's `UserPromptExpansion`).
 //! The owner's own `/nightshift:plan-exit` or `/nightshift:start` closes the plan room; a command
-//! the model runs through a tool never reaches it. The command always expands.
+//! the model runs through a tool never reaches it. What the owner typed after the command is their message, kept as the prompt hook
+//! keeps one. The command always expands.
 
 use nightshift_infra::{hook_io, plan_room};
 
 use super::{plan_room_exit_word, plan_room_left_context, Hook};
 
 pub fn run(hook: &Hook) -> u8 {
+    if let Some(site) = hook.workspace().and_then(|w| hook.site(&w)) {
+        let said = format!("/{} {}", hook.input.command_name, hook.input.command_args);
+        super::hear(hook, &site, "prompt-expansion", &said);
+    }
     let Some(word) = plan_room_exit_word(&format!("/{}", hook.input.command_name)) else {
         return 0;
     };

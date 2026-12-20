@@ -22,6 +22,8 @@ use crate::{shift_log, write};
 /// How often the site lock is tried, a fifth of a second apart.
 const LOCK_TRIES: u32 = 50;
 const SECONDS_PER_HOUR: i64 = 3_600;
+const NO_DEADLINE: &str =
+    "this shift has no deadline: it ends when its last item is done, so there is nothing to extend";
 
 /// How much later the owner asked the deadline to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +58,16 @@ struct Change {
 impl Change {
     fn to_json(&self) -> Value {
         json!({ "file": self.file, "policy": self.policy, "to": self.to, "ask": self.ask, "line": self.line })
+    }
+
+    /// The extension as one this call finishes.
+    fn finished(&self) -> Extended {
+        let from = self.file.into_iter().chain(self.policy).min();
+        Extended {
+            from: from.unwrap_or(self.to),
+            to: self.to,
+            finished: true,
+        }
     }
 
     fn from_json(v: &Value) -> Option<Self> {
@@ -243,6 +255,25 @@ fn target(ask: &Ask, from: i64, now: i64) -> Result<i64, String> {
     Ok(to)
 }
 
+/// What extending the armed shift as `ask` says would do, without doing it.
+///
+/// # Errors
+/// Why it cannot be done.
+pub fn preview(site: &Site, ask: &Ask) -> Result<Extended, String> {
+    if let Some(why) = refused(site) {
+        return Err(why);
+    }
+    if let Some(change) = pending(site).filter(|c| c.ask == ask.key()) {
+        return Ok(change.finished());
+    }
+    let from = in_force(site).ok_or(NO_DEADLINE)?;
+    Ok(Extended {
+        from,
+        to: target(ask, from, clock::epoch_now())?,
+        finished: false,
+    })
+}
+
 /// Move the armed shift's deadline later, as `ask` says, in both places at once. `said` is how the
 /// owner asked, for the shift log.
 ///
@@ -269,17 +300,10 @@ pub fn extend(site: &Site, ask: &Ask, said: &str) -> Result<Extended, String> {
     if let Some(change) = pending(site) {
         finish(site, &change).map_err(|e| holds(&change, &e))?;
         if change.ask == ask.key() {
-            let from = change.file.into_iter().chain(change.policy).min();
-            return Ok(Extended {
-                from: from.unwrap_or(change.to),
-                to: change.to,
-                finished: true,
-            });
+            return Ok(change.finished());
         }
     }
-    let from = in_force(site).ok_or(
-        "this shift has no deadline: it ends when its last item is done, so there is nothing to extend",
-    )?;
+    let from = in_force(site).ok_or(NO_DEADLINE)?;
     let to = target(ask, from, clock::epoch_now())?;
     let change = Change {
         file: written_in_file(site),

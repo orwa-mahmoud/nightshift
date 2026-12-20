@@ -60,21 +60,21 @@
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/parking-lot.md",
       "bytes": {
-        "text": "# Parking lot\n\n- A decision, see [the list](punch-list.md).\n"
+        "text": "# Parking lot\n\n- A decision, see [the list](../punch-list.md).\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/inbox/snag-log.md",
       "bytes": {
-        "text": "# Snags\n\n- one, see shift-log.md.\n"
+        "text": "# Snags\n\n- one, see ../runtime/shift-log.md.\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
-        "text": "# Punch List — night\n\n## Items\n\n- [x] **1. One.** See [receipt](receipts/01-one.md) and parking-lot.md.\n  - Notes in snag-log.md, and `receipts/01-one.md`.\n```\n[fenced](receipts/01-one.md)\n```\n[ref]: receipts/01-one.md \"title\"\n"
+        "text": "# Punch List — night\n\n## Items\n\n- [x] **1. One.** See [receipt](receipts/01-one.md) and inbox/parking-lot.md.\n  - Notes in inbox/snag-log.md, and `receipts/01-one.md`.\n```\n[fenced](receipts/01-one.md)\n```\n[ref]: receipts/01-one.md \"title\"\n"
       }
     },
     {

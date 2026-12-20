@@ -58,6 +58,7 @@ const RUN = {
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],
+  waitingChanges: [],
 } satisfies RunDetail;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });

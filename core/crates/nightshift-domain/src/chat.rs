@@ -389,7 +389,17 @@ impl Purpose {
 /// screen through the server named `server`.
 #[must_use]
 pub fn instructions(purpose: Purpose, project: Option<&str>, server: &str) -> String {
-    let mut parts = vec![purpose.what_for().to_owned()];
+    told(purpose.what_for(), project, server)
+}
+
+/// [`instructions`] for a conversation a schedule's prompt started, with no one there to answer.
+#[must_use]
+pub fn scheduled_instructions(project: Option<&str>, server: &str) -> String {
+    told("A schedule started this session with its own prompt, and no one is here to answer. Do what the prompt asks and say what came of it. It is not a Nightshift shift: take no punch list as yours unless the prompt says so.", project, server)
+}
+
+fn told(what_for: &str, project: Option<&str>, server: &str) -> String {
+    let mut parts = vec![what_for.to_owned()];
     if let Some(name) = project {
         parts.push(format!("The project is {name}. Act only on this project."));
     }

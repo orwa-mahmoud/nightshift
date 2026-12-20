@@ -8,8 +8,8 @@ use super::{
     QUESTION_TOOL,
 };
 
-/// What an agent with no one to ask is told when it asks: the action is refused, and the run goes on.
-const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled run works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
+/// What an agent with no one to ask is told when it asks: the action is refused, and the work goes on.
+const UNATTENDED_REFUSAL: &str = "No one is here to answer: this scheduled prompt works unattended, so the action is refused. Carry on without it, and record what was refused and why.";
 
 impl Chat {
     pub(super) fn launch(&self, id: &str) -> Result<Arc<dyn Agent>, ChatError> {
@@ -32,11 +32,11 @@ impl Chat {
         let name = folder_for(summary.project_id.as_deref()).and_then(|(_, n)| n);
         let server = text("MCP_SERVER_NAME");
         let instructions = [
-            Some(domain::instructions(
-                summary.purpose,
-                name.as_deref(),
-                server,
-            )),
+            Some(if unattended.is_some() {
+                domain::scheduled_instructions(name.as_deref(), server)
+            } else {
+                domain::instructions(summary.purpose, name.as_deref(), server)
+            }),
             handoff,
         ]
         .into_iter()
