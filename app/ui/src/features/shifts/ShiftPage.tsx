@@ -1,4 +1,5 @@
 import type { FindingKind, ReceiptDocument, ShiftDiffResponse } from "@contracts/shifts";
+import type { TimelineResponse } from "@contracts/timeline";
 import { DIFF_PROBLEMS, SHIFT_PATHS, SHIFT_STATES } from "@contracts/shifts";
 import { InlineText } from "@shared/markdown/InlineText";
 import { DESTINATION_KINDS } from "@contracts/delegation";
@@ -6,7 +7,7 @@ import { GUIDE_TARGET_ATTRIBUTE, guideTarget } from "@shared/delegation/guidance
 import { useNamedRecord } from "@shared/delegation/use-named-record";
 import { ACTION_KINDS } from "@contracts/catalog";
 import { NAMESPACES } from "@core/constants";
-import { ActionIcon, Badge, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Code, Group, ScrollArea, SimpleGrid, Stack, Text, Tooltip } from "@mantine/core";
 import { getJson } from "@shared/api/client";
 import { fillPath } from "@shared/api/paths";
 import { enumOf, optionalWholeNumberArgument } from "@shared/catalog/arguments";
@@ -26,10 +27,17 @@ import { projectShiftPath } from "@shared/project-tabs";
 import { SHIFTS_PAGE_PATHS } from "./paths";
 import { useShift, useShiftDiff, useTimeline } from "./api";
 import { neverWorked, paceOf } from "./shift-insights";
-import { AttemptLanes } from "./AttemptLanes";
+import { atWork } from "./at-work";
+import { CarriedWork } from "./CarriedWork";
+import { Competitions } from "./Competitions";
+import { castOf } from "./floor/cast";
+import { useCastSeats } from "./floor/characters";
+import { PausedShift } from "./PausedShift";
+import { PauseHistory } from "./PauseHistory";
+import { AgentLine } from "./AgentLine";
+import { StandingBadge } from "./shift-list";
 import { WaitingChanges } from "./WaitingChanges";
 import { ItemCards, Moments, ShiftHero, ShiftMeta } from "./shift-overview";
-import { SHIFT_STATE_COLORS } from "./ShiftsPanel";
 import { ShiftActions } from "./shift-panels";
 import { evidenceGroups, LOG_RECORDS, type LogRecord, LogReader, receiptLabel, receiptOrder, ReceiptReader, Snags } from "./shift-records";
 import { FindingsDialog, ShiftReviewCard } from "./shift-review";
@@ -48,6 +56,8 @@ import layout from "./shift-layout.module.css";
 
 /** How much of a patch an agent reads back from shift.diff at a time when it names no length, so a large change does not flood its context; it reads on from `next`. */
 const AGENT_PATCH_CHARS = 20_000;
+
+const NO_SEATS: TimelineResponse["seats"] = [];
 
 /** The shift's timeline the plugin draws in the shift's receipts folder. */
 const TIMELINE_IMAGE = "timeline.svg";
@@ -135,7 +145,10 @@ export const ShiftPage = () => {
   const events = useMemo(() => timeline.data?.events ?? [], [timeline.data]);
   const decisionCounts = timeline.data?.decisions;
   const pace = useMemo(() => paceOf(events, decisionCounts ?? { parked: 0, answered: 0 }), [events, decisionCounts]);
-  const [section, show] = useViewParam<ShiftSection>("section", Object.values(SECTIONS));
+  // An agent has the one item its shift gave it, and no list of its own.
+  const ofAgent = shift.data !== undefined && shift.data.parentId !== null;
+  const sections = useMemo(() => Object.values(SECTIONS).filter((each) => !(ofAgent && each === SECTIONS.items)), [ofAgent]);
+  const [section, show] = useViewParam<ShiftSection>("section", sections);
   // What is open belongs to the shift it was opened in: another shift starts with nothing open.
   const [opened, setOpened] = useState<{ readonly shiftId: string; readonly receiptId: string | null; readonly log: LogRecord | null }>({ shiftId, receiptId: null, log: null });
   const here = opened.shiftId === shiftId ? opened : { shiftId, receiptId: null, log: null };
@@ -207,6 +220,14 @@ export const ShiftPage = () => {
   );
   // A refresh that is still answering for the shift just left never shows under this shift's address.
   const data = shift.data?.id === shiftId ? shift.data : undefined;
+  const seats = useCastSeats(timeline.data?.seats ?? NO_SEATS);
+  const ownModel = data?.models[0];
+  // Beside its role and item an agent needs no number to tell it from another of its model.
+  const cast = useMemo(() => {
+    const told = castOf(events, seats, ownModel);
+    return { ...told, figures: told.figures.map((figure) => ({ ...figure, twin: null })) };
+  }, [events, seats, ownModel?.host, ownModel?.model]);
+  const work = useMemo(() => atWork({ state: data?.state ?? SHIFT_STATES.notArmed }, data?.items ?? [], timeline.data), [data?.state, data?.items, timeline.data]);
   const decisions = useShiftDecisions(projectId, data, events);
   // An earlier id of a filed shift answers with the one it has now, and the address follows it.
   const movedTo = shift.data !== undefined && !shift.isPlaceholderData && data === undefined ? shift.data.id : null;
@@ -246,25 +267,27 @@ export const ShiftPage = () => {
             name={data.title}
             trail={trail}
             status={
-              <Badge variant="light" color={SHIFT_STATE_COLORS[data.state]} style={{ flex: "none" }}>
-                {t(`state.${data.state}`)}
-              </Badge>
+              <StandingBadge shift={data} />
             }
           />
+          <AgentLine projectId={projectId} agent={data} />
           <ShiftMeta shift={data} pace={pace} />
           <PageAction label={t("floor.open")} icon={<IconCube size={16} />} onClick={() => void navigate(floorPath)} />
-          <ShiftHero shift={data} pace={pace} />
+          <ShiftHero shift={data} pace={pace} work={work} cast={cast} />
           <div className={layout.split}>
             <aside className={layout.aside}>
+              <PausedShift projectId={projectId} shift={data} />
               <WaitingChanges shift={data} projectId={projectId} />
+              <CarriedWork projectId={projectId} carried={data.carried} />
               {/* A shift no agent has worked has nothing to review until something is parked on it. */}
               {!(neverWorked(data) && data.review.findings.length === 0) && <ShiftReviewCard shift={data} onOpenReceipt={setReceiptId} onList={(kind) => { setListed({ shiftId, kind }); }} />}
-              <ShiftActions shift={data} projectId={projectId} />
+              <ShiftActions shift={data} projectId={projectId} work={work} />
+              <PauseHistory history={data.history} />
             </aside>
             <Stack gap="lg" className={layout.main}>
-              <ViewSwitch label={data.title} value={section} onChange={show} options={Object.values(SECTIONS).map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
-              {section === SECTIONS.items && <ItemCards shift={data} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
-              {section === SECTIONS.items && <AttemptLanes projectId={projectId} shift={data} />}
+              <ViewSwitch label={data.title} value={section} onChange={show} options={sections.map((value) => ({ value, label: sectionLabels[value], icon: SECTION_ICONS[value] }))} />
+              {section === SECTIONS.items && <ItemCards shift={data} work={work} cast={cast} timeline={timeline.data} pace={pace} onOpen={setReceiptId} />}
+              {section === SECTIONS.items && <Competitions projectId={projectId} shift={data} />}
               {section === SECTIONS.timeline && (
                 <Stack gap="md">
                   <EvidenceImage src={receiptImageUrl(projectId, shiftId, TIMELINE_IMAGE)} label={t("tabs.timeline")} fileName={TIMELINE_IMAGE} optional />

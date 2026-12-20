@@ -77,6 +77,31 @@ pub fn reference(title: &str, target: &str, status: &str, date: &str) -> String 
     )
 }
 
+/// A reference read back: the record's title, where it is now, how it stood and the day it was filed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reference {
+    pub title: String,
+    /// The link as written, relative to the file that holds the reference.
+    pub target: String,
+    pub status: String,
+    pub date: String,
+}
+
+/// The reference the line `line` holds; `None` for any other line.
+#[must_use]
+pub fn read_reference(line: &str) -> Option<Reference> {
+    let rest = line.trim().trim_start_matches("- ");
+    let (title, rest) = rest.strip_prefix(REFERENCE)?.split_once("](")?;
+    let (target, rest) = rest.split_once(") · ")?;
+    let (status, date) = rest.split_once(" when filed on ")?;
+    Some(Reference {
+        title: title.to_owned(),
+        target: target.replace("%20", " "),
+        status: status.to_owned(),
+        date: date.trim().to_owned(),
+    })
+}
+
 /// Whether a file where a decision was holds only the reference to where it went.
 #[must_use]
 pub fn is_reference(text: &str) -> bool {
@@ -593,6 +618,24 @@ mod tests {
             "open",
             "2026-12-12",
         )
+    }
+
+    #[test]
+    fn a_reference_is_read_back_as_it_was_written() {
+        let line = super::reference(
+            "Keep [the] column",
+            "../../staging/drafts/keep it.md#carried-1a2b",
+            "open",
+            "2026-12-20",
+        );
+        let read = super::read_reference(&format!("  - {line}")).expect("a reference");
+        assert_eq!(read.title, "Keep the column");
+        assert_eq!(read.target, "../../staging/drafts/keep it.md#carried-1a2b");
+        assert_eq!(
+            (read.status.as_str(), read.date.as_str()),
+            ("open", "2026-12-20")
+        );
+        assert_eq!(super::read_reference("- [x] **1. Done.**"), None);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { classNames } from "@core/class-names";
 import { Group, SegmentedControl, Tooltip } from "@mantine/core";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import classes from "./view-switch.module.css";
 
 export interface ViewOption<V extends string> {
@@ -40,21 +40,29 @@ const optionLabel = <V extends string>(option: ViewOption<V>, iconsOnly: boolean
 };
 
 /** One view of a page at a time: a switch between its views, each with its icon. */
-export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => (
-  <SegmentedControl
-    classNames={{
-      root: classNames(classes.root, inBar ? classes.bar : classes.glass),
-      indicator: classes.indicator,
-      label: classNames(classes.label, iconsOnly ? classes.icon : undefined),
-      control: classes.control,
-    }}
-    style={{ alignSelf: inBar ? "center" : "flex-start" }}
-    aria-label={label}
-    value={value}
-    onChange={(chosen) => {
-      const option = options.find((candidate) => candidate.value === chosen);
-      if (option !== undefined) onChange(option.value);
-    }}
-    data={options.map((option) => ({ value: option.value, label: optionLabel(option, iconsOnly) }))}
-  />
-);
+export const ViewSwitch = <V extends string>({ label, value, options, onChange, inBar = false, iconsOnly = false }: Readonly<Props<V>>) => {
+  const root = useRef<HTMLDivElement>(null);
+  // In a bar too narrow for every view, the chosen one is brought into sight.
+  useEffect(() => {
+    if (inBar) root.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [inBar, value]);
+  return (
+    <SegmentedControl
+      ref={root}
+      classNames={{
+        root: classNames(classes.root, inBar ? classes.bar : classes.glass),
+        indicator: classes.indicator,
+        label: classNames(classes.label, iconsOnly ? classes.icon : undefined),
+        control: classes.control,
+      }}
+      style={{ alignSelf: inBar ? "center" : "flex-start" }}
+      aria-label={label}
+      value={value}
+      onChange={(chosen) => {
+        const option = options.find((candidate) => candidate.value === chosen);
+        if (option !== undefined) onChange(option.value);
+      }}
+      data={options.map((option) => ({ value: option.value, label: optionLabel(option, iconsOnly) }))}
+    />
+  );
+};

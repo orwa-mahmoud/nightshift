@@ -28,7 +28,8 @@ the command again. `--no-open` prints the link without opening the browser, `--p
 ## Where things are
 
 A project opens on its own pages: **Plans** holds the work that waits for Start, **Shifts** every shift that
-is not filed yet, paused and finished ones included, and **History** what was filed. A shift's page has its
+is not filed yet, paused and finished ones included, **Archive** every filed shift, and **History** what
+the summarized ones delivered, with time and tokens by shift and by model. A shift's page has its
 items, receipts, decisions, messages, log and timeline, and **Stop the shift**.
 
 When an agent asks for a longer shift or another rule, its page shows the change with **Accept** and

@@ -97,7 +97,8 @@
       "decisions": "Decisions",
       "findings": "Findings",
       "history": "History",
-      "health": "Health"
+      "health": "Health",
+      "archive": "Archive"
     },
     "missing": "That project is not in your project list."
   },

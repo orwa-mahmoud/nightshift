@@ -73,6 +73,8 @@
     "setTeam": "选择协调者和构建者",
     "acceptSuggestions": "在计划中采用建议",
     "tryAgent": "用一个很小的请求试用代理",
+    "resumeShift": "继续已暂停的班次",
+    "stopAgent": "停止班次中的一个代理",
     "setRoles": "选择谁负责计划的所有条目",
     "setCompetition": "设置条目的竞赛",
     "setRepositories": "选择条目工作的仓库"
@@ -128,5 +130,10 @@
     "delegation": "你的委托",
     "setting": "你的设置"
   },
-  "allowed": "已允许：{{what}}"
+  "allowed": "已允许：{{what}}",
+  "target": {
+    "agent": "条目 {{number}} 的{{who}} · 班次 {{title}}",
+    "only": "只有这个代理停止，班次和其他代理继续。",
+    "agents_other": "一起停止的还有 {{count}} 个工作中的代理：{{names}}。"
+  }
 }
