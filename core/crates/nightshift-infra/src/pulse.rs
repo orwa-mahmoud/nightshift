@@ -89,12 +89,44 @@ pub fn owner_ok(site: &Site, session: &str) -> bool {
 /// Seconds between two activity events of one session.
 const ACTIVITY_EVERY: i64 = 60;
 
-/// Write the liveness pulse, `epoch session`, while the shift is armed, has open boxes and this
-/// session owns it.
+/// The word a pulse ends with while the tool call it was written for runs.
+const CALL: &str = "call";
+
+/// Write the liveness pulse of a tool call that ended, `epoch session`, while the shift is armed,
+/// has open boxes and this session owns it.
 ///
 /// # Errors
 /// The pulse file could not be written.
 pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
+    beat(site, session, false)
+}
+
+/// The same for a tool call that begins now, `epoch session call`: however long it runs, its time
+/// is work. Before the first call has ended there is no silence to tell it from.
+///
+/// # Errors
+/// The pulse file could not be written.
+pub fn begin(site: &Site, session: &str) -> std::io::Result<()> {
+    if crate::shift_records::pulse_epoch(site).is_none() {
+        return Ok(());
+    }
+    beat(site, session, true)
+}
+
+/// The last sign of work on the shift before `now`: the pulse of its session, or what one of its
+/// agents wrote since.
+fn last_work(site: &Site, pulse: i64, now: i64) -> i64 {
+    let shift = site.selected_shift().unwrap_or_default();
+    agents::of(site, &shift)
+        .iter()
+        .filter_map(|agent| agents::last_wrote(site, agent))
+        .filter_map(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .filter_map(|at| i64::try_from(at.as_secs()).ok())
+        .fold(pulse, i64::max)
+        .min(now)
+}
+
+fn beat(site: &Site, session: &str, begins: bool) -> std::io::Result<()> {
     if session.is_empty() || !armed(site) {
         return Ok(());
     }
@@ -117,11 +149,22 @@ pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
     }
     let now = epoch_now();
     // One activity event a minute per session is enough to tell work from a pause.
-    let previous = fs::read_to_string(&pulse).ok().and_then(|t| {
+    let last = fs::read_to_string(&pulse).ok().and_then(|t| {
         let mut w = t.split_whitespace();
         let at: i64 = w.next()?.parse().ok()?;
-        (w.next() == Some(session)).then_some(at)
+        Some((at, w.next() == Some(session), w.next() == Some(CALL)))
     });
+    // Between two calls the session thinks for minutes at most: a longer silence was no work.
+    if let Some((at, _, running)) = last {
+        let window = crate::idle::window(site) * 60;
+        if now - at > window && (begins || !running) {
+            let from = last_work(site, at, now);
+            if now - from > window {
+                shift_history::quiet(site, from, now)?;
+            }
+        }
+    }
+    let previous = last.filter(|(_, same, _)| *same).map(|(at, ..)| at);
     if previous.is_none_or(|at| now - at >= ACTIVITY_EVERY) {
         let item = crate::usage::active(site).unwrap_or_default();
         crate::events::record(
@@ -135,7 +178,12 @@ pub fn emit(site: &Site, session: &str) -> std::io::Result<()> {
             ),
         );
     }
-    fs::write(&pulse, format!("{now} {session}\n"))
+    let call = if begins {
+        format!(" {CALL}")
+    } else {
+        String::new()
+    };
+    fs::write(&pulse, format!("{now} {session}{call}\n"))
 }
 
 /// Whether the owner wants usage measured for this session's reading: armed, no stop-work order,

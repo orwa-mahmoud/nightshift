@@ -492,6 +492,21 @@ pub fn resume(site: &Site, at: Option<i64>) -> io::Result<()> {
     }
 }
 
+/// Every moment the marks and the resumes name.
+pub(crate) fn recorded_moments(site: &Site) -> impl Iterator<Item = i64> {
+    let resumes = dir(site).map(|d| d.join(RESUMES)).filter(|f| !is_link(f));
+    let text = marks_text(site)
+        + "\n"
+        + &resumes
+            .and_then(|f| fs::read_to_string(f).ok())
+            .unwrap_or_default();
+    let all: Vec<i64> = text
+        .lines()
+        .filter_map(|l| digits(l.split('\t').next()?))
+        .collect();
+    all.into_iter()
+}
+
 /// The most recent recorded pause.
 #[must_use]
 pub fn last_pause(site: &Site) -> Option<i64> {

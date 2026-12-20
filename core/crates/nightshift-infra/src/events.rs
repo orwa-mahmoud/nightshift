@@ -57,6 +57,17 @@ pub fn append_in(
     note: Note<'_>,
     id: Option<String>,
 ) -> io::Result<Option<Event>> {
+    append_dated(dir, writer, note, id, crate::clock::epoch_now())
+}
+
+/// The same for what happened at `at`.
+fn append_dated(
+    dir: &Path,
+    writer: &str,
+    note: Note<'_>,
+    id: Option<String>,
+    at: i64,
+) -> io::Result<Option<Event>> {
     let file = dir.join(stream_name(writer));
     if let Some(named) = &id {
         // Already recorded under its own id: a second copy would differ only in its time.
@@ -67,7 +78,7 @@ pub fn append_in(
     }
     let event = Event {
         id: id.unwrap_or_else(crate::ids::random_id),
-        at: crate::clock::epoch_now(),
+        at,
         kind: note.kind,
         worker: note.worker.to_owned(),
         item: note.item.to_owned(),
@@ -114,6 +125,17 @@ fn ends_torn(stream: &mut fs::File) -> io::Result<bool> {
 pub fn record(site: &Site, writer: &str, note: Note<'_>) {
     let kind = note.kind.word();
     if let Err(e) = append(site, writer, note) {
+        eprintln!("nightshift: the {kind} event was not recorded for {writer}: {e}");
+    }
+}
+
+/// [`record`] for what happened at `at` and is only written down now.
+pub fn record_at(site: &Site, writer: &str, note: Note<'_>, at: i64) {
+    let kind = note.kind.word();
+    let Some(dir) = site.path("events") else {
+        return;
+    };
+    if let Err(e) = append_dated(&dir, writer, note, None, at) {
         eprintln!("nightshift: the {kind} event was not recorded for {writer}: {e}");
     }
 }

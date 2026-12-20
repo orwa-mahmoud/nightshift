@@ -45,6 +45,14 @@ pub fn state(site: &Site) -> RunState {
     run_records::run_state(markers, false, unfinished(site))
 }
 
+/// Whether the shift's work is done, its session clocked out or not: every item is ticked, and the
+/// evidence its owner asked for is there.
+#[must_use]
+pub fn done(site: &Site) -> bool {
+    state(site) == RunState::Ended
+        || (unfinished(site) == Some(false) && crate::evidence::hold(site).is_none())
+}
+
 /// Whether the shift left its work with items still to do: it can be resumed, and nothing of it
 /// is filed until its owner files it for good.
 #[must_use]
@@ -114,12 +122,47 @@ pub fn pause(site: &Site, why: PauseWhy, said: &str, at: i64) -> io::Result<bool
     } else {
         format!("{}: {said}", why.reason())
     };
-    events::record(
+    events::record_at(
         site,
         &events::writer("runtime"),
         events::note(kind, "", "", &reason),
+        at,
     );
     Ok(true)
+}
+
+/// How long after work was last seen the records of that same work may still be written, in seconds.
+const SETTLES: i64 = 60;
+
+/// Nothing worked on the shift from `from` to `to`, and it is at work again: the gap is a pause in
+/// its history and its readings. One that falls inside a pause or a usage limit adds nothing.
+///
+/// # Errors
+/// The pause could not be recorded.
+pub fn quiet(site: &Site, from: i64, to: i64) -> io::Result<()> {
+    if usage::dir(site).is_none_or(|d| d.join(usage::PAUSE_OPEN).is_file()) {
+        return Ok(());
+    }
+    // The pause begins once the last work is written down, or it would end with those records.
+    let from = usage::recorded_moments(site)
+        .filter(|at| (from..from + SETTLES).contains(at))
+        .max()
+        .unwrap_or(from)
+        + 1;
+    if from >= to {
+        return Ok(());
+    }
+    let reason = PauseWhy::Quiet.reason();
+    usage::open_pause(site, reason, from)?;
+    usage::resume(site, Some(to))?;
+    let writer = events::writer("runtime");
+    for (kind, reason, at) in [
+        (Kind::Paused, reason, from),
+        (Kind::Started, "the shift resumed", to),
+    ] {
+        events::record_at(site, &writer, events::note(kind, "", "", reason), at);
+    }
+    Ok(())
 }
 
 /// The shift ends with work left at `at`, for the reason its stop-work order gives.
