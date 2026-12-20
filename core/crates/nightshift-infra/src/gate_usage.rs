@@ -55,7 +55,7 @@ pub fn mark_arm_at(site: &Site, transcripts: &[&Path], at: i64) -> std::io::Resu
     for t in transcripts.iter().filter(|t| t.is_file()) {
         let bytes = fs::metadata(t)?.len();
         let segments = dir.join(nightshift_domain::layout::SEGMENTS_FILE);
-        let id = t.display().to_string();
+        let id = usage::transcript_id(t);
         let table = fs::read_to_string(&segments).unwrap_or_default();
         if !table.lines().any(|l| l.starts_with(&format!("{id}\t"))) {
             let mut f = fs::OpenOptions::new()

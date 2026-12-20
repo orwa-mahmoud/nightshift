@@ -526,7 +526,11 @@ impl<'a> Guard<'a> {
             self.run_rel()
                 .and_then(|rel| self.canon(&self.ns().join(rel).display().to_string()))
         } else {
-            self.canon(cand)
+            // A folder the same command makes first is not there to be resolved yet.
+            self.canon(cand).or_else(|| {
+                self.lex_target(cand)
+                    .map(|path| crate::paths::resolved_as_far(Path::new(&path)))
+            })
         };
         let Some(canon) = canon else {
             return false;

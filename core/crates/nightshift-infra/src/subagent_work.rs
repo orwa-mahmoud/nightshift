@@ -91,7 +91,7 @@ pub fn bind(run: &Site, id: &str, host: &str, transcript: &Path) -> io::Result<(
 
 /// The bytes of `transcript` the run has not read yet, as text.
 fn unread(run: &Site, transcript: &Path) -> String {
-    let read: usize = usage::offset(run, &transcript.display().to_string())
+    let read: usize = usage::offset(run, &usage::transcript_id(transcript))
         .parse()
         .unwrap_or(0);
     let bytes = fs::read(transcript).unwrap_or_default();
@@ -100,7 +100,7 @@ fn unread(run: &Site, transcript: &Path) -> String {
 
 /// Whether the transcript holds work the run has not counted.
 fn grew(run: &Site, transcript: &Path) -> bool {
-    let read: u64 = usage::offset(run, &transcript.display().to_string())
+    let read: u64 = usage::offset(run, &usage::transcript_id(transcript))
         .parse()
         .unwrap_or(0);
     fs::metadata(transcript).is_ok_and(|m| m.len() > read)

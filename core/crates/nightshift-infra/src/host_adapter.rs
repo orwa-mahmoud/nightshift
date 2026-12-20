@@ -325,7 +325,7 @@ fn record_line(
 
 /// Take the reading of what the Claude Code transcript `path` gained since the last one.
 pub(crate) fn read_transcript(site: &Site, path: &Path) -> io::Result<()> {
-    let id = path.display().to_string();
+    let id = usage::transcript_id(path);
     let Some(reading) =
         usage::read_claude(path, &usage::offset(site, &id), &usage::carry(site, &id))
     else {
@@ -543,7 +543,7 @@ impl HostAdapter for Claude {
         let transcript = Path::new(source);
         let given = crate::subagent_work::answered_for(site, transcript);
         for (path, agent) in &given {
-            usage::hand_over(site, &path.display().to_string())?;
+            usage::hand_over(site, &usage::transcript_id(path))?;
             crate::subagent_work::catch_up(site, agent)?;
         }
         let elsewhere = usage::handed_over(site);

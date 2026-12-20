@@ -976,6 +976,13 @@ fn segment_cell(site: &Site, id: &str, column: usize) -> Option<String> {
         .map(|l| l.split('\t').nth(column).unwrap_or("").to_owned())
 }
 
+/// The name a run's table of readings keeps the transcript at `path` under: its path, spelled one way,
+/// as Windows takes both `/` and `\\` between folders and a host may write either.
+#[must_use]
+pub fn transcript_id(path: &Path) -> String {
+    path.components().collect::<PathBuf>().display().to_string()
+}
+
 /// The byte offset the transcript `id` was last read to; `0` for one never read.
 #[must_use]
 pub fn offset(site: &Site, id: &str) -> String {
