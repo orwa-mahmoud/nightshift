@@ -743,7 +743,11 @@ pub fn ask_owner(
             Some(AskSetting {
                 key: parts.next()?.to_owned(),
                 value: parts.next()?.to_owned(),
-                source: parts.next()?.to_owned(),
+                // The app's contract calls a shift's own rules file `run`.
+                source: match parts.next()? {
+                    "shift" => "run".to_owned(),
+                    other => other.to_owned(),
+                },
             })
         })
         .collect();
