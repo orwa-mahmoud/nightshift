@@ -697,7 +697,7 @@ impl Scheduler {
     }
 
     fn fire_plan(s: &Schedule, started: i64) {
-        let started_run = match (&s.project_path, &s.plan) {
+        let started_shift = match (&s.project_path, &s.plan) {
             (Some(project), Some(plan)) => check(&Wanted::of(s)).and_then(|seat| {
                 let env = super::agents::environment_for(&seat.host, seat.connection.as_deref())?;
                 let request = super::run_actions::Start {
@@ -720,7 +720,7 @@ impl Scheduler {
                 s.id
             )),
         };
-        let recorded = match started_run {
+        let recorded = match started_shift {
             Ok(shift) => add_run(s, started, None, None, Some(&shift)),
             Err(e) => {
                 eprintln!("ns ui: the scheduled plan {} did not start: {e}", s.id);

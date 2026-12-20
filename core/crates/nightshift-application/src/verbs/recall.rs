@@ -103,8 +103,8 @@ pub fn run(args: &[String]) -> u8 {
         Err(e) => return usage(&e),
     };
     match search(&site, &asked) {
-        None => println!("unavailable: this computer keeps no earlier session of this run; carry on from the run's records"),
-        Some(0) => println!("nothing found: the run's earlier session on this computer does not mention it"),
+        None => println!("unavailable: this computer keeps no earlier session of this shift; carry on from the shift's records"),
+        Some(0) => println!("nothing found: the shift's earlier session on this computer does not mention it"),
         Some(_) => {}
     }
     0

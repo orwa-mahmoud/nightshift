@@ -12,7 +12,7 @@ use nightshift_domain::draft::{Kind as DraftKind, State as DraftState};
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::{RunState, Sender};
+use nightshift_domain::shift_records::{Sender, ShiftState};
 use nightshift_infra::labels::Labels;
 
 use super::contract::value;
@@ -78,7 +78,7 @@ impl<'a> Project<'a> {
     fn running(&self) -> Vec<Value> {
         self.shifts
             .iter()
-            .filter(|r| r.state == RunState::Armed)
+            .filter(|r| r.state == ShiftState::Armed)
             .map(|r| run_json(self.summary, r))
             .collect()
     }
@@ -100,7 +100,7 @@ impl<'a> Project<'a> {
             },
             "openFindings": { "total": self.findings.len(), "link": self.tab(find::FINDINGS_TAB) },
             "plansWaiting": waiting,
-            "lastRun": self.shifts.iter().find(|r| r.state != RunState::Armed)
+            "lastRun": self.shifts.iter().find(|r| r.state != ShiftState::Armed)
                 .map(|r| run_json(self.summary, r)),
         })
     }
@@ -206,7 +206,7 @@ impl<'a> Project<'a> {
         out.extend(self.open_questions());
         for r in self.shifts.iter().filter(|r| r.archive.is_none()) {
             let left = r.count(ItemState::Open);
-            if r.state == RunState::Stopped && left > 0 {
+            if r.state == ShiftState::Stopped && left > 0 {
                 let why = format!("This shift is stopped with {left} items open");
                 let link = find::run_path(&self.summary.id, &r.id);
                 out.push(self.pressing(3, &r.title, why, link));

@@ -14,7 +14,7 @@ use std::time::SystemTime;
 use nightshift_domain::cleanup::{judge, Facts, Guard, Standing, Verdict};
 use nightshift_domain::lifecycle::{FileClass, Lifecycle as Kind, Release};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::lock::{alive, PidLock};
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
@@ -133,10 +133,10 @@ fn standing(run: &Run) -> Standing {
     }
     let open = run.items.iter().any(|i| i.state == ItemState::Open);
     match run.state {
-        RunState::Armed => Standing::Working,
-        RunState::Stopped => Standing::Resumable,
-        RunState::Ended | RunState::NotArmed if open => Standing::Resumable,
-        RunState::Ended | RunState::NotArmed => Standing::Finished,
+        ShiftState::Armed => Standing::Working,
+        ShiftState::Stopped => Standing::Resumable,
+        ShiftState::Ended | ShiftState::NotArmed if open => Standing::Resumable,
+        ShiftState::Ended | ShiftState::NotArmed => Standing::Finished,
     }
 }
 
@@ -285,13 +285,13 @@ impl Scan {
 pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let table = crate::ports::ShippedLifecycle.classes()?;
     let shared_site = Site::open(workspace, None).map_err(|e| e.to_string())?;
-    let all = runs::all(workspace).map_err(|e| format!("the runs cannot be read: {e:?}"))?;
+    let all = runs::all(workspace).map_err(|e| format!("the shifts cannot be read: {e:?}"))?;
     let chosen: Vec<&Run> = all
         .iter()
         .filter(|r| named.is_none_or(|n| r.run_name == n || r.id == n))
         .collect();
     if let Some(n) = named.filter(|_| chosen.is_empty()) {
-        return Err(format!("no run {n} in {}", workspace.display()));
+        return Err(format!("no shift {n} in {}", workspace.display()));
     }
     let mut scan = Scan {
         settings: Settings::of(&shared_site),
@@ -650,7 +650,7 @@ mod tests {
         match std::fs::remove_dir_all(&root) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => panic!("an earlier run's folder {} stayed: {e}", root.display()),
+            Err(e) => panic!("an earlier shift's folder {} stayed: {e}", root.display()),
         }
         let ns = root.join(".nightshift");
         std::fs::create_dir_all(ns.join("shifts/night/runtime")).unwrap();

@@ -24,8 +24,8 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    archive, control, gate_usage, lease, prefs, receipts, records, run_page, setup, shift_records,
-    state_dir, usage, work_target as targets,
+    archive, control, gate_usage, lease, prefs, receipts, records, setup, shift_page,
+    shift_records, state_dir, usage, work_target as targets,
 };
 
 use super::Opts;
@@ -306,7 +306,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     };
     m.state(v);
     m.plan_room(v);
-    if let Err(code) = m.select_run(v) {
+    if let Err(code) = m.select_shift(v) {
         return code;
     }
     m.work_mode(v);

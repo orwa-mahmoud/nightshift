@@ -172,7 +172,7 @@ fn an_ended_shift_moves_its_closed_records() {
 }
 
 #[test]
-fn a_finished_run_moves_whole() {
+fn a_finished_shift_moves_whole() {
     compare_writes_as(
         "archive-receipts",
         "arc-finished",

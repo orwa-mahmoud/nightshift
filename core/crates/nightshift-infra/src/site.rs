@@ -120,15 +120,17 @@ impl Site {
                     Ok(site.for_shift(&n))
                 } else {
                     Err(format!(
-                        "no run named {n}; runs: {}",
+                        "no shift named {n}; shifts: {}",
                         if list.is_empty() { "none" } else { &list }
                     ))
                 }
             }
             None if runs.len() == 1 => Ok(site.for_shift(&runs[0])),
-            None if runs.is_empty() => Err("no runs yet; start a plan with ns start-shift".into()),
+            None if runs.is_empty() => {
+                Err("no shifts yet; start a plan with ns start-shift".into())
+            }
             None => Err(format!(
-                "several runs and none named; name one with --shift: {list}"
+                "several shifts and none named; name one with --shift: {list}"
             )),
         }
     }
@@ -146,7 +148,7 @@ impl Site {
     }
 
     /// Whether a shift is armed and has not ended: in the run named or the only run, or, with
-    /// several runs and none named, in any of them.
+    /// several shifts and none named, in any of them.
     #[must_use]
     pub fn is_live(&self) -> bool {
         if self.keeps_shifts() && self.selected_shift().is_none() {

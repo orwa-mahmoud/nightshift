@@ -321,7 +321,7 @@ fn from_run(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>),
         } else {
             runs.join(" ")
         };
-        return Err(refused(2, &format!("no run named {run}; runs: {list}")));
+        return Err(refused(2, &format!("no shift named {run}; shifts: {list}")));
     }
     let one = site.for_shift(run);
     if one.is_live() {

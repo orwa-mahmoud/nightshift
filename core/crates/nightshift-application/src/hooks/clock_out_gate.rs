@@ -13,8 +13,8 @@ use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
-use nightshift_infra::run_page::REVIEW_DISPOSITIONS;
 use nightshift_infra::shift_end::{self, rule};
+use nightshift_infra::shift_page::REVIEW_DISPOSITIONS;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::{
@@ -522,7 +522,7 @@ fn not_owned(gate: &Gate<'_>, caller: &Caller) -> Option<Answer> {
     // An agent is let go at its first stop; its coordinator ticks the item.
     let run = gate.site.selected_shift()?;
     if gate.site.layout().agent_field(&run, "parent").is_some() {
-        let _ = shift_end::end(&gate.site, "helper stopped");
+        let _ = shift_end::end(&gate.site, "agent stopped");
         return Some(Answer::Release);
     }
     None
@@ -788,7 +788,7 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     }
     let worked = nightshift_infra::agents::worked_items(&gate.site, &gate.site.selected_shift()?);
     let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
-    let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
+    let open: Vec<Open> = nightshift_domain::shift_records::items(Some(&list))
         .into_iter()
         .filter(|item| item.state == ItemState::Open)
         .map(|item| Open {
@@ -802,7 +802,7 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     }
     let behind = open.iter().filter(|item| !item.at_work).count();
     gate.log(&format!(
-        "waiting on {} helper(s) still at work, {behind} item(s) after theirs — stop released with {} open; the shift stays armed",
+        "waiting on {} agent(s) still at work, {behind} item(s) after theirs — stop released with {} open; the shift stays armed",
         worked.len(),
         gate.open
     ));

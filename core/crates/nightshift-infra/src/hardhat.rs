@@ -381,7 +381,7 @@ impl<'a> Guard<'a> {
 
     /// Every run whose control files are guarded: each run folder of a workspace that keeps runs,
     /// and the run this session works on; the one place of an earlier layout.
-    fn guarded_runs(&self) -> Vec<Option<String>> {
+    fn guarded_shifts(&self) -> Vec<Option<String>> {
         if !self.site.keeps_shifts() {
             return vec![None];
         }
@@ -397,7 +397,7 @@ impl<'a> Guard<'a> {
     fn load_control(&self) -> Control {
         let mut c = Control::default();
         let ns = self.ns();
-        for run in self.guarded_runs() {
+        for run in self.guarded_shifts() {
             self.run_control(run.as_deref(), &ns, &mut c);
         }
         let shared = [

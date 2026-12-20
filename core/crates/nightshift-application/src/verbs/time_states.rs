@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::ports::Events as _;
 use nightshift_domain::time_states::{self, Claim, State, Stretch};
 use nightshift_infra::clock::{local_time, Precision};
-use nightshift_infra::receipts_index::run_intervals;
+use nightshift_infra::receipts_index::shift_intervals;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 
@@ -26,7 +26,7 @@ struct Lane {
 /// Each item's sessions, grouped by the worker that held them, laid over the run's claims.
 fn lanes(site: &Site, claims: &[Claim]) -> Vec<Lane> {
     let mut grouped: BTreeMap<(String, String), Vec<(i64, i64)>> = BTreeMap::new();
-    for r in run_intervals(site) {
+    for r in shift_intervals(site) {
         let (Ok(from), Ok(to)) = (r.start.parse::<i64>(), r.end.parse::<i64>()) else {
             continue;
         };
@@ -89,7 +89,7 @@ pub fn run(args: &[String]) -> u8 {
     let events = crate::ports::EventFiles(&site).read();
     let (claims, conflicts) = nightshift_infra::time_states::claims_from(&site, events);
     let lanes = lanes(&site, &claims);
-    let sessions: Vec<(String, i64, i64)> = run_intervals(&site)
+    let sessions: Vec<(String, i64, i64)> = shift_intervals(&site)
         .into_iter()
         .filter_map(|r| {
             let (from, to) = (r.start.parse::<i64>().ok()?, r.end.parse::<i64>().ok()?);

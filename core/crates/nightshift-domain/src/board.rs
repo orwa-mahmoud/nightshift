@@ -742,7 +742,7 @@ impl Board {
     /// The run the approved revision already started as, when it did: a second dispatch of the
     /// same approval answers it, never a second start.
     #[must_use]
-    pub fn started_run(&self) -> Option<&str> {
+    pub fn started_shift(&self) -> Option<&str> {
         let approved = self.approved.as_ref()?;
         self.dispatched
             .as_ref()

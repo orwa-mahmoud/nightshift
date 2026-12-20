@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::assignment::{self, Assignment, Unreadable};
 use crate::plan_edit::{self, Edit};
 use crate::plan_records::HostSeat;
-use crate::run_choices::{renamed, said, with_lines, HEADING};
+use crate::shift_choices::{renamed, said, with_lines, HEADING};
 use crate::worker_seats::{self, Seat};
 
 pub(crate) const MAIN: &str = "Main";

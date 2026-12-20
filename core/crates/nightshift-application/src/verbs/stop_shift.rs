@@ -111,7 +111,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     }
     shift_log::note(&site, reason);
     let agents = site.selected_shift().map_or(Ok(String::new()), |run| {
-        control::stop_run_agents(&site, &run, "stopped with its shift")
+        control::stop_agents(&site, &run, "stopped with its shift")
     });
     let agents = agents.unwrap_or_else(|lines| {
         rc = 2;
@@ -123,7 +123,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         .map_or(0, |t| punch::count_boxes(&t, ' '));
     println!("stopped {}", ns.display());
     if site.keeps_shifts() {
-        println!("run {}", site.selected_shift().unwrap_or_default());
+        println!("shift {}", site.selected_shift().unwrap_or_default());
     }
     println!("workspace {}", r.workspace.display());
     if r.host != r.workspace {
@@ -219,7 +219,10 @@ fn stop_named_agent(site: &Site, reason: &str) -> bool {
         return false;
     }
     if state != "stopped" {
-        println!("already done: helper {run} was already stopped");
+        println!(
+            "already done: {} was already stopped",
+            nightshift_domain::agent_line::words(&run)
+        );
         return true;
     }
     wait_worker(&pid)

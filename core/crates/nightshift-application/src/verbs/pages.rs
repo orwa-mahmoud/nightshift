@@ -58,7 +58,7 @@ pub fn run(args: &[String]) -> u8 {
         let one = site.for_shift(&run);
         let built = write_index(&one, false)
             .map_err(|e| e.to_string())
-            .and_then(|()| decision_pages::run_page(&one));
+            .and_then(|()| decision_pages::shift_page(&one));
         ok &= report(built);
     }
     ok &= report(decision_pages::pages(&site));

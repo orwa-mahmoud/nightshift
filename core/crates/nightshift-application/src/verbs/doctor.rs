@@ -91,7 +91,7 @@ pub fn run(args: &[String]) -> u8 {
     } else {
         named
     };
-    examine_runs(out, &site, &origin, &named)
+    examine_shifts(out, &site, &origin, &named)
 }
 
 /// The project, the run named and whether JSON is asked for, from the arguments; the exit
@@ -177,7 +177,7 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
 
 /// Examines a workspace that keeps runs: the run `named`, the selected one, every run one report
 /// each, or the workspace as a whole when it has at most one run.
-fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
+fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
     if !named.is_empty() {
         if let Err(e) = super::known_shift(site, named) {
             return fail(&e);
@@ -192,13 +192,13 @@ fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u
     let all = shifts(site.state());
     if all.len() > 1 {
         if !out.json {
-            println!("Nightshift Doctor: {} runs, one report each", all.len());
+            println!("Nightshift Doctor: {} shifts, one report each", all.len());
         }
         for (r, report) in all.iter().zip(side_by_side(&all, |r| {
             doctor::examine(&site.for_shift(r), origin)
         })) {
             if !out.json {
-                println!("\n== run {r}");
+                println!("\n== shift {r}");
             }
             out.one(Some(r), report);
         }

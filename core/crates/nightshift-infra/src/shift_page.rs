@@ -134,7 +134,7 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
 
 /// The run's state as its markers say it.
 #[must_use]
-pub fn run_state(site: &Site) -> &'static str {
+pub fn shift_state(site: &Site) -> &'static str {
     let plain = |key: &str| site.path(key).is_some_and(|p| is_plain_file(&p));
     if plain("stop") {
         "stopped"
@@ -265,7 +265,7 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
     } else {
         (None, None)
     };
-    let mut out = format!("# {name}\n\n- State: {}\n", run_state(site));
+    let mut out = format!("# {name}\n\n- State: {}\n", shift_state(site));
     for (label, value) in [
         ("Started", &started),
         ("Ended", &ended),

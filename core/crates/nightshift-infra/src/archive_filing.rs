@@ -294,7 +294,7 @@ impl Filing {
     ///
     /// # Errors
     /// A copy failed.
-    pub fn file_finished_run(
+    pub fn file_finished_shift(
         &mut self,
         run_dir: &Path,
         snag: Option<&Path>,
@@ -343,7 +343,7 @@ impl Filing {
     /// Drop a finished run's stubs, hidden and staging files and links, and remove the folder.
     /// A real file that could not be filed keeps it. Returns the line that reports the folder
     /// filed, when it is gone.
-    pub fn clear_finished_run(&mut self, run_dir: &Path) -> Option<String> {
+    pub fn clear_finished_shift(&mut self, run_dir: &Path) -> Option<String> {
         if self.blocked {
             return None;
         }
@@ -357,7 +357,7 @@ impl Filing {
                 continue;
             }
             let what = shown(&f);
-            self.keep(&what, "left in the run folder");
+            self.keep(&what, "left in the shift's folder");
             return None;
         }
         sweep(run_dir);
@@ -367,7 +367,7 @@ impl Filing {
             None
         } else {
             Some(format!(
-                "archive-receipts: filed the run folder {}",
+                "archive-receipts: filed the shift's folder {}",
                 shown(run_dir)
             ))
         }

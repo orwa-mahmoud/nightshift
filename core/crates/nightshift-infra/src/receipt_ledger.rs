@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::receipt_sessions as rs;
-use nightshift_domain::session_words::extra;
+use nightshift_domain::session_words::{extra, shift_of, SHIFT_FIELD};
 use nightshift_domain::usage_section::{section, Context};
 
 use crate::clock::{local_time, Precision};
@@ -318,8 +318,10 @@ pub fn add_session(receipt: &Path, label: &str, row: &str, run: Option<&str>) ->
     }
     let mut row = row.to_owned();
     if let Some(run) = run.filter(|r| !r.is_empty()) {
-        if extra(&row, "run").is_empty() {
-            row.push_str(" run=");
+        if shift_of(&row).is_empty() {
+            row.push(' ');
+            row.push_str(SHIFT_FIELD);
+            row.push('=');
             row.push_str(run);
         }
     }

@@ -8,6 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+use nightshift_domain::agent_line;
 use nightshift_domain::worker_choice::{extra_value, launch_choice, Choice, Kind};
 
 use crate::site::Site;
@@ -432,7 +433,7 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     );
     fs::write(&result, record).map_err(|e| Refused::NotStarted(e.to_string()))?;
     if let Some(agent) = site
-        .path("helper")
+        .path(nightshift_domain::layout::AGENT_RECORD)
         .filter(|h| crate::state_dir::is_plain_file(h))
     {
         let mut text =
@@ -558,7 +559,7 @@ pub fn custom_name_ok(name: &str) -> bool {
 /// program not on `PATH`.
 pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     if !custom_name_ok(name) {
-        return Err(format!("custom worker {name} is not a worker name"));
+        return Err(format!("custom agent {name} is not a worker name"));
     }
     site.path("rules")
         .filter(|r| crate::state_dir::is_plain_file(r))
@@ -582,27 +583,27 @@ pub fn custom_load(site: &Site, name: &str) -> Result<Custom, String> {
     };
     let command = get("command");
     if command.is_empty() {
-        return Err(format!("custom worker {name} is not defined in rules.json"));
+        return Err(format!("custom agent {name} is not defined in rules.json"));
     }
     if !command.contains("{prompt}") {
         return Err(format!(
-            "custom worker {name} command has no {{prompt}} placeholder"
+            "custom agent {name} command has no {{prompt}} placeholder"
         ));
     }
     if !command.contains("{workdir}") {
         return Err(format!(
-            "custom worker {name} command has no {{workdir}} placeholder"
+            "custom agent {name} command has no {{workdir}} placeholder"
         ));
     }
     let bin = command.split_whitespace().next().unwrap_or("").to_owned();
     if bin.contains('{') {
         return Err(format!(
-            "custom worker {name} command does not start with a program"
+            "custom agent {name} command does not start with a program"
         ));
     }
     if crate::hosts::on_path(&bin).is_none() {
         return Err(format!(
-            "custom worker {bin} is not installed or not on PATH"
+            "custom agent {bin} is not installed or not on PATH"
         ));
     }
     Ok(Custom {
@@ -750,7 +751,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
             carry: "",
         };
         if let Err(e) = crate::usage::record(site, &reading) {
-            eprintln!("ns: the custom worker's usage was not recorded: {e}");
+            eprintln!("ns: the custom agent's usage was not recorded: {e}");
         }
     }
     if rc != 0 {
@@ -760,7 +761,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
         parent_log(
             site,
             parent,
-            &format!("helper {agent} could not close its item's session"),
+            &agent_line::line(&agent, "could not close its item's session"),
         );
     }
     if let Some(ended) = site.path("ended") {
@@ -778,7 +779,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
     parent_log(
         site,
         parent,
-        &format!("helper {agent} clocked out: the worker finished"),
+        &agent_line::line(&agent, "clocked out: its process finished"),
     );
 }
 

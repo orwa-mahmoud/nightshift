@@ -55,7 +55,7 @@ pub fn run(args: &[String]) -> u8 {
     }
     match site.selected_shift() {
         Some(only) => print!("{}", status::report(&site.for_shift(&only))),
-        None => print!("{}", status::runs_only(&site)),
+        None => print!("{}", status::shifts_only(&site)),
     }
     0
 }

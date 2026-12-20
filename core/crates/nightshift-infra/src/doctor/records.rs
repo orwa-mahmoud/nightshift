@@ -93,7 +93,7 @@ pub(super) fn punch_counts(r: &mut Report, site: &Site, seen: &mut Seen) {
             && site.keeps_shifts()
             && nightshift_domain::layout::shifts(site.state()).is_empty()
         {
-            r.fact("no run on the site");
+            r.fact("no shift on the site");
             return;
         }
         r.broken("punch-list.md is missing");

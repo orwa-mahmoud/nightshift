@@ -443,7 +443,7 @@ fn resolve(c: &Call) -> Result<(Site, PathBuf, String), u8> {
     if site.path("decision-index").is_none() {
         return Err(refuse(
             "layout the workspace keeps no decision files",
-            "preview the move to run folders with ns migrate-state, make it with --apply",
+            "preview the move to the current layout with ns migrate-state, make it with --apply",
         ));
     }
     let by = if c.by.is_empty() {

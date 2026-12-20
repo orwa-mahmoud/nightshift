@@ -58,7 +58,9 @@ pub fn run(hook: &Hook) -> u8 {
         "its subagent finished"
     };
     if !shift_end::end(&run, summary) {
-        eprintln!("nightshift: helper {agent} was not clocked out after subagent {agent} stopped");
+        eprintln!(
+            "nightshift: the agent worked by subagent {agent} was not clocked out when it stopped"
+        );
     }
     0
 }

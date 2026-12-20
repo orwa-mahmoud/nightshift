@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::runs::Role;
 use nightshift_application::app::timeline;
-use nightshift_domain::run_timeline::{Moment, Seat};
+use nightshift_domain::shift_timeline::{Moment, Seat};
 
 use super::runs::{ready_project, run_error};
 use crate::Answer;
@@ -21,7 +21,7 @@ pub fn moment_json(m: &Moment) -> Value {
         "decisionId": m.decision_id,
         "title": m.title,
         "role": m.role.map(|r| Role::Agent(r).word()),
-        "lane": m.role.and_then(nightshift_domain::run_records::AgentRole::number),
+        "lane": m.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "failed": m.failed,
         "left": m.left.map(|w| value("LEAVE_REASONS", w.key())),
         "said": m.said,
@@ -35,7 +35,7 @@ fn seat_json(s: &Seat) -> Value {
         "to": s.to,
         "itemId": s.item_id,
         "role": s.role.map(|r| Role::Agent(r).word()),
-        "lane": s.role.and_then(nightshift_domain::run_records::AgentRole::number),
+        "lane": s.role.and_then(nightshift_domain::shift_records::AgentRole::number),
         "host": s.host,
         "model": s.model,
         "subagent": s.subagent,

@@ -1,7 +1,7 @@
 //! Where a shift would run: the workspace's state, the plan room, the run and its work target.
 
 use super::{
-    count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, run_page, setup,
+    count_boxes, exists_or_link, fs, prefs, propose, receipts, refuse_message, setup, shift_page,
     state_dir, work_mode, work_target, Command, Main, StateKind, Stdio, TargetError, Verdicts,
     WorkMode, LAYOUT_VERSION,
 };
@@ -58,7 +58,7 @@ impl Main<'_> {
     }
 
     /// One run with open work is the run; several are listed and refused.
-    pub(super) fn select_run(&mut self, v: &mut Verdicts) -> Result<(), u8> {
+    pub(super) fn select_shift(&mut self, v: &mut Verdicts) -> Result<(), u8> {
         if v.refused
             || crate::verbs::named_shift().is_some_and(|r| !r.is_empty())
             || !self.site.keeps_shifts()
@@ -82,8 +82,8 @@ impl Main<'_> {
                 continue;
             }
             facts.push(format!(
-                "run {run}: {}, {open} open",
-                run_page::run_state(&site)
+                "shift {run}: {}, {open} open",
+                shift_page::shift_state(&site)
             ));
             open_run = run;
         }
@@ -98,7 +98,9 @@ impl Main<'_> {
                 for f in &facts {
                     v.ok(f);
                 }
-                v.refuse("run-selection named runs have open work; choose a run before arming");
+                v.refuse(
+                    "shift-selection more than one shift has open work; choose one before arming",
+                );
                 Err(1)
             }
         }

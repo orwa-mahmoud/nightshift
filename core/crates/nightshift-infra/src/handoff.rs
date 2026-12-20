@@ -11,7 +11,7 @@ use nightshift_domain::punch::{self, ItemState};
 use crate::site::Site;
 
 /// The line the brief opens with, so a reader, and a test, can tell where it starts.
-pub const OPENS: &str = "Handoff from the run's records:";
+pub const OPENS: &str = "Handoff from the shift's records:";
 
 /// The brief for the site's run. A record the layout does not keep is left out.
 #[must_use]
@@ -21,7 +21,7 @@ pub fn brief(site: &Site) -> String {
     let mut out = format!("{OPENS}\n");
     let _ = writeln!(
         out,
-        "- Run: {} of the project at {}.",
+        "- Shift: {} of the project at {}.",
         if run.is_empty() { "the shift" } else { &run },
         site.workspace().display()
     );
@@ -71,7 +71,7 @@ pub fn brief(site: &Site) -> String {
         let _ = writeln!(out, "- Parked decisions: {parked}");
     }
     out.push_str(
-        "Read the contract, the item in hand and its receipt first, then check the work in the folder against the receipt before changing anything: the last session may have stopped mid-edit, and a step whose result you cannot see is checked where it lands before it is done again. Open a finished receipt, a log, another run or a helper's records only when the next step needs it. The earlier conversation is not part of this handoff and is not needed to carry on; if one specific question is left that the records cannot answer, `ns recall --find \"<words>\"` returns a short excerpt of this run's earlier session, when this computer still has it.",
+        "Read the contract, the item in hand and its receipt first, then check the work in the folder against the receipt before changing anything: the last session may have stopped mid-edit, and a step whose result you cannot see is checked where it lands before it is done again. Open a finished receipt, a log, another shift or an agent's records only when the next step needs it. The earlier conversation is not part of this handoff and is not needed to carry on; if one specific question is left that the records cannot answer, `ns recall --find \"<words>\"` returns a short excerpt of this run's earlier session, when this computer still has it.",
     );
     out
 }

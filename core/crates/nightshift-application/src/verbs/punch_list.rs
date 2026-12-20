@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{gates_block, item_text};
-use nightshift_domain::run_choices::Checks;
+use nightshift_domain::shift_choices::Checks;
 use nightshift_infra::pulse::checks::checks_of;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;

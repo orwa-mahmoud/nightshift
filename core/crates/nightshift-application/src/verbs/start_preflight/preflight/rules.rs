@@ -101,7 +101,7 @@ impl Main<'_> {
                 "settings settings/{name}.json over the team's rules.json"
             ));
         } else {
-            v.refuse(&format!("settings {name} cannot be used for this run"));
+            v.refuse(&format!("settings {name} cannot be used for this shift"));
             for p in problems {
                 println!("explain {p}");
             }

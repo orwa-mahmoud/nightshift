@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::clock::{local_time, Precision};
 use crate::receipt_ledger::{overlap, session_data};
-use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_page::REVIEW_DISPOSITIONS;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::{

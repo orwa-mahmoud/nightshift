@@ -132,7 +132,7 @@ pub fn run(args: &[String]) -> u8 {
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(
-                &format!("several runs and none named - set NIGHTSHIFT_SHIFT to one of: {runs}"),
+                &format!("several shifts and none named - set NIGHTSHIFT_SHIFT to one of: {runs}"),
                 1,
             );
         };

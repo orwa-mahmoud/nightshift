@@ -223,7 +223,7 @@ fn helped(name: &str, more: &str) -> Fixture {
         &format!("s1\nclaude\n1\nn1\n{me}\n\n"),
     );
     f.file(
-        "shifts/night-builder-bb22/runtime/helper",
+        "shifts/night-builder-bb22/runtime/agent",
         "parent=night\nitem=bb22\n",
     );
     f.file(AGENT_LEASE, &format!("h\ncodex\n1\nn2\n{me}\n\n"));

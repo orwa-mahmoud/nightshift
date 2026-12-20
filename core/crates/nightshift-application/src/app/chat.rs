@@ -636,7 +636,7 @@ impl Chat {
             .filter(|r| {
                 r.role == super::runs::Role::Shift
                     && r.archive.is_none()
-                    && r.state != nightshift_domain::run_records::RunState::Ended
+                    && r.state != nightshift_domain::shift_records::ShiftState::Ended
             })
             .map(|r| r.id.as_str())
             .collect();

@@ -148,8 +148,8 @@ fn refuse_live(name: &str, live: &str) -> Die {
     }
     hint(
         2,
-        format!("{name} is the punch list of live run {live}"),
-        format!("stop that run with ns stop-shift --shift {live}, then move the item"),
+        format!("{name} is the punch list of the live shift {live}"),
+        format!("stop it with ns stop-shift --shift {live}, then move the item"),
     )
 }
 

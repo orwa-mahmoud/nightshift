@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::layout::{LayoutTable, MARKS_FILE, PAUSES_FILE, RESUMES_FILE, STATE_FOLDER};
-use nightshift_domain::run_records as records;
-use nightshift_domain::run_timeline::{self, Moment, Records};
+use nightshift_domain::shift_records as records;
+use nightshift_domain::shift_timeline::{self, Moment, Records};
 
 use super::contract::value;
 use super::records::{
@@ -35,7 +35,8 @@ fn is_decision(name: &str) -> bool {
     has_extension(name, "md") && !name.starts_with('.') && name != "README.md"
 }
 
-/// The `run:` field of a decision's front matter: the shift it was parked in.
+/// The shift a decision's front matter says it was parked in: its `shift:` field, or the `run:` an
+/// earlier layout wrote.
 fn run_field(markdown: &str) -> String {
     let Some(rest) = markdown
         .strip_prefix("---\n")
@@ -45,7 +46,11 @@ fn run_field(markdown: &str) -> String {
     };
     rest.lines()
         .take_while(|l| l.trim_end() != "---")
-        .find_map(|l| l.strip_prefix("run:").map(|v| v.trim().to_owned()))
+        .find_map(|l| {
+            l.strip_prefix("shift:")
+                .or_else(|| l.strip_prefix("run:"))
+                .map(|v| v.trim().to_owned())
+        })
         .unwrap_or_default()
 }
 
@@ -172,7 +177,7 @@ fn read_shift(
 
 /// The word the contract gives a moment's kind.
 #[must_use]
-pub fn kind_word(kind: run_timeline::Kind) -> String {
+pub fn kind_word(kind: shift_timeline::Kind) -> String {
     value("TIMELINE_KINDS", kind.key()).to_owned()
 }
 
@@ -200,7 +205,7 @@ pub struct Timeline {
     /// Each item that comes after others, by id, with the ids of those items.
     pub after: Vec<(String, Vec<String>)>,
     /// Who held each item and when.
-    pub seats: Vec<run_timeline::Seat>,
+    pub seats: Vec<shift_timeline::Seat>,
 }
 
 /// The shift `run_id` belongs to: its id, its moments, its decisions counted, the order its
@@ -212,12 +217,12 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
     let table = layout()?;
     let (id, name, dir) = shift_of(project, &table, run_id)?.ok_or(RunError::NotFound)?;
     let records = read_shift(project, &table, id.clone(), &name, &dir)?;
-    let (parked, answered) = run_timeline::decision_counts(&records.decisions);
+    let (parked, answered) = shift_timeline::decision_counts(&records.decisions);
     Ok(Timeline {
-        moments: run_timeline::build(&records, kind_word),
+        moments: shift_timeline::build(&records, kind_word),
         decisions: DecisionCounts { parked, answered },
-        after: run_timeline::order(records.punch_list.as_deref()),
-        seats: run_timeline::seats(&records),
+        after: shift_timeline::order(records.punch_list.as_deref()),
+        seats: shift_timeline::seats(&records),
         run_id: id,
     })
 }
@@ -278,7 +283,7 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
         };
         if let Some(live) = rest.strip_prefix(&shifts) {
             let name = live.split('/').next().unwrap_or("");
-            if records::is_run_name(name) {
+            if records::is_shift_name(name) {
                 ids.push(name.to_owned());
             }
         } else if let Some(filed) = rest.strip_prefix(&archive) {
@@ -297,7 +302,7 @@ pub fn shifts_touched(project: &Path, paths: &[String]) -> Result<Vec<String>, R
 
 #[cfg(test)]
 mod tests {
-    use nightshift_domain::run_timeline::Kind;
+    use nightshift_domain::shift_timeline::Kind;
 
     use super::kind_word;
 

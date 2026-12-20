@@ -54,7 +54,7 @@ fn answer(one: &Path, parsed: &Bullet) -> Result<(), StoreError> {
 
 /// The run a decision file belongs to: an agent's parent, else the run itself.
 #[must_use]
-pub fn run_name(site: &Site) -> String {
+pub fn shift_name(site: &Site) -> String {
     let Some(run) = site.selected_shift() else {
         return String::new();
     };
@@ -149,7 +149,7 @@ pub fn store(site: &Site, bullet: &str) -> Result<(), StoreError> {
         return Err(failed("the decisions folder is a link"));
     }
     let context = || Context {
-        run: run_name(site),
+        run: shift_name(site),
         item: item_label(site),
         created: local_now(Precision::Minute),
     };

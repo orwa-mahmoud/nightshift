@@ -11,8 +11,8 @@ use nightshift_domain::decision::State as Standing;
 use nightshift_domain::find::Kind;
 use nightshift_domain::plan_records::Decision;
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
 use nightshift_domain::scheduled::parse_stamp;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_domain::told_commands;
 
 use nightshift_infra::labels::Labels;
@@ -106,21 +106,21 @@ pub(super) fn plain(title: &str) -> String {
         .join(" ")
 }
 
-fn state_word(state: RunState) -> &'static str {
+fn state_word(state: ShiftState) -> &'static str {
     match state {
-        RunState::Armed => "running",
-        RunState::Ended => "ended",
-        RunState::Stopped => "stopped",
-        RunState::NotArmed => "not started",
+        ShiftState::Armed => "running",
+        ShiftState::Ended => "ended",
+        ShiftState::Stopped => "stopped",
+        ShiftState::NotArmed => "not started",
     }
 }
 
 /// The states a list of runs can be asked for, as its argument names them.
-const RUN_STATES: [RunState; 4] = [
-    RunState::Armed,
-    RunState::Ended,
-    RunState::Stopped,
-    RunState::NotArmed,
+const RUN_STATES: [ShiftState; 4] = [
+    ShiftState::Armed,
+    ShiftState::Ended,
+    ShiftState::Stopped,
+    ShiftState::NotArmed,
 ];
 
 /// When a run's log says something last happened, as it was written.
@@ -139,7 +139,7 @@ pub(super) fn run_json(project: &Summary, run: &Run) -> Value {
         .items
         .iter()
         .find(|i| i.state == ItemState::Open)
-        .filter(|_| run.state == RunState::Armed)
+        .filter(|_| run.state == ShiftState::Armed)
         .map(|i| plain(&i.title));
     json!({
         "run": plain(&run.title), "project": project.name, "state": state_word(run.state),

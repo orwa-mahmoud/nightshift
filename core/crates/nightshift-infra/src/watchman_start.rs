@@ -90,7 +90,7 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
                 && pid != me
                 && is_watchman_command(cmd)
                 && has_arg(cmd, "project", "Project", &ws)
-                && (run.is_empty() || has_arg(cmd, "run", "Run", run))
+                && (run.is_empty() || has_arg(cmd, "shift", "Shift", run))
                 && crate::process::pid_alive(pid) == Alive::Yes;
             hit.then(|| pid.to_owned())
         })

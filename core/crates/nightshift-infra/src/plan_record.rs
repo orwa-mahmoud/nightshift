@@ -1,5 +1,5 @@
 //! A plan's record: one line per action, appended and never rewritten, saying who proposed it,
-//! who approved which revision, who started a run from it and who reviewed the outcome.
+//! who approved which revision, who started a shift from it and who reviewed the outcome.
 
 use std::fs;
 use std::io;
@@ -42,6 +42,34 @@ pub fn file(site: &Site, key: &str) -> Option<PathBuf> {
 pub fn staged_file(site: &Site, key: &str) -> Option<PathBuf> {
     site.path("plan-records")
         .map(|d| d.join(format!("{key}.md")))
+}
+
+/// What a line of the record says after the shift it is about, and what an earlier layout wrote.
+const SHIFT: &str = "shift ";
+const EARLIER_SHIFT: &str = "run ";
+
+/// The part of a record's line that names the shift `name`.
+#[must_use]
+pub fn shift_field(name: &str) -> String {
+    format!("{SHIFT}{name}")
+}
+
+/// The shift one part of a record's line names, in the current words or an earlier layout's.
+#[must_use]
+pub fn shift_named(part: &str) -> Option<&str> {
+    part.strip_prefix(SHIFT)
+        .or_else(|| part.strip_prefix(EARLIER_SHIFT))
+}
+
+/// The shift a line of the record says was started; `None` for a line of another action.
+#[must_use]
+pub fn started_shift(line: &str) -> Option<&str> {
+    line.strip_prefix("- started · ")?
+        .split(" · ")
+        .filter_map(shift_named)
+        .last()
+        .map(|name| name.trim_end_matches('\r'))
+        .filter(|name| !name.is_empty())
 }
 
 /// Append one attributed line to `record`, at `plan`'s revision, creating the record under the

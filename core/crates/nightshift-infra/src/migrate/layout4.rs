@@ -8,11 +8,11 @@
 //! the next one.
 
 use nightshift_domain::layout::{
-    is_per_shift, AGENTS_FOLDER, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER,
+    is_per_shift, AGENTS_FOLDER, AGENT_RECORD, HISTORY_SUBJECTS_FOLDER, LAYOUT_3_AGENTS_FOLDER,
     LAYOUT_3_RUNTIME_FOLDER, LAYOUT_3_SHIFTS_FOLDER, LAYOUT_VERSION, RUNTIME_FOLDER, SHIFTS_FOLDER,
     UNNAMED_SHIFT,
 };
-use nightshift_domain::run_records::{archive_date, AgentRole};
+use nightshift_domain::shift_records::{archive_date, AgentRole};
 
 use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
 
@@ -29,6 +29,8 @@ const UNKNOWN_ID: &str = "unknown";
 const OLD_RECORD: &str = "attempts.md";
 const OLD_ACCOUNTS: &str = "attempts";
 const OLD_ACCOUNT: &str = "attempt-";
+/// What layout 3 called the record of an agent.
+const OLD_AGENT_RECORD: &str = "helper";
 /// What layout 3 called the note of the verdicts a shift was told about.
 const OLD_TOLD: &str = "attempts-told";
 /// The words that record and the receipt's section opened with.
@@ -254,21 +256,31 @@ impl Plan<'_> {
             if let Some(runtime) =
                 self.sub(agent, (LAYOUT_3_RUNTIME_FOLDER, RUNTIME_FOLDER), moves, out)
             {
-                self.agent_record(&runtime, &now, out);
+                self.agent_record(&runtime, &now, moves, out);
             }
         }
     }
 
-    /// The `role=` line of the agent record in the runtime folder `runtime`, in the current words.
-    fn agent_record(&self, runtime: &str, agent_now: &str, out: &mut Vec<Record>) {
-        let Some(name) = self.record_name("helper") else {
+    /// The agent record in the runtime folder `runtime` under its current name, with its `role=`
+    /// line in the current words.
+    fn agent_record(
+        &self,
+        runtime: &str,
+        agent_now: &str,
+        moves: &mut Moves,
+        out: &mut Vec<Record>,
+    ) {
+        let Some(name) = self.record_name(AGENT_RECORD) else {
             return;
         };
-        let disk = self.abs(&under(runtime, &name));
-        if !is_plain_file(&disk) {
+        let place = Place {
+            disk: runtime,
+            now: &under(agent_now, RUNTIME_FOLDER),
+        };
+        let Some(disk) = self.renamed_file(place, (OLD_AGENT_RECORD, &name), moves, out) else {
             return;
-        }
-        let text = fs::read_to_string(&disk).unwrap_or_default();
+        };
+        let text = fs::read_to_string(self.abs(&disk)).unwrap_or_default();
         for line in text.lines() {
             let Some(role) = line.strip_prefix("role=") else {
                 continue;

@@ -1,6 +1,6 @@
 //! Messages between the owner and a running shift: one file per run that both sides append to and
 //! nobody rewrites, the owner's lines under `## Owner · <time>` and the worker's under
-//! `## Worker · <time>`, the text between headings kept exactly as written.
+//! `## Agent · <time>`, the text between headings kept exactly as written.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write as _};
@@ -21,7 +21,7 @@ impl Author {
     pub fn heading(self) -> &'static str {
         match self {
             Self::Owner => "## Owner · ",
-            Self::Worker => "## Worker · ",
+            Self::Worker => "## Agent · ",
         }
     }
 }

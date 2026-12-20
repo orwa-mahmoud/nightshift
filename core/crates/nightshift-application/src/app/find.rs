@@ -9,8 +9,8 @@ use serde_json::{json, Value};
 use nightshift_domain::calendar::{utc_epoch, utc_text};
 use nightshift_domain::find::{self as domain, Candidate, Facet, Kind, Outcome};
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::RunState;
-use nightshift_domain::run_review::{Check, FindingKind, Review};
+use nightshift_domain::shift_records::ShiftState;
+use nightshift_domain::shift_review::{Check, FindingKind, Review};
 use nightshift_domain::url_text::percent_encoded;
 
 use super::chat::{Chat, Summary};
@@ -123,12 +123,12 @@ fn candidate(place: Place, text: &[&str], facets: Vec<Facet>) -> Candidate<Place
     }
 }
 
-fn run_outcome(state: RunState) -> Vec<Outcome> {
+fn run_outcome(state: ShiftState) -> Vec<Outcome> {
     match state {
-        RunState::Armed => vec![Outcome::Running],
-        RunState::Stopped => vec![Outcome::Stopped],
-        RunState::Ended => vec![Outcome::Done],
-        RunState::NotArmed => Vec::new(),
+        ShiftState::Armed => vec![Outcome::Running],
+        ShiftState::Stopped => vec![Outcome::Stopped],
+        ShiftState::Ended => vec![Outcome::Done],
+        ShiftState::NotArmed => Vec::new(),
     }
 }
 

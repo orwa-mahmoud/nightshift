@@ -349,13 +349,13 @@ fn punch_list(site: &Site, kept: &mut Kept) -> Result<(String, PathBuf), Stop> {
         .filter(|p| p.is_file())
         .ok_or_else(|| {
             refuse(
-                "no run in hand holds a punch list",
+                "no shift in hand holds a punch list",
                 "name a plan with --plan instead",
             )
         })?;
     let name = site
         .selected_shift()
-        .map_or_else(|| "the punch list".to_owned(), |run| format!("run {run}"));
+        .map_or_else(|| "the punch list".to_owned(), |run| format!("shift {run}"));
     let id = drafts::put_in(site, kept, &file, &name).map_err(unwritten)?;
     Ok((id, file))
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nightshift_domain::leaving::Why;
-use nightshift_domain::run_timeline::Kind;
+use nightshift_domain::shift_timeline::Kind;
 use nightshift_infra::agents;
 use nightshift_infra::site::Site;
 

@@ -371,7 +371,7 @@ fn the_gate_finishes_an_interrupted_extension_and_keeps_the_earlier_of_an_unexpl
 /// An agent of item aa11 of `night`, as its own run folder records it.
 fn item_agent(f: &Fixture) {
     f.file(
-        "shifts/night/agents/builder-aa11/runtime/helper",
+        "shifts/night/agents/builder-aa11/runtime/agent",
         "parent=night\nitem=aa11\n",
     );
     f.file("shifts/night/agents/builder-aa11/runtime/.shift-armed", "");

@@ -147,7 +147,7 @@ fn relative_name(site: &Site, path: &Path) -> String {
 
 /// The run this read is for, when the layout keeps runs and one is selected: an item's agent reads
 /// the rules of the shift it works for.
-fn the_run(site: &Site) -> Option<String> {
+fn the_shift(site: &Site) -> Option<String> {
     if !site.keeps_shifts() {
         return None;
     }
@@ -157,8 +157,8 @@ fn the_run(site: &Site) -> Option<String> {
 /// Where the selected run keeps its own rules, whether or not it has written any; `None` when the
 /// layout keeps no runs or none is selected.
 #[must_use]
-pub fn run_file_path(site: &Site) -> Option<PathBuf> {
-    let run = the_run(site)?;
+pub fn shift_file_path(site: &Site) -> Option<PathBuf> {
+    let run = the_shift(site)?;
     let rules = site.table().path_at(LAYOUT_VERSION, "rules")?;
     let dir = shift_dir(site.state(), &run)?;
     Some(site.state().root().join(dir).join(rules))
@@ -168,14 +168,14 @@ fn run_file(site: &Site, shared: &Path) -> Option<PathBuf> {
     if site.path("rules").as_deref() != Some(shared) {
         return None;
     }
-    run_file_path(site).filter(|file| is_plain_file(file))
+    shift_file_path(site).filter(|file| is_plain_file(file))
 }
 
 fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     if site.path("rules").as_deref() != Some(shared) {
         return Ok(None);
     }
-    let Some(run) = the_run(site) else {
+    let Some(run) = the_shift(site) else {
         return Ok(None);
     };
     let Some(record) = site.for_shift(&run).path("member-settings") else {
@@ -194,7 +194,7 @@ fn member_file(site: &Site, shared: &Path) -> Result<Option<PathBuf>, String> {
     let file = dir.join(format!("{name}.json"));
     if !is_plain_file(&file) {
         return Err(format!(
-            "settings/{name}.json is selected for run {run} but is not there"
+            "settings/{name}.json is selected for shift {run} but is not there"
         ));
     }
     Ok(Some(file))

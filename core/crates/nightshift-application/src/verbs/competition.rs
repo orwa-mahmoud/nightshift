@@ -194,7 +194,7 @@ fn default_seat(it: &Item, id: &str) -> String {
         nightshift_infra::prefs::pref(
             &it.site,
             nightshift_domain::rules::AGENTS_BLOCK,
-            &format!("{}.{field}", nightshift_domain::run_records::BUILDER),
+            &format!("{}.{field}", nightshift_domain::shift_records::BUILDER),
         )
     };
     let clean = |v: String| Some(v).filter(|v| !matches!(v.as_str(), "" | "null"));
@@ -235,9 +235,7 @@ fn seat_args(spec: &str) -> Option<Vec<String>> {
 /// are relayed under that name.
 fn launch(it: &Item, id: &str, flag: &str, number: usize, spec: &str) -> bool {
     let Some(seat) = seat_args(spec) else {
-        println!(
-            "refuse {flag} {number} names no host or custom worker this project knows: {spec}"
-        );
+        println!("refuse {flag} {number} names no host or custom agent this project knows: {spec}");
         return false;
     };
     let exe = std::env::current_exe().unwrap_or_default();

@@ -134,7 +134,7 @@ const WEEKLY_LIMIT: &str = "You've hit your weekly limit · resets 9am (Asia/Dub
 /// A shift whose item `aa11` goes to a stand-in `claude` that waits `delay` seconds, prints the
 /// weekly limit as its result, and exits 1; the agent's timeline once that worker has ended.
 #[cfg(unix)]
-fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timeline::Moment> {
+fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::shift_timeline::Moment> {
     use std::os::unix::fs::PermissionsExt;
 
     let fixture = crate::competition::shift(
@@ -207,7 +207,7 @@ fn spent_agent(name: &str, delays: &[u32]) -> Vec<nightshift_domain::run_timelin
 #[test]
 fn an_agent_that_hits_the_weekly_limit_leaves_out_of_usage_however_soon_it_exits() {
     use nightshift_domain::leaving::Why;
-    use nightshift_domain::run_timeline::Kind;
+    use nightshift_domain::shift_timeline::Kind;
 
     for (name, delays) in [
         ("spent-at-once", &[0][..]),

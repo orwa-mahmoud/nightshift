@@ -18,7 +18,7 @@ use nightshift_domain::watch_reason;
 use crate::clock::epoch_now;
 use crate::policy_view::{settings, table_line};
 use crate::records::first_line;
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::work_mode::WorkMode;
@@ -55,7 +55,7 @@ pub fn missing(workspace: &Path) -> String {
 }
 
 /// The one-line summary of a run: its state, open item and deadline.
-fn run_summary(site: &Site, run: &str) -> String {
+fn shift_summary(site: &Site, run: &str) -> String {
     let r = site.for_shift(run);
     let state = if r.path("stop").is_some_and(|p| is_plain_file(&p)) {
         "stopped"
@@ -88,17 +88,17 @@ fn deadline(site: &Site) -> Option<String> {
 fn run_lines(out: &mut String, site: &Site, all: &[String]) {
     if all.len() > 1 {
         for run in all {
-            fact(out, &format!("run {run}"), &run_summary(site, run));
+            fact(out, &format!("shift {run}"), &shift_summary(site, run));
         }
     }
 }
 
 /// The report of a workspace with several runs and none named: the runs are the report.
 #[must_use]
-pub fn runs_only(site: &Site) -> String {
+pub fn shifts_only(site: &Site) -> String {
     let all = shifts(site.state());
     let mut out = format!(
-        "Nightshift Status\nWorkspace:   {}\nRuns:        {}\n\nfacts\n",
+        "Nightshift Status\nWorkspace:   {}\nShifts:      {}\n\nfacts\n",
         site.workspace().display(),
         all.len()
     );
@@ -106,7 +106,7 @@ pub fn runs_only(site: &Site) -> String {
     run_lines(&mut out, site, &all);
     fact(
         &mut out,
-        "run",
+        "shift",
         "none named (name one with --shift for its facts)",
     );
     out
@@ -490,7 +490,7 @@ fn facts(
     fact(out, "schema", &version_text(site).unwrap_or_default());
     run_lines(out, site, all);
     if all.len() > 1 {
-        fact(out, "run", &site.selected_shift().unwrap_or_default());
+        fact(out, "shift", &site.selected_shift().unwrap_or_default());
     }
     if !armed && open > 0 {
         fact(
@@ -627,7 +627,7 @@ fn work(out: &mut String, site: &Site) {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
     }
     for agent in agents::of(site, &site.selected_shift().unwrap_or_default()) {
-        fact(out, "helper", &agents::status_line(site, &agent));
+        fact(out, "agent", &agents::status_line(site, &agent));
     }
 }
 

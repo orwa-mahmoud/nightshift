@@ -708,7 +708,7 @@ fn record_started(file: &Path) -> Option<(String, String)> {
         let (mut run, mut revision) = (None, None);
         for part in line.split(" · ").skip(1) {
             let part = part.trim_end_matches('\r');
-            if let Some(r) = part.strip_prefix("run ") {
+            if let Some(r) = crate::plan_record::shift_named(part) {
                 run = Some(r.to_owned());
             } else if let Some(r) = part.strip_prefix("revision ") {
                 revision = Some(r.to_owned());
@@ -781,7 +781,7 @@ fn record_run(file: &Path) -> Option<String> {
             continue;
         }
         for part in line.split(" · ").skip(1) {
-            if let Some(r) = part.strip_prefix("run ") {
+            if let Some(r) = crate::plan_record::shift_named(part) {
                 run = Some(r.trim_end_matches('\r').to_owned());
             }
         }

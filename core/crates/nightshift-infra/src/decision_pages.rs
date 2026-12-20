@@ -169,7 +169,7 @@ fn table(columns: &[&str], rows: &Rows) -> String {
 ///
 /// # Errors
 /// The import or the page write failed.
-pub fn run_page(site: &Site) -> Result<(), String> {
+pub fn shift_page(site: &Site) -> Result<(), String> {
     let (Some(_run), Some(lot), Some(dir)) = (
         site.selected_shift(),
         site.path("parking-lot"),
@@ -270,7 +270,7 @@ pub fn pages(site: &Site) -> Result<(), String> {
     if index_file(site).is_none() {
         return Ok(());
     }
-    run_page(site)?;
+    shift_page(site)?;
     index_page(site)
 }
 

@@ -371,7 +371,7 @@ pub fn set_workers(project: &Path, body: &Value) -> Result<[records::RoleSeat; 3
     let mut args = base("agents", project);
     // The app's contract calls an item's Builder `helper`.
     let role = if role == "helper" {
-        nightshift_domain::run_records::BUILDER
+        nightshift_domain::shift_records::BUILDER
     } else {
         role
     };

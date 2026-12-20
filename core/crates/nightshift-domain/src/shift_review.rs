@@ -11,7 +11,7 @@ use crate::events::{Event, Kind};
 use crate::morning_read::gate_commands;
 use crate::observed::Outcome;
 use crate::punch::{self, ItemState};
-use crate::run_records::RunItem;
+use crate::shift_records::ShiftItem;
 
 /// The exit statuses a shell gives a command it could not run: not runnable, and not found.
 const NOT_RUNNABLE: [i64; 2] = [126, 127];
@@ -110,7 +110,7 @@ fn attempt(event: &Event) -> Attempt {
 }
 
 /// The item an event names: by its label, its id or its number.
-fn item_of(label: &str, punch_items: &[punch::Item], items: &[RunItem]) -> Option<String> {
+fn item_of(label: &str, punch_items: &[punch::Item], items: &[ShiftItem]) -> Option<String> {
     if label.is_empty() {
         return None;
     }
@@ -132,7 +132,7 @@ fn item_of(label: &str, punch_items: &[punch::Item], items: &[RunItem]) -> Optio
 /// Every check of the run: the shift's own first, then each item's in list order, the gate
 /// commands the punch list names before any other the log recorded for that item.
 #[must_use]
-pub fn checks(punch_list: Option<&str>, items: &[RunItem], events: &[Event]) -> Vec<Check> {
+pub fn checks(punch_list: Option<&str>, items: &[ShiftItem], events: &[Event]) -> Vec<Check> {
     let punch_text = punch_list.unwrap_or("");
     let punch_items = punch::items(punch_text);
     let gates = gate_commands(punch_text);
@@ -154,7 +154,7 @@ fn recorded_checks(
     events: &[Event],
     gates: &[String],
     punch_items: &[punch::Item],
-    items: &[RunItem],
+    items: &[ShiftItem],
 ) -> Vec<Recorded> {
     let mut recorded: Vec<Recorded> = Vec::new();
     let mut put = |item: Option<String>, command: &str, attempt: Attempt| {
@@ -182,7 +182,7 @@ fn recorded_checks(
         );
     }
     // A gate an agent typed itself is a check like any other.
-    for ran in crate::run_choices::gate_runs(events, gates) {
+    for ran in crate::shift_choices::gate_runs(events, gates) {
         let result = match ran.outcome {
             Outcome::Passed => CheckResult::Passed,
             Outcome::Failed => CheckResult::Failed,
@@ -211,7 +211,7 @@ fn cover_earlier_items(
     gates: &[String],
     events: &[Event],
     punch_items: &[punch::Item],
-    items: &[RunItem],
+    items: &[ShiftItem],
     recorded: &mut Vec<Recorded>,
 ) {
     let mut covered: Vec<Recorded> = Vec::new();
@@ -257,7 +257,7 @@ fn cover_earlier_items(
 /// The checks of one item, or of the shift for `None`: an item's gate commands first, then the
 /// other commands the log recorded for it.
 fn item_checks(
-    item: Option<&RunItem>,
+    item: Option<&ShiftItem>,
     gates: &[String],
     recorded: &[Recorded],
     out: &mut Vec<Check>,
@@ -411,7 +411,7 @@ pub fn not_verified(receipt: &str) -> Option<String> {
 }
 
 /// A finding about `item`.
-fn of_item(item: &RunItem, kind: FindingKind, note: Option<String>) -> Finding {
+fn of_item(item: &ShiftItem, kind: FindingKind, note: Option<String>) -> Finding {
     Finding {
         kind,
         item_id: Some(item.id.clone()),
@@ -425,7 +425,7 @@ fn of_item(item: &RunItem, kind: FindingKind, note: Option<String>) -> Finding {
 /// What the summary says about one item: failed, finished, and unverified with what its receipt
 /// or its checks leave unverified.
 fn item_findings(
-    item: &RunItem,
+    item: &ShiftItem,
     receipts: &[(String, String)],
     checks: &[Check],
     findings: &mut Vec<Finding>,
@@ -469,7 +469,7 @@ fn item_findings(
 /// decisions and its morning pages.
 #[must_use]
 pub fn review(
-    items: &[RunItem],
+    items: &[ShiftItem],
     receipts: &[(String, String)],
     checks: &[Check],
     decisions: &[OpenDecision],
@@ -532,7 +532,7 @@ mod tests {
     use super::{checks, not_verified, review, CheckResult, FindingKind, OpenDecision};
     use crate::events::Event;
     use crate::punch::ItemState;
-    use crate::run_records::items;
+    use crate::shift_records::items;
 
     const PUNCH: &str = "# Punch List — Export\n\n## Gates\n\nItem gate: `npm run lint` and `npm test`\n\n## Items\n\n- [x] **1. Write the export.** <!-- id: w1ex -->\n- [x] **2. Keep the heading.** <!-- id: n2co -->\n- [ ] **3. Name the file.** <!-- id: f3na -->\n- [-] **4. Sort the rows.** <!-- id: s4ro -->\n";
 

@@ -195,10 +195,10 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
     }
     assert_eq!(read(&f, "shifts/night/runtime/shift-log.md"), "- started\n");
     assert_eq!(
-        read(&f, "shifts/night/agents/builder-ab12/runtime/helper"),
+        read(&f, "shifts/night/agents/builder-ab12/runtime/agent"),
         "parent=night\nitem=ab12\n"
     );
-    assert!(there(&f, "shifts/night/agents/review-ab12/runtime/helper"));
+    assert!(there(&f, "shifts/night/agents/review-ab12/runtime/agent"));
     let state = f
         .project
         .join(".nightshift")
@@ -210,7 +210,7 @@ fn a_live_shift_moves_whole_with_its_agents_and_its_competition() {
         "the agent's record names its log where it is now"
     );
     assert_eq!(
-        read(&f, "shifts/night/agents/builder2-cd34/runtime/helper"),
+        read(&f, "shifts/night/agents/builder2-cd34/runtime/agent"),
         "parent=night\nitem=cd34\nrole=builder2\nseat=claude\n",
         "a candidate's Builder keeps its number"
     );

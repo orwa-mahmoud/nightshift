@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use nightshift_domain::events::Kind;
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::observed::{self, Observation, Reported};
-use nightshift_domain::run_choices::RAN_GATES;
+use nightshift_domain::shift_choices::RAN_GATES;
 use serde_json::Value;
 
 use crate::hook_io::field;

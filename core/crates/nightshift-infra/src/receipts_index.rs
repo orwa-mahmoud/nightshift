@@ -101,7 +101,7 @@ pub fn morning_names(dir: &Path) -> Vec<String> {
 
 /// The run whose receipts a folder holds, or empty for a workspace that keeps one shift.
 #[must_use]
-pub fn owner_run(dir: &Path) -> String {
+pub fn owner_shift(dir: &Path) -> String {
     let parent = dir.parent();
     let shaped = dir.file_name().is_some_and(|n| n == "receipts")
         && parent
@@ -407,7 +407,7 @@ impl Gathered {
                 time.conflicts.join(", ")
             );
         }
-        out.push_str("| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
+        out.push_str("| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n");
         out.push_str(&index::rows(
             &self.rows,
             &index::coordination(&self.intervals),
@@ -496,7 +496,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
         crate::receipt_ledger::rename_receipts(site)?;
     }
     let date = shift_date(site);
-    let owner = owner_run(&dir);
+    let owner = owner_shift(&dir);
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
@@ -509,7 +509,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     if remaining && g.rows.is_empty() {
         remove_stale(&index_file);
         remove_stale(&dir.join("timeline.svg"));
-        run_page(site);
+        shift_page(site);
         return Ok(());
     }
     let page = g.page(
@@ -520,7 +520,7 @@ pub fn write_index(site: &Site, remaining: bool) -> io::Result<()> {
     );
     write::replace(&index_file, &page)?;
     let stamped = stamp_nav(&dir, &g.nav, site.path("punch-list").as_deref());
-    run_page(site);
+    shift_page(site);
     stamped
 }
 
@@ -562,19 +562,19 @@ fn gather(
 
 /// Every session interval of the run's items, read without writing anything.
 #[must_use]
-pub fn run_intervals(site: &Site) -> Vec<Interval> {
+pub fn shift_intervals(site: &Site) -> Vec<Interval> {
     let dir = crate::receipts::dir(site);
     let punch = site
         .path("punch-list")
         .and_then(|p| fs::read_to_string(p).ok())
         .unwrap_or_default();
-    gather(site, &dir, &punch, &owner_run(&dir), false, false).map_or_default(|g| g.intervals)
+    gather(site, &dir, &punch, &owner_shift(&dir), false, false).map_or_default(|g| g.intervals)
 }
 
 /// The run's overview page follows its index; a page that cannot be written leaves the index.
-fn run_page(site: &Site) {
-    if let Err(e) = crate::run_page::write_page(site) {
-        eprintln!("ns: the run page was not written: {e}");
+fn shift_page(site: &Site) {
+    if let Err(e) = crate::shift_page::write_page(site) {
+        eprintln!("ns: the shift's page was not written: {e}");
     }
 }
 
@@ -625,7 +625,7 @@ pub fn write_archive_index(dir: &Path, date: &str, open: &[String]) -> io::Resul
     if !is_plain_folder(dir) || is_link(&index_file) {
         return Ok(());
     }
-    let owner = owner_run(dir);
+    let owner = owner_shift(dir);
     let mut g = Gathered::new();
     for (label, receipt) in filed_receipts(dir) {
         let name = receipt

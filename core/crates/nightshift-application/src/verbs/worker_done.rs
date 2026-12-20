@@ -38,8 +38,11 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
     if agent && !ended {
         // The agent's ending records the worker's usage before it closes the run.
-        if !shift_end::end(&site, "the worker finished") {
-            eprintln!("worker-done: helper {run} was not clocked out");
+        if !shift_end::end(&site, "its process finished") {
+            eprintln!(
+                "worker-done: {} was not clocked out",
+                nightshift_domain::agent_line::words(run)
+            );
         }
         return;
     }
@@ -57,11 +60,11 @@ fn after_worker(workspace: &str, run: &str, rc: i32, nonce: &str) {
     }
 }
 
-/// `ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]`.
+/// `ns worker-done <result> <status> [<workspace> <shift> [<lease nonce>]]`.
 pub fn run(args: &[String]) -> u8 {
     let Some(result) = args.first() else {
         eprintln!(
-            "worker-done: usage: ns worker-done <result> <status> [<workspace> <run> [<lease nonce>]]"
+            "worker-done: usage: ns worker-done <result> <status> [<workspace> <shift> [<lease nonce>]]"
         );
         return 2;
     };
@@ -81,7 +84,7 @@ pub fn run(args: &[String]) -> u8 {
 /// <output> <status>`.
 pub fn run_custom(args: &[String]) -> u8 {
     let [result, ns, parent, agent, worker, log, format, input, output, rc] = args else {
-        eprintln!("custom-done: usage: ns custom-done <result> <state-folder> <parent> <helper> <worker> <log> <format> <input> <output> <status>");
+        eprintln!("custom-done: usage: ns custom-done <result> <state-folder> <shift> <agent> <custom agent> <log> <format> <input> <output> <status>");
         return 2;
     };
     let rc = status(Some(rc));

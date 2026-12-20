@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 const ROLES: [&str; 3] = [
     "coordinator",
-    nightshift_domain::run_records::BUILDER,
+    nightshift_domain::shift_records::BUILDER,
     "reviewer",
 ];
 

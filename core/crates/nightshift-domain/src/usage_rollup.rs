@@ -116,7 +116,7 @@ pub fn place(s: &Spend, at: &Place) -> Placed {
 
 /// A run's usage.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunTotals {
+pub struct ShiftTotals {
     pub project_id: String,
     pub run: String,
     pub filed: bool,
@@ -130,7 +130,7 @@ pub struct Overview {
     pub total: Totals,
     /// `(project id, name, totals)`, by name.
     pub by_project: Vec<(String, String, Totals)>,
-    pub by_run: Vec<RunTotals>,
+    pub by_run: Vec<ShiftTotals>,
     /// `(model, host when every session named one host, totals)`, by model.
     pub by_model: Vec<(String, Option<String>, Totals)>,
     /// By teammate, the sessions no teammate ran last.
@@ -204,7 +204,7 @@ fn add_run(o: &mut Overview, s: &Placed) {
         .find(|r| r.project_id == s.project_id && r.run == s.run)
     {
         Some(r) => r.totals = r.totals.plus(&s.totals),
-        None => o.by_run.push(RunTotals {
+        None => o.by_run.push(ShiftTotals {
             project_id: s.project_id.clone(),
             run: s.run.clone(),
             filed: s.filed,

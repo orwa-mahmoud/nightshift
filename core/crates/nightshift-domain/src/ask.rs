@@ -180,7 +180,7 @@ pub fn shown_notice(title: &str, id: &str, until: &str, on_timeout: OnTimeout) -
     let then = match on_timeout {
         OnTimeout::Default => "With no answer by then, apply your default; an answer that comes later will reach you as a message, to rework what the default touched.".to_owned(),
         OnTimeout::Defer => "With no answer by then, leave it undecided, build nothing on a guess for it, and carry on with other work; the answer will reach you as a message.".to_owned(),
-        OnTimeout::Wait => format!("This run waits for the owner: work other items meanwhile, and with nothing else to do run `ns decide {id} wait` until it is answered."),
+        OnTimeout::Wait => format!("This shift waits for the owner: work other items meanwhile, and with nothing else to do run `ns decide {id} wait` until it is answered."),
     };
     format!("The decision '{title}' ({id}) is on the owner's screen until {until}. Keep working on other items until it is answered. {then}")
 }
@@ -192,7 +192,7 @@ pub fn expired_notice(title: &str, id: &str, minutes: i64, on_timeout: OnTimeout
     match on_timeout {
         OnTimeout::Default => format!("No answer from the owner on '{title}' ({id}) after {minutes} {unit}. Apply your default. The decision stays open, and a later answer will reach you as a follow-up message."),
         OnTimeout::Defer => format!("No answer from the owner on '{title}' ({id}) after {minutes} {unit}. It stays undecided: do not apply a default, and carry on with work that does not depend on it. The answer will reach you as a message."),
-        OnTimeout::Wait => format!("No answer from the owner yet on '{title}' ({id}) after {minutes} {unit}. This run waits for it: carry on with work that does not depend on it, and with nothing else to do run `ns decide {id} wait` until it is answered."),
+        OnTimeout::Wait => format!("No answer from the owner yet on '{title}' ({id}) after {minutes} {unit}. This shift waits for it: carry on with work that does not depend on it, and with nothing else to do run `ns decide {id} wait` until it is answered."),
     }
 }
 

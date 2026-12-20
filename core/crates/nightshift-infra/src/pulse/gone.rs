@@ -3,15 +3,19 @@
 
 use crate::agents::{self, Gone};
 use crate::site::Site;
+use nightshift_domain::agent_line;
 
 fn line(site: &Site, punch: &str, gone: &Gone) -> String {
     let Gone { agent, item } = gone;
     let host = agents::worker_result(site, agent, "host").unwrap_or_default();
     let after = agents::taken_over_by(punch, item, &host).map_or_else(
-        || "The item names nobody to take over: read its worker-output.log, then start it again or work it yourself.".to_owned(),
+        || "The item names nobody to take over: read the worker-output.log in its folder, then start the agent again or work the item yourself.".to_owned(),
         |command| format!("Hand the item to its fallback now, before you review or merge anything: {command}"),
     );
-    format!("helper {agent} is gone: its process ended before item {item} was done. {after}")
+    format!(
+        "{} is gone: its process ended before the item was done. {after}",
+        agent_line::title(agent)
+    )
 }
 
 /// A line for each agent of the run whose process is gone, said once: the shift log then has it.

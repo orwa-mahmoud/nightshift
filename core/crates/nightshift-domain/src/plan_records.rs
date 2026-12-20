@@ -358,7 +358,9 @@ pub fn decision(path: &str, markdown: &str) -> Option<Decision> {
         answer,
         text,
         status: field("status"),
-        run: field("run"),
+        run: Some(field("shift"))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| field("run")),
         item: field("item"),
         by: field("by"),
         created: field("created"),
@@ -443,7 +445,7 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
     let workers = parsed
         .as_ref()
         .and_then(|v| v.get(crate::rules::AGENTS_BLOCK));
-    ["coordinator", crate::run_records::BUILDER, "reviewer"].map(|role| {
+    ["coordinator", crate::shift_records::BUILDER, "reviewer"].map(|role| {
         let seat = workers.and_then(|w| w.get(role));
         ["host", "model", "effort"].map(|f| {
             seat.and_then(|s| s.get(f))

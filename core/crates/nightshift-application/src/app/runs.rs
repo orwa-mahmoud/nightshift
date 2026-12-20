@@ -8,10 +8,10 @@ use nightshift_domain::layout::{
     LayoutTable, AGENTS_FOLDER, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER,
 };
 use nightshift_domain::punch::ItemState;
-use nightshift_domain::run_records::{
-    self as records, AgentRole, RunItem, RunState, Sender, Tokens,
+use nightshift_domain::shift_records::{
+    self as records, AgentRole, Sender, ShiftItem, ShiftState, Tokens,
 };
-use nightshift_domain::run_review as review;
+use nightshift_domain::shift_review as review;
 use nightshift_infra::record_files;
 use serde_json::{json, Value};
 
@@ -129,9 +129,9 @@ pub struct Run {
     pub role: Role,
     pub parent_id: Option<String>,
     pub item_id: Option<String>,
-    pub state: RunState,
+    pub state: ShiftState,
     pub title: String,
-    pub items: Vec<RunItem>,
+    pub items: Vec<ShiftItem>,
     pub receipts: Vec<ReceiptLink>,
     pub evidence: Vec<EvidenceLink>,
     pub snags: Option<Snags>,
@@ -159,7 +159,7 @@ impl Run {
     #[must_use]
     pub fn is_empty_and_unstarted(&self) -> bool {
         self.archive.is_none()
-            && self.state == RunState::NotArmed
+            && self.state == ShiftState::NotArmed
             && self.items.is_empty()
             && self.working_seconds == 0
     }
@@ -354,7 +354,7 @@ fn load(
         ended: present(&at("ended")?)?,
         armed: present(&at("armed")?)?,
     };
-    let state = records::run_state(markers, who.archive.is_some());
+    let state = records::shift_state(markers, who.archive.is_some());
     let shift_name = records::agent_name_parts(&who.run_name)
         .map_or_else(|| who.run_name.clone(), |(s, _, _)| s);
     let sessions: Vec<&str> = session_texts.iter().map(String::as_str).collect();
@@ -395,7 +395,7 @@ fn shift_and_agents(
     filed: Option<&Filed>,
     out: &mut Vec<Run>,
 ) -> Result<(), RunError> {
-    if !records::is_run_name(name) {
+    if !records::is_shift_name(name) {
         return Ok(());
     }
     let archive = filed.map(|f| f.archive.as_str());
@@ -403,7 +403,7 @@ fn shift_and_agents(
         Some(f) => (f.live_name(table)?, f.day(table)?),
         None => (name.to_owned(), None),
     };
-    let id = records::shift_run_id(archive, name);
+    let id = records::listed_shift_id(archive, name);
     // An agent writes its sessions into its shift's receipts, so both read them from there.
     let sessions: Vec<String> = receipts_of(table, project, dir)?
         .into_iter()
@@ -425,9 +425,9 @@ fn shift_and_agents(
         let Some((role, item)) = records::agent_dir_parts(&folder) else {
             continue;
         };
-        let run_name = records::agent_run_name(&called, role, &item);
+        let run_name = records::agent_name(&called, role, &item);
         let who = Identity {
-            id: records::shift_run_id(archive, &records::agent_run_name(name, role, &item)),
+            id: records::listed_shift_id(archive, &records::agent_name(name, role, &item)),
             archive: archive.map(str::to_owned),
             filed_on: filed_on.clone(),
             role: Role::Agent(role),
@@ -572,8 +572,8 @@ pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     // The first thing the log says happened: a background start records none of its own.
     let started = events.iter().map(|e| e.at).min().unwrap_or(now);
     let at =
-        nightshift_domain::run_choices::standing(checks, &events, &gates, &ticked, started, now);
-    let live = run.state == RunState::Armed;
+        nightshift_domain::shift_choices::standing(checks, &events, &gates, &ticked, started, now);
+    let live = run.state == ShiftState::Armed;
     Ok(Some(json!({
         "checks": checks.to_json(),
         "lastRanAt": at.last.map(nightshift_domain::calendar::utc_text),
@@ -716,7 +716,7 @@ pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunErr
     let table = layout()?;
     let worktree = text(&run.dir.join(in_run(&table, "shift-worktree")?))?;
     let branch = text(&run.dir.join(in_run(&table, "shift-branch")?))?;
-    let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
+    let Some(at) = records::shift_branch(worktree.as_deref(), branch.as_deref()) else {
         return Ok(Err(NoDiff::NoBranch));
     };
     let cwd = at

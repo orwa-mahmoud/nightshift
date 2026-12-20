@@ -118,7 +118,7 @@ fn usable(rule: &Rule, value: Option<&Value>) -> Result<(), String> {
 /// The rules file a change of `scope` is written to.
 fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
     match scope {
-        Scope::Shift => rules_loader::run_file_path(site).ok_or_else(|| {
+        Scope::Shift => rules_loader::shift_file_path(site).ok_or_else(|| {
             "no shift is named to keep a rule of its own; name one, or change the rule for the project".to_owned()
         }),
         Scope::Project => site

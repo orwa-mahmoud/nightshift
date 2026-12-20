@@ -5,7 +5,7 @@ use std::fs;
 
 use nightshift_domain::morning_read::gate_commands;
 use nightshift_domain::punch::{self, ItemState};
-use nightshift_domain::run_choices::{standing, Checks, Choices};
+use nightshift_domain::shift_choices::{standing, Checks, Choices};
 
 use crate::clock::epoch_now;
 use crate::decisions::ParkNotice;

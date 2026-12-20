@@ -186,7 +186,7 @@ fn work(a: &Args) -> Result<String, String> {
         .path("rules")
         .ok_or("this layout names no rules file")?;
     let run = (!a.run.is_empty())
-        .then(|| rules_loader::run_file_path(&site).ok_or("this layout keeps no rules for a run"))
+        .then(|| rules_loader::shift_file_path(&site).ok_or("this layout keeps no rules for a run"))
         .transpose()?;
     if !a.set.is_empty() || !a.unset.is_empty() {
         let _held = site

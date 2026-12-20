@@ -275,9 +275,7 @@ fn print_preview(site: &Site, p: &Preview) {
     }
     match &p.armed {
         Some(run) => {
-            println!(
-                "Armed:          yes ({run}) — deletion is refused until every run is unarmed"
-            );
+            println!("Armed:          yes ({run}) — deletion is refused until no shift is armed");
         }
         None => println!("Armed:          no"),
     }
@@ -317,7 +315,7 @@ fn print_preview(site: &Site, p: &Preview) {
     print_kept(p);
     if !candidates.is_empty() {
         println!(
-            "\nDry run. After explicit confirmation, remove exactly the approved candidates with:"
+            "\nPreview only. After explicit confirmation, remove exactly the approved candidates with:"
         );
         let approvals: Vec<String> = candidates
             .iter()
@@ -484,7 +482,7 @@ fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
             fail("refuse to delete while the shift is armed", 2)
         }
         Err(Refused::Armed(run)) => fail(
-            &format!("refuse to delete while the shift is armed (run {run})"),
+            &format!("refuse to delete while the shift {run} is armed"),
             2,
         ),
         Err(Refused::Unsafe(why)) => fail(&format!("{why}; nothing was removed"), 2),

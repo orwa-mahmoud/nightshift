@@ -59,10 +59,12 @@ pub enum Verdict {
 
 fn run_stands(standing: Standing) -> Result<&'static str, String> {
     match standing {
-        Standing::Finished => Ok("its run finished"),
-        Standing::Filed => Ok("its run is filed"),
-        Standing::Resumable => Err("its run stopped with work open and can be resumed".to_owned()),
-        Standing::Working => Err("its run is working".to_owned()),
+        Standing::Finished => Ok("its shift finished"),
+        Standing::Filed => Ok("its shift is filed"),
+        Standing::Resumable => {
+            Err("its shift stopped with work open and can be resumed".to_owned())
+        }
+        Standing::Working => Err("its shift is working".to_owned()),
     }
 }
 

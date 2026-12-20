@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use nightshift_domain::run_records::RunState;
+use nightshift_domain::shift_records::ShiftState;
 use nightshift_infra::hosts;
 
 use crate::verbs::start_watchman;
@@ -358,7 +358,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
         code: None,
         stderr: format!("refuse watchman {why}"),
     };
-    if run.role != Role::Shift || run.state != RunState::Armed {
+    if run.role != Role::Shift || run.state != ShiftState::Armed {
         return Err(refused(
             "only a running shift has a watchman, and this one is not running",
         ));

@@ -290,10 +290,10 @@ fn already_filed(
     if !is_plain_folder(dest) {
         return Err(refuse(
             format!(
-                "archive of {named} names {} and neither it nor the run's folder is there",
+                "archive of {named} names {} and neither it nor the shift's folder is there",
                 j.dest
             ),
-            "look for the run's records by hand; nothing was changed",
+            "look for the shift's records by hand; nothing was changed",
         ));
     }
     if check {

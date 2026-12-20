@@ -6,6 +6,7 @@
 use std::fs;
 use std::process::{Command, Stdio};
 
+use nightshift_domain::agent_line;
 use nightshift_domain::punch;
 
 use crate::clock::{epoch_now, today};
@@ -308,7 +309,7 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
     if gate_usage::handback(site).is_err() {
         shift_log::note(
             site,
-            &format!("helper {agent} could not close its item's session"),
+            &agent_line::line(&agent, "could not close its item's session"),
         );
     }
     if armed.exists() {
@@ -319,7 +320,7 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
     release_lease(site);
     shift_log::note(
         &site.for_shift(parent),
-        &format!("helper {agent} clocked out: {summary}"),
+        &agent_line::line(&agent, &format!("clocked out: {summary}")),
     );
     is_plain_file(&ended) && !armed.exists()
 }
@@ -336,8 +337,8 @@ pub fn end(site: &Site, summary: &str) -> bool {
         return agent_end(site, &parent, summary);
     }
     // Whatever ends the shift ends its agents.
-    if let Err(e) = control::stop_run_agents(site, &run, "stopped with its shift") {
-        shift_log::note(site, &format!("its helpers were not all stopped: {e}"));
+    if let Err(e) = control::stop_agents(site, &run, "stopped with its shift") {
+        shift_log::note(site, &format!("its agents were not all stopped: {e}"));
     }
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {
         return false;

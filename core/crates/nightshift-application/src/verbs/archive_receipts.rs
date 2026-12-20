@@ -16,7 +16,7 @@ use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, gate_usage, lock, prefs, receipts, receipts_index, records,
-    run_page, work_target,
+    shift_page, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -414,7 +414,7 @@ fn release_agents(run_dir: &Path) {
         let reviewer = dir
             .file_name()
             .is_some_and(|n| n.to_string_lossy().starts_with("review-"));
-        let kind = if reviewer { "reviewer" } else { "helper" };
+        let kind = if reviewer { "Reviewer" } else { "Builder" };
         report_release(release(
             &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)
                 .join("shift-worktree"),
@@ -496,15 +496,18 @@ fn review_sources(site: &Site, group: &Path, label: &str, all: bool) -> Result<(
 /// Move what is left in a finished run into the archive and remove the empty folder.
 fn finish(site: &Site, f: &mut Filing, run: &str, run_dir: &Path, label: &str) -> Result<(), u8> {
     if files::adopt_agents(site, run).is_err() {
-        return Err(fail(&format!("could not move helpers into {run}"), 2));
+        return Err(fail(
+            &format!("could not move the agents of {run} into its folder"),
+            2,
+        ));
     }
     release_agents(run_dir);
     let (snag, park) = (site.path("snag-log"), site.path("parking-lot"));
-    f.file_finished_run(run_dir, snag.as_deref(), park.as_deref())
+    f.file_finished_shift(run_dir, snag.as_deref(), park.as_deref())
         .map_err(fatal)?;
     let group = f.group.clone();
     review_sources(site, &group, label, true)?;
-    if let Some(line) = f.clear_finished_run(run_dir) {
+    if let Some(line) = f.clear_finished_shift(run_dir) {
         println!("{line}");
     }
     Ok(())
@@ -557,7 +560,7 @@ fn redraw_live(site: &Site, group: &Path, run_rel: &str) {
 fn report(f: &Filing, retire: &[String], lines: &[String]) {
     let unmatched: Vec<&String> = retire.iter().filter(|w| !f.filed.contains(w)).collect();
     if !unmatched.is_empty() {
-        eprintln!("{VERB}: refused to retire — this run filed no such record:");
+        eprintln!("{VERB}: refused to retire — this shift filed no such record:");
         for w in unmatched {
             eprintln!("  {w}");
         }
@@ -687,7 +690,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, o: &Opts) {
 fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     let run = site.selected_shift().unwrap_or_default();
     if let Some(parent) = site.parent_shift() {
-        println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
+        println!("{VERB}: nothing to file for {run}: it is {} in the shift {parent}, whose records hold its work and are filed with it", nightshift_domain::agent_line::words(&run));
         return Ok(());
     }
     let run_rel = nightshift_domain::layout::shift_dir(site.state(), &run)
@@ -749,7 +752,7 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
 fn prepare(site: &Site, run: &str, t: &Target, (date, o): (&str, &Opts), rotate: bool) {
     if let Err(e) = files::anchor_runtime_ignore(site) {
         eprintln!(
-            "{VERB}: could not anchor run/ in {}; filed run records stay out of the receipts repository ({e})",
+            "{VERB}: could not keep runtime/ out of the receipts repository in {}: {e}",
             site.name("gitignore")
         );
     }
@@ -757,8 +760,8 @@ fn prepare(site: &Site, run: &str, t: &Target, (date, o): (&str, &Opts), rotate:
         return;
     }
     if !resumed_page(site, run, t) {
-        if let Err(e) = run_page::write_page(site) {
-            eprintln!("{VERB}: the run page was not written: {e}");
+        if let Err(e) = shift_page::write_page(site) {
+            eprintln!("{VERB}: the shift's page was not written: {e}");
         }
     }
     note_started(site, run, t, date, o);

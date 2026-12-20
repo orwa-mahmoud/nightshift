@@ -60,8 +60,8 @@ pub type Line = String;
 /// now and named by date.
 ///
 /// # Errors
-/// The caller named no run folder, several runs and none named, or no run could be claimed.
-fn first_run(site: &Site) -> Result<Site, Refusal> {
+/// The caller named no run folder, several shifts and none named, or no run could be claimed.
+fn first_shift(site: &Site) -> Result<Site, Refusal> {
     if let Some(run) = site.selected_shift() {
         return Ok(site.for_shift(&run));
     }
@@ -71,7 +71,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
     {
         return Err((
             2,
-            format!("scaffold: NIGHTSHIFT_SHIFT is not a run folder name: {named}"),
+            format!("scaffold: NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
         ));
     }
     let runs = nightshift_domain::layout::shifts(site.state());
@@ -79,7 +79,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
         return Err((
             2,
             format!(
-                "scaffold: several runs and none named - set NIGHTSHIFT_SHIFT to one of: {}",
+                "scaffold: several shifts and none named - set NIGHTSHIFT_SHIFT to one of: {}",
                 runs.join(" ")
             ),
         ));
@@ -88,7 +88,7 @@ fn first_run(site: &Site) -> Result<Site, Refusal> {
         (
             2,
             format!(
-                "scaffold: cannot create a run folder under {}/runs",
+                "scaffold: cannot create a shift folder under {}/shifts",
                 site.state().root().display()
             ),
         )
@@ -108,7 +108,7 @@ fn write(site: &Site, key: &str, body: Option<&str>) -> Result<Line, Refusal> {
         .path_at(version, key)
         .is_some_and(nightshift_domain::layout::is_per_shift)
     {
-        site = first_run(&site)?;
+        site = first_shift(&site)?;
         if let Some(run) = site.selected_shift() {
             let rel = nightshift_domain::layout::shift_dir(site.state(), &run)
                 .unwrap_or_else(|| format!("{}/{run}", nightshift_domain::layout::SHIFTS_FOLDER));

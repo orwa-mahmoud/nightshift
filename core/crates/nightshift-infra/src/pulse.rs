@@ -25,7 +25,7 @@ use crate::clock::{epoch_now, today};
 use crate::host_adapter::cursor_worker_id;
 use crate::lease;
 use crate::lock::PidLock;
-use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
+use crate::shift_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::shift_records::{receipts, receipts_enabled, session_line};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
@@ -34,8 +34,10 @@ use crate::{receipts as receipt_paths, shift_log, usage};
 
 /// The heading an owner's message opens with in the messages file.
 pub const MESSAGE_OWNER: &str = "## Owner · ";
-/// The heading a worker's reply opens with.
-pub const MESSAGE_WORKER: &str = "## Worker · ";
+/// The heading an agent's reply opens with.
+pub const MESSAGE_AGENT: &str = "## Agent · ";
+/// What a messages file written before layout 4 calls that heading.
+pub const MESSAGE_EARLIER_AGENT: &str = "## Worker · ";
 /// The marker a parking-lot entry carries while the shift waits for the owner's reply.
 pub const ASK_OWNER_WAITING: &str = "waiting for owner";
 /// Minutes between progress notices when nothing sets it.
@@ -359,7 +361,7 @@ fn receipt_sections(site: &Site, label: &str) -> String {
 /// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
 /// records a verdict. `None` for everyone else.
 fn competition_line(site: &Site, label: &str) -> Option<String> {
-    use nightshift_domain::run_records::AgentRole;
+    use nightshift_domain::shift_records::AgentRole;
     let (role, _, item) = crate::competition::role_of(site)?;
     match role {
         AgentRole::Candidate(number) => {
@@ -418,7 +420,7 @@ fn start_line(site: &Site, label: &str) -> String {
         .is_some_and(|run| site.layout().agent_field(&run, "parent").is_some());
     if contract_allows_agents(&text) && !agent_run {
         strip_dot(&mut sections);
-        sections.push_str("; the contract allows helpers: before you start it, hand any open item that touches other files and needs nothing from this one to a helper with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
+        sections.push_str("; the contract allows Builders: before you start it, hand any open item that touches other files and needs nothing from this one to a Builder with `ns start-agent --item <id> --host <host>`, then merge, gate and tick it as the Helpers section of the nightshift skill says.");
     }
     let criteria = nightshift_domain::done_criteria::of_label(&text, label).len();
     if criteria > 0 {

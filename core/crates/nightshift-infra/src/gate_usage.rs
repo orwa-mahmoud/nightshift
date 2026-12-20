@@ -87,7 +87,7 @@ pub fn mark_arm(site: &Site, transcripts: &[&Path]) -> std::io::Result<()> {
 /// stalled, switched away otherwise.
 #[must_use]
 pub fn session_end(site: &Site, label: &str) -> &'static str {
-    let lot = crate::run_page::parking_entries(site)
+    let lot = crate::shift_page::parking_entries(site)
         .and_then(|l| fs::read_to_string(l).ok())
         .unwrap_or_default();
     let stalled = lot
