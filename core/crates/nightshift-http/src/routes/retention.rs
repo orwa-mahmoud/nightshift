@@ -28,7 +28,16 @@ pub fn route(call: &Call) -> Option<Answer> {
     }
     let h = path_match(value("HEALTH_PATHS", "retention"), path)?;
     match call.method {
-        "GET" => Some(answer("previewing retention", retention::preview(&h[0]))),
+        "GET" => {
+            let condensed = nightshift_domain::url_text::query_value(
+                call.url,
+                value("RETENTION_QUERY", "condensed"),
+            );
+            Some(answer(
+                "previewing retention",
+                retention::preview(&h[0], condensed.is_some()),
+            ))
+        }
         "POST" => Some(answer(
             "applying retention",
             retention::apply(&h[0], &body(call)),

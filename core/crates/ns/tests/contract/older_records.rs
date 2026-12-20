@@ -270,6 +270,15 @@ fn an_entry_only_a_name_ties_to_a_shift_is_not_filed_until_the_owner_says_so() {
         .expect("the entry is named");
     let command = offered(line);
     let args: Vec<&str> = command.iter().map(String::as_str).collect();
+    let (doctor, _) = ns(&f, &["doctor", "--json"]);
+    let reports: serde_json::Value = serde_json::from_str(&doctor).expect("JSON");
+    let offers = reports[0]["findings"]
+        .as_array()
+        .and_then(|all| all.iter().find_map(|f| f["choices"].get(0)))
+        .expect("a choice");
+    let same: Vec<&str> = ["repair", "archive"].iter().chain(&args).copied().collect();
+    assert_eq!(offers["fix"], serde_json::json!(same));
+    assert_eq!(offers["shift"], "archive/night");
     // An entry edited since it was listed is another entry.
     f.file(
         "staging/plan-record.md",

@@ -401,8 +401,10 @@ pub fn start(site: &Site, source: &Source<'_>) -> Result<Started, Refusal> {
     };
     let w = create(site, &key, &text, came_from)
         .map_err(|e| refused(1, &format!("could not write {folder}/{key}: {e}")))?;
-    if let Origin::List(list, _) = origin {
+    if let (Origin::List(list, _), Source::Run(run)) = (origin, source) {
+        let before = fs::read_to_string(&list).unwrap_or_default();
         take_items(site, &list, &w)?;
+        close_drafts(site, (run, &before), &name, &w.list(site));
     }
     Ok(Started::Wrote(w.list(site)))
 }
@@ -468,6 +470,34 @@ fn take_items(site: &Site, list: &Path, w: &Waiting) -> Result<(), Refusal> {
         1,
         &format!("could not update {}", site.name("punch-list")),
     ))
+}
+
+/// The plan at `file` holds the open items of the shift `run` now, so a draft an interrupted filing
+/// had made of one of them, read from its list `before`, is closed as that plan's. The plan stands
+/// whatever happens here: a draft that stays open is named with what closes it.
+fn close_drafts(site: &Site, (run, before): (&str, &str), name: &str, file: &Path) {
+    let begun = crate::archive_journal::of(site, run).map(|j| j.shift_id);
+    let Some(shift) = begun.or_else(|| crate::work_target::policy_shift_id(&site.for_shift(run)))
+    else {
+        return;
+    };
+    let made = crate::carry_forward::drafts_made(site, &shift, before);
+    if made.is_empty() {
+        return;
+    }
+    let ids: Vec<String> = made.iter().map(|(k, _)| k.draft.id.clone()).collect();
+    let closed = crate::drafts::hold(site).and_then(|_held| {
+        for (mut kept, id) in made {
+            crate::drafts::taken(&mut kept, file, name, &id)?;
+        }
+        crate::drafts::build_held(site)
+    });
+    if let Err(why) = closed {
+        eprintln!(
+            "plan-new: the plan holds the items, and their drafts {} may still be open: {why}; close each with ns draft drop ID",
+            ids.join(" ")
+        );
+    }
 }
 
 /// Start the plan `name` from the shipped template; one already under that name is kept.

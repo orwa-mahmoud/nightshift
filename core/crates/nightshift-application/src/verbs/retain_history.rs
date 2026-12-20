@@ -13,7 +13,7 @@ use nightshift_domain::retention::Category;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::retention::{
-    self, Applied, Exported, Judged, Preview, Refused, Restored, Standing,
+    self, Applied, Basis, Exported, Judged, Preview, Refused, Restored, Standing,
 };
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::kind;
@@ -34,6 +34,7 @@ fn fail(message: &str, code: u8) -> u8 {
 struct Asked {
     project: PathBuf,
     json: bool,
+    basis: Basis,
     apply: bool,
     approved: Vec<(String, String)>,
     export: Option<PathBuf>,
@@ -74,6 +75,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         match flag {
             "--apply" => asked.apply = true,
             "--json" => asked.json = true,
+            "--condensed" => asked.basis = Basis::Condensed,
             "-h" | "--help" => {
                 print!("{USAGE}");
                 return Err(1);
@@ -123,7 +125,7 @@ fn open_site(project: &Path) -> Result<Site, u8> {
         .map_err(|e| fail(&format!("the layout table cannot be read: {e}"), 2))
 }
 
-/// `ns retain-history [--project DIR] [--json] [--apply --approve FINGERPRINT:PATH ...]
+/// `ns retain-history [--project DIR] [--json] [--condensed] [--apply --approve FINGERPRINT:PATH ...]
 /// [--export DIR] [--restore ARCHIVE]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
@@ -135,11 +137,11 @@ pub fn run(args: &[String]) -> u8 {
         Err(code) => return code,
     };
     if asked.restore.is_none() && !asked.apply && asked.export.is_none() {
-        let preview = retention::preview(&site);
+        let preview = retention::preview(&site, asked.basis);
         if asked.json {
             println!("{}", preview_json(&site, &preview));
         } else {
-            print_preview(&site, &preview);
+            print_preview(&site, &preview, asked.basis);
         }
         return 0;
     }
@@ -180,6 +182,7 @@ fn candidate_json(site: &Site, p: &Preview, j: &Judged) -> Value {
         "reason": reasons,
         "bytes": j.unit.bytes,
         "files": j.unit.files.len(),
+        "contents": j.unit.files.iter().map(|(rel, _, _)| abs(site, rel)).collect::<Vec<_>>(),
         "ageDays": j.unit.age.map(|a| a.0),
         "ageFrom": j.unit.age.map(|a| a.1.word()),
         "fingerprint": j.unit.fingerprint,
@@ -251,7 +254,7 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
     })
 }
 
-fn print_preview(site: &Site, p: &Preview) {
+fn print_preview(site: &Site, p: &Preview, basis: Basis) {
     let s = &p.settings;
     println!("Nightshift retention preview");
     println!("Workspace:      {}", site.workspace().display());
@@ -321,7 +324,11 @@ fn print_preview(site: &Site, p: &Preview) {
             .iter()
             .map(|j| format!("--approve {}:{}", j.unit.fingerprint, j.unit.rel))
             .collect();
-        println!("  ns retain-history --apply {}", approvals.join(" "));
+        let flag = match basis {
+            Basis::Policies => "",
+            Basis::Condensed => "--condensed ",
+        };
+        println!("  ns retain-history {flag}--apply {}", approvals.join(" "));
         println!("Add --export DIR to write them to a verified archive first.");
     }
 }
@@ -469,7 +476,13 @@ fn print_applied(done: &Applied, approved: usize) {
 }
 
 fn apply(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
-    match retention::apply(site, held, &asked.approved, asked.export.as_deref()) {
+    match retention::apply(
+        site,
+        held,
+        &asked.approved,
+        asked.basis,
+        asked.export.as_deref(),
+    ) {
         Ok(done) => {
             if asked.json {
                 println!("{}", applied_json(site, &done));
@@ -493,7 +506,7 @@ fn export_only(site: &Site, held: &PidLock, asked: &Asked) -> u8 {
     let Some(dir) = &asked.export else {
         return fail("nothing to do", 1);
     };
-    let preview = retention::preview(site);
+    let preview = retention::preview(site, asked.basis);
     let chosen: Vec<&nightshift_infra::retention::Unit> = preview
         .candidates()
         .filter(|j| {

@@ -9,7 +9,7 @@ import { commandOf, countsOf, findingsOf, worstOf } from "./health";
 import { HealthPage } from "./HealthPage";
 import { HealthPanel } from "./HealthPanel";
 
-const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", action: null, fix: null, ...over });
+const finding = (over: Partial<HealthFinding>): HealthFinding => ({ level: HEALTH_LEVELS.works, area: HEALTH_AREAS.shifts, text: "shift is armed", action: null, fix: null, choices: [], ...over });
 
 const HOOK = finding({ level: HEALTH_LEVELS.broken, area: HEALTH_AREAS.hooks, text: "Claude Code has no Nightshift plugin installed, so nothing guards or records a shift it runs", action: "install the Nightshift plugin into Claude Code with ns repair hooks --host claude", fix: ["repair", "hooks", "--host", "claude"] });
 const INBOX = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "inbox/parking-lot.md line 4 is not a `- ` bullet, so Archive never files it", action: "rewrite each inbox entry Doctor names as one `- ` bullet" });
@@ -112,6 +112,32 @@ describe("the Health page", () => {
     // The fix cleared it: nothing is broken any more.
     await waitFor(() => { expect(screen.getByTestId("health-counts")).toHaveTextContent("0 broken · 1 need attention · 3 work"); });
     expect(screen.getAllByTestId("health-finding").map((row) => row.getAttribute("data-level"))).toEqual(["attention"]);
+  });
+
+  it("gives a record that may be of several shifts one button each, and leaves it when the person says so", async () => {
+    const choices = ["night", "day"].map((shift) => ({ shift: `archive/${shift}`, fix: ["repair", "archive", "--file", "staging/records/x.md", "--shift", `archive/${shift}`] }));
+    const unsure = finding({ level: HEALTH_LEVELS.attention, area: HEALTH_AREAS.records, text: "staging/records/x.md is yours to decide", choices });
+    // The record is the project's, so each shift's report repeats it.
+    const health: ProjectHealth = { ...HARBOR, reports: ["night", "day"].map((shift) => ({ shift, findings: [unsure] })) };
+    const sent: { url: string; body: unknown }[] = [];
+    stubFetch(({ method, url, body }) => {
+      if (method === "POST") {
+        sent.push({ url, body });
+        return Response.json({ done: true, said: "ok archive filed", health });
+      }
+      return url === "/api/projects/p1/health" ? Response.json(health) : new Response(null, { status: 404 });
+    });
+    renderWithProviders(
+      <MemoryRouter>
+        <HealthPanel projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Leave it" }));
+    expect(screen.queryByRole("button", { name: "File it with day" })).toBeNull();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Decide again" }));
+    fireEvent.click(screen.getByRole("button", { name: "File it with day" }));
+    await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/repairs", body: { fix: choices[1]?.fix } }]); });
   });
 
   it("says what a fix that did not finish said, and keeps the findings", async () => {

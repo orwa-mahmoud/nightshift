@@ -5,7 +5,7 @@ use super::{
     command, fs, is_link, layout_note, migrate, offer, policy_view, Act, Origin, Record, Report,
     Seen, ShiftPolicy, Site, StateKind, LAYOUT_VERSION,
 };
-use crate::{progress, status};
+use crate::{deadline as deadlines, progress, status};
 
 /// The runtime markers as read, reported after the state version.
 pub(super) struct Markers {
@@ -186,6 +186,10 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
             .filter(|c| !c.is_whitespace())
             .collect();
         if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) {
+            // While an extension is being written, both places already hold the new deadline.
+            if let Some(at) = deadlines::in_file(site) {
+                raw = at.to_string();
+            }
             let at: i64 = raw.parse().unwrap_or(i64::MAX);
             let now = crate::clock::epoch_now();
             if now >= at {
@@ -203,6 +207,7 @@ pub(super) fn deadline(r: &mut Report, site: &Site) {
             .document
             .get("deadlineEpoch")
             .and_then(serde_json::Value::as_u64)
+            .and_then(|_| deadlines::in_policy(site))
             .map(|v| v.to_string()),
         _ => None,
     };

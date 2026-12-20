@@ -27,6 +27,9 @@ export const stopShift = (projectId: string, shiftId: string, reason: string | n
 export const resumeShift = (projectId: string, shiftId: string, request: ResumeRequest) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.resume, { projectId, shiftId }), "POST", request);
 
+/** Files a paused shift for good, what it leaves open carried to the project first. */
+export const fileShift = (projectId: string, shiftId: string) => sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.file, { projectId, shiftId }), "POST", {});
+
 export const messageShift = (projectId: string, shiftId: string, text: string) =>
   sendJson<ShiftActionReceipt>(fillPath(SHIFT_PATHS.message, { projectId, shiftId }), "POST", { text });
 

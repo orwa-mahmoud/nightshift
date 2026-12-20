@@ -15,7 +15,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::carry::{self, Block, Copied, Kind, Move, Snag, SnagPlan};
-use nightshift_domain::draft::Draft;
+use nightshift_domain::draft::{Draft, State};
 use nightshift_domain::fence::Fences;
 use nightshift_domain::punch::{item_number, ItemState};
 use nightshift_domain::{item_order, record};
@@ -110,6 +110,42 @@ fn text_of(path: Option<&Path>) -> Result<String, Unfiled> {
 struct Ready {
     snag: Snag,
     failed: Option<String>,
+}
+
+/// What the item at `at` of the shift `shift` is told apart by: its id, else its words, and its
+/// place among the items that share them. A carried item stays in the list, so no other one changes
+/// its place.
+fn item_identity(shift: &str, all: &[Block], at: usize) -> String {
+    let named = |b: &Block| {
+        if b.id.is_empty() {
+            format!("{}\n", b.label)
+        } else {
+            b.id.clone()
+        }
+    };
+    let what = named(&all[at]);
+    let nth = all[..at].iter().filter(|b| named(b) == what).count() + 1;
+    carry::identity(shift, Kind::Item, &format!("{what}\n{nth}"))
+}
+
+/// The open drafts an interrupted filing of the shift `shift` already made of the open items of its
+/// list `text`, each with the item's id.
+#[must_use]
+pub fn drafts_made(site: &Site, shift: &str, text: &str) -> Vec<(drafts::Kept, String)> {
+    let all = carry::blocks(text);
+    let mut open = drafts::all(site);
+    open.retain(|k| k.draft.state == State::Open && !k.draft.source.is_empty());
+    if open.is_empty() {
+        return Vec::new();
+    }
+    (0..all.len())
+        .filter(|at| all[*at].state == ItemState::Open)
+        .filter_map(|at| {
+            let id = item_identity(shift, &all, at);
+            let kept = open.iter().find(|k| carry::names(&k.draft.source, &id))?;
+            Some((kept.clone(), all[at].id.clone()))
+        })
+        .collect()
 }
 
 impl Shift<'_> {
@@ -376,19 +412,8 @@ impl Shift<'_> {
         }
     }
 
-    /// What the item at `at` is told apart by: its id, else its words, and its place among the
-    /// items that share them. A carried item stays in the list, so no other one changes its place.
     fn item_identity(&self, all: &[Block], at: usize) -> String {
-        let named = |b: &Block| {
-            if b.id.is_empty() {
-                format!("{}\n", b.label)
-            } else {
-                b.id.clone()
-            }
-        };
-        let what = named(&all[at]);
-        let nth = all[..at].iter().filter(|b| named(b) == what).count() + 1;
-        carry::identity(self.id, Kind::Item, &format!("{what}\n{nth}"))
+        item_identity(self.id, all, at)
     }
 
     /// One unfinished item carried to a draft: the draft's file, or nothing when the item was ticked

@@ -247,10 +247,27 @@ pub fn put_in(site: &Site, kept: &mut Kept, file: &Path, name: &str) -> Result<S
     }
     let next = plan::insert_items(&text, &item.item(&id, &lines));
     write::replace(file, &next).map_err(|e| io("writing", file, &e))?;
-    kept.draft.state = State::Planned;
-    kept.draft.plan = format!("[{name}]({}#{id})", link(&kept.file, file));
-    save(kept)?;
+    taken(kept, file, name, &id)?;
     Ok(id)
+}
+
+/// Close a draft whose item `id` the list at `file`, which people call `name`, holds now.
+///
+/// # Errors
+/// The draft's record cannot be written.
+pub fn taken(kept: &mut Kept, file: &Path, name: &str, id: &str) -> Result<(), String> {
+    let dir = kept
+        .file
+        .parent()
+        .map_or_default(|d| d.display().to_string());
+    let link = relative(&dir, &file.display().to_string());
+    kept.draft.state = State::Planned;
+    kept.draft.plan = if id.is_empty() {
+        format!("[{name}]({link})")
+    } else {
+        format!("[{name}]({link}#{id})")
+    };
+    save(kept)
 }
 
 /// What is left of the table once its entries are files: each line as written, without the blank

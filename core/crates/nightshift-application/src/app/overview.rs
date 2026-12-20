@@ -205,9 +205,13 @@ impl<'a> Project<'a> {
         }
         out.extend(self.open_questions());
         for r in self.shifts.iter().filter(|r| r.archive.is_none()) {
-            let left = r.count(ItemState::Open);
-            if r.state == ShiftState::Stopped && left > 0 {
-                let why = format!("This shift is stopped with {left} items open");
+            let (left, halted) = (r.count(ItemState::Open), r.count(ItemState::Stopped));
+            if r.state == ShiftState::Stopped && left + halted > 0 {
+                let why = if left > 0 {
+                    format!("This shift is stopped with {left} items open")
+                } else {
+                    format!("This shift is stopped: the {halted} items left reached their budget")
+                };
                 let link = find::shift_path(&self.summary.id, &r.id);
                 out.push(self.pressing(3, &r.title, why, link));
             }
