@@ -91,6 +91,9 @@ fn version(args: &[String]) -> u8 {
     0
 }
 
+/// The verb a conversation waits for its agents with.
+pub(crate) const WAIT_AGENTS: &str = "wait-agents";
+
 /// Every verb this binary answers, by the name `ns` takes.
 const VERBS: &[(&str, Verb)] = &[
     ("archive-receipts", archive_receipts::run),
@@ -165,7 +168,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("time-states", time_states::run),
     ("version", version),
     ("stop-shift", stop_shift::run_stop),
-    ("wait-agents", wait_agents::run),
+    (WAIT_AGENTS, wait_agents::run),
     ("watchman", crate::watchman::run),
     ("work-mode", work_mode::run),
     ("work-target", work_target::run),
