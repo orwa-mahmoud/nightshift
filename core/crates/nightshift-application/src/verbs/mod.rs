@@ -47,6 +47,7 @@ mod room;
 mod sample_projects;
 mod scaffold;
 mod schedule;
+mod schedule_path;
 mod schedule_records;
 mod schedule_tasks;
 mod send_message;

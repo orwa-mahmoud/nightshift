@@ -363,8 +363,7 @@ impl Scheduler {
     fn close_left_open(s: &Schedule) {
         let open = starts(&Place::of(s), &s.id).map(|all| {
             all.into_iter()
-                // A plan's shift goes on without the app, so closing the app did not stop it.
-                .filter(|r| r.ended.is_none() && r.shift.is_none())
+                .filter(Start::left_open)
                 .map(|r| r.id)
                 .collect::<Vec<_>>()
         });
