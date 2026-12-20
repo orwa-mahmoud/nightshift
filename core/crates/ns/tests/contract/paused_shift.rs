@@ -204,6 +204,43 @@ impl Night {
                 .collect();
             self.0.file(&rel, &moved);
         }
+        let logs = self
+            .site()
+            .path("events")
+            .expect("this layout keeps events");
+        for log in fs::read_dir(logs).into_iter().flatten().flatten() {
+            let moved = fs::read_to_string(log.path())
+                .expect("an event log")
+                .lines()
+                .fold(String::new(), |all, line| {
+                    let mut event: serde_json::Value =
+                        serde_json::from_str(line).expect("an event");
+                    let at = event["at"].as_i64().expect("an epoch");
+                    event["at"] = (at - seconds).into();
+                    all + &event.to_string() + "\n"
+                });
+            fs::write(log.path(), moved).expect("the event log");
+        }
+    }
+
+    /// `seconds` go by in which nobody worked: the last tool call is that much earlier too.
+    fn unworked(&self, seconds: i64) {
+        self.later(seconds);
+        let rel = "shifts/night/runtime/.shift-pulse";
+        let text = self.text(rel);
+        let (at, rest) = text.split_once(' ').expect("a tool call was made");
+        let at: i64 = at.parse().expect("an epoch");
+        self.0.file(rel, &format!("{} {rest}", at - seconds));
+    }
+
+    /// The seconds `ns time-states` gives the shift in `state`.
+    fn elapsed(&self, state: &str) -> i64 {
+        let (out, code) = self.ns(&["time-states"]);
+        assert_eq!(code, 0, "{out}");
+        out.lines()
+            .filter_map(|l| l.strip_prefix(&format!("elapsed\t{state}\t")))
+            .filter_map(|n| n.parse::<i64>().ok())
+            .sum()
     }
 
     fn set_item(&self, from: &str, to: &str) {
@@ -337,6 +374,81 @@ fn a_shift_paused_twice_goes_on_in_place_and_is_filed_once_it_is_done() {
         other,
         "the other shift is untouched"
     );
+}
+
+/// Stopped after `worked` hours of work and nine without any, the shift was paused for nine hours
+/// on every surface.
+fn nine_hours_paused(n: &Night, worked: i64) {
+    n.stop("done for now");
+    let (elapsed, paused) = n.history().seconds(epoch_now()).expect("it started");
+    assert!(near(paused, 9 * HOUR), "the history: {paused}");
+    assert!(near(elapsed, (worked + 9) * HOUR), "{elapsed}");
+    for (state, seconds) in [("working", worked * HOUR), ("paused", 9 * HOUR)] {
+        let said = n.elapsed(state);
+        assert!(near(said, seconds), "time-states, {state}: {said}");
+    }
+    let receipt = n.text("shifts/night/receipts/02-two-bb22.md");
+    // To the minute, give or take the seconds the commands between took.
+    let hours = |minutes: i64| match (minutes / 60, minutes % 60) {
+        (0, m) => format!("| working | {m}m"),
+        (h, m) => format!("| working | {h}h {m}m"),
+    };
+    let minutes = worked * 60;
+    assert!(
+        [minutes, minutes - 1]
+            .into_iter()
+            .any(|m| receipt.contains(&hours(m))),
+        "{receipt}"
+    );
+}
+
+#[test]
+fn hours_without_a_tool_call_in_one_conversation_are_a_pause_on_every_surface() {
+    let n = Night::new("paused-quiet", LIST);
+    n.prepare();
+    n.work();
+    n.later(HOUR);
+    n.unworked(9 * HOUR);
+    n.hook("pulse");
+    assert_eq!(
+        n.history().pauses.last().map(|p| p.why),
+        Some(PauseWhy::Quiet)
+    );
+    n.hook("pulse");
+    assert_eq!(n.history().pauses.len(), 1);
+    n.later(HOUR);
+    nine_hours_paused(&n, 2);
+}
+
+#[test]
+fn a_long_tool_call_is_work() {
+    let n = Night::new("paused-long-call", LIST);
+    n.prepare();
+    n.work();
+    n.hook("hardhat");
+    n.unworked(3 * HOUR);
+    n.hook("pulse");
+    assert_eq!(n.history().pauses, []);
+    n.unworked(3 * HOUR);
+    n.hook("hardhat");
+    assert_eq!(n.history().pauses.len(), 1, "nothing ran before this call");
+}
+
+#[test]
+fn a_shift_that_broke_off_was_paused_since_its_last_work_on_every_surface() {
+    let n = Night::new("paused-broke-off", LIST);
+    n.prepare();
+    n.work();
+    n.later(HOUR);
+    n.unworked(9 * HOUR);
+    n.prepare();
+    n.work();
+    assert_eq!(
+        n.history().pauses.last().map(|p| p.why),
+        Some(PauseWhy::BrokeOff)
+    );
+    n.later(5);
+    nine_hours_paused(&n, 1);
 }
 
 #[test]
@@ -495,4 +607,25 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
     let resumed = history();
     assert_eq!(resumed["pauses"].as_array().map(Vec::len), Some(1));
     assert!(resumed["pauses"][0]["to"].is_string(), "{resumed}");
+}
+
+#[test]
+fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
+    use nightshift_infra::worktree_cleanup::enabled;
+    let n = Night::new("paused-keeps-worktrees", LIST);
+    let keep = RULES.replace(
+        "\"autoRemoveMergedWorktrees\": true",
+        "\"autoRemoveMergedWorktrees\": false",
+    );
+    assert_ne!(keep, RULES, "the template names the setting");
+    n.0.file("rules.json", &keep);
+    n.prepare();
+    n.work();
+    assert_eq!(enabled(&n.site()), Ok(false));
+    n.stop("lunch");
+    n.hook("clock-out-gate");
+    assert_eq!(enabled(&n.site()), Ok(false), "while it is paused");
+    n.prepare();
+    n.work();
+    assert_eq!(enabled(&n.site()), Ok(false), "once it goes on");
 }

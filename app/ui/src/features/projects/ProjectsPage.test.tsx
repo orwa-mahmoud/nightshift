@@ -141,10 +141,11 @@ describe("the projects screen", () => {
     }
     expect(within(dialog).getByLabelText("Hours a composed shift runs")).toHaveValue("");
     await userEvent.click(within(dialog).getByRole("switch", { name: /Give each shift its own worktree/ }));
+    await userEvent.click(within(dialog).getByRole("switch", { name: /Automatically remove merged Builder worktrees/ }));
     await userEvent.type(within(dialog).getByLabelText("Hours a composed shift runs"), "4");
     await userEvent.click(within(dialog).getByRole("button", { name: "Set up" }));
     // Only what was changed is sent; the command keeps its shipped value for the rest.
-    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true } }); });
+    await waitFor(() => { expect(posts).toContainEqual({ url: "/api/projects/setup", body: { projectId: "p2", hours: 4, worktree: true, autoRemoveMergedWorktrees: false } }); });
     expect(await screen.findByText("fresh is set up and ready.")).toBeInTheDocument();
     await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
   });

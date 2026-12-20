@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, prefs, records, resources, shift_log, work_target};
+use nightshift_infra::{
+    checkouts, clock, prefs, records, resources, shift_log, work_target, worktree_release,
+};
 
 use super::Opts;
 
@@ -163,6 +165,28 @@ struct Phase<'a> {
 }
 
 impl Phase<'_> {
+    /// The worktree on record whose folder is gone, made again on its own branch, where the work
+    /// done so far is. `None` when no record names one, or an agent's branch is gone with it.
+    fn again(&self, v: &mut Verdicts) -> Option<Plan> {
+        let own = checkouts::recorded(self.site).ok()?;
+        let w = own
+            .into_iter()
+            .map(|c| c.worktree)
+            .find(|w| !exists_or_link(&w.path) && has_branch(&self.checkout, &w.branch))?;
+        v.ok(&format!(
+            "worktree the folder {} was gone; it is made again on {}, where the work so far is",
+            w.path.display(),
+            w.branch
+        ));
+        Some(Plan {
+            wt: w.path,
+            branch: w.branch,
+            base: w.base,
+            new_branch: false,
+            reuse: false,
+        })
+    }
+
     /// How the worktree is made: an agent's for its item, the branch the shift chose, or the one
     /// named after the shift. `None` when the shift works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
@@ -267,10 +291,17 @@ impl Phase<'_> {
             v.ok(&format!(
                 "worktree already done - branch {branch} already exists"
             ));
+            // A Builder that goes on after its worktree was removed keeps the commit it began at.
+            let began = self
+                .site
+                .for_shift(run)
+                .path("shift-worktree")
+                .filter(|file| records::field(file, "branch").as_ref() == Some(&branch))
+                .and_then(|file| records::field(&file, "base"));
             return Ok(Plan {
                 wt,
                 branch,
-                base,
+                base: began.unwrap_or(base),
                 new_branch: false,
                 reuse: false,
             });
@@ -308,7 +339,7 @@ impl Phase<'_> {
         Some(Plan {
             wt,
             branch,
-            base: base.to_owned(),
+            base: records::field(&file, "base").unwrap_or_else(|| base.to_owned()),
             new_branch: false,
             reuse: true,
         })
@@ -452,8 +483,8 @@ impl Phase<'_> {
         }
     }
 
-    /// Copy the owner's `shift.copyIn` files into the new worktree.
-    fn copy_in(&self, v: &mut Verdicts, plan: &Plan) -> Result<(), u8> {
+    /// Copy the owner's `shift.copyIn` files into the new worktree. Returns the ones copied.
+    fn copy_in(&self, v: &mut Verdicts, plan: &Plan) -> Result<Vec<String>, u8> {
         let list = prefs::pref(self.site, "shift", "copyIn");
         let entries: Vec<String> = serde_json::from_str::<serde_json::Value>(&list)
             .ok()
@@ -462,6 +493,7 @@ impl Phase<'_> {
             .iter()
             .filter_map(|e| e.as_str().map(str::to_owned))
             .collect();
+        let mut done = Vec::new();
         for entry in entries.iter().filter(|e| !e.is_empty()) {
             let framed = format!("/{entry}/");
             if framed.contains("/../") || framed.starts_with("//") {
@@ -489,11 +521,12 @@ impl Phase<'_> {
                     "check the copyIn entry and the folder's permissions, then run Start again",
                 ));
             }
+            done.push(entry.clone());
         }
-        Ok(())
+        Ok(done)
     }
 
-    fn record(&self, plan: &Plan) -> std::io::Result<()> {
+    fn record(&self, plan: &Plan, copied: &[String]) -> std::io::Result<()> {
         let record = self
             .site
             .path("shift-worktree")
@@ -511,19 +544,24 @@ impl Phase<'_> {
                 self.checkout.display(),
                 self.shift_id
             ),
-        )
+        )?;
+        worktree_release::note_copied(&record, copied)
     }
 
     fn make(&self, v: &mut Verdicts, plan: &Plan, root: &Path) -> Result<(), u8> {
         if !plan.reuse {
             let wt = plan.wt.display().to_string();
             let mut args = vec!["worktree", "add", "-q"];
+            if super::worktrees::held(&self.checkout, &plan.branch, &plan.wt).1 {
+                // Git still lists the folder that is gone.
+                args.push("--force");
+            }
             if plan.new_branch {
                 args.extend(["-b", &plan.branch, &wt, &plan.base]);
             } else {
                 args.extend([wt.as_str(), plan.branch.as_str()]);
             }
-            let out = fs::create_dir_all(root)
+            let out = fs::create_dir_all(plan.wt.parent().unwrap_or(root))
                 .map_err(|e| e.to_string())
                 .and_then(|()| {
                     Command::new("git")
@@ -567,9 +605,9 @@ impl Phase<'_> {
                 ));
             }
         }
-        self.copy_in(v, plan)?;
+        let copied = self.copy_in(v, plan)?;
         prepare(self.site, v, "", &plan.wt, false)?;
-        if self.record(plan).is_err() {
+        if self.record(plan, &copied).is_err() {
             self.undo(plan);
             return Err(Self::refuse(
                 v,
@@ -675,10 +713,17 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         v.repair("run the snapshot phase first, then the worktree phase");
         return 1;
     };
+    let _start = match super::held(site, o, v) {
+        Ok(held) => held,
+        Err(code) => return code,
+    };
     if work_target::work_mode(site) == Some(WorkMode::Workspace) {
         return super::worktrees::run(site, o, v, &shift_id);
     }
     if let Some(code) = kept(site, o, v, &shift_id) {
+        return code;
+    }
+    if let Err(code) = super::worktrees::lost(site, v) {
         return code;
     }
     let root = worktree_root(site);
@@ -689,10 +734,13 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         checkout,
         shift_id,
     };
-    let plan = match phase.plan(v, &wt) {
-        Ok(Some(p)) => p,
-        Ok(None) => return 0,
-        Err(code) => return code,
+    let plan = match phase.again(v) {
+        Some(p) => p,
+        None => match phase.plan(v, &wt) {
+            Ok(Some(p)) => p,
+            Ok(None) => return 0,
+            Err(code) => return code,
+        },
     };
     if o.dry_run {
         let verb = if plan.reuse { "reuse" } else { "add" };

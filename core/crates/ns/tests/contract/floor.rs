@@ -23,7 +23,7 @@ used=$(cat "$HOME/used"); echo $((used + 12)) > "$HOME/used"
 record="$HOME/record-$$.jsonl"
 at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 echo '{"timestamp":"'$at'","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"limit_id":"codex","primary":{"used_percent":'$used'.0,"window_minutes":300,"resets_at":4000000000},"plan_type":"plus"}}}' > "$record"
-say='{"session_id":"agent-'$$'","tool_name":"Bash","tool_input":{"command":"true"},"transcript_path":"'$record'","cwd":"'$PWD'"}'
+say='{"session_id":"session-id-'$$'","tool_name":"Bash","tool_input":{"command":"true"},"transcript_path":"'$record'","cwd":"'$PWD'"}'
 # The guard before a call takes the conversation for the shift's own, and the pulse follows the call.
 for hook in hardhat pulse; do echo "$say" | "$NS_BIN" hook codex $hook > /dev/null 2>> "$HOME/hook.log"; done
 echo $$ > made.txt
@@ -141,7 +141,7 @@ fn a_shifts_ballots_and_allowances_read_the_same_while_it_runs_and_once_it_is_fi
     assert!(reading["account"].is_string());
     assert_eq!(reading["account"], said[1]["reading"]["account"]);
     let text = live.to_string();
-    for private in ["person-id", "workspace-id", "agent-", "record-"] {
+    for private in ["person-id", "workspace-id", "session-id-", "record-"] {
         assert!(!text.contains(private), "{private} is in {text}");
     }
     let named: Vec<&Value> = live["seats"]

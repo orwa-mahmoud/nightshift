@@ -9,6 +9,7 @@ use nightshift_domain::allowance::{Availability, Observation};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::shift_timeline::{format_at, Moment, Seat};
 use nightshift_infra::judging::Told;
+use nightshift_infra::review_steps;
 
 use super::shifts::{ready_project, record_error};
 use crate::Answer;
@@ -63,6 +64,19 @@ fn step_json(t: &Told) -> Value {
     Value::Object(out)
 }
 
+/// A step of a review: what was recorded, with its time, its item and who did it, nobody named for
+/// the Coordinator.
+fn review_json(t: &review_steps::Told) -> Value {
+    let mut out = t.data.clone();
+    out.insert("kind".into(), json!(review_steps::STREAM));
+    out.insert("id".into(), json!(t.id));
+    out.insert("at".into(), json!(format_at(t.at, 0)));
+    out.insert("itemId".into(), json!(t.item));
+    out.insert("role".into(), json!(t.role.map(|r| Role::Agent(r).word())));
+    out.insert("number".into(), json!(t.role.and_then(AgentRole::number)));
+    Value::Object(out)
+}
+
 /// What a host said of an allowance as the contract shapes it. An account is the digest its record
 /// holds; the session that spoke stays in the records, since the agent's role and item name it.
 fn allowance_json(t: &AllowanceTold) -> Value {
@@ -100,7 +114,8 @@ fn allowance_json(t: &AllowanceTold) -> Value {
 fn records_json(t: &Timeline) -> Vec<Value> {
     let steps = t.steps.iter().map(|s| (s.at, step_json(s)));
     let said = t.allowances.iter().map(|a| (a.said.at, allowance_json(a)));
-    let mut all: Vec<(i64, Value)> = steps.chain(said).collect();
+    let reviews = t.reviews.iter().map(|s| (s.at, review_json(s)));
+    let mut all: Vec<(i64, Value)> = steps.chain(said).chain(reviews).collect();
     all.sort_by_key(|(at, _)| *at);
     all.into_iter().map(|(_, record)| record).collect()
 }
@@ -134,7 +149,8 @@ pub fn answer(project_id: &str, shift_id: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{json, step_json, Told};
+    use super::{json, review_json, review_steps, step_json, AgentRole, Told};
+    use nightshift_domain::review_step::Step;
 
     #[test]
     fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
@@ -158,6 +174,34 @@ mod tests {
         ));
         assert_eq!(
             (&opened["role"], &opened["number"]),
+            (&json!(null), &json!(null))
+        );
+    }
+
+    #[test]
+    fn a_step_of_a_review_names_who_did_it_and_what_the_work_stood_at() {
+        let told = |role, data: serde_json::Value| {
+            review_json(&review_steps::Told {
+                id: "review-aa11-00006-d89c705a".into(),
+                at: 1_797_728_280,
+                item: "aa11".into(),
+                role,
+                step: Step::AskedAgain,
+                data: data.as_object().cloned().unwrap_or_default(),
+            })
+        };
+        let data = json!({ "step": "askedAgain", "round": 2, "revisions": { "web": "c2" } });
+        assert_eq!(
+            told(Some(AgentRole::Review(2)), data),
+            json!({
+                "kind": "review", "step": "askedAgain", "round": 2, "revisions": { "web": "c2" },
+                "id": "review-aa11-00006-d89c705a", "at": "2026-12-20T00:58:00+00:00",
+                "itemId": "aa11", "role": "reviewer", "number": null,
+            })
+        );
+        let merged = told(None, json!({ "step": "integrated" }));
+        assert_eq!(
+            (&merged["role"], &merged["number"]),
             (&json!(null), &json!(null))
         );
     }

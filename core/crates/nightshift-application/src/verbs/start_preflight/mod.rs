@@ -7,11 +7,12 @@ mod snapshot;
 mod worktree;
 mod worktrees;
 
-pub(crate) use worktrees::unready;
+pub(crate) use worktrees::{unready, unready_alone};
 
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::site::Site;
+use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::{hosts, workspace};
 
@@ -196,6 +197,21 @@ fn site_check(host_root: &Path, ws: &Path, v: &mut Verdicts) -> Result<Site, u8>
         return Err(1);
     }
     Ok(site)
+}
+
+/// The start lock of the site's shift, which a step of `ns start-shift` finds held for it. A dry
+/// run changes nothing and takes none.
+fn held(site: &Site, o: &Opts, v: &mut Verdicts) -> Result<Option<Held>, u8> {
+    if o.dry_run {
+        return Ok(None);
+    }
+    starting::hold(site).map(Some).map_err(|Busy(pid)| {
+        v.refuse(&format!(
+            "start another Start of this shift is under way (process {pid})"
+        ));
+        v.repair("see who works the shift with ns status once it is through");
+        1
+    })
 }
 
 /// `ns start-preflight --project DIR [--host claude|codex|cursor]

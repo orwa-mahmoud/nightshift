@@ -386,6 +386,16 @@ export interface AskOwnerChange {
   readonly unset?: readonly AskKey[];
 }
 
+/** Whether merged Builder worktrees are removed by themselves, for a project or for one of its shifts. */
+export interface WorktreeSettings {
+  readonly autoRemoveMerged: AskSetting<boolean>;
+}
+
+/** A change to {@link WorktreeSettings}; null hands the setting back to the next source. */
+export interface WorktreeChange {
+  readonly autoRemoveMerged: boolean | null;
+}
+
 /** The query parameter that names the shift whose settings are asked for; without it, the project's. */
 export const ASK_OWNER_SHIFT = "shift";
 
@@ -464,6 +474,8 @@ export const PLAN_PATHS = {
   decisionLabels: "/api/projects/:projectId/decisions/:decisionId/labels",
   /** How the owner is asked about a parked decision; `?shift=` names one shift. */
   askOwner: "/api/projects/:projectId/ask-owner",
+  /** Whether merged Builder worktrees are removed by themselves; `?shift=` names one shift. */
+  worktrees: "/api/projects/:projectId/worktrees",
   /** The agent each role takes when nothing names one; POST a role with its seat to change it. */
   agentDefaults: "/api/projects/:projectId/agent-defaults",
   assignment: "/api/projects/:projectId/plans/:planKey/items/:itemId/assignment",

@@ -363,6 +363,10 @@
           "type": "string",
           "description": "One command that takes away what prepare or prepareBuilder made, for example a database or a container. It runs in the same worktree with the same variables, once for each worktree that was prepared, when the work is integrated, when the shift ends, stops or is archived, and when a start fails part way. It must be safe to run again. Empty leaves everything as it is."
         },
+        "autoRemoveMergedWorktrees": {
+          "type": "boolean",
+          "description": "Remove a Builder's worktree by itself once its item is ticked, its work reviewed, merged in every repository and checked, and nobody uses it. Branches, commits, receipts, reviews and votes stay, and so does a worktree that holds anything not committed. false keeps every Builder's worktree, also when the shift is archived; what prepare made is still torn down. Absent means true."
+        },
         "copyIn": {
           "type": "array",
           "items": {

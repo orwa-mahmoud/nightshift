@@ -1,15 +1,12 @@
 import type { AskKey, AskOwnerChange, AskOwnerSettings } from "@contracts/plans";
 import { ASK_MODES, ASK_TIMEOUTS } from "@contracts/plans";
-import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
-import { Button, Group, NumberInput, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { Button, Group, NumberInput, SegmentedControl, Select, Text } from "@mantine/core";
 import { errorCodeOf } from "@shared/api/client";
-import { useAskOwner, useProjectRuns, useSetAskOwner } from "@shared/decisions/ask-owner";
-import { useProjects } from "@shared/projects/use-projects";
+import { useAskOwner, useSetAskOwner } from "@shared/decisions/ask-owner";
 import { QueryState } from "@shared/ui/QueryState";
-import { Section } from "@shared/ui/Section";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProjectSettings } from "./ProjectSettings";
 import { SettingRow } from "./SettingRow";
 
 /** The three settings of one project or one run, each changed as soon as it is chosen. */
@@ -100,37 +97,9 @@ const AskOwnerRows = ({ projectId, shiftId, scope }: Readonly<{ projectId: strin
  */
 export const AskOwnerSection = () => {
   const { t } = useTranslation(NAMESPACES.settings);
-  const projects = useProjects();
-  const listed = projects.data?.projects ?? [];
-  const [chosen, setChosen] = useState<string | null>(null);
-  const projectId = chosen !== null && listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? "");
-  const runs = useProjectRuns(projectId === "" ? null : projectId);
-  const live = (runs.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
-
   return (
-    <Section title={t("askOwner.title")}>
-      {listed.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          {t("askOwner.noProject")}
-        </Text>
-      ) : (
-        <Stack gap="md">
-          <SettingRow label={t("askOwner.project.label")} hint={t("askOwner.project.hint")}>
-            {(labelId) => (
-              <Select aria-labelledby={labelId} value={projectId} onChange={setChosen} allowDeselect={false} data={listed.map((project) => ({ value: project.id, label: project.name }))} />
-            )}
-          </SettingRow>
-          <AskOwnerRows key={projectId} projectId={projectId} shiftId={null} scope="project" />
-          {live.map((run) => (
-            <Stack key={run.id} gap={4}>
-              <Text size="sm" fw={600}>
-                {t("askOwner.run", { name: run.title === "" ? run.id : run.title })}
-              </Text>
-              <AskOwnerRows projectId={projectId} shiftId={run.id} scope={run.id} />
-            </Stack>
-          ))}
-        </Stack>
-      )}
-    </Section>
+    <ProjectSettings title={t("askOwner.title")} noProject={t("askOwner.noProject")}>
+      {(projectId, shiftId) => <AskOwnerRows projectId={projectId} shiftId={shiftId} scope={shiftId ?? "project"} />}
+    </ProjectSettings>
   );
 };

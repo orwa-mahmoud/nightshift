@@ -78,6 +78,8 @@ export interface SetupRequest {
   readonly hours?: number | null;
   /** Each shift works in a Git worktree of its own. */
   readonly worktree?: boolean;
+  /** A Builder's worktree goes by itself once its work is merged and nobody uses it; true when left out. */
+  readonly autoRemoveMergedWorktrees?: boolean;
 }
 
 export interface SetupResponse {

@@ -35,7 +35,7 @@ fn start(f: &Fixture, rest: &[&str]) -> (String, i32) {
     (format!("{out}{err}"), code)
 }
 
-fn agent(f: &Fixture, name: &str) -> PathBuf {
+pub fn agent(f: &Fixture, name: &str) -> PathBuf {
     f.project
         .join(".nightshift/shifts/night/agents")
         .join(name)

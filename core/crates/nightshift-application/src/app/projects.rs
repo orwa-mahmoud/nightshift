@@ -143,13 +143,15 @@ fn setup_args(path: &str, body: &Value) -> Result<Vec<String>, String> {
         }
         Some(other) => return Err(format!("hours is a whole number above zero, not {other}")),
     }
-    match body.get("worktree") {
-        None | Some(Value::Null) => {}
-        Some(Value::Bool(on)) => args.extend([
-            "--worktree".to_owned(),
-            if *on { "yes" } else { "no" }.to_owned(),
-        ]),
-        Some(other) => return Err(format!("worktree is true or false, not {other}")),
+    for field in ["worktree", "autoRemoveMergedWorktrees"] {
+        match body.get(field) {
+            None | Some(Value::Null) => {}
+            Some(Value::Bool(on)) => args.extend([
+                format!("--{field}"),
+                if *on { "yes" } else { "no" }.to_owned(),
+            ]),
+            Some(other) => return Err(format!("{field} is true or false, not {other}")),
+        }
     }
     Ok(args)
 }

@@ -213,6 +213,8 @@ pub struct Timeline {
     pub seats: Vec<shift_timeline::Seat>,
     /// The steps of its items' competitions, in the order they happened.
     pub steps: Vec<nightshift_infra::judging::Told>,
+    /// The steps of its items' reviews, in the order they happened.
+    pub reviews: Vec<nightshift_infra::review_steps::Told>,
     /// What each agent's host said is left of its allowance, oldest first.
     pub allowances: Vec<AllowanceTold>,
 }
@@ -261,6 +263,7 @@ pub fn counted(project: &Path, shift_id: &str) -> Result<Timeline, RecordError> 
         after: shift_timeline::order(records.punch_list.as_deref()),
         seats: shift_timeline::seats(&records),
         steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
+        reviews: nightshift_infra::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
         allowances: allowances(&table, &dir)?,
         shift_id: id,
     })
@@ -358,7 +361,11 @@ pub fn is_silent(path: &str) -> Result<bool, RecordError> {
         return Ok(false);
     };
     if folder.ends_with(&format!("/{events}")) {
-        let told = [allowance::STREAM, nightshift_infra::judging::STREAM];
+        let told = [
+            allowance::STREAM,
+            nightshift_infra::judging::STREAM,
+            nightshift_infra::review_steps::STREAM,
+        ];
         return Ok(!told.iter().any(|stream| name.starts_with(stream)));
     }
     let is_agents =
@@ -379,6 +386,7 @@ mod tests {
             "shifts/night/shift-log.md",
             "shifts/night/runtime/stall",
             "shifts/night/runtime/events/competition-m1.jsonl",
+            "shifts/night/runtime/events/review-m1.jsonl",
             "shifts/night/agents/builder-aa11/runtime/events",
             "shifts/night/agents/builder-aa11/runtime/events/allowance-m1.jsonl",
         ] {

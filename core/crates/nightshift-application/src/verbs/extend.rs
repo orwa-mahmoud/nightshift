@@ -6,9 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::owner_request::{self as domain, Change, Later};
+use nightshift_domain::owner_request::{self as domain, Change, Later, Proposal};
 use nightshift_infra::deadline::{self, Ask};
-use nightshift_infra::owner_request::{self, Asked};
+use nightshift_infra::owner_request;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
 use nightshift_infra::{clock, rule_change};
@@ -28,6 +28,19 @@ struct Args {
     ask: Option<(Ask, String)>,
 }
 
+/// The length `value` of `--hours`, or the moment `value` of `--until`.
+pub(super) fn length_of(flag: &str, value: &str) -> Result<Ask, String> {
+    if flag == "--hours" {
+        return value
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+            .map(Ask::Hours)
+            .ok_or_else(|| "--hours takes a whole number of hours, at least 1".to_owned());
+    }
+    clock::parse_moment(value).map(Ask::Until)
+}
+
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut rest = args.iter();
@@ -45,13 +58,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 value.clone_into(&mut a.shift);
                 continue;
             }
-            "--hours" => value
-                .parse()
-                .ok()
-                .filter(|n| *n > 0)
-                .map(Ask::Hours)
-                .ok_or("--hours takes a whole number of hours, at least 1")?,
-            _ => Ask::Until(clock::parse_moment(value)?),
+            length => length_of(length, value)?,
         };
         if a.ask.replace((ask, value.clone())).is_some() {
             return Err("give --hours or --until, once".to_owned());
@@ -61,7 +68,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 }
 
 /// The armed shift `a` names in `workspace`, and the extension it asks for.
-fn read(a: Args, workspace: &Path) -> Result<(Site, Ask, Asked), String> {
+fn read(a: Args, workspace: &Path) -> Result<(Site, Ask, Proposal), String> {
     let (ask, typed) = a
         .ask
         .ok_or("say how much later: --hours N, or --until TIME")?;
@@ -69,22 +76,21 @@ fn read(a: Args, workspace: &Path) -> Result<(Site, Ask, Asked), String> {
     let site = rule_change::of_shift(&Site::choose(workspace, named)?);
     let plan = deadline::preview(&site, &ask)?;
     let shift = site.selected_shift().unwrap_or_default();
-    let (from, to) = (deadline::spoken(plan.from), deadline::spoken(plan.to));
-    let (later, longer) = match ask {
-        Ask::Hours(1) => (Later::Hours(1), " by 1 hour".to_owned()),
-        Ask::Hours(n) => (Later::Hours(n), format!(" by {n} hours")),
-        Ask::Until(at) => (Later::Until { at, typed }, String::new()),
+    let later = match ask {
+        Ask::Hours(n) => Later::Hours(n),
+        Ask::Until(at) => Later::Until { at, typed },
     };
-    let asked = Asked {
-        question: format!("Extend the shift {shift}{longer}, from {from} to {to}?"),
+    let asked = Proposal {
         change: Change::Extend { later, shift },
+        from: deadline::spoken(plan.from),
+        to: deadline::spoken(plan.to),
         settled: plan.finished,
     };
     Ok((site, ask, asked))
 }
 
 /// The extension `args` ask for in `workspace`, for the owner's request to be checked against.
-pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Asked, String> {
+pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Proposal, String> {
     read(parse(args)?, workspace).map(|(_, _, asked)| asked)
 }
 

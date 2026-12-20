@@ -2,21 +2,35 @@
 //! be merged, whether a review read exactly what is there now, and what still keeps a worktree.
 //! All of it is read from Git and the records each time, so a merge made by hand counts the same.
 
+use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::agent_line;
+use nightshift_domain::builder_commits::Graph;
+use nightshift_domain::morning_read::gate_commands;
+use nightshift_domain::observed::Outcome;
 use nightshift_domain::plan_records::{self, Review};
-use nightshift_domain::punch;
+use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::reading::{Read, Revision};
+use nightshift_domain::review_page::Finding;
+use nightshift_domain::shift_choices::gate_runs;
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_domain::worktree_keep::Pending;
 
+use crate::checkouts::Checkout;
+use crate::own_work::{self, Side};
 use crate::site::Site;
-use crate::worktree_release::Standing;
-use crate::{agents, checkouts, competition, git, reading, receipts, records, revision};
+use crate::worktree_release::{self, Standing};
+use crate::{
+    agents, checkouts, competition, events, git, reading, receipts, records, review_record,
+    revision,
+};
 
 /// The field of a worktree's record that holds the shift's commit before its work was merged.
 pub const BEFORE: &str = "before";
+/// The field that holds the commit of a Builder merged without the review the plan asks for.
+pub const UNREVIEWED: &str = "unreviewed";
 
 /// One Builder's work in one repository.
 #[derive(Debug, Clone)]
@@ -30,9 +44,18 @@ pub struct Part {
     /// The shift's own checkout it is merged into, and the branch there.
     pub into: PathBuf,
     pub into_branch: String,
+    /// Where Git is asked about both: that checkout, or the repository once it is gone.
+    pub history: PathBuf,
     /// What the worktree holds now, or the branch when the worktree is gone.
     pub now: Revision,
-    pub commits: usize,
+    /// The commits the Builder made on its branch, merges left out.
+    pub built: HashSet<String>,
+    /// The commits it made that its branch does not hold.
+    pub sides: Vec<Side>,
+    /// Files in its worktree that Git ignores and that may exist nowhere else.
+    pub private: Vec<String>,
+    /// Whether the worktree stands on another commit than its branch's last one.
+    pub elsewhere: bool,
     /// Whether the worktree holds changes that are not committed.
     pub dirty: bool,
     /// Whether every commit is in the shift's branch.
@@ -45,13 +68,18 @@ impl Part {
     /// Whether the Builder made anything here, committed or not.
     #[must_use]
     pub fn holds_work(&self) -> bool {
-        self.commits > 0 || self.dirty
+        !self.built.is_empty() || self.waits()
+    }
+
+    /// The commits that have to come onto its branch before its work can be merged.
+    pub fn stray(&self) -> impl Iterator<Item = &Side> {
+        self.sides.iter().filter(|s| !s.taken_back)
     }
 
     /// Whether something of it is still to be merged.
     #[must_use]
     pub fn waits(&self) -> bool {
-        self.dirty || !self.merged
+        self.dirty || !self.merged || self.stray().next().is_some()
     }
 
     /// `name`, or `the work` in a project with one repository.
@@ -94,25 +122,50 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
             let into = &into.worktree;
             let tip = format!("refs/heads/{}", w.branch);
             let there = w.path.is_dir();
-            let dirty = there && revision::dirty(&w.path)?;
+            let dirty = there && worktree_release::dirty(&w)?;
+            // The shift's branch outlives its worktree too.
+            let (asked, head) = if into.path.is_dir() {
+                (&into.path, "HEAD".to_owned())
+            } else {
+                (&into.checkout, format!("refs/heads/{}", into.branch))
+            };
+            if !git::succeeds(asked, &["rev-parse", "--verify", "--quiet", &tip]) {
+                return Err(format!("the branch {} is gone", w.branch));
+            }
             let now = if there {
                 revision::of(&w.path)?
             } else {
                 Revision {
-                    commit: ask(&into.path, &["rev-parse", &tip])?,
-                    tree: ask(&into.path, &["rev-parse", &format!("{tip}^{{tree}}")])?,
+                    commit: ask(asked, &["rev-parse", &tip])?,
+                    tree: ask(asked, &["rev-parse", &format!("{tip}^{{tree}}")])?,
                 }
             };
-            let range = format!("{}..{tip}", w.base);
-            let count = ask(&into.path, &["rev-list", "--count", &range])?;
+            let branch = ask(asked, &["rev-parse", &tip])?;
+            let head = ask(asked, &["rev-parse", &head])?;
+            let until = format!("^{}", w.base);
+            let mut range = vec!["rev-list", "--parents", &head, &branch];
+            if !w.base.is_empty() {
+                // An older record does not say where the branch began.
+                range.push(&until);
+            }
+            let history = ask(asked, &range)?;
+            let made = own_work::log(&w.path).made();
             Ok(Part {
+                built: Graph::parse(&history).built(&head, &branch, &made),
+                sides: own_work::sides(&w, Some(&head))?,
+                private: if there {
+                    worktree_release::private_files(&w)?
+                } else {
+                    Vec::new()
+                },
+                elsewhere: now.commit != branch,
                 repository: own.repository,
                 into_branch: into.branch.clone(),
                 into: into.path.clone(),
                 now,
-                commits: count.parse().unwrap_or(0),
                 dirty,
-                merged: git::contains(&into.path, "HEAD", &tip)?,
+                merged: git::contains(asked, &head, &branch)?,
+                history: asked.clone(),
                 path: w.path,
                 branch: w.branch,
                 base: w.base,
@@ -122,52 +175,198 @@ pub fn parts(site: &Site, agent: &str) -> Result<Vec<Part>, String> {
         .collect()
 }
 
-/// What the last finished review, or judging, of a Builder's work says of it as it stands now.
+/// What the reviews of a Builder's or the Coordinator's work say of it as it stands now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reviewed {
-    /// Nobody read it.
+    /// No Reviewer read it.
     No,
-    /// This reader read exactly what is there.
+    /// This Reviewer read exactly what is there, and gave its verdict.
     As(String),
-    /// It changed since this reader read it at that commit.
+    /// It changed since this Reviewer read it at that commit.
     Changed(String, Revision),
+    /// This Reviewer read it last, and its review has no verdict.
+    NoVerdict(String),
 }
 
-/// The readers of `item` that finished, the last first: its reviews, then its Judges.
-fn finished(site: &Site, shift: &str, item: &str) -> Vec<String> {
-    let mut all: Vec<String> = reading::reviews(site, shift, item)
+/// One review that read the work of `owner` in `repository`.
+struct Round {
+    reader: String,
+    read: Read,
+    decided: bool,
+}
+
+/// The reviews of `item` that read work in `repository` as `about` says, the last first.
+fn rounds(
+    site: &Site,
+    (shift, item): (&str, &str),
+    repository: &str,
+    about: impl Fn(&Read) -> bool,
+) -> Vec<Round> {
+    let base = receipt_base(site, item);
+    reading::reviews(site, shift, item)
         .into_iter()
         .rev()
-        .map(|n| agent_name(shift, AgentRole::Review(n), item))
-        .collect();
-    all.extend(
-        competition::agents(site, shift, item, true)
-            .into_iter()
-            .rev()
-            .map(|j| j.agent),
-    );
-    all.retain(|name| reading::finished(site, name));
-    all
+        .filter_map(|n| {
+            let read = reading::of_review(site, shift, item, n)
+                .into_iter()
+                .find(|r| r.repository == repository && about(r))?;
+            Some(Round {
+                reader: agent_name(shift, AgentRole::Review(n), item),
+                read,
+                decided: review_record::page(site, &base, n).verdict.is_some(),
+            })
+        })
+        .collect()
 }
 
-/// What the last reader of `part`, the work of `agent` on `item`, says of it now.
+/// The verdict of `rounds` on the work, where `same` says whether a review read what is there now.
+/// A review with no verdict counts for nothing, and is named when no other one settles it.
+fn standing(rounds: Vec<Round>, same: impl Fn(&Read) -> bool) -> Reviewed {
+    let mut open = None;
+    for round in rounds {
+        if !round.decided {
+            open.get_or_insert(round.reader);
+        } else if same(&round.read) {
+            return Reviewed::As(round.reader);
+        } else {
+            return open.map_or_else(
+                || Reviewed::Changed(round.reader, round.read.revision),
+                Reviewed::NoVerdict,
+            );
+        }
+    }
+    open.map_or(Reviewed::No, Reviewed::NoVerdict)
+}
+
+/// What the reviews of `part`, the work of `agent` on `item`, say of it now. One that read the
+/// shift's own checkout read the work too, when all of it was merged there by then.
 #[must_use]
 pub fn reviewed(site: &Site, (shift, agent, item): (&str, &str, &str), part: &Part) -> Reviewed {
-    let of = |reader: &String| -> Option<Read> {
-        reading::of(&site.for_shift(reader))
-            .into_iter()
-            .find(|r| r.owner == agent && r.repository == part.repository)
+    let merged = |read: &Read| {
+        read.owner == shift
+            && !part.dirty
+            && git::contains(&part.history, &read.revision.commit, &part.now.commit) == Ok(true)
     };
-    finished(site, shift, item)
+    let rounds = rounds(site, (shift, item), &part.repository, |read| {
+        read.owner == agent || merged(read)
+    });
+    standing(rounds, |read| {
+        read.owner == shift || read.revision.same_files(&part.now)
+    })
+}
+
+/// The commits the shift itself made in its checkout `dir` after a review read it as `read`, merges
+/// of other work left out; `None` when what was read is not in its history any more.
+fn own_since(dir: &Path, read: &Revision) -> Option<Vec<String>> {
+    let said = |args: &[&str]| ask(dir, args).ok();
+    let tree = |commit: &str| said(&["rev-parse", &format!("{commit}^{{tree}}")]);
+    let from = if tree(&read.commit)? == read.tree {
+        read.commit.clone()
+    } else {
+        // It read edits that were not committed yet: the commit that took exactly those counts.
+        let range = format!("{}..HEAD", read.commit);
+        said(&["rev-list", "--first-parent", "--reverse", &range])?
+            .lines()
+            .find(|c| tree(c).as_ref() == Some(&read.tree))?
+            .to_owned()
+    };
+    let range = format!("{from}..HEAD");
+    let args = [
+        "log",
+        "--first-parent",
+        "--no-merges",
+        "--format=%h %s",
+        &range,
+    ];
+    Some(said(&args)?.lines().map(str::to_owned).collect())
+}
+
+/// What the reviews say of what the Coordinator built itself for `item` in the shift's `checkout`,
+/// and the commits it made there since the last one. Work merged into the shift from others is no
+/// change of the item's.
+///
+/// # Errors
+/// The checkout cannot be read.
+pub fn own_reviewed(
+    site: &Site,
+    (shift, item): (&str, &str),
+    checkout: &Checkout,
+) -> Result<(Reviewed, Vec<String>), String> {
+    let dir = &checkout.worktree.path;
+    let now = revision::of(dir)?;
+    let clean = !revision::dirty(dir)?;
+    let rounds = rounds(site, (shift, item), &checkout.repository, |read| {
+        read.owner == shift
+    });
+    let last = rounds.iter().find(|r| r.decided);
+    let since = last.and_then(|r| own_since(dir, &r.read.revision));
+    let reviewed = standing(rounds, |read| {
+        read.revision.same_files(&now)
+            || clean && own_since(dir, &read.revision).is_some_and(|made| made.is_empty())
+    });
+    Ok((reviewed, since.unwrap_or_default()))
+}
+
+/// The receipt's name of `item` in the shift of `site`.
+fn receipt_base(site: &Site, item: &str) -> String {
+    let label = punch::items(&crate::punch_file::text(site))
         .into_iter()
-        .find_map(|reader| of(&reader).map(|read| (reader, read)))
-        .map_or(Reviewed::No, |(reader, read)| {
-            if read.revision.same_files(&part.now) {
-                Reviewed::As(reader)
-            } else {
-                Reviewed::Changed(reader, read.revision)
-            }
+        .find(|i| i.id == item)
+        .map_or_default(|i| i.label);
+    receipts::base(site, &label, Some(item))
+}
+
+/// A finding nobody settled, and the review it is of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenFinding {
+    pub review: u32,
+    pub finding: Finding,
+}
+
+/// The open findings of the reviews of `item` that read the work of `owner`, or the shift's own
+/// checkout, which that work goes into.
+#[must_use]
+pub fn open_findings(site: &Site, (shift, owner, item): (&str, &str, &str)) -> Vec<OpenFinding> {
+    let base = receipt_base(site, item);
+    review_record::pages(site, &base)
+        .iter()
+        .filter_map(|page| review_record::number(page))
+        .filter(|n| {
+            let reads = reading::of_review(site, shift, item, *n);
+            reads.is_empty() || reads.iter().any(|r| r.owner == owner || r.owner == shift)
         })
+        .flat_map(|review| {
+            review_record::page(site, &base, review)
+                .findings
+                .into_iter()
+                .filter(|f| !f.settled)
+                .map(move |finding| OpenFinding { review, finding })
+        })
+        .collect()
+}
+
+/// The check of the punch list that failed the last time it ran for the item `label`, in the shift
+/// or by its Builder `agent`, and did not pass in the shift since.
+fn failed_check(site: &Site, agent: &str, label: &str, list: &str) -> Option<String> {
+    let gates = gate_commands(list);
+    if gates.is_empty() {
+        return None;
+    }
+    let shift = gate_runs(&events::read(site).events, &gates);
+    let theirs = gate_runs(&events::read(&site.for_shift(agent)).events, &gates);
+    gates.into_iter().find(|gate| {
+        let newest = theirs
+            .iter()
+            .chain(shift.iter().filter(|ran| ran.item == label))
+            .filter(|ran| ran.gate == *gate)
+            .max_by_key(|ran| ran.at);
+        newest.is_some_and(|failed| {
+            failed.outcome == Outcome::Failed
+                && !shift.iter().any(|ran| {
+                    ran.gate == *gate && ran.at >= failed.at && ran.outcome == Outcome::Passed
+                })
+        })
+    })
 }
 
 /// Whether the plan asks for a review of `item`: its own `Review:` line names someone, or the
@@ -193,45 +392,66 @@ pub fn using(site: &Site, shift: &str, agent: &str, paths: &[&Path]) -> Vec<Stri
     all
 }
 
-/// How each repository of the Builder `agent` stands, a line for each one it made something in.
+/// How each repository of the Builder `agent` stands, a line for each one it left something in.
 #[must_use]
 pub fn lines(site: &Site, agent: &str) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
     let item = site.layout().agent_field(agent, "item").unwrap_or_default();
-    parts(site, agent)
-        .unwrap_or_default()
+    let found = match parts(site, agent) {
+        Ok(found) => found,
+        Err(why) => {
+            return vec![format!(
+                "{}: its work could not be read: {why}",
+                agent_line::title(agent)
+            )]
+        }
+    };
+    found
         .iter()
-        .filter(|p| p.holds_work())
+        .filter(|p| p.holds_work() || !p.private.is_empty() || !p.sides.is_empty())
         .map(|p| {
-            let changes = if p.dirty { ", uncommitted changes" } else { "" };
-            let state = if p.waits() {
-                format!("to merge into {}", p.into_branch)
-            } else {
-                format!("merged into {}", p.into_branch)
-            };
-            let review = match reviewed(site, (&shift, agent, &item), p) {
-                Reviewed::No => String::new(),
-                Reviewed::As(reader) => format!(", reviewed by {}", agent_line::words(&reader)),
+            let mut line = agent_line::title(agent);
+            if !p.repository.is_empty() {
+                line.push(' ');
+                line.push_str(&p.repository);
+            }
+            put!(
+                line,
+                ": branch {} at {}, {} commit(s)",
+                p.branch,
+                p.now.short(),
+                p.built.len()
+            );
+            if p.dirty {
+                line.push_str(", uncommitted changes");
+            }
+            for side in &p.sides {
+                let word = if side.taken_back { " (taken back)" } else { "" };
+                put!(line, ", commit {} {}{word}", side.short(), side.place());
+            }
+            if !p.private.is_empty() {
+                put!(line, ", files Git ignores: {}", p.private.join(", "));
+            }
+            let state = if p.waits() { "to merge" } else { "merged" };
+            put!(line, ", {state} into {}", p.into_branch);
+            match reviewed(site, (&shift, agent, &item), p) {
+                Reviewed::No => {}
+                Reviewed::As(reader) => put!(line, ", reviewed by {}", agent_line::words(&reader)),
+                Reviewed::NoVerdict(reader) => put!(
+                    line,
+                    ", read by {} with no verdict",
+                    agent_line::words(&reader)
+                ),
                 Reviewed::Changed(reader, at) => {
-                    format!(
+                    put!(
+                        line,
                         ", changed since {} read it at {}",
                         agent_line::words(&reader),
                         at.short()
-                    )
+                    );
                 }
-            };
-            let name = if p.repository.is_empty() {
-                String::new()
-            } else {
-                format!(" {}", p.repository)
-            };
-            format!(
-                "{}{name}: branch {} at {}, {} commit(s){changes}, {state}{review}",
-                agent_line::title(agent),
-                p.branch,
-                p.now.short(),
-                p.commits
-            )
+            }
+            line
         })
         .collect()
 }
@@ -247,10 +467,11 @@ pub struct Release {
 }
 
 /// Each worktree of the agent `agent`, with who uses it and what still needs it: a review or a
-/// verdict to come, or the merge of the same work in another repository.
+/// verdict to come, the item's tick, a check that failed, or the merge of the same work in another
+/// repository.
 ///
 /// # Errors
-/// As [`parts`].
+/// As [`parts`], or a commit cannot be compared.
 pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
     let shift = site.selected_shift().unwrap_or_default();
     let role = competition::role_of(&site.for_shift(agent));
@@ -263,48 +484,72 @@ pub fn releases(site: &Site, agent: &str) -> Result<Vec<Release>, String> {
         None => (false, false, String::new()),
     };
     let all = parts(site, agent)?;
-    let judged = !candidate || chosen(site, &item);
-    Ok(all
-        .iter()
+    let chosen = chosen(site, &item);
+    let list = crate::punch_file::text(site);
+    let line = punch::items(&list).into_iter().find(|i| i.id == item);
+    let label = line.as_ref().map_or_default(|i| i.label.clone());
+    let ticked = line.is_some_and(|i| i.state == ItemState::Ticked);
+    let reviewing = needs_review(site, &item);
+    let found = reviewing && !open_findings(site, (&shift, agent, &item)).is_empty();
+    let failed = failed_check(site, agent, &label, &list);
+    all.iter()
         .map(|p| {
-            let mut pending = Vec::new();
-            let read = matches!(reviewed(site, (&shift, agent, &item), p), Reviewed::As(_));
-            if p.holds_work() && needs_review(site, &item) && !read {
-                pending.push(Pending::Review);
+            let mut pending: Vec<Pending> = p
+                .sides
+                .iter()
+                .map(|s| Pending::Astray(format!("{} is {}", s.short(), s.place())))
+                .collect();
+            if !ticked && agents::abandoned(site, agent) {
+                pending.push(Pending::Retry);
             }
-            if !judged {
+            if candidate && chosen.is_none() {
                 pending.push(Pending::Decision);
+            }
+            // Of a competition only what was taken, or merged all the same, has to be reviewed.
+            let wants = reviewing
+                && p.holds_work()
+                && (!candidate || p.merged || chosen.as_deref() == Some(agent));
+            let waived = records::field(&p.record, UNREVIEWED).as_ref() == Some(&p.now.commit);
+            let read = matches!(reviewed(site, (&shift, agent, &item), p), Reviewed::As(_));
+            if wants && (found || !read && !waived) {
+                pending.push(Pending::Review);
             }
             pending.extend(
                 all.iter()
                     .filter(|other| other.repository != p.repository && other.waits())
                     .map(|other| Pending::Merge(other.repository.clone())),
             );
-            Release {
+            pending.extend(failed.clone().map(Pending::Check));
+            if !ticked {
+                pending.push(Pending::Tick);
+            }
+            let mut in_use_by = using(site, &shift, agent, &[&p.path]);
+            // A process the system could not answer for may still be there.
+            if in_use_by.is_empty() && !agents::surely_ended(site, agent) {
+                in_use_by.push(agent.to_owned());
+            }
+            let in_use_by = in_use_by.iter().map(|a| agent_line::words(a)).collect();
+            Ok(Release {
                 record: p.record.clone(),
                 commit: p.now.commit.clone(),
                 shift_branch: p.into_branch.clone(),
                 standing: Standing {
                     builder,
-                    in_use_by: using(site, &shift, agent, &[&p.path]),
+                    in_use_by,
                     pending,
                 },
-            }
+            })
         })
-        .collect())
+        .collect()
 }
 
-/// Whether the competition of `item` has a verdict that stands.
-fn chosen(site: &Site, item: &str) -> bool {
-    let text = crate::punch_file::text(site);
-    let label = punch::items(&text)
-        .into_iter()
-        .find(|i| i.id == item)
-        .map_or_default(|i| i.label);
-    let base = receipts::base(site, &label, Some(item));
-    competition::load(&competition::file(site, &base))
-        .chosen()
-        .is_some()
+/// The Builder of the candidate that the competition of `item` took; `None` while nothing was.
+#[must_use]
+pub fn chosen(site: &Site, item: &str) -> Option<String> {
+    let record = competition::load(&competition::file(site, &receipt_base(site, item)));
+    let taken = u32::try_from(record.chosen()?.take).ok()?;
+    let shift = site.selected_shift().unwrap_or_default();
+    Some(agent_name(&shift, AgentRole::Candidate(taken), item))
 }
 
 /// The commit the shift's checkout stood on before the work of `part` was merged, when it was
@@ -334,7 +579,9 @@ pub fn touched(site: &Site, parts: &[Part]) -> Result<Vec<(String, PathBuf)>, St
         };
         let of = parts.iter().find(|p| p.repository == c.repository);
         let merged = match of {
-            Some(p) if p.commits > 0 => differs(&before(p).unwrap_or_else(|| p.base.clone()))?,
+            Some(p) if !p.built.is_empty() => {
+                differs(&before(p).unwrap_or_else(|| p.base.clone()))?
+            }
             _ => false,
         };
         if merged || differs(&c.ticked())? || revision::dirty(path)? {

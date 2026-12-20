@@ -333,6 +333,7 @@ export const ProjectsPage = () => {
             toolingPolicy: { type: "string", enum: [...SETUP_CHOICES.toolingPolicy], description: "What a shift does about tooling the project does not have." },
             hours: { type: "number", minimum: 1, description: "The hours a composed shift runs. Left out, a shift ends with its list." },
             worktree: { type: "boolean", description: "Each shift works in a Git worktree of its own." },
+            autoRemoveMergedWorktrees: { type: "boolean", description: "Whether a Builder's worktree goes by itself once its work is merged and nobody uses it. Left out, it does." },
           },
           required: ["projectId"],
           additionalProperties: false,

@@ -310,8 +310,25 @@ pub fn run(hook: &Hook) -> u8 {
                 )
             });
         Hook::say(&hook_io::deny(hook.host, &reason));
+    } else {
+        begun(hook);
     }
     0
+}
+
+/// The pulse of a call that begins, so the time it runs is told from a session that sits still. A
+/// subagent's call is its own conversation's.
+fn begun(hook: &Hook) {
+    if !hook.input.agent_id.is_empty() {
+        return;
+    }
+    let site = hook.workspace().and_then(|w| hook.site(&w));
+    let Some(site) = site.filter(active) else {
+        return;
+    };
+    if let Err(e) = nightshift_infra::pulse::begin(&site, &hook.input.session_id) {
+        eprintln!("nightshift: the pulse of this call was not recorded: {e}");
+    }
 }
 
 fn decide(hook: &Hook) -> Answer {
@@ -433,7 +450,7 @@ fn runtime_owned(
     trusted.then_some(Answer::Allow)
 }
 
-const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing.";
+const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing. Any other ns command has its verb written out, not held in a variable.";
 
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
 /// deadline, or for a call that feeds the hook keeping the owner's messages; `None` for any other

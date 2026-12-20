@@ -6,8 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::owner_request::{self as domain, Change};
-use nightshift_infra::owner_request::{self, Asked};
+use nightshift_domain::owner_request::{self as domain, Change, Proposal};
+use nightshift_infra::owner_request;
 use nightshift_infra::rule_change::{self, shown, Scope};
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -72,7 +72,7 @@ struct Read {
     scope: Scope,
     /// A shift the change reaches is armed, so it needs the owner's request.
     armed: bool,
-    asked: Asked,
+    asked: Proposal,
 }
 
 fn read(a: Args, workspace: &Path) -> Result<Read, String> {
@@ -99,16 +99,9 @@ fn read(a: Args, workspace: &Path) -> Result<Read, String> {
     };
     let plan = rule_change::preview(&site, &rule, a.value.as_deref(), scope)?;
     let shift = matches!(scope, Scope::Shift).then(|| site.selected_shift().unwrap_or_default());
-    let reach = shift.as_ref().map_or_else(
-        || "for the whole project, this shift and every later one".to_owned(),
-        |s| format!("for the shift {s} only"),
-    );
-    let asked = Asked {
-        question: format!(
-            "Change {rule} from {} to {} {reach}?",
-            shown(plan.old.as_ref()),
-            shown(plan.new.as_ref())
-        ),
+    let asked = Proposal {
+        from: shown(plan.old.as_ref()),
+        to: shown(plan.new.as_ref()),
         change: Change::Rule {
             rule: rule.clone(),
             value: a.value.clone(),
@@ -128,7 +121,7 @@ fn read(a: Args, workspace: &Path) -> Result<Read, String> {
 
 /// The change `args` ask for in `workspace`, for the owner's request to be checked against;
 /// `None` when nothing it reaches is armed, and it is made directly.
-pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Asked>, String> {
+pub(super) fn asked(args: &[String], workspace: &Path) -> Result<Option<Proposal>, String> {
     read(parse(args)?, workspace).map(|r| r.armed.then_some(r.asked))
 }
 

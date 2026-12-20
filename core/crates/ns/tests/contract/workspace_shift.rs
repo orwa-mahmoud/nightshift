@@ -30,7 +30,7 @@ const ITEMS: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n  - Repositories: web\
 
 /// Two chosen repositories with a remote each, an unrelated checkout and a notes folder, and the
 /// plan `later`. The default branch of web's remote is not known yet.
-fn planned(name: &str, items: &str) -> (Fixture, String) {
+pub fn planned(name: &str, items: &str) -> (Fixture, String) {
     let (f, at) = workspace(name);
     chosen(&f, &at);
     let slow = f.project.join(".slow.sh");
@@ -77,7 +77,7 @@ fn planned(name: &str, items: &str) -> (Fixture, String) {
     (f, at)
 }
 
-fn known(f: &Fixture) {
+pub fn known(f: &Fixture) {
     git(
         &f.project.join("web app"),
         &["remote", "set-head", "origin", "trunk"],
@@ -176,7 +176,7 @@ pub fn commit(wt: &Path, file: &str, text: &str) {
     git(wt, &["commit", "-q", "-m", text]);
 }
 
-fn worktrees(top: &Path) -> usize {
+pub fn worktrees(top: &Path) -> usize {
     git(top, &["worktree", "list"]).lines().count()
 }
 
@@ -277,6 +277,9 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
         &["worktree", "remove", "--force", &web.display().to_string()],
     );
     git(&top, &["branch", "-D", "feat/later"]);
+    let record = runtime(&f, "").join("repository-worktrees/web");
+    let written = fs::read_to_string(&record).expect("its record");
+    fs::write(&record, written.replace("ready=yes\n", "")).expect("not ready yet");
     let head = git(&api, &["rev-parse", "HEAD"]);
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
@@ -287,6 +290,22 @@ fn a_start_cut_short_goes_on_from_the_worktrees_it_made() {
     commit(&web, "c.txt", "kept too");
     let head = git(&web, &["rev-parse", "HEAD"]);
     fs::remove_dir_all(&web).expect("removed");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(git(&web, &["rev-parse", "HEAD"]), head);
+    // Gone with its branch, the work in it cannot be gone on from: nothing is made in its place.
+    git(
+        &top,
+        &["worktree", "remove", "--force", &web.display().to_string()],
+    );
+    git(&top, &["branch", "-m", "feat/later", "put-aside"]);
+    let (said, code) = start(&f);
+    assert!(
+        code == 1 && said.contains("web: the folder") && said.contains("its branch feat/later"),
+        "{said}"
+    );
+    assert!(!web.exists());
+    git(&top, &["branch", "-m", "put-aside", "feat/later"]);
     let (said, code) = start(&f);
     assert_eq!(code, 0, "{said}");
     assert_eq!(git(&web, &["rev-parse", "HEAD"]), head);
@@ -558,10 +577,19 @@ fn a_vote_is_for_a_candidates_commits_in_every_repository() {
     let own = [tip(&place(&f, "builder1-aa11", "api")), tip(&web)].join("+");
     assert!(before.starts_with(&format!("1={own},2=")), "{before}");
 
+    // The Judges end without a vote, so one can be recorded for them.
+    let (said, code) = compete(&["start", "--judges"]);
+    assert_eq!(code, 0, "{said}");
+    for agent in ["judge1-aa11", "judge2-aa11"] {
+        ended(&runtime(&f, agent));
+    }
     commit(&web, "c.txt", "a change in the other repository alone");
     assert_ne!(examined(), before);
     let (said, code) = vote(&before);
-    assert_eq!(code, 2, "{said}");
+    assert!(
+        code == 2 && said.contains("changed since it was examined: candidate 1"),
+        "{said}"
+    );
     let (said, code) = vote(&examined());
     assert_eq!(code, 0, "{said}");
 }

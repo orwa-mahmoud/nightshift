@@ -17,7 +17,7 @@ use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::work_mode::WorkMode;
 use crate::work_target::{self, Worktree};
-use crate::{agents, checkouts, clock, git, reading, receipts, repositories};
+use crate::{agents, checkouts, clock, git, reading, receipts, repositories, worktree_cleanup};
 
 /// One look at the work, and the repository each branch in it was read from.
 #[derive(Debug, Clone, Default)]
@@ -127,8 +127,12 @@ fn collect(
         match read {
             Ok(worktree) => owned.push(Owned {
                 source: branch(who, &repository),
+                standing: if worktree_cleanup::removed(&worktree) {
+                    Standing::Ended
+                } else {
+                    standing
+                },
                 worktree,
-                standing,
             }),
             Err(why) if standing != Standing::Ended => {
                 out.snapshot.unread.insert(branch(who, &repository), why);
@@ -550,14 +554,19 @@ pub fn mark_launch(site: &Site, nonce: &str) {
 }
 
 /// What moved since the worker that holds the lease `nonce` was launched, by the look `now`;
-/// `None` when its launch is not on record.
+/// `None` when its launch is not on record. A line in the shift log alone is no work: every worker
+/// is asked to leave one as it ends, so it says nothing of whether that worker could do anything.
 #[must_use]
 pub fn since_launch(site: &Site, nonce: &str, now: &Reading) -> Option<Progress> {
     let text = fs::read_to_string(site.path("worker-mark").filter(|f| is_plain_file(f))?).ok()?;
     let (holder, mark) = text.split_once('\n')?;
     (!nonce.is_empty() && holder == nonce)
         .then(|| Snapshot::parse(mark.trim_end()))?
-        .map(|mark| now.since(&mark))
+        .map(|mark| {
+            let mut progress = now.since(&mark);
+            progress.advanced.remove(&Source::Log);
+            progress
+        })
 }
 
 /// The stop attempts a shift made without moving, kept in its `stall` file: the look at its last

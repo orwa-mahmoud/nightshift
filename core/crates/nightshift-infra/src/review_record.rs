@@ -6,6 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use nightshift_domain::reading::Read;
+use nightshift_domain::review_page::{self, Page, FINDINGS};
 
 use crate::site::Site;
 
@@ -13,7 +14,6 @@ use crate::site::Site;
 const FOLDER: &str = "reviews";
 /// What a page's name opens with, before its number.
 const PAGE: &str = "review-";
-const FINDINGS: &str = "## Findings";
 
 /// The page of review `number` of the item whose receipt is `base`.
 #[must_use]
@@ -70,10 +70,6 @@ pub fn open(
 /// The pages of the reviews of the item whose receipt is `base`, oldest first.
 #[must_use]
 pub fn pages(site: &Site, base: &str) -> Vec<PathBuf> {
-    let number = |page: &PathBuf| -> Option<u32> {
-        let name = page.file_stem()?.to_string_lossy().into_owned();
-        name.strip_prefix(PAGE)?.parse().ok()
-    };
     let mut all: Vec<PathBuf> = fs::read_dir(crate::receipts::dir(site).join(base).join(FOLDER))
         .into_iter()
         .flatten()
@@ -81,6 +77,43 @@ pub fn pages(site: &Site, base: &str) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|page| number(page).is_some())
         .collect();
-    all.sort_by_key(number);
+    all.sort_by_key(|page| number(page));
     all
+}
+
+/// What the page of review `number` says; nothing when there is none.
+#[must_use]
+pub fn page(site: &Site, base: &str, number: u32) -> Page {
+    let file = file(site, base, number);
+    if !crate::state_dir::is_plain_file(&file) {
+        return Page::default();
+    }
+    fs::read_to_string(file).map_or_default(|text| review_page::parse(&text))
+}
+
+/// Rewrite the page of review `number` as `change` says, unless that answers `None`. The caller
+/// holds the site lock.
+///
+/// # Errors
+/// There is no such page, or it could not be read or written.
+pub fn edit<T>(
+    site: &Site,
+    base: &str,
+    number: u32,
+    change: impl FnOnce(&str) -> Option<(String, T)>,
+) -> std::io::Result<Option<T>> {
+    let file = file(site, base, number);
+    let text = fs::read_to_string(&file)?;
+    let Some((next, answer)) = change(&text) else {
+        return Ok(None);
+    };
+    crate::write::replace(&file, &next)?;
+    Ok(Some(answer))
+}
+
+/// The number of a review's page, from its file name.
+#[must_use]
+pub fn number(page: &std::path::Path) -> Option<u32> {
+    let name = page.file_stem()?.to_string_lossy().into_owned();
+    name.strip_prefix(PAGE)?.parse().ok()
 }
