@@ -383,7 +383,7 @@ settings is turned back on there: Nightshift changes no host's settings.
 ## 13. A Builder's worktree stays, or work is not merged
 
 `ns status` names each Builder's worktree that stays and each item whose work is not in the shift yet, with
-the reason. [Worktrees leave by themselves](agents.md#worktrees-leave-by-themselves) lists the reasons. Put right
+the reason and the command that moves it on. [Worktrees leave by themselves](agents.md#worktrees-leave-by-themselves) lists the reasons. Put right
 what it names, then run `ns release-worktrees`, or `ns integrate --item <id>` for the work. Never delete a
 worktree to go on: it may hold the only copy of a change.
 
@@ -415,8 +415,6 @@ it, then run the command again. [Open it](app.md#open-it) has the options.
   rather than split, and a hook payload reports no reasoning tokens. A Cursor session the
   watchman revives through the CLI reports the model and the tokens of that session:
   [Token usage](receipts.md#token-usage-is-measured-by-the-runtime).
-- **A review is asked for, not enforced everywhere.** `ns integrate` refuses unreviewed work; a merge the agent
-  makes by hand with `git merge` is not checked.
 - **Native Windows:** Git Bash as the hook shell is not yet CI-verified, and a split Windows/WSL
   shift or a workspace on a network share is unsupported:
   [Choose the runtime deliberately](windows.md#choose-the-runtime-deliberately).

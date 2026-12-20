@@ -68,7 +68,8 @@ reason (`ns review set-aside`), and a review that cannot be made can be skipped,
 (`--without-review`); both stay on record. With `- Commits: coordinator` under `## Shift`, Builders leave
 their edits uncommitted and the Coordinator commits them once they are reviewed.
 
-A merge made by hand with `git merge` passes none of these checks.
+Work merged by hand needs the same review: `ns integrate` says so before the item is ticked. A commit the
+Coordinator makes to reviewed files for another item is told apart with `--commits-of <item>`.
 
 While agents work, the Coordinator's turn can end: the shift stays armed, your messages are answered, and
 the Coordinator goes on when an agent finishes, fails or goes quiet. That comes from `ns wait-agents` on a
@@ -84,18 +85,18 @@ or reads it. The branch, the commits, the receipt, the reviews and the votes sta
 A worktree stays, and `ns status` and the shift log say why, when it holds something that may exist nowhere
 else or that Git will not let go:
 
-- changes that are not committed, or a private file Git ignores;
+- changes that are not committed, or a private file Git ignores, also inside an ignored folder;
 - a commit that is not in the shift's branch, such as a candidate that was not taken;
 - a copied-in file that no longer reads as the one in your checkout;
-- a lock, or submodules, which Git removes only by force.
+- a Git command that was not finished, or a process at work in the folder, such as a server left running;
+- a lock, submodules, which Git removes only by force, or a folder that cannot be reached.
 
 Put that right, then run `ns release-worktrees` to try again at once; `--check` only says what would happen.
 Your own checkouts are never touched, and the shift's own worktree leaves at Archive, once its branch is
 merged into your checkout.
 
 To keep every Builder's worktree, also at Archive, set `shift.autoRemoveMergedWorktrees` to `false` in
-`rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings. Only
-agents count as using a worktree: a server or an editor you left open in one does not keep it.
+`rules.json`, or turn off **Automatically remove merged Builder worktrees** in the app's settings.
 
 ## Competitions
 
