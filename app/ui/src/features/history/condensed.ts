@@ -17,10 +17,8 @@ const FIELD = /^([A-Z][a-z]+): *([^ ].*)?$/;
 /** The name on a subject heading; undefined when the line is not one. */
 const headingOf = (line: string): string | undefined => {
   if (!line.startsWith("### ")) return undefined;
-  const rest = line.slice(4);
-  const name = rest.replace(/^ +/, "");
-  if (name !== "") return name;
-  return rest.length > 0 ? " " : undefined;
+  const name = line.slice("### ".length).trimStart();
+  return name === "" ? undefined : name;
 };
 /** The line that only points at the details, which show under the subject. */
 const DETAIL = "Detail";

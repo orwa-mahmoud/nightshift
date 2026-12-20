@@ -232,7 +232,7 @@ export class Desk {
   /** The top, the panel at its back and the legs on wheels, from its first workplace on to the right. */
   #build(width: number): void {
     this.#width = width;
-    for (const part of [...this.#frame.children]) discard(part);
+    for (const part of this.#frame.children.slice()) discard(part);
     this.#wheels.length = 0;
     const [left, middle] = [-DESK.width / 2, (width - DESK.width) / 2];
     this.#frame.add(at(block(width, 0.09, DESK.depth, MATERIALS.wood, 0.045), middle, HEIGHT, 0), at(block(width - 0.15, 0.42, 0.06, MATERIALS.woodDark, 0.03), middle, HEIGHT - 0.28, -0.42));
