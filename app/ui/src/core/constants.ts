@@ -31,6 +31,8 @@ export const QUERY_KEYS = {
   decisions: (projectId: string) => ["decisions", projectId] as const,
   askOwnerOf: (projectId: string) => ["ask-owner", projectId] as const,
   askOwner: (projectId: string, runId: string | null) => ["ask-owner", projectId, runId ?? ""] as const,
+  worktreesOf: (projectId: string) => ["worktrees", projectId] as const,
+  worktrees: (projectId: string, runId: string | null) => ["worktrees", projectId, runId ?? ""] as const,
   history: (projectId: string) => ["history", projectId] as const,
   health: ["health"],
   projectHealth: (projectId: string) => ["health", projectId] as const,

@@ -1,10 +1,14 @@
-ns review — comment on an item's receipt, answer a comment, accept the item or send it back.
+ns review — comment on an item's receipt, answer a comment, accept the item or send it back; or record
+what a Reviewer of the shift found in its work.
 
   ns review comment   [--project DIR] --shift NAME --item ID --kind note|question|request --on TEXT --text TEXT [--by NAME]
   ns review reply     [--project DIR] --shift NAME --item ID --comment ID --text TEXT [--commit SHA]
   ns review accept    [--project DIR] --shift NAME --item ID [--by NAME]
   ns review send-back [--project DIR] --shift NAME --item ID --reason TEXT [--to next|plan|now] [--plan NAME] [--place N] [--by NAME]
   ns review show      [--project DIR] --shift NAME --item ID
+  ns review finding   [--project DIR] [--shift NAME] --item ID --what TEXT [--serious] [--review N]
+  ns review finish    [--project DIR] [--shift NAME] --item ID [--review N]
+  ns review set-aside [--project DIR] [--shift NAME] --item ID --finding N --why TEXT [--review N]
 
 Everything is kept in the item's review record, `review.md` in its receipt's
 own folder. The receipt itself is never changed.
@@ -21,6 +25,14 @@ default) puts it first on the drafting table for the next shift, `plan` puts
 it in the plan named with --plan, at --place counted from 1 or at the end, and
 `now` puts it before the first open item of the shift's own punch list while
 it is running. The name is --by, or the Git user name.
+
+finding, finish and set-aside work the page of one review a Reviewer of the shift makes,
+`reviews/review-<n>.md` in the receipt's own folder. The Reviewer records each problem with finding,
+--serious for one the work must not go in with, and gives its verdict with finish: approved when it
+left no finding open, changes requested otherwise. Finish also settles the findings of earlier
+reviews when the work changed since; one that still stands is recorded again. set-aside is the
+Coordinator's: it lets a finding stand, with the reason on the page. The review is the caller's own,
+the one --review names, or the item's last. `ns integrate` merges by what these pages say.
 
 Prints one verdict per line: `ok`, or `refuse` followed by its `repair`.
 Exit: 0 done · 1 refused · 2 usage

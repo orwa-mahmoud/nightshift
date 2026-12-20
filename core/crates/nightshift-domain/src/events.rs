@@ -42,6 +42,8 @@ pub enum Kind {
     Action,
     /// A step of an item's competition: candidates presented, a ballot, a count, a verdict.
     Competition,
+    /// A step of an item's review: asked, found, returned, fixed, approved, merged.
+    Review,
 }
 
 impl Kind {
@@ -65,6 +67,7 @@ impl Kind {
             Self::Command => "command",
             Self::Action => "action",
             Self::Competition => "competition",
+            Self::Review => "review",
         }
     }
 
@@ -88,6 +91,7 @@ impl Kind {
             Self::Command,
             Self::Action,
             Self::Competition,
+            Self::Review,
         ]
         .into_iter()
         .find(|k| k.word() == word)

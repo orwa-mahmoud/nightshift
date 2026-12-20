@@ -69,6 +69,7 @@
       "prepare": "",
       "prepareBuilder": "",
       "teardown": "",
+      "autoRemoveMergedWorktrees": true,
       "copyIn": [],
       "worktreeRoot": ".nightshift/worktrees"
     },

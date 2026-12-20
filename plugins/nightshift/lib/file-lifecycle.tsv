@@ -139,3 +139,4 @@ worker-mark	temporary	core	the worker it was taken for ends	-	shift-ended
 worker-output	historical	host	filed with the shift by Archive	-	kept
 worker-result	historical	core	filed with the shift by Archive	-	kept
 workspace-events	historical	core	kept with the project, never rewritten	-	kept
+worktree-cleanup	temporary	core	released when its holder exits	-	holder-exited

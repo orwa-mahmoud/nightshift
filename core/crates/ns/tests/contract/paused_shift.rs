@@ -608,3 +608,24 @@ fn the_app_shows_when_a_shift_was_paused_and_when_its_work_went_on() {
     assert_eq!(resumed["pauses"].as_array().map(Vec::len), Some(1));
     assert!(resumed["pauses"][0]["to"].is_string(), "{resumed}");
 }
+
+#[test]
+fn a_shift_told_to_keep_merged_worktrees_still_does_when_it_goes_on() {
+    use nightshift_infra::worktree_cleanup::enabled;
+    let n = Night::new("paused-keeps-worktrees", LIST);
+    let keep = RULES.replace(
+        "\"autoRemoveMergedWorktrees\": true",
+        "\"autoRemoveMergedWorktrees\": false",
+    );
+    assert_ne!(keep, RULES, "the template names the setting");
+    n.0.file("rules.json", &keep);
+    n.prepare();
+    n.work();
+    assert_eq!(enabled(&n.site()), Ok(false));
+    n.stop("lunch");
+    n.hook("clock-out-gate");
+    assert_eq!(enabled(&n.site()), Ok(false), "while it is paused");
+    n.prepare();
+    n.work();
+    assert_eq!(enabled(&n.site()), Ok(false), "once it goes on");
+}

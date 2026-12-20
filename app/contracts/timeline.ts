@@ -95,11 +95,11 @@ export const REVIEW_STEPS = {
 } as const;
 
 /**
- * A step of an item's review. No shift records one yet, so a review shows only what the moments say:
- * that the Builder was done and that the Reviewer came and went. A step needs an event of its own in
- * the shift's event log, written where it happens: by the Reviewer's answer for `findings`,
- * `changesRequested` and `approved`, by the start of an agent for `asked`, `askedAgain` and
- * `fixStarted`, and by the merge for `integrated`, `checkFailed` and `mergeFailed`.
+ * A step of an item's review, an event in the shift's log written where it happens: by the Reviewer's
+ * commands for `findings`, `changesRequested` and `approved`, by the start of an agent for `asked`,
+ * `askedAgain` and `fixStarted`, by its end for `fixed`, `ended` and `cancelled`, and by the merge for
+ * `integrated`, `checkFailed` and `mergeFailed`. `finished` is never one: the moments say when the
+ * Builder was done. A shift from before such events shows only what the moments say.
  */
 export interface ReviewRecord {
   readonly kind: typeof RECORD_KINDS.review;

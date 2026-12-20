@@ -1,0 +1,390 @@
+//! Taking a Builder's worktrees away once nothing needs them: its item is ticked, its work reviewed
+//! and merged in every repository, and nobody reads or writes there any more. The setting
+//! `shift.autoRemoveMergedWorktrees` turns it off. Each worktree's own record says when it was
+//! removed or why it stays, and everything is read again right before Git removes one, so a cleanup
+//! that was cut short or refused is simply tried again. A merge never depends on it.
+
+use std::path::{Path, PathBuf};
+
+use nightshift_domain::agent_line;
+use nightshift_domain::policy::ShiftPolicy;
+use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::worktree_keep::{Keep, Pending};
+
+use crate::decisions::ParkNotice;
+use crate::integration::{self, Release};
+use crate::lock::PidLock;
+use crate::rules_loader::{load, Strictness};
+use crate::site::Site;
+use crate::work_target::Worktree;
+use crate::worktree_release::{decide, remove, BuilderWorktree, Decision, Outcome, Standing};
+use crate::{agents, checkouts, clock, competition, process, records, resources, shift_log};
+
+/// The setting, in the rules' `shift` block and in the record of an ended shift.
+pub const SETTING: &str = "autoRemoveMergedWorktrees";
+
+/// The fields of a worktree's record: when it was removed, why it stays, and when it was last
+/// looked at, in seconds.
+const REMOVED: &str = "removed";
+const KEPT: &str = "kept";
+const LOOKED: &str = "looked";
+
+/// How long a worktree that stayed is left before the shift looks at it again.
+const AGAIN_AFTER: i64 = 300;
+/// How often the cleanup's own lock is tried, a fifth of a second apart: not at all twice while
+/// the shift works, since the next look comes soon, and for a minute when the shift is filed.
+const ONCE: u32 = 1;
+const PATIENT: u32 = 300;
+
+/// Whether merged worktrees go by themselves: the shift's own frozen choice, else the rules', else
+/// yes.
+///
+/// # Errors
+/// The shift's policy or the rules cannot be read, so the owner's choice is not known.
+pub fn enabled(site: &Site) -> Result<bool, String> {
+    let policy = site
+        .path("shift-policy")
+        .and_then(|p| std::fs::read_to_string(p).ok());
+    match ShiftPolicy::read(policy.as_deref()) {
+        ShiftPolicy::Ok(snapshot) => {
+            let frozen = snapshot
+                .document
+                .get("shift")
+                .and_then(|block| block.get(SETTING)?.as_bool());
+            if let Some(on) = frozen {
+                return Ok(on);
+            }
+        }
+        ShiftPolicy::Malformed(_) => {
+            return Err(format!("{} cannot be read", site.name("shift-policy")))
+        }
+        ShiftPolicy::Absent => {
+            let ended = site.path("ended").and_then(|e| records::field(&e, SETTING));
+            if let Some(on) = ended {
+                return Ok(on != "false");
+            }
+        }
+    }
+    if !site.path("rules").is_some_and(|r| r.is_file()) {
+        return Ok(true);
+    }
+    let rules = load(site, Strictness::Lenient, &ParkNotice)
+        .map_err(|why| format!("{}: {why}", site.name("rules")))?;
+    Ok(rules.get_in("shift", SETTING).as_deref() != Some("false"))
+}
+
+/// The setting as a rule is named.
+#[must_use]
+pub fn rule() -> String {
+    format!("shift.{SETTING}")
+}
+
+/// Whether Nightshift itself took this worktree away.
+#[must_use]
+pub fn removed(w: &Worktree) -> bool {
+    !w.path.is_dir() && records::field(w.record(), REMOVED).is_some()
+}
+
+/// When the cleanup looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum When {
+    /// As the shift works: only at items that are ticked.
+    Working,
+    /// As the shift is filed: at every Builder's worktree there is.
+    Filing,
+    /// To say what would happen, changing nothing.
+    Asked,
+}
+
+/// What became of a worktree, or would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    Removed,
+    /// Somebody else removed it.
+    Gone,
+    Kept(Keep),
+    Failed(String),
+}
+
+/// One Builder's worktree that was looked at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Looked {
+    pub agent: String,
+    /// The repository's name in a workspace; empty for a project's only one.
+    pub repository: String,
+    pub path: PathBuf,
+    pub branch: String,
+    /// The commit that was merged and the branch it is in; empty when they could not be read.
+    pub commit: String,
+    pub shift_branch: String,
+    pub fate: Fate,
+}
+
+impl Looked {
+    /// Whether it is still there for a reason somebody has to look into.
+    #[must_use]
+    pub fn needs_attention(&self) -> bool {
+        match &self.fate {
+            Fate::Removed | Fate::Gone => false,
+            Fate::Kept(why) => !why.passes(),
+            Fate::Failed(_) => true,
+        }
+    }
+}
+
+impl std::fmt::Display for Looked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let verb = match &self.fate {
+            Fate::Removed => "removed",
+            Fate::Gone => "already gone:",
+            Fate::Kept(_) | Fate::Failed(_) => "kept",
+        };
+        write!(
+            f,
+            "{verb} the worktree of {}",
+            agent_line::words(&self.agent)
+        )?;
+        if !self.repository.is_empty() {
+            write!(f, " in {}", self.repository)?;
+        }
+        write!(f, ", {}: ", self.path.display())?;
+        let commit: String = self.commit.chars().take(7).collect();
+        match &self.fate {
+            Fate::Removed | Fate::Gone => write!(
+                f,
+                "its work at {commit} is in {}, and its branch {} stays",
+                self.shift_branch, self.branch
+            ),
+            Fate::Kept(why) => why.fmt(f),
+            Fate::Failed(why) => write!(f, "it could not be removed: {why}"),
+        }
+    }
+}
+
+/// The Builders of the site's shift, candidates' included, each with whether its item is ticked.
+fn builders(site: &Site) -> Vec<(String, bool)> {
+    let shift = site.selected_shift().unwrap_or_default();
+    let all = agents::of(site, &shift);
+    if all.is_empty() {
+        return Vec::new();
+    }
+    let items = punch::items(&crate::punch_file::text(site));
+    all.into_iter()
+        .filter_map(|name| {
+            let (role, _, item) = competition::role_of(&site.for_shift(&name))?;
+            let ticked = items
+                .iter()
+                .any(|i| i.id == item && i.state == ItemState::Ticked);
+            (!role.reads_only()).then_some((name, ticked))
+        })
+        .collect()
+}
+
+/// The worktree records of `agent` whose worktree is not known to be removed.
+fn standing(site: &Site, agent: &str) -> Vec<(String, PathBuf)> {
+    checkouts::records(&site.for_shift(agent))
+        .into_iter()
+        .filter(|(_, record)| {
+            Worktree::read(record)
+                .ok()
+                .flatten()
+                .is_some_and(|w| !removed(&w))
+        })
+        .collect()
+}
+
+/// How the worktree of `record` stands now, the owner's setting first.
+fn stands(site: &Site, agent: &str, record: &Path) -> Result<Release, String> {
+    let on = enabled(site)?;
+    let mut found = integration::releases(site, agent)?
+        .into_iter()
+        .find(|r| r.record == record)
+        .ok_or("its record names it no more")?;
+    if !on {
+        found.standing.pending.insert(0, Pending::SetOff);
+    }
+    Ok(found)
+}
+
+/// Look at one worktree, and take it away when nothing needs it and `when` allows a change.
+fn look(site: &Site, agent: &str, repository: &str, record: &Path, when: When) -> Looked {
+    let field = |name| records::field(record, name).unwrap_or_default();
+    let mut looked = Looked {
+        agent: agent.to_owned(),
+        repository: repository.to_owned(),
+        path: field("path").into(),
+        branch: field("branch"),
+        commit: String::new(),
+        shift_branch: String::new(),
+        fate: Fate::Gone,
+    };
+    let found = match stands(site, agent, record) {
+        Ok(found) => found,
+        Err(why) => {
+            looked.fate = Fate::Kept(Keep::Unreadable(why));
+            return looked;
+        }
+    };
+    let w = BuilderWorktree {
+        workspace: site.workspace(),
+        record,
+        commit: &found.commit,
+        shift_branch: &found.shift_branch,
+    };
+    looked.fate = match decide(&w, &found.standing) {
+        Decision::AlreadyRemoved => Fate::Gone,
+        Decision::Keep(why) => Fate::Kept(why),
+        Decision::Remove { .. } if when == When::Asked => Fate::Removed,
+        // The owner's teardown may need the folder it prepared.
+        Decision::Remove { .. } if resources::release(&site.for_shift(agent)).is_err() => {
+            Fate::Kept(Keep::Waiting(Pending::Teardown))
+        }
+        Decision::Remove { .. } => {
+            let now =
+                || -> Result<Standing, String> { stands(site, agent, record).map(|r| r.standing) };
+            match remove(&w, &now).outcome {
+                Outcome::Removed => Fate::Removed,
+                Outcome::AlreadyRemoved => Fate::Gone,
+                Outcome::Kept(why) => Fate::Kept(why),
+                Outcome::Failed(why) => Fate::Failed(why),
+            }
+        }
+    };
+    looked.commit = found.commit;
+    looked.shift_branch = found.shift_branch;
+    looked
+}
+
+/// Keep what came of `looked` in its worktree's record, and say it in the shift log when it is
+/// news: a worktree that went, or one that stays for a reason that does not pass by itself.
+fn note(site: &Site, record: &Path, looked: &Looked) {
+    let why = match &looked.fate {
+        Fate::Removed | Fate::Gone => String::new(),
+        Fate::Kept(why) => why.to_string(),
+        Fate::Failed(why) => why.replace('\n', " "),
+    };
+    let news = records::field(record, KEPT).unwrap_or_default() != why;
+    let now = clock::local_now(clock::Precision::Second);
+    let written = records::set(record, KEPT, &why)
+        .and_then(|()| records::set(record, LOOKED, &clock::epoch_now().to_string()))
+        .and_then(|()| {
+            if why.is_empty() {
+                records::set(record, REMOVED, &now)
+            } else {
+                Ok(())
+            }
+        });
+    if let Err(e) = written {
+        eprintln!("ns: {} was not written: {e}", record.display());
+    }
+    if why.is_empty() || news && looked.needs_attention() {
+        shift_log::note(site, &looked.to_string());
+    }
+    if why.is_empty() && !looked.repository.is_empty() {
+        if let Some(folder) = looked.path.parent().filter(|dir| dir.is_dir()) {
+            checkouts::clear_folder(folder);
+        }
+    }
+}
+
+/// Look at the Builders' worktrees of the site's shift and take away the ones nothing needs any
+/// more. Answers what became of each one looked at.
+///
+/// # Errors
+/// Another cleanup of this shift is at work, or the layout has no place for its lock.
+pub fn sweep(site: &Site, when: When) -> Result<Vec<Looked>, String> {
+    let _held = if when == When::Asked {
+        None
+    } else {
+        let tries = if when == When::Filing { PATIENT } else { ONCE };
+        let held = site
+            .path("worktree-cleanup")
+            .and_then(|lock| PidLock::acquire(&lock, tries))
+            .ok_or("another cleanup of this shift's worktrees is at work")?;
+        Some(held)
+    };
+    let mut out = Vec::new();
+    for (agent, ticked) in builders(site) {
+        if when == When::Working && !ticked {
+            continue;
+        }
+        for (repository, record) in standing(site, &agent) {
+            let looked = look(site, &agent, &repository, &record, when);
+            if when != When::Asked {
+                note(site, &record, &looked);
+            }
+            out.push(looked);
+        }
+    }
+    Ok(out)
+}
+
+/// Start a cleanup beside the work when a ticked item still has a worktree that was not looked at
+/// lately, or with `last` one that stands at all. It runs on its own, so no hook waits for it.
+pub fn start(site: &Site, last: bool) {
+    if site.parent_shift().is_some() {
+        return;
+    }
+    let now = clock::epoch_now();
+    let due: Vec<PathBuf> = builders(site)
+        .into_iter()
+        .filter(|(_, ticked)| *ticked)
+        .flat_map(|(agent, _)| standing(site, &agent))
+        .map(|(_, record)| record)
+        .filter(|record| {
+            let looked = records::field(record, LOOKED).and_then(|t| t.parse::<i64>().ok());
+            last || looked.is_none_or(|at| now - at >= AGAIN_AFTER)
+        })
+        .collect();
+    if due.is_empty() || enabled(site) != Ok(true) {
+        return;
+    }
+    // Noted first, so the next call does not start another.
+    for record in &due {
+        if let Err(e) = records::set(record, LOOKED, &now.to_string()) {
+            eprintln!("ns: {} was not written: {e}", record.display());
+            return;
+        }
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let argv = [
+        exe.display().to_string(),
+        VERB.to_owned(),
+        "--project".to_owned(),
+        site.workspace().display().to_string(),
+        "--shift".to_owned(),
+        site.selected_shift().unwrap_or_default(),
+    ];
+    if let Err(e) = process::detach(site.workspace(), None, &argv, &[]) {
+        eprintln!("ns: the cleanup of merged worktrees was not started: {e}");
+    }
+}
+
+/// The command that cleans up.
+pub const VERB: &str = "release-worktrees";
+
+/// One line for each worktree of `agent` that was removed or looked at and kept.
+#[must_use]
+pub fn lines(site: &Site, agent: &str) -> Vec<String> {
+    checkouts::records(&site.for_shift(agent))
+        .into_iter()
+        .filter_map(|(repository, record)| {
+            let field = |name| records::field(&record, name);
+            let who = agent_line::words(agent);
+            let place = if repository.is_empty() {
+                who
+            } else {
+                format!("{who} in {repository}")
+            };
+            let there = field("path").is_some_and(|p| Path::new(&p).is_dir());
+            if let (false, Some(at)) = (there, field(REMOVED)) {
+                let branch = field("branch").unwrap_or_default();
+                return Some(format!("{place}: removed {at}, branch {branch} stays"));
+            }
+            let path = field("path").unwrap_or_default();
+            Some(format!("{place}: kept, {}: {path}", field(KEPT)?))
+        })
+        .collect()
+}

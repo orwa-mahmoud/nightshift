@@ -137,6 +137,7 @@ shift-worktree	4	shifts/*/runtime/shift-worktree	file
 repository-worktrees	4	shifts/*/runtime/repository-worktrees	dir
 reading	4	shifts/*/runtime/reading	file
 resources	4	shifts/*/runtime/resources	dir
+worktree-cleanup	4	shifts/*/runtime/.worktree-cleanup.d	dir
 follow-ups	4	shifts/*/runtime/follow-ups.md	file
 # The characters of the shift's agents as they stood when it first needed them, with a copy of each
 # skill they use. The runner's own: what a shift shares names a character and holds no more of it.
