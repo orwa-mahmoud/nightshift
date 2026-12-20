@@ -32,7 +32,7 @@
     "line-changed": "The waiting messages changed in another window.",
     "catalog-refused": "Nightshift did not make that change to the catalog.",
     "catalog-broken": "The entry's text does not pass its catalog's check, so it was not saved.",
-    "attachments-refused": "The message was not sent: an attachment cannot go. Each one is marked; remove it, or put the file back and send again.",
+    "attachments-refused": "The message was not sent because an attachment cannot go with it. Each one at fault is marked: remove it, or put the file back and send again.",
     "update-failed": "The new screens could not be installed, so you keep the ones you have. The reason is in the terminal where the app runs.",
     "invalid-branch": "That branch name cannot be used, so nothing started. Choose another, or let the agent decide.",
     "plan-not-saved": "The plan was not saved, because its file could not be written. Check that the project's folder can be written to and has room, then try again."
@@ -77,7 +77,7 @@
     "grip": "Drag to move the dock"
   },
   "nav": {
-    "sessions": "Sessions",
+    "sessions": "Conversations",
     "projects": "Projects",
     "settings": "Settings",
     "decisions": "Decisions",

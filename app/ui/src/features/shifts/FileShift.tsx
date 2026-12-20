@@ -21,7 +21,7 @@ const FILE_KEY = "shift.file";
 
 /** Filing a paused shift for good, a choice apart from going on with it: it says where what is still open will be before anything moves. Nothing for any other shift. */
 export const FileShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { call, busy, error } = useClick();

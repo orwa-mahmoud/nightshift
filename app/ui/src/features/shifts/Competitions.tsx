@@ -34,7 +34,7 @@ const STATE_COLOURS = { [CANDIDATE_STATES.waiting]: "gray", [CANDIDATE_STATES.ru
 
 /** The verdict in one line: what was taken or recommended, and what it combines. */
 const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const combined = verdict.with.length > 0;
   const chosen = verdict.standing === VERDICT_STANDINGS.chosen;
   const key = VERDICT_KEYS[chosen ? "chosen" : "recommended"][combined ? "combined" : "alone"];
@@ -56,7 +56,7 @@ const VerdictLine = ({ verdict }: Readonly<{ verdict: CompetitionVerdict }>) => 
 };
 
 const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: string; candidate: CompetitionAgent; taken: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const seatWords = useSeatWords(projectId);
   return (
     <Table.Tr data-testid="competition-candidate" data-candidate={candidate.number} data-state={candidate.state} data-taken={taken}>
@@ -94,7 +94,7 @@ const CandidateRow = ({ projectId, candidate, taken }: Readonly<{ projectId: str
 
 /** The person's own choice among the candidates that were made: one to take, others to bring parts from, and why. */
 const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tCommon } = useTranslation();
   const queryClient = useQueryClient();
   const made = competition.candidates.filter((candidate) => candidate.state !== CANDIDATE_STATES.waiting);
@@ -163,7 +163,7 @@ const Choice = ({ projectId, shift, competition }: Readonly<{ projectId: string;
 
 /** Who judges, in the person's words. */
 const useJudgeWords = (projectId: string) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const seatWords = useSeatWords(projectId);
   return (judge: ItemCompetition["judge"]): string => {
     const others = [...(judge.coordinator ? [t("competition.judge.coordinator")] : []), ...judge.models.map(seatWords)];
@@ -174,7 +174,7 @@ const useJudgeWords = (projectId: string) => {
 
 /** The Judges of a competition, each with the agent it is and how it stands; once the shift is filed, as the vote's record names them. */
 const Judges = ({ projectId, competition }: Readonly<{ projectId: string; competition: ItemCompetition }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const seatWords = useSeatWords(projectId);
   const { judges, judging } = competition;
   const named = judges.length > 0 ? judges : (judging?.judges ?? []).map((judge) => ({ ...judge, state: CANDIDATE_STATES.ended }));
@@ -192,7 +192,7 @@ const Judges = ({ projectId, competition }: Readonly<{ projectId: string; compet
 
 /** What the Judges' vote has come to, then each ballot and round, in the words the floor uses. */
 const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf>>>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const words = useSceneWords();
   return (
     <Stack gap="xs" data-testid="competition-votes">
@@ -215,7 +215,7 @@ const Votes = ({ result, count }: Readonly<NonNullable<ReturnType<typeof votesOf
 
 /** One item's competition: what it asked for, each candidate, the judges, the verdict in force and the ones before it. */
 const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ projectId: string; shift: ShiftDetail; competition: ItemCompetition }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const judgeWords = useJudgeWords(projectId);
   const item = shift.items.find((each) => each.id === competition.itemId);
   const chosen = competition.verdicts.findLast((verdict) => verdict.standing === VERDICT_STANDINGS.chosen);
@@ -283,7 +283,7 @@ const ItemCompetitionCard = ({ projectId, shift, competition }: Readonly<{ proje
 
 /** The candidates, Judges, votes and verdict of every item of the shift that has a competition; nothing for a shift with none. */
 export const Competitions = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (shift.competitions.length === 0) return null;
   return (
     <Stack gap="sm" data-testid="competitions">

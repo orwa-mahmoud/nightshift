@@ -21,7 +21,7 @@ const fileIcon = (file: EvidenceFile, present: boolean) => {
 
 /** A file the receipt names that the app does not draw: its name, where it is, and whether the shift still has it. */
 const FileEntry = ({ file, present }: Readonly<{ file: EvidenceFile; present: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const Icon = fileIcon(file, present);
   return (
     <Group gap="xs" wrap="nowrap" data-testid="evidence-file" data-present={present}>
@@ -47,7 +47,7 @@ const ChangeArrow = ({ change }: Readonly<{ change: number }>) => {
 
 /** The evidence by its kind: pictures before and after side by side, the other pictures, clips and files, and measured figures with their change. */
 export const ReceiptEvidence = ({ blocks, context, projectId, shiftId, hasFile }: Readonly<{ blocks: readonly Block[]; context: BlockContext; projectId: string; shiftId: string; hasFile: (path: string) => boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const evidence = evidenceParts(blocks);
   const picture = (file: EvidenceFile, label: string) => <EvidenceImage src={receiptImageUrl(projectId, shiftId, file.path)} label={label} fileName={file.path} />;

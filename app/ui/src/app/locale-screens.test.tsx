@@ -140,14 +140,14 @@ const SCREENS: readonly {
   digits?: boolean;
 }[] = [
   { name: "projects", pattern: "/", entry: "/", element: <ProjectsPage />, namespace: "projects", key: "add.open", english: "Add a project", role: "button" },
-  { name: "project shifts", pattern: "/projects/:projectId", entry: "/projects/p1", element: <ProjectPage />, namespace: "runs", key: "empty", english: "No shift in this project yet. Start a plan and its shift shows here." },
+  { name: "project shifts", pattern: "/projects/:projectId", entry: "/projects/p1", element: <ProjectPage />, namespace: "shifts", key: "empty", english: "No shift in this project yet. Start a plan and its shift shows here." },
   { name: "project plans", pattern: "/projects/:projectId", entry: "/projects/p1?tab=plans", element: <ProjectPage />, namespace: "plans", key: "empty", english: "No plans waiting in this project." },
   { name: "project drafts", pattern: "/projects/:projectId", entry: "/projects/p1?tab=drafts", element: <ProjectPage />, namespace: "drafts", key: "empty", english: "Nothing waits here. Write down work you know of, or an idea, so no shift loses it." },
   { name: "project decisions", pattern: "/projects/:projectId", entry: "/projects/p1?tab=decisions", element: <ProjectPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "project findings", pattern: "/projects/:projectId", entry: "/projects/p1?tab=findings", element: <ProjectPage />, namespace: "findings", key: "empty", english: "No finding is open." },
-  { name: "project archive", pattern: "/projects/:projectId", entry: "/projects/p1?tab=archive", element: <ProjectPage />, namespace: "runs", key: "archive.empty", english: "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded." },
+  { name: "project archive", pattern: "/projects/:projectId", entry: "/projects/p1?tab=archive", element: <ProjectPage />, namespace: "shifts", key: "archive.empty", english: "No shift is filed yet. A finished shift comes here once it is filed, with everything it recorded." },
   { name: "project history", pattern: "/projects/:projectId", entry: "/projects/p1?tab=history", element: <ProjectPage />, namespace: "history", key: "nothingCondensed", english: "Nothing is summarized yet. Once History cleanup has read the filed shifts, what each one delivered shows here." },
-  { name: "shift", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "runs", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
+  { name: "shift", pattern: "/projects/:projectId/shifts/:shiftId", entry: "/projects/p1/shifts/tidy-logs", element: <ShiftPage />, namespace: "shifts", key: "actions.stop", english: "Stop the shift", role: "button", digits: true },
   { name: "plan", pattern: "/projects/:projectId/plans/:planKey", entry: "/projects/p1/plans/tidy", element: <PlanPage />, namespace: "plans", key: "start.label", english: "Start this plan", role: "button" },
   { name: "decisions", pattern: "/decisions", entry: "/decisions", element: <DecisionsPage />, namespace: "decisions", key: "empty", english: "No decision is waiting." },
   { name: "history", pattern: "/history", entry: "/history", element: <HistoryPage />, namespace: "history", key: "board.projects", english: "Working time by project" },

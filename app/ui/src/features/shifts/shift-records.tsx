@@ -109,7 +109,7 @@ export type LogRecord = (typeof LOG_RECORDS)[keyof typeof LOG_RECORDS];
 
 /** The snags a shift logged, each on its own card. */
 export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const entries = shift.snags?.entries ?? [];
   const path = shift.snags?.path ?? null;
   const links = useMemo(() => recordLinks(projectId, path), [projectId, path]);
@@ -127,7 +127,7 @@ export const Snags = ({ projectId, shift }: Readonly<{ projectId: string; shift:
 
 /** The shift's snag log and shift log, one open at a time, the shift log as a timeline. */
 export const LogReader = ({ projectId, shift, open, onOpen }: Readonly<{ projectId: string; shift: ShiftDetail; open: LogRecord | null; onOpen: (record: LogRecord | null) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const entries = useMemo<readonly RecordEntry[]>(
     () => [
       ...(shift.snags === null ? [] : [{ key: LOG_RECORDS.snags, title: t("sections.snags"), filePath: shift.snags.path, render: () => <Snags projectId={projectId} shift={shift} /> }]),

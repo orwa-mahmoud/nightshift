@@ -45,7 +45,7 @@
     "unreadable": "Nightshift cannot open that folder. Check that it exists and that the path is whole, starting with / or ~.",
     "added": "{{name}} is on your list.",
     "setUp": "Set up Nightshift in {{name}}",
-    "settingUp": "A setup session for {{name}} is open in the panel.",
+    "settingUp": "A conversation that sets up {{name}} is open in the panel.",
     "needsPlugin": "None of your agents has the Nightshift plugin yet, so none can set this project up. Install it from the agents screen first.",
     "toAgents": "Open the agents screen",
     "setUpDone": "{{name}} is set up and ready."
@@ -109,7 +109,7 @@
     "refused": "Setup did not finish. This is what it said:"
   },
   "now": {
-    "running": "{{run}} is running · {{done}} of {{total}} done",
+    "running": "{{shift}} is running · {{done}} of {{total}} done",
     "decisions_one": "{{count}} decision waits for you",
     "decisions_other": "{{count}} decisions wait for you",
     "findings_one": "{{count}} open finding",

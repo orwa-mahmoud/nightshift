@@ -10,7 +10,7 @@ const secondsOf = ({ from, to }: ShiftPause): number | null => (to === null ? nu
 
 /** Every pause of a shift in order, each with how long it was, why, and what the owner said; nothing for a shift that was never paused. */
 export const PauseHistory = ({ history }: Readonly<{ history: ShiftHistory | undefined }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (history === undefined || history.pauses.length === 0) return null;
   return (

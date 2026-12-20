@@ -25,7 +25,8 @@ const LANGUAGE_META: Readonly<Record<string, { name: string; dir: "ltr" | "rtl";
   hi: { name: "हिन्दी", dir: "ltr", script: "devanagari" },
   ru: { name: "Русский", dir: "ltr", script: "cyrillic" },
 };
-const BRANDS = new Set(["Nightshift", "Claude Code", "Codex", "Cursor", "Antigravity"]);
+/** Names and unit symbols that are written alike in every language. */
+const SAME_EVERYWHERE = new Set(["Nightshift", "Claude Code", "Codex", "Cursor", "Antigravity", "MB"]);
 
 const flatten = (value: unknown, prefix = ""): string[] =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -126,9 +127,9 @@ describe("locale files", () => {
   it.each(languages.filter((language) => language !== SOURCE))("%s does not leave an English sentence in place", (language) => {
     const problems: string[] = [];
     const allowed = (text: string): boolean => {
-      if (BRANDS.has(text)) return true;
-      const rest = text.replace(/\{\{[^}]+\}\}/g, "").replace(/[\s.,:()—–\-/?!؛،。、]+/g, "");
-      return rest === "" || BRANDS.has(rest);
+      if (SAME_EVERYWHERE.has(text)) return true;
+      const rest = text.replace(/\{\{[^}]+\}\}/g, "").replace(/[\s.,:·()—–\-/?!؛،。、]+/g, "");
+      return rest === "" || SAME_EVERYWHERE.has(rest);
     };
     for (const file of files) {
       const english = stringsOf(SOURCE, file);
@@ -156,9 +157,9 @@ describe("locale files", () => {
     await i18n.loadNamespaces("agents");
     await i18n.changeLanguage("ar");
     const arabic = (count: number) => i18n.t("models.count", { ns: "agents", count });
-    expect(arabic(0)).toBe("0 نموذج");
-    expect(arabic(1)).toBe("1 نموذج");
-    expect(arabic(2)).toBe("2 نموذجان");
+    expect(arabic(0)).toBe("لا نماذج");
+    expect(arabic(1)).toBe("نموذج واحد");
+    expect(arabic(2)).toBe("نموذجان");
     expect(arabic(3)).toBe("3 نماذج");
     expect(arabic(11)).toBe("11 نموذجًا");
     expect(arabic(100)).toBe("100 نموذج");

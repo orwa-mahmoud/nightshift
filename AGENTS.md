@@ -38,6 +38,10 @@ skills and docs.
 A role names the job and its permissions. A character is separate: the instructions and skills
 the owner gives an agent in that role.
 
+The app ships in six languages, and each has one word for each of these too:
+[the words in each language](docs/vocabulary.md#words-in-each-language). Use them for every new
+string.
+
 ## How Nightshift is built
 
 - **The model decides; the runtime does only what a model cannot.** Mechanics are for what the

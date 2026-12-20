@@ -132,7 +132,6 @@
     "open": "Delete original records",
     "title": "Delete original records",
     "about": "A shift's own records can go once its summary covers every item it completed. Choose the shifts, then check the exact files.",
-    "reading": "Checking each summary against the records…",
     "nothing": "No summarized shift still has its own records.",
     "covered": "Summary checked: every completed item is covered.",
     "kept": "These stay. The summary is missing:",

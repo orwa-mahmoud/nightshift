@@ -9,7 +9,7 @@ import { type Departure, stageAt } from "./stage";
 
 /** A figure by its model, else by its agent, with its number when several are alike. */
 export const useFigureName = (): ((figure: Figure) => string) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   return useCallback((figure) => {
     const agent = figure.name ?? (figure.host === "" ? t("modelNotRecorded") : tAgents(`hosts.${figure.host}`, { defaultValue: figure.host }));
@@ -20,7 +20,7 @@ export const useFigureName = (): ((figure: Figure) => string) => {
 
 /** Who left an item, why, and who took it over, as a person reads it. */
 export const useDepartureWords = (): ((departure: Departure, cast: Cast, number: number) => string) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const nameOf = useFigureName();
   return useCallback((departure, cast, number) => {
     const named = (id: string | null) => {

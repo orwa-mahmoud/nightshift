@@ -15,7 +15,7 @@ import { isCommit, statedChecks } from "./receipt-parts";
 
 /** The checks the receipt lists, by category: each with its command, what the receipt says, its time and its output folded away. */
 export const StatedChecks = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { checks, notes } = statedChecks(blocks);
   return (
     <Stack gap="sm">
@@ -105,7 +105,7 @@ const outputLines = (block: Block): (readonly Inline[])[] => {
 
 /** What the item left behind: each commit by its hash, each file by its path, each link where it leads. */
 export const Outputs = ({ blocks, context }: Readonly<{ blocks: readonly Block[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const lines = blocks.flatMap(outputLines);
   const other = blocks.filter((block) => block.kind !== "list" && block.kind !== "paragraph");
   return (
@@ -130,7 +130,7 @@ const CRITERION_COLOURS = { [CRITERION_ANSWERS.met]: "teal", [CRITERION_ANSWERS.
 
 /** What the item promised, one line for each criterion: the answer, the criterion, and what shows it. */
 export const Criteria = ({ criteria, context }: Readonly<{ criteria: readonly AnsweredCriterion[]; context: BlockContext }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="xs" data-testid="receipt-criteria">
       {criteria.map((criterion) => (

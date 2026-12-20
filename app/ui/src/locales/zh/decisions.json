@@ -11,18 +11,18 @@
   },
   "empty": "没有等待处理的决定。",
   "notices": "通知",
-  "noticesHint": "来自看守的信息。这些不需要你处理。",
+  "noticesHint": "来自看守的信息，不需要你处理。",
   "noticesAll": "显示全部 {{count}} 条",
   "noticesFewer": "收起",
   "answer": {
     "label": "回答",
-    "approve": "批准默认",
+    "approve": "批准默认选择",
     "reject": "拒绝",
     "later": "稍后处理",
-    "follow-up": "把后续加到一个计划",
+    "follow-up": "将后续事项加入计划",
     "ignore": "忽略",
     "note": "备注（可选）",
-    "plan": "后续所加入的计划",
+    "plan": "后续事项所在的计划",
     "answer": "用文字回答",
     "hints": {
       "approve": "保留班次的默认选择。",
@@ -38,26 +38,26 @@
       "reject": "拒绝默认选择",
       "later": "稍后处理",
       "follow-up": "添加后续事项",
-      "ignore": "作为已忽略关闭",
+      "ignore": "忽略并关闭",
       "answer": "回答"
     }
   },
   "card": {
     "question": "问题",
-    "options": "它提供什么",
+    "options": "可选项",
     "answer": "回答",
     "by": "回答者",
     "answered": "已回答",
     "parkedOn": "搁置于 {{when}}",
     "answeredOn": "回答于 {{when}}",
-    "answeredBy": "由 {{who}}",
-    "answeredUnknown": "已回答，时间没有记录",
-    "said": "说了什么",
+    "answeredBy": "{{who}}",
+    "answeredUnknown": "已回答，时间未记录",
+    "said": "回答内容",
     "went": {
       "plan": "所在计划",
       "draft": "所在草稿"
     },
-    "default": "默认："
+    "default": "默认选择："
   },
   "emptyFound": "没有决定符合你的选择。",
   "state": {
@@ -66,12 +66,12 @@
     "answered": "已回答",
     "approved": "已批准",
     "rejected": "已拒绝",
-    "follow-up": "后续",
+    "follow-up": "后续事项",
     "later": "已推迟",
     "ignored": "已忽略"
   },
   "filters": {
-    "any": "任意",
+    "any": "不限",
     "state": "状态",
     "search": "在决定中查找",
     "more": "筛选",
@@ -79,12 +79,12 @@
     "shift": "班次",
     "item": "条目",
     "by": "回答者",
-    "parkedFrom": "搁置自",
-    "parkedTo": "搁置至",
-    "answeredFrom": "回答自",
-    "answeredTo": "回答至",
-    "sort": "排序依据",
-    "group": "分组依据",
+    "parkedFrom": "搁置时间从",
+    "parkedTo": "搁置时间到",
+    "answeredFrom": "回答时间从",
+    "answeredTo": "回答时间到",
+    "sort": "排序方式",
+    "group": "分组方式",
     "view": "布局",
     "clear": "清除"
   },
@@ -105,7 +105,7 @@
     "project": "按项目",
     "shift": "按班次",
     "state": "按状态",
-    "unnamed": "没有班次"
+    "unnamed": "无班次"
   },
   "view": {
     "cards": "卡片",
@@ -115,39 +115,39 @@
     "approve": "批准",
     "reject": "拒绝",
     "later": "稍后",
-    "more": "更多回答",
-    "rejectHint": "打开该决定，以便说明原因"
+    "more": "其他回答",
+    "rejectHint": "打开决定，以便说明原因"
   },
   "live": {
     "left": "还剩 {{time}}",
     "timedOut": {
-      "default": "已采用默认",
-      "defer": "仍在等待，尚未决定",
-      "wait": "班次在等待"
+      "default": "已采用默认选择",
+      "defer": "等待中，尚未决定",
+      "wait": "班次正在等待"
     },
-    "lateHint": "时间到了，默认已经采用。现在的回答会作为后续到达班次。",
-    "words": "你的回答，或一条备注",
-    "approve": "批准默认",
+    "lateHint": "时间已到，已采用默认选择。现在回答的话，会作为后续事项送达班次。",
+    "words": "你的回答或备注",
+    "approve": "批准默认选择",
     "reject": "拒绝",
     "send": "发送回答",
     "retry": "重试",
     "dismiss": "关闭",
-    "lost": "另一个回答先生效了。你的没有被采用。",
-    "answeredBy": "{{state}}，由 {{who}}",
-    "followUp": "已作为后续发送",
+    "lost": "另一个回答已先生效，你的回答没有被采用。",
+    "answeredBy": "{{state}} · {{who}}",
+    "followUp": "已作为后续事项发送",
     "notify": "应用在后台时通知我",
-    "notification": "{{project}} 里有一个决定在等待"
+    "notification": "{{project}} 中有一个决定在等你"
   },
   "reader": {
     "heading": "决定",
     "headingOn": "决定 · {{item}}"
   },
   "bulk": {
-    "shown": "此处有 {{number}} 项待定",
+    "shown": "这里有 {{number}} 个未决",
     "approve": "全部批准",
     "later": "全部稍后处理",
     "ignore": "全部忽略",
-    "failed": "{{number}} 项未能回答，仍为待定。请重试。"
+    "failed": "{{number}} 个未能回答，仍为未决。请重试。"
   },
   "walk": {
     "start": "逐个处理",
@@ -158,15 +158,15 @@
     "skip": "暂时跳过",
     "next": "下一个",
     "rest": "其余稍后处理",
-    "restAsk": "将 {{number}} 个放入草稿？它们的默认处理暂时保留。",
-    "restDo": "推后 {{number}} 个",
+    "restAsk": "将 {{number}} 个放入草稿？默认选择暂时保留。",
+    "restDo": "推迟 {{number}} 个",
     "stop": "停止",
-    "allDone": "这里的都已回答",
-    "stopped": "还有 {{number}} 个未回答",
+    "allDone": "这里的决定都已回答",
+    "stopped": "还有 {{number}} 个未决",
     "decided": "已决定",
     "joined": "已加入计划",
     "drafted": "已放入草稿",
-    "open": "未回答",
+    "open": "仍未决",
     "goOn": "继续",
     "openPlan": "打开 {{name}}",
     "list": "查看所有决定"

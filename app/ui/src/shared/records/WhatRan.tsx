@@ -42,7 +42,7 @@ const Names = ({ label, names }: Readonly<{ label: string; names: readonly strin
 
 /** One command's output, fetched a portion at a time once someone asks for it. */
 const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shiftId: string; call: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const output = useCommandOutput(projectId, shiftId, call);
   if (output.isPending) return <Text size="xs" c="dimmed">{t("receipt.ran.loading")}</Text>;
   const pages = output.data?.pages ?? [];
@@ -76,7 +76,7 @@ const Output = ({ projectId, shiftId, call }: Readonly<{ projectId: string; shif
 };
 
 const Attempt = ({ attempt, before, projectId, shiftId }: Readonly<{ attempt: CommandAttempt; before: CommandAttempt | undefined; projectId: string; shiftId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const [open, setOpen] = useState(false);
   const change = changeOf(before, attempt);
@@ -114,7 +114,7 @@ const Attempt = ({ attempt, before, projectId, shiftId }: Readonly<{ attempt: Co
 };
 
 const CommandCard = ({ group, projectId, shiftId }: Readonly<{ group: CommandGroup; projectId: string; shiftId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const [open, setOpen] = useState(false);
   const last = group.attempts.at(-1);
   if (last === undefined) return null;
@@ -157,7 +157,7 @@ const CommandCard = ({ group, projectId, shiftId }: Readonly<{ group: CommandGro
  * attempts on request, and a command's output only when someone asks for it.
  */
 export const WhatRan = ({ projectId, shiftId, commands }: Readonly<{ projectId: string; shiftId: string; commands: ReceiptCommands }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="sm" data-testid="what-ran">
       <Text size="xs" c="dimmed">

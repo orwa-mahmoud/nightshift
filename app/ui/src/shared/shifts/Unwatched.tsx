@@ -18,7 +18,7 @@ const watchShift = (projectId: string, shiftId: string) =>
 
 /** A running shift nothing watches: what that means, why when it is known, and the button that tries again. */
 export const Unwatched = ({ projectId, shiftId, reason = null, onWatched }: Readonly<{ projectId: string; shiftId: string; reason?: string | null; onWatched?: () => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const { call, busy, error } = useClick();
   useAction(

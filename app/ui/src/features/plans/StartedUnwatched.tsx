@@ -13,7 +13,7 @@ export interface UnwatchedStart {
 /** What the Start window says once the shift started without its watchman: that it runs, that nothing watches it, and the way to try again. */
 export const StartedUnwatched = ({ projectId, started, onDone }: Readonly<{ projectId: string; started: UnwatchedStart; /** The person is through with the window, or the shift is watched now. */ onDone: () => void }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tShifts } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   return (
     <Dialog opened onClose={onDone} title={t("start.label")} radius="lg">
       <Stack gap="sm" data-testid="started-unwatched">

@@ -4,15 +4,15 @@
     "name": "计划",
     "items": "条目",
     "open": "未完成",
-    "agents": "代理"
+    "agents": "智能体"
   },
   "empty": "这个项目没有等待中的计划。",
   "contract": "约定",
   "items": "条目",
-  "worker": "由谁来做",
-  "review": "由谁复查",
-  "fallback": "由谁接手",
-  "reviewNone": "不复查",
+  "builtBy": "构建者",
+  "review": "审阅者",
+  "fallback": "接手者",
+  "reviewNone": "不审阅",
   "inherit": "项目默认",
   "fromPlan": "来自计划：{{seat}}",
   "then": " 然后 ",
@@ -27,29 +27,29 @@
   "start": {
     "label": "开始这个计划",
     "host": "协调者的智能体和模型",
-    "hostHint": "项目没有协调者默认，所以请选班次开始所用的代理。",
-    "hostFromPlan": "计划指定了班次开始时用的代理。这次想换就在这里改。",
+    "hostHint": "项目没有默认的协调者，请选择开始班次所用的智能体。",
+    "hostFromPlan": "计划指定了开始班次所用的智能体。可以在这里为这一次更换。",
     "trustTitle": "你信任这个文件夹吗？",
-    "trust": "代理在新文件夹中工作前会先询问：信任之后，它可以在其中运行代码和更改文件。",
+    "trust": "智能体在新文件夹中工作前会先询问：信任之后，它可以在其中运行代码和更改文件。",
     "trustAndStart": "信任文件夹并开始",
-    "planRoomTitle": "计划室开着",
-    "planRoom": "一个计划对话还在整理这个项目的工作，班次不会在它之上开始。计划好了就离开计划室。",
+    "planRoomTitle": "计划室已打开",
+    "planRoom": "规划对话还在进行，此时无法开始班次。计划准备好后，请离开计划室。",
     "leavePlanRoom": "离开计划室",
     "go": "在后台开始",
     "branch": {
       "label": "分支",
-      "agent": "让代理决定",
-      "agentSays": "它会根据计划和项目自己的命名习惯为新分支命名。",
+      "agent": "由智能体决定",
+      "agentSays": "它会根据计划和项目的命名习惯，为新分支命名。",
       "instruction": "如何命名（可选）",
       "instructionExample": "以主要功能命名",
       "name": "使用此名称",
       "nameSays": "新名称，或项目已有的分支。",
       "field": "分支名称",
-      "empty": "请输入名称，或让代理决定。",
+      "empty": "请输入名称，或由智能体决定。",
       "problems": {
         "spaces": "分支名称不能包含空格，请改用连字符。",
         "characters": "包含 Git 保留的字符。请使用字母、数字、连字符和斜杠。",
-        "dash": "分支名称不能以短横线开头。",
+        "dash": "分支名称不能以连字符开头。",
         "slashes": "不能以斜杠开头或结尾，也不能连续出现两个。",
         "dots": "不能以点结尾，不能连续出现两个点，各部分也不能以点开头。",
         "lock": "分支名称的任何部分都不能以 .lock 结尾。",
@@ -62,8 +62,8 @@
     },
     "settings": "设置",
     "noSettings": "项目自己的规则",
-    "optionsFailed": "无法读取开始所需的分支和设置。",
-    "movedOn": "计划已成为班次，但其代理未能启动。班次保留了计划的全部内容，可从那里启动。",
+    "optionsFailed": "无法读取开始计划所需的分支和设置。",
+    "movedOn": "计划已成为班次，但它的智能体没有启动。班次保留了计划的全部内容，可以从班次页面启动。",
     "openShifts": "打开班次"
   },
   "saved": "已保存",
@@ -71,199 +71,199 @@
     "punch-list": "新计划的约定模板",
     "failed": "无法读取约定模板。"
   },
-  "openOfTotal": "{{total}} 项中有 {{open}} 项未完成",
+  "openOfTotal": "{{total}} 个条目中有 {{open}} 个未完成",
   "gates": {
     "label": "门禁",
-    "none": "约定没有指名门禁命令。"
+    "none": "约定中没有写明门禁命令。"
   },
-  "contractEmpty": "这个计划没有约定文本。",
-  "contractOpening": "正在打开",
+  "contractEmpty": "这个计划没有约定内容。",
+  "contractOpening": "开头",
   "read": "在这里阅读计划",
   "council": {
-    "label": "规划理事会",
-    "intro": "和任意数量的模型一起计划这件事。你来决定。",
-    "none": "还没有理事会在这个计划上工作过。",
-    "listFailed": "无法读取这个项目的理事会。",
-    "busy": "一轮进行中",
+    "label": "规划评议会",
+    "intro": "与任意数量的模型一起规划。由你决定。",
+    "none": "还没有评议会讨论过这个计划。",
+    "listFailed": "无法读取这个项目的评议会。",
+    "busy": "正在进行一轮讨论",
     "discussion": "讨论",
-    "revision": "计划修订 {{revision}}",
-    "followsCouncil": "按理事会",
+    "revision": "计划修订版 {{revision}}",
+    "followsCouncil": "与评议会相同",
     "start": {
-      "label": "开始一个理事会",
-      "title": "开始一个规划理事会",
-      "hint": "为每个参与者选代理、连接和模型。一个代理可以坐任意多个参与者。标签和分组是可选的，参与者以后可以加入或离开。",
+      "label": "召开评议会",
+      "title": "召开规划评议会",
+      "hint": "为每位参与者选择智能体、连接和模型。同一个智能体可以担任任意多位参与者。标签和分组可选，参与者以后可以加入或离开。",
       "addSeat": "添加参与者",
       "removeSeat": "移除参与者 {{index}}",
-      "go": "开始理事会",
+      "go": "召开评议会",
       "seatName": "参与者 {{index}}"
     },
     "seat": {
-      "model": "代理和模型",
-      "modelOf": "{{name}} 的代理和模型",
-      "modelPlaceholder": "选择一个代理",
-      "effort": "力度",
-      "effortOf": "{{name}} 的力度",
-      "defaultEffort": "模型的默认",
-      "effortInModel": "设在模型里",
+      "model": "智能体和模型",
+      "modelOf": "{{name}} 的智能体和模型",
+      "modelPlaceholder": "选择一个智能体",
+      "effort": "推理强度",
+      "effortOf": "{{name}} 的推理强度",
+      "defaultEffort": "模型默认",
+      "effortInModel": "由模型决定",
       "label": "标签",
       "labelOf": "{{name}} 的标签",
       "labelPlaceholder": "可选",
       "groups": "分组",
       "groupsOf": "{{name}} 的分组",
-      "context": "被告知",
-      "contextOf": "告诉 {{name}} 什么",
+      "context": "获知内容",
+      "contextOf": "{{name}}获知的内容",
       "character": "角色",
       "characterOf": "{{name}} 的角色",
-      "characterPlaceholder": "项目的或你的默认"
+      "characterPlaceholder": "项目或你的默认角色"
     },
     "settings": {
-      "label": "理事会设置",
-      "councilDefault": "理事会默认",
+      "label": "评议会设置",
+      "councilDefault": "评议会默认",
       "notSet": "未设置",
-      "context": "告诉参与者什么",
-      "contextHint": "每个参与者可以有自己的。",
+      "context": "参与者获知的内容",
+      "contextHint": "可以为每位参与者单独设置。",
       "contexts": {
-        "changes": "自上一轮以来变了什么",
-        "transcript": "说过的一切，逐字"
+        "changes": "自上次发言以来的变化",
+        "transcript": "全部发言原文"
       },
-      "autonomy": "自主",
-      "autonomyHint": "参与者走多远才回到你这里。",
+      "autonomy": "自主程度",
+      "autonomyHint": "参与者在回来找你之前可以推进到哪一步。",
       "autonomies": {
-        "manual": "手动：你指挥每一次往来",
-        "collaborative": "协作：他们往来一次，然后把决定带给你",
-        "autonomous": "自主：他们复查并修正，直到没有立场再变"
+        "manual": "手动：每次交流都由你指挥",
+        "collaborative": "协作：他们交流一次，然后把决定交给你",
+        "autonomous": "自主：他们反复审阅和修正，直到立场不再变化"
       },
-      "independentFirst": "独立的第一次回答",
-      "independentFirstHint": "在给出自己的第一次回答之前，没有人看到别人的。",
+      "independentFirst": "首次回答相互独立",
+      "independentFirstHint": "每位参与者给出自己的首次回答之前，看不到别人的回答。",
       "pace": "节奏",
-      "paceHint": "一次有多少人回答。",
+      "paceHint": "同时有多少参与者回答。",
       "paces": {
-        "together": "所有人一起被问",
-        "groups": "一次一组",
-        "sequential": "一个接一个"
+        "together": "所有被问者同时回答",
+        "groups": "每次一组",
+        "sequential": "依次回答"
       },
       "capacity": "这台电脑有 {{cpus}} 个处理器。",
-      "nothingRunning": "现在没有应用的代理对话在运行。",
-      "running": "正在运行：{{running}}。",
+      "nothingRunning": "现在没有进行中的智能体对话。",
+      "running": "正在进行：{{running}}。",
       "ownerDecides": "仍由你做的决定",
-      "ownerDecidesHint": "用你自己的话。参与者把这些带给你。",
-      "ownerDecidesPlaceholder": "添加一个决定并按 Enter",
+      "ownerDecidesHint": "用你自己的话写。参与者遇到这些决定时会交给你。",
+      "ownerDecidesPlaceholder": "输入一项决定，然后按 Enter",
       "editing": "谁编辑计划",
       "editings": {
-        "one": "一个参与者",
-        "named": "被点名的参与者",
-        "owner": "只有你",
+        "one": "一位参与者",
+        "named": "指定的参与者",
+        "owner": "仅你自己",
         "all": "所有人"
       },
-      "editor": "进行编辑的参与者",
-      "firstParticipant": "第一个参与者",
+      "editor": "负责编辑的参与者",
+      "firstParticipant": "第一位参与者",
       "editors": "编辑者",
-      "verifying": "谁复核一次编辑",
+      "verifying": "谁来检查编辑结果",
       "verifyings": {
-        "off": "没有人",
-        "others": "除编辑者以外的若干参与者",
-        "named": "被点名的参与者"
+        "off": "无人",
+        "others": "编辑者以外的若干参与者",
+        "named": "指定的参与者"
       },
-      "verifierCount": "多少参与者",
-      "verifiers": "复核者",
-      "warnAtTokens": "在词元数时警告",
-      "warnAtTokensHint": "当一个参与者的用量达到这个数时警告。空着则从不警告。",
+      "verifierCount": "参与者人数",
+      "verifiers": "验证者",
+      "warnAtTokens": "词元警告值",
+      "warnAtTokensHint": "参与者的用量达到这个值时发出警告。留空则不警告。",
       "budgetTokens": "词元预算",
-      "budgetTokensHint": "达到这个数的参与者不再轮到。空着则不设预算。",
-      "turns": "轮次顺序",
-      "ownOrder": "使用理事会自己的顺序",
-      "earlier": "把 {{label}} 提前",
-      "later": "把 {{label}} 推后"
+      "budgetTokensHint": "参与者达到这个值后不再发言。留空则不设预算。",
+      "turns": "发言顺序",
+      "ownOrder": "使用评议会的默认顺序",
+      "earlier": "将{{label}}提前",
+      "later": "将{{label}}推后"
     },
     "actions": {
-      "ask": "询问",
-      "challenge": "质疑这一点",
+      "ask": "提问",
+      "challenge": "提出质疑",
       "verify": "独立验证",
       "compare": "比较回答",
       "apply": "应用到计划"
     },
     "composer": {
-      "label": "给理事会的消息",
-      "hint": "写 @all、@label 或 @group 来称呼某人，或在下面挑选收件人。没有被点名或挑选的会到达所有人。",
-      "to": "发给",
-      "toAll": "所有人，或按 @名字 所说",
+      "label": "给评议会的消息",
+      "hint": "输入 @all、@label 或 @group 指定对象，或在下方选择接收者。都不指定时，消息会发给所有人。",
+      "to": "发送给",
+      "toAll": "所有人，或 @ 到的对象",
       "participants": "参与者",
       "groups": "分组",
-      "stop": "停止这一轮",
-      "busy": "一轮正在进行。等它结束再发送，或停止它。"
+      "stop": "停止本轮",
+      "busy": "本轮尚未结束。请等它结束后再发送，或停止本轮。"
     },
     "participants": {
       "label": "参与者",
-      "edits": "编辑计划",
+      "edits": "负责编辑计划",
       "states": {
-        "idle": "等待中",
+        "idle": "等待发言",
         "answering": "正在回答",
         "stopped": "已停止",
         "left": "已离开"
       },
-      "noUsage": "还没有报告用量",
+      "noUsage": "尚未报告用量",
       "usage": "已用 {{tokens}} 个词元",
       "labelOf": "{{label}} 的标签",
       "groupsOf": "{{label}} 的分组",
-      "contextOf": "告诉 {{label}} 什么",
-      "open": "打开它的对话",
-      "leave": "离开",
-      "leaveOf": "把 {{label}} 移出理事会",
-      "add": "加入理事会",
+      "contextOf": "{{label}}获知的内容",
+      "open": "打开对话",
+      "leave": "移出",
+      "leaveOf": "将{{label}}移出评议会",
+      "add": "加入评议会",
       "newSeat": "新的参与者",
       "characterOf": "{{label}} 的角色"
     },
     "entries": {
-      "none": "还什么都没说。在下面询问理事会。",
+      "none": "还没有人发言。请在下方向评议会提问。",
       "owner": "你",
       "everyone": "所有人",
-      "asked": "{{by}} 向 {{to}} 问了问题 {{question}}",
-      "answeredAlone": "{{participant}} 独自回答了问题 {{question}}",
-      "answered": "{{participant}} 在其他人之后回答了问题 {{question}}",
+      "asked": "{{by}}向{{to}}提出了问题 {{question}}",
+      "answeredAlone": "{{participant}}独立回答了问题 {{question}}",
+      "answered": "{{participant}}在其他人之后回答了问题 {{question}}",
       "changed": "改变了立场",
       "kept": "保持了立场",
-      "edited": "{{participant}} 把计划从修订 {{from}} 编辑到 {{to}}",
-      "editRefused": "{{participant}} 的编辑被拒绝：它做在修订 {{from}} 上，那是更旧的一版",
-      "editRefusedHint": "计划在被读取之后变了。参与者在编辑前会再读一遍。",
-      "verified": "{{participant}} 验证了修订 {{revision}}",
-      "decided": "{{by}} 决定了问题 {{question}}",
-      "joined": "{{participant}} 加入了理事会",
-      "left": "{{participant}} 离开了理事会",
-      "warning": "{{participant}} 已使用 {{tokens}} 个词元，超过了你的警告",
-      "budget": "{{participant}} 在 {{tokens}} 个词元达到预算，不再轮到"
+      "edited": "{{participant}}将计划从修订版 {{from}} 编辑为 {{to}}",
+      "editRefused": "{{participant}}的编辑被拒绝：它基于较旧的修订版 {{from}}",
+      "editRefusedHint": "参与者读取计划后，计划又有更改。参与者会重新读取后再编辑。",
+      "verified": "{{participant}}验证了修订版 {{revision}}",
+      "decided": "{{by}}就问题 {{question}} 作出了决定",
+      "joined": "{{participant}}加入了评议会",
+      "left": "{{participant}}离开了评议会",
+      "warning": "{{participant}}已使用 {{tokens}} 个词元，超过了警告值",
+      "budget": "{{participant}}已用完预算（{{tokens}} 个词元），不再发言"
     },
     "decide": {
       "label": "决定",
       "text": "你对问题 {{question}} 的决定",
-      "hint": "记在计划的记录里，连同每个参与者的立场。",
-      "go": "记录这个决定",
+      "hint": "会与每位参与者的立场一起写入计划记录。",
+      "go": "记录决定",
       "cancel": "取消"
     },
     "problems": {
-      "busy": "这个理事会里有一轮正在进行。等它结束，或停止它。",
-      "refused": "理事会拒绝了那个：{{detail}}"
+      "busy": "这个评议会正在进行一轮讨论。请等它结束，或停止本轮。",
+      "refused": "评议会拒绝了这项操作：{{detail}}"
     }
   },
   "board": {
     "label": "提案板",
-    "intro": "在计划之外处理想法，独自或和理事会一起。在你接受之前，这里的任何东西都不改变计划。",
-    "show": "打开板",
-    "hide": "关闭板",
-    "readFailed": "无法读取这个计划的板。",
-    "alone": "你在独自处理这块板。",
-    "withCouncil": "这块板把提案送到计划的理事会。",
+    "intro": "在计划之外讨论想法，可以独自进行，也可以与评议会一起。在你接受之前，这里的内容不会改变计划。",
+    "show": "打开提案板",
+    "hide": "关闭提案板",
+    "readFailed": "无法读取这个计划的提案板。",
+    "alone": "你正在独自使用这个提案板。",
+    "withCouncil": "这个提案板会把提案送交计划的评议会。",
     "proposals": "提案",
     "apart": "已接受或搁置",
-    "empty": "板上还没有提案。",
+    "empty": "还没有提案。",
     "stages": {
       "propose": "提议",
-      "review": "复查",
+      "review": "审阅",
       "challenge": "质疑",
       "revise": "修订",
       "approve": "批准",
       "verify": "验证",
       "sequence": "排序",
-      "dispatch": "派出"
+      "dispatch": "派发"
     },
     "states": {
       "open": "未决",
@@ -273,137 +273,137 @@
     },
     "scopes": {
       "idea": "想法",
-      "section": "一节",
+      "section": "部分",
       "plan": "整个计划"
     },
     "workflow": {
       "label": "阶段",
-      "board": "这块板",
+      "board": "提案板",
       "stagesOf": "{{name}} 的阶段",
-      "none": "没有阶段。每一步都由你在想要的时候采取。",
-      "follows": "遵循板的阶段。",
-      "earlier": "把 {{name}} 的 {{stage}}（{{index}}）提前",
-      "later": "把 {{name}} 的 {{stage}}（{{index}}）推后",
-      "remove": "把 {{stage}}（{{index}}）从 {{name}} 去掉",
+      "none": "没有阶段。每一步都由你随时决定。",
+      "follows": "使用提案板的阶段。",
+      "earlier": "将{{name}}的“{{stage}}”（{{index}}）提前",
+      "later": "将{{name}}的“{{stage}}”（{{index}}）推后",
+      "remove": "从{{name}}中移除“{{stage}}”（{{index}}）",
       "add": "阶段",
-      "addTo": "要加到 {{name}} 的阶段",
+      "addTo": "要添加到{{name}}的阶段",
       "addStage": "添加阶段",
-      "followBoard": "遵循板的阶段"
+      "followBoard": "使用提案板的阶段"
     },
     "proposal": {
-      "by": "由 {{by}} 放到板上",
-      "target": "关于 {{target}}",
-      "disagreement": "分歧",
-      "earlier": "把 {{title}} 提前",
-      "later": "把 {{title}} 推后",
-      "accept": "接受到计划里",
+      "by": "由 {{by}} 提出",
+      "target": "关于{{target}}",
+      "disagreement": "有分歧",
+      "earlier": "将“{{title}}”提前",
+      "later": "将“{{title}}”推后",
+      "accept": "接受并写入计划",
       "keepForLater": "留待以后",
       "reopen": "重新打开",
       "setAside": "搁置",
-      "acceptedAt": "自修订 {{revision}} 起在计划里",
-      "acceptedAs": "自修订 {{revision}} 起在计划里，作为条目 {{item}}",
-      "waiting": "修订 {{revision}} 已为 {{stage}} 送到 {{to}}；在等 {{waiting}}",
+      "acceptedAt": "自修订版 {{revision}} 起已写入计划",
+      "acceptedAs": "自修订版 {{revision}} 起已写入计划，成为条目 {{item}}",
+      "waiting": "修订版 {{revision}} 已送交 {{to}} 进行“{{stage}}”，正在等待 {{waiting}}",
       "savedHolds": "已保存的计划仍包含它。",
       "savedMissing": "已保存的计划不再包含它的全部。缺少：{{missing}}",
-      "combinedInto": "合并进了 {{title}}"
+      "combinedInto": "已合并到“{{title}}”"
     },
     "panels": {
       "revise": "修订",
-      "reviseOf": "修订 {{title}}",
-      "route": "发送",
-      "routeOf": "发送 {{title}}",
+      "reviseOf": "修订“{{title}}”",
+      "route": "送交",
+      "routeOf": "送交“{{title}}”",
       "compare": "比较",
-      "compareOf": "比较 {{title}} 的修订",
+      "compareOf": "比较“{{title}}”的修订版",
       "workflow": "阶段",
-      "workflowOf": "{{title}} 的阶段"
+      "workflowOf": "“{{title}}”的阶段"
     },
     "revise": {
-      "label": "新修订",
-      "labelOf": "{{title}} 的新修订",
-      "save": "保存修订"
+      "label": "新修订版",
+      "labelOf": "“{{title}}”的新修订版",
+      "save": "保存修订版"
     },
     "route": {
-      "alone": "这块板没有可发送的理事会。在这个计划上开始一个理事会，才能把提案送给参与者。",
+      "alone": "这个提案板没有可送交的评议会。请先为这个计划召开评议会，再把提案发给参与者。",
       "stage": "阶段",
-      "stageOf": "{{title}} 被发送所针对的阶段",
-      "mode": "如何",
-      "modeOf": "{{title}} 如何被发送",
+      "stageOf": "送交“{{title}}”的阶段",
+      "mode": "方式",
+      "modeOf": "送交“{{title}}”的方式",
       "modes": {
         "independent": "各自独立",
-        "together": "一起，彼此可见",
-        "ordered": "一个接一个"
+        "together": "一起进行，彼此可见",
+        "ordered": "依次进行"
       },
       "to": "参与者",
-      "orderedHint": "他们按你挑选的顺序回答。",
-      "send": "发送最新修订"
+      "orderedHint": "参与者按你选择的顺序回答。",
+      "send": "发送最新修订版"
     },
     "compare": {
       "left": "左",
       "right": "右",
-      "leftOf": "左侧的 {{title}} 修订",
-      "rightOf": "右侧的 {{title}} 修订",
-      "revision": "修订 {{number}}",
-      "byAt": "修订 {{number}}，由 {{by}}，{{at}}",
-      "against": "针对计划修订 {{revision}} 而写",
-      "noResponses": "还没有人回答这次修订。",
-      "response": "{{participant}} 在 {{stage}}",
+      "leftOf": "左侧的“{{title}}”修订版",
+      "rightOf": "右侧的“{{title}}”修订版",
+      "revision": "修订版 {{number}}",
+      "byAt": "修订版 {{number}}，{{by}}，{{at}}",
+      "against": "基于计划修订版 {{revision}} 编写",
+      "noResponses": "还没有人回应这个修订版。",
+      "response": "{{participant}} · {{stage}}",
       "positions": {
-        "agrees": "持有它",
-        "disagrees": "不持有它",
-        "none": "没有立场"
+        "agrees": "支持",
+        "disagrees": "不支持",
+        "none": "未表态"
       }
     },
     "combine": {
-      "pick": "挑选 {{title}} 来合并",
-      "hint_other": "已挑选 {{count}} 个提案。合并后原件会被搁置。",
+      "pick": "选择“{{title}}”进行合并",
+      "hint_other": "已选择 {{count}} 个提案。合并后，原提案会被搁置。",
       "title": "合并后提案的标题",
-      "text": "合并后提案的文本",
+      "text": "合并后提案的内容",
       "go": "合并"
     },
     "add": {
       "title": "标题",
       "scope": "关于",
       "target": "标题或条目",
-      "targetHint": "它更改的计划标题或条目标识。",
+      "targetHint": "要更改的计划标题或条目 ID。",
       "text": "提案",
       "textHints": {
-        "idea": "新条目，按它在计划里读起来的样子。",
-        "section": "它对计划那一部分所做的编辑：在每一块里，要找的文本，在计划里恰好一次，然后它变成什么。",
-        "plan": "它在整个计划上所做的编辑，作为查找并替换的块，或对照你的目标来评估的内容。"
+        "idea": "新条目在计划中的写法。",
+        "section": "对计划中这一部分的编辑：每个区块先写要查找的文字（在计划中只能出现一次），再写替换后的内容。",
+        "plan": "对整个计划的编辑（用查找替换区块表示），或需要对照你的目标评估的内容。"
       },
-      "go": "放到板上",
-      "editBlock": "添加一个查找并替换块"
+      "go": "放到提案板上",
+      "editBlock": "添加查找替换区块"
     },
     "sequence": {
       "label": "建议的顺序",
-      "none": "计划没有可排序的未完成条目。",
-      "cycle": "这些条目彼此循环等待：{{items}}",
-      "unmet": "条目 {{item}} 在等 {{missing}}，而计划里没有它。",
-      "written": "按计划里所写的。移动一个条目来改变它的位置；它的标识和它等待的东西保持原样。",
-      "earlier": "把 {{title}} 提前一位",
-      "later": "把 {{title}} 推后一位"
+      "none": "计划中没有需要排序的未完成条目。",
+      "cycle": "这些条目循环等待：{{items}}",
+      "unmet": "条目 {{item}} 等待 {{missing}}，但计划中没有它。",
+      "written": "按计划中的原样显示。移动条目只改变位置，其 ID 和等待关系保持不变。",
+      "earlier": "将“{{title}}”提前一位",
+      "later": "将“{{title}}”推后一位"
     },
     "launch": {
-      "label": "批准和启动",
-      "hint": "批准一次修订不会启动任何东西。从这里派出它，或从页面顶部亲手开始，或排进日程，或留待以后。",
-      "schedule": "把这个计划排进日程",
-      "notApproved": "没有计划修订被批准启动。",
-      "approved": "修订 {{revision}} 已于 {{at}} 批准启动。",
-      "movedTitle": "计划在批准之后变了",
-      "moved": "你批准了修订 {{approved}}；计划现在在修订 {{now}}。在你批准计划的现状之前，派出被拒绝，而拒绝会列出变了什么。",
-      "approve": "批准修订 {{revision}} 以启动",
-      "approveNone": "计划还没有可批准的修订",
-      "seat": "班次开始所用的代理",
-      "dispatch": "派出已批准的修订",
-      "dispatchedAs": "修订 {{revision}} 已于 {{at}} 作为班次派出",
-      "failed": "修订 {{revision}} 无法开始：{{failure}}"
+      "label": "批准与启动",
+      "hint": "批准修订版不会启动任何工作。你可以在这里派发、在页面顶部手动开始、设为定时任务，或留待以后。",
+      "schedule": "将这个计划设为定时任务",
+      "notApproved": "还没有批准启动的计划修订版。",
+      "approved": "修订版 {{revision}} 已于 {{at}} 批准启动。",
+      "movedTitle": "计划在批准后有更改",
+      "moved": "你批准的是修订版 {{approved}}，计划现在是修订版 {{now}}。在你批准当前计划之前无法派发，届时会列出更改内容。",
+      "approve": "批准启动修订版 {{revision}}",
+      "approveNone": "计划还没有可批准的修订版",
+      "seat": "开始班次所用的智能体",
+      "dispatch": "派发已批准的修订版",
+      "dispatchedAs": "修订版 {{revision}} 已于 {{at}} 派发，班次为",
+      "failed": "修订版 {{revision}} 无法开始：{{failure}}"
     },
     "problems": {
-      "stale": "自你上次阅读以来板变了。现在按现状显示；请重新做你的更改。",
-      "refused": "板拒绝了那个：{{detail}}",
-      "planChanged": "自你上次阅读以来，计划进到了修订 {{revision}}。板和计划现在按现状显示；如果仍然合适，请再次接受。",
-      "approvalOutdated": "计划在你批准的修订之后变了，所以什么都没有派出。批准计划的现状才能派出它。变了什么：",
-      "notAuthorized": "没有任何委托允许代表做那件事：{{detail}}"
+      "stale": "提案板在你上次查看后有更改。现在显示的是最新内容，请重新进行更改。",
+      "refused": "提案板拒绝了这项操作：{{detail}}",
+      "planChanged": "计划在你上次查看后已更新为修订版 {{revision}}。提案板和计划现在显示的是最新内容；如果仍然合适，请再次接受。",
+      "approvalOutdated": "计划在你批准后有更改，因此没有派发。请批准当前计划后再派发。更改内容：",
+      "notAuthorized": "没有委托允许代表执行这项操作：{{detail}}"
     },
     "changes": {
       "item": {
@@ -420,8 +420,8 @@
   },
   "new": {
     "label": "新建计划",
-    "message": "请用 plan 技能打开此项目的计划室。先问我想构建什么，再和我一起制定计划。",
-    "needsAgent": "请安装带有 Nightshift 插件的代理来制定计划。"
+    "message": "请用 plan 技能打开这个项目的计划室。先问我想构建什么，再和我一起制定计划。",
+    "needsAgent": "安装带有 Nightshift 插件的智能体后即可制定计划。"
   },
   "pick": {
     "placeholder": "选择一个计划，或输入新计划的名称",
@@ -437,33 +437,33 @@
     "removeTitle": "移除此条目？",
     "title": "标题",
     "what": "要做什么",
-    "verify": "如何检查",
-    "evidence": "用什么展示",
+    "verify": "如何验证",
+    "evidence": "用什么证明",
     "commit": "提交信息",
     "heading": "标题",
     "text": "正文",
     "commands": "命令",
     "addSection": "添加部分",
     "hints": {
-      "what": "每件事一个要点。“After item 2.”表示它等待哪个条目。",
-      "verify": "算作完成之前必须成立的事：一条命令，或看一眼屏幕。",
+      "what": "每件事写一个要点。“After item 2.”表示它等待哪个条目。",
+      "verify": "满足什么条件才算完成：一条命令，或在屏幕上查看一下。",
       "evidence": "读者可以查看的东西，例如截图。可选。",
       "commit": "可选。",
-      "commands": "每行一条命令，按你输入的方式书写。"
+      "commands": "每行一条命令，按你平时输入的写法。"
     },
     "changed": {
       "title": "在你编写时它已更改",
-      "body": "有人在编辑器或另一个会话中更改了它。现在的内容是：",
-      "theirs": "采用现在的内容",
-      "mine": "保留我的"
+      "body": "有人在编辑器或另一个窗口中更改了它。现在的内容是：",
+      "theirs": "采用当前内容",
+      "mine": "保留我的内容"
     }
   },
   "lacks": {
     "label": "计划建议",
     "note": "这些建议是可选的，不会妨碍你启动计划。",
     "item": "条目 {{item}}",
-    "verify": "说明代理应如何验证工作是否正确。",
-    "evidence": "指明代理应保留哪些证据，例如截图、测试结果或日志。",
+    "verify": "说明智能体应如何验证工作是否正确。",
+    "evidence": "指明智能体应保留哪些证据，例如截图、测试结果或日志。",
     "gates": "没有检查整体工作的命令。",
     "addGates": "添加检查",
     "missing": "条目 {{item}} 等待条目 {{other}}，但计划中没有它。",
@@ -475,8 +475,8 @@
     "label": "班次如何运行",
     "source": {
       "plan": "在此计划中设置。",
-      "project": "项目的设置。",
-      "built-in": "内置默认值。"
+      "project": "沿用项目的设置。",
+      "built-in": "Nightshift 的默认值。"
     },
     "units": {
       "items": "个条目",
@@ -485,12 +485,12 @@
     },
     "checks": {
       "label": "何时运行检查",
-      "count": "多少",
+      "count": "数量",
       "plan": "按计划中的说明",
       "never": "从不",
       "end": "最后一次",
       "item": "每个条目之后",
-      "items": "每隔若干条目",
+      "items": "每隔若干个条目",
       "minutes": "每隔若干分钟",
       "says": {
         "never": "不运行任何检查。",
@@ -503,12 +503,12 @@
     },
     "questions": {
       "label": "只有你能决定时",
-      "go-on": "采用默认并继续",
-      "default": "先问我，然后采用默认",
+      "go-on": "采用默认答案并继续",
+      "default": "先问我，然后采用默认答案",
       "defer": "先问我，然后保留未决",
       "says": {
-        "go-on": "班次采用默认并继续，把问题留给你。",
-        "default": "它会问你，等待 {{number}} 分钟，然后采用默认。",
+        "go-on": "班次采用默认答案并继续，把问题留给你。",
+        "default": "它会问你，等待 {{number}} 分钟，然后采用默认答案。",
         "defer": "它会问你，等待 {{number}} 分钟，然后继续其他工作。",
         "wait": "它会问你，并一直等到你回答。"
       },
@@ -516,7 +516,7 @@
       "wait": "先问我并等待回答"
     },
     "hours": {
-      "label": "可以持续多久",
+      "label": "最长运行时间",
       "count": "小时",
       "none": "直到列表完成",
       "some": "最多若干小时",
@@ -530,29 +530,29 @@
     "label": "谁负责什么",
     "main": {
       "says": {
-        "none": "启动计划时由你选择代理。它推进计划并分派条目。",
-        "some": "它推进计划并分派条目。"
+        "none": "由你在启动计划时选择智能体。它负责推进计划并分派条目。",
+        "some": "它负责推进计划并分派条目。"
       }
     },
-    "helpers": {
+    "builders": {
       "label": "构建者",
-      "contract": "按合约所述",
+      "contract": "按约定中的说明",
       "none": "无：由协调者构建",
       "some": "同时最多若干个",
       "count": "同时工作的构建者数",
       "atOnce": "个同时",
       "says": {
-        "contract": "除非合约允许构建者，否则协调者独自工作。",
+        "contract": "除非约定允许使用构建者，否则协调者独自工作。",
         "none": "每个条目都由协调者自己完成。",
         "some": "同时工作的构建者不超过 {{number}} 个。"
       }
     },
     "models": {
-      "label": "构建者是谁",
+      "label": "使用哪些构建者",
       "count": "第 {{number}} 项的数量",
       "add": "添加构建者",
       "any": "由协调者选择。",
-      "named": "他们处理未指定人选的条目。必要时仍可由后备接手。"
+      "named": "他们处理没有指定构建者的条目。必要时仍可由接手者替换。"
     },
     "every": {
       "label": "适用于所有条目",
@@ -579,7 +579,7 @@
     },
     "waiting": {
       "label": "等待",
-      "why": "需先完成 {{items}}。"
+      "why": "等待 {{items}}。"
     },
     "unclear": {
       "label": "信息不足",
@@ -604,31 +604,31 @@
     "builder": "建议：{{agent}}",
     "files": "可能涉及 {{files}}",
     "note": "在你采用之前，建议不会改变任何内容。",
-    "needsAgent": "安装并登录一个代理后即可请求建议。",
+    "needsAgent": "安装并登录一个智能体后即可请求建议。",
     "message": "请建议计划“{{name}}”（{{key}}）中谁负责什么。用 plan.work 读取计划，并在项目中查看每个条目会涉及哪些文件。按难度和可验证的方式为每个未完成的条目建议模型；以往条目足够时也参考其结果。信息不足时请直说，并指出缺少什么。用 plan.suggest 展示，不要改动计划，最后用两三句话说明哪些可以同时进行以及原因。"
   },
   "agents": {
-    "assigned_other": "已分配 {{count}} 个代理",
+    "assigned_other": "已分配 {{count}} 个智能体",
     "roles": {
       "coordinator_other": "{{count}} 个协调者",
       "builder_other": "{{count}} 个构建者",
       "reviewer_other": "{{count}} 个审阅者",
-      "judge_other": "{{count}} 个评判"
+      "judge_other": "{{count}} 位评委"
     },
     "places": {
       "coordinator": "协调者",
       "any-builder": "任意条目的构建者 {{number}}",
       "builder": "构建者",
       "reviewer": "审阅者",
-      "candidate": "候选 {{number}} 的构建者",
-      "judge": "评判 {{number}}",
-      "fallback": "接手 {{number}}"
+      "candidate": "候选方案 {{number}} 的构建者",
+      "judge": "评委 {{number}}",
+      "fallback": "接手者 {{number}}"
     },
     "fields": {
-      "model": "代理和模型",
-      "modelOf": "{{name}}的代理和模型",
-      "effort": "力度",
-      "effortOf": "{{name}}的力度",
+      "model": "智能体和模型",
+      "modelOf": "{{name}}的智能体和模型",
+      "effort": "推理强度",
+      "effortOf": "{{name}}的推理强度",
       "character": "角色",
       "characterOf": "{{name}}的角色"
     },
@@ -638,11 +638,11 @@
       "project": "项目默认：{{agent}}",
       "coordinator": "与协调者相同：{{agent}}"
     },
-    "coordinatorsChoice": "协调者自己的代理",
+    "coordinatorsChoice": "协调者自己的智能体",
     "startersChoice": "启动时选择",
     "noCharacter": "无角色",
-    "notHere": "{{character}}（不在此电脑上）",
-    "as": "{{agent}}，扮演 {{character}}",
+    "notHere": "{{character}}（不在这台电脑上）",
+    "as": "{{agent}}，角色 {{character}}",
     "usePreferred": "使用 {{character}} 的偏好：{{agent}}",
     "reset": "恢复 {{character}} 自己的选择",
     "skills": {
@@ -656,23 +656,23 @@
     "onItem": "条目 {{item}}，{{role}}",
     "everyItem": "所有条目，{{role}}",
     "remove": "移除{{name}}",
-    "addFallback": "添加下一个接手者",
+    "addFallback": "添加下一位接手者",
     "fallbackFromPlan": "按计划对所有条目的设定。",
-    "noneOffered": "没有代理提供该选项",
-    "show": "显示每个代理",
-    "hide": "隐藏代理",
-    "unreadable": "无法读取每个代理将以什么身份工作。",
+    "noneOffered": "没有智能体提供该选项",
+    "show": "显示每个智能体",
+    "hide": "隐藏智能体",
+    "unreadable": "无法读取各智能体将使用的角色。",
     "problems": {
-      "label": "启动前请选择",
-      "unknown-character": "{{character}} 不在此电脑的角色中。",
+      "label": "开始前需要选择",
+      "unknown-character": "这台电脑上没有角色 {{character}}。",
       "retired-character": "{{character}} 已停用，不再接受新工作。",
       "missing-skill": "技能 {{skill}} 已启用，但其来源不再提供。",
       "choose": "另选一个",
-      "clear": "移除角色",
+      "clear": "不使用角色",
       "switchOff": "关闭该技能",
-      "untold-character": "{{character}} 的文本按现在的写法无法交给此代理。请在角色页面修改，或另选一个。",
+      "untold-character": "{{character}} 的内容无法按原样交给这个智能体。请在角色页面修改，或另选一个。",
       "unreadable-skill": "技能 {{skill}} 已启用，但无法从其来源读取。",
-      "not-installed": "此电脑上没有安装 {{agent}}。",
+      "not-installed": "这台电脑上没有安装 {{agent}}。",
       "no-plugin": "{{agent}} 没有 Nightshift 插件，无法在班次中工作。请在智能体页面安装，或选择其他智能体。",
       "no-launch": "{{agent}} 按当前设置无法为班次启动。请在智能体页面查看，或选择其他智能体。"
     },
@@ -689,12 +689,12 @@
   },
   "competition": {
     "label": "构建方式",
-    "once": "一次",
-    "compared": "以竞赛方式",
+    "once": "常规",
+    "compared": "竞赛",
     "onceSays": "由一个构建者完成。",
-    "comparedSays": "多个构建者各做一个候选，采用最好的。",
-    "count": "候选数量",
-    "candidates": "个候选",
+    "comparedSays": "多个构建者各做一个候选方案，采用最好的一个。",
+    "count": "候选方案数量",
+    "candidates": "个候选方案",
     "pace": {
       "label": "构建时机",
       "together": "全部同时",
@@ -703,38 +703,38 @@
       "size": "每组数量",
       "atOnce": "个一组"
     },
-    "ownBuilder": "构建未指定构建者的候选",
-    "judges": "评判",
-    "noJudges": "没有指定评判。",
-    "addJudge": "添加评判",
+    "ownBuilder": "没有指定构建者的候选方案由谁构建",
+    "judges": "评委",
+    "noJudges": "没有指定评委。",
+    "addJudge": "添加评委",
     "strategy": {
       "label": "如何选出胜者",
       "coordinator": {
         "name": "由协调者决定"
       },
       "majority": {
-        "name": "多数票"
+        "name": "多数投票"
       },
       "ranked": {
         "name": "排序投票"
       }
     },
-    "votesNeedJudges": "投票需要评判。",
+    "votesNeedJudges": "投票需要评委。",
     "person": "由我最终决定",
     "you": "你",
-    "inPlan": "{{count}} 个候选，{{pace}}",
+    "inPlan": "{{count}} 个候选方案，{{pace}}",
     "builtBy": "构建者：{{names}}",
-    "judgedBy": "评判：{{names}}",
+    "judgedBy": "评委：{{names}}",
     "itemsBuilder": "条目的构建者",
     "everyNamed": "每个候选方案都指定了自己的",
-    "lastJudge": "投票需要评判。移除最后一个之前，请先选择其他决出胜者的方式。",
-    "coordinatorVotes": "协调者不投票。要进行投票，请将其移出评判。",
-    "coordinatorJudges": "协调者在评判之中",
+    "lastJudge": "投票需要评委。移除最后一个之前，请先选择其他决出胜者的方式。",
+    "coordinatorVotes": "协调者不投票。要进行投票，请将其移出评委。",
+    "coordinatorJudges": "协调者在评委之中",
     "leaveOut": "移出",
     "unworkable": {
       "unknown": "“{{words}}”不是决出胜者的方式。请选择一种。",
-      "no-judges": "投票需要评判。请添加一个，或选择其他方式。",
-      "coordinator-votes": "协调者在评判之中，但不投票。请将其移出，或选择其他方式。"
+      "no-judges": "投票需要评委。请添加一个，或选择其他方式。",
+      "coordinator-votes": "协调者在评委之中，但不投票。请将其移出，或选择其他方式。"
     },
     "ends": {
       "compared": {
@@ -742,16 +742,16 @@
         "person": "协调者比较各候选方案并推荐一个，由你决定。"
       },
       "advised": {
-        "coordinator": "评判给出建议，协调者比较证据并决定。",
-        "person": "评判给出建议，协调者比较证据并推荐一个，由你决定。"
+        "coordinator": "评委给出建议，协调者比较证据并决定。",
+        "person": "评委给出建议，协调者比较证据并推荐一个，由你决定。"
       },
       "majority": {
-        "coordinator": "每个评判投给一个候选方案。超过半数评判选择的方案获胜。",
-        "person": "每个评判投给一个候选方案。超过半数评判选择的方案会推荐给你，由你决定。"
+        "coordinator": "每个评委投给一个候选方案。超过半数评委选择的方案获胜。",
+        "person": "每个评委投给一个候选方案。超过半数评委选择的方案会推荐给你，由你决定。"
       },
       "ranked": {
-        "coordinator": "每个评判为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案获胜。",
-        "person": "每个评判为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案会推荐给你，由你决定。"
+        "coordinator": "每个评委为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案获胜。",
+        "person": "每个评委为所有候选方案排序。每轮淘汰最后一名，直到有一个超过半数，该方案会推荐给你，由你决定。"
       },
       "noWinner": {
         "coordinator": "投票没有决出胜者时，协调者比较证据并决定。",
@@ -764,10 +764,10 @@
     }
   },
   "repositories": {
-    "label": "工作于",
+    "label": "工作仓库",
     "of": "{{title}} 的仓库",
     "all": "所有仓库",
-    "unknown": "不在此项目的仓库中：{{names}}。启动前请重新选择。",
+    "unknown": "不属于这个项目的仓库：{{names}}。开始前请重新选择。",
     "notHere": "{{name}}（不在此项目中）",
     "last": "每个条目至少在一个仓库中工作。取消这个之前请先勾选另一个。"
   }
