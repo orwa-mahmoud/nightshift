@@ -230,8 +230,24 @@ fn helped(name: &str, more: &str) -> Fixture {
     f
 }
 
-/// Whether the gate lets the headless coordinator of [`helped`] stop.
+/// Whether the gate lets the headless coordinator of [`helped`] stop while a watchman, which brings
+/// it back, watches the shift.
 fn headless_let_go(f: &Fixture) -> bool {
+    let mut watchman = crate::support::sleeper();
+    let pid = watchman.id().to_string();
+    let start = nightshift_infra::process::start_time(&pid);
+    f.file(
+        "shifts/night/runtime/.watchman",
+        &format!("{pid}\nstart:{start}\nscript:/x/watchman.sh\n"),
+    );
+    let said = headless_stop(f);
+    watchman.kill().expect("it stops");
+    watchman.wait().expect("it is reaped");
+    !said.contains("DO NOT STOP")
+}
+
+/// What the gate tells the headless coordinator of [`helped`] as it tries to stop.
+fn headless_stop(f: &Fixture) -> String {
     let worker = |project: &Path| {
         let mut env = claude(project);
         env.push(("NIGHTSHIFT_LEASE_NONCE".into(), "n1".into()));
@@ -240,7 +256,52 @@ fn headless_let_go(f: &Fixture) -> bool {
     };
     let (out, err, code) = native_hook(f, &gate("claude", S1, &worker));
     assert_eq!(code, 0, "{err}");
-    !out.contains("DO NOT STOP")
+    out
+}
+
+#[test]
+fn a_headless_coordinator_nothing_would_bring_back_waits_in_its_turn() {
+    let f = helped("gate-helper-unwatched", BEHIND);
+    let said = headless_stop(&f);
+    assert!(
+        said.contains("DO NOT STOP") && said.contains("ns wait-agents"),
+        "{said}"
+    );
+    assert!(
+        headless_let_go(&f),
+        "a watchman watches: it is brought back"
+    );
+}
+
+#[test]
+fn a_competition_waits_only_once_no_candidate_could_start() {
+    let f = helped("gate-candidates", "");
+    f.file("shifts/night-builder-bb22/runtime/.ended", "");
+    f.file(
+        "shifts/night/punch-list.md",
+        "# Punch List — night\n\n## Items\n\n- [ ] **1. Best of three.** <!-- id: bb22 -->\n  - Candidates: 3, in groups of 2\n",
+    );
+    let me = std::process::id();
+    let candidate = |n: u32| {
+        let at = format!("shifts/night/agents/builder{n}-bb22/runtime");
+        f.file(
+            &format!("{at}/helper"),
+            &format!("parent=night\nitem=bb22\nrole=builder{n}\n"),
+        );
+        f.file(
+            &format!("{at}/worker-result"),
+            &format!("host=quick\nworker=quick\npid={me}\n"),
+        );
+        at
+    };
+    let first = candidate(1);
+    assert!(!headless_let_go(&f), "the second could start now");
+    candidate(2);
+    assert!(headless_let_go(&f), "the third waits for its group");
+    f.file(&format!("{first}/.ended"), "");
+    assert!(!headless_let_go(&f), "the first left room for the third");
+    candidate(3);
+    assert!(headless_let_go(&f), "every candidate has its Builder");
 }
 
 #[test]
