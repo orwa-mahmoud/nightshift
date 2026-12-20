@@ -104,8 +104,10 @@ pub fn run_child(site: &Site, r: &Revival<'_>) -> Child {
         return Child::LeaseRefused;
     };
     crate::progress::mark_launch(site, &nonce);
+    // What a stream says is kept: no other record of the host has all of it.
     let cli_worker = crate::hosts::field(r.host, "CLI_WORKER").as_deref() == Some("1");
-    let (out, err) = if cli_worker {
+    let streams = cli_worker || argv.iter().any(|a| a == "stream-json");
+    let (out, err) = if streams {
         let Some(log) = site.path("worker-output") else {
             return Child::NotStarted;
         };

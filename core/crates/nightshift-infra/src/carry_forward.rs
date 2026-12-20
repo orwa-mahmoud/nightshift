@@ -4,26 +4,29 @@
 //!
 //! One transfer is one record: written at its destination under an identity of its own, read back,
 //! and only then replaced by a reference where it was. A transfer cut short between the two finds
-//! its copy again by that identity, so trying again never makes a second one.
+//! its copy again by that identity, so trying again never makes a second one. A log or a list is
+//! changed only while it reads as it did, so what is written to it meanwhile stays in it and is
+//! carried by the next pass.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::carry::{self, Block, Kind, Move, Snag};
+use nightshift_domain::carry::{self, Block, Copied, Kind, Move, Snag, SnagPlan};
 use nightshift_domain::draft::Draft;
+use nightshift_domain::fence::Fences;
 use nightshift_domain::punch::{item_number, ItemState};
 use nightshift_domain::{item_order, record};
 
 use crate::filing_links::{moving, place};
+use crate::revise::{attempted, revise, Attempt, Revised};
 use crate::run_page::REVIEW_DISPOSITIONS;
+use crate::shift_folder::tail;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
-use crate::{drafts, filing_git, named_files, receipts, write};
-
-/// How often a record that changes while it is carried is read again.
-const TRIES: u8 = 3;
+use crate::{decision_pages, decisions, drafts, filing_git, named_files, receipts, write};
 
 /// A record, or a part of the shift's folder, that could not be filed: what it is and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +66,7 @@ pub struct Shift<'a> {
     pub id: &'a str,
     /// The shift as a person reads it.
     pub name: &'a str,
-    /// The shift's folder, live.
+    /// The shift's folder where it is now: live, or filed already.
     pub live: &'a Path,
     /// The folder it is filed as.
     pub filed: &'a Path,
@@ -103,10 +106,10 @@ fn text_of(path: Option<&Path>) -> Result<String, Unfiled> {
     })
 }
 
-/// How a transfer met a source that changed while it was read.
-enum Step<T> {
-    Done(T),
-    Again,
+/// A snag's copy, and why it could not be brought up to date when it could not.
+struct Ready {
+    snag: Snag,
+    failed: Option<String>,
 }
 
 impl Shift<'_> {
@@ -141,17 +144,30 @@ impl Shift<'_> {
         format!("[{label}]({target})")
     }
 
+    /// Where the shift's record `key` is.
+    fn path(&self, key: &str) -> Option<PathBuf> {
+        tail(self.site, key).map(|rel| self.live.join(rel))
+    }
+
     fn list(&self) -> Option<PathBuf> {
-        self.site.path("punch-list")
+        self.path("punch-list")
     }
 
     fn snag_log(&self) -> Option<PathBuf> {
-        self.site.path("snag-log")
+        self.path("snag-log")
+    }
+
+    /// The snags carried from a part of the shift's log that is filed already, when this is
+    /// another part.
+    fn carried_before(&self) -> Result<BTreeSet<String>, Unfiled> {
+        let filed = self.snag_log().map(|log| self.filed_at(&log));
+        let part = filed.filter(|_| self.live != self.filed);
+        Ok(carry::carried_snags(&text_of(part.as_deref())?))
     }
 
     /// The decision files still open, in name order.
     fn decisions(&self) -> Result<Vec<PathBuf>, Unfiled> {
-        let Some(dir) = self.site.path("parked") else {
+        let Some(dir) = self.path("parked") else {
             return Ok(Vec::new());
         };
         if fs::symlink_metadata(&dir).is_ok() && !is_plain_folder(&dir) {
@@ -174,19 +190,26 @@ impl Shift<'_> {
     /// # Errors
     /// A record that cannot be read, so what it leaves open is unknown.
     pub fn open_work(&self) -> Result<Vec<String>, Unfiled> {
-        let mut out: Vec<String> = carry::blocks(&text_of(self.list().as_deref())?)
-            .iter()
-            .filter(|b| b.is_unfinished())
-            .map(|b| format!("item {}", titled(b)))
+        let all = carry::blocks(&text_of(self.list().as_deref())?);
+        let mut out: Vec<String> = (0..all.len())
+            .filter(|at| all[*at].is_unfinished(&self.item_identity(&all, *at)))
+            .map(|at| format!("item {}", titled(&all[at])))
             .collect();
         out.extend(
             self.decisions()?
                 .iter()
                 .map(|f| format!("decision {}", file_name(f))),
         );
-        let log = text_of(self.snag_log().as_deref())?;
+        let lot = text_of(self.path("parking-lot").as_deref())?;
         out.extend(
-            carry::open_snags(self.id, &log, REVIEW_DISPOSITIONS)
+            asked_in(&lot)
+                .iter()
+                .map(|bullet| format!("decision {}", nightshift_domain::inbox::key(bullet))),
+        );
+        let log = text_of(self.snag_log().as_deref())?;
+        let gone = self.carried_before()?;
+        out.extend(
+            carry::open_snags(self.id, &log, REVIEW_DISPOSITIONS, &gone)
                 .iter()
                 .map(|s| format!("snag {}", s.title)),
         );
@@ -232,11 +255,12 @@ impl Shift<'_> {
         };
         for file in found {
             let name = file_name(&file);
-            match retried(|| self.decision(&file, &name, &to)) {
-                Ok(at) => out.lines.push(format!(
+            match attempted(KEEPS_CHANGING.into(), || self.decision(&file, &name, &to)) {
+                Ok(Some(at)) => out.lines.push(format!(
                     "carried the open decision {name} to {}",
                     self.site_name(&at)
                 )),
+                Ok(None) => {}
                 Err(why) => out
                     .failed
                     .push(Unfiled::new(format!("decision {name}"), why)),
@@ -252,8 +276,14 @@ impl Shift<'_> {
         )
     }
 
-    /// One decision carried into the folder `to`: where it is now.
-    fn decision(&self, file: &Path, name: &str, to: &Path) -> Result<Step<PathBuf>, String> {
+    /// One decision carried into the folder `to`: where it is now, or nothing when it was answered
+    /// meanwhile and so stays with the shift.
+    fn decision(
+        &self,
+        file: &Path,
+        name: &str,
+        to: &Path,
+    ) -> Result<Attempt<Option<PathBuf>>, String> {
         let text = fs::read_to_string(file).map_err(|e| format!("it cannot be read: {e}"))?;
         let id = carry::identity(self.id, Kind::Decision, name);
         let source = carry::source_field(&id, &text);
@@ -268,11 +298,9 @@ impl Shift<'_> {
                 same_original(&there, &source, &dest)?;
                 (dest, false)
             }
+            None if !open_decision(&text) => return Ok(Attempt::Done(None)),
             None => (self.new_decision(file, name, to, (&text, &source))?, true),
         };
-        if fs::read_to_string(file).ok().as_deref() != Some(text.as_str()) {
-            return take_back(&dest, made);
-        }
         let dir = file.parent().unwrap_or(file);
         let title = nightshift_domain::decision::shown_title(&text);
         let title = if title.is_empty() { name } else { &title };
@@ -282,8 +310,10 @@ impl Shift<'_> {
             "open",
             self.date,
         );
-        put(file, &format!("{line}\n"))?;
-        Ok(Step::Done(dest))
+        if !put_over(file, &text, &format!("{line}\n"))? {
+            return take_back(&dest, made);
+        }
+        Ok(Attempt::Done(Some(dest)))
     }
 
     /// The decision `name` written as a new file in `to`, its links and its shift with it.
@@ -328,12 +358,13 @@ impl Shift<'_> {
         let all = carry::blocks(&text);
         for at in dependencies_first(&all) {
             let block = &all[at];
-            if !block.is_unfinished() {
+            let id = self.item_identity(&all, at);
+            if !block.is_unfinished(&id) {
                 continue;
             }
-            let id = self.item_identity(&all, at);
-            match retried(|| self.item(&list, &id)) {
-                Ok(kept) => out.lines.push(format!(
+            match attempted(KEEPS_CHANGING.into(), || self.item(&list, &id)) {
+                Ok(None) => {}
+                Ok(Some(kept)) => out.lines.push(format!(
                     "carried item {} to {}",
                     titled(block),
                     self.site_name(&kept)
@@ -360,8 +391,9 @@ impl Shift<'_> {
         carry::identity(self.id, Kind::Item, &format!("{what}\n{nth}"))
     }
 
-    /// One unfinished item carried to a draft: the draft's file.
-    fn item(&self, list: &Path, id: &str) -> Result<Step<PathBuf>, String> {
+    /// One unfinished item carried to a draft: the draft's file, or nothing when the item was ticked
+    /// meanwhile.
+    fn item(&self, list: &Path, id: &str) -> Result<Attempt<Option<PathBuf>>, String> {
         let text = fs::read_to_string(list).map_err(|e| format!("the list cannot be read: {e}"))?;
         let all = carry::blocks(&text);
         let at = (0..all.len())
@@ -379,19 +411,23 @@ impl Shift<'_> {
                 same_original(&kept.draft.source, &source, &kept.file)?;
                 (kept.file, false)
             }
+            None if !block.is_unfinished(id) => return Ok(Attempt::Done(None)),
             None => (self.new_draft(list, &dir, (&all, at), &source)?, true),
         };
-        if fs::read_to_string(list).ok().as_deref() != Some(text.as_str()) {
-            return take_back(&dest, made);
-        }
         let line = carry::reference(
             &title_at(&dest),
-            &Self::link(&self.filed_at(list.parent().unwrap_or(list)), &dest),
+            &format!(
+                "{}#{}",
+                Self::link(&self.filed_at(list.parent().unwrap_or(list)), &dest),
+                carry::anchor(id)
+            ),
             block.status(),
             self.date,
         );
-        put(list, &carry::with_reference(&text, block, &line))?;
-        Ok(Step::Done(dest))
+        if !put_over(list, &text, &carry::with_reference(&text, block, &line))? {
+            return take_back(&dest, made);
+        }
+        Ok(Attempt::Done(Some(dest)))
     }
 
     /// The item `block` of the list written as a new draft, with where it stood.
@@ -404,9 +440,18 @@ impl Shift<'_> {
     ) -> Result<PathBuf, String> {
         let block = &all[at];
         let (head, body) = block.text.split_once('\n').unwrap_or((&block.text, ""));
-        let words = body
-            .split('\n')
-            .map(|l| item_order::of_shift(l, self.name))
+        let lines: Vec<&str> = body.split('\n').collect();
+        let fences = Fences::of(&lines);
+        let words = lines
+            .iter()
+            .enumerate()
+            .map(|(at, l)| {
+                if fences.covers(at) {
+                    (*l).to_owned()
+                } else {
+                    item_order::of_shift(l, self.name)
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let entry = format!("- [ ]{}\n{words}", head.get(5..).unwrap_or_default());
@@ -453,7 +498,7 @@ impl Shift<'_> {
     fn progress(&self, block: &Block, dir: &Path) -> Option<String> {
         let id = (!block.id.is_empty()).then_some(block.id.as_str());
         let base = receipts::base(self.site, &block.label, id);
-        let folder = receipts::dir(self.site);
+        let folder = self.path("receipts")?;
         let (receipt, files) = (folder.join(format!("{base}.md")), folder.join(&base));
         let mut links = Vec::new();
         if is_plain_file(&receipt) {
@@ -508,86 +553,186 @@ impl Shift<'_> {
 
     fn carry_snags(&self, out: &mut Carried) {
         let Some(log) = self.snag_log() else { return };
-        let text = match text_of(Some(&log)) {
-            Ok(text) => text,
-            Err(e) => return out.failed.push(e),
-        };
-        let found = carry::open_snags(self.id, &text, REVIEW_DISPOSITIONS);
-        let Some(to) = self.site.path("project-snag-log") else {
-            for s in found {
-                out.failed.push(Unfiled::new(
-                    format!("snag {}", s.title),
-                    "this layout keeps no project snag log",
-                ));
+        let gave_up = Unfiled::new(log.display().to_string(), KEEPS_CHANGING);
+        match attempted(gave_up, || self.snags(&log)) {
+            Ok(carried) => {
+                out.lines.extend(carried.lines);
+                out.failed.extend(carried.failed);
             }
-            return;
-        };
-        for snag in found {
-            match retried(|| self.snag(&log, &snag, &to)) {
-                Ok(()) => out.lines.push(format!(
-                    "carried the open snag {} to {}",
-                    snag.title,
-                    self.site_name(&to)
-                )),
-                Err(why) => out
-                    .failed
-                    .push(Unfiled::new(format!("snag {}", snag.title), why)),
-            }
+            Err(e) => out.failed.push(e),
         }
     }
 
-    /// One open snag carried onto the project's log `to`.
-    fn snag(&self, log: &Path, snag: &Snag, to: &Path) -> Result<Step<()>, String> {
-        let text = fs::read_to_string(log).map_err(|e| format!("the log cannot be read: {e}"))?;
-        let (here, there) = (log.parent().unwrap_or(log), to.parent().unwrap_or(to));
-        let holds =
-            |to: &Path| fs::read_to_string(to).is_ok_and(|t| carry::holds_snag(&t, &snag.identity));
-        plain_store(self.site, to)?;
-        if !holds(to) {
-            self.exposed(log, to)?;
-            let words = self
-                .moving()
-                .relink(&snag.text, &place(here), &place(there));
+    /// Every open snag of the log carried onto the project's: the copies are brought up to date
+    /// first, then all the references written at once.
+    fn snags(&self, log: &Path) -> Result<Attempt<Carried>, Unfiled> {
+        let text = text_of(Some(log))?;
+        let gone = self.carried_before()?;
+        let open = carry::open_snags(self.id, &text, REVIEW_DISPOSITIONS, &gone);
+        let mut out = Carried::default();
+        if text.is_empty() {
+            return Ok(Attempt::Done(out));
+        }
+        let none = |open: Vec<Snag>, why: &str| {
+            open.into_iter()
+                .map(|s| Unfiled::new(format!("snag {}", s.title), why))
+                .collect()
+        };
+        let Some(to) = self.site.path("project-snag-log") else {
+            out.failed = none(open, "this layout keeps no project snag log");
+            return Ok(Attempt::Done(out));
+        };
+        let project = plain_store(self.site, &to)
+            .and_then(|()| text_of(Some(&to)).map_err(|e| e.to_string()));
+        let project = match project {
+            Ok(project) => project,
+            Err(why) => {
+                out.failed = none(open, &why);
+                return Ok(Attempt::Done(out));
+            }
+        };
+        let (here, there) = (log.parent().unwrap_or(log), to.parent().unwrap_or(&to));
+        let shown = |words: &str| self.moving().relink(words, &place(here), &place(there));
+        let back = moving(self.filed, self.live);
+        let target = Self::link(there, &self.filed_at(log));
+        let copies = carry::copied_snags(self.id, &project, &target, |words| {
+            back.relink(words, &place(there), &place(here))
+        });
+        let plan = carry::settle_snags(&text, open, &copies, (REVIEW_DISPOSITIONS, &gone), shown);
+        for copy in &plan.closed {
+            out.lines.push(format!(
+                "took the snag {} out of {}: it was closed in the shift's log after it was copied",
+                nightshift_domain::inbox::key(&copy.text),
+                self.site_name(&to)
+            ));
+        }
+        let Some(ready) = self.copy_snags(plan, (log, &to), &project, shown) else {
+            return Ok(Attempt::Again);
+        };
+        let mut lines = Vec::new();
+        for Ready { snag, failed } in ready {
+            if let Some(why) = failed {
+                out.failed
+                    .push(Unfiled::new(format!("snag {}", snag.title), why));
+                continue;
+            }
+            let at = format!(
+                "{}#{}",
+                Self::link(&self.filed_at(here), &to),
+                carry::anchor(&snag.identity)
+            );
+            let line = carry::reference(&snag.title, &at, "open", self.date);
+            out.lines.push(format!(
+                "carried the open snag {} to {}",
+                snag.title,
+                self.site_name(&to)
+            ));
+            lines.push((snag, line));
+        }
+        if !lines.is_empty() {
+            let failed = |why| Unfiled::new(log.display().to_string(), why);
+            if !put_over(log, &text, &carry::with_references(&text, &lines)).map_err(failed)? {
+                return Ok(Attempt::Again);
+            }
+        }
+        Ok(Attempt::Done(out))
+    }
+
+    /// Bring the project's log `to`, which read `project`, up to date with `plan`: each snag with
+    /// why it is not there when it is not; `None` when the log changed meanwhile.
+    fn copy_snags(
+        &self,
+        plan: SnagPlan,
+        (log, to): (&Path, &Path),
+        project: &str,
+        shown: impl Fn(&str) -> String,
+    ) -> Option<Vec<Ready>> {
+        let there = to.parent().unwrap_or(to);
+        let entry = |snag: &Snag| {
             let item = item_number_in(&snag.text);
             let from = self.from(there, log, item, &carry::anchor(&snag.identity));
-            append(to, &format!("{words}\n  From: {from}\n"))
-                .map_err(|e| format!("{} was not written: {e}", to.display()))?;
-            if !holds(to) {
-                return Err(format!("{} does not read back as written", to.display()));
+            carry::carried_entry(&shown(&snag.text), &from)
+        };
+        let new = plan
+            .open
+            .iter()
+            .any(|(_, step)| matches!(step, carry::Step::Add | carry::Step::Instead(_)));
+        let mut written = if new { self.exposed(log, to) } else { Ok(()) };
+        let mut changes: Vec<(Copied, Option<String>)> =
+            plan.closed.into_iter().map(|copy| (copy, None)).collect();
+        let mut adds = String::new();
+        let mut ready = Vec::new();
+        for (snag, step) in plan.open {
+            let also = |copy: &Copied| {
+                format!(
+                    "{} already has \"{}\" from this shift",
+                    self.site_name(to),
+                    nightshift_domain::inbox::key(&copy.text)
+                )
+            };
+            let failed = match step {
+                carry::Step::There => None,
+                carry::Step::Add => {
+                    adds.push_str(&entry(&snag));
+                    adds.push('\n');
+                    None
+                }
+                carry::Step::Instead(copy) => {
+                    changes.push((copy, Some(entry(&snag))));
+                    None
+                }
+                carry::Step::Both(copy) => Some(format!(
+                    "{}, and both were edited since it was copied; bring what matters into that copy and delete this one, then file the shift again",
+                    also(&copy)
+                )),
+                carry::Step::Unsure(copy) => Some(format!(
+                    "{}, which is no longer in the shift's log; if this is the same snag, or that one is settled, delete that copy, then file the shift again",
+                    also(&copy)
+                )),
+            };
+            ready.push(Ready { snag, failed });
+        }
+        if written.is_ok() && !changes.is_empty() {
+            match put_over(to, project, &carry::with_copies(project, &changes)) {
+                Ok(true) => {}
+                Ok(false) => return None,
+                Err(why) => written = Err(why),
             }
         }
-        let line = carry::reference(
-            &snag.title,
-            &format!(
-                "{}#{}",
-                Self::link(&self.filed_at(here), to),
-                carry::anchor(&snag.identity)
-            ),
-            "open",
-            self.date,
-        );
-        let Some(now) = carry::retire_snag(&text, snag, REVIEW_DISPOSITIONS, &line) else {
-            return Err(
-                "it changed in the shift's log while it was carried; file the shift again".into(),
-            );
-        };
-        if fs::read_to_string(log).ok().as_deref() != Some(text.as_str()) {
-            return Ok(Step::Again);
+        if written.is_ok() && !adds.is_empty() {
+            written =
+                append(to, &adds).map_err(|e| format!("{} was not written: {e}", to.display()));
         }
-        put(log, &now)?;
-        Ok(Step::Done(()))
+        let now = fs::read_to_string(to).unwrap_or_default();
+        for one in ready.iter_mut().filter(|r| r.failed.is_none()) {
+            if !carry::holds_snag(&now, &one.snag.identity) {
+                one.failed =
+                    Some(written.clone().err().unwrap_or_else(|| {
+                        format!("{} does not read back as written", to.display())
+                    }));
+            }
+        }
+        Some(ready)
     }
 }
 
-/// `step` again while its source changes under it.
-fn retried<T>(step: impl Fn() -> Result<Step<T>, String>) -> Result<T, String> {
-    for _ in 0..TRIES {
-        if let Step::Done(done) = step()? {
-            return Ok(done);
-        }
-    }
-    Err("it changed each time it was read; file the shift again once nothing writes to it".into())
+/// The bullets typed into the parking lot `text` that ask for a decision and have no file yet.
+#[must_use]
+pub fn asked_in(text: &str) -> Vec<String> {
+    nightshift_domain::inbox::read(&decision_pages::filed(text))
+        .pieces
+        .into_iter()
+        .filter_map(|piece| match piece {
+            nightshift_domain::inbox::Piece::Entry { text, .. } => Some(text),
+            nightshift_domain::inbox::Piece::Kept(_) => None,
+        })
+        .filter(|bullet| decisions::asks(bullet.trim_end()))
+        .collect()
 }
+
+/// Why a record that another writer never leaves alone is not carried.
+const KEEPS_CHANGING: &str =
+    "it changed each time it was read; file the shift again once nothing writes to it";
 
 /// The number after the word item in `words`, as `Item 11 — title` and `seen on item 3` name one.
 fn item_number_in(words: &str) -> &str {
@@ -660,9 +805,9 @@ fn same_original(there: &str, now: &str, dest: &Path) -> Result<(), String> {
 
 /// The original changed while it was copied: the copy just `made` goes, one from an earlier
 /// attempt stays, and the record is read again.
-fn take_back<T>(dest: &Path, made: bool) -> Result<Step<T>, String> {
+fn take_back<T>(dest: &Path, made: bool) -> Result<Attempt<T>, String> {
     if !made {
-        return Ok(Step::Again);
+        return Ok(Attempt::Again);
     }
     fs::remove_file(dest).map_err(|e| {
         format!(
@@ -670,7 +815,15 @@ fn take_back<T>(dest: &Path, made: bool) -> Result<Step<T>, String> {
             dest.display()
         )
     })?;
-    Ok(Step::Again)
+    Ok(Attempt::Again)
+}
+
+/// Write `now` over the record at `path`, which read `seen`: false when it was edited since. Lines
+/// added to it stay, after the new text.
+fn put_over(path: &Path, seen: &str, now: &str) -> Result<bool, String> {
+    revise(path, seen.as_bytes(), Some(now.as_bytes()))
+        .map(|revised| revised == Revised::Done)
+        .map_err(|e| format!("{} was not written: {e}", path.display()))
 }
 
 /// Write `text` to `path` and read it back.

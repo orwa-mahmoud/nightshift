@@ -44,8 +44,7 @@ pub fn subagent(site: &Site, agent: &str) -> Option<String> {
 
 /// The transcript of the subagent `agent_id`: `agent-<id>.jsonl` among the subagent transcripts
 /// beside the coordinator's session transcript that `site` records; `None` until it is there.
-#[must_use]
-pub fn transcript_of_subagent(site: &Site, agent_id: &str) -> Option<std::path::PathBuf> {
+fn transcript_of_subagent(site: &Site, agent_id: &str) -> Option<std::path::PathBuf> {
     let name = format!("agent-{agent_id}.jsonl");
     let session = crate::shift_records::session_line(site, 2);
     crate::usage::subagents(std::path::Path::new(&session))
@@ -56,28 +55,24 @@ pub fn transcript_of_subagent(site: &Site, agent_id: &str) -> Option<std::path::
 /// The transcript of the subagent that works `agent`.
 #[must_use]
 pub fn subagent_transcript(site: &Site, agent: &str) -> Option<std::path::PathBuf> {
-    transcript_of_subagent(site, &subagent(site, agent)?)
+    let id = subagent(site, agent)?;
+    let own = crate::shift_records::session_line(&site.for_shift(agent), 2);
+    Some(std::path::PathBuf::from(own))
+        .filter(|p| p.is_file())
+        .or_else(|| transcript_of_subagent(site, &id))
 }
 
-/// When a transcript's first entry was written, in epoch seconds: when its agent began.
-#[must_use]
-pub fn transcript_began(transcript: &std::path::Path) -> Option<i64> {
-    use std::io::BufRead as _;
-    let file = std::fs::File::open(transcript).ok()?;
-    std::io::BufReader::new(file)
-        .lines()
-        .take(20)
-        .map_while(Result::ok)
-        .find_map(|l| nightshift_domain::usage_scan::line_epoch(&l))
-}
-
-/// The agent of `parent` whose record names the subagent `agent_id`, while it has not ended.
-#[must_use]
-pub fn by_subagent(site: &Site, parent: &str, agent_id: &str) -> Option<String> {
-    of(site, parent).into_iter().find(|h| {
-        subagent(site, h).as_deref() == Some(agent_id)
-            && !site.for_shift(h).path("ended").is_some_and(|e| e.is_file())
-    })
+/// Whether the subagent that works `agent` went with its session: the shift's conversation is
+/// another one now.
+fn orphaned(site: &Site, agent: &str) -> bool {
+    let parent = site
+        .layout()
+        .agent_field(agent, "parent")
+        .unwrap_or_default();
+    let now = crate::shift_records::session_line(&site.for_shift(&parent), 1);
+    subagent(site, agent).is_some()
+        && !now.is_empty()
+        && worker_result(site, agent, "session").is_some_and(|its| its != now)
 }
 
 /// Whether an agent is working: its run has not ended and the worker its lease names is alive,
@@ -91,8 +86,9 @@ pub fn running(site: &Site, agent: &str) -> bool {
     // A subagent works until its transcript ends in its final reply; one not written yet is
     // starting.
     if subagent(site, agent).is_some() {
-        return subagent_transcript(site, agent)
-            .is_none_or(|t| !crate::limits::claude_subagent_finished(&t));
+        return !orphaned(site, agent)
+            && subagent_transcript(site, agent)
+                .is_none_or(|t| !crate::limits::claude_subagent_finished(&t));
     }
     if let Some(lease) = lease::load(&run) {
         if !lease.pid.is_empty() && recorded(&lease.pid, &lease.start) == Alive::Yes {
@@ -130,7 +126,8 @@ pub fn surely_ended(site: &Site, agent: &str) -> bool {
 #[must_use]
 pub fn abandoned(site: &Site, agent: &str) -> bool {
     let run = site.for_shift(agent);
-    let started = worker_result(site, agent, "exit").is_some()
+    let started = orphaned(site, agent)
+        || worker_result(site, agent, "exit").is_some()
         || lease::load(&run).is_some_and(|lease| !lease.pid.is_empty());
     run.is_live() && started && !running(site, agent)
 }
@@ -315,7 +312,7 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 pub fn last_words(log: &std::path::Path) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
-    let text = crate::limits::tail(log, TAIL).unwrap_or_default();
+    let text = crate::limits::tail_of_lines(log, TAIL).unwrap_or_default();
     crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()
@@ -366,6 +363,17 @@ pub fn at_work(site: &Site, agent: &str) -> bool {
     running(site, agent)
         && last_wrote(site, agent)
             .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
+}
+
+/// Whether an agent may still write to its shift's records: its process lives, or it is a subagent
+/// at work. A subagent has no process to ask, so one whose session died is told by its silence.
+#[must_use]
+pub fn may_write(site: &Site, agent: &str) -> bool {
+    if subagent(site, agent).is_some() {
+        at_work(site, agent)
+    } else {
+        running(site, agent)
+    }
 }
 
 /// A field of an agent's worktree record.
@@ -451,8 +459,11 @@ pub fn status_line(site: &Site, agent: &str) -> String {
     let mut state = if ended {
         "ended".to_owned()
     } else if running(site, agent) {
-        let pid = lease::load(&run).map_or_default(|l| l.pid);
-        format!("running (pid {pid}){}", progress(site, agent))
+        let worker = subagent(site, agent).map_or_else(
+            || format!("pid {}", lease::load(&run).map_or_default(|l| l.pid)),
+            |id| format!("subagent {id}"),
+        );
+        format!("running ({worker}){}", progress(site, agent))
     } else {
         "not running".to_owned()
     };

@@ -229,21 +229,22 @@ pub fn cooldown_minutes(site: &Site) -> i64 {
 #[must_use]
 pub fn launch_report(host: &str, output: &Path) -> nightshift_domain::launch::Report {
     use nightshift_domain::launch::Report;
-    let Some(text) = limits::tail(output, 262_144) else {
+    let Some(text) = limits::tail_of_lines(output, 262_144) else {
         return Report::default();
     };
     let field = |name: &str| hosts::field(host, name).unwrap_or_default();
+    let words = crate::worker::own_words(&text);
     let terminal = field("TERMINAL_ERRORS")
         .split('|')
         .map(str::trim)
         .filter(|phrase| !phrase.is_empty())
         .find_map(|phrase| {
-            let found = text.to_lowercase().rfind(&phrase.to_lowercase())?;
+            let found = words.to_lowercase().rfind(&phrase.to_lowercase())?;
             // The line the host said it on, as the owner will read it.
-            let start = text[..found].rfind('\n').map_or(0, |n| n + 1);
-            let end = text[found..].find('\n').map_or(text.len(), |n| found + n);
+            let start = words[..found].rfind('\n').map_or(0, |n| n + 1);
+            let end = words[found..].find('\n').map_or(words.len(), |n| found + n);
             Some(
-                text[start..end]
+                words[start..end]
                     .trim()
                     .chars()
                     .take(200)

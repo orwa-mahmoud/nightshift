@@ -522,6 +522,29 @@ pub fn start_background(site: &Site, spec: &Spec) -> Result<u32, Refused> {
     Ok(pid)
 }
 
+/// What a CLI says of itself in what it printed: its plain lines and its results, without the lines
+/// of the conversation it prints as a stream, which may quote anything.
+#[must_use]
+pub fn own_words(text: &str) -> String {
+    const CONVERSATION: [&str; 4] = ["assistant", "user", "stream_event", "tool_call"];
+    let mut out = String::new();
+    for line in text.lines() {
+        let quoted = line.trim_start().starts_with('{')
+            && serde_json::from_str::<serde_json::Value>(line)
+                .ok()
+                .and_then(|v| {
+                    let kind = v["type"].as_str()?;
+                    let done = kind == "result" && v["is_error"] == false;
+                    Some(done || CONVERSATION.contains(&kind))
+                })
+                .unwrap_or_default();
+        if !quoted {
+            put!(out, "{line}\n");
+        }
+    }
+    out
+}
+
 /// The error a worker's CLI ended on, as its last JSON result tells it; `None` when that result is
 /// no error, or it printed none.
 #[must_use]
@@ -529,7 +552,8 @@ pub fn error_result(text: &str) -> Option<String> {
     text.lines()
         .rev()
         .filter(|l| l.trim_start().starts_with('{'))
-        .find_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .find(|v| v["type"] == "result" || !v["is_error"].is_null())
         .filter(|v| v["is_error"] == true)
         .and_then(|v| v["result"].as_str().map(str::to_owned))
 }
@@ -811,7 +835,7 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
 }
 
 /// The last non-blank line the run's worker output holds, cut to 200 characters: what a revival
-/// child said before it returned.
+/// child said before it returned; of a stream, the last line of its result.
 #[must_use]
 pub fn child_last_line(site: &Site) -> String {
     let Some(log) = site
@@ -821,10 +845,15 @@ pub fn child_last_line(site: &Site) -> String {
         return String::new();
     };
     let text = fs::read(&log).map_or_default(|b| String::from_utf8_lossy(&b).into_owned());
-    text.lines()
+    let last = text
+        .lines()
         .map(|l| l.trim_end_matches('\r'))
         .rfind(|l| !l.trim().is_empty())
-        .map_or_default(|l| l.chars().take(200).collect())
+        .unwrap_or_default();
+    let said = serde_json::from_str::<serde_json::Value>(last)
+        .ok()
+        .and_then(|v| Some(v["result"].as_str()?.lines().next_back()?.to_owned()));
+    said.as_deref().unwrap_or(last).chars().take(200).collect()
 }
 
 #[cfg(test)]
@@ -844,7 +873,23 @@ mod tests {
         );
         fs::write(&log, "{\"type\":\"system\"}\n").unwrap();
         assert_eq!(cli_text(&log), "it printed nothing");
+        // The summary of a turn may follow its result.
+        fs::write(&log, format!("{result}\n{{\"type\":\"system\"}}\n")).unwrap();
+        assert!(cli_text(&log).starts_with("You've hit your weekly limit"));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_streams_conversation_is_not_the_clis_own_words() {
+        let said = serde_json::json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "The test expects `Invalid API key`." }] } });
+        let done = serde_json::json!({ "type": "result", "is_error": false, "result": "It now says Invalid API key." });
+        let failed =
+            serde_json::json!({ "type": "result", "is_error": true, "result": "Invalid API key" });
+        assert_eq!(own_words(&format!("{said}\n{done}\n")), "");
+        assert_eq!(
+            own_words(&format!("{said}\nwarning: slow\n{failed}\n")),
+            format!("warning: slow\n{failed}\n")
+        );
     }
 
     #[test]

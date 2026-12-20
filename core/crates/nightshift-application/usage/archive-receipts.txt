@@ -8,9 +8,11 @@ that stays live is repointed back to it in the filed page, which is the only cop
 
 A finished shift is filed whole. A paused one, whatever paused it, with an item still open or
 stopped at its budget, is left as it is: nothing of it is filed, and Start resumes it.
---carry-forward files it for good all the same. What a filed shift leaves open goes to the project
-first, each record once: an unanswered decision to inbox/decisions/, an unfinished item to a draft of its
-own in staging/drafts/, with its requirements, what it waited for and links to its receipt, and an
+--carry-forward files it for good all the same. Nothing is filed, moved or released while anything
+still works on the shift: the watchman, a process that holds a lease or a lock, or an agent of any
+kind, a subagent included. What a filed shift leaves open goes to the project first, each record
+once: an unanswered decision to inbox/decisions/, an unfinished item to a draft of its
+own in staging/drafts/, with every line it has, what it waited for and links to its receipt, and an
 open snag to inbox/snag-log.md. Each names the shift and item it came from, and a reference with how
 it stood stays where it was. Then the shift's folder moves into the archive in one move, hidden
 files, notes and everything else in it included. Only the runtime's own markers go, once nothing
@@ -18,13 +20,19 @@ works in the folder. A record Git ignores where it was live stays ignored in the
 .gitignore in the shift's archive folder. When the archive already holds part of the shift, the rest
 joins it file by file.
 
-A filing that leaves anything where it was says what and why, and exits 4. Nothing is lost:
-ns repair archive --shift NAME goes on from there, and --check shows first what is left.
+A line written to the shift while it is filed is kept, and carried or filed like the rest. An item an
+earlier shift carried that is open again is carried again. A snag edited after an interrupted filing
+copied it takes the copy's place in its newest words; one edited on both sides is named.
+
+A filing that leaves anything where it was says what and why, and exits 4, whether it files the
+shift whole or only what is closed. Nothing is lost: run the command it names, which is
+ns repair archive --shift NAME once the filing has begun, and --check shows first what is left.
 
 While a shift works, what is closed is copied and nothing leaves live storage.
 
 Two different records under one name never overwrite each other: the filed one stands and the
-live one is kept. No link is followed. Missing or empty receipts is success and creates no receipts
+live one is kept. Two that differ only in what the runtime writes into a page (its navigation, usage
+and command blocks) are one record. No link is followed. Missing or empty receipts is success and creates no receipts
 folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
@@ -35,4 +43,4 @@ Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
   --carry-forward file a paused shift for good, carrying its open work to the project. Not asked
                   here: the owner was asked already.
 
-Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, finish it with ns repair archive
+Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, with the command that goes on

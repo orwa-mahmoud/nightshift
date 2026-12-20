@@ -36,7 +36,8 @@ fn joined(pairs: &[(&str, Option<i64>)]) -> String {
 /// The response a closed usage line belongs to: its request id, else its id; `None` for any
 /// other line.
 fn response_id(line: &str) -> Option<&str> {
-    if !line.contains("\"usage\"") || !line.ends_with('}') {
+    // The stand-in Claude Code writes for a refused request is no reply of a model.
+    if !line.contains("\"usage\"") || !line.ends_with('}') || text(line, "model") == "<synthetic>" {
         return None;
     }
     let id = match text(line, "requestId") {
