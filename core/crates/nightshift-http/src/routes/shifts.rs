@@ -316,6 +316,13 @@ fn one(project_id: &str, shift_id: &str) -> Answer {
         } else {
             json!([])
         };
+        if let Some(branch) = shifts::branch(&shift)? {
+            body["branch"] = json!({
+                "name": branch.name,
+                "namedBy": value("BRANCH_NAMED_BY", branch.named_by.key()),
+                "instruction": branch.instruction,
+            });
+        }
         if let Some(watch) = shift_actions::watch_state(&project, &shift) {
             body["watch"] = json!(watch);
         }
@@ -705,15 +712,38 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
         Ok(p) => p,
         Err(a) => return a,
     };
-    let parsed = match body_json(body) {
-        Ok(v) => v.unwrap_or(Value::Null),
-        Err(a) => return a,
+    let not_started = |why: &str| {
+        eprintln!("ns ui: a start in {} was refused: {why}", project.display());
     };
-    let Ok(request) = shift_actions::parse_start(&parsed) else {
-        return invalid_action();
+    let unreadable = |why: &str| {
+        not_started(why);
+        Answer::error(
+            status("badRequest"),
+            value("SHIFT_ERROR_CODES", "invalidAction"),
+            Some(why),
+        )
     };
-    match shift_actions::checked_start(&project, &request) {
+    let parsed: Value = match serde_json::from_slice(body) {
+        Ok(v) => v,
+        Err(e) => return unreadable(&format!("the start request is not JSON: {e}")),
+    };
+    let request = match shift_actions::parse_start(&parsed) {
+        Ok(request) => request,
+        Err(shift_actions::Invalid(field)) => {
+            return unreadable(&format!("the start request's {field} cannot be used"));
+        }
+    };
+    let started = shift_actions::checked_start(&project, &request);
+    if let Err(why) = &started {
+        not_started(&why.to_string());
+    }
+    match started {
         Ok(started) => Answer::json(status("ok"), &started_json(&started)),
+        Err(shift_actions::StartError::Branch(wrong)) => Answer::error(
+            status("badRequest"),
+            value("SHIFT_ERROR_CODES", "invalidBranch"),
+            Some(&wrong.said),
+        ),
         Err(shift_actions::StartError::Unavailable(why)) => refused(Some(&why)),
         Err(shift_actions::StartError::PlanRoomOpen) => Answer::error(
             status("conflict"),
@@ -726,6 +756,28 @@ fn start(project_id: &str, body: &[u8]) -> Answer {
             Some(&untrusted.to_string()),
         ),
         Err(shift_actions::StartError::Verb(e)) => verb_error(&e),
+    }
+}
+
+/// Whether a shift of the project can start on the branch the request names.
+fn branch_name(project_id: &str, url: &str) -> Answer {
+    let project = match ready_project(project_id) {
+        Ok(p) => p,
+        Err(a) => return a,
+    };
+    let name = nightshift_domain::url_text::query_value(url, "name").unwrap_or_default();
+    // No name is the Coordinator's to choose, so there is nothing wrong with it.
+    let problem = if name.trim().is_empty() {
+        Ok(None)
+    } else {
+        shift_actions::branch_problem(&project, &name)
+    };
+    match problem {
+        Ok(wrong) => Answer::json(
+            status("ok"),
+            &json!({ "problem": wrong.map(|w| json!({ "kind": w.kind, "said": w.said })) }),
+        ),
+        Err(why) => internal("checking a branch name", &why),
     }
 }
 
@@ -794,6 +846,9 @@ pub fn route(call: &Call) -> Option<Answer> {
 /// The answer when `call` reads one of a shift's records; `None` when it is not one.
 fn read_route(call: &Call, path: &str) -> Option<Answer> {
     let at = |key: &str| path_match(value("SHIFT_PATHS", key), path);
+    if let Some(h) = at("branchName") {
+        return Some(branch_name(&h[0], call.url));
+    }
     if let Some(h) = at("shift") {
         return Some(one(&h[0], &h[1]));
     }

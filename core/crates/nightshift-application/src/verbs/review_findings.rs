@@ -156,7 +156,7 @@ fn open(a: &Args) -> Result<Review, u8> {
         super::refuse(
             &format!("review item {} has no such review", a.item),
             Some(&format!(
-                "start one with ns start-agent --item {} --review",
+                "start one with `ns start-agent --item {} --review --shift {shift}`",
                 a.item
             )),
         )
@@ -252,6 +252,21 @@ impl Review {
 
     fn finish(&self) -> Result<(), u8> {
         let page = review_record::page(&self.site, &self.base, self.number);
+        if !page.unread.is_empty() {
+            let file = review_record::file(&self.site, &self.base, self.number);
+            for line in &page.unread {
+                super::refuse(
+                    &format!("finding a line of the page cannot be read as one: {line:?}"),
+                    Some(&format!(
+                        "record it with `ns review finding --item {} --what \"<the problem and where>\"`, or leave it out of {} when it is none; anything else goes above {}; then run this again",
+                        self.item,
+                        file.display(),
+                        review_page::FINDINGS
+                    )),
+                );
+            }
+            return Err(1);
+        }
         let open = page.open().count();
         let verdict = if open == 0 {
             Verdict::Approved

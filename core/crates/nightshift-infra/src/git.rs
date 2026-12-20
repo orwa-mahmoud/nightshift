@@ -50,6 +50,37 @@ pub fn common_dir(dir: &Path) -> Option<PathBuf> {
     Some(dir.join(text.trim_end_matches(['\n', '\r'])))
 }
 
+/// The Git command that was begun in the checkout `dir` and is not finished, such as a merge with
+/// conflicts or an `am` with patches still to come.
+///
+/// # Errors
+/// Git cannot say where it keeps the checkout's state.
+pub fn unfinished(dir: &Path) -> Result<Option<&'static str>, String> {
+    let (_, said) = exchange(dir, &["rev-parse", "--absolute-git-dir"], b"", |c| c == 0)?;
+    let own = PathBuf::from(String::from_utf8_lossy(&said).trim_end_matches(['\n', '\r']));
+    let has = |name: &str| std::fs::symlink_metadata(own.join(name)).is_ok();
+    // Each may leave a head of its own while it runs, so the one that drives the others is first.
+    let picking = || {
+        std::fs::read_to_string(own.join("sequencer/todo"))
+            .is_ok_and(|todo| !todo.starts_with("revert"))
+    };
+    Ok(if has("rebase-apply/applying") {
+        Some("am")
+    } else if has("rebase-apply") || has("rebase-merge") {
+        Some("rebase")
+    } else if has("MERGE_HEAD") {
+        Some("merge")
+    } else if has("CHERRY_PICK_HEAD") || picking() {
+        Some("cherry-pick")
+    } else if has("REVERT_HEAD") || has("sequencer") {
+        Some("revert")
+    } else if has("BISECT_LOG") {
+        Some("bisect")
+    } else {
+        None
+    })
+}
+
 /// The branch checked out in `dir`; `None` when it is on none.
 #[must_use]
 pub fn branch(dir: &Path) -> Option<String> {

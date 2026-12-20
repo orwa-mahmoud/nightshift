@@ -6,9 +6,9 @@ any time: it shows your current values and changes only what you name.
 
 ## What it creates
 
-Setup writes a `.nightshift/` folder in your workspace with the files every shift uses: the
-**punch list**, the **drafting table**, the **parking lot**, the **snag log**, the **shift log**,
-and **`rules.json`**, your one settings file. A file you already have is kept exactly as it is, so a
+Setup writes a `.nightshift/` folder in your workspace: the **drafting table**, a first shift
+folder, named by the day, with its **punch list**, **parking lot**, **snag log** and **shift log**, and
+**`rules.json`**, your one settings file. A file you already have is kept exactly as it is, so a
 second run is a safe repair.
 
 For a new project Setup recommends `.nightshift/` inside the repository, beside the code, and you
@@ -16,11 +16,11 @@ can choose another folder instead. A parent folder outside every repository keep
 to your machine. An existing `.nightshift/` is used where it is.
 
 Your team can share its project records through Git: the plans, the planning decisions, the shared
-rules, each run's receipts and the filed shifts. Say yes on the defaults screen and Setup copies a
+rules, each shift's receipts and the filed shifts. Say yes on the defaults screen and Setup copies a
 commented `.nightshift/.gitignore` that lets those records in and keeps raw screenshots, private
-messages, STOP and each run's own runtime folder out. It is your file: edit it to share more or less,
-and Nightshift follows what Git sees. You decide when to stage, commit and push. Without sharing, run
-state stays out of your project's history: when `.nightshift/` sits inside a Git repository, Setup
+messages, STOP and each shift's own runtime folder out. It is your file: edit it to share more or less,
+and Nightshift follows what Git sees. You decide when to stage, commit and push. Without sharing, the
+records stay out of your project's history: when `.nightshift/` sits inside a Git repository, Setup
 adds it to `.gitignore`.
 
 ## The questions
@@ -30,7 +30,7 @@ several turns.
 
 | # | Question | When it is asked |
 | --- | --- | --- |
-| 1 | **Work target:** which folder or repository the shift changes. | Only when it is ambiguous, such as a folder holding several repositories. |
+| 1 | **Work target:** which folder or repositories your shifts change. | Only when it is ambiguous, such as a folder holding [several repositories](repositories.md#choose-the-repositories). |
 | 2 | **Checks:** the commands that verify the work. | When there is code to check. Setup detects your stack and proposes its commands. |
 | 3 | **Defaults:** every other choice, on one screen. | Always. |
 | 4 | **Copy-in files:** ignored files the tests need in a shift worktree, such as `.env.test`. | Only when you turn on shift worktrees. |
@@ -57,9 +57,10 @@ reply, such as "worktree yes, 6 hours, deny sudo".
 
 | Setting | Default | What it decides |
 | --- | --- | --- |
-| Share through Git | no | Whether teammates see the plans, decisions, rules, run receipts and filed shifts through Git. With `.nightshift/` inside the repository, Setup offers yes. |
+| Share through Git | no | Whether teammates see the plans, decisions, rules, receipts and filed shifts through Git. With `.nightshift/` inside the repository, Setup offers yes. |
 | Receipts repo | no | A local-only Git repository inside `.nightshift/`, so every punch-list change has history. It is never pushed and never touches your project's history. Not offered with shared records. |
-| Shift worktree | no | Each shift works in its own worktree and branch, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
+| Shift worktree | no | A shift composed in a conversation also works in its own worktree and branch, as one started from a plan always does, so your checkout and uncommitted edits stay untouched. Setup proposes the install command to run in it, such as `npm ci`. |
+| Remove merged Builder worktrees | yes | A Builder's worktree [leaves by itself](agents.md#worktrees-leave-by-themselves) once its work is merged and checked. Its branch and commits stay. |
 | Site inspection | hourly | How often the heavier checks run, such as coverage or dead-code scans. Shown only when you kept checks. |
 | Verification profile | `fast` | When the checks run: `fast` never, `balanced` once before clock-out, `strict` before every tick and at the end, `custom` on your own cadence. |
 | Typical hours | none | The hours a composed shift gets when you name none. |
@@ -74,7 +75,8 @@ typical hours, execution, recovery and evidence.
 
 The same screen also offers what this version brings, one line each: settings added since your
 `rules.json` was written, a ready-made rule profile to apply, and moving an older `.nightshift/`
-layout to the current one. Each is applied only on your yes.
+layout to the current one ([Migrate an existing project](migrate.md#migrate-an-existing-project)). Each is applied
+only on your yes.
 
 ## Permissions
 
@@ -86,15 +88,15 @@ what the host allows unless you set one in `rules.json`.
 
 A project on the app's list that is not set up opens a setup screen: what the folder is, how
 often the checks run, when a composed shift starts, what happens about missing tooling, the hours
-a shift runs and whether each shift gets its own worktree, each on its shipped value with a line
-saying what it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The
+a shift lasts, whether each shift gets its own worktree and whether merged Builders' worktrees leave,
+each on its shipped value with a line saying what it decides. Setting up runs `ns setup-project`, the same command a terminal runs. The
 screen does not detect the project's checks; a chat with an agent, one click away on the same
 screen, runs the full Setup and proposes them.
 
 ## The app, the plugin, or later
 
 Setup asks once, for all your projects, how you want to use Nightshift: the app beside the plugin,
-the plugin only, or decide later. Choosing the app starts it only when you say yes, with
+the plugin only, or decide later. Choosing [the app](app.md#the-app) starts it only when you say yes, with
 `ns ui`; the core the plugin runs already carries it and fetches its screens the first time. Choosing
 later is not asked again. `ns experience` prints the choice and `ns experience app|plugin|later`
 changes it at any time. Receipts are plain Markdown whichever you choose.

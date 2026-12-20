@@ -1,4 +1,4 @@
-# Real runs
+# Real shifts
 
 Real shifts with public evidence. Each receipt separates the agent's work from the owner's review and
 links to the permanent result: the merged pull request, the release, the closed issues.
@@ -15,7 +15,7 @@ conversation, one allowance and one coding agent.
 
 ## Start here — a reproducible first night
 
-### [An overnight run on a production library](adapttable-overnight.md)
+### [An overnight shift on a production library](adapttable-overnight.md)
 
 Nine focused items landed in four hours as unsquashed per-item commits, closed four issues on merge,
 and shipped AdaptTable v1.2.0 to npm the same day.
@@ -45,9 +45,9 @@ verification setting that did not take.
 ## Contribute a receipt
 
 Use the [bad-night template](bad-night-template.md) for an interrupted, stalled, owner-stopped or
-incorrectly completed run. Good and bad nights are both useful when facts, interpretation and public
+incorrectly completed shift. Good and bad nights are both useful when facts, interpretation and public
 evidence remain separate.
 
 Share a public receipt on
 [#22](https://github.com/orwa-mahmoud/nightshift/issues/22). The
-[contribution map](../docs/contribution-map.md) lists the disclosure checks for run receipts.
+[contribution map](../docs/contribution-map.md) lists the disclosure checks for shift receipts.

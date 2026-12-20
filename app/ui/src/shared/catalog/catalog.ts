@@ -90,9 +90,9 @@ const allowedBy = (answer: AuthorityAnswer): AllowedBy => (answer.authority === 
 
 type Listener = () => void;
 
-/** How long a receipt waits for what an action changed to reach the screen, in steps. */
+/** How long a receipt waits for what an action changed to reach the screen, and how often it looks. */
 const SETTLE_STEP_MS = 10;
-const SETTLE_STEPS = 50;
+const SETTLE_MS = 500;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** How many replay ids are remembered; older ones are forgotten first. */
@@ -415,9 +415,11 @@ export class ActionCatalog {
       const onBehalf = this.#records.get(call.idempotencyKey)?.onBehalf ?? BY_PERSON;
       const result: unknown = await Promise.race([action.run(call.args, controller.signal, onBehalf), stopped]);
       // The screen catches up with the action before the receipt says where things are; an action
-      // that changes nothing visible is answered after the last step.
+      // that changes nothing visible is answered when the time is up. The clock says when: a
+      // browser slows the timers of a tab nobody sees, so a count of steps could take minutes.
       if (action.descriptor.kind !== ACTION_KINDS.read) {
-        for (let step = 0; step < SETTLE_STEPS && this.#revision === before; step += 1) await pause(SETTLE_STEP_MS);
+        const until = performance.now() + SETTLE_MS;
+        while (this.#revision === before && performance.now() < until) await pause(SETTLE_STEP_MS);
       }
       return this.#answer(call, RECEIPT_STATUSES.executed, { ...(result === undefined ? {} : { result }), ...(allowedBy === undefined ? {} : { allowedBy }) });
     } catch (error) {

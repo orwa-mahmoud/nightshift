@@ -104,7 +104,10 @@ review of each finished item. `Review: none` means you review it yourself.
 ```
 
 It reads the work where it is, in the Builder's worktree or in your checkout for what you built, so no
-Builder writes there while it reads. Keep working another item meanwhile. Its findings and verdict are in
+Builder writes there while it reads. Commit an item you built yourself before its review, then keep
+working another one meanwhile: later commits that leave the reviewed files alone do not undo the review.
+One that changes them asks for a new review, or, when it belongs to another item, for
+`ns integrate --item <id> --commits-of <other id>`. Its findings and verdict are in
 `reviews/review-<n>.md` beside the item's receipt. For each finding:
 
 - **Fix it.** Send the Builder back, or a replacement on another host, with
@@ -135,9 +138,11 @@ reviewed, commit exactly those edits on the Builder's branch, in its worktree, t
 
 **Worktrees leave by themselves.** Once an item is ticked, its work reviewed, merged and checked, and
 nobody uses its worktree, Nightshift removes it and keeps the branch. `ns status` and the shift log say
-why one stays: changes not committed, a commit that is not in the shift's branch, a private ignored file,
-a lock, submodules. Put that right, then `ns release-worktrees` tries again at once. Never remove a
-worktree or a branch by hand. The owner keeps them all with `shift.autoRemoveMergedWorktrees: false`.
+why one stays, and give the command that moves it on: changes not committed, a commit that is not in the
+shift's branch, a file of somebody's that Git ignores, also inside build output, a process at work in it,
+an unfinished merge or `am`, a lock, submodules. Put that right, then `ns release-worktrees` tries again
+at once. Look at what is in a worktree before you run a removal that is printed. Never remove a branch
+by hand. The owner keeps them all with `shift.autoRemoveMergedWorktrees: false`.
 
 ## Competitions
 

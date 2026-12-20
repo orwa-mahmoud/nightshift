@@ -12,6 +12,7 @@ use nightshift_domain::shift_records::{
 };
 use nightshift_domain::shift_review as review;
 use nightshift_infra::checkouts;
+use nightshift_infra::shift_branch::{self, NamedBy};
 use nightshift_infra::{record_files, shift_history};
 use serde_json::{json, Value};
 
@@ -701,6 +702,44 @@ pub fn image(
         .map_err(|e| unreadable(&file, &e))?
         .ok_or(RecordError::NotFound)?;
     Ok((bytes, kind))
+}
+
+/// The branch a shift works on, who named it, and what the person said about its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branch {
+    pub name: String,
+    pub named_by: NamedBy,
+    pub instruction: Option<String>,
+}
+
+/// The branch `shift` works on; `None` for an agent and for a shift with no branch on record. A
+/// workspace's repositories share one name.
+///
+/// # Errors
+/// The shift's records cannot be read.
+pub fn branch(shift: &Shift) -> Result<Option<Branch>, RecordError> {
+    if shift.role != Role::Shift {
+        return Ok(None);
+    }
+    let table = layout()?;
+    let at = |key: &str| in_folder(&table, &shift.dir, key);
+    let only = at("shift-worktree")?;
+    let record = checkouts::records_in(only.parent().unwrap_or(&shift.dir))
+        .into_iter()
+        .next()
+        .map(|file| text(&file))
+        .transpose()?
+        .flatten();
+    let file = at("shift-branch")?;
+    let Some(found) = records::shift_branch(record.as_deref(), text(&file)?.as_deref()) else {
+        return Ok(None);
+    };
+    let (named_by, instruction) = shift_branch::named_by(&at("branch-choice")?, &file);
+    Ok(Some(Branch {
+        name: found.branch,
+        named_by,
+        instruction,
+    }))
 }
 
 /// What a shift changed on its branch since it started.

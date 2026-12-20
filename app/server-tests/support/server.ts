@@ -127,10 +127,10 @@ export const processesUnder = (pids: readonly number[]): Promise<string> =>
 /** Every server the current test started, closed or not, so a failed test can show what each said. */
 export const startedServers = new Set<RunningServer>();
 
-/** Start `ns ui` on a free port with `env` as its whole environment, and read its link. */
+/** Start an `ns ui` of its own, on a free port, with `env` as its whole environment, and read its link. */
 export const startServer = (env: Readonly<Record<string, string>>, args: readonly string[] = []): Promise<RunningServer> =>
   new Promise((resolve, reject) => {
-    const child = spawn(coreBinary(), ["ui", "--port", "0", "--no-open", ...args], {
+    const child = spawn(coreBinary(), ["ui", "--isolated", "--port", "0", "--no-open", ...args], {
       env: { PATH: process.env.PATH ?? "", NIGHTSHIFT_UPDATES_INDEX: unpublished, NIGHTSHIFT_UI_MIRROR: noReleases, ...personEnv(env) },
       stdio: ["ignore", "pipe", "pipe"],
     });

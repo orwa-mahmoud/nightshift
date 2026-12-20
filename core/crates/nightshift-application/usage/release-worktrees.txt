@@ -7,13 +7,25 @@ Run it to try again at once, after putting right what kept a worktree. --check s
 happen and changes nothing.
 
 A worktree goes once its item is ticked, its review and judging are done, its work is merged into
-the shift's branch in every repository, no check of the item last failed, and no agent works in it
-or reads it. Build output and unchanged copies of shift.copyIn files go with it. It stays when it
-holds anything else that is not committed, a private ignored file included, when it is locked, and
-when its repository has submodules, which Git removes only by force.
+the shift's branch in every repository, no check of the item last failed, and nobody works in it or
+reads it. Unchanged copies of shift.copyIn files go with it, and so does build output: an ignored
+folder such as node_modules, target or dist, after a look at what is in it. An environment file, a
+key, a database, a note or another document, a script, a file in a folder named evidence, or a
+repository with commits or changes of its own keeps the worktree and is named, unless the same file
+is committed or in your checkout, or came with an installed package.
+
+It also stays when it holds anything else that is not committed, when a merge, a rebase or an `am` is
+not finished in it, when a process has it as its folder or a file of it open (on macOS and Linux;
+Windows refuses the removal itself), when it is locked, when its folder cannot be reached, and when
+its repository has submodules, which Git removes only by force. Git's record of a folder that cannot
+be reached is left alone.
+
+The folder is moved aside first and looked at once more there; anything found puts it back. A
+removal that was cut short is finished or undone by the next one.
 
 Branches, commits, receipts, reviews and votes always stay. The shift's own worktree and your own
 checkouts are never touched. With shift.autoRemoveMergedWorktrees set to false nothing is removed.
 
-Prints one line for each worktree looked at.
+Prints one line for each worktree looked at. One that stays says why, and the command that moves it
+on.
 Exit: 0 done, also when some stay · 1 one could not be removed, or nothing could be read · 2 usage

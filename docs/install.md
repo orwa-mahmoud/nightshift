@@ -108,6 +108,9 @@ Native Windows: `& "<plugin folder>\runtime\windows\ns.ps1" install-core --from 
 
 ## Updating
 
+When an update moves a project's files to a new layout, Start names the one command that carries the project
+over: [Migrate an existing project](migrate.md#migrate-an-existing-project).
+
 Update the plugin, then the core. Each plugin version names the core it runs and the screens that
 fit it: when an update names a newer core, Nightshift's commands say so until
 `npx nightshift-agents@latest` installs it, and `ns ui` fetches the named screens as it starts.
@@ -121,7 +124,7 @@ fit it: when an update names a newer core, Nightshift's commands say so until
   pinned.
 - **The app's screens** are also released on their own. The app offers newer ones that fit its core
   with an **Update** button at the top of the window; they show once the page reloads, with no
-  restart. An app installed with npm is updated with npm.
+  restart. An app installed with npm is updated with npm. [The app](app.md#the-app) says how to open it.
 
 Twice a day the running app asks npm which versions are published. **Settings → Updates** looks at
 once, and has the switch that stops it. It sends nothing about you or your projects.

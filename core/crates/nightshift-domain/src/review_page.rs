@@ -1,5 +1,7 @@
 //! The page of one review: its findings as a list a person reads and ticks off, and its verdict. A
-//! Reviewer may write anything else on the page; only these lines are read.
+//! finding written by hand in another form is read too. Whatever else stands under the findings is
+//! kept as a line nobody could read, so it is never taken for silence; above them, and under a
+//! heading of its own, a Reviewer may write anything.
 
 use std::sync::LazyLock;
 
@@ -12,6 +14,35 @@ const MINOR: &str = "minor";
 
 static FINDING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^- \[([ x])\] ([0-9]+)\. (serious|minor) · (.*)$").expect("compiles")
+});
+
+/// A list item under the findings, as a person writes one: a mark, then perhaps a box, a number and a
+/// weight, with anything between them.
+static WRITTEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^\s{0,3}(?:[-*+]|([0-9]+)[.)])\s+(?:\[([ xX]?)\]\s*)?(?:#?([0-9]+)[.):]?\s+)?(.*)$",
+    )
+    .expect("compiles")
+});
+/// The weight a finding opens with, in bold or brackets or neither, and what divides it from the
+/// rest.
+static WEIGHT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[*_\[(`]*(serious|blocker|blocking|critical|major|severe|high|medium|minor|low|nit|nitpick|trivial|cosmetic|suggestion)s?[*_\])`]*\s*(?:[-\u{2013}\u{2014}:\u{b7}|.]+\s*)?[*_]*\s*(.*)$")
+        .expect("compiles")
+});
+const SMALL: [&str; 7] = [
+    MINOR,
+    "low",
+    "nit",
+    "nitpick",
+    "trivial",
+    "cosmetic",
+    "suggestion",
+];
+/// What a person writes when there is nothing to list.
+static NOTHING: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^[\s\-*+_]*(?:none|n/a|nothing(?: found| to report)?|no (?:open |further )?(?:findings?|issues?|problems?)(?: found)?)[\s.*_]*$")
+        .expect("compiles")
 });
 
 /// What a review came to.
@@ -69,6 +100,8 @@ pub struct Page {
     /// `None` while the review gave none.
     pub verdict: Option<Verdict>,
     pub findings: Vec<Finding>,
+    /// The lines under the findings that cannot be read as one.
+    pub unread: Vec<String>,
 }
 
 impl Page {
@@ -78,6 +111,7 @@ impl Page {
     }
 }
 
+/// A finding in the form Nightshift writes.
 fn finding(line: &str) -> Option<Finding> {
     let c = FINDING.captures(line)?;
     Some(Finding {
@@ -88,19 +122,127 @@ fn finding(line: &str) -> Option<Finding> {
     })
 }
 
+/// A finding in another form, with the number it gives itself, 0 for none. One that names no weight
+/// is serious until somebody says otherwise.
+fn written(line: &str) -> Option<Finding> {
+    let c = WRITTEN.captures(line)?;
+    let text = |n: usize| c.get(n).map_or("", |m| m.as_str());
+    let number = [text(3), text(1)]
+        .iter()
+        .find_map(|n| n.parse().ok())
+        .unwrap_or(0);
+    let rest = text(4).trim();
+    let (serious, what) = match WEIGHT.captures(rest) {
+        Some(w) => (
+            !SMALL.contains(&w[1].to_ascii_lowercase().as_str()),
+            w[2].trim().to_owned(),
+        ),
+        None => (true, rest.to_owned()),
+    };
+    (!what.is_empty()).then(|| Finding {
+        number,
+        serious,
+        what,
+        settled: text(2).eq_ignore_ascii_case("x"),
+    })
+}
+
+/// What one line of a page is.
+enum Line {
+    Finding(Finding),
+    /// It says nothing about a finding.
+    Other,
+    Unread,
+}
+
+/// Each line of `text` with what it is. Findings without a number, or with one that is taken, get
+/// the next free one.
+fn lines(text: &str) -> Vec<(&str, Line)> {
+    let mut within = false;
+    // Whether the line before belongs to a finding, which indented lines go on.
+    let mut after = false;
+    let mut out: Vec<(&str, Line)> = Vec::new();
+    for line in text.lines() {
+        let heading = line.starts_with("# ") || line.starts_with("## ");
+        if heading {
+            within = line.trim_end() == FINDINGS;
+        }
+        after &= !heading;
+        let boxed = line.starts_with("- [");
+        let silent = heading
+            || line.trim().is_empty()
+            || !within && !boxed
+            || NOTHING.is_match(line)
+            || after && line.starts_with([' ', '\t']);
+        let kind = if let Some(found) = finding(line) {
+            Line::Finding(found)
+        } else if silent {
+            Line::Other
+        } else {
+            written(line).map_or(Line::Unread, Line::Finding)
+        };
+        after = matches!(kind, Line::Finding(_)) || after && matches!(kind, Line::Other);
+        out.push((line, kind));
+    }
+    let mut taken: Vec<u32> = out
+        .iter()
+        .filter(|(line, _)| finding(line).is_some())
+        .filter_map(|(_, kind)| match kind {
+            Line::Finding(f) => Some(f.number),
+            _ => None,
+        })
+        .collect();
+    for (line, kind) in &mut out {
+        let Line::Finding(found) = kind else { continue };
+        if finding(line).is_some() {
+            continue;
+        }
+        if found.number == 0 || taken.contains(&found.number) {
+            found.number = taken.iter().max().map_or(1, |last| last + 1);
+        }
+        taken.push(found.number);
+    }
+    out
+}
+
+/// The page with every finding written in the one form the other changes work on.
+fn tidy(text: &str) -> String {
+    lines(text)
+        .into_iter()
+        .fold(String::new(), |mut out, (line, kind)| {
+            match kind {
+                Line::Finding(found) if finding(line).is_none() => out.push_str(&found.line()),
+                _ => out.push_str(line),
+            }
+            out.push('\n');
+            out
+        })
+}
+
 fn verdict(line: &str) -> Option<Verdict> {
     let said = line.strip_prefix(VERDICT)?;
     [Verdict::Approved, Verdict::ChangesRequested]
         .into_iter()
-        .find(|v| said.starts_with(v.words()))
+        .find(|v| {
+            said.strip_prefix(v.words())
+                .is_some_and(|rest| rest.trim().is_empty() || rest.starts_with(" \u{b7} "))
+        })
 }
 
 #[must_use]
 pub fn parse(text: &str) -> Page {
-    Page {
+    let mut page = Page {
         verdict: text.lines().find_map(verdict),
-        findings: text.lines().filter_map(finding).collect(),
+        ..Page::default()
+    };
+    for (line, kind) in lines(text) {
+        match kind {
+            Line::Finding(found) => page.findings.push(found),
+            Line::Unread => page.unread.push(line.trim().to_owned()),
+            Line::Other => {}
+        }
     }
+    page
 }
 
 /// `text` as one line.
@@ -116,7 +258,7 @@ fn joined(lines: &[String]) -> String {
 /// now.
 #[must_use]
 pub fn add(text: &str, serious: bool, what: &str) -> (String, u32) {
-    let page = parse(text);
+    let (text, page) = (&*tidy(text), parse(text));
     let number = page.findings.iter().map(|f| f.number).max().unwrap_or(0) + 1;
     let line = Finding {
         number,
@@ -174,7 +316,7 @@ pub fn decide(text: &str, v: Verdict, at: &str) -> String {
 /// The page with finding `number` settled, and `why`; `None` when it has no such open finding.
 #[must_use]
 pub fn settle(text: &str, number: u32, why: &str) -> Option<String> {
-    let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+    let mut lines: Vec<String> = tidy(text).lines().map(str::to_owned).collect();
     let (at, mut found) = lines
         .iter()
         .enumerate()
@@ -220,5 +362,52 @@ mod tests {
         let (text, _) = add(&text, true, "Seen late");
         assert_eq!(parse(&text).verdict, Some(Verdict::ChangesRequested));
         assert_eq!(text.matches("- Verdict:").count(), 1);
+    }
+
+    #[test]
+    fn a_finding_in_another_form_is_read_and_what_is_none_is_never_silence() {
+        let text = format!(
+            "{PAGE}\n- [ ] 1. serious - it loses data\n  in `save`, on a full disk\n- **Blocker:** deletes the file\n* [x] nit: a name\n2) no check for an empty list\n"
+        );
+        let page = parse(&text);
+        assert_eq!(page.unread, Vec::<String>::new());
+        let read: Vec<(u32, bool, bool, &str)> = page
+            .findings
+            .iter()
+            .map(|f| (f.number, f.serious, f.settled, f.what.as_str()))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (1, true, false, "it loses data"),
+                (2, true, false, "deletes the file"),
+                (3, false, true, "a name"),
+                (4, true, false, "no check for an empty list"),
+            ]
+        );
+        let text = settle(&text, 2, "fixed").expect("the second one");
+        assert!(
+            text.contains("- [x] 2. serious · deletes the file · fixed\n"),
+            "{text}"
+        );
+        assert_eq!(parse(&text).open().count(), 2);
+
+        let prose = format!("{PAGE}\nThe save path deletes the file.\n\n## Notes\n\n- Nice.\n");
+        let page = parse(&prose);
+        assert_eq!(page.unread, ["The save path deletes the file."]);
+        assert_eq!(page.findings, []);
+        for nothing in ["None.", "- No findings", "Nothing found"] {
+            let page = parse(&format!("{PAGE}\n{nothing}\n"));
+            assert_eq!(page.unread.len() + page.findings.len(), 0, "{nothing}");
+        }
+    }
+
+    #[test]
+    fn an_approval_with_a_condition_is_no_approval() {
+        let text = PAGE.replace(
+            "\n## Findings",
+            "- Verdict: approved once the tests pass\n\n## Findings",
+        );
+        assert_eq!(parse(&text).verdict, None);
     }
 }
