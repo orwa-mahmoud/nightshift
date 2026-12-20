@@ -71,7 +71,7 @@ this for you. While an agent, a subagent or the watchman works on the shift, not
 ## File a shift that still works
 
 `ns archive-receipts --shift <name>` on an armed shift copies the receipts of its finished items, so you can
-read them in the archive, and says that the shift is not filed yet. The shift works on. Run it as often as you
+read them in the archive, and says that the shift stays live. The shift works on. Run it as often as you
 like: each later filing, the final one included, replaces the earlier copies. A copy you changed in the
 archive yourself is never replaced; the filing names it and keeps both.
 
