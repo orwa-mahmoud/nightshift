@@ -290,6 +290,7 @@ member-settings	3	runs/*/run/member-settings	file
 member-settings	4	shifts/*/runtime/member-settings	file
 shift-branch	3	runs/*/run/branch	file
 shift-branch	4	shifts/*/runtime/branch	file
+branch-choice	4	shifts/*/runtime/branch-choice	file
 agent	3	runs/*/run/helper	file
 agent	4	shifts/*/runtime/agent	file
 worker-output	0	worker-output.log	file

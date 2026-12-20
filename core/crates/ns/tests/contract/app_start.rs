@@ -133,7 +133,7 @@ impl App {
     /// [`App::opened_from`] with more in its environment, which what it starts gets too.
     pub(crate) fn opened_with(person: &Person, copy: &str, env: &[(&str, &str)]) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_ns"))
-            .args(["ui", "--port", "0", "--no-open"])
+            .args(["ui", "--isolated", "--port", "0", "--no-open"])
             .env_clear()
             .env("PATH", system_path(&person.home.join("cli")))
             .env("HOME", &person.home)

@@ -21,8 +21,6 @@ static NAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._-]*$").expect("compiles"));
 static HOST: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9-]*$").expect("compiles"));
-static BRANCH: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$").expect("compiles"));
 /// The longest name an option takes.
 const NAME_MAX: usize = 200;
 /// `stop-shift` exits 2 when it wrote the stop-work order but could not confirm the watchman; the
@@ -46,7 +44,10 @@ pub struct Start {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub settings: Option<String>,
+    /// The branch to work on, as written; `None` leaves its name to the Coordinator.
     pub branch: Option<String>,
+    /// How the Coordinator should name it, in the person's words.
+    pub branch_instruction: Option<String>,
     /// The person trusts the project's folder, for an agent that asks before it works in one.
     pub trust_folder: bool,
 }
@@ -101,6 +102,7 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
             "effort",
             "settings",
             "branch",
+            "branchInstruction",
             "trustFolder",
         ],
     )?;
@@ -113,6 +115,16 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         Some(Value::Bool(b)) => Ok(*b),
         Some(_) => Err(Invalid(name.into())),
     };
+    let said = |name: &str| match f.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.contains('\0') => Err(Invalid(name.into())),
+        Some(Value::String(s)) => Ok(Some(s.clone()).filter(|s| !s.trim().is_empty())),
+        Some(_) => Err(Invalid(name.into())),
+    };
+    let (branch, branch_instruction) = (said("branch")?, said("branchInstruction")?);
+    if branch.is_some() && branch_instruction.is_some() {
+        return Err(Invalid("branchInstruction".into()));
+    }
     Ok(Start {
         plan: text("plan", &NAME)?,
         host: text("host", &HOST)?,
@@ -127,7 +139,8 @@ pub fn parse_start(body: &Value) -> Result<Start, Invalid> {
         },
         effort: optional_name(&f, "effort", &NAME)?,
         settings: optional_name(&f, "settings", &NAME)?,
-        branch: optional_name(&f, "branch", &BRANCH)?,
+        branch,
+        branch_instruction,
         trust_folder: flag("trustFolder")?,
     })
 }
@@ -186,6 +199,7 @@ fn start_args(project: &Path, request: &Start) -> Vec<String> {
         ("--effort", &request.effort),
         ("--settings", &request.settings),
         ("--branch", &request.branch),
+        ("--branch-instruction", &request.branch_instruction),
     ] {
         if let Some(v) = v {
             a.extend([flag.to_owned(), v.clone()]);
@@ -252,9 +266,30 @@ pub fn start(
     Ok(Started { shift, unwatched })
 }
 
+/// What is wrong with a branch name: the contract's key for it, and the sentence that says so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchProblem {
+    pub kind: &'static str,
+    pub said: String,
+}
+
+/// What keeps a shift of `project` from starting on the branch `name`; `None` when nothing does.
+///
+/// # Errors
+/// Git could not be asked.
+pub fn branch_problem(project: &Path, name: &str) -> Result<Option<BranchProblem>, String> {
+    let wrong = crate::verbs::name_branch::start_problem(project, name)?;
+    Ok(wrong.map(|w| BranchProblem {
+        kind: super::contract::value("BRANCH_PROBLEMS", w.key()),
+        said: w.of_name(name),
+    }))
+}
+
 /// Why a checked start did not start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartError {
+    /// The branch it names cannot be used.
+    Branch(BranchProblem),
     /// The request's agent or connection cannot start a shift, in words a person reads.
     Unavailable(String),
     /// The project's plan room is open, and a shift never starts over it.
@@ -268,6 +303,7 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Branch(wrong) => f.write_str(&wrong.said),
             Self::Unavailable(why) => f.write_str(why),
             Self::PlanRoomOpen => {
                 f.write_str("the plan room is open, and a shift never starts over it")
@@ -317,6 +353,11 @@ pub fn leave_plan_room(project: &Path) -> Result<bool, String> {
 /// # Errors
 /// The agent or its connection cannot start a shift, or the verb did not start it.
 pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartError> {
+    if let Some(name) = &request.branch {
+        if let Some(wrong) = branch_problem(project, name).map_err(StartError::Unavailable)? {
+            return Err(StartError::Branch(wrong));
+        }
+    }
     if Site::open(project, None).is_ok_and(|site| nightshift_infra::plan_room::is_open(&site)) {
         return Err(StartError::PlanRoomOpen);
     }
@@ -806,7 +847,7 @@ mod tests {
             Err(Invalid("plan".into()))
         );
         assert_eq!(
-            parse_start(&json!({ "plan": "p", "host": "claude", "branch": "a/../b" })),
+            parse_start(&json!({ "plan": "p", "host": "claude", "branch": 1 })),
             Err(Invalid("branch".into()))
         );
         assert_eq!(

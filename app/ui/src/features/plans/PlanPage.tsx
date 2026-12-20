@@ -181,12 +181,13 @@ export const PlanPage = () => {
       descriptor: {
         key: "plan.start",
         kind: ACTION_KINDS.write,
-        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the coordinator the plan names, else the project's Coordinator default; without a branch, on the branch the checkout is on; without settings, on the project's own rules.",
+        description: "Start the open plan as a shift of its own, in the background. Without a seat it starts on the coordinator the plan names, else the project's Coordinator default; without a branch, on a new one the Coordinator names; without settings, on the project's own rules.",
         arguments: {
           type: "object",
           properties: {
             seat: { type: "string", enum: enumOf(startValues), description: "`host` or `host/connection`, then `model <id>` and `effort <level>` when chosen." },
-            branch: { type: "string", description: "The branch the shift works on." },
+            branch: { type: "string", description: "The branch to work on, used as written; left out, the Coordinator names it from the plan." },
+            branchInstruction: { type: "string", description: "How the Coordinator should name the branch, in the person's words; only without branch." },
             settings: { type: "string", description: "The member settings the shift reads, by name." },
             trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
           },
@@ -200,7 +201,7 @@ export const PlanPage = () => {
         const coordinator = named === "" ? (await readStartOptions(projectId)).coordinator : null;
         if (coordinator?.host === "") throw new Error("the project has no coordinator default; name the seat the shift starts on");
         const seat = coordinator ?? startSeatOfChoice(named);
-        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
+        const result = await startPlan(projectId, planKey, { seat, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: textArgument(args.settings) || null, trustFolder: args.trustFolder === true });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         return result;
       },

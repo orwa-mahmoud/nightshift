@@ -287,12 +287,13 @@ export const RepresentativeActions = () => {
       descriptor: {
         key: REPRESENTATIVE_KEYS.startShift,
         kind: ACTION_KINDS.write,
-        description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live shift. Left out, the agent is the plan's own, else the project's Coordinator, and the branch is the one the project is on. Before it, offer to try an agent whose sign-in cannot be read. Answers with the shift it began and its Floor; report its actual result with the report action.",
+        description: "Start a waiting plan of a project as a shift, in the background, and take the person to the live shift. Left out, the agent is the plan's own, else the project's Coordinator, and the Coordinator names the branch, as branchInstruction says when given. Before it, offer to try an agent whose sign-in cannot be read. Answers with the shift it began and its Floor; report its actual result with the report action.",
         arguments: schema(
           {
             projectId: PROJECT,
             planKey: { type: "string", description: "The waiting plan, by key." },
-            branch: { type: "string", description: "The branch the shift works on; left out, the project's own now." },
+            branch: { type: "string", description: "The branch to work on, used as written; left out, the Coordinator names it from the plan." },
+            branchInstruction: { type: "string", description: "How the Coordinator should name the branch, in the person's words; only without branch." },
             host: { type: "string", description: "The agent that coordinates; left out, the plan's own." },
             model: { type: "string", description: "Its model; left out, its default." },
             trustFolder: { type: "boolean", description: "Only when the person said they trust the project's folder, after a start answered folder-untrusted: the agent may then run code there." },
@@ -312,7 +313,7 @@ export const RepresentativeActions = () => {
         const own = [plan.team.coordinator, plan.roles.builder].find((said) => said?.host !== undefined) ?? options.coordinator;
         const seat = host === "" ? own : { host, ...(model === "" ? {} : { model }) };
         if (seat.host === undefined || seat.host === "") throw new Error("neither the plan nor the project names an agent to start on; ask which one");
-        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || options.branch, settings: null, trustFolder: args.trustFolder === true });
+        const result = await startPlan(projectId, planKey, { seat: { ...seat, host: seat.host }, branch: textArgument(args.branch) || null, branchInstruction: textArgument(args.branchInstruction), settings: null, trustFolder: args.trustFolder === true });
         void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.shifts(projectId) });
         await show(shiftPagePath(projectId, result.shiftId, false), onBehalf);
         return { ...result, link: shiftPagePath(projectId, result.shiftId, false), floor: shiftPagePath(projectId, result.shiftId, true), say: "The same work shows in 3D on the Floor; offer it." };

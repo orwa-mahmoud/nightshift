@@ -32,7 +32,7 @@ pub(super) fn git(dir: &Path, args: &[&str]) -> Option<String> {
     })
 }
 
-pub(super) fn has_branch(checkout: &Path, branch: &str) -> bool {
+pub(crate) fn has_branch(checkout: &Path, branch: &str) -> bool {
     git(
         checkout,
         &[

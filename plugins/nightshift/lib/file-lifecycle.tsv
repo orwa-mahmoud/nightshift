@@ -19,6 +19,7 @@ architecture-state	operational	model	filed with the shift by Archive	-	kept
 archive	historical	core	the archive folder is the kept copy	-	kept
 armed	operational	model	removed when the shift ends	-	kept
 ask-owner-seen	temporary	core	the shift ends	messages	shift-ended
+branch-choice	operational	core	the shift is filed	-	kept
 budget	operational	core	filed with the shift by Archive	punch-list	kept
 capabilities	derived	model	rebuilt from the work target's manifests	work-target	kept
 catalog-edge-cases	personal	owner	the owner's own folder	-	kept
