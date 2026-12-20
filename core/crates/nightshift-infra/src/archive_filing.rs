@@ -7,9 +7,11 @@ use std::path::{Path, PathBuf};
 
 use nightshift_domain::archive::evidence_folders;
 
-use crate::archive::same;
+use crate::archive::{relocate, same};
 use crate::archive_files::dest_ok;
 use crate::receipt_ledger::{forget_sessions, refresh};
+use crate::revise::{revise, Revised};
+use crate::shift_folder::one_page;
 use crate::state_dir::is_plain_file;
 
 /// A refusal that ends the filing: the exit status and the message.
@@ -109,12 +111,16 @@ impl Filing {
             );
             return Ok(false);
         }
+        // What is filed is what is read here: the live one leaves only while it still reads so.
+        let Ok(seen) = fs::read(f) else {
+            return Err((2, format!("archive-receipts: failed to read {base}")));
+        };
         if !self.copy_to(f, &to, &base)? {
             return Ok(false);
         }
         self.filed.push(base.clone());
         if self.rotate && self.leaves_live(leaves, &base) {
-            self.remove_live(f, &base, is_receipt);
+            self.remove_live(f, &seen, &base, is_receipt);
         }
         Ok(true)
     }
@@ -126,7 +132,7 @@ impl Filing {
     /// The copy failed.
     fn copy_to(&mut self, f: &Path, to: &Path, base: &str) -> Result<bool, Fatal> {
         if to.exists() {
-            if !same(f, to, Some((&self.group, &self.ns))) {
+            if !same(f, to, Some((&self.group, &self.ns))) && !self.brought_up_to_date(f, to)? {
                 self.keep(base, "a different record is already filed under that name");
                 return Ok(false);
             }
@@ -143,6 +149,30 @@ impl Filing {
         Ok(true)
     }
 
+    /// Whether the filed copy `to` differs from `f` only in what the runtime writes into it: it then
+    /// holds what the runtime wrote last.
+    ///
+    /// # Errors
+    /// The filed copy was not written.
+    fn brought_up_to_date(&self, f: &Path, to: &Path) -> Result<bool, Fatal> {
+        let (Some(live), Ok(filed)) = (
+            relocate(f, to, &self.group, &self.ns),
+            fs::read_to_string(to),
+        ) else {
+            return Ok(false);
+        };
+        let Some(page) = one_page(&live, &filed) else {
+            return Ok(false);
+        };
+        crate::write::replace(to, page).map_err(|e| {
+            (
+                2,
+                format!("archive-receipts: {} was not written: {e}", to.display()),
+            )
+        })?;
+        Ok(true)
+    }
+
     /// Whether a filed record `base` leaves live storage under `leaves`.
     fn leaves_live(&self, leaves: Leaves, base: &str) -> bool {
         match leaves {
@@ -154,11 +184,13 @@ impl Filing {
         }
     }
 
-    /// A filed record removed from live storage, a receipt's pending sessions with it.
-    fn remove_live(&mut self, f: &Path, base: &str, is_receipt: bool) {
-        if fs::remove_file(f).is_err() {
-            self.keep(base, "could not be removed from live storage");
-            return;
+    /// A filed record that read `seen` removed from live storage, a receipt's pending sessions with
+    /// it.
+    fn remove_live(&mut self, f: &Path, seen: &[u8], base: &str, is_receipt: bool) {
+        match revise(f, seen, None) {
+            Ok(Revised::Done) if fs::symlink_metadata(f).is_err() => {}
+            Ok(_) => return self.keep(base, "it changed while it was filed"),
+            Err(_) => return self.keep(base, "could not be removed from live storage"),
         }
         if is_receipt {
             if let Err(e) = forget_sessions(f) {

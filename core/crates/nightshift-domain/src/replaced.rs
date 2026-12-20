@@ -57,10 +57,11 @@ pub fn in_call(verb: &str, args: &[String]) -> Option<Replaced> {
     }
     args.iter()
         .take_while(|a| *a != "--")
-        .find_map(|arg| flag_now(verb, arg).map(|now| (arg, now)))
+        .map(|arg| arg.split_once('=').map_or(arg.as_str(), |(flag, _)| flag))
+        .find_map(|flag| flag_now(verb, flag).map(|now| (flag, now)))
         .map(|(old, now)| Replaced::Flag {
             verb: verb.to_owned(),
-            old: old.clone(),
+            old: old.to_owned(),
             now,
         })
 }
@@ -89,7 +90,47 @@ pub struct Simple {
 const MAX_DEPTH: usize = 4;
 
 /// The shells whose script argument is a command line of its own.
-const SHELLS: [&str; 7] = ["sh", "bash", "zsh", "dash", "ksh", "powershell", "pwsh"];
+const SHELLS: [&str; 9] = [
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "ksh",
+    "su",
+    "cmd",
+    "powershell",
+    "pwsh",
+];
+
+/// The options of a shell whose value is the next word, when it is given a script file.
+const SHELL_VALUES: [&str; 5] = ["-o", "+o", "-executionpolicy", "-windowstyle", "-version"];
+
+/// The shell's own words that stand before a command.
+const KEYWORDS: [&str; 8] = ["!", "do", "elif", "else", "if", "then", "until", "while"];
+
+/// The programs that start the one named after them: each with its options whose value is the next
+/// word, and how many operands stand before that program.
+const WRAPPERS: [(&str, &[&str], usize); 16] = [
+    ("arch", &[], 0),
+    ("caffeinate", &["-t", "-w"], 0),
+    ("command", &[], 0),
+    ("doas", &["-u", "-C"], 0),
+    ("env", &["-u", "-C", "-P"], 0),
+    ("exec", &["-a"], 0),
+    ("flock", &["-w", "-E"], 1),
+    ("ionice", &["-c", "-n"], 0),
+    ("nice", &["-n"], 0),
+    ("nohup", &[], 0),
+    ("setsid", &[], 0),
+    ("stdbuf", &["-i", "-o", "-e"], 0),
+    ("sudo", &["-u", "-g", "-h", "-p"], 0),
+    ("systemd-inhibit", &[], 0),
+    ("time", &["-o", "-f"], 0),
+    ("timeout", &["-s", "-k"], 1),
+];
+
+/// The commands that set the variables named after them.
+const SETTERS: [&str; 4] = ["declare", "export", "readonly", "set"];
 
 /// The simple commands of a command line, a shell's own script included. Quoted text stays one
 /// word, so a prompt that mentions a command is not a call of it.
@@ -115,22 +156,21 @@ pub fn program(words: &[String]) -> Vec<Simple> {
     out
 }
 
-/// Every name in `commands` that `ns` no longer takes, each once, in the order they stand.
+/// Every name in `commands` that `ns` no longer takes, each once, in the order they stand. The old
+/// variable beside the current one changes nothing, so it is not one of them.
 #[must_use]
 pub fn in_commands(commands: &[Simple]) -> Vec<Replaced> {
     let mut found = Vec::new();
+    let named = commands.iter().any(|c| sets(&c.words, VARIABLE.1));
     for command in commands {
-        let set = command.words.iter().any(|w| sets_variable(w));
+        let set = !named && sets(&command.words, VARIABLE.0);
         let variable = set.then_some(Replaced::Variable {
             old: VARIABLE.0,
             now: VARIABLE.1,
         });
-        let call = command
-            .words
-            .iter()
-            .position(|w| program_name(w) == "ns")
-            .and_then(|at| command.words.get(at + 1..))
-            .and_then(|rest| rest.split_first())
+        let call = started(&command.words)
+            .filter(|at| program_name(&command.words[*at]) == "ns")
+            .and_then(|at| command.words[at + 1..].split_first())
             .and_then(|(verb, args)| in_call(verb, args));
         for one in variable.into_iter().chain(call) {
             if !found.contains(&one) {
@@ -141,10 +181,61 @@ pub fn in_commands(commands: &[Simple]) -> Vec<Replaced> {
     found
 }
 
-/// Whether the word gives the old variable a value, as a POSIX shell or `PowerShell` spells it.
-fn sets_variable(word: &str) -> bool {
-    let name = word.split_once('=').map_or(word, |(name, _)| name);
-    name.strip_prefix("$env:") == Some(VARIABLE.0) || (word.contains('=') && name == VARIABLE.0)
+/// Where in `words` the program they start stands: past the variables set for it, the shell's own
+/// words, and the programs that only start another; a shell given a script stands for itself.
+/// `None` when they start none.
+#[must_use]
+pub fn started(words: &[String]) -> Option<usize> {
+    let mut at = 0;
+    loop {
+        at += words
+            .get(at..)?
+            .iter()
+            .take_while(|w| variable_of(w).is_some() || KEYWORDS.contains(&w.as_str()))
+            .count();
+        let program = program_name(words.get(at)?);
+        let (values, operands): (&[&str], usize) = if SHELLS.contains(&program) {
+            if script_of(&words[at + 1..]).is_some() {
+                return Some(at);
+            }
+            (&SHELL_VALUES, 0)
+        } else if let Some((_, values, operands)) = WRAPPERS.iter().find(|w| w.0 == program) {
+            (values, *operands)
+        } else {
+            return Some(at);
+        };
+        at += 1;
+        while let Some(option) = words.get(at).filter(|w| w.len() > 1 && w.starts_with('-')) {
+            let takes_one = values.iter().any(|v| v.eq_ignore_ascii_case(option));
+            at += 1 + usize::from(takes_one);
+            if option == "--" {
+                break;
+            }
+        }
+        at += operands;
+    }
+}
+
+/// The variable a word gives a value, as a POSIX shell spells it: `NAME=value`.
+fn variable_of(word: &str) -> Option<&str> {
+    let (name, _) = word.split_once('=')?;
+    let fits = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    (fits && name.bytes().next().is_some_and(|b| !b.is_ascii_digit())).then_some(name)
+}
+
+/// Whether a command gives `variable` a value for itself or for what follows it, as a POSIX shell,
+/// `cmd` or `PowerShell` spells it. A word handed to another program is that program's own.
+fn sets(words: &[String], variable: &str) -> bool {
+    let at = started(words).unwrap_or(words.len());
+    let program = words.get(at).map_or("", String::as_str);
+    let given = if SETTERS.contains(&program) {
+        words
+    } else {
+        &words[..at]
+    };
+    let power_shell = program.split_once('=').map_or(program, |(name, _)| name);
+    given.iter().any(|w| variable_of(w) == Some(variable))
+        || power_shell.strip_prefix("$env:") == Some(variable)
 }
 
 /// The program a word names: no folder, and none of the endings Windows adds.
@@ -158,32 +249,55 @@ fn program_name(word: &str) -> &str {
 
 /// Keeps `command`, and reads the script it hands a shell as commands of their own.
 fn keep(command: Simple, depth: usize, out: &mut Vec<Simple>) {
-    let shell = command
-        .words
-        .iter()
-        .position(|w| SHELLS.contains(&program_name(w)));
-    let script = shell
-        .filter(|_| depth < MAX_DEPTH)
+    let script = started(&command.words)
+        .filter(|at| depth < MAX_DEPTH && SHELLS.contains(&program_name(&command.words[*at])))
         .and_then(|at| script_of(&command.words[at + 1..]));
     if !command.words.is_empty() || !command.outputs.is_empty() {
         out.push(command);
     }
-    if let Some(script) = script {
-        read_line(&script, depth + 1, out);
+    match script {
+        Some(Script::Line(line)) => read_line(&line, depth + 1, out),
+        Some(Script::Words(words)) => keep(
+            Simple {
+                words,
+                outputs: Vec::new(),
+            },
+            depth + 1,
+            out,
+        ),
+        None => {}
     }
 }
 
-/// The script among a shell's arguments: `-c` and its like, `-Command`, or `-EncodedCommand`.
-fn script_of(args: &[String]) -> Option<String> {
+/// What a shell is handed to run.
+enum Script {
+    Line(String),
+    /// A program and its arguments, the quotes already taken off.
+    Words(Vec<String>),
+}
+
+/// The script among a shell's arguments: `-c` and its like, `-Command`, `-EncodedCommand`, or what
+/// follows `cmd`'s `/c`.
+fn script_of(args: &[String]) -> Option<Script> {
     let mut words = args.iter();
     while let Some(word) = words.next() {
         let flag = word.to_ascii_lowercase();
         if flag == "-encodedcommand" {
-            return words.next().and_then(|text| decoded(text));
+            return words
+                .next()
+                .and_then(|text| decoded(text))
+                .map(Script::Line);
+        }
+        if flag == "/c" || flag == "/k" {
+            return match words.as_slice() {
+                [] => None,
+                [line] => Some(Script::Line(line.clone())),
+                program => Some(Script::Words(program.to_vec())),
+            };
         }
         let short = flag.starts_with('-') && !flag.starts_with("--");
         if flag == "-command" || (short && flag.len() <= 4 && flag.ends_with('c')) {
-            return words.next().cloned();
+            return words.next().cloned().map(Script::Line);
         }
     }
     None
@@ -360,8 +474,33 @@ mod tests {
             "cd /w && NIGHTSHIFT_SHIFT='night' claude -p '/nightshift:start' >> /w/l 2>&1",
             "cd /w && claude -p 'run ns start-run --plan x' # ns start-run",
             "cd /opt/ns && make --run night",
+            "cp -r /opt/ns workers",
+            "git -C ns log --run",
+            "timeout 5 cp /opt/ns start-run",
+            "echo bash -c 'ns start-run'",
+            "make NIGHTSHIFT_RUN=night",
+            "NIGHTSHIFT_RUN=night NIGHTSHIFT_SHIFT=night claude -p go",
         ] {
             assert_eq!(found(line), [""; 0], "{line}");
+        }
+    }
+
+    #[test]
+    fn a_call_is_found_behind_what_starts_it() {
+        for line in [
+            "nice -n 5 /opt/ns start-run",
+            "env -u X A=b ns start-run",
+            "timeout -k 5 10h caffeinate -i ns start-run",
+            "flock /w/lock ns start-run",
+            "if ! ns start-run; then exit 1; fi",
+            "bash -o pipefail /opt/runtime/ns start-run",
+            "powershell.exe -ExecutionPolicy Bypass -File C:\\ns\\ns.ps1 start-run",
+            "cmd.exe /c \"C:\\My Tools\\ns.exe\" start-run",
+            "cmd /c \"cd C:\\w & ns start-run\"",
+            "ns status --run=night",
+            "export NIGHTSHIFT_RUN=night",
+        ] {
+            assert_eq!(in_commands(&commands(line)).len(), 1, "{line}");
         }
     }
 

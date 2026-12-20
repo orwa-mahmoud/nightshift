@@ -13,7 +13,7 @@ use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::{
     agents, control, gate_usage, hosts, prefs, receipts, records, recovery, shift_log,
-    shift_records, usage, work_target, worker, workspace,
+    shift_records, subagent_work, usage, work_target, worker, workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-agent.txt");
@@ -349,8 +349,18 @@ impl Agent<'_> {
         kept
     }
 
+    /// Whether the agent's record already names the subagent it is declared with.
+    fn same_subagent(&self) -> bool {
+        !self.o.subagent.is_empty()
+            && agents::subagent(&self.parent, &self.name).as_ref() == Some(&self.o.subagent)
+    }
+
     /// Whether the agent already there ended and left no work.
     fn spent(&self) -> bool {
+        // A subagent that goes on keeps the count of what it did before.
+        if self.same_subagent() {
+            return false;
+        }
         if !nightshift_infra::state_dir::is_plain_folder(&self.dir) || self.site.is_live() {
             return false;
         }
@@ -759,7 +769,7 @@ fn prompt(h: &Agent) -> String {
     }
     if h.o.judge > 0 {
         let number = h.o.judge;
-        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.");
+        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Compare them against the item's criteria, checks and evidence, reading each branch's changes. Change no file of the work and make no commit. {} Then stop.", nightshift_infra::judging::orders(&h.parent, &parent, item, number));
     }
     // The shift's own records are outside the agent's worktree, so it is told where they are.
     let receipt = format!(
@@ -903,36 +913,29 @@ fn host_program(h: &Agent, custom: Option<&worker::Custom>) -> Result<(String, S
     })
 }
 
+/// Count the agent's work from here: the time since an earlier end of it is nobody's work.
+fn arm_usage(h: &Agent) -> std::io::Result<()> {
+    if usage::mark_count(&h.site) == 0 {
+        gate_usage::mark_arm(&h.site, &[])?;
+    } else {
+        usage::mark(&h.site, "", "resume", None, None, None)?;
+    }
+    usage::set_active(&h.site, Some(&h.label))
+}
+
 /// A subagent of the coordinator's own session works the item: it is the agent's worker, recorded
-/// as one, with nothing launched. It began when its transcript did, else now.
+/// as one, with nothing launched.
 fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
     let o = h.o;
-    let began = agents::transcript_of_subagent(&h.parent, &o.subagent)
-        .and_then(|t| agents::transcript_began(&t))
-        .and_then(|at| {
-            nightshift_infra::clock::local_time(at, nightshift_infra::clock::Precision::Second)
-        })
-        .unwrap_or_else(|| {
-            nightshift_infra::clock::local_now(nightshift_infra::clock::Precision::Second)
-        });
-    let line = |key: &str, value: &str| {
-        if value.is_empty() {
-            String::new()
-        } else {
-            format!("{key}={value}\n")
-        }
+    let declared = subagent_work::Declared {
+        id: &o.subagent,
+        host: &o.host,
+        model: &h.model,
+        effort: &h.effort,
     };
-    let record = format!(
-        "host={}\nsubagent={}\n{}{}started={began}\n",
-        o.host,
-        o.subagent,
-        line("model", &h.model),
-        line("effort", &h.effort)
-    );
-    let result = h.site.path("worker-result").unwrap_or_default();
-    if fs::write(&result, record).is_err() {
+    if let Err(why) = subagent_work::declare(&h.site, &h.parent, &h.label, &declared) {
         return Err(super::refuse(
-            &format!("worker-result could not write {}", result.display()),
+            &format!("subagent {} was not recorded: {why}", o.subagent),
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
@@ -1135,6 +1138,13 @@ fn start(o: &Opts) -> Result<(), u8> {
     let legacy = ns
         .join(nightshift_domain::layout::SHIFTS_FOLDER)
         .join(&h.name);
+    if h.same_subagent() && h.site.is_live() {
+        ok(&format!(
+            "already done: subagent {} works {}",
+            o.subagent, h.name
+        ));
+        return Ok(());
+    }
     claim(&mut h, &legacy)?;
     let launched = if o.subagent.is_empty() {
         Some(host_program(&h, custom.as_ref())?)
@@ -1150,10 +1160,8 @@ fn start(o: &Opts) -> Result<(), u8> {
             Some("check that .nightshift/ is writable, then run this again"),
         ));
     }
-    if shift_records::receipts_enabled(&h.site)
-        && (gate_usage::mark_arm(&h.site, &[]).is_err()
-            || usage::set_active(&h.site, Some(&h.label)).is_err())
-    {
+    // A subagent's usage is armed when it is declared, at the moment it began.
+    if launched.is_some() && shift_records::receipts_enabled(&h.site) && arm_usage(&h).is_err() {
         h.log(&format!("helper {}: its usage could not be armed, so item {}'s receipt will not show its time and tokens", h.name, o.item));
     }
     let Some((scope, program)) = launched else {
