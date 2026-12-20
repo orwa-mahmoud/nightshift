@@ -453,10 +453,11 @@ pub fn usage_tick(site: &Site, label: &str) {
         .any(|i| i.state.as_str() == "stopped" && i.label == label);
     session_row(site, label, if stopped { "stopped" } else { "ticked" });
     let day = crate::clock::today();
-    let steps: [(&str, std::io::Result<()>); 6] = [
+    let steps: [(&str, std::io::Result<()>); 7] = [
         ("budget", records::budget_forget(site, label)),
         ("label", receipt_files::track_label(&receipt, label, &day)),
         ("file map", crate::file_map::tick(site, label)),
+        ("commits", crate::commit_credit::tick(site, label)),
         ("repository", crate::checkouts::tick(site)),
         ("architecture", crate::architecture::tick(site, label)),
         ("evidence", crate::evidence::record(site, label)),

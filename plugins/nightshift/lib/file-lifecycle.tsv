@@ -43,6 +43,7 @@ events	historical	core	filed with the run by Archive	-	kept
 evidence	historical	core	filed with the run by Archive	-	kept
 evidence-kinds	personal	owner	the owner's own folder	-	kept
 file-map	derived	core	rebuilt with the item's receipt	receipts	kept
+follow-ups	historical	core	filed with the run by Archive	-	kept
 gates-stacks	personal	owner	the owner's own folder	-	kept
 gitattributes	personal	owner	the owner's own file	-	kept
 gitignore	personal	owner	the owner's own file	-	kept

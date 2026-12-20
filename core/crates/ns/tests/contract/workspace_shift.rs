@@ -108,7 +108,7 @@ pub fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
     (format!("{out}{err}"), code)
 }
 
-fn start(f: &Fixture) -> (String, i32) {
+pub fn start(f: &Fixture) -> (String, i32) {
     let args = [
         "start-shift",
         "--plan",
@@ -131,7 +131,7 @@ pub fn started(name: &str, items: &str) -> Fixture {
     f
 }
 
-fn runtime(f: &Fixture, agent: &str) -> PathBuf {
+pub fn runtime(f: &Fixture, agent: &str) -> PathBuf {
     let shift = f.project.join(".nightshift/shifts/later");
     if agent.is_empty() {
         shift.join("runtime")
@@ -163,7 +163,7 @@ fn repositories(f: &Fixture, agent: &str) -> Vec<String> {
     all
 }
 
-fn hand_out(f: &Fixture, item: &str, rest: &[&str]) -> (String, i32) {
+pub fn hand_out(f: &Fixture, item: &str, rest: &[&str]) -> (String, i32) {
     let mut args = vec!["start-agent", "--item", item];
     args.extend(rest);
     ns(f, &args)
@@ -354,7 +354,7 @@ fn a_builder_that_never_started_leaves_nothing_in_any_repository() {
 }
 
 /// What the preparations made and no teardown took away.
-fn databases(f: &Fixture) -> Vec<String> {
+pub fn databases(f: &Fixture) -> Vec<String> {
     let mut all: Vec<String> = fs::read_dir(&f.project)
         .expect("the workspace")
         .map(|e| {

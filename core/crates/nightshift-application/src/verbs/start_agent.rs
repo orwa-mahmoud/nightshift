@@ -1,6 +1,7 @@
 //! `ns start-agent`: start an item's Builder, its Reviewer, or a Builder or Judge of its competition.
 //! One verdict per line; a refusal is followed by its repair. Exit 0 started, 1 refused, 2 usage.
 
+mod prompts;
 mod reader;
 
 use std::fmt::Write as _;
@@ -8,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::commit_policy::Commits;
 use nightshift_domain::leaving::Why;
 use nightshift_domain::punch::{items, ItemState};
 use nightshift_domain::reading::Read;
@@ -47,6 +49,8 @@ struct Opts {
     custom: String,
     /// The agent id of a subagent of the coordinator's own session that works the item.
     subagent: String,
+    /// What a Builder that goes on is asked to do now.
+    follow_up: String,
     extra: Vec<String>,
 }
 
@@ -113,6 +117,7 @@ impl Opts {
             "--model" => self.model = v,
             "--effort" => self.effort = v,
             "--subagent" => self.subagent = v,
+            "--follow-up" => v.trim().clone_into(&mut self.follow_up),
             _ => self.custom = v,
         }
     }
@@ -171,6 +176,11 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
             "--review, --candidate and --judge name three different roles; pass one",
         ));
     }
+    if !o.follow_up.is_empty() && o.reads_only() {
+        return Err(usage_error(
+            "--follow-up is for a Builder; start a new review instead",
+        ));
+    }
     check_worker(&o)?;
     if !o.subagent.is_empty() {
         if o.host != "claude" {
@@ -223,7 +233,7 @@ fn parse_flags(args: &[String]) -> Result<Opts, u8> {
                 i += 2;
             }
             "--project" | "--item" | "--host" | "--shift" | "--model" | "--effort" | "--custom"
-            | "--subagent" => {
+            | "--subagent" | "--follow-up" => {
                 let Some(v) = args.get(i + 1).cloned() else {
                     return Err(usage_error(&format!("{a} needs a value")));
                 };
@@ -329,6 +339,8 @@ struct Agent<'a> {
     reads: Vec<Read>,
     /// The name of its item's receipt.
     receipt: String,
+    /// Who commits its work, as the plan says.
+    commits: Commits,
     /// A Builder's own number, which its worktrees' resources go by; `None` for a reader.
     index: Option<u32>,
     parent: Site,
@@ -680,7 +692,19 @@ fn claim(h: &mut Agent, legacy: &Path) -> Result<(), u8> {
         resume(h, running)?;
     }
     if !h.resume {
+        if !h.o.follow_up.is_empty() {
+            return Err(super::refuse(
+                &format!("helper {} has no work yet to follow up on", h.name),
+                Some("start it on the item without --follow-up first"),
+            ));
+        }
         make_run_dir(h, running)?;
+    }
+    if h.keep_follow_up().is_err() {
+        return Err(super::refuse(
+            "helper the instruction could not be kept with its records",
+            Some("check that .nightshift/ is writable, then run this again"),
+        ));
     }
     let record = h.site.path("helper").unwrap_or_default();
     let text = record_text(h);
@@ -812,39 +836,6 @@ fn worktree(h: &Agent) -> Result<PathBuf, u8> {
     Ok(work)
 }
 
-fn prompt(h: &Agent) -> String {
-    let (name, item) = (&h.name, &h.o.item);
-    let parent = h.parent.selected_shift().unwrap_or_default();
-    if h.o.candidate > 0 {
-        let number = h.o.candidate;
-        let begin = if h.resume {
-            format!("resuming candidate {number} of item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over")
-        } else {
-            format!("building candidate {number} of item {item}, one of several built apart from each other")
-        };
-        return format!("Nightshift candidate: you are run {name}, a helper of the shift {parent}, {begin}. As the Helpers section of the nightshift skill says under Competitions: read the item with ns punch-list item {item}, work it fully in this worktree and commit on this branch. Do not write the item's receipt and never tick it: write your own account, what you built, the checks you ran with their results and what you did not verify, to the file ns competition account --item {item} --candidate {number} prints. Then stop.");
-    }
-    if h.o.judge > 0 {
-        let number = h.o.judge;
-        return format!("Nightshift judge: you are run {name}, judge {number} of the candidates for item {item} of the shift {parent}, as the Helpers section of the nightshift skill says under Competitions. Read the item with ns punch-list item {item} and list the candidates with ns competition show --item {item}: each has a branch and its own account. Read the candidates' work where it is: {}. Compare them against the item's criteria, checks and evidence. Those checkouts belong to others: change no file in them, and do not commit, switch branch, stash or clean there. Record your verdict with ns competition judge --item {item} --recommend --candidate <n> [--with <n,n>] --by \"judge {number}\" --why \"<your reasons>\", then stop.", h.judge_places());
-    }
-    // The shift's own records are outside the agent's worktree, so it is told where they are.
-    let receipt = format!(
-        "write the item's receipt in the file {}",
-        receipts::path(&h.parent, &h.label, Some(item)).display()
-    );
-    let snags = h.parent.path("snag-log").unwrap_or_default();
-    let snags = snags.display();
-    if h.o.review {
-        return h.review_prompt(&snags.to_string());
-    }
-    if h.resume {
-        format!("Nightshift helper: you are run {name}, a helper of the shift {parent}, resuming item {item}. Continue from the work already in this worktree, commits and uncommitted files included; do not start over. As the Helpers section of the nightshift skill says: read the item with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop.")
-    } else {
-        format!("Nightshift helper: you are run {name}, a helper of the shift {parent}. Work only item {item} of its punch list, in this worktree, as the Helpers section of the nightshift skill says: read it with ns punch-list item {item}, commit on this branch, {receipt}, never tick it, then stop.")
-    }
-}
-
 /// Start the agent's worker: a custom one from the rules, or the host's headless CLI.
 fn launch(
     h: &Agent,
@@ -858,7 +849,7 @@ fn launch(
     let disarm = || remove(&armed);
     let exe = std::env::current_exe().unwrap_or_default();
     let parent = h.parent.selected_shift().unwrap_or_default();
-    let text = prompt(h);
+    let text = h.prompt();
     let env: Vec<(String, String)> = h
         .serves()
         .map(|index| (resources::INDEX.to_owned(), index.to_string()))
@@ -1216,6 +1207,7 @@ fn hand_out<'a>(
         role,
         reads,
         receipt,
+        commits: Commits::of(list),
         index,
         parent,
         name,

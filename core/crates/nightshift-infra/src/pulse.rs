@@ -359,15 +359,20 @@ fn receipt_sections(site: &Site, label: &str) -> String {
 /// item's receipt is the coordinator's, so a candidate's Builder writes its own account and a Judge
 /// records a verdict. `None` for everyone else.
 fn competition_line(site: &Site, label: &str) -> Option<String> {
+    use nightshift_domain::commit_policy::Commits;
     use nightshift_domain::run_records::AgentRole;
     let (role, _, item) = crate::competition::role_of(site)?;
     match role {
         AgentRole::Candidate(number) => {
             let base = receipt_paths::base(site, label, None);
             Some(format!(
-                "competition: you build candidate {number} of item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, commit your work on this branch, never tick the item, then stop.",
+                "competition: you build candidate {number} of item {label}. The item's receipt is the coordinator's: do not write it. Write your own account (what you built, the checks you ran with their results, what you did not verify) in {}/{base}/{}, {}, never tick the item, then stop.",
                 site.name("receipts"),
-                crate::competition::account_name(number)
+                crate::competition::account_name(number),
+                match Commits::of(&crate::punch_file::text(site)) {
+                    Commits::Builders => "commit your work on this branch",
+                    Commits::Coordinator => "leave your work uncommitted in this worktree for the Coordinator",
+                }
             ))
         }
         AgentRole::Judge(number) => Some(format!(

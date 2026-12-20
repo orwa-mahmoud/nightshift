@@ -2,7 +2,7 @@ ns start-agent — start an agent on one item of a running shift: its Builder, i
 Builder or a Judge of its competition.
 
   ns start-agent --project DIR --item ID --host claude|codex|cursor [--shift NAME]
-                 [--review | --candidate N | --judge N]
+                 [--review | --candidate N | --judge N] [--follow-up TEXT]
                  [--model NAME] [--effort LEVEL] [-- CLI-arg...]
   ns start-agent --project DIR --item ID --custom NAME [--shift NAME]
                  [--review | --candidate N | --judge N]
@@ -48,6 +48,14 @@ A Builder beyond the total, or beyond the number the line gives its host and mod
 one ends. One the line does not name, such as a fallback, counts in the total alone. Reviewers and
 the agents of a competition are not counted. `none` starts no Builder, and no line sets no limit
 here. A plan that says `Helpers:` in its place is read the same.
+
+--follow-up TEXT asks a Builder that has ended for more: it goes on in its own worktrees, with their
+commits and edits, and is told TEXT, what it was asked before and where its reviews' findings are.
+Another host or model can take it over the same way. The instructions are kept with its records.
+
+When the plan says `- Commits: coordinator` under `## Run`, a Builder leaves its changes uncommitted
+in its worktree for the Coordinator to commit there once they are reviewed. `ns integrate` merges
+the work of either.
 
 --custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
 that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no

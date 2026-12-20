@@ -618,6 +618,9 @@ fn work(out: &mut String, site: &Site) {
     }
     for agent in agents::of(site, &shift) {
         fact(out, "helper", &agents::status_line(site, &agent));
+        for line in crate::integration::lines(site, &agent) {
+            fact(out, "integration", &line);
+        }
         for line in crate::resources::lines(site, &agent) {
             fact(out, "resources", &line);
         }
