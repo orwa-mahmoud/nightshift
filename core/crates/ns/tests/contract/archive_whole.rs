@@ -738,3 +738,25 @@ fn a_leftover_folder_is_settled_by_what_it_records_and_only_when_it_is_named() {
     fs::remove_file(state(&f).join("archive/night/late.txt")).expect("compared without it");
     assert_eq!(all(&f), whole);
 }
+
+#[test]
+fn a_filing_stopped_while_it_took_its_archive_name_goes_on_under_that_name() {
+    for (case, claim, journal) in [
+        ("made", None, false),
+        ("claiming", Some(""), false),
+        ("giving-way", None, true),
+    ] {
+        let f = night(&format!("whole-name-{case}"));
+        fs::create_dir_all(state(&f).join("archive/night")).expect("the folder");
+        if let Some(text) = claim {
+            f.file("archive/night/.shift-id", text);
+        }
+        if journal {
+            f.file("runtime/filing-night.journal", JOURNAL);
+        }
+        let (out, code) = archive(&f);
+        assert_eq!(code, 0, "{case}: {out}");
+        filed_once(&f);
+        assert!(!there(&f, "archive/night-shift-2"), "{case}: {out}");
+    }
+}

@@ -1,7 +1,7 @@
 {
-  "table": "रन",
+  "table": "शिफ़्टें",
   "columns": {
-    "title": "रन",
+    "title": "शिफ़्ट",
     "state": "स्थिति",
     "items": "मदें",
     "working": "काम",
@@ -27,7 +27,7 @@
   "notFiled": "अभी फ़ाइल नहीं हुआ",
   "timeAndTokens": "{{time}} काम · {{tokens}} टोकन",
   "timeNoTokens": "{{time}} काम · टोकन दर्ज नहीं",
-  "empty": "इस परियोजना में अभी कोई रन नहीं।",
+  "empty": "इस परियोजना में अभी कोई शिफ़्ट नहीं।",
   "sections": {
     "items": "मदें",
     "receipts": "रसीदें",
@@ -41,7 +41,7 @@
   "changes": {
     "range": "{{branch}}, {{base}} से",
     "none": "शाखा पर कुछ नहीं बदला।",
-    "noBranch": "इस रन ने कोई ब्रांच दर्ज नहीं की, इसलिए तुलना के लिए कुछ नहीं है।",
+    "noBranch": "इस शिफ़्ट ने कोई ब्रांच दर्ज नहीं की, इसलिए तुलना के लिए कुछ नहीं है।",
     "unreadable": "Git {{folder}} में ब्रांच {{branch}} नहीं पढ़ सका। जाँचें कि फ़ोल्डर Git रिपॉज़िटरी है और ब्रांच अब भी मौजूद है।"
   },
   "from": {
@@ -79,17 +79,17 @@
     "item": "मद {{number}}",
     "noReceipt": "इस मद की अभी कोई रसीद नहीं है।",
     "onItem": "{{who}} मद {{number}} पर",
-    "openHelper": "सहयोगी का रन खोलें",
+    "openAgent": "इस एजेंट का पेज खोलें",
     "camera": "गतिविधि देखें",
     "planBoard": "कार्य सूची",
     "parkingBoard": "लंबित सवाल",
-    "noHelperRun": "रिकॉर्ड में इस कार्यकर्ता का अपना रन अभी नहीं है।",
+    "noAgentPage": "रिकॉर्ड में इस एजेंट का पेज अभी नहीं है।",
     "kinds": {
       "start": "शिफ्ट शुरू",
       "item-started": "मद शुरू",
       "item-finished": "मद पूरी",
-      "agent-joined": "सहयोगी जुड़ा",
-      "agent-ended": "सहयोगी समाप्त",
+      "agent-joined": "एजेंट शामिल हुआ",
+      "agent-ended": "एजेंट का काम खत्म",
       "item-stopped": "मद रुकी",
       "usage-limit": "उपयोग सीमा",
       "revival": "फिर से शुरू",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "समन्वयक",
-      "builder": "सहयोगी",
+      "builder": "बिल्डर",
       "reviewer": "समीक्षक",
-      "candidate": "प्रयास {{lane}}",
+      "candidate": "बिल्डर {{lane}}",
       "judge": "निर्णायक {{lane}}"
     },
     "glance": {
@@ -119,7 +119,7 @@
     "atOnce_one": "{{count}} मद हाथ में",
     "atOnce_other": "{{count}} मद एक साथ हाथ में",
     "betweenItems": "मदों के बीच",
-    "waitingOnHelpers": "अपने सहायकों की प्रतीक्षा में",
+    "waitingOnAgents": "बाकी एजेंटों का इंतज़ार",
     "noItem": "कोई मद नहीं",
     "waitsOn": "{{items}} का इंतज़ार",
     "returns_one": "एक बार लौटाया गया",
@@ -248,7 +248,7 @@
   },
   "meta": {
     "crew": "{{coordinator}} समन्वय कर रहा है",
-    "helpers": "सहायक {{hosts}} पर",
+    "agents": "बाकी एजेंट {{hosts}} पर",
     "decisions_one": "{{count}} में से {{answered}} निर्णय का जवाब दिया गया",
     "decisions_other": "{{count}} में से {{answered}} निर्णयों का जवाब दिया गया"
   },
@@ -352,7 +352,7 @@
     "attempt": "प्रयास {{number}}",
     "exit": "निकास {{code}}",
     "noAttempt": "इस जाँच का कोई दर्ज प्रयास नहीं।",
-    "none": "यह रन कोई गेट जाँच दर्ज नहीं करता।",
+    "none": "इस शिफ़्ट में कोई जाँच दर्ज नहीं है।",
     "wholeShift": "पूरी शिफ्ट",
     "stated": "रसीद जो कहती है; कोई दर्ज प्रयास उसका सहारा नहीं।",
     "showOutput": "आउटपुट दिखाएँ",
@@ -366,7 +366,7 @@
     "progress": "अब तक की प्रगति",
     "morning": "सुबह की समीक्षा",
     "first": "पहले समीक्षा",
-    "recordedOrder": "रन का अपना क्रम",
+    "recordedOrder": "शिफ़्ट का अपना क्रम",
     "suggestedOrder": "सुझाया क्रम",
     "nothingYet": "पढ़ने के लिए अभी कोई रसीद नहीं।",
     "kinds": {

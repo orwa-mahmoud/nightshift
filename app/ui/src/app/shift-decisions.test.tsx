@@ -3,19 +3,19 @@ import { FINDING_KINDS, ITEM_STATES, SHIFT_PLACES, SHIFT_STATES, type ShiftDetai
 import { TIMELINE_KINDS, type TimelineEvent } from "@contracts/timeline";
 import { DecisionActions } from "@features/decisions/DecisionActions";
 import { DecisionsPage } from "@features/decisions/DecisionsPage";
-import { RunPage } from "@features/runs/RunPage";
+import { ShiftPage } from "@features/shifts/ShiftPage";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubFetch } from "../../test/fetch-stub";
 import { renderWithProviders } from "../../test/render";
-import { emptyRun } from "../../test/run";
+import { emptyShift } from "../../test/shift";
 
 const PARKED = "2026-11-18 07:05 (UTC+04:00)";
 const decisionOf = (id: string, title: string, over: Partial<Decision> = {}): Decision => ({
   id, title, kind: "decision", status: "open", state: DECISION_STATES.open, shift: "export-notes", item: "b2bb", by: "", created: PARKED, answered: "", answeredAt: "", answer: "",
-  archived: false, notice: false, text: "Keep it? · Default: keep the heading.", path: `runs/export-notes/inbox/decisions/${id}.md`, receipt: null, ask: null, followUp: false, priority: "high", tags: ["docs"], ...over,
+  archived: false, notice: false, text: "Keep it? · Default: keep the heading.", path: `shifts/export-notes/inbox/decisions/${id}.md`, receipt: null, ask: null, followUp: false, priority: "high", tags: ["docs"], ...over,
 });
 const APPROVED = { status: "approved", state: DECISION_STATES.approved, by: "Mina", answeredAt: PARKED } as const;
 
@@ -26,8 +26,8 @@ const event = (id: string, kind: TimelineEvent["kind"], decisionId: string, titl
 let records: Decision[];
 let refuse: boolean;
 
-const runNow = (id: string): ShiftDetail =>
-  emptyRun(id, {
+const shiftNow = (id: string): ShiftDetail =>
+  emptyShift(id, {
     title: "Export the notes",
     place: id.includes("~") ? SHIFT_PLACES.filed : SHIFT_PLACES.live,
     state: id.includes("~") ? SHIFT_STATES.ended : SHIFT_STATES.armed,
@@ -40,7 +40,7 @@ const runNow = (id: string): ShiftDetail =>
 
 const open = (path: string) => {
   const router = createMemoryRouter(
-    [{ path: "/projects/:projectId/runs/:shiftId", element: <><DecisionActions beside={() => undefined} /><RunPage /></> }, { path: "/decisions", element: <DecisionsPage /> }],
+    [{ path: "/projects/:projectId/shifts/:shiftId", element: <><DecisionActions beside={() => undefined} /><ShiftPage /></> }, { path: "/decisions", element: <DecisionsPage /> }],
     { initialEntries: [path] },
   );
   renderWithProviders(<RouterProvider router={router} />);
@@ -81,14 +81,14 @@ describe("a shift's decisions", () => {
         ] });
       }
       if (url.includes("/images/")) return new Response(null, { status: 404 });
-      const run = /\/shifts\/([^/]+)$/.exec(url)?.[1];
-      return run === undefined ? Response.json({}) : Response.json(runNow(decodeURIComponent(run)));
+      const shift = /\/shifts\/([^/]+)$/.exec(url)?.[1];
+      return shift === undefined ? Response.json({}) : Response.json(shiftNow(decodeURIComponent(shift)));
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(["export-notes", "2026-11-18~export-notes"])("shows every decision of %s on its card, says which record is missing, and leaves other shifts' out", async (run) => {
-    open(`/projects/p1/runs/${encodeURIComponent(run)}?section=decisions`);
+  it.each(["export-notes", "2026-11-18~export-notes"])("shows every decision of %s on its card, says which record is missing, and leaves other shifts' out", async (shift) => {
+    open(`/projects/p1/shifts/${encodeURIComponent(shift)}?section=decisions`);
     const card = await cardOf("Keep the column name");
     expect(card).toHaveAttribute("data-state", DECISION_STATES.open);
     expect(card).toHaveTextContent("2. Check the export.");
@@ -102,7 +102,7 @@ describe("a shift's decisions", () => {
   });
 
   it("answers a decision opened from the tab with the keyboard, and the card, the summary and the Decisions page change with it", async () => {
-    const router = open("/projects/p1/runs/export-notes?section=decisions");
+    const router = open("/projects/p1/shifts/export-notes?section=decisions");
     const card = await cardOf("Keep the column name");
     await waitFor(() => { expect(waitingCount()).toBe("1"); });
     within(card).getByRole("button", { name: "Keep the column name" }).focus();
@@ -118,7 +118,7 @@ describe("a shift's decisions", () => {
 
   it("keeps a refused answer's decision open and says why", async () => {
     refuse = true;
-    open("/projects/p1/runs/export-notes?section=decisions");
+    open("/projects/p1/shifts/export-notes?section=decisions");
     await userEvent.click(within(await cardOf("Keep the column name")).getByRole("button", { name: "Approve" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("No Git user name.");
     expect(await cardOf("Keep the column name")).toHaveAttribute("data-state", DECISION_STATES.open);
@@ -126,7 +126,7 @@ describe("a shift's decisions", () => {
   });
 
   it("opens a decision from its moment on the timeline, answered or not, and opens nothing for a missing one", async () => {
-    open("/projects/p1/runs/export-notes?section=timeline");
+    open("/projects/p1/shifts/export-notes?section=timeline");
     const [parked] = await screen.findAllByRole("button", { name: "Ship the export" });
     if (parked === undefined) throw new Error("the decision's moment opens nothing");
     await userEvent.click(parked);
@@ -138,7 +138,7 @@ describe("a shift's decisions", () => {
   });
 
   it("answers the last decision of the summary's list in place, and leaves the focus on the list it came from", async () => {
-    open("/projects/p1/runs/export-notes");
+    open("/projects/p1/shifts/export-notes");
     await waitFor(() => { expect(waitingCount()).toBe("1"); });
     const tile = screen.getAllByTestId("review-group").find((one) => one.getAttribute("data-kind") === FINDING_KINDS.needsDecision);
     if (tile === undefined) throw new Error("the tile is missing");

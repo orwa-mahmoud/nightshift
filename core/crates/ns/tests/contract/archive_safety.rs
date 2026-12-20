@@ -71,10 +71,11 @@ fn worktree(f: &Fixture, rel: &str, branch: &str) -> std::path::PathBuf {
 
 #[test]
 fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
-    for kind in ["custom", "subagent", "leased", "beside"] {
+    for kind in ["custom", "subagent", "leased", "starting", "beside"] {
         let f = night(&format!("safety-busy-{kind}"));
         let mut worker = sleeper();
         let pid = worker.id();
+        let start = nightshift_infra::process::start_time(&pid.to_string());
         let own = worktree(&f, "shifts/night/runtime/shift-worktree", "shift");
         match kind {
             "custom" => agent(
@@ -89,6 +90,14 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
                 f.file(
                     "shifts/night/agents/review-bb22/runtime/.shift-lease",
                     &format!("s1\nclaude\n1\nn1\n{pid}\n\n"),
+                );
+            }
+            "starting" => {
+                // As ns start-agent leaves it until its worker runs.
+                agent(&f, "review-bb22", "bb22", "");
+                f.file(
+                    "shifts/night/agents/review-bb22/runtime/agent",
+                    &format!("parent=night\nitem=bb22\nstarter={pid}\nstarterStart={start}\n"),
                 );
             }
             _ => {
@@ -489,4 +498,62 @@ fn a_filing_that_leaves_a_record_behind_says_so_until_it_is_settled() {
     assert!(read(&f, filed).contains("Done."));
     let (out, code) = ns(&f, &["repair", "archive", "--shift", "night", "--check"]);
     assert_eq!(code, 0, "{out}");
+}
+
+#[test]
+fn a_workspace_that_keeps_one_shift_files_hidden_evidence_too() {
+    let f = Fixture::new("safety-one-shift");
+    f.file("state-version", "2\n");
+    f.file("punch-list.md", &done());
+    f.file("receipts/01-one-aa11.md", "# 1. One\n\nDone.\n");
+    f.file("receipts/01-one-aa11/shot.txt", "shot\n");
+    f.file("receipts/01-one-aa11/.raw", "raw\n");
+    f.file("receipts/01-one-aa11/.trace/log.txt", "trace\n");
+    f.file("run/.ended", "shiftId=abcdef0123456789\nshiftName=night\n");
+    let (out, code) = ns(&f, &["archive-receipts"]);
+    assert_eq!(code, 0, "{out}");
+    assert!(!there(&f, "receipts/01-one-aa11"), "{out}");
+    for (name, text) in [(".raw", "raw\n"), (".trace/log.txt", "trace\n")] {
+        let at = format!("archive/night/receipts/01-one-aa11/{name}");
+        assert_eq!(read(&f, &at), text, "{out}");
+    }
+}
+
+#[test]
+fn a_filed_shift_still_shows_who_approved_and_started_it() {
+    let f = night("safety-verify");
+    f.file(
+        "shifts/night/plan-record.md",
+        "# Record — night\n\n- approved · Ali · 2026-12-01 10:00 · revision 1.2.3\n- started · Mina · 2026-12-01 11:00 · revision 1.2.3 · shift night\n",
+    );
+    let lines = || {
+        let (out, code) = ns(&f, &["verify", "--json"]);
+        assert_eq!(code, 0, "{out}");
+        let report: serde_json::Value = serde_json::from_str(out.trim()).expect("JSON");
+        let of = |a: &serde_json::Value| {
+            let p = &a["payload"];
+            [&p["actionId"], &p["action"], &p["actor"], &p["targets"]].map(ToString::to_string)
+        };
+        let actions = report["actions"].as_array().expect("actions");
+        (
+            actions.iter().map(of).collect::<Vec<_>>(),
+            report["missingHistory"].to_string(),
+        )
+    };
+    let before = lines();
+    assert_eq!(before.0.len(), 2, "{before:?}");
+    let (out, code) = archive(&f);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(lines(), before);
+    // The next shift of the same name has lines of its own.
+    f.file("shifts/night/punch-list.md", LIST);
+    f.file(
+        "shifts/night/plan-record.md",
+        "# Record — night\n\n- started · Omar · 2026-12-09 11:00 · revision 4.5.6 · shift night\n",
+    );
+    let (now, _) = lines();
+    let mut ids: Vec<&String> = now.iter().map(|line| &line[0]).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!((now.len(), ids.len()), (3, 3), "{now:?}");
 }

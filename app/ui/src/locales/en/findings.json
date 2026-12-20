@@ -1,6 +1,6 @@
 {
   "table": "Open findings",
-  "about": "What shifts found and left open. Everything they fixed stays in each run's snag log.",
+  "about": "What shifts found and left open. Everything they fixed stays in each shift's snag log.",
   "empty": "No finding is open.",
   "project": "Carried over from a finished shift",
   "found": "Found {{when}}",
@@ -9,7 +9,7 @@
   "columns": {
     "finding": "Finding",
     "evidence": "What was seen",
-    "run": "Run and item",
+    "shift": "Shift and item",
     "day": "Found"
   },
   "actions": {

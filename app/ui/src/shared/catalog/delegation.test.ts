@@ -36,7 +36,7 @@ const startAction = (catalog: ActionCatalog) => {
     descriptor: {
       key: START,
       kind: ACTION_KINDS.write,
-      description: "Start a run.",
+      description: "Start a shift.",
       arguments: { type: "object", properties: { projectId: { type: "string", description: "The project." } }, required: ["projectId"], additionalProperties: false },
       projectArgument: "projectId",
     },

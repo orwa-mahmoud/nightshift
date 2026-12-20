@@ -1,0 +1,130 @@
+import { ConfirmButton } from "@shared/ui/ConfirmButton";
+import type { ShiftDetail, ShiftMessage } from "@contracts/shifts";
+import { MESSAGE_SENDERS, SHIFT_PLACES, SHIFT_STATES } from "@contracts/shifts";
+import { ACTION_KINDS } from "@contracts/catalog";
+import { NAMESPACES, QUERY_KEYS } from "@core/constants";
+import { Button, Group, Paper, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { useAction } from "@shared/catalog/context";
+import { useClick } from "@shared/catalog/use-click";
+import { useFormat } from "@shared/format";
+import { Section } from "@shared/ui/Section";
+import { StateView } from "@shared/ui/StateView";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { messageShift, stopShift } from "./api";
+import { withKeys } from "@shared/ui/keys";
+
+/** Message or stop a running shift, and its thread of messages. */
+export const ShiftActions = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState("");
+  const [reason, setReason] = useState("");
+  const { call, error } = useClick();
+  const live = shift.place === SHIFT_PLACES.live && shift.state === SHIFT_STATES.armed;
+  const refresh = () =>
+    void queryClient.invalidateQueries({
+      queryKey: QUERY_KEYS.shifts(projectId),
+    });
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "shift.stop",
+        kind: ACTION_KINDS.destructive,
+        description: "Issue a stop-work order to the open shift; unfinished items stay open.",
+        arguments: {
+          type: "object",
+          properties: {
+            reason: {
+              type: "string",
+              description: "Why the shift is stopped, in one line.",
+            },
+          },
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => live,
+      run: async (args) => {
+        const result = await stopShift(projectId, shift.id, typeof args.reason === "string" && args.reason !== "" ? args.reason : null);
+        refresh();
+        return result;
+      },
+    }),
+    [projectId, shift.id, live],
+  );
+
+  useAction(
+    () => ({
+      descriptor: {
+        key: "shift.message",
+        kind: ACTION_KINDS.write,
+        description: "Send the open shift a message; the shift reads it at its next step.",
+        arguments: {
+          type: "object",
+          properties: { text: { type: "string", description: "The message." } },
+          required: ["text"],
+          additionalProperties: false,
+        },
+      },
+      isAvailable: () => live,
+      run: async (args) => messageShift(projectId, shift.id, String(args.text)),
+    }),
+    [projectId, shift.id, live],
+  );
+
+
+  const messages = shift.messages?.messages ?? [];
+  if (!live && messages.length === 0) return null;
+  return (
+    <Section title={live ? t("actions.message") : t("sections.messages")}>
+      <MessageThread messages={messages} />
+      {live && (
+        <>
+          <Textarea value={message} onChange={(event) => { setMessage(event.currentTarget.value); }} placeholder={t("actions.messagePlaceholder")} autosize minRows={2} />
+          <Group justify="space-between">
+            <Group gap="xs">
+              <TextInput size="xs" value={reason} onChange={(event) => { setReason(event.currentTarget.value); }} placeholder={t("actions.stopReason")} />
+              <ConfirmButton size="xs" variant="light" label={t("actions.stop")} body={t("actions.stopBody")} onConfirm={() => { call("shift.stop", reason === "" ? {} : { reason }, () => { setReason(""); }); }} />
+            </Group>
+            <Button size="xs" disabled={message.trim() === ""} onClick={() => { call("shift.message", { text: message }, () => { setMessage(""); }); }}>
+              {t("actions.send")}
+            </Button>
+          </Group>
+        </>
+      )}
+      {error !== null && <StateView state={{ kind: "failed", message: error }} />}
+    </Section>
+  );
+};
+
+/** The shift's messages, the person's and the shift's replies, oldest first. */
+export const MessageThread = ({ messages }: Readonly<{ messages: readonly ShiftMessage[] }>) => {
+  const { t } = useTranslation(NAMESPACES.runs);
+  const format = useFormat();
+  if (messages.length === 0) return null;
+  return (
+    <Stack gap="xs" data-testid="shift-messages">
+      {withKeys(messages, (message) => `${message.from} ${message.time}`).map(({ key, item: message }) => (
+        <Paper
+          key={key}
+          withBorder
+          p="xs"
+          radius="md"
+          style={{
+            borderInlineStart: `4px solid var(--mantine-color-${message.from === MESSAGE_SENDERS.owner ? "blue" : "teal"}-6)`,
+          }}
+        >
+          <Text size="xs" c="dimmed">
+            {t(`from.${message.from}`)} · {format.dateTime(message.time)}
+          </Text>
+          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+            {message.text}
+          </Text>
+        </Paper>
+      ))}
+    </Stack>
+  );
+};

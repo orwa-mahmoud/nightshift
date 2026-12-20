@@ -18,6 +18,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::lock::{alive, PidLock};
 use nightshift_infra::rules_loader::{ingest, json_text};
 use nightshift_infra::site::Site;
+use nightshift_infra::unfinished::{self, Unfinished};
 use nightshift_infra::workspace::workspace_root;
 
 use crate::app::shifts::{self, Shift};
@@ -27,6 +28,9 @@ const USAGE: &str = include_str!("../../usage/clean.txt");
 /// How many times an apply tries the site lock.
 const LOCK_TRIES: u32 = 20;
 const DAY_SECONDS: u64 = 86_400;
+/// The key of what a stopped command left half written, which no lifecycle row names: it may stand
+/// beside any record.
+const UNFINISHED: &str = "unfinished-write";
 /// The rules file's block of Cleaner settings.
 const SETTINGS: &str = "cleanup";
 
@@ -58,6 +62,12 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Whether the owner keeps files of `key`, which `release` would let go.
+    fn excludes(&self, key: &str, release: Release) -> bool {
+        self.exclude.iter().any(|k| k == key)
+            || !self.categories.is_empty() && !self.categories.iter().any(|c| c == release.word())
+    }
+
     /// The `cleanup` block of `site`'s rules; the defaults where it says nothing.
     #[must_use]
     pub fn of(site: &Site) -> Self {
@@ -108,6 +118,8 @@ pub struct Found {
     pub depends: Vec<String>,
     /// The shifts whose shift logs record what happens to it.
     runs: Vec<String>,
+    /// The half-written record it is, which is settled rather than removed.
+    unfinished: Option<Unfinished>,
 }
 
 /// A worktree whose shift is done, for the owner to review: Cleaner never removes one.
@@ -239,20 +251,10 @@ impl Scan {
             self.pass.protected.0 += 1;
             return;
         }
-        let modified = meta.modified().ok();
-        let age_days = modified
-            .and_then(|m| self.now.duration_since(m).ok())
-            .map_or(0, |d| d.as_secs() / DAY_SECONDS);
-        let settings = &self.settings;
-        let excluded = settings.exclude.contains(&class.key)
-            || (!settings.categories.is_empty()
-                && !settings
-                    .categories
-                    .iter()
-                    .any(|c| c == class.release.word()));
+        let (modified, age_days) = self.age(&meta);
         let guard = if meta.file_type().is_symlink() {
             Guard::Linked
-        } else if excluded {
+        } else if self.settings.excludes(&class.key, class.release) {
             Guard::Excluded
         } else {
             Guard::None
@@ -267,7 +269,7 @@ impl Scan {
             provision_open: self.provision,
             guard,
             age_days,
-            keep_days: settings.keep_days,
+            keep_days: self.settings.keep_days,
         });
         self.pass.found.push(Found {
             bytes: size(&path),
@@ -277,7 +279,66 @@ impl Scan {
             verdict,
             depends: class.depends.clone(),
             runs,
+            unfinished: None,
         });
+    }
+}
+
+impl Scan {
+    /// When `meta`'s file last changed, and how many days ago.
+    fn age(&self, meta: &fs::Metadata) -> (Option<SystemTime>, u64) {
+        let modified = meta.modified().ok();
+        let days = modified
+            .and_then(|m| self.now.duration_since(m).ok())
+            .map_or(0, |d| d.as_secs() / DAY_SECONDS);
+        (modified, days)
+    }
+
+    /// Looks at what stopped commands left half written: in any folder but those in `others`, the
+    /// folders of the shifts this pass does not cover.
+    fn look_unfinished(
+        &mut self,
+        site: &Site,
+        others: &[PathBuf],
+        covered: &[String],
+    ) -> Result<(), String> {
+        let found = unfinished::find(site).map_err(|e| e.to_string())?;
+        for one in found {
+            let Ok(meta) = fs::symlink_metadata(&one.path) else {
+                continue;
+            };
+            if others.iter().any(|dir| one.path.starts_with(dir)) {
+                continue;
+            }
+            let (modified, age_days) = self.age(&meta);
+            let release = Release::HolderExited;
+            let verdict = judge(&Facts {
+                release,
+                // Nothing comes back for it, whatever the shift does.
+                standing: Standing::Finished,
+                holder_alive: Some(one.writer_runs),
+                watchman_runs: self.watchman,
+                provision_open: self.provision,
+                guard: if self.settings.excludes(UNFINISHED, release) {
+                    Guard::Excluded
+                } else {
+                    Guard::None
+                },
+                age_days,
+                keep_days: self.settings.keep_days,
+            });
+            self.pass.found.push(Found {
+                bytes: meta.len(),
+                path: one.path.clone(),
+                key: UNFINISHED.to_owned(),
+                modified,
+                verdict,
+                depends: Vec::new(),
+                runs: covered.to_vec(),
+                unfinished: Some(one),
+            });
+        }
+        Ok(())
     }
 }
 
@@ -315,6 +376,12 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     let every: Vec<Standing> = all.iter().map(standing).collect();
     let covered: Vec<String> = chosen.iter().map(|r| r.live_name.clone()).collect();
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
+    let others: Vec<PathBuf> = all
+        .iter()
+        .filter(|r| !covered.contains(&r.live_name))
+        .map(|r| r.dir.clone())
+        .collect();
+    scan.look_unfinished(&shared_site, &others, &covered)?;
     scan.pass.protected.1 = scan.protected_keys.len();
     Ok(scan.pass)
 }
@@ -390,7 +457,11 @@ pub fn apply(workspace: &Path, named: Option<&str>, preview: &Pass) -> Result<Ap
             continue;
         }
         logs.extend(before.runs.iter().cloned());
-        match nightshift_infra::write::drop_path(&before.path) {
+        let gone = before.unfinished.as_ref().map_or_else(
+            || nightshift_infra::write::drop_path(&before.path),
+            Unfinished::settle,
+        );
+        match gone {
             Ok(()) => done.removed.push((before.path.clone(), before.bytes)),
             Err(e) => done.failed.push((before.path.clone(), e.to_string())),
         }

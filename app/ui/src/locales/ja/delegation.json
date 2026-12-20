@@ -89,7 +89,7 @@
     "label": "エージェントが求めたもの",
     "empty": "このウィンドウを開いてから、エージェントは何も求めていません。",
     "takeOver": "引き継ぐ",
-    "stopRun": "実行を止める",
+    "stopShift": "シフトを止める",
     "outcomes": {
       "queued": "順番待ち",
       "running": "実行中",
@@ -103,7 +103,7 @@
   },
   "kinds": {
     "project": "プロジェクト",
-    "run": "実行",
+    "shift": "シフト",
     "item": "項目",
     "receipt": "レシート",
     "evidence": "証拠",

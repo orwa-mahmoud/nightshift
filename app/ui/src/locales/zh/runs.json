@@ -1,7 +1,7 @@
 {
-  "table": "运行",
+  "table": "班次",
   "columns": {
-    "title": "运行",
+    "title": "班次",
     "state": "状态",
     "items": "条目",
     "working": "工作",
@@ -27,7 +27,7 @@
   "notFiled": "尚未归档",
   "timeAndTokens": "工作 {{time}} · {{tokens}} 令牌",
   "timeNoTokens": "工作 {{time}} · 未记录令牌",
-  "empty": "这个项目还没有运行。",
+  "empty": "这个项目还没有班次。",
   "sections": {
     "items": "条目",
     "receipts": "回执",
@@ -41,7 +41,7 @@
   "changes": {
     "range": "{{branch}}，自 {{base}} 起",
     "none": "这个分支上没有更改。",
-    "noBranch": "这次运行没有记录分支，所以没有可比较的内容。",
+    "noBranch": "这个班次没有记录分支，所以没有可比较的内容。",
     "unreadable": "Git 无法读取 {{folder}} 中的分支 {{branch}}。请确认该文件夹是 Git 仓库，且分支仍然存在。"
   },
   "from": {
@@ -79,17 +79,17 @@
     "item": "条目 {{number}}",
     "noReceipt": "这个条目还没有回执。",
     "onItem": "{{who}} 在条目 {{number}}",
-    "openHelper": "打开助手的运行",
+    "openAgent": "打开这个代理的页面",
     "camera": "跟随动作",
     "planBoard": "任务清单",
     "parkingBoard": "待议问题",
-    "noHelperRun": "记录里还没有这个工作者自己的运行。",
+    "noAgentPage": "记录里还没有这个代理的页面。",
     "kinds": {
       "start": "班次开始",
       "item-started": "条目开始",
       "item-finished": "条目完成",
-      "agent-joined": "助手加入",
-      "agent-ended": "助手结束",
+      "agent-joined": "代理加入",
+      "agent-ended": "代理结束",
       "item-stopped": "条目已停止",
       "usage-limit": "用量限制",
       "revival": "已恢复",
@@ -99,9 +99,9 @@
     },
     "roles": {
       "coordinator": "协调者",
-      "builder": "助手",
+      "builder": "构建者",
       "reviewer": "复查者",
-      "candidate": "尝试 {{lane}}",
+      "candidate": "构建者 {{lane}}",
       "judge": "评判 {{lane}}"
     },
     "glance": {
@@ -118,7 +118,7 @@
     },
     "atOnce_other": "同时手上有 {{count}} 项",
     "betweenItems": "在条目之间",
-    "waitingOnHelpers": "等待其助手",
+    "waitingOnAgents": "等待其他代理",
     "noItem": "没有条目",
     "waitsOn": "等待 {{items}}",
     "returns_other": "交还了 {{count}} 次",
@@ -245,7 +245,7 @@
   },
   "meta": {
     "crew": "{{coordinator}} 负责协调",
-    "helpers": "助手在 {{hosts}} 上",
+    "agents": "其他代理在 {{hosts}}",
     "decisions_other": "已回答 {{answered}} / {{count}} 个决定"
   },
   "tabs": {
@@ -346,7 +346,7 @@
     "attempt": "尝试 {{number}}",
     "exit": "退出 {{code}}",
     "noAttempt": "这次检查没有记录的尝试。",
-    "none": "这次运行没有记录门禁检查。",
+    "none": "这个班次没有记录检查。",
     "wholeShift": "整个班次",
     "stated": "回执所说的；没有记录的尝试支撑它。",
     "showOutput": "显示输出",
@@ -360,7 +360,7 @@
     "progress": "到目前的进展",
     "morning": "早间复查",
     "first": "先复查",
-    "recordedOrder": "运行自己的顺序",
+    "recordedOrder": "班次自己的顺序",
     "suggestedOrder": "建议的顺序",
     "nothingYet": "还没有可读的回执。",
     "kinds": {

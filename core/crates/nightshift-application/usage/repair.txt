@@ -20,13 +20,17 @@ archive  finishes a filing that was started and cut short. Filing an ended shift
          It starts no archive of its own: with nothing left over it says so and changes nothing.
          It files the planning records an earlier layout kept outside the plan's folder as well:
          a plan's record in staging/records/ joins its shift's plan-record.md, and an entry of
-         staging/plan-record.md joins its discussion.md. A record is a shift's when it names the
-         start and the revision that shift works from, an entry when the shift's own list, the
-         file it was captured to or a revision names it, and only once the shift is finished.
-         The copy is read back before the original goes. What belongs to a waiting plan, is held
-         by the project's own repository, or names no shift stays and is listed. What could be
-         another shift's is listed with the command that files it, --file with the name shown and
-         --shift, and nothing is done with it until you run that.
+         staging/plan-record.md joins its discussion.md. A record is a shift's when it names
+         the revision that shift works from, and an entry when it was captured or dropped and
+         names that revision or the shift's filed folder, only once the shift is finished. Each
+         part of a record is added whole, with who wrote it, and the copy is read back before the
+         original goes. What belongs to a waiting plan or names no shift stays and is listed. What
+         only a name or a topic ties to a shift, and a discussion nobody closed, is listed with
+         the command that files it, --file with the name shown and --shift, and nothing is done
+         with it until you run that. A record the project's own repository holds is its team's:
+         it stays, with --file too, until somebody edits it and commits that.
+         Before all that it settles what a stopped command left half written beside a record: an
+         unfinished copy goes, and a record that was set aside is put back whole.
          Refused while the shift is armed or a process still holds its lease. --check prints what
          is left and what would happen, and stops, with exit 4 while anything is left.
 record   for a record that cannot be read as text, or is gone. The bytes that are there are

@@ -10,7 +10,7 @@ import { READER_SURFACES, RecordReader } from "./RecordReader";
 const ENTRIES: readonly RecordEntry[] = ["First", "Second", "Third"].map((title, index) => ({
   key: `r${String(index + 1)}`,
   title,
-  filePath: index === 1 ? null : `.nightshift/runs/a/receipts/r${String(index + 1)}.md`,
+  filePath: index === 1 ? null : `.nightshift/shifts/a/receipts/r${String(index + 1)}.md`,
   render: ({ full }) => (
     <div>
       <p>{`${title} record${full ? ", filling the screen" : ""}`}</p>
@@ -94,7 +94,7 @@ describe("the record reader", () => {
     expect(within(full).getByText("Second record, filling the screen")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowRight}");
     expect(await screen.findByRole("dialog", { name: "Third" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/runs/a/receipts/r3.md");
+    expect(screen.getByRole("link", { name: "Open the file" })).toHaveAttribute("href", "/api/projects/p1/record-files/.nightshift/shifts/a/receipts/r3.md");
     await userEvent.click(screen.getByRole("button", { name: "Back to the small view" }));
     expect(screen.queryByTestId("record-full")).toBeNull();
     expect(await screen.findByRole("dialog", { name: "Third" })).toBeInTheDocument();

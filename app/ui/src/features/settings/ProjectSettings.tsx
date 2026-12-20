@@ -1,7 +1,7 @@
 import { AGENT_ROLES, SHIFT_STATES } from "@contracts/shifts";
 import { NAMESPACES } from "@core/constants";
 import { Select, Stack, Text } from "@mantine/core";
-import { useProjectRuns } from "@shared/decisions/ask-owner";
+import { useProjectShifts } from "@shared/decisions/ask-owner";
 import { useProjects } from "@shared/projects/use-projects";
 import { Section } from "@shared/ui/Section";
 import { type ReactNode, useState } from "react";
@@ -23,8 +23,8 @@ export const ProjectSettings = ({ title, noProject, children }: ProjectSettingsP
   const listed = projects.data?.projects ?? [];
   const [chosen, setChosen] = useState<string | null>(null);
   const projectId = chosen !== null && listed.some((project) => project.id === chosen) ? chosen : (listed[0]?.id ?? "");
-  const runs = useProjectRuns(projectId === "" ? null : projectId);
-  const live = (runs.data?.shifts ?? []).filter((run) => run.role === AGENT_ROLES.coordinator && run.archive === null && run.state !== SHIFT_STATES.ended);
+  const shifts = useProjectShifts(projectId === "" ? null : projectId);
+  const live = (shifts.data?.shifts ?? []).filter((shift) => shift.role === AGENT_ROLES.coordinator && shift.archive === null && shift.state !== SHIFT_STATES.ended);
 
   return (
     <Section title={title}>
@@ -40,12 +40,12 @@ export const ProjectSettings = ({ title, noProject, children }: ProjectSettingsP
             )}
           </SettingRow>
           <div key={projectId}>{children(projectId, null)}</div>
-          {live.map((run) => (
-            <Stack key={run.id} gap={4}>
+          {live.map((shift) => (
+            <Stack key={shift.id} gap={4}>
               <Text size="sm" fw={600}>
-                {t("askOwner.run", { name: run.title === "" ? run.id : run.title })}
+                {t("askOwner.run", { name: shift.title === "" ? shift.id : shift.title })}
               </Text>
-              {children(projectId, run.id)}
+              {children(projectId, shift.id)}
             </Stack>
           ))}
         </Stack>

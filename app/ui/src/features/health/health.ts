@@ -2,9 +2,9 @@ import type { HealthFinding, HealthLevel, ProjectHealth } from "@contracts/healt
 import { HEALTH_AREAS, HEALTH_LEVELS } from "@contracts/health";
 import { projectIdField } from "@shared/catalog/arguments";
 
-/** A finding with the run its report is about. */
+/** A finding with the shift its report is about. */
 export interface PlacedFinding {
-  readonly run: string | null;
+  readonly shift: string | null;
   readonly finding: HealthFinding;
 }
 
@@ -15,11 +15,11 @@ const LEVEL_ORDER: readonly HealthLevel[] = [HEALTH_LEVELS.broken, HEALTH_LEVELS
 const aboutComputer = (finding: HealthFinding): boolean => finding.area === HEALTH_AREAS.hooks || finding.area === HEALTH_AREAS.versions;
 
 /**
- * Every finding of a project, with its run, the broken ones first and what works last, each level in Doctor's own order.
- * A finding about the computer is the same in every run's report: it is shown once, with no run.
+ * Every finding of a project, with its shift, the broken ones first and what works last, each level in Doctor's own order.
+ * A finding about the computer is the same in every shift's report: it is shown once, with no shift.
  */
 export const findingsOf = (health: ProjectHealth): readonly PlacedFinding[] => {
-  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ run: aboutComputer(finding) ? null : report.shift, finding })));
+  const all = health.reports.flatMap((report) => report.findings.map((finding) => ({ shift: aboutComputer(finding) ? null : report.shift, finding })));
   const seen = new Set<string>();
   const once = all.filter(({ finding }) => {
     if (!aboutComputer(finding)) return true;

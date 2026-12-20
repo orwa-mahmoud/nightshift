@@ -147,7 +147,7 @@
     "keyLabel": "{{connection}} 的密钥"
   },
   "runtime": {
-    "missing": "应用没有找到 Nightshift 运行时，所以不能读取记录，也不能驾驭运行。每个代理的命令行、登录和模型仍然显示。",
+    "missing": "应用没有找到 Nightshift 运行时，所以不能读取记录，也不能驾驭班次。每个代理的命令行、登录和模型仍然显示。",
     "unusable": "应用找到的 Nightshift 运行时无法运行。",
     "incompatible": "应用找到的 Nightshift 运行时比这个应用需要的更旧。"
   },

@@ -114,7 +114,7 @@ describe("asking before an agent's change", () => {
     expect((await ask(...answer("a1"))).status).toBe(RECEIPT_STATUSES.awaitingApproval);
   });
 
-  it("says a run's settings as the plan's page does", async () => {
+  it("says a shift's settings as the plan's page does", async () => {
     const { ask } = open();
     await ask("decision.answer", { projectId: "p1", checks: { kind: "items", count: 2 }, questions: { ask: true, minutes: 5, onTimeout: "default" }, hours: 3 });
     const dialog = await screen.findByRole("dialog");
