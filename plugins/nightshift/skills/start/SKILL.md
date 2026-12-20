@@ -115,11 +115,13 @@ marker" in step 4. Running it again for the same plan finishes a start that stop
 makes a second shift.
 
 - **A finished shift is not started again.** The same plan written anew starts as another shift.
-- **Who works** is the plan's own choice: with no `--host` the shift starts on the agent its `Main:` line
-  names. When that is another host than yours, say so and start it in the background.
-- **The branch.** Pass the name the owner gives as `--branch <name>`; it may be the current branch, an
-  existing work branch or a new one, which starts from the remote's default branch. Without it the shift
-  gets a branch of its own. Git refuses a branch another worktree holds; relay its message.
+- **Who works.** Pass your own host, unless the plan has a `- Main:` line: then leave `--host` out, since it
+  would win over the plan's choice. When that line names another host than yours, say so and start it in the
+  background.
+- **The branch.** Pass the name the owner gives as `--branch <name>`, used as written; it may be the current
+  branch, an existing work branch or a new one, which starts from the remote's default branch. Pass how they
+  want it named as `--branch-instruction "<their words>"`. With neither, do not ask: you name it yourself, as
+  the `ok branch-name` line below says. Git refuses a branch another worktree holds; relay its message.
 - **A member's settings** ("with my settings", "use bob's settings"): add `--settings <name>`, which lays
   `settings/<name>.json` over the team's rules for that shift alone.
 - **In the background** ("start it in the background", "run it on its own"): add `--background` and stop
@@ -182,11 +184,15 @@ its worktree:
 "$NIGHTSHIFT_PLUGIN_ROOT/runtime/ns" start-preflight --phase worktree
 ```
 
-Two lines of these phases, which `start-shift` prints as well, hold for the whole shift:
+Three lines of these phases, which `start-shift` prints as well, are yours to act on:
 
 - `ok worktree <path> branch <branch>` names where the shift works: do every item there, with
   commands run inside that path and files edited under it, never in the owner's checkout. `none`, `host`
   or `not-applicable` means the shift works in the work target as usual.
+- `ok branch-name` leaves the branch's name to you. Once the session is bound, and before the first commit or
+  the first agent, choose a short one from what the plan builds, what the owner said about it, and the way
+  this repository names its branches (`git branch -a`, the contributor guide), and run the command the line
+  gives. If it is refused twice, go on with the name the branch has.
 - `ok character` means the plan gives you, the Coordinator, a character or skills: run the command it
   names and work as it says.
 
