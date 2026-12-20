@@ -86,6 +86,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # The list names each module by its local time, so it serves in the zone the tests run in.
+          tzutil /s "Arabian Standard Time"
           $env:PSModuleAnalysisCachePath = "$env:GITHUB_WORKSPACE\core\target\powershell-commands"
           ./tests/windows/list-commands.ps1
       - name: Compile the core's lint
