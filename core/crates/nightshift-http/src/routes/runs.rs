@@ -296,6 +296,9 @@ fn one(project_id: &str, run_id: &str) -> Answer {
         } else {
             json!([])
         };
+        if let Some(watch) = run_actions::watch_state(&project, &run) {
+            body["watch"] = json!(watch);
+        }
         Ok(body)
     });
     match read {

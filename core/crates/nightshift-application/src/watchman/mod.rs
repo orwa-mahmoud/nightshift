@@ -5,6 +5,7 @@
 //! What differs between hosts is behind [`WatchHost`].
 
 mod antigravity;
+mod blocked;
 mod claude;
 mod codex;
 mod cursor;
@@ -15,6 +16,7 @@ pub(crate) use cursor::worker_ended;
 pub use start::run;
 pub(crate) use start::shipped;
 
+use blocked::Block;
 use revival::{pause, revive, switch_coordinator};
 
 use std::path::{Path, PathBuf};
@@ -25,6 +27,7 @@ use nightshift_infra::process::{self, Alive};
 use nightshift_infra::shift_end::rule;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::waiting::{self, Agents, Waiting};
 use nightshift_infra::watch::{self, Growth, Install};
 use nightshift_infra::{coordinator, idle, lease, punch_file, shift_log, shift_records, usage};
 
@@ -337,6 +340,18 @@ impl Watch {
         self.note("recovery-scope-unavailable", "");
     }
 
+    /// Let the pid file go, when it is this watchman's.
+    fn let_go(&self) {
+        if watch::holds(&self.pidfile) {
+            if let Err(e) = std::fs::remove_file(&self.pidfile) {
+                eprintln!(
+                    "nightshift: {} was not removed: {e}",
+                    self.pidfile.display()
+                );
+            }
+        }
+    }
+
     /// Refresh the work-target link a revival starts in.
     pub fn link_work_target(&self) {
         if let Err(e) = nightshift_infra::setup::ensure_work_target_link(&self.site) {
@@ -409,13 +424,58 @@ impl Pace {
     }
 }
 
+/// How often a wait for agents looks whether it is over, in seconds.
+const WAIT_LOOK: u64 = 15;
+
+/// Sleep until the next wake. With no session left to be told, a wait for agents ends the sleep
+/// as soon as one of them ends, so the coordinator is brought back for it at once.
 fn sleep_for(w: &Watch, pace: &Pace) {
     let base = std::env::var("NIGHTSHIFT_WATCH_SLEEP")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
         .unwrap_or(w.interval_min * 60);
     let seconds = base * pace.wait_min / w.interval_min.max(1);
-    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let mut left = seconds;
+    while left > 0 {
+        let nap = left.min(WAIT_LOOK);
+        std::thread::sleep(std::time::Duration::from_secs(nap));
+        left -= nap;
+        if pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none() {
+            return;
+        }
+    }
+}
+
+/// The standby of a session that waits for the agents of its shift.
+const WAITS: &str = "agents";
+
+/// What the shift waits for, when it is only for agents with processes of their own.
+fn waits(w: &Watch) -> Option<Waiting> {
+    waiting::only_for(&w.site, Agents::Processes)
+}
+
+/// A session that ended its turn, or ended, because nothing is left to do but wait for agents: it
+/// is not revived while they work. `false` for any other session.
+fn waits_for_agents(w: &Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> bool {
+    let Some(wait) = waits(w) else {
+        return false;
+    };
+    if !matches!(h.verdict(w, true).0.as_str(), "dead" | "silent") {
+        return false;
+    }
+    let grace = i64::try_from(w.interval_min * 60).unwrap_or(i64::MAX);
+    idle::rest(&w.site, &h.transcript(w), &w.live_pids(), grace);
+    pace.standby(
+        w,
+        WAITS,
+        "silent-standby",
+        &format!(
+            "every open item waits for {} agent(s) at work — standing by until one of them ends",
+            wait.agents
+        ),
+        "",
+    );
+    true
 }
 
 /// What a wake decided: stand down with this code, or carry on.
@@ -458,35 +518,28 @@ fn watch_loop(w: &mut Watch, h: &mut dyn WatchHost) -> u8 {
 }
 
 /// The armed marker gone, or the last worker ended blocked: `Some` ends the watch.
-fn disarmed_or_blocked(w: &Watch, h: &dyn WatchHost) -> Option<u8> {
+fn disarmed_or_blocked(w: &Watch, h: &dyn WatchHost) -> Option<Wake> {
     if !w.exists("armed") {
         w.note("owner-disarm", "");
         w.log("watchman: the armed marker is gone — standing down");
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
-    if w.plain("worker-blocked") {
-        let host = shift_records::session_host(&w.site);
-        let limited = nightshift_infra::host_adapter::for_host(&host)
-            .is_some_and(|a| a.limit_turn_ended(&w.limit_record(h), false));
-        if limited {
-            if let Some(f) = w.path("worker-blocked") {
-                if let Err(e) = std::fs::remove_file(&f) {
-                    eprintln!("nightshift: {} was not removed: {e}", f.display());
-                }
-            }
-        } else {
-            w.note("stand-down", "the last worker ended blocked");
-            w.log("watchman: the last worker ended blocked and parked why — not reviving until Start is run again");
-            return Some(0);
-        }
+    match blocked::look(w, h) {
+        Block::Clear => None,
+        Block::Holds => Some(Wake::Next),
+        Block::StandsDown => Some(Wake::Exit(0)),
     }
-    None
 }
 
-/// The stand-downs every wake checks first. `Some` ends the watch.
-fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<u8> {
-    if let Some(code) = disarmed_or_blocked(w, h) {
-        return Some(code);
+/// The stand-downs every wake checks first. `Some` ends the watch, or this wake alone while a
+/// blocked worker's shift still has agents at work.
+fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<Wake> {
+    // An order to stop, an ended shift and a deadline are settled whatever blocked the worker.
+    let over = shift_over(w).is_some() || w.plain("ended");
+    if !over || !w.exists("armed") {
+        if let Some(wake) = disarmed_or_blocked(w, h) {
+            return Some(wake);
+        }
     }
     if !watch::holds(&w.pidfile) {
         if is_plain_file(&w.pidfile) {
@@ -496,20 +549,20 @@ fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<u8> {
             w.note("stand-down", "watchman pidfile gone");
             w.log("watchman: the watchman pidfile is gone — standing down");
         }
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
     if w.exists("stop") && !h.stop_clocks_out() {
         w.note("owner-stop", "");
         w.log("watchman: stop-work order — standing down");
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
     if w.plain("ended") {
         w.note("completed", "");
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
     if !w.exists("punch-list") {
         w.note("stand-down", "punch list missing");
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
     let owner = shift_records::session_host(&w.site);
     if owner != w.host {
@@ -517,7 +570,7 @@ fn stand_downs(w: &Watch, h: &dyn WatchHost) -> Option<u8> {
         w.log(&format!(
             "watchman: shift is owned by {owner} — standing down"
         ));
-        return Some(0);
+        return Some(Wake::Exit(0));
     }
     None
 }
@@ -568,11 +621,7 @@ fn settle(w: &Watch) -> Result<(), Option<u8>> {
             Err(None)
         }
         Install::StandDown { reason, message } => {
-            let cmd = nightshift_infra::installs::watchman_start_command(
-                w.host,
-                &w.project,
-                Some(&w.root),
-            );
+            let cmd = nightshift_infra::watchman_start::command(&w.site, Some(&w.root));
             let code = if reason == "hooks-unusable" {
                 "install-mismatch"
             } else {
@@ -640,8 +689,8 @@ fn clock_out(w: &mut Watch, h: &mut dyn WatchHost, why: &str, pace: &mut Pace) -
 }
 
 fn wake(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
-    if let Some(code) = stand_downs(w, h) {
-        return Wake::Exit(code);
+    if let Some(done) = stand_downs(w, h) {
+        return done;
     }
     match settle(w) {
         Ok(()) => {}
@@ -715,6 +764,9 @@ fn verdict_after_limits(w: &Watch, verdict: String) -> String {
 }
 
 fn revive_or_stand_by(w: &mut Watch, h: &mut dyn WatchHost, pace: &mut Pace) -> Wake {
+    if waits_for_agents(w, h, pace) {
+        return Wake::Next;
+    }
     let (raw, mut reset) = h.verdict(w, false);
     let mut verdict = verdict_after_limits(w, raw);
     if matches!(verdict.as_str(), "alive" | "esc" | "tabs") {

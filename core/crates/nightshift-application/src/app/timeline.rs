@@ -128,7 +128,11 @@ fn read_shift(
     let usage = at("usage")?;
     let ledger_dir = at("item-sessions")?;
     let own_dir = at("parked")?;
-    let own = read_all(&own_dir, file_names(&own_dir, is_decision)?)?;
+    // Where a decision was carried from stays only a reference to it.
+    let own: Vec<(String, String)> = read_all(&own_dir, file_names(&own_dir, is_decision)?)?
+        .into_iter()
+        .filter(|(_, text)| !nightshift_domain::carry::is_reference(text))
+        .collect();
     let carried_dir = project
         .join(STATE_FOLDER)
         .join(shared(table, "project-decisions")?);

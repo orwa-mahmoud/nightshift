@@ -323,7 +323,7 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
     if let Some(why) = crate::host_registry::worker_unavailable(&request.host) {
         return Err(StartError::Unavailable(why));
     }
-    let env = super::agents::environment_for(&request.host, request.connection.as_deref())
+    let env = super::agents::worker_environment(&request.host, request.connection.as_deref())
         .map_err(StartError::Unavailable)?;
     start(project, request, &env).map_err(|e| {
         let words = hosts::field(&request.host, "UNTRUSTED_WORDS").filter(|w| !w.is_empty());
@@ -337,7 +337,7 @@ pub fn checked_start(project: &Path, request: &Start) -> Result<Started, StartEr
 }
 
 /// A request to arm a shift's watchman, checked: the provider connection a revived worker runs
-/// on; an empty body is the host's default one.
+/// on; an empty body is the one the shift was started on.
 ///
 /// # Errors
 /// The field that cannot take its value.
@@ -346,6 +346,25 @@ pub fn parse_watch(body: Option<&Value>) -> Result<Option<String>, Invalid> {
         return Ok(None);
     };
     connection_of(&object(body, &["connection"])?)
+}
+
+/// How the running shift `run` is watched, by the contract's word; `None` for any other run.
+#[must_use]
+pub fn watch_state(project: &Path, run: &Run) -> Option<&'static str> {
+    if run.role != Role::Shift || run.state != RunState::Armed {
+        return None;
+    }
+    let site = nightshift_infra::site::Site::open(project, None)
+        .ok()?
+        .for_shift(&run.run_name);
+    let state = if nightshift_infra::watchman_start::watching(&site).at_work() {
+        "watched"
+    } else if nightshift_infra::watchman_start::turned_off(&site) {
+        "off"
+    } else {
+        "unwatched"
+    };
+    Some(super::contract::value("SHIFT_WATCH", state))
 }
 
 /// Arm the watchman of the running shift `run`, on the host that works it.
@@ -366,7 +385,7 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
     let site = Site::open(project, None)
         .map_err(|e| refused(&format!("the project's records cannot be read: {e}")))?
         .for_shift(&run.run_name);
-    if start_watchman::turned_off(&site) {
+    if nightshift_infra::watchman_start::turned_off(&site) {
         return Err(refused(
             "watchMinutes is 0 in the project's rules, so its shifts run without a watchman",
         ));
@@ -374,7 +393,12 @@ pub fn arm_watchman(project: &Path, run: &Run, connection: Option<&str>) -> Resu
     let Some(host) = nightshift_infra::shift_records::recorded_host(&site) else {
         return Err(refused("no agent works this shift yet"));
     };
-    let mut env = super::agents::environment_for(&host, connection).map_err(|why| refused(&why))?;
+    // The shift's own record names the connection it was started on; a request may name another.
+    let mut env = match connection {
+        Some(named) => super::agents::worker_environment(&host, Some(named)),
+        None => Ok(Vec::new()),
+    }
+    .map_err(|why| refused(&why))?;
     env.push(("NIGHTSHIFT_SHIFT".to_owned(), run.run_name.clone()));
     let path = project.to_string_lossy();
     let a = args(&["start-watchman", "--project", &path, "--host", &host]);

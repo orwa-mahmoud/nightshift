@@ -7,6 +7,7 @@ mod hardhat;
 mod prompt_expansion;
 mod prompt_submit;
 mod pulse;
+mod rearm;
 mod session_end;
 mod session_start;
 mod subagent_stop;

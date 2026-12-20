@@ -4,16 +4,20 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use nightshift_infra::site::Site;
-use nightshift_infra::watchman_start::{holder, live_for_project, state_dir_owner};
+use nightshift_infra::watchman_start::{holder, live_for_project, state_dir_owner, turned_off};
+use nightshift_infra::worker::{connection, CONNECTION_ENV};
 use nightshift_infra::{clock, hosts, process, workspace};
 
 const USAGE: &str = include_str!("../../usage/start-watchman.txt");
 
 /// What opens each of this verb's own lines.
 const SAYS: &str = "start-watchman: ";
+/// How often a watchman on its way out is looked at again, a tenth of a second apart.
+const STANDS_DOWN_TRIES: u32 = 20;
 
 fn fail(message: &str, code: u8) -> u8 {
     eprintln!("start-watchman: {message}");
@@ -64,26 +68,76 @@ pub(crate) fn why_not_armed(said: &str) -> String {
     }
 }
 
-/// Whether the owner turned the watchman off for this shift: `watchMinutes` is 0.
-pub(crate) fn turned_off(site: &Site) -> bool {
-    nightshift_infra::shift_end::rule(site, "watchMinutes", "NIGHTSHIFT_WATCH").parse::<u64>()
-        == Ok(0)
+/// Start the watchman of the site's shift on `host` through this copy, and wait until it watches:
+/// what `ns start-watchman` answered.
+///
+/// # Errors
+/// Why it did not arm, in one line.
+pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("{SAYS}{e}"))?;
+    let out = Command::new(exe)
+        .args(["start-watchman", "--project"])
+        .arg(site.workspace())
+        .args(["--host", host])
+        .env(
+            "NIGHTSHIFT_SHIFT",
+            site.selected_shift().unwrap_or_default(),
+        )
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("{SAYS}{e}"))?;
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if out.status.success() {
+        Ok(said.lines().last().unwrap_or_default().to_owned())
+    } else {
+        Err(why_not_armed(&said))
+    }
 }
 
-/// `ns start-watchman --project DIR --host HOST [-- WATCHMAN-ARGS...]`.
+/// What the watchman's environment gains so a worker it revives runs on the connection the shift
+/// was started on; nothing when the caller set one, or the shift names none.
+fn connection_env(site: &Site, host: &str) -> Result<Vec<(String, String)>, String> {
+    let given = std::env::var_os(CONNECTION_ENV).is_some_and(|c| !c.is_empty());
+    std::env::remove_var(CONNECTION_ENV);
+    match connection(site, host).filter(|_| !given) {
+        Some(named) => crate::app::agents::environment_for(host, Some(&named)),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// A watchman of the shift already at work: the one its pid file names, or one that stands down
+/// now and has let its pid file go. The second is waited for, so a shift it leaves is not left
+/// unwatched.
+fn at_work(site: &Site, pidfile: &Path, run: &str) -> Option<String> {
+    for _ in 0..STANDS_DOWN_TRIES {
+        if let Some(pid) = holder(pidfile) {
+            return Some(pid);
+        }
+        live_for_project(site.workspace(), run)?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    live_for_project(site.workspace(), run)
+}
+
+/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut host, mut extra) = (String::new(), String::new(), Vec::new());
+    let mut named = super::named_shift();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--host") => {
+            a @ ("--project" | "--host" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"), 1);
                 };
-                if a == "--project" {
-                    v.clone_into(&mut project);
-                } else {
-                    v.clone_into(&mut host);
+                match a {
+                    "--project" => v.clone_into(&mut project),
+                    "--host" => v.clone_into(&mut host),
+                    _ => named = Some(v.clone()),
                 }
                 i += 2;
             }
@@ -122,7 +176,7 @@ pub fn run(args: &[String]) -> u8 {
             1,
         );
     };
-    let Ok(site) = Site::open(&ws, super::named_shift()) else {
+    let Ok(site) = Site::open(&ws, named) else {
         return fail(&format!("no .nightshift at {}", ws.display()), 1);
     };
     let mut run = String::new();
@@ -157,7 +211,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         return fail("this layout keeps no watchman files", 1);
     };
     let ws = site.workspace();
-    if let Some(pid) = holder(&pidfile).or_else(|| live_for_project(ws, run)) {
+    if let Some(pid) = at_work(site, &pidfile, run) {
         println!("watchman already watching (pid {pid})");
         return 0;
     }
@@ -165,6 +219,15 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         if let Err(e) = fs::create_dir_all(dir) {
             return fail(&format!("{} was not created: {e}", dir.display()), 2);
         }
+    }
+    let env = match connection_env(site, host) {
+        Ok(env) => env,
+        Err(why) => return fail(&why, 2),
+    };
+    let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    if !run.is_empty() {
+        // The workers it revives and their hooks read the shift from here.
+        env.push(("NIGHTSHIFT_SHIFT", run));
     }
     let log_from = fs::metadata(&log).map_or(0, |m| m.len());
     let line = format!(
@@ -196,7 +259,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     // The watchman is told its host by name; a worker it revives may run on another one.
     std::env::remove_var(hosts::HOST_ENV);
     let dir = std::env::current_dir().unwrap_or_else(|_| ws.to_path_buf());
-    let mut child = match process::detach(&dir, Some(&output), &argv, &[]) {
+    let mut child = match process::detach(&dir, Some(&output), &argv, &env) {
         Ok(c) => c,
         Err(e) => {
             return did_not_arm(
@@ -214,6 +277,11 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
             return 0;
         }
         if let Ok(Some(status)) = child.try_wait() {
+            // Another start came first: its watchman watches the shift.
+            if let Some(pid) = holder(&pidfile) {
+                println!("watchman already watching (pid {pid})");
+                return 0;
+            }
             let code = status
                 .code()
                 .map_or_else(|| "signal".to_owned(), |c| c.to_string());

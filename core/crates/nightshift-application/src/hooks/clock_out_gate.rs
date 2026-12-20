@@ -8,8 +8,7 @@
 use std::fs;
 use std::path::Path;
 
-use nightshift_domain::item_order::{self, Open};
-use nightshift_domain::punch::{self, ItemState};
+use nightshift_domain::punch;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::ownership::{self, Caller, Mode, Verdict};
@@ -17,9 +16,10 @@ use nightshift_infra::run_page::REVIEW_DISPOSITIONS;
 use nightshift_infra::shift_end::{self, rule};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::is_plain_file;
+use nightshift_infra::waiting::{self, Agents};
 use nightshift_infra::{
     allowance, clock, evidence, gate_usage, hook_io, hosts, list_history, progress, pulse,
-    shift_log, status, usage,
+    shift_log, status, usage, worker_block,
 };
 
 use super::Hook;
@@ -222,14 +222,11 @@ impl Gate<'_> {
         target.is_some_and(|t| clock::epoch_now() >= t)
     }
 
-    fn worker_release_due(&self) -> bool {
-        let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-        !nonce.is_empty()
-            && self
-                .path("worker-blocked")
-                .filter(|p| is_plain_file(p))
-                .and_then(|p| fs::read_to_string(p).ok())
-                .is_some_and(|t| t.lines().next() == Some(nonce.as_str()))
+    /// The lease nonce of this headless worker, when its launch is the one that is blocked.
+    fn blocked_launch(&self) -> Option<String> {
+        let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").ok()?;
+        (!nonce.is_empty() && worker_block::launch(&self.site).as_ref() == Some(&nonce))
+            .then_some(nonce)
     }
 
     /// Whether this is a headless worker and nothing moved since it was launched.
@@ -240,15 +237,13 @@ impl Gate<'_> {
 
     fn hold_worker_revival(&self) {
         let nonce = std::env::var("NIGHTSHIFT_LEASE_NONCE").unwrap_or_default();
-        if let Some(f) = self.path("worker-blocked") {
-            if let Err(e) = replace_marker(&f, &format!("{nonce}\n")) {
-                eprintln!("nightshift: {} was not written: {e}", f.display());
-            }
+        if let Err(e) = worker_block::set(&self.site, &nonce) {
+            eprintln!("nightshift: the worker's block was not written: {e}");
         }
     }
 
     fn blocked_worker_message(&self) -> String {
-        format!("Nothing has moved this shift since this headless session started: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: this session will be let go, and the watchman will not start another worker on this run until Start is run again.", self.site.name("parking-lot"))
+        format!("Nothing has moved this shift since this headless session started, or since it was last told so: no tick, no commit, no checkpoint, and nothing new in a receipt, the snag log or the shift log. Something blocks you that only the owner can clear (a refused folder, a permission prompt nobody can answer, a missing tool). Write it as one entry in {}: what you tried, what was refused, and what would unblock it. Then end your turn: unless the work moves again, this session will be let go, and the watchman will not start another worker on this shift until the owner takes a turn in its conversation or runs Start again.", self.site.name("parking-lot"))
     }
 
     fn long_unit_warn_due(&self, minutes: &str, stops: &progress::Stops) -> bool {
@@ -442,6 +437,9 @@ impl Gate<'_> {
         };
         for what in &stops.untold {
             self.log(&format!("progress could not be read in full: {what}; until it can, no stop attempt counts as stuck"));
+        }
+        for what in &stops.notes {
+            self.log(what);
         }
         let mut attempts = stops.attempts;
         if max > 0 {
@@ -703,22 +701,27 @@ fn clock_out_done(gate: &Gate<'_>) -> Answer {
     gate.end_and_stop(&format!("shift done: {}/{}", gate.ticked, gate.total()))
 }
 
-/// A headless worker told to park what blocks it is let go at its next stop, unless its turn
-/// ended at a usage limit: then the hold is dropped so the watchman can retry after the reset.
+/// A headless worker told to park what blocks it is let go at its next stop, unless the shift
+/// moved since: then the block is gone and the worker is measured from where the work stands now.
+/// One whose turn ended at a usage limit is no block either, and the watchman retries it after the
+/// reset.
 fn release_blocked_worker(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
-    if !gate.worker_release_due() {
-        return None;
-    }
+    let nonce = gate.blocked_launch()?;
     let hook = gate.hook;
     if hook.adapter.limit_turn_ended(transcript, false) {
-        if let Some(f) = gate.path("worker-blocked") {
-            if let Err(e) = fs::remove_file(&f) {
-                eprintln!("nightshift: {} was not removed: {e}", f.display());
-            }
-        }
+        // Gone already is as good.
+        let _ = worker_block::lift(&gate.site, &nonce);
         return None;
     }
-    gate.log("blocked worker released — it moved nothing since its launch; no revival until Start is run again");
+    if let Some(what) = worker_block::moved(&gate.site, &nonce) {
+        let _ = worker_block::lift(&gate.site, &nonce);
+        progress::mark_launch(&gate.site, &nonce);
+        gate.log(&format!(
+            "blocked worker went on — new work in {what}; it stays on the shift"
+        ));
+        return None;
+    }
+    gate.log("blocked worker released — it moved nothing since its launch; no revival until the owner's next turn in its conversation, or Start");
     nightshift_infra::events::record(
         &gate.site,
         &nightshift_infra::events::writer(&format!("session-{}", hook.input.session_id)),
@@ -761,7 +764,8 @@ fn release_at_limit(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
 
 /// A coordinator waiting on its own subagents has not stopped: the host wakes it when they
 /// report, and the watchman counts their work as the session's. One that stopped writing for the
-/// idle window no longer counts, so a hung subagent falls back to the usual hold.
+/// idle window no longer counts, so a hung subagent falls back to the usual hold, and so does one
+/// whose every subagent works an item while another item could start.
 fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
     let hook = gate.hook;
     if hook.input.transcript.is_empty() {
@@ -775,6 +779,12 @@ fn release_for_subagents(gate: &Gate<'_>, transcript: &Path) -> Option<Answer> {
     if live == 0 {
         return None;
     }
+    // One at work on no item of its own helps with the item in hand. When each has an item, the
+    // coordinator's hands are free for another that can start.
+    let handed_out = waiting::subagents_at_work(&gate.site);
+    if live <= handed_out && waiting::only_for(&gate.site, Agents::All).is_none() {
+        return None;
+    }
     gate.log(&format!("waiting on {live} subagent(s) still at work — stop released with {} open; the host wakes the session when they report", gate.open));
     Some(Answer::Release)
 }
@@ -786,25 +796,10 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     if !resumed_after_waiting(gate) {
         return None;
     }
-    let worked = nightshift_infra::agents::worked_items(&gate.site, &gate.site.selected_shift()?);
-    let list = fs::read_to_string(gate.path("punch-list")?).ok()?;
-    let open: Vec<Open> = nightshift_domain::run_records::items(Some(&list))
-        .into_iter()
-        .filter(|item| item.state == ItemState::Open)
-        .map(|item| Open {
-            number: item.number,
-            at_work: worked.contains(&item.id),
-            after: item.after,
-        })
-        .collect();
-    if !item_order::all_wait(&open) {
-        return None;
-    }
-    let behind = open.iter().filter(|item| !item.at_work).count();
+    let wait = waiting::only_for(&gate.site, Agents::All)?;
     gate.log(&format!(
-        "waiting on {} helper(s) still at work, {behind} item(s) after theirs — stop released with {} open; the shift stays armed",
-        worked.len(),
-        gate.open
+        "waiting on {} helper(s) still at work, {} item(s) after theirs — stop released with {} open; the shift stays armed",
+        wait.agents, wait.behind, gate.open
     ));
     Some(Answer::Release)
 }
@@ -817,10 +812,7 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
 /// it go.
 fn resumed_after_waiting(gate: &Gate<'_>) -> bool {
     let headless = std::env::var_os("NIGHTSHIFT_LEASE_NONCE").is_some_and(|n| !n.is_empty());
-    headless
-        || gate
-            .path("watchman")
-            .is_some_and(|file| nightshift_infra::watchman_start::holder(&file).is_some())
+    headless || nightshift_infra::watchman_start::watching(&gate.site).at_work()
 }
 
 /// Nothing released the stop: the stall and long-unit checks, then the hold that re-injects the

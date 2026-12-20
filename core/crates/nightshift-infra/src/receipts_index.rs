@@ -31,10 +31,17 @@ fn is_link(path: &Path) -> bool {
 /// local day it armed, else today.
 #[must_use]
 pub fn shift_date(site: &Site) -> String {
-    if let Some(text) = site
-        .path("punch-list")
-        .and_then(|p| fs::read_to_string(p).ok())
-    {
+    shift_date_of(
+        site.path("punch-list").as_deref(),
+        site.path("shift-policy").as_deref(),
+        crate::usage::dir(site).as_deref(),
+    )
+}
+
+/// As [`shift_date`], from a shift's punch list, policy and usage folder wherever they are kept.
+#[must_use]
+pub fn shift_date_of(punch: Option<&Path>, policy: Option<&Path>, usage: Option<&Path>) -> String {
+    if let Some(text) = punch.and_then(|p| fs::read_to_string(p).ok()) {
         if let Some(day) = text.lines().find_map(|l| l.strip_prefix("Date:")) {
             let day = day.trim_start_matches([' ', '\t']);
             let day = day.split(['\r', '\n']).next().unwrap_or("");
@@ -43,8 +50,7 @@ pub fn shift_date(site: &Site) -> String {
             }
         }
     }
-    let created = site
-        .path("shift-policy")
+    let created = policy
         .and_then(|p| fs::read_to_string(p).ok())
         .and_then(|t| {
             let at = t.find("\"createdAt\"")?;
@@ -61,7 +67,7 @@ pub fn shift_date(site: &Site) -> String {
     {
         return day;
     }
-    let armed = crate::usage::dir(site)
+    let armed = usage
         .and_then(|d| fs::read_to_string(d.join(nightshift_domain::layout::MARKS_FILE)).ok())
         .and_then(|m| {
             m.lines().find_map(|l| {

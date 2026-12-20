@@ -198,7 +198,7 @@ fn archive(site: &Site) -> u8 {
     let Some(rel) = site.layout().relative("shift-policy", "") else {
         return die("this layout keeps no shift policy", 2);
     };
-    let dest = dated.join(rel);
+    let dest = dated.join(nightshift_domain::layout::filed_rel(&rel));
     if dest.is_symlink() || dest.is_dir() {
         return die(&format!("refuse to write through {}", dest.display()), 2);
     }

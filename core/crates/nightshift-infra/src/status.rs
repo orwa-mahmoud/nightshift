@@ -21,6 +21,7 @@ use crate::records::first_line;
 use crate::run_page::{parking_entries, REVIEW_DISPOSITIONS};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
+use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
 use crate::{
     agents, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
@@ -219,46 +220,6 @@ pub fn removed_install(site: &Site, file: &Path, pid: &str) -> Option<String> {
     })
 }
 
-/// What watches the shift: the state line and the warnings that go with it.
-struct Watch {
-    state: String,
-    warnings: Vec<String>,
-}
-
-fn watchman(site: &Site) -> Watch {
-    let mut warnings = Vec::new();
-    let state = match site.path("watchman") {
-        Some(file) if fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) => {
-            "not a usable file".to_owned()
-        }
-        Some(file) if file.is_file() => {
-            watchman_pid_state(site, &file, &mut warnings).unwrap_or_else(|| "none".to_owned())
-        }
-        _ => "none".to_owned(),
-    };
-    Watch { state, warnings }
-}
-
-/// The state of the watchman whose pid the pidfile `file` names: alive, stale, or running from
-/// a removed install, which also warns. `None` when the file names no pid.
-fn watchman_pid_state(site: &Site, file: &Path, warnings: &mut Vec<String>) -> Option<String> {
-    let pid: String = line_of(Some(file.to_path_buf()), 0)
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    if pid.is_empty() || !pid.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    if process::pid_alive(&pid) != process::Alive::Yes {
-        return Some(format!("stale (pid {pid})"));
-    }
-    if let Some(w) = removed_install(site, file, &pid) {
-        warnings.push(w);
-        return Some(format!("running from a removed install (pid {pid})"));
-    }
-    Some(format!("alive (pid {pid})"))
-}
-
 /// The watch-reason fact: the code and what it means, noting a watchman no longer running.
 fn watch_reason_fact(site: &Site, watching: bool) -> String {
     let file = site.path("watch-reason");
@@ -432,7 +393,6 @@ pub fn report(site: &Site) -> String {
         (0, 0, 0)
     };
     let armed = site.path("armed").is_some_and(|p| p.is_file());
-    let watch_raw = watch_minutes_raw(site);
     let mut out = String::new();
     put!(
         out,
@@ -474,7 +434,7 @@ pub fn report(site: &Site) -> String {
     let checkpoint = worker::checkpoint_token(site);
     put!(out, "last checkpoint: {checkpoint}\n");
     put!(out, "stall attempts: {}\n\nfacts\n", stall_attempts(site));
-    facts(&mut out, site, &all, armed, open, &punch_text, &watch_raw);
+    facts(&mut out, site, &all, armed, open, &punch_text);
     out
 }
 
@@ -485,7 +445,6 @@ fn facts(
     armed: bool,
     open: usize,
     punch_text: &str,
-    watch_raw: &str,
 ) {
     fact(out, "schema", &version_text(site).unwrap_or_default());
     run_lines(out, site, all);
@@ -517,7 +476,7 @@ fn facts(
         "deadline",
         &deadline(site).unwrap_or_else(|| "none (finite list)".to_owned()),
     );
-    shift_control(out, site, armed, open, watch_raw);
+    shift_control(out, site);
     work(out, site);
     receipt_facts(out, site);
     for line in transitions(&plain_text(site.path("shift-log")).unwrap_or_default(), 3) {
@@ -567,7 +526,7 @@ fn staged(out: &mut String, site: &Site, open: usize) {
     }
 }
 
-fn shift_control(out: &mut String, site: &Site, armed: bool, open: usize, watch_raw: &str) {
+fn shift_control(out: &mut String, site: &Site) {
     if site.path("stop").is_some_and(|p| p.is_file()) {
         let reason = line_of(site.path("stop").filter(|p| is_plain_file(p)), 0);
         if reason.is_empty() {
@@ -586,17 +545,27 @@ fn shift_control(out: &mut String, site: &Site, armed: bool, open: usize, watch_
         "lease",
         if held { "held" } else { "absent or unowned" },
     );
-    let mut watch = watchman(site);
-    let watching = watch.state.starts_with("alive");
-    fact(out, "watch reason", &watch_reason_fact(site, watching));
-    fact(out, "watchman", &watch.state);
-    watch.warnings.extend(stuck_sentence(site));
-    let covered =
-        watching || watch.state == "not a usable file" || watch.state.starts_with("running");
-    if !covered && armed && open > 0 && watch_raw != "0" {
-        watch.warnings.push("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until ns start-watchman arms one again".to_owned());
+    let watching = watchman_start::watching(site);
+    let alive = matches!(watching, Watching::Alive(_));
+    fact(out, "watch reason", &watch_reason_fact(site, alive));
+    let state = match &watching {
+        Watching::Alive(pid) => format!("alive (pid {pid})"),
+        Watching::Removed(pid, _) => format!("running from a removed install (pid {pid})"),
+        Watching::Stale(pid) => format!("stale (pid {pid})"),
+        Watching::Unusable => "not a usable file".to_owned(),
+        Watching::None => "none".to_owned(),
+    };
+    fact(out, "watchman", &state);
+    let uncovered = matches!(watching, Watching::Stale(_) | Watching::None);
+    let mut warnings = match watching {
+        Watching::Removed(_, sentence) => vec![sentence],
+        _ => Vec::new(),
+    };
+    warnings.extend(stuck_sentence(site));
+    if uncovered && watchman_start::wanted(site) {
+        warnings.push(format!("the shift is armed with open items and nothing is watching it; a crash or usage limit will not be revived until a watchman is back. Run {}", watchman_start::command(site, None)));
     }
-    for warning in watch.warnings {
+    for warning in warnings {
         fact(out, "watchman warning", &warning);
     }
 }

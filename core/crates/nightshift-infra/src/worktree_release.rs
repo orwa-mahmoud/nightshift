@@ -13,6 +13,7 @@ use nightshift_domain::worktree_keep::{is_build_output, Keep, Pending};
 use crate::git::{common_dir, exchange, succeeds, toplevel};
 use crate::records::field;
 use crate::state_dir::is_plain_file;
+use crate::workspace::{workspace_root, LINK_FILE};
 
 /// What became of one recorded worktree: a line for the report, or one naming why it stays.
 #[derive(Debug, PartialEq, Eq)]
@@ -38,10 +39,22 @@ fn clear(record: &Path) {
     }
 }
 
-/// Release the worktree `record` names. `kind` (shift, agent or reviewer) is how the line names
-/// it. A folder or branch already gone clears the record.
+/// Whether the worktree `path` of `checkout` belongs to `workspace`: it is kept inside it, its
+/// repository is, or that repository's link names it. The records of a project that was copied
+/// still hold the paths of the one it was copied from, whose worktrees are not the copy's.
+fn belongs(workspace: &Path, path: &Path, checkout: &Path) -> bool {
+    let own = resolved(workspace);
+    let inside = |p: &Path| resolved(p).starts_with(&own);
+    inside(path)
+        || inside(checkout)
+        || fs::symlink_metadata(checkout.join(LINK_FILE)).is_ok()
+            && workspace_root(checkout).is_ok_and(|named| resolved(&named) == own)
+}
+
+/// Release the worktree `record` names, when it belongs to `workspace`. `kind` (shift, agent or
+/// reviewer) is how the line names it. A folder or branch already gone clears the record.
 #[must_use]
-pub fn release(record: &Path, kind: &str) -> Released {
+pub fn release(workspace: &Path, record: &Path, kind: &str) -> Released {
     if !is_plain_file(record) {
         return Released::Untouched;
     }
@@ -82,6 +95,12 @@ pub fn release(record: &Path, kind: &str) -> Released {
     if !succeeds(co, &["merge-base", "--is-ancestor", &branch, "HEAD"]) {
         return Released::Kept(format!(
             "kept the {kind} worktree {path}: branch {branch} is not merged into {checkout}"
+        ));
+    }
+    if !belongs(workspace, wt, co) {
+        return Released::Kept(format!(
+            "kept the {kind} worktree {path}: it belongs to a project outside {}",
+            workspace.display()
         ));
     }
     // Git deletes ignored files with the worktree without a word, a private one included.
@@ -503,6 +522,7 @@ pub fn remove(w: &BuilderWorktree, standing: &dyn Fn() -> Standing) -> Removal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nightshift_domain::layout::STATE_FOLDER;
     use std::cell::Cell;
 
     const IGNORES: &str = "target/\nnode_modules\n.env\nnotes.txt\n";
@@ -682,14 +702,36 @@ mod tests {
         let bench = Bench::merged("filed-private");
         fs::write(bench.wt().join(".env"), "KEY=1\n").expect("written");
         let record = bench.root.join("record");
-        match release(&record, "shift") {
+        match release(&bench.root, &record, "shift") {
             Released::Kept(why) => assert!(why.contains(".env"), "{why}"),
             other => panic!("it was not kept: {other:?}"),
         }
         assert!(bench.wt().join(".env").is_file() && record.is_file());
         fs::remove_file(bench.wt().join(".env")).expect("removed");
-        assert!(matches!(release(&record, "shift"), Released::Removed(_)));
+        assert!(matches!(
+            release(&bench.root, &record, "shift"),
+            Released::Removed(_)
+        ));
         assert!(!bench.wt().exists());
+    }
+
+    #[test]
+    fn filing_in_a_copy_of_a_project_leaves_the_worktrees_of_the_original() {
+        let bench = Bench::merged("copied");
+        let copy = std::env::temp_dir().join(format!("ns-wt-copy-{}", std::process::id()));
+        fs::create_dir_all(&copy).expect("made");
+        let record = copy.join("record");
+        fs::copy(bench.root.join("record"), &record).expect("copied");
+        let done = release(&copy, &record, "shift");
+        assert!(matches!(&done, Released::Kept(_)), "{done:?}");
+        assert!(bench.wt().join("b.txt").is_file());
+        // A repository outside the workspace that links to it is the workspace's own.
+        fs::create_dir_all(copy.join(STATE_FOLDER)).expect("made");
+        let link = format!("{}\n", resolved(&copy).display());
+        fs::write(bench.repo().join(LINK_FILE), link).expect("linked");
+        let done = release(&copy, &record, "shift");
+        assert!(matches!(&done, Released::Removed(_)), "{done:?}");
+        fs::remove_dir_all(&copy).expect("removed");
     }
 
     #[test]
