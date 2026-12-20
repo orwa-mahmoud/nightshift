@@ -141,7 +141,7 @@ pub fn run(args: &[String]) -> u8 {
         if asked.json {
             println!("{}", preview_json(&site, &preview));
         } else {
-            print_preview(&site, &preview);
+            print_preview(&site, &preview, asked.basis);
         }
         return 0;
     }
@@ -254,7 +254,7 @@ fn preview_json(site: &Site, p: &Preview) -> Value {
     })
 }
 
-fn print_preview(site: &Site, p: &Preview) {
+fn print_preview(site: &Site, p: &Preview, basis: Basis) {
     let s = &p.settings;
     println!("Nightshift retention preview");
     println!("Workspace:      {}", site.workspace().display());
@@ -324,7 +324,11 @@ fn print_preview(site: &Site, p: &Preview) {
             .iter()
             .map(|j| format!("--approve {}:{}", j.unit.fingerprint, j.unit.rel))
             .collect();
-        println!("  ns retain-history --apply {}", approvals.join(" "));
+        let flag = match basis {
+            Basis::Policies => "",
+            Basis::Condensed => "--condensed ",
+        };
+        println!("  ns retain-history {flag}--apply {}", approvals.join(" "));
         println!("Add --export DIR to write them to a verified archive first.");
     }
 }

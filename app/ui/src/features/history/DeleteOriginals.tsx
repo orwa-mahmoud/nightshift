@@ -53,6 +53,11 @@ const Original = ({ summary, preview, chosen, onChoose }: Readonly<{ summary: De
           {kept === undefined ? t("originals.noRecords") : tHealth(`retention.why.${kept.why}`)}
         </Text>
       )}
+      {summary.missing.length === 0 && kept !== undefined && kept.detail !== "" && (
+        <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+          {kept.detail}
+        </Text>
+      )}
     </Stack>
   );
 };
