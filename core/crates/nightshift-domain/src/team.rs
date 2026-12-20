@@ -1,4 +1,4 @@
-//! Who works a plan's run: the agent that coordinates it, how many agents may work at once and
+//! Who works a plan's shift: the agent that coordinates it, how many agents may work at once and
 //! which agents they are. Each is a line under the contract's `## Shift`, so a plan starts with the
 //! same people from the app, a conversation and a terminal.
 

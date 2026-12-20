@@ -899,7 +899,7 @@ fn settle(h: &Agent, pid: u32) -> Result<(), u8> {
     Err(super::refuse(&verdict, Some(&repair)))
 }
 
-/// The host program an agent's worker runs, at the launch scope; a custom worker has none.
+/// The host program an agent's worker runs, at the launch scope; a custom agent has none.
 fn host_program(h: &Agent, custom: Option<&worker::Custom>) -> Result<(String, String), u8> {
     let o = h.o;
     Ok(if custom.is_some() {

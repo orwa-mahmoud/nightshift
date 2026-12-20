@@ -106,7 +106,7 @@ pub struct Found {
     modified: Option<SystemTime>,
     pub verdict: Verdict,
     pub depends: Vec<String>,
-    /// The runs whose shift logs record what happens to it.
+    /// The shifts whose shift logs record what happens to it.
     runs: Vec<String>,
 }
 
@@ -308,7 +308,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
         let site = Site::open(workspace, Some(run.run_name.clone())).map_err(|e| e.to_string())?;
         scan.look_run(&table, &site, run);
     }
-    // What every shift shares is as settled as the least settled run.
+    // What every shift shares is as settled as the least settled shift.
     let every: Vec<Standing> = all.iter().map(standing).collect();
     let covered: Vec<String> = chosen.iter().map(|r| r.run_name.clone()).collect();
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
@@ -316,7 +316,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     Ok(scan.pass)
 }
 
-/// The worktree a done run left, with its branch and the changes still in it.
+/// The worktree a done shift left, with its branch and the changes still in it.
 fn worktree(site: &Site, run: &Run) -> Option<Worktree> {
     let record = run_path(site, run, "shift-worktree")?;
     let path = fs::read_to_string(record)

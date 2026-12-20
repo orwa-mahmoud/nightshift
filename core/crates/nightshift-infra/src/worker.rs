@@ -395,7 +395,7 @@ pub fn checkpoint_token(site: &Site) -> String {
         .unwrap_or_else(|| "none".to_owned())
 }
 
-/// Start a headless worker on the site's run and return its pid. The lease is taken first and
+/// Start a headless worker on the site's shift and return its pid. The lease is taken first and
 /// the process attached to it, the shift's worker-result names the host, its session and choice,
 /// and the wrapper records how the worker ended.
 ///

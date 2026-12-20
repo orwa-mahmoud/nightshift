@@ -1,4 +1,4 @@
-//! Messages between the owner and a running shift: one file per run that both sides append to and
+//! Messages between the owner and a running shift: one file per shift that both sides append to and
 //! nobody rewrites, the owner's lines under `## Owner · <time>` and the worker's under
 //! `## Agent · <time>`, the text between headings kept exactly as written.
 

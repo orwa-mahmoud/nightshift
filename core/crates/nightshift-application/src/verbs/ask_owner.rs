@@ -136,7 +136,7 @@ fn shown(site: &Site, shared: &Path, run: Option<&Path>, for_run: bool) -> Strin
         }
     };
     // A shift's settings are the ones its shift reads. The project's are the shared file's own,
-    // whatever run happens to be selected.
+    // whatever shift happens to be selected.
     let own = |key: &str| shared_block.get(key);
     let values = if for_run {
         [

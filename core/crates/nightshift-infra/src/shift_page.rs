@@ -1,4 +1,4 @@
-//! A shift's overview page, `runs/<run>/README.md`: its state, times, branch, items with their
+//! A shift's overview page, `shifts/<shift>/README.md`: its state, times, branch, items with their
 //! receipts, open decisions and links to its records. Also the parking-entries cache the page and
 //! the decision readers share: every decision file as a parking-lot bullet.
 

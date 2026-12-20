@@ -86,7 +86,7 @@ impl Site {
         selected_shift(&self.state, self.named_shift.as_deref())
     }
 
-    /// The shift the selected shift helps, when it is an agent; `None` for a shift's own run.
+    /// The shift the selected shift helps, when it is an agent; `None` for the shift itself.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
         let run = self.selected_shift().filter(|r| !r.is_empty())?;

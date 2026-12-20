@@ -292,7 +292,7 @@ fn end_watchman(site: &Site) {
 }
 
 /// Clock out an agent: its contract, deadline and policy belong to the parent, which ends
-/// them; the agent closes its own run and logs in its parent's shift log.
+/// them; the agent closes its own records and logs in its parent's shift log.
 fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
     let agent = site.selected_shift().unwrap_or_default();
     let (Some(ended), Some(armed)) = (site.path("ended"), site.path("armed")) else {

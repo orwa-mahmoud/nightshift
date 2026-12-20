@@ -149,7 +149,7 @@ fn reconcile(dest: &Path, run_dir: &Path) -> Reconciled {
     r
 }
 
-/// Why an interrupted archive of the journal's run cannot be touched now: a live writer.
+/// Why an interrupted archive of the journal's shift cannot be touched now: a live writer.
 fn live_writer(site: &Site) -> Option<String> {
     if site.path("armed").is_some_and(|p| p.exists()) {
         return Some("its shift is armed".to_owned());

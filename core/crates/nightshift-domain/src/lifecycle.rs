@@ -84,7 +84,7 @@ impl Writer {
 pub enum Release {
     /// Never: only its producer or the owner removes it.
     Kept,
-    /// Its run finished or was filed, and nothing works on it.
+    /// Its shift finished or was filed, and nothing works on it.
     ShiftEnded,
     /// The process that holds it is gone.
     HolderExited,

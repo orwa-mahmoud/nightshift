@@ -121,7 +121,7 @@ pub(super) fn work(r: &mut Report, site: &Site, origin: &Origin, seen: &mut Seen
     unusable
 }
 
-/// The work mode, whether Setup would propose another, and an artifact run's receipts. Returns
+/// The work mode, whether Setup would propose another, and an artifact shift's receipts. Returns
 /// whether the artifact receipts path is unusable.
 pub(super) fn work_mode_lines(r: &mut Report, site: &Site, mode: WorkMode) -> bool {
     r.fact(format!("work mode {}", mode.as_str()));
@@ -182,7 +182,7 @@ fn unused_repositories(r: &mut Report, site: &Site) {
     );
 }
 
-/// An artifact run's receipt count and latest receipt. Returns whether the receipts path is
+/// An artifact shift's receipt count and latest receipt. Returns whether the receipts path is
 /// unusable.
 pub(super) fn artifact_receipts(r: &mut Report, site: &Site) -> bool {
     let dir = receipts::dir(site);

@@ -15,7 +15,7 @@ use crate::state_dir::is_plain_file;
 /// The minutes a shift waits for an answer when no rule says.
 pub const DEFAULT_WAIT_MINUTES: u64 = 10;
 
-/// One `askOwner` value of the rules in force for the site's run.
+/// One `askOwner` value of the rules in force for the site's shift.
 fn rule(site: &Site, key: &str) -> Option<String> {
     site.path("rules")
         .filter(|r| r.is_file())

@@ -16,7 +16,7 @@ pub const FILE: &str = "review.md";
 /// Where a shift notes the comments it was already told about.
 const TOLD: &str = "reviews-told";
 
-/// The review record of the item whose receipt is `base`, in the site's run.
+/// The review record of the item whose receipt is `base`, in the site's shift.
 #[must_use]
 pub fn file(site: &Site, base: &str) -> PathBuf {
     crate::receipts::dir(site).join(base).join(FILE)
@@ -51,7 +51,7 @@ pub struct Waiting {
     pub comment: Comment,
 }
 
-/// Every comment of the workspace's runs that still waits for the agent: the questions and
+/// Every comment of the workspace's shifts that still waits for the agent: the questions and
 /// requests with no reply, on any shift's receipts, since a finished shift's are for the next shift.
 #[must_use]
 pub fn waiting(site: &Site) -> Vec<Waiting> {

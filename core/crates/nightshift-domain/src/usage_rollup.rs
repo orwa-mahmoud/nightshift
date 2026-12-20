@@ -1,4 +1,4 @@
-//! Time and tokens added up from session lines: in all, by project, run, model and teammate. A
+//! Time and tokens added up from session lines: in all, by project, shift, model and teammate. A
 //! figure no line reported stays `None`, which is not zero.
 
 use std::cmp::Ordering;
@@ -74,7 +74,7 @@ fn by_text(a: &str, b: &str) -> Ordering {
         .then_with(|| a.cmp(b))
 }
 
-/// A session placed in the project, run and teammate its records name.
+/// A session placed in the project, shift and teammate its records name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
     pub project_id: String,

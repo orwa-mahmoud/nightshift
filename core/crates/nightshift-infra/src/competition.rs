@@ -20,7 +20,7 @@ pub const CANDIDATE: &str = "candidate-";
 /// Where a shift notes the verdicts it was already told about.
 pub const TOLD: &str = "competition-told";
 
-/// The competition record of the item whose receipt is `base`, in the site's run.
+/// The competition record of the item whose receipt is `base`, in the site's shift.
 #[must_use]
 pub fn file(site: &Site, base: &str) -> PathBuf {
     crate::receipts::dir(site).join(base).join(FILE)
@@ -61,7 +61,7 @@ pub fn save(file: &Path, label: &str, record: &Record) -> std::io::Result<()> {
     crate::write::replace(file, &competition::render(label, record))
 }
 
-/// The role, parent and item of the site's own run, when it is an agent of some kind.
+/// The role, parent and item of the site's own shift, when it is an agent of some kind.
 #[must_use]
 pub fn role_of(site: &Site) -> Option<(AgentRole, String, String)> {
     let run = site.selected_shift()?;
@@ -154,7 +154,7 @@ pub fn agents(site: &Site, parent: &str, item: &str, judges: bool) -> Vec<AgentN
     out
 }
 
-/// The candidates as the record keeps them: each candidate's seat, run, branch and commits, how it
+/// The candidates as the record keeps them: each candidate's seat, agent, branch and commits, how it
 /// ended, and its own account when it wrote one.
 #[must_use]
 pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candidate> {

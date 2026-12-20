@@ -180,7 +180,7 @@ mod tests {
             ..facts(Release::ShiftEnded, Standing::Finished)
         };
         assert!(matches!(judge(&young), Verdict::Skip(s) if s.contains("7 days")));
-        // However old, scratch of a working run stays.
+        // However old, scratch of a working shift stays.
         let old = Facts {
             age_days: 10_000,
             ..facts(Release::ShiftEnded, Standing::Working)

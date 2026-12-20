@@ -38,7 +38,7 @@ static SESSION_RUN: LazyLock<Regex> =
 static MESSAGE_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^##\s+(Owner|Agent|Worker)\s+·\s(.+)$").expect("compiles"));
 
-/// Where a shift is: in the live `runs/` folder, or filed under `archive/<folder>/runs/`. The
+/// Where a shift is: in the live `shifts/` folder, or filed in its own folder under `archive/`. The
 /// archive folder is named as the project's layout names it: a date, the shift's name, the date
 /// and the name, or `shift-<id>`, each with `-shift-N` for a repeat.
 #[derive(Debug, Clone, PartialEq, Eq)]

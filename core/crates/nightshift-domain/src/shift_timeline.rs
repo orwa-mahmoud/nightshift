@@ -448,7 +448,7 @@ fn session_item<'a>(name: &str, idx: &'a Index) -> Option<&'a ShiftItem> {
     RECEIPT_SUFFIX.captures(base).and_then(|c| idx.by_id(&c[1]))
 }
 
-/// What the agent whose own run worked this session of `item` was there for; `None` for the
+/// What the agent whose own session worked this session of `item` was there for; `None` for the
 /// shift's own worker.
 fn session_role(spend: &Spend, item: &ShiftItem) -> Option<AgentRole> {
     spend
@@ -475,7 +475,7 @@ fn from_sessions(name: &str, text: &str, receipt: bool, idx: &Index, into: &mut 
         let Some(spend) = session_spend::parse(line) else {
             continue;
         };
-        // A session an agent's own run worked is that agent at the item, not the coordinator. A
+        // A session an agent's own session worked is that agent at the item, not the coordinator. A
         // agent's session starts and ends the item it works, as its end already does; the agent
         // joining is the launch the shift log and its worker record name, so it is not counted
         // twice. A reviewer's session is the reviewer joining.

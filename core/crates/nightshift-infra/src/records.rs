@@ -1,4 +1,4 @@
-//! Small `field=value` records the runtime keeps under `run/`.
+//! Small `field=value` records the runtime keeps under `runtime/`.
 
 use std::fs;
 use std::path::Path;

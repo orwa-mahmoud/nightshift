@@ -97,7 +97,7 @@ pub struct Guard<'a> {
     control: RefCell<Option<Control>>,
 }
 
-/// Every guarded run's control files, item-sessions folders and the folders that hold them.
+/// Every guarded shift's control files, item-sessions folders and the folders that hold them.
 #[derive(Default)]
 struct Control {
     files: Vec<(String, PathBuf)>,
@@ -415,7 +415,7 @@ impl<'a> Guard<'a> {
         c
     }
 
-    /// The control files, session prefixes and shift folders of one guarded run, `None` being the
+    /// The control files, session prefixes and shift folders of one guarded shift, `None` being the
     /// site's own, added to `c`.
     fn run_control(&self, run: Option<&str>, ns: &Path, c: &mut Control) {
         let site = run.map_or_else(|| self.site.clone(), |r| self.site.for_shift(r));
@@ -531,7 +531,7 @@ impl<'a> Guard<'a> {
         self.candidate_hits(target, full)
     }
 
-    /// Whether a command forges or deletes a control file of any guarded run, deletes or moves
+    /// Whether a command forges or deletes a control file of any guarded shift, deletes or moves
     /// the punch list, or deletes a folder that holds control files.
     #[must_use]
     pub fn control_targeted(&self, cmd: &str) -> bool {

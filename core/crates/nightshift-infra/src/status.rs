@@ -415,7 +415,7 @@ pub fn stall_attempts(site: &Site) -> String {
     }
 }
 
-/// The full report of the site's run.
+/// The full report of the site's shift.
 #[must_use]
 pub fn report(site: &Site) -> String {
     let all = shifts(site.state());

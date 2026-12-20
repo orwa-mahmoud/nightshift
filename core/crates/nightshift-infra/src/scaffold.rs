@@ -56,7 +56,7 @@ pub type Refusal = (u8, String);
 /// One file's outcome: `wrote <rel>` or `kept <rel>`.
 pub type Line = String;
 
-/// The site a per-shift file lands in: the shift named or the only one, else the first run, claimed
+/// The site a per-shift file lands in: the shift named or the only one, else the first shift, claimed
 /// now and named by date.
 ///
 /// # Errors

@@ -1,6 +1,6 @@
 //! `ns doctor`: the read-only diagnosis of a site; it prints what Nightshift sees and never
 //! repairs. In a workspace that keeps runs it checks the shift named with `--shift`, by
-//! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per run.
+//! `NIGHTSHIFT_SHIFT`, or the only one; with several shifts and none named, one report per shift.
 //! Exit 0 report printed, 1 usage.
 
 use std::fs;

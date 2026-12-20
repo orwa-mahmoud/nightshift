@@ -13,7 +13,7 @@ use crate::site::Site;
 /// The line the brief opens with, so a reader, and a test, can tell where it starts.
 pub const OPENS: &str = "Handoff from the shift's records:";
 
-/// The brief for the site's run. A record the layout does not keep is left out.
+/// The brief for the site's shift. A record the layout does not keep is left out.
 #[must_use]
 pub fn brief(site: &Site) -> String {
     let shown = |key: &str| site.path(key).map(|p| p.display().to_string());
