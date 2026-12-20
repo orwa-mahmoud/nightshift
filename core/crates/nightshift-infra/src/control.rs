@@ -257,7 +257,9 @@ pub fn lease_reset_stale(site: &Site) -> std::io::Result<()> {
     let (Some(lease), Some(lock)) = (site.path("lease"), site.path("lease-lock")) else {
         return Ok(());
     };
-    crate::write::drop_path(&lock)?;
+    if !crate::lock::held(&lock) {
+        crate::write::drop_path(&lock)?;
+    }
     let _held = crate::lock::PidLock::acquire(&lock, 20)
         .ok_or_else(|| std::io::Error::other("the lease lock is busy"))?;
     crate::write::drop_path(&lease)?;
@@ -300,9 +302,14 @@ const RUNTIME_MARKERS: [&str; 16] = [
     "lock",
 ];
 
-/// Drop every runtime marker, the session and scope's temporary files, and the stale lease.
+/// Drop every runtime marker, the session and scope's temporary files, and the stale lease. The
+/// site lock is the project's: one another process holds stays.
 pub fn drop_runtime_markers(site: &Site) {
+    let locked = site.path("lock").is_some_and(|l| crate::lock::held(&l));
     for key in RUNTIME_MARKERS {
+        if key == "lock" && locked {
+            continue;
+        }
         drop_key(site, key);
     }
     for key in ["session", "mutex-scope"] {

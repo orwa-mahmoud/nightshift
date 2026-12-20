@@ -33,17 +33,52 @@ pub fn deadline_passed(site: &Site) -> bool {
     deadline_file(site).is_some_and(|d| clock::epoch_now() >= d)
 }
 
-/// Why Start must not arm a paused shift; `None` when it may.
+/// Who works a shift now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Occupant {
+    /// The headless worker the lease was issued to, by its process.
+    Worker(String),
+    /// The agent a person talks to, by its process.
+    Conversation(String),
+    /// A conversation of `host` whose process is not on record, seen at work at `at`.
+    Seen { host: String, at: i64 },
+}
+
+/// Who works the site's shift now; `None` when nobody is known to. The recorded processes decide.
+/// Without one, a conversation counts while its last tool call is within the idle window and came
+/// after any pause of the shift, since one that was told to leave ends its turn.
 #[must_use]
-pub fn start_refuse_reason(site: &Site) -> Option<String> {
-    let stop = site.path("stop")?;
-    if !stop.is_file() || plain(site, "ended") || !deadline_passed(site) {
+pub fn occupant(site: &Site) -> Option<Occupant> {
+    if !site.is_live() {
         return None;
     }
-    Some(format!(
-        "paused shift deadline has expired — write a new UNIX epoch to {}, or run Reset then Start; refusing to invent a time budget",
-        site.path("deadline").unwrap_or_default().display()
-    ))
+    let lease = lease::load(site);
+    if let Some(l) = lease.as_ref().filter(|l| lease_pid_live(l)) {
+        return Some(if l.nonce.is_empty() {
+            Occupant::Conversation(l.pid.clone())
+        } else {
+            Occupant::Worker(l.pid.clone())
+        });
+    }
+    let pid: String = session_line(site, 3)
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if !pid.is_empty() {
+        let alive = recorded(&pid, &session_line(site, 4)) == Alive::Yes;
+        return alive.then_some(Occupant::Conversation(pid));
+    }
+    // A worker that is gone, or one that never got its process, is no conversation.
+    let worker = |l: &Lease| !l.pid.is_empty() || !l.nonce.is_empty();
+    if lease.as_ref().is_some_and(worker) || (lease.is_none() && !session_present(site)) {
+        return None;
+    }
+    let at = crate::shift_records::pulse_epoch(site)?;
+    let history = crate::shift_history::read(site);
+    let host = lease.map_or_else(|| crate::shift_records::session_host(site), |l| l.host);
+    (clock::epoch_now() - at < crate::idle::window(site) * 60
+        && history.open().is_none_or(|pause| at > pause.from))
+    .then_some(Occupant::Seen { host, at })
 }
 
 /// The first word of the watchman's last reason.

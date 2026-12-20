@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::WorkMode;
-use nightshift_infra::{clock, prefs, records, resources, shift_log, work_target};
+use nightshift_infra::{checkouts, clock, prefs, records, resources, shift_log, work_target};
 
 use super::Opts;
 
@@ -163,6 +163,28 @@ struct Phase<'a> {
 }
 
 impl Phase<'_> {
+    /// The worktree on record whose folder is gone, made again on its own branch, where the work
+    /// done so far is. `None` when no record names one, or an agent's branch is gone with it.
+    fn again(&self, v: &mut Verdicts) -> Option<Plan> {
+        let own = checkouts::recorded(self.site).ok()?;
+        let w = own
+            .into_iter()
+            .map(|c| c.worktree)
+            .find(|w| !exists_or_link(&w.path) && has_branch(&self.checkout, &w.branch))?;
+        v.ok(&format!(
+            "worktree the folder {} was gone; it is made again on {}, where the work so far is",
+            w.path.display(),
+            w.branch
+        ));
+        Some(Plan {
+            wt: w.path,
+            branch: w.branch,
+            base: w.base,
+            new_branch: false,
+            reuse: false,
+        })
+    }
+
     /// How the worktree is made: an agent's for its item, the branch the run chose, or the one
     /// named after the shift. `None` when the run works its chosen branch in the checkout.
     fn plan(&self, v: &mut Verdicts, wt: &Path) -> Result<Option<Plan>, u8> {
@@ -520,12 +542,16 @@ impl Phase<'_> {
         if !plan.reuse {
             let wt = plan.wt.display().to_string();
             let mut args = vec!["worktree", "add", "-q"];
+            if super::worktrees::held(&self.checkout, &plan.branch, &plan.wt).1 {
+                // Git still lists the folder that is gone.
+                args.push("--force");
+            }
             if plan.new_branch {
                 args.extend(["-b", &plan.branch, &wt, &plan.base]);
             } else {
                 args.extend([wt.as_str(), plan.branch.as_str()]);
             }
-            let out = fs::create_dir_all(root)
+            let out = fs::create_dir_all(plan.wt.parent().unwrap_or(root))
                 .map_err(|e| e.to_string())
                 .and_then(|()| {
                     Command::new("git")
@@ -677,10 +703,17 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         v.repair("run the snapshot phase first, then the worktree phase");
         return 1;
     };
+    let _start = match super::held(site, o, v) {
+        Ok(held) => held,
+        Err(code) => return code,
+    };
     if work_target::work_mode(site) == Some(WorkMode::Workspace) {
         return super::worktrees::run(site, o, v, &shift_id);
     }
     if let Some(code) = kept(site, o, v, &shift_id) {
+        return code;
+    }
+    if let Err(code) = super::worktrees::lost(site, v) {
         return code;
     }
     let root = worktree_root(site);
@@ -691,10 +724,13 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts) -> u8 {
         checkout,
         shift_id,
     };
-    let plan = match phase.plan(v, &wt) {
-        Ok(Some(p)) => p,
-        Ok(None) => return 0,
-        Err(code) => return code,
+    let plan = match phase.again(v) {
+        Some(p) => p,
+        None => match phase.plan(v, &wt) {
+            Ok(Some(p)) => p,
+            Ok(None) => return 0,
+            Err(code) => return code,
+        },
     };
     if o.dry_run {
         let verb = if plan.reuse { "reuse" } else { "add" };

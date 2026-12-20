@@ -1,7 +1,8 @@
 ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
   ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
-               [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]
+               [--branch NAME] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
+               [-- CLI-arg...]
 
 --branch names the branch the shift works on: the checkout's current one, an existing work branch,
 or a new one made from the remote's default branch. Without it the shift gets a branch of its own.
@@ -37,13 +38,21 @@ refused with the migration command.
 
 A paused shift goes on in place: the same folder, worktrees, punch list and history. --shift names
 it by its folder. --plan finds it too, by its plan's identity, or by its name when one live shift
-alone has that name; with several the command lists them and starts none. A finished shift is not
-started again: its plan written anew starts as another shift.
+alone has that name; with several the command lists them and starts none. A finished shift, every
+item of it done, is not started again: its plan written anew starts as another shift. A worktree
+whose folder is gone is made again on the shift's own branch; when that branch is gone too, or is
+checked out elsewhere, nothing starts and the refusal says so.
+
+The length a plan names counts from the shift's first start. A deadline that passed while the shift
+was paused is said and dropped, and the shift goes on without one. --hours, from now, or --until, a
+time as ns extend takes it, gives the shift that end in place of any other.
 
 Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_SHIFT set
 to the name printed here. With --background, this arms the shift, takes its lease for a headless
 session started the way the watchman starts a fresh one, and starts the shift's watchman; the
-conversation that asked stays free. A shift whose lease names a live session is never started twice.
+conversation that asked stays free. Starts of one shift at the same moment take their turn: the
+first works it. A shift an agent or a conversation works now is not started again; the command says
+who works it.
 
 --model and --effort, with --background, are the common spelling. Each host puts them on its own
 command line. Anything after -- is passed to that background worker's CLI as written, just before

@@ -476,8 +476,11 @@ plugin.
 
 For the manual marker, use the path for your layout in [Terminal controls](commands.md#terminal-controls).
 
-Open boxes remain open, preserving the exact stopping point. Start resumes a paused Stop. An
-expired preserved deadline is not silently replaced; write a new UNIX epoch or run Reset first.
+Open boxes remain open, preserving the exact stopping point. Start resumes a paused Stop. A
+deadline that passed meanwhile is named and dropped: the shift goes on without one, or with the one
+its owner gives Start (`--hours` or `--until`). A worktree whose folder is gone is made again on the
+shift's own branch. Hours in which nothing worked on the shift, such as a night the computer slept,
+count as a pause.
 
 ## Receipts
 

@@ -13,7 +13,7 @@
 # different wordings of the same verdict. Lines starting with # and blank lines are ignored, and
 # the text is printed verbatim - keep each record on one line.
 
-explain	control	A paused shift whose deadline has passed does not get a silent new budget. Do not clear STOP, do not ask for hours, do not invent a time budget. The decision is ns_control_start_refuse_reason, or Get-NSControlStartRefuseReason on native Windows.
+explain	passed-deadline	A paused shift whose deadline has passed goes on without one, and does not get a silent new budget. Do not ask for hours and do not invent a time budget: only the owner names a new length.
 
 explain	binding	The host opened one project and this Start was given another, and the two resolve to different workspaces. A shift would arm in one and record its session and lease against the other, so nothing is armed. Print both paths the verdict names, and both ways forward. Without the owner naming which they meant, never pick one, never search for a target, and never overwrite a binding that is already there.
 

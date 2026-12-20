@@ -1,6 +1,7 @@
 //! `ns start-shift`: start a named plan as a run of its own, in this conversation or in the
 //! background. One verdict per line; a refusal is followed by its repair.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -9,18 +10,20 @@ use nightshift_domain::naming::slug;
 use nightshift_domain::plan::owner_template;
 use nightshift_domain::punch::{shift_name, ItemState};
 use nightshift_domain::run_choices::Choices;
-use nightshift_domain::run_records::RunState;
 use nightshift_domain::team::Team;
 use nightshift_domain::worker_choice::launch_choice;
 use nightshift_domain::worker_seats::{render, Seat};
+use nightshift_infra::deadline::{self, Ask};
+use nightshift_infra::fence::{self, Occupant};
 use nightshift_infra::plans::Waiting;
-use nightshift_infra::process::{recorded, Alive};
 use nightshift_infra::site::Site;
+use nightshift_infra::starting::{self, Busy, Held};
 use nightshift_infra::state_dir::is_plain_file;
 use nightshift_infra::work_mode::WorkMode;
 use nightshift_infra::{
-    archive, clock, folder_move, hosts, lease, plan_record, plans, records, recovery, resources,
-    rules_check, scaffold, shift_history, shift_log, shifts, trail, work_target, worker, workspace,
+    archive, clock, folder_move, hosts, plan_record, plans, records, recovery, resources,
+    rules_check, scaffold, shift_history, shift_log, shifts, trail, usage, work_target, worker,
+    workspace,
 };
 
 const USAGE: &str = include_str!("../../usage/start-shift.txt");
@@ -38,6 +41,8 @@ struct Opts {
     branch: String,
     model: String,
     effort: String,
+    /// When the shift is to end, as its owner says now.
+    length: Option<Ask>,
     extra: Vec<String>,
 }
 
@@ -78,6 +83,16 @@ fn parse(args: &[String]) -> Result<Opts, u8> {
                     return Err(usage_error("--project needs a value"));
                 };
                 o.project = PathBuf::from(v);
+                i += 2;
+            }
+            "--hours" | "--until" => {
+                let Some(v) = args.get(i + 1) else {
+                    return Err(usage_error(&format!("{a} needs a value")));
+                };
+                let length = super::extend::length_of(a, v).map_err(|e| usage_error(&e))?;
+                if o.length.replace(length).is_some() {
+                    return Err(usage_error("give --hours or --until, once"));
+                }
                 i += 2;
             }
             "--background" => {
@@ -176,6 +191,7 @@ impl Run<'_> {
         }
         let out = cmd
             .env("NIGHTSHIFT_SHIFT", &self.name)
+            .env(starting::HELD_BY, std::process::id().to_string())
             .stdin(Stdio::null())
             .output()
             .ok()?;
@@ -204,17 +220,26 @@ impl Run<'_> {
         out.status.success().then_some(text)
     }
 
-    /// The plan's record, which moved with it, names who started this shift and from which
-    /// revision. A record an earlier layout staged outside the plan's folder joins it first.
-    fn record_start(&self) {
+    /// Whether the plan's record says this shift was started.
+    fn start_recorded(&self) -> bool {
         let named = format!("run {}", self.name);
-        let recorded = self.site.path("shift-plan-record").is_some_and(|f| {
+        self.site.path("shift-plan-record").is_some_and(|f| {
             fs::read_to_string(f).is_ok_and(|t| {
                 t.lines()
                     .any(|l| l.starts_with("- started · ") && l.contains(&named))
             })
-        });
-        if recorded {
+        })
+    }
+
+    /// Whether the shift was worked before, so this Start goes on with it.
+    fn goes_on(&self) -> bool {
+        self.start_recorded() || fence::site_paused(&self.site) || usage::mark_count(&self.site) > 0
+    }
+
+    /// The plan's record, which moved with it, names who started this shift and from which
+    /// revision. A record an earlier layout staged outside the plan's folder joins it first.
+    fn record_start(&self) {
+        if self.start_recorded() {
             return;
         }
         let target = work_target::work_target(&self.site)
@@ -384,7 +409,7 @@ fn live_copies(site: &Site, key: &str) -> Vec<String> {
     }
     let (left, done): (Vec<String>, Vec<String>) = found
         .into_iter()
-        .partition(|r| shift_history::state(&site.for_shift(r)) != RunState::Ended);
+        .partition(|r| !shift_history::done(&site.for_shift(r)));
     if left.is_empty() {
         done
     } else {
@@ -407,7 +432,7 @@ fn named(site: &Site, o: &Opts) -> Result<Located, u8> {
 
 /// A finished shift is done: nothing starts it again, and its plan worked afresh is another shift.
 fn not_finished(site: &Site, shift: &str) -> Result<(), u8> {
-    if shift_history::state(&site.for_shift(shift)) != RunState::Ended {
+    if !shift_history::done(&site.for_shift(shift)) {
         return Ok(());
     }
     Err(super::refuse(
@@ -447,11 +472,32 @@ fn branch_ready(site: &Site, o: &Opts, list: &str) -> Result<(), u8> {
     Err(1)
 }
 
+/// The shift a waiting plan became, the plan as it was read, and the start lock it was made under.
+struct Begun {
+    shift: String,
+    snapshot: String,
+    held: Held,
+}
+
+/// The start lock of the site's shift, after any other Start of it is through.
+fn start_lock(site: &Site) -> Result<Held, u8> {
+    starting::hold(site).map_err(|Busy(pid)| {
+        super::refuse(
+            &format!(
+                "start another Start of {} is under way (process {pid})",
+                site.selected_shift().unwrap_or_default()
+            ),
+            Some("see who works the shift with ns status once it is through"),
+        )
+    })
+}
+
 /// Moves the waiting plan's whole folder into `shifts/`, once, and returns the shift's name and
 /// the plan as it was read. The preflight runs first, without writing, on the revision read; the
 /// move then runs under the site lock, only while the plan still reads as it did, and is checked
-/// afterwards, so a concurrent edit is never lost and a second Start finds the shift instead.
-fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
+/// afterwards, so a concurrent edit is never lost. `None` when another Start moved it meanwhile: a
+/// second Start finds the shift instead.
+fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<Option<Begun>, u8> {
     let list = w.list(site);
     let read = || {
         fs::read_to_string(&list)
@@ -459,6 +505,9 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             .filter(|_| is_plain_file(&list))
     };
     let Some(snapshot) = read() else {
+        if !w.dir.is_dir() {
+            return Ok(None);
+        }
         return Err(super::refuse(
             &format!("plan could not read {}", list.display()),
             Some("check that the plan is readable, then run this again"),
@@ -496,10 +545,7 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
     }
     let _held = move_lock(site)?;
     if !w.dir.is_dir() {
-        return Err(super::refuse(
-            &format!("plan {} was started by another Start just now", o.plan),
-            Some("see the shift with ns status"),
-        ));
+        return Ok(None);
     }
     if read().as_deref() != Some(snapshot.as_str()) {
         return Err(super::refuse(
@@ -515,6 +561,8 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             Some("check that .nightshift/ is writable, then run this again"),
         )
     })?;
+    // Held before the shift can be found, so no other Start prepares it half made.
+    let held = start_lock(&site.for_shift(&shift))?;
     let journals = site.path("moves").ok_or_else(|| {
         super::refuse(
             "layout this layout keeps no journal for moving a plan",
@@ -546,7 +594,11 @@ fn begin(site: &Site, o: &Opts, w: &Waiting) -> Result<(String, String), u8> {
             "links the records that name this plan still point at its old place until ns pages runs: {why}"
         ));
     }
-    Ok((shift, snapshot))
+    Ok(Some(Begun {
+        shift,
+        snapshot,
+        held,
+    }))
 }
 
 /// The moved folder at `dest` checked against the plan as it was read: a plan that changed while
@@ -582,11 +634,37 @@ fn settled(o: &Opts, w: &Waiting, list: &Path, dest: &Path, snapshot: &str) -> R
 /// How many times the site lock is tried before Start is refused.
 const LOCK_TRIES: u32 = 20;
 
-/// The process the run's lease names, when it is alive.
-fn live_worker(site: &Site) -> Option<String> {
-    lease::load(site)
-        .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
-        .map(|l| l.pid)
+/// The process that works the shift already, when this Start asked for a background worker: it has
+/// nothing left to start. Refuses any other Start of a shift somebody works, and one of a shift
+/// whose worker was told to stop and has not left yet, naming who it is.
+fn at_work(r: &Run) -> Result<Option<String>, u8> {
+    let name = &r.name;
+    let pid = match fence::occupant(&r.site) {
+        None => return Ok(None),
+        Some(Occupant::Seen { host, at }) => {
+            return Err(super::refuse(
+                &format!(
+                    "session a conversation on {host} works {name}, last seen at {}",
+                    deadline::spoken(at)
+                ),
+                Some("go on in that conversation, or pause the shift with ns stop-shift and let its turn end, then run this again"),
+            ));
+        }
+        Some(Occupant::Worker(pid) | Occupant::Conversation(pid)) => pid,
+    };
+    if fence::site_paused(&r.site) {
+        return Err(super::refuse(
+            &format!("worker process {pid} still works {name}, which was told to stop"),
+            Some("it leaves as its turn ends; run this again then"),
+        ));
+    }
+    if r.o.background {
+        return Ok(Some(pid));
+    }
+    Err(super::refuse(
+        &format!("session an agent already works {name} (process {pid})"),
+        Some("see how it goes with ns status, or pause it with ns stop-shift before it is started here"),
+    ))
 }
 
 fn opening(o: &Opts) -> Result<Site, u8> {
@@ -668,7 +746,7 @@ fn choices(r: &Run, live: Option<&str>) -> Result<(), u8> {
     if let (Some(pid), false) = (live, o.branch.is_empty()) {
         same_branch(r, &branch_file, pid)?;
     }
-    if let Some(pid) = live.filter(|_| o.background) {
+    if let Some(pid) = live {
         ok(&format!(
             "worker already running for {} (pid {pid})",
             r.name
@@ -810,7 +888,10 @@ fn place_punch_list(r: &Run) -> Result<(), u8> {
 /// repository mode a worktree of its own. A length the plan names becomes the run's deadline.
 fn own_rules(r: &Run, text: &str) -> Result<(), u8> {
     let choices = Choices::of(text);
-    if let Some(hours) = choices.hours.filter(|h| *h > 0) {
+    // The plan's length is the shift's first one: a shift that goes on keeps what is left of it, or
+    // what its owner said since.
+    let hours = choices.hours.filter(|h| *h > 0);
+    if let Some(hours) = hours.filter(|_| r.o.length.is_none() && !r.goes_on()) {
         give_deadline(r, hours)?;
     }
     let mut rules = serde_json::Map::new();
@@ -851,7 +932,7 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
     let Some(file) = r.site.path("deadline") else {
         return Ok(());
     };
-    if fs::symlink_metadata(&file).is_ok() {
+    if fs::symlink_metadata(&file).is_ok() && !fence::deadline_passed(&r.site) {
         return Ok(());
     }
     let until = nightshift_infra::clock::epoch_now()
@@ -868,7 +949,37 @@ fn give_deadline(r: &Run, hours: u64) -> Result<(), u8> {
     Ok(())
 }
 
-fn phases(r: &Run) -> Result<(), u8> {
+/// When the shift is to end, as its owner says now: whole hours from this moment, or a time still
+/// to come.
+fn until(r: &Run) -> Result<Option<i64>, u8> {
+    let now = clock::epoch_now();
+    let to = match &r.o.length {
+        None => return Ok(None),
+        Some(Ask::Hours(n)) => n.checked_mul(3600).and_then(|s| now.checked_add(s)),
+        Some(Ask::Until(at)) => Some(*at),
+    };
+    to.filter(|at| *at > now).map(Some).ok_or_else(|| {
+        super::refuse(
+            "length the shift cannot end at that time",
+            Some("name a time still to come"),
+        )
+    })
+}
+
+/// Gives the shift the end its owner named, in place of any it had.
+fn lasts(r: &Run, until: Option<i64>) -> Result<(), u8> {
+    let Some(at) = until else {
+        return Ok(());
+    };
+    deadline::give(&r.site, at).map_err(|why| {
+        super::refuse(
+            &format!("length {why}"),
+            Some("check that .nightshift/ is writable, then run this again"),
+        )
+    })
+}
+
+fn phases(r: &Run, until: Option<i64>) -> Result<(), u8> {
     let Some(preflight) = r.phase("preflight") else {
         return Err(super::refuse(
             "preflight the run was not started",
@@ -881,6 +992,14 @@ fn phases(r: &Run) -> Result<(), u8> {
             .any(|l| l.starts_with("warn permissions "))
     {
         warn("permissions in the background nobody can answer a prompt: the first one stops the worker at once");
+    }
+    // The policy the shift ran with may be back only now.
+    lasts(r, until)?;
+    if let Some(at) = until {
+        ok(&format!(
+            "length the shift ends at {}",
+            deadline::spoken(at)
+        ));
     }
     if r.phase("snapshot").is_none() {
         return Err(super::refuse(
@@ -928,6 +1047,11 @@ fn retry_run(o: &Opts) -> String {
             cmd.push(' ');
             cmd.push_str(&quoted(v));
         }
+    }
+    match o.length {
+        Some(Ask::Hours(n)) => put!(cmd, " --hours {n}"),
+        Some(Ask::Until(at)) => put!(cmd, " --until {at}"),
+        None => {}
     }
     cmd.push_str(" --");
     for arg in &o.extra {
@@ -1208,28 +1332,32 @@ fn start(o: &Opts) -> Result<(), u8> {
             None,
         ));
     }
-    let (run, key, moved_from, snapshot) = match find(&site, o, &key)? {
-        Located::Waiting(w) => {
-            let (shift, snapshot) = begin(&site, o, &w)?;
-            (shift, w.key.clone(), Some(w.dir), snapshot)
-        }
-        Located::Started(shift) => {
-            not_finished(&site, &shift)?;
-            let text = site
-                .for_shift(&shift)
-                .path("punch-list")
-                .and_then(|p| fs::read_to_string(p).ok())
-                .unwrap_or_default();
-            something_to_do(&shift, &text)?;
-            // Found by its identity or its name: the shift's own title is the plan's key.
-            let own = slug(&shift_name(&text));
-            let key = if own.is_empty() { key } else { own };
-            (shift, key, None, text)
+    // Held until the shift is at work, or refused.
+    let (run, key, moved_from, snapshot, _start) = loop {
+        match find(&site, o, &key)? {
+            Located::Waiting(w) => {
+                if let Some(b) = begin(&site, o, &w)? {
+                    break (b.shift, w.key.clone(), Some(w.dir), b.snapshot, b.held);
+                }
+            }
+            Located::Started(shift) => {
+                let held = start_lock(&site.for_shift(&shift))?;
+                not_finished(&site, &shift)?;
+                let text = site
+                    .for_shift(&shift)
+                    .path("punch-list")
+                    .and_then(|p| fs::read_to_string(p).ok())
+                    .unwrap_or_default();
+                something_to_do(&shift, &text)?;
+                // Found by its identity or its name: the shift's own title is the plan's key.
+                let own = slug(&shift_name(&text));
+                let key = if own.is_empty() { key } else { own };
+                break (shift, key, None, text, held);
+            }
         }
     };
     let site = site.for_shift(&run);
     ok(&format!("run {run}"));
-    let live = live_worker(&site);
     let r = Run {
         o,
         site,
@@ -1238,13 +1366,16 @@ fn start(o: &Opts) -> Result<(), u8> {
         moved_from,
         snapshot,
     };
+    let live = at_work(&r)?;
     match choices(&r, live.as_deref()) {
         Err(0) => return Ok(()),
         Err(code) => return Err(code),
         Ok(()) => {}
     }
     place(&r)?;
-    phases(&r)?;
+    let until = until(&r)?;
+    lasts(&r, until)?;
+    phases(&r, until)?;
     if !o.background {
         r.record_start();
         ok(&format!(

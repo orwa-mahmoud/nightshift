@@ -131,6 +131,7 @@ pub mod shifts;
 pub mod site;
 pub mod skills;
 pub mod sqlite;
+pub mod starting;
 pub mod state_dir;
 pub mod status;
 pub mod subagent_work;

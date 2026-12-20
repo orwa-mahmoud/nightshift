@@ -81,6 +81,12 @@ fn holder_gone(dir: &Path) -> bool {
     holder.bytes().all(|b| b.is_ascii_digit()) && holder.parse::<u32>().is_ok_and(|pid| !alive(pid))
 }
 
+/// Whether a process that still runs holds the lock at `dir`.
+#[must_use]
+pub fn held(dir: &Path) -> bool {
+    fs::symlink_metadata(dir).is_ok() && !holder_gone(dir)
+}
+
 /// Move the lock at `dir` away in one step, so no other process can claim it half removed. Gives
 /// the folder it is now in.
 fn move_away(dir: &Path) -> std::io::Result<PathBuf> {

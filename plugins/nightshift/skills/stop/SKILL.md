@@ -49,8 +49,8 @@ Report the helper's `open-items` count and that the deadline was preserved. A se
 
 Resume later with Start (`/nightshift:start` on Claude Code, or ask Nightshift to start on Codex).
 Start clears the pause markers and begins a new ownership lease. A future preserved deadline
-remains the deadline. An expired preserved deadline is not silently renewed: write a new UNIX epoch
-to the deadline file (`ns path deadline`), or run Reset then Start.
+remains the deadline. One that has passed is not silently renewed: Start names it and goes on
+without a deadline, or with the new length the owner gives (`ns start-shift --shift <run> --hours <N>`).
 
 This works from the bound conversation, from a helper conversation, and when a failed clock-out left a recovery nonce that still fences the recorded conversation.
 
