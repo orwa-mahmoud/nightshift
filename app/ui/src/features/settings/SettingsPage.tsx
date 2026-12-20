@@ -41,6 +41,7 @@ import { ModelsSection } from "./ModelsSection";
 import { MoreSection } from "./MoreSection";
 import { TourSection } from "./TourSection";
 import { UpdatesSection } from "./UpdatesSection";
+import { WorktreesSection } from "./WorktreesSection";
 import classes from "./settings.module.css";
 
 type ChoiceField = "corners" | "density" | "contrast" | "motion";
@@ -169,6 +170,8 @@ export const SettingsPage = () => {
             <VoiceSection voice={current.voice} call={call} />
 
             <AskOwnerSection />
+
+            <WorktreesSection />
 
             <ReviewSection commentKind={current.commentKind} />
 

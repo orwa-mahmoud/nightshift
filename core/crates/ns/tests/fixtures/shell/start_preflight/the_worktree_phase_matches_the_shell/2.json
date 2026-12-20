@@ -47,7 +47,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nbranch=shift/2026-12-12-night-work-n-code-more\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/9f2c40ab77e51d63\nbranch=shift/2026-12-12-night-work-n-code-more\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=9f2c40ab77e51d63\ncopied=[\"env.local\"]\n"
       }
     },
     {

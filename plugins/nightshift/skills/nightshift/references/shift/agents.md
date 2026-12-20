@@ -96,8 +96,9 @@ ended it, and when; a Claude Code session's transcript is the `<session>.jsonl` 
 `~/.claude/projects/`. Read them, then follow that item's fallback order. Say which entry you took, and why, in the item's
 receipt.
 
-When a helper's run has ended (`ns status` lists it), merge its branch into yours, resolve any
-conflict, run the item's gates on the combined tree, and tick the item only when they pass. The
+When a helper's run has ended (`ns status` lists it), merge its work with `ns integrate --item <id>`,
+which refuses, with the way on, while anything stands in the way. Resolve any conflict, run the
+checks it lists on the combined tree, and tick the item only when they pass. The
 helper wrote the item's receipt in this shift's receipts folder; add how the merge went. A helper
 that ran and then failed, or left no commit, keeps its worktree and branch where they are.
 Starting that item again resumes the helper there. One whose CLI exited at once on a first launch
@@ -105,13 +106,21 @@ was cleared at launch, so retry it from the refusal rather than looking for that
 stop-work order or quitting time on your shift reaches every helper too.
 
 **Review.** When the item's `Review:` line names a host, or the contract asks for a review of each
-finished item, commit the item, then start a reviewer on it with `ns start-agent --item <id>
---host <host> --review`, on the host, model and effort that line names (the same host gives the
-same model a separate session). `Review: none` means you review it yourself. A reviewer gets a worktree at
-your current commit and reads the item, its diff, its receipt and any evidence; it changes nothing
-and appends what it finds to the snag log. You need no review line to work alone, and you may keep
-working the next item while it runs. When it ends, fix what you agree with, write in the item's
-receipt what you set aside and why, then tick. Its findings inform the tick; they never hold it.
+finished item, start a Reviewer once the work is done: `ns start-agent --item <id> --host <host>
+--review`, on the host, model and effort that line names (the same host gives the same model a
+separate session). `Review: none` means you review it yourself. A Reviewer reads the work where it
+is, the Builder's worktrees or your checkout for what you built, with the item, its receipt and any
+evidence, and changes nothing there. You may keep working the next item while it runs.
+
+The Reviewer records each problem with `ns review finding --item <id> --what "<problem>"`, adding
+`--serious` when the work must not go in with it, appends it to the snag log, and gives its verdict
+with `ns review finish --item <id>`. Without a verdict the review counts for nothing.
+
+When it asks for changes, send the Builder back with `ns start-agent --item <id> --host <host>
+--follow-up "<what to fix>"`, or fix your own work, and have the result reviewed again. A finding you
+let stand is set aside with its reason: `ns review set-aside --item <id> --review <n> --finding <n>
+--why "<reason>"`. `ns integrate` merges the work, or passes what you built yourself, once a verdict
+stands on it as it is now and no finding is open.
 
 ## Competitions
 

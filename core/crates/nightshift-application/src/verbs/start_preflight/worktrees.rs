@@ -14,7 +14,7 @@ use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_target::Worktree;
-use nightshift_infra::{bases, prefs, records, repositories};
+use nightshift_infra::{bases, prefs, records, repositories, worktree_release};
 
 use super::worktree::{
     current_branch, exists_or_link, git, has_branch, on_branch, prepare, shift_branch,
@@ -331,9 +331,7 @@ impl Phase<'_> {
                 if asked {
                     return bases::of(top);
                 }
-                git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
-                    .filter(|h| !h.is_empty())
-                    .ok_or_else(|| format!("{} has no commit yet", top.display()))
+                first_commit(top)
             })
         }));
         all
@@ -453,16 +451,19 @@ impl Phase<'_> {
                 ),
             )
         })?;
+        let mut brought = Vec::new();
         for (_, file) in copies.iter().filter(|(name, _)| *name == p.name) {
             let to = p.wt.join(file);
             to.parent()
                 .map_or(Ok(()), fs::create_dir_all)
                 .and_then(|()| fs::copy(p.top.join(file), &to))
                 .map_err(|e| refuse(v, &format!("{file} could not be copied in: {e}")))?;
+            brought.push(file.clone());
         }
         prepare(self.site, v, &p.name, &p.wt, false)?;
         let file = checkouts::record(self.site, &p.name).unwrap_or_default();
-        records::set(&file, READY, "yes")
+        worktree_release::note_copied(&file, &brought)
+            .and_then(|()| records::set(&file, READY, "yes"))
             .map_err(|e| refuse(v, &format!("its record was not written: {e}")))
     }
 }
@@ -617,12 +618,20 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
     0
 }
 
-/// What keeps the shift branch `branch` from starting in the repositories the plan `text` works
-/// in, read before anything moves: a base that is missing or ambiguous, or a checkout on it.
+/// What keeps a shift of the plan `text` from getting its worktree in the repositories it works in,
+/// on `branch` or, when that is empty, on one of its own: read before anything moves.
 pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
-    let Ok(chosen) = repositories::selected(site) else {
-        return Vec::new();
+    let chosen = match repositories::selected(site) {
+        Ok(chosen) => chosen,
+        Err(wrong) => return wrong,
     };
+    let phase = Phase {
+        site,
+        shift_id: "",
+        root: worktree_root(site),
+    };
+    // No shift has this folder yet, so the one the worktree will get is as free.
+    let folder = phase.root.join(".next");
     let items = nightshift_domain::plan_records::plan("", text, None).items;
     chosen
         .iter()
@@ -637,6 +646,11 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
         })
         .filter_map(|r| {
             let top = site.workspace().join(&r.path);
+            if branch.is_empty() {
+                return first_commit(&top)
+                    .err()
+                    .map(|why| format!("{}: {why}", r.name));
+            }
             if current_branch(&top) == branch {
                 return Some(format!(
                     "{}: {} is on {branch} itself; put it on another branch, or pass another name",
@@ -644,12 +658,39 @@ pub fn unready(site: &Site, branch: &str, text: &str) -> Vec<String> {
                     top.display()
                 ));
             }
-            if has_branch(&top, branch) {
-                return None;
-            }
-            bases::of(&top)
+            phase
+                .fresh(r, &folder, branch, bases::of)
                 .err()
-                .map(|why| format!("{}: {why}", r.name))
+                .map(|(why, _)| why)
         })
         .collect()
+}
+
+/// The commit the checkout `top` stands on.
+fn first_commit(top: &Path) -> Result<String, String> {
+    git(top, &["rev-parse", "--verify", "--quiet", "HEAD"])
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| format!("{} has no commit yet", top.display()))
+}
+
+/// What keeps a shift in a project with one repository from getting its worktree on `branch`: the
+/// branch is open in another one, or there is no commit to start from.
+pub fn unready_alone(site: &Site, branch: &str) -> Vec<String> {
+    let Ok(top) = nightshift_infra::work_target::owner_work_target(site) else {
+        // The preflight names a work target that cannot be found.
+        return Vec::new();
+    };
+    if branch.is_empty() || current_branch(&top) == branch {
+        return Vec::new();
+    }
+    if let (Some(at), _) = held(&top, branch, Path::new("")) {
+        return vec![format!(
+            "{branch} is checked out in {}; put that checkout on another branch, or pass another name",
+            at.display()
+        )];
+    }
+    if has_branch(&top, branch) {
+        return Vec::new();
+    }
+    first_commit(&top).err().into_iter().collect()
 }

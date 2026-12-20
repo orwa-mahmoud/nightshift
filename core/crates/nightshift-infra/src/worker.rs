@@ -843,6 +843,10 @@ pub fn custom_done(site: &Site, parent: &str, custom: &Custom, log: &Path, rc: i
             eprintln!("ns: the custom agent's usage was not recorded: {e}");
         }
     }
+    crate::review_steps::over(
+        site,
+        rc != 0 || site.path("stop").is_some_and(|s| s.exists()),
+    );
     if rc != 0 {
         return;
     }

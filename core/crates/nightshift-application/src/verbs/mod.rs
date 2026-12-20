@@ -39,12 +39,14 @@ mod projects;
 mod provision;
 mod punch_list;
 mod recall;
+mod release_worktrees;
 mod repair;
 mod repair_leftovers;
 mod repair_older;
 pub(crate) mod replaced;
 mod retain_history;
 mod review;
+mod review_findings;
 mod room;
 mod sample_projects;
 mod scaffold;
@@ -142,6 +144,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
     ("recall", recall::run),
+    ("release-worktrees", release_worktrees::run),
     ("repair", repair::run),
     ("set-rule", set_rule::run),
     ("setup-project", setup_project::run),

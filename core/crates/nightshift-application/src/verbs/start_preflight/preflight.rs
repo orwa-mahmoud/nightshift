@@ -254,6 +254,18 @@ impl Main<'_> {
         out
     }
 
+    /// Refuses a workspace's gate that seems to be one repository's and names none of them.
+    fn gates_named(&self, v: &mut Verdicts) {
+        if self.mode != Some(WorkMode::Workspace) {
+            return;
+        }
+        let text = self.punch_text().unwrap_or_default();
+        for why in super::super::integrate::gates_wrong(&self.site, &text) {
+            v.refuse(&format!("gates {why}"));
+            v.repair(super::super::integrate::GATES_REPAIR);
+        }
+    }
+
     /// With `baselineGates` on, each gate runs once before arming, so a gate already red is the
     /// baseline and not tonight's failure.
     fn gate_baseline(&self, v: &mut Verdicts) {
@@ -371,6 +383,7 @@ pub fn run(site: Site, host_root: PathBuf, o: &Opts, v: &mut Verdicts) -> u8 {
     m.work(v);
     m.journal(v);
     m.host_notes(v);
+    m.gates_named(v);
     m.gate_baseline(v);
     if v.refused {
         return 1;

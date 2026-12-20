@@ -10,7 +10,7 @@
     "snapshot"
   ],
   "stdout": {
-    "text": "ok host claude\nok workspace <root0.c>\nok snapshot start-defaults recorded for shift 2e549d6193886a7c\n"
+    "text": "ok host claude\nok workspace <root0.c>\nok snapshot start-defaults recorded for shift 5f64ce8c5f5adec2\n"
   },
   "stderr": {
     "text": ""
@@ -21,14 +21,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night/punch-list.md",
       "bytes": {
-        "text": "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: qfcq -->\n"
+        "text": "# Punch List — night\n\n## Shift contract\n\nWork it.\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n- [ ] **2. Two.** <!-- id: fzrg -->\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/.list-seen",
       "bytes": {
-        "text": "contract\tf658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\nitem\taa11\t1. One.\t- [ ] **1. One.**\nitem\tqfcq\t2. Two.\t- [ ] **2. Two.**\n"
+        "text": "contract\tf658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\nitem\taa11\t1. One.\t- [ ] **1. One.**\nitem\tfzrg\t2. Two.\t- [ ] **2. Two.**\n"
       }
     },
     {
@@ -42,7 +42,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/shift-policy.json",
       "bytes": {
-        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"f658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\",\n  \"createdAt\": \"2026-12-12T00:50:56Z\",\n  \"deadlineEpoch\": 1797003600,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"d0df34a727c1b19fde512c594fded6011443eb59cce395d46db4465b355e9d77\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"none\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"review-missing\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"strict\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"2e549d6193886a7c\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"review-missing\",\n  \"verificationLevel\": \"per-item\"\n}\n"
+        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"f658f1b4f4e6b823d025feae7ac2f6dc9ae1922b421187994a93eb050d571bd0\",\n  \"createdAt\": \"2026-12-12T02:00:05Z\",\n  \"deadlineEpoch\": 1797003600,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"33077008163b4f122e9d02c5308ec87e30635a2bf392cfa2ac0908317bfb91b2\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"autoRemoveMergedWorktrees\": true,\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"none\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"review-missing\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"strict\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"5f64ce8c5f5adec2\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"review-missing\",\n  \"verificationLevel\": \"per-item\"\n}\n"
       }
     }
   ]

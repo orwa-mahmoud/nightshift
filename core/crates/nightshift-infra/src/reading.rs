@@ -188,6 +188,23 @@ pub fn reviews(site: &Site, shift: &str, item: &str) -> Vec<u32> {
     all
 }
 
+/// What review `number` of `item` in `shift` read.
+#[must_use]
+pub fn of_review(site: &Site, shift: &str, item: &str, number: u32) -> Vec<Read> {
+    let name = agent_name(shift, AgentRole::Review(number), item);
+    of(&site.for_shift(&name))
+}
+
+/// Whether every repository both read holds the same files in both.
+#[must_use]
+pub fn same_work(before: &[Read], now: &[Read]) -> bool {
+    before.iter().all(|b| {
+        now.iter()
+            .find(|n| n.repository == b.repository)
+            .is_none_or(|n| n.revision.same_files(&b.revision))
+    })
+}
+
 /// Whether a reader finished what it was started for: its run ended by itself, not by a stop order
 /// or a failure.
 #[must_use]

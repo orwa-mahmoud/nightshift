@@ -77,6 +77,7 @@ pub const GROUP_KEYS: &[&str] = &[
     "receipts.progressTokens",
     "receipts.templatePath",
     "receipts.usage",
+    "shift.autoRemoveMergedWorktrees",
     "shift.copyIn",
     "shift.execution",
     "shift.hours",
@@ -96,6 +97,7 @@ const FROZEN: &[(&str, &[&str])] = &[
     (
         "shift",
         &[
+            "autoRemoveMergedWorktrees",
             "copyIn",
             "execution",
             "hours",
@@ -205,7 +207,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         "archive.layout" => "\"name\"",
         "archive.root" => "\"archive\"",
         "handoff.detail" => "\"concise\"",
-        "handoff.enabled" | "receipts.enabled" => "true",
+        "handoff.enabled" | "receipts.enabled" | "shift.autoRemoveMergedWorktrees" => "true",
         "handoff.language" => "\"auto\"",
         "handoff.sections" | "shift.copyIn" => "[]",
         n if n.starts_with("catalogs.") && block_field("paths") => "[]",
