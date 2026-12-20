@@ -332,11 +332,22 @@ fn a_finished_shift_that_never_clocked_out_says_what_files_it() {
         "shifts/night/runtime/shift-policy.json",
         r#"{"schemaVersion":1,"shiftId":"abcdef0123456789","createdAt":"2026-12-12T08:00:00Z","source":"start-defaults","verificationLevel":"none","toolingPolicy":"auto-add"}"#,
     );
+    // Copied while the shift still worked, the drawing of its time has gone on since.
+    f.file(
+        "shifts/night/receipts/01-one-aa11.md",
+        "# 1. One.\n\n<!-- usage -->\n<!-- session-data\na11ce001e9701101 1794967200 1794970800 3600 1000 400 ticked cw=200 cr=3000 rea=50 paused=0 host=claude/claude-sonnet run=night checkpoint=a11ce001e9701101:1\n-->\n<!-- /usage -->\n",
+    );
+    f.file("archive/night/.shift-id", "abcdef0123456789\n");
+    f.file("archive/night/receipts/timeline.svg", "<svg>one</svg>\n");
+    f.file("shifts/night/receipts/timeline.svg", "<svg>two</svg>\n");
     let (out, code) = ns(&f, &["archive-receipts", "--shift", "night"]);
     assert_eq!(code, 0, "{out}");
     let (_, commands) = out.split_once("Run ns ").expect("it names the commands");
     for command in commands.trim().split(", then ns ") {
         let words: Vec<&str> = command.split_whitespace().collect();
+        if words[0] == "archive-receipts" {
+            f.file("shifts/night/receipts/timeline.svg", "<svg>three</svg>\n");
+        }
         let (out, code) = ns(&f, &words);
         assert_eq!(code, 0, "ns {command}: {out}");
     }

@@ -22,6 +22,7 @@ use nightshift_domain::receipt_sessions::{authored, is_measured};
 
 use crate::carry_forward::Unfiled;
 use crate::filing_links::{is_link, link_on_the_way, moving, place};
+use crate::receipts_index::TIMELINE_FILE;
 use crate::revise::{recover, revise, Revised};
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
@@ -578,7 +579,8 @@ impl Filing<'_> {
 
     /// The two texts as one: the filed text with what only the live one holds added, for the
     /// records that are filed in parts (the punch list, the shift log, the snag log and the parking
-    /// lot), and for any other page the one the runtime last wrote into, when nothing else differs.
+    /// lot), the live drawing of the timeline, which is the later one, and for any other page the one
+    /// the runtime last wrote into, when nothing else differs.
     fn merged(&self, rel: &Path, live: &str, filed: &str) -> Option<String> {
         let is = |key: &str| tail(self.site, key).is_some_and(|t| Path::new(t) == rel);
         if is("punch-list") {
@@ -590,6 +592,10 @@ impl Filing<'_> {
         } else if rel == Path::new(IGNORE) {
             let more = live.lines().filter(|l| !filed.lines().any(|f| f == *l));
             Some(more.fold(ended(filed), |out, l| out + l + "\n"))
+        } else if tail(self.site, "receipts")
+            .is_some_and(|t| Path::new(t).join(TIMELINE_FILE) == rel)
+        {
+            Some(live.to_owned())
         } else if rel.extension().is_some_and(|x| x == "md") {
             one_page(live, filed).map(str::to_owned)
         } else {
