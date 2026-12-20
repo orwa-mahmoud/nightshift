@@ -11,13 +11,13 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use nightshift_domain::competition::{self as plan, Plan, Record, Standing, Verdict};
-use nightshift_domain::judging::Strategy;
+use nightshift_domain::judging::{listed, Strategy};
 use nightshift_domain::plan_edit::{self, Edit, Refused};
 use nightshift_domain::punch::{self, ItemState};
 use nightshift_domain::shift_records::AgentRole;
 use nightshift_domain::worker_seats::{self, Seat};
 use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::competition::{self, AgentNow, AgentState};
+use nightshift_infra::competition::{self, AgentNow, AgentState, Left};
 use nightshift_infra::lock::PidLock;
 use nightshift_infra::site::Site;
 use nightshift_infra::workspace::workspace_root;
@@ -58,7 +58,7 @@ struct Args {
     ranking: Vec<usize>,
     examined: Option<String>,
     strategy: Option<String>,
-    /// The Judges the Coordinator goes on without.
+    /// The Judges the Coordinator goes on without, or with `start` the candidates nobody built.
     without: Vec<usize>,
 }
 
@@ -347,10 +347,6 @@ fn count(agents: &[AgentNow], state: AgentState) -> usize {
     agents.iter().filter(|l| l.state == state).count()
 }
 
-fn all_ended(p: &Plan, builders: &[AgentNow]) -> bool {
-    builders.len() >= p.count && builders.iter().all(|l| l.state != AgentState::Running)
-}
-
 /// What comes after the last candidate's Builder has ended, by who judges.
 fn next_step(it: &Item, p: &Plan, id: &str) -> String {
     let judge = format!("{} --why \"<reason>\"", it.judge_command(id, "<n>"));
@@ -378,6 +374,9 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
     if a.judges {
         return start_judges(a, it, &p, &builders);
     }
+    if !a.without.is_empty() {
+        voting::go_on_unbuilt(a, it, &p, &builders)?;
+    }
     let mut steps = judging::Steps::of(&it.site, &a.item, &it.label);
     steps.open(
         p.strategy().unwrap_or_default(),
@@ -389,22 +388,29 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
         .pace
         .at_once(p.count)
         .saturating_sub(count(&builders, AgentState::Running));
-    let waiting: Vec<usize> = (1..=p.count)
-        .filter(|n| !builders.iter().any(|l| l.number as usize == *n))
-        .collect();
+    let waiting = left(a, it).unstarted;
     let fallback = default_seat(it, &a.item);
-    let (mut started, mut failed) = (0usize, 0usize);
-    for number in waiting.iter().take(room) {
+    let mut started = 0usize;
+    let mut failed: Vec<usize> = Vec::new();
+    // A Builder that cannot start takes no turn from the next one.
+    for number in waiting {
+        if started == room {
+            break;
+        }
         let named = p.seats[number - 1].trim();
         let spec = if named.is_empty() {
             fallback.as_str()
         } else {
             named
         };
-        if launch(it, &a.item, "candidate", *number, spec) {
+        let up = launch(it, &a.item, "candidate", number, spec);
+        if up {
             started += 1;
         } else {
-            failed += 1;
+            failed.push(number);
+        }
+        if let Err(e) = competition::note_start(&it.site, &a.item, number, named, up) {
+            eprintln!("{PREFIX}: whether candidate {number} started was not noted: {e}");
         }
     }
     let now = competition::agents(&it.site, &it.shift, &a.item, false);
@@ -417,18 +423,39 @@ fn start(a: &Args, it: &Item) -> Result<u8, Stop> {
         p.count.saturating_sub(now.len()),
         p.pace.words()
     );
-    if all_ended(&p, &now) {
+    say_next(a, it, &p, &failed);
+    Ok(u8::from(!failed.is_empty()))
+}
+
+/// What is left to build of the item's candidates.
+fn left(a: &Args, it: &Item) -> Left {
+    competition::left(&it.site, &it.shift, &a.item, &it.punch)
+}
+
+/// Says what comes next, once the candidates `failed` did not start.
+fn say_next(a: &Args, it: &Item, p: &Plan, failed: &[usize]) {
+    let left = left(a, it);
+    let again = it.command("start", &a.item);
+    if left.running.is_empty() && left.unstarted.is_empty() {
         println!(
             "ok competition every candidate's Builder has ended: {}",
-            next_step(it, &p, &a.item)
+            next_step(it, p, &a.item)
         );
-    } else if p.count > now.len() {
+        return;
+    }
+    if !failed.is_empty() {
+        let numbers: Vec<String> = failed.iter().map(usize::to_string).collect();
         println!(
-            "ok competition run `{}` again when one has ended",
-            it.command("start", &a.item)
+            "repair candidate {} did not start: settle what it names and run `{again}` again, or go on with the candidates there are: `{again}{} --without {} --why \"<reason>\"`{}",
+            listed(failed),
+            if p.judge.models.is_empty() { "" } else { " --judges" },
+            numbers.join(","),
+            if left.running.is_empty() { "" } else { " once the Builders at work have ended" }
         );
     }
-    Ok(u8::from(failed > 0))
+    if !left.running.is_empty() && left.unstarted.iter().any(|n| !failed.contains(n)) {
+        println!("ok competition run `{again}` again when one has ended");
+    }
 }
 
 fn start_judges(a: &Args, it: &Item, p: &Plan, builders: &[AgentNow]) -> Result<u8, Stop> {
@@ -438,13 +465,24 @@ fn start_judges(a: &Args, it: &Item, p: &Plan, builders: &[AgentNow]) -> Result<
             "name the judges on the item's Judge line, or record the verdict with ns competition judge",
         ));
     }
-    if !all_ended(p, builders) {
+    if !a.without.is_empty() {
+        voting::go_on_unbuilt(a, it, p, builders)?;
+    }
+    let left = left(a, it);
+    if !left.running.is_empty() || !left.unstarted.is_empty() {
+        let mut what = Vec::new();
+        if !left.running.is_empty() {
+            what.push(format!("Builder {} is at work", listed(&left.running)));
+        }
+        if !left.unstarted.is_empty() {
+            what.push(format!(
+                "no Builder of candidate {} ever started",
+                listed(&left.unstarted)
+            ));
+        }
         return Err(refuse(
-            "judge the candidates' Builders have not all ended",
-            format!(
-                "run {} and start the judges once they have",
-                it.command("show", &a.item)
-            ),
+            format!("judge not every candidate is done: {}", what.join(", and ")),
+            format!("start the judges {}", voting::asking(a, it).again()),
         ));
     }
     voting::ask(a, it, p)

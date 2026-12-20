@@ -12,7 +12,8 @@ use nightshift_domain::judging::{
 use nightshift_domain::judging_words::{examined, read_examined};
 use nightshift_domain::shift_records::{agent_name, AgentRole};
 use nightshift_infra::clock::{local_now, Precision};
-use nightshift_infra::judging::{self, Steps};
+use nightshift_infra::competition::{AgentNow, AgentState};
+use nightshift_infra::judging::{self, Asking, Steps};
 
 use super::super::start_agent::quoted;
 use super::{launch, load, lock, planned, refuse, save, seat_args, usage, Args, Item, Stop};
@@ -59,6 +60,16 @@ fn on_offer(a: &Args, it: &Item) -> Result<Candidates, Stop> {
             "fix what it names, then run this again",
         )
     })
+}
+
+/// The Judges of the item as what brings their votes is said to the caller.
+pub(super) fn asking<'a>(a: &'a Args, it: &'a Item) -> Asking<'a> {
+    Asking {
+        site: &it.site,
+        shift: &it.shift,
+        item: &a.item,
+        reach: &it.reach,
+    }
 }
 
 impl<'a> Round<'a> {
@@ -108,7 +119,7 @@ impl<'a> Round<'a> {
         } else {
             format!(
                 "ok {}\n",
-                judging::still_to_come(&self.judging, &running, &self.a.item, &self.it.reach)
+                asking(self.a, self.it).still_to_come(&self.judging, &running)
             )
         }
     }
@@ -186,9 +197,9 @@ impl<'a> Round<'a> {
         let choose = self.it.judge_command(id, "<n>");
         if let Some(s) = &self.judging.settled {
             return if self.unexamined.is_empty() {
-                taken(self.it, &self.record, s.candidate, id)
+                taken(self.a, self.it, &self.record, s.candidate)
             } else {
-                judging::unexamined_words(&self.unexamined, id, &self.it.reach)
+                asking(self.a, self.it).unexamined(&self.unexamined)
             };
         }
         match authority {
@@ -240,7 +251,8 @@ pub(super) fn decider(by: Authority) -> &'static str {
 
 /// What the Coordinator does with the candidate taken. A check that fails leaves the verdict as it
 /// is and the branch unmerged.
-fn taken(it: &Item, record: &Record, candidate: usize, id: &str) -> String {
+fn taken(a: &Args, it: &Item, record: &Record, candidate: usize) -> String {
+    let id = &a.item;
     let built = record.candidates.iter().find(|c| c.number == candidate);
     let branch = built.map_or("", |c| c.branch.as_str());
     let seat = built
@@ -249,7 +261,7 @@ fn taken(it: &Item, record: &Record, candidate: usize, id: &str) -> String {
             let words: Vec<String> = seat.iter().map(|w| quoted(w)).collect();
             format!(" with `ns start-agent --item {id}{} {} --candidate {candidate} --follow-up \"<what failed>\"`", it.reach, words.join(" "))
         });
-    format!("candidate {candidate} is taken: run the item's checks with its branch {branch} merged, and keep the merge and tick only when they pass. If one fails, leave the branch unmerged and have its Builder fix it{seat}, then ask the Judges again with `{} --judges`", it.command("start", id))
+    format!("candidate {candidate} is taken: run the item's checks with its branch {branch} merged, and keep the merge and tick only when they pass. If one fails, leave the branch unmerged and have its Builder fix it{seat}, then ask the Judges again with {}", asking(a, it).again())
 }
 
 /// The command that takes what is recommended when the person gave no answer.
@@ -342,7 +354,7 @@ pub(super) fn ask(a: &Args, it: &Item, p: &Plan) -> Result<u8, Stop> {
     } else {
         println!(
             "ok judges {}",
-            judging::still_to_come(&round.judging, &running, &a.item, &it.reach)
+            asking(a, it).still_to_come(&round.judging, &running)
         );
     }
     Ok(u8::from(failed > 0))
@@ -406,7 +418,7 @@ fn speaks_for(a: &Args, it: &Item, judging: &Judging, judge: usize) -> Result<()
     if agent.is_none() {
         return Err(refuse(
             format!("ballot Judge {judge} never started, so it has no word to record"),
-            judging::still_to_come(judging, &running, &a.item, &it.reach),
+            asking(a, it).still_to_come(judging, &running),
         ));
     }
     if judging.standing(judge).is_some_and(|b| !b.by_coordinator) {
@@ -596,6 +608,71 @@ pub(super) fn count(a: &Args, it: &Item) -> Result<String, Stop> {
     Ok(out)
 }
 
+/// Records the Coordinator's decision to go on without the candidates `--without` names, whose
+/// Builders never started, so the others are judged without them.
+pub(super) fn go_on_unbuilt(
+    a: &Args,
+    it: &Item,
+    p: &Plan,
+    builders: &[AgentNow],
+) -> Result<(), Stop> {
+    if it.caller.is_some() {
+        return Err(refuse(
+            "candidate only the Coordinator goes on without one",
+            "leave that to the Coordinator",
+        ));
+    }
+    let why = a.why.trim();
+    if why.is_empty() {
+        return Err(usage("--without needs --why with the reason"));
+    }
+    let held = lock(it)?;
+    let mut round = Round::open(a, it, p)?;
+    for n in &a.without {
+        if *n > p.count {
+            return Err(refuse(
+                format!("candidate item {} has no candidate {n}", a.item),
+                format!(
+                    "run {} for the candidates there are",
+                    it.command("show", &a.item)
+                ),
+            ));
+        }
+        let Some(builder) = builders.iter().find(|b| b.number as usize == *n) else {
+            continue;
+        };
+        if builder.state == AgentState::Running {
+            return Err(refuse(
+                format!("candidate {n} is being built: Builder {n} is at work"),
+                format!(
+                    "wait for it, or end it first with ns stop-shift --project \"{}\" --shift {}",
+                    it.project.display(),
+                    builder.agent
+                ),
+            ));
+        }
+        if round.judging.candidates.contains_key(n) {
+            return Err(refuse(
+                format!("candidate {n} holds commits, so the Judges compare it"),
+                "leave it out of --without",
+            ));
+        }
+    }
+    let decided = Without {
+        at: local_now(Precision::Minute),
+        why: why.to_owned(),
+    };
+    for n in &a.without {
+        round.judging.unbuilt.insert(*n, decided.clone());
+    }
+    round.close(held)?;
+    println!(
+        "ok the Coordinator goes on without candidate {}",
+        listed(&a.without)
+    );
+    Ok(())
+}
+
 /// Records the Coordinator's decision to go on without the votes of the Judges `--without` names.
 fn go_on_without(a: &Args, it: &Item, round: &mut Round) -> Result<(), Stop> {
     if it.caller.is_some() {
@@ -672,7 +749,7 @@ fn still_waiting(
             "count no vote on the current candidates from Judge {}",
             listed(&waiting)
         ),
-        judging::still_to_come(judging, running, &a.item, &it.reach),
+        asking(a, it).still_to_come(judging, running),
     ))
 }
 
@@ -920,14 +997,13 @@ pub(super) fn show(a: &Args, it: &Item, record: &Record) -> String {
     if judging.settled.is_some() {
         let moved = judging.unexamined(&now);
         if !moved.is_empty() {
-            put!(
-                out,
-                "judging {}\n",
-                judging::unexamined_words(&moved, &a.item, &it.reach)
-            );
+            put!(out, "judging {}\n", asking(a, it).unexamined(&moved));
         }
     } else {
         judging.offer(now);
+    }
+    for line in judging.unbuilt_words() {
+        put!(out, "judging {line}\n");
     }
     for (n, seat) in &judging.judges {
         put!(
@@ -947,7 +1023,7 @@ pub(super) fn show(a: &Args, it: &Item, record: &Record) -> String {
             out,
             "count waits for Judge {}: {}\n",
             listed(&waiting),
-            judging::still_to_come(&judging, &running, &a.item, &it.reach)
+            asking(a, it).still_to_come(&judging, &running)
         );
         return out;
     }

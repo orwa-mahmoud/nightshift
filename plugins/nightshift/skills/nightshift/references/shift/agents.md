@@ -152,8 +152,11 @@ item yourself:
    candidate twice. Open the item's receipt with its progress paragraph, then work other items.
 2. Between items, `ns competition show --item <id>` says how each candidate stands. With a pace of
    groups or one after the other, run `ns competition start --item <id>` again when a Builder has
-   ended, until all have. A Builder that never starts or stops early is handled as any is: read
-   why, start it again, or go on without it and say so in the receipt.
+   ended, until all have. A Builder that stops early is handled as any is: read why, then start it
+   again or go on without it. One that cannot start keeps its candidate open: settle what the
+   refusal names and start again, or go on with the others with
+   `ns competition start --item <id> --without <n> --why "<reason>"`, adding `--judges` to ask the
+   Judges at once. The record keeps the reason; say it in the receipt too.
 3. Judge them once every Builder has ended. Each candidate has a branch and an account, which
    `show` lists. Compare them against the item's criteria, its checks and its evidence: run the
    item's Verify on each branch that claims to pass, and read the changes.
