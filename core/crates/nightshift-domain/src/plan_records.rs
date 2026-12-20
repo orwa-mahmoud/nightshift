@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::assignment::Assignment;
 use crate::punch::{item_line, ItemState};
 use crate::worker_seats::{self, Seat, EARLIER_BUILDER};
 
@@ -13,9 +14,12 @@ static PLAN_TITLE: LazyLock<Regex> =
 pub(crate) static ITEM_FIELD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^\s*- (Builder|Worker|Review|Fallback):(.*)$").expect("compiles")
 });
-/// The same lines written in the contract, where they name the roles of every item.
-pub(crate) static PLAN_FIELD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(Builder|Worker|Review|Fallback):(.*)$").expect("compiles"));
+/// The same lines written in the contract, where they name the roles of every item: as a bullet or
+/// without one, like its other lines.
+pub(crate) static PLAN_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^ {0,3}(?:[-*+]\s+)?\**(Builder|Worker|Review|Fallback)\**:\**(.*?)\**$")
+        .expect("compiles")
+});
 static ITEMS_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^##[ \t]*Items[ \t]*\r?$").expect("compiles"));
 /// An item's own `- Priority: High` line, which it keeps from the draft it came from.
@@ -136,6 +140,10 @@ fn apply_field(roles: &mut Roles, field: &Regex, line: &str) {
         return;
     };
     let value = c[2].trim_start();
+    // A sentence that only opens like the line says nothing of who, and takes back no line that does.
+    if &c[1] != "Fallback" && seat(value).is_none() {
+        return;
+    }
     match &c[1] {
         "Builder" | EARLIER_BUILDER => roles.worker = seat(value).and_then(HostSeat::of),
         "Review" => {
@@ -160,6 +168,38 @@ fn contract_roles(contract: &str) -> Roles {
         apply_field(&mut roles, &PLAN_FIELD, line.trim_end_matches('\r'));
     }
     roles
+}
+
+/// Whether the lines that `field` matches ask for a review: `None` when none of them says. One that
+/// names only a character leaves the agent to a wider line, and asks for a review all the same.
+fn asks_for_review<'a>(field: &Regex, lines: impl Iterator<Item = &'a str>) -> Option<bool> {
+    lines
+        .filter_map(|line| {
+            let c = field.captures(line.trim_end_matches('\r'))?;
+            if &c[1] != "Review" {
+                return None;
+            }
+            let said = c[2].trim();
+            if said == "none" {
+                return Some(false);
+            }
+            Assignment::read(said, &any, &any).is_ok().then_some(true)
+        })
+        .last()
+}
+
+/// Whether the punch list asks for a review of the item `id`: by the item's own line, else by the
+/// contract's.
+#[must_use]
+pub fn review_wanted(markdown: &str, id: &str) -> bool {
+    let plan = plan("", markdown, None);
+    let own = plan
+        .items
+        .iter()
+        .find(|i| i.id.as_deref() == Some(id))
+        .and_then(|i| asks_for_review(&ITEM_FIELD, i.body.iter().map(String::as_str)));
+    own.or_else(|| asks_for_review(&PLAN_FIELD, plan.contract.lines()))
+        .unwrap_or(false)
 }
 
 /// Who the contract says builds every item, when it names someone.
@@ -459,8 +499,8 @@ pub fn role_defaults(rules: Option<&str>) -> [RoleSeat; 3] {
 #[cfg(test)]
 mod tests {
     use super::{
-        decision, linked_receipt, names_workers, plan, receipt_item_id, role_defaults, HostSeat,
-        Review,
+        decision, linked_receipt, names_workers, plan, receipt_item_id, review_wanted,
+        role_defaults, HostSeat, Review,
     };
 
     #[test]
@@ -597,6 +637,29 @@ mod tests {
             role_defaults(None)[0],
             [String::new(), String::new(), String::new()]
         );
+    }
+
+    #[test]
+    fn a_review_line_counts_with_or_without_a_bullet() {
+        let asks = |contract: &str, own: &str| {
+            let text = format!("# Punch List — A\n\n{contract}\n\n## Items\n\n- [ ] **1. One.** <!-- id: aa11 -->\n{own}");
+            review_wanted(&text, "aa11")
+        };
+        for line in [
+            "Review: claude model opus",
+            "- Review: claude model opus",
+            "* **Review:** claude",
+            "## Shift\n\n- Main: claude\n- Review: as \"Bo\" (b2b2)",
+            "- Review: claude\n\n- Review: every finished item is read by somebody else.",
+        ] {
+            assert!(asks(line, ""), "{line}");
+            assert!(!asks(line, "  - Review: none\n"), "{line}");
+        }
+        assert!(!asks("- Review: none", ""));
+        assert!(!asks("Keep.", ""));
+        assert!(asks("Keep.", "  - Review: codex\n"));
+        let plan = plan("", "- Review: claude model opus\n\n## Items\n", None);
+        assert!(matches!(plan.roles.review, Some(Review::Seat(s)) if s.host == "claude"));
     }
 }
 
