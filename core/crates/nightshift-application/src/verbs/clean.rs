@@ -378,7 +378,7 @@ pub fn find(workspace: &Path, named: Option<&str>) -> Result<Pass, String> {
     scan.look_shared(&table, &shared_site, Standing::of_all(&every), &covered);
     let others: Vec<PathBuf> = all
         .iter()
-        .filter(|r| !covered.contains(&r.run_name))
+        .filter(|r| !covered.contains(&r.live_name))
         .map(|r| r.dir.clone())
         .collect();
     scan.look_unfinished(&shared_site, &others, &covered)?;
