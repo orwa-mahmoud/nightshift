@@ -4,10 +4,11 @@ use serde_json::{json, Value};
 
 use nightshift_application::app::contract::{status, value};
 use nightshift_application::app::runs::Role;
-use nightshift_application::app::timeline;
+use nightshift_application::app::timeline::{self, Timeline};
 use nightshift_domain::run_records::AgentRole;
 use nightshift_domain::run_timeline::{format_at, Moment, Seat};
 use nightshift_infra::judging::Told;
+use nightshift_infra::review_steps;
 
 use super::runs::{ready_project, run_error};
 use crate::Answer;
@@ -61,6 +62,28 @@ fn step_json(t: &Told) -> Value {
     Value::Object(out)
 }
 
+/// A step of a review: what was recorded, with its time, its item and who did it, nobody named for
+/// the Coordinator.
+fn review_json(t: &review_steps::Told) -> Value {
+    let mut out = t.data.clone();
+    out.insert("kind".into(), json!(review_steps::STREAM));
+    out.insert("id".into(), json!(t.id));
+    out.insert("at".into(), json!(format_at(t.at, 0)));
+    out.insert("itemId".into(), json!(t.item));
+    out.insert("role".into(), json!(t.role.map(|r| Role::Agent(r).word())));
+    out.insert("lane".into(), json!(t.role.and_then(AgentRole::number)));
+    Value::Object(out)
+}
+
+/// What the shift recorded of its competitions and its reviews, oldest first.
+fn records_json(t: &Timeline) -> Vec<Value> {
+    let steps = t.steps.iter().map(|s| (s.at, step_json(s)));
+    let reviews = t.reviews.iter().map(|s| (s.at, review_json(s)));
+    let mut all: Vec<(i64, Value)> = steps.chain(reviews).collect();
+    all.sort_by_key(|(at, _)| *at);
+    all.into_iter().map(|(_, record)| record).collect()
+}
+
 /// The timeline of the shift `run_id` belongs to.
 #[must_use]
 pub fn answer(project_id: &str, run_id: &str) -> Answer {
@@ -76,9 +99,9 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
                 "runId": t.run_id,
                 "events": t.moments.iter().map(moment_json).collect::<Vec<_>>(),
                 "decisions": { "parked": t.decisions.parked, "answered": t.decisions.answered },
-                "after": t.after.into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
+                "after": t.after.clone().into_iter().map(|(item, after)| (item, json!(after))).collect::<serde_json::Map<String, Value>>(),
                 "seats": t.seats.iter().map(seat_json).collect::<Vec<_>>(),
-                "records": t.steps.iter().map(step_json).collect::<Vec<_>>(),
+                "records": records_json(&t),
             }),
         ),
         Err(e) => run_error("reading a timeline", e),
@@ -87,7 +110,8 @@ pub fn answer(project_id: &str, run_id: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::{json, step_json, Told};
+    use super::{json, review_json, review_steps, step_json, AgentRole, Told};
+    use nightshift_domain::review_step::Step;
 
     #[test]
     fn a_ballot_names_its_judge_and_every_step_its_item_and_time() {
@@ -111,6 +135,34 @@ mod tests {
         ));
         assert_eq!(
             (&opened["role"], &opened["lane"]),
+            (&json!(null), &json!(null))
+        );
+    }
+
+    #[test]
+    fn a_step_of_a_review_names_who_did_it_and_what_the_work_stood_at() {
+        let told = |role, data: serde_json::Value| {
+            review_json(&review_steps::Told {
+                id: "review-aa11-00006-d89c705a".into(),
+                at: 1_797_728_280,
+                item: "aa11".into(),
+                role,
+                step: Step::AskedAgain,
+                data: data.as_object().cloned().unwrap_or_default(),
+            })
+        };
+        let data = json!({ "step": "askedAgain", "round": 2, "revisions": { "web": "c2" } });
+        assert_eq!(
+            told(Some(AgentRole::Review(2)), data),
+            json!({
+                "kind": "review", "step": "askedAgain", "round": 2, "revisions": { "web": "c2" },
+                "id": "review-aa11-00006-d89c705a", "at": "2026-12-20T00:58:00+00:00",
+                "itemId": "aa11", "role": "review", "lane": null,
+            })
+        );
+        let merged = told(None, json!({ "step": "integrated" }));
+        assert_eq!(
+            (&merged["role"], &merged["lane"]),
             (&json!(null), &json!(null))
         );
     }

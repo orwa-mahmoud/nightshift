@@ -18,6 +18,7 @@ const BLOCK: &str = "commits";
 /// One commit: its short hash, what it says and who made it.
 struct Made {
     hash: String,
+    short: String,
     subject: String,
     by: String,
 }
@@ -28,7 +29,7 @@ fn made(dir: &Path, range: &str, more: &[&str]) -> Vec<Made> {
         "log",
         "--no-merges",
         "--reverse",
-        "--format=%h%x09%cn%x09%s",
+        "--format=%H%x09%h%x09%cn%x09%s",
     ];
     args.extend(more);
     args.push(range);
@@ -38,9 +39,10 @@ fn made(dir: &Path, range: &str, more: &[&str]) -> Vec<Made> {
     String::from_utf8_lossy(&said)
         .lines()
         .filter_map(|line| {
-            let mut cells = line.splitn(3, '\t');
+            let mut cells = line.splitn(4, '\t');
             Some(Made {
                 hash: cells.next()?.to_owned(),
+                short: cells.next()?.to_owned(),
                 by: cells.next()?.to_owned(),
                 subject: cells.next()?.to_owned(),
             })
@@ -86,7 +88,7 @@ pub fn write(site: &Site, receipt: &Path, agent: Option<&str>) -> std::io::Resul
             } else {
                 repository
             }),
-            commit.hash,
+            commit.short,
             cell(&commit.subject),
             cell(built),
             cell(&commit.by)
@@ -99,7 +101,10 @@ pub fn write(site: &Site, receipt: &Path, agent: Option<&str>) -> std::io::Resul
             &format!("{}..refs/heads/{}", p.base, p.branch),
             &[],
         ) {
-            row(&p.repository, &commit, &who);
+            // Catching up with the shift brought in commits others made.
+            if p.built.contains(&commit.hash) {
+                row(&p.repository, &commit, &who);
+            }
         }
     }
     let several = work_target::work_mode(site) == Some(WorkMode::Workspace);
@@ -110,8 +115,15 @@ pub fn write(site: &Site, receipt: &Path, agent: Option<&str>) -> std::io::Resul
     {
         // The first parents alone: what a merge brought in is its Builder's.
         let range = format!("{}..HEAD", c.ticked());
+        let built = |hash: &str| {
+            theirs
+                .iter()
+                .any(|p| p.repository == c.repository && p.built.contains(hash))
+        };
         for commit in made(&c.worktree.path, &range, &["--first-parent"]) {
-            row(&c.repository, &commit, "the Coordinator");
+            if !built(&commit.hash) {
+                row(&c.repository, &commit, "the Coordinator");
+            }
         }
     }
     if rows.is_empty() {

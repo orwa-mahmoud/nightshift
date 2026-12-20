@@ -108,6 +108,7 @@ pub mod repositories;
 pub mod resources;
 pub mod retention;
 pub mod review_record;
+pub mod review_steps;
 pub mod reviews;
 pub mod revise;
 pub mod revision;

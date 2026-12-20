@@ -328,6 +328,10 @@ fn agent_end(site: &Site, parent: &str, summary: &str) -> bool {
         );
         return false;
     }
+    crate::review_steps::over(
+        site,
+        !crate::reading::finished(&site.for_shift(parent), &agent),
+    );
     crate::host_adapter::worker_usage_record(site);
     if subagent_work::close(site)
         .and_then(|()| gate_usage::handback(site))

@@ -30,7 +30,7 @@ const ITEMS: &str = "- [ ] **1. One.** <!-- id: aa11 -->\n  - Repositories: web\
 
 /// Two chosen repositories with a remote each, an unrelated checkout and a notes folder, and the
 /// plan `later`. The default branch of web's remote is not known yet.
-fn planned(name: &str, items: &str) -> (Fixture, String) {
+pub fn planned(name: &str, items: &str) -> (Fixture, String) {
     let (f, at) = workspace(name);
     chosen(&f, &at);
     let slow = f.project.join(".slow.sh");
@@ -77,7 +77,7 @@ fn planned(name: &str, items: &str) -> (Fixture, String) {
     (f, at)
 }
 
-fn known(f: &Fixture) {
+pub fn known(f: &Fixture) {
     git(
         &f.project.join("web app"),
         &["remote", "set-head", "origin", "trunk"],

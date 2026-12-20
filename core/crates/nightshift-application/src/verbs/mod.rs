@@ -45,6 +45,7 @@ mod repair_older;
 pub(crate) mod replaced;
 mod retain_history;
 mod review;
+mod review_findings;
 mod room;
 mod sample_projects;
 mod scaffold;

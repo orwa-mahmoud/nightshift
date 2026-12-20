@@ -24,8 +24,9 @@ in the folder it works from.
 With --review it is the item's Reviewer instead, <shift>-review-<id>, with role=review in its
 record. It gets no checkout and no branch: it reads the work where it is, in the Builder's own
 worktree until that work is merged, and in the shift's own checkout for what the Coordinator built
-or merged. It changes nothing there, writes what it finds to reviews/review-<n>.md beside the item's
-receipt and appends it to the shift's snag log. Each review is a new one that reads the work as it
+or merged. It changes nothing there, records what it finds and its verdict with `ns review finding`
+and `ns review finish` on reviews/review-<n>.md beside the item's receipt, and appends each finding to
+the shift's snag log. Each review is a new one that reads the work as it
 stands, the second named <shift>-review2-<id> and so on; only a review cut short while the work
 stayed the same goes on in its own record. A review does not start while the Builder is at work, and
 no Builder starts in a worktree that is being read.
@@ -77,9 +78,10 @@ Anything after -- is passed to the host CLI as written, just before its prompt, 
 that spelling. A flag the command omits comes from agents.builder, or from agents.reviewer
 when --review is set. An empty value there leaves that flag off. An explicit flag wins over
 the role, and anything after -- wins over both.
-A first launch whose worker exits at once is cleared: its worktree goes, and its branch too
-when that branch has no commit of its own, and the refusal prints the CLI's own message and
-the command to retry with. Starting an agent that has ended resumes it: the same worktree and
+A first launch whose worker exits at once is cleared with everything prepared for it: its worktree
+goes, and its branch too, unless it made something there. The refusal prints the CLI's own message
+and the command to retry with. A worktree that holds a commit on any branch or none, a change, or a
+file Git ignores is never cleared. Starting an agent that has ended resumes it: the same worktree and
 branch, commits and uncommitted files kept, and a fresh worker told to continue from what is
 there. An agent that is still running is refused. No refusal tells anyone to delete a worktree
 or an agent's folder. A resume whose worker exits at once leaves that worktree and branch as they are.

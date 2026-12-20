@@ -30,6 +30,9 @@ fn review(f: &Fixture, number: &str) {
     let (said, code) = hand_out(f, "aa11", &["--custom", "quick", "--review"]);
     assert_eq!(code, 0, "{said}");
     ended(&runtime(f, &format!("review{number}-aa11")));
+    let (said, code) = ns(f, &["review", "finish", "--item", "aa11"]);
+    assert_eq!(code, 0, "{said}");
+    assert!(said.contains(": approved"), "{said}");
 }
 
 fn integrate(f: &Fixture, rest: &[&str]) -> (String, i32) {

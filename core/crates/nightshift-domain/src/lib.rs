@@ -94,6 +94,8 @@ pub mod repositories;
 pub mod resolve;
 pub mod retention;
 pub mod review;
+pub mod review_page;
+pub mod review_step;
 pub mod roster;
 pub mod rule_schema;
 pub mod rules;

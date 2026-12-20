@@ -307,6 +307,7 @@ pub fn left(site: &Site, why: Why, said: Option<String>) {
     if last_said(&told, &run).and_then(Left::parse).is_some() {
         return;
     }
+    crate::review_steps::over(site, true);
     crate::shift_log::note(
         site,
         &Left {

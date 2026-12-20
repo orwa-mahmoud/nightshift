@@ -205,6 +205,8 @@ pub struct Timeline {
     pub seats: Vec<run_timeline::Seat>,
     /// The steps of its items' competitions, in the order they happened.
     pub steps: Vec<nightshift_infra::judging::Told>,
+    /// The steps of its items' reviews, in the order they happened.
+    pub reviews: Vec<nightshift_infra::review_steps::Told>,
 }
 
 /// The shift `run_id` belongs to: its id, its moments, its decisions counted, the order its
@@ -223,6 +225,7 @@ pub fn counted(project: &Path, run_id: &str) -> Result<Timeline, RunError> {
         after: run_timeline::order(records.punch_list.as_deref()),
         seats: run_timeline::seats(&records),
         steps: nightshift_infra::judging::steps_in(&in_folder(&table, &dir, "events")?),
+        reviews: nightshift_infra::review_steps::steps_in(&in_folder(&table, &dir, "events")?),
         run_id: id,
     })
 }

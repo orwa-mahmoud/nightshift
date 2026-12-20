@@ -310,7 +310,7 @@ impl Phase<'_> {
         Some(Plan {
             wt,
             branch,
-            base: base.to_owned(),
+            base: records::field(&file, "base").unwrap_or_else(|| base.to_owned()),
             new_branch: false,
             reuse: true,
         })
