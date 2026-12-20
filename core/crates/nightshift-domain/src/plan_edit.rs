@@ -10,7 +10,7 @@ use regex::Regex;
 
 use crate::draft::Draft;
 use crate::punch::{self, ItemState};
-use crate::{item_order, plan, plan_records, side_by_side};
+use crate::{item_order, plan, plan_records, shift_choices, side_by_side};
 
 const INDENT: &str = "  ";
 const ITEMS: &str = "Items";
@@ -637,11 +637,19 @@ fn remove(text: &str, id: &str) -> Result<String, Refused> {
     Ok(lines.text())
 }
 
-/// Where the section `name` of the contract is: its heading's line and the lines under it.
+/// Whether the line is the heading `name`.
+fn is_heading(line: &str, name: &str) -> bool {
+    heading(line).is_some_and(|h| h.eq_ignore_ascii_case(name))
+}
+
+/// Where the section `name` of the contract is: its heading's line and the lines under it. The
+/// section about the shift itself is found under its earlier heading too.
 fn section_at(lines: &[String], name: &str) -> Option<Range<usize>> {
-    let start = lines
-        .iter()
-        .position(|l| heading(l).is_some_and(|h| h.eq_ignore_ascii_case(name)))?;
+    let at = |name: &str| lines.iter().position(|l| is_heading(l, name));
+    let start = at(name).or_else(|| {
+        name.eq_ignore_ascii_case(shift_choices::HEADING)
+            .then(|| at(shift_choices::EARLIER_HEADING))?
+    })?;
     let end = lines[start + 1..]
         .iter()
         .position(|l| l.starts_with("## "))
@@ -672,8 +680,9 @@ fn section(text: &str, name: &str, to: &str) -> Result<String, Refused> {
         block.push(String::new());
     }
     if let Some(range) = section_at(&all, name) {
-        if let Some(first) = block.first_mut() {
-            first.clone_from(&all[range.start]);
+        let there = &all[range.start];
+        if let Some(first) = block.first_mut().filter(|_| is_heading(there, name)) {
+            first.clone_from(there);
         }
         all.splice(range, block);
     } else if !block.is_empty() {

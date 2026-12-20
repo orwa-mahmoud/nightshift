@@ -85,7 +85,7 @@
       "root": 0,
       "path": ".nightshift/shifts/a/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | main worker · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | `02-second-thing-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
+        "text": "# Receipts — 2026-12-10\n\n![Timeline](./timeline.svg)\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. First thing. | ticked | Coordinator · Opus 5.5 | **—** | **—** | [./01-first-thing-aa11.md](./01-first-thing-aa11.md) |\n| 2. Second thing. | open | — | **—** | **—** | `02-second-thing-bb22.md` |\n| **Totals** |  |  | **—** | **—** |  |\n\nTook 10m 0s. One after another it would have taken 10m 0s.\nIn includes cached context re-read on every turn.\n"
       }
     },
     {
@@ -113,7 +113,7 @@
       "root": 0,
       "path": ".nightshift/shifts/b/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-11\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Only. | open | — | **—** | **—** | `01-only-cc33.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-11\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. Only. | open | — | **—** | **—** | `01-only-cc33.md` |\n| **Totals** |  |  | **—** | **—** |  |\n"
       }
     },
     {

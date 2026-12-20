@@ -94,7 +94,7 @@ Two rows decide how the loop below runs. `verificationLevel` is the gate cadence
 `final` once before clock-out, `per-item` before every tick, and `custom` on the cadence the
 `shift.verificationEvery` row names ("3 items", "45 minutes"), or the one the punch list names when
 that row is empty. On a cadence a `checks: due` notice says when; the gates run once more before
-clock-out whatever it was. A `Checks:` line under the punch list's `## Run` is the same choice in
+clock-out whatever it was. A `Checks:` line under the punch list's `## Shift` is the same choice in
 words. `toolingPolicy` says what to do about tooling the project does not have. The
 rest of the table is guards and the owner's preference blocks — `receipts.*`, `handoff.*`,
 `archive.*`, `recovery.*` and `shift.*` — and they apply whatever this skill says.
@@ -160,7 +160,7 @@ is reached; a spent hard budget closes the item as stopped, `- [-]`, never as ti
 ## Agents
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
-"use at most one helper" or a `- Builders:` line under `## Run`, or asks for a review of each
+"use at most one helper" or a `- Builders:` line under `## Shift`, or asks for a review of each
 finished item. When it does, and whenever
 the prompt says you are a Builder, a Reviewer or a Judge, read
 `$NIGHTSHIFT_PLUGIN_ROOT/skills/nightshift/references/shift/agents.md` before the first item: it covers handing items out, the

@@ -1,5 +1,5 @@
 //! How one run works, as its plan says it: when its checks run, what happens to a question only the
-//! owner can answer, and how long it may last. Each is a line under the contract's `## Run`, so a
+//! owner can answer, and how long it may last. Each is a line under the contract's `## Shift`, so a
 //! plan starts the same way from the app, a conversation and a terminal.
 
 use std::fmt;
@@ -14,7 +14,10 @@ use crate::observed::{Observation, Outcome};
 use crate::plan_edit::{self, Edit};
 
 /// The heading the lines stand under.
-pub const HEADING: &str = "Run";
+pub const HEADING: &str = "Shift";
+/// What a plan written earlier calls that heading; read, and replaced when the section is written
+/// again.
+pub(crate) const EARLIER_HEADING: &str = "Run";
 const CHECKS: &str = "Checks";
 const QUESTIONS: &str = "Questions";
 const LENGTH: &str = "Length";

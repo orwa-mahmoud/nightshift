@@ -13,7 +13,7 @@
     "text": "<root0.c>/.nightshift/archive/night\narchive-receipts: retired 4 closed record(s) from live storage\narchive-receipts: filed the shift log as <root0.c>/.nightshift/archive/night/runtime/shift-log.md\narchive-receipts: filed the punch list as <root0.c>/.nightshift/archive/night/punch-list.md\n"
   },
   "stderr": {
-    "text": "archive-receipts: refused to retire — this run filed no such record:\n  nothing.md\n"
+    "text": "archive-receipts: refused to retire — this shift filed no such record:\n  nothing.md\n"
   },
   "code": 0,
   "changes": [
@@ -99,7 +99,7 @@
       "root": 0,
       "path": ".nightshift/archive/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-12\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-12\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 1. One | ticked | — | **—** | **—** | [./01-one-aa11.md](./01-one-aa11.md) · [evidence](./01-one-aa11/) |\n| **Totals** |  |  | **—** | **—** |  |\n"
       }
     },
     {
@@ -169,7 +169,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/README.md",
       "bytes": {
-        "text": "# Receipts — 2026-12-12\n\n| Item | State | Worker | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
+        "text": "# Receipts — 2026-12-12\n\n| Item | State | Agent | **Usage** | **Time** | Receipt |\n| --- | --- | --- | --- | --- | --- |\n| 2. Two. | open | — | **—** | **—** | [./02-two-bb22.md](./02-two-bb22.md) |\n| **Totals** |  |  | **—** | **—** |  |\n"
       }
     },
     {

@@ -35,7 +35,7 @@ being launched still finds it: Stop on the shift stops every agent whose record 
 command stops the agent itself when an order has appeared by the time it is running. A shift with
 a stop-work order starts no agent.
 
-The shift's `Builders:` line, under `## Run` in its punch list, is the most Builders that may work
+The shift's `Builders:` line, under `## Shift` in its punch list, is the most Builders that may work
 at once, and can name who they are: `- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex`.
 A Builder beyond the total, or beyond the number the line gives its host and model, is refused until
 one ends. One the line does not name, such as a fallback, counts in the total alone. Reviewers and

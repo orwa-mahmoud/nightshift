@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "archive-receipts: no run named nope; runs: night\n"
+    "text": "archive-receipts: no shift named nope; shifts: night\n"
   },
   "code": 2,
   "changes": []

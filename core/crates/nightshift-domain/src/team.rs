@@ -1,5 +1,5 @@
 //! Who works a plan's run: the agent that coordinates it, how many agents may work at once and
-//! which agents they are. Each is a line under the contract's `## Run`, so a plan starts with the
+//! which agents they are. Each is a line under the contract's `## Shift`, so a plan starts with the
 //! same people from the app, a conversation and a terminal.
 
 use std::fmt;
@@ -291,7 +291,7 @@ mod tests {
     use crate::plan_edit;
     use serde_json::json;
 
-    const PLAN: &str = "# Punch List — Tides\n\n## Run\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n";
+    const PLAN: &str = "# Punch List — Tides\n\n## Shift\n\n- Checks: never\n\n## Items\n\n- [ ] **1. Read.** <!-- id: r1ad -->\n";
 
     #[test]
     fn what_is_chosen_is_written_and_read_back_the_same() {
@@ -344,14 +344,17 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_that_says_helpers_is_read_and_changed_in_its_one_line() {
-        let plan = PLAN.replace("- Checks: never", "- Helpers: at most 2 at once");
+    fn a_plan_in_earlier_words_is_read_and_changed_in_its_one_line() {
+        let plan = PLAN
+            .replace("- Checks: never", "- Helpers: at most 2 at once")
+            .replace("## Shift", "## Run");
         assert_eq!(Team::of(&plan).builders.map(|b| b.at_once), Some(2));
         let change = Change::from_json(&json!({ "helpers": { "atOnce": 3, "seats": [] } }))
             .expect("a change");
         let text = plan_edit::apply(&plan, &change.edit(&plan)).expect("written");
         assert_eq!(Team::of(&text).builders.map(|b| b.at_once), Some(3));
         assert_eq!(text.matches("at once").count(), 1, "{text}");
+        assert_eq!(text.matches("## ").count(), 2, "{text}");
     }
 
     #[test]

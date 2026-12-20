@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "archive-receipts: several runs and none named; name one with --shift: day night\n"
+    "text": "archive-receipts: several shifts and none named; name one with --shift: day night\n"
   },
   "code": 2,
   "changes": []

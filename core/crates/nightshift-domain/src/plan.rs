@@ -1,15 +1,19 @@
 //! Plan files: a punch list that waits its turn. Starting one from the shipped template, and
 //! adding items under its `## Items`.
 
-/// The shipped template with the workspace's paths written in: `$RUN` when a run is given, then
-/// `$NIGHTSHIFT_WORKSPACE` and `$NS`.
+/// The shipped template with the workspace's paths written in: the shift's folder for `$SHIFT`, when
+/// `shift` gives it, then `$NIGHTSHIFT_WORKSPACE` and `$NS`. A plan made earlier says `$RUN` for that
+/// folder.
 #[must_use]
-pub fn owner_template(text: &str, workspace: &str, run: Option<&str>) -> String {
+pub fn owner_template(text: &str, workspace: &str, shift: Option<&str>) -> String {
     let ws = workspace.strip_suffix('/').unwrap_or(workspace);
     let ns = format!("{ws}/.nightshift");
     text.split_terminator('\n')
         .map(|line| {
-            let line = run.map_or_else(|| line.to_owned(), |r| line.replace("$RUN", r));
+            let line = shift.map_or_else(
+                || line.to_owned(),
+                |folder| line.replace("$SHIFT", folder).replace("$RUN", folder),
+            );
             line.replace("$NIGHTSHIFT_WORKSPACE", ws)
                 .replace("$NS", &ns)
         })

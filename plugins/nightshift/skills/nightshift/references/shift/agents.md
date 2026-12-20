@@ -4,7 +4,7 @@ Read this when the contract above `## Items` allows helpers or asks for a review
 
 You work alone unless the contract above `## Items` allows helpers in so many words, for example
 "use at most one helper". That line is the limit: never run more helpers at once than it names.
-A plan can say it as a line under `## Run`: `- Builders: at most 3 at once: 2 × cursor model grok; 1
+A plan can say it as a line under `## Shift`: `- Builders: at most 3 at once: 2 × cursor model grok; 1
 × codex`. The number is the most that work at the same time, and the agents after it are the ones to
 use, each as many times as it says; `start-agent` refuses one more. `- Builders: none` means you
 work alone. `- Main:` is you.

@@ -8,7 +8,7 @@
     "going home"
   ],
   "stdout": {
-    "text": "stopped <root0.c>/.nightshift\nrun night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\n"
+    "text": "stopped <root0.c>/.nightshift\nshift night\nworkspace <root0.c>\nwatchman absent\nopen-items 2\ndeadline preserved\n"
   },
   "stderr": {
     "text": ""
@@ -35,7 +35,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/receipts/02-two-bb22.md",
       "bytes": {
-        "text": "# 2. Two\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 23h 59m |\n| wall | 23h 59m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 18:41 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 18:41 (UTC+04:00) | 23h 59m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **23h 59m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1797086471 86371 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n-->\n<!-- /usage -->\n\nWorking.\n"
+        "text": "# 2. Two\n\n<!-- usage -->\n**Tokens:** unavailable\n\n<!-- tokens - - - - - -->\nclaude · 1 session. Cache reads and cache writes are separate from the input figure; reasoning is inside output.\n\n| Time | |\n| --- | --- |\n| working | 23h 59m |\n| wall | 23h 59m |\n| span | 2026-12-11 18:41 (UTC+04:00) → 2026-12-12 18:41 (UTC+04:00) |\n\n**Sessions**\n\n| # | Shift | Host · model · effort | Start | End | Working | Paused | Ended |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 1 | — | claude · unavailable · unavailable | 2026-12-11 18:41 (UTC+04:00) | 2026-12-12 18:41 (UTC+04:00) | 23h 59m | — | paused |\n| **Total** | 1 session | claude · unavailable · unavailable |  |  | **23h 59m** | **—** |  |\n\n<!-- session-data\n- 1797000100 1797086471 86371 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 shift=night\n-->\n<!-- /usage -->\n\nWorking.\n"
       },
       "keptTime": true
     },
@@ -51,7 +51,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night/runtime/item-sessions/02-two-bb22.md.tsv",
       "bytes": {
-        "text": "- 1797000100 1797086471 86371 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 run=night\n"
+        "text": "- 1797000100 1797086471 86371 - - paused cw=- cr=- rea=- paused=0 host=claude/- note=Working. checkpoint=abcdef0123456789:3 shift=night\n"
       },
       "keptTime": false
     },
