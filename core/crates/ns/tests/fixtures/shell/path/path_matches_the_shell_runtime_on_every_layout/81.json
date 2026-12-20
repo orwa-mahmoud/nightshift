@@ -7,11 +7,11 @@
     "receipts"
   ],
   "stdout": {
-    "text": "<root0.c>/.nightshift/shifts/.unnamed/punch-list.md\n<root0.c>/.nightshift/shifts/.unnamed/runtime/.shift-armed\n<root0.c>/.nightshift/shifts/.unnamed/receipts\n"
-  },
-  "stderr": {
     "text": ""
   },
-  "code": 0,
+  "stderr": {
+    "text": "path: punch-list is a file of one shift, and there are several; name one with NIGHTSHIFT_SHIFT: day night\n"
+  },
+  "code": 1,
   "changes": []
 }

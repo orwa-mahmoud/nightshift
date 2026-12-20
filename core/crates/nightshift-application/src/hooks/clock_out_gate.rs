@@ -829,21 +829,56 @@ fn release_for_agents(gate: &Gate<'_>) -> Option<Answer> {
     Some(Answer::Release)
 }
 
-/// A headless session that only waits for agents with processes of their own, on a shift nothing
-/// watches: its end would leave the shift with nobody, so it waits for them in its turn.
+/// A session that only waits for agents with processes of their own, on a shift nothing watches: its
+/// end would leave the shift with nobody. A conversation goes once its own `ns wait-agents` runs
+/// behind it, whose end its host reports; a headless session waits in its turn.
 fn wait_in_turn(gate: &Gate<'_>) -> Option<Answer> {
-    if !headless() {
-        return None;
-    }
     let wait = waiting::only_for(&gate.site, Agents::Processes)?;
+    let headless = headless();
+    if !headless && waits_behind(gate) {
+        gate.log(&format!(
+            "waiting on {} agent(s) still at work, {} item(s) after theirs — stop released with {} open; ns wait-agents wakes the session",
+            wait.agents, wait.behind, gate.open
+        ));
+        return Some(Answer::Release);
+    }
     gate.log(&format!(
         "waiting on {} agent(s) still at work with no watchman to bring this session back — held with {} open",
         wait.agents, gate.open
     ));
+    let how = if headless {
+        "Wait for them in this turn: run ns wait-agents in the foreground, act on the line it ends with, and run it again while agents are at work.".to_owned()
+    } else {
+        format!("Run ns wait-agents --project \"{}\" as a background command of your host, then end the turn: the host wakes you with the line it ends with. Where your host does not report the end of a background command, run it in the foreground instead, and again while agents are at work.", gate.site.workspace().display())
+    };
     Some(Answer::Hold(gate.expand(&format!(
-        "DO NOT STOP — every open item waits for {} agent(s) still at work, and no watchman watches this shift, so nothing would bring this session back once they end. Wait for them in this turn: run ns wait-agents in the foreground, act on the line it ends with, and run it again while agents are at work.",
+        "DO NOT STOP — every open item waits for {} agent(s) still at work, and no watchman watches this shift, so nothing would bring this session back once they end. {how}",
         wait.agents
     ))))
+}
+
+/// Whether the conversation this hook belongs to has `ns wait-agents` running for its project: both
+/// processes stand under the same host process.
+fn waits_behind(gate: &Gate<'_>) -> bool {
+    use nightshift_infra::process::{ancestor, commands, cwd};
+    use nightshift_infra::workspace::workspace_root;
+
+    let (host, workspace) = (gate.hook.host, gate.site.workspace());
+    let Some(conversation) = ancestor(host, std::process::id()) else {
+        return false;
+    };
+    let here = |pid: u32, command: &str| {
+        command.contains(&workspace.display().to_string())
+            || cwd(&pid.to_string()).is_some_and(|dir| {
+                let dir = Path::new(&dir);
+                dir.starts_with(workspace) || workspace_root(dir).is_ok_and(|its| its == workspace)
+            })
+    };
+    commands().unwrap_or_default().iter().any(|(pid, command)| {
+        command.contains(crate::verbs::WAIT_AGENTS)
+            && ancestor(host, *pid).as_deref() == Some(&conversation)
+            && here(*pid, command)
+    })
 }
 
 /// Whether this session runs without a person, as a worker Start or the watchman launched.

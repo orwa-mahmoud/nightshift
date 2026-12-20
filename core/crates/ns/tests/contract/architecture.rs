@@ -49,6 +49,7 @@ fn site(f: &Fixture) {
     );
 }
 
+/// Every file of the shift but the copy of the rules, which the shell kept with no shift armed too.
 fn tree(f: &Fixture) -> Vec<(String, String)> {
     let root = f.project.join(".nightshift/shifts/night");
     let mut out = Vec::new();
@@ -61,7 +62,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
             let p = e.path();
             if p.is_dir() {
                 stack.push(p);
-            } else {
+            } else if !p.ends_with("last-rules.json") {
                 out.push((
                     crate::support::fixture_path(p.strip_prefix(&root).expect("inside")),
                     std::fs::read_to_string(&p).unwrap_or_default(),

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::support::{copy_tree, plugin_root, symlink, system_path, Fixture};
+use crate::support::{copy_tree, end_all_in, plugin_root, symlink, system_path, Fixture};
 
 const TEMPLATE: &str =
     include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
@@ -107,14 +107,9 @@ impl Drop for Person {
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
             let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
-            // It writes in the folder that goes next.
-            for _ in 0..20 {
-                if self.watchman().is_none() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
         }
+        // Whatever is left of them writes in the folder that goes next.
+        end_all_in(&self.f.project);
     }
 }
 

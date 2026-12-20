@@ -20,8 +20,8 @@ use nightshift_infra::shift_folder::CLAIM;
 
 use super::projects::{self, State, Summary};
 use super::records::{
-    file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout, shared, Filed,
-    RecordError,
+    archive_folder, file_names, filed_shifts, folder_names, has_extension, head, in_folder, layout,
+    shared, Filed, RecordError,
 };
 use super::timeline::is_receipt;
 
@@ -276,7 +276,7 @@ pub fn of(id: &str) -> Result<Option<(Summary, History)>, String> {
         return Ok(Some((project, empty)));
     }
     let archive = layout()
-        .and_then(|t| shared(&t, "archive"))
+        .and_then(|t| archive_folder(&t, Path::new(&project.path)))
         .map(|a| Path::new(&project.path).join(STATE_FOLDER).join(a))
         .map_err(|e| format!("{e:?}"))?;
     let index = index_text(&archive);

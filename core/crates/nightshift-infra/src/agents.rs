@@ -277,6 +277,28 @@ pub fn gone_unsaid(site: &Site, run: &str, log: &str) -> Vec<(Gone, String)> {
         .collect()
 }
 
+/// How often a worker that ended looks for the line of its start.
+const START_LOOK: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Waits until the shift log says the agent of `site` took its item up, while the process that
+/// starts it lives to write that line. A worker can end before its start is on record, and its end
+/// written first would read as an earlier one. A stop order ends the wait: no start is written then.
+pub fn wait_for_start(site: &Site) {
+    let Some(agent) = site.selected_shift() else {
+        return;
+    };
+    let told = || {
+        site.path("shift-log")
+            .and_then(|log| std::fs::read_to_string(log).ok())
+            .is_some_and(|log| last_said(&log, &agent).is_some_and(|line| line.took_up()))
+    };
+    let stopped = || site.path("stop").is_some_and(|s| s.exists());
+    // Asked in this order: the line is written before its writer ends.
+    while starting(site, &agent) && !told() && !stopped() {
+        std::thread::sleep(START_LOOK);
+    }
+}
+
 /// Says in the shift log why the agent of `site` left its item before it was done, once for each
 /// time it took it up. A shift that is no agent, or one that has clocked out, says nothing.
 pub fn left(site: &Site, why: Why, said: Option<String>) {
@@ -367,11 +389,15 @@ pub fn last_wrote(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
 /// longer no longer counts as at work, as the watchman judges a session.
 #[must_use]
 pub fn at_work(site: &Site, agent: &str) -> bool {
+    running(site, agent) && last_wrote(site, agent).is_some() && quiet_since(site, agent).is_none()
+}
+
+/// When an agent last wrote something, once that is longer ago than the idle window.
+#[must_use]
+pub fn quiet_since(site: &Site, agent: &str) -> Option<std::time::SystemTime> {
     let window = u64::try_from(crate::idle::window(site)).unwrap_or(0) * 60;
     // A file dated after this moment was written just now.
-    running(site, agent)
-        && last_wrote(site, agent)
-            .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
+    last_wrote(site, agent).filter(|at| at.elapsed().is_ok_and(|quiet| quiet.as_secs() >= window))
 }
 
 /// Whether an agent may still write to its shift's records: its process lives, it is a subagent at
