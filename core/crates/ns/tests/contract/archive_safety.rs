@@ -71,10 +71,11 @@ fn worktree(f: &Fixture, rel: &str, branch: &str) -> std::path::PathBuf {
 
 #[test]
 fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
-    for kind in ["custom", "subagent", "leased", "beside"] {
+    for kind in ["custom", "subagent", "leased", "starting", "beside"] {
         let f = night(&format!("safety-busy-{kind}"));
         let mut worker = sleeper();
         let pid = worker.id();
+        let start = nightshift_infra::process::start_time(&pid.to_string());
         let own = worktree(&f, "shifts/night/runtime/shift-worktree", "shift");
         match kind {
             "custom" => agent(
@@ -89,6 +90,14 @@ fn nothing_is_filed_and_no_worktree_is_touched_while_any_agent_works() {
                 f.file(
                     "shifts/night/agents/review-bb22/runtime/.shift-lease",
                     &format!("s1\nclaude\n1\nn1\n{pid}\n\n"),
+                );
+            }
+            "starting" => {
+                // As ns start-agent leaves it until its worker runs.
+                agent(&f, "review-bb22", "bb22", "");
+                f.file(
+                    "shifts/night/agents/review-bb22/runtime/agent",
+                    &format!("parent=night\nitem=bb22\nstarter={pid}\nstarterStart={start}\n"),
                 );
             }
             _ => {
