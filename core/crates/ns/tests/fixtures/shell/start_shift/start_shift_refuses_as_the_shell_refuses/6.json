@@ -11,7 +11,7 @@
     "text": ""
   },
   "stderr": {
-    "text": "start-shift: --plan is required\n"
+    "text": "start-shift: --plan or --shift is required\n"
   },
   "code": 2,
   "changes": []

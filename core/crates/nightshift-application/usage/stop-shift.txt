@@ -2,6 +2,9 @@ ns stop-shift — issue a stop-work order. Hardhat stays until clock-out writes 
 
   ns stop-shift --project DIR [--reason TEXT] [--shift NAME]
 
+A stopped shift with items left is paused: its folder stays whole, and Start resumes it there.
+Stopping it again changes nothing in its history.
+
 --project is required. Does not use the current working directory. In a workspace that keeps
 runs, the stop-work order goes to the run named with --shift, by NIGHTSHIFT_SHIFT, or the only one;
 with several runs and none named, nothing is stopped and the runs are listed. The shift log

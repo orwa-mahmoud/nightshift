@@ -125,6 +125,7 @@ fn plan_json(project: &std::path::Path, p: &Plan) -> Value {
                 "paceWords": a.pace.words(),
                 "lanes": a.seats,
                 "judge": a.judge.words(),
+                "strategy": a.judging.as_ref().ok().map(|s| s.key()),
             })),
         })).collect::<Vec<_>>(),
         "record": p.record,

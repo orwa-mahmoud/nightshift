@@ -5,6 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use nightshift_domain::competition::{self, Candidate, Record};
+use nightshift_domain::judging::Authority;
+use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::AgentRole;
 
 use crate::agents;
@@ -176,8 +178,8 @@ pub fn snapshot(site: &Site, parent: &str, item: &str, base: &str) -> Vec<Candid
         .collect()
 }
 
-/// What the shift is told about a verdict a person gave on one of its items, once: which candidate
-/// to take. The note of what was told sits with the run's own runtime files.
+/// What the shift is told about the judging of its items, each thing once: which candidate a vote
+/// or a person took, that the Judges are done, and what the owner answered. The note of what was told sits with the run's own runtime files.
 #[must_use]
 pub fn notice(site: &Site) -> String {
     let Some(told_file) = site
@@ -201,22 +203,45 @@ pub fn notice(site: &Site) -> String {
         }
         let base = crate::receipts::base(site, &item.label, Some(&item.id));
         let record = load(&file(site, &base));
+        let mut news = |(key, line): (String, String)| {
+            if !told.lines().any(|l| l == key) {
+                next.push_str(&key);
+                next.push('\n');
+                lines.push(line);
+            }
+        };
+        if let Some(judging) = record
+            .judging
+            .as_ref()
+            .filter(|j| j.settled.is_none() && item.state == ItemState::Open)
+        {
+            let shift = site.selected_shift().unwrap_or_default();
+            if let Some(one) =
+                crate::judging::news(site, &shift, &item.id, judging, record.verdicts.last())
+            {
+                news(one);
+            }
+            continue;
+        }
         let Some(verdict) = record.chosen() else {
             continue;
         };
-        let key = format!("{} {} {}", item.id, verdict.at, verdict.take);
-        if !verdict.by.contains("person") || told.lines().any(|l| l == key) {
+        let voted = record
+            .judging
+            .as_ref()
+            .and_then(|j| j.settled.as_ref())
+            .is_some_and(|s| s.by == Authority::Verdict);
+        if !voted && !verdict.by.contains("person") {
             continue;
         }
-        next.push_str(&key);
-        next.push('\n');
-        lines.push(format!(
+        let key = format!("{} {} {}", item.id, verdict.at, verdict.take);
+        news((key, format!(
             "competition: {} Item {} ({}): merge that candidate's branch, run the item's gates, and finish the item; `ns competition show --item {}` lists the branches.",
             verdict.sentence(),
             item.label,
             item.id,
             item.id
-        ));
+        )));
     }
     if lines.is_empty() {
         return String::new();

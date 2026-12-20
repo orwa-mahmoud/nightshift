@@ -1028,13 +1028,19 @@ pub fn redraw(site: &Site) {
                 })
         })
         .collect();
+    pages.sort();
+    redraw_pages(site, &pages);
+}
+
+/// Redraw these morning pages from the records as they stand now; a page that cannot be written is
+/// named in the shift log.
+pub fn redraw_pages(site: &Site, pages: &[PathBuf]) {
     if pages.is_empty() {
         return;
     }
-    pages.sort();
     let md = Page::gather(site, "").markdown();
     for page in pages {
-        if let Err(e) = crate::write::replace(&page, &md) {
+        if let Err(e) = crate::write::replace(page, &md) {
             let line = format!("usage: morning page not redrawn ({e})");
             if let Err(log) = crate::shift_log::append(site, &line) {
                 eprintln!("ns: {line}; the shift log was not written either: {log}");

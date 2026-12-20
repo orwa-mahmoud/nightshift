@@ -14,6 +14,7 @@ use std::process::{Command, Stdio};
 use nightshift_domain::layout::LAYOUT_VERSION;
 use nightshift_domain::policy::ShiftPolicy;
 use nightshift_domain::punch::count_boxes;
+use nightshift_domain::shift_history::PauseWhy;
 use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::fence::{self, Fence};
 use nightshift_infra::policy_write::{restore_continued, Restored};
@@ -24,8 +25,8 @@ use nightshift_infra::verdicts::Verdicts;
 use nightshift_infra::work_mode::{propose, WorkMode};
 use nightshift_infra::work_target::{work_mode, work_target, TargetError};
 use nightshift_infra::{
-    archive, control, gate_usage, lease, prefs, receipts, records, run_page, setup, shift_records,
-    state_dir, usage, work_target as targets,
+    archive, archive_journal, control, gate_usage, lease, prefs, receipts, records, run_page,
+    setup, shift_history, shift_records, state_dir, usage, work_target as targets,
 };
 
 use super::Opts;
@@ -88,7 +89,9 @@ impl Main<'_> {
         v.ok(&format!(
             "staged orders={orders} drafts={drafts} plans={plans}"
         ));
-        if open == 0 {
+        if open == 0 && stopped > 0 {
+            v.warn("punch-list every item left is stopped at its budget - to go on with one, raise its Budget line and change its box back to `- [ ]`");
+        } else if open == 0 {
             if orders > 0 || drafts > 0 || plans > 0 {
                 v.warn("punch-list empty - offer the staged orders, drafts and plans, and cut the owner's choice");
             } else {
