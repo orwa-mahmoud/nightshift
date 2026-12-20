@@ -10,7 +10,7 @@
     "Night Work"
   ],
   "stdout": {
-    "text": "ok plan night-work moved to .nightshift/shifts/night-work-shift-2\nok shift night-work-shift-2\nok punch-list the plan is active as .nightshift/shifts/night-work-shift-2/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok worktree <root0.c>/.nightshift/worktrees/e61e1b11553f3395 branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok record started by Runner\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work-shift-2\n"
+    "text": "ok plan night-work moved to .nightshift/shifts/night-work-shift-2\nok shift night-work-shift-2\nok punch-list the plan is active as .nightshift/shifts/night-work-shift-2/punch-list.md\nwarn permissions no frictionless grant in the new worktree's .claude (committed in <root0.c>) or <root0.c>/.home/.claude/settings.json, the settings a headless worker or revival reads - a permission prompt mid-shift freezes the night and a headless revival is denied outright; Setup offers the fix\nexplain permissions A prompt mid-shift could freeze the night. Say the cost once and proceed: the choice stays the owner's.\nok worktree <root0.c>/.nightshift/worktrees/933dd7938adabd79 branch shift/2026-12-12-night-work from 98e69d1 - work there; the owner's checkout stays untouched\nok record started by Runner\nok branch-name Before the first commit and before starting any agent, name this shift's branch, now shift/2026-12-12-night-work: choose a short name from the plan that follows how this repository names its branches, and run ns name-branch --name <name>. If it cannot be named, go on with shift/2026-12-12-night-work.\nok next run Start in this conversation with NIGHTSHIFT_SHIFT=night-work-shift-2\n"
   },
   "stderr": {
     "text": ""
@@ -28,6 +28,10 @@
     {
       "root": 0,
       "dir": ".nightshift/runtime"
+    },
+    {
+      "root": 0,
+      "dir": ".nightshift/runtime/starting"
     },
     {
       "root": 0,
@@ -51,7 +55,7 @@
     },
     {
       "root": 0,
-      "dir": ".nightshift/worktrees/e61e1b11553f3395"
+      "dir": ".nightshift/worktrees/933dd7938adabd79"
     },
     {
       "root": 0,
@@ -64,7 +68,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/.plan-id",
       "bytes": {
-        "text": "id=e764dd84e7df6d75\n"
+        "text": "id=94b81d83eae501e6\n"
       }
     },
     {
@@ -92,7 +96,7 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/plan-record.md",
       "bytes": {
-        "text": "# Record — Night Work\n\n- started · Runner · 2026-12-12 06:00 (UTC+04:00) · revision 630fe36a48cb.e3b0c44298fc.c1075ce68552 · shift night-work-shift-2\n"
+        "text": "# Record — Night Work\n\n- started · Runner · 2026-12-12 07:04 (UTC+04:00) · revision 630fe36a48cb.e3b0c44298fc.c1075ce68552 · shift night-work-shift-2\n"
       }
     },
     {
@@ -114,6 +118,13 @@
       "path": ".nightshift/shifts/night-work-shift-2/runtime/.list-seen",
       "bytes": {
         "text": "contract\t630fe36a48cbb94c600d9ad3ea7ee4fac7d46305450878e2dcdd7ad73bd4d35c\nitem\taa11\t1. One.\t- [ ] **1. One.**\n"
+      }
+    },
+    {
+      "root": 0,
+      "path": ".nightshift/shifts/night-work-shift-2/runtime/branch-choice",
+      "bytes": {
+        "text": "by=coordinator\ninstruction=\n"
       }
     },
     {
@@ -141,14 +152,14 @@
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/runtime/shift-policy.json",
       "bytes": {
-        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"630fe36a48cbb94c600d9ad3ea7ee4fac7d46305450878e2dcdd7ad73bd4d35c\",\n  \"createdAt\": \"2026-12-12T02:00:18Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"c1075ce685520fb6ee10f1971b210eb9ec9f5122989b5f3e481a1188a9769d26\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"autoRemoveMergedWorktrees\": true,\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"e61e1b11553f3395\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"auto-add\",\n  \"verificationLevel\": \"none\"\n}\n"
+        "text": "{\n  \"agents\": {\n    \"builder\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"coordinator\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    },\n    \"reviewer\": {\n      \"effort\": \"\",\n      \"fallback\": [],\n      \"host\": \"\",\n      \"model\": \"\"\n    }\n  },\n  \"archive\": {\n    \"automatic\": false,\n    \"historyTemplatePath\": \"\",\n    \"layout\": \"name\",\n    \"root\": \"archive\",\n    \"templatePath\": \"\"\n  },\n  \"catalogs\": {\n    \"edge-cases\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"evidence\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"gates\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"receipts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    },\n    \"shifts\": {\n      \"paths\": [],\n      \"template\": \"\"\n    }\n  },\n  \"contractDigest\": \"630fe36a48cbb94c600d9ad3ea7ee4fac7d46305450878e2dcdd7ad73bd4d35c\",\n  \"createdAt\": \"2026-12-12T03:04:16Z\",\n  \"deadlineEpoch\": null,\n  \"handoff\": {\n    \"detail\": \"concise\",\n    \"enabled\": true,\n    \"language\": \"auto\",\n    \"sections\": [],\n    \"templatePath\": \"\",\n    \"view\": \"owner\"\n  },\n  \"itemsDigest\": \"c1075ce685520fb6ee10f1971b210eb9ec9f5122989b5f3e481a1188a9769d26\",\n  \"launchProvenance\": \"unavailable\",\n  \"launchScope\": \"unknown\",\n  \"receipts\": {\n    \"duration\": \"on\",\n    \"enabled\": true,\n    \"evidence\": {\n      \"architecture\": \"on\",\n      \"check\": \"off\",\n      \"default\": \"\",\n      \"fileMap\": \"off\",\n      \"review\": \"off\",\n      \"unavailable\": \"\"\n    },\n    \"progressMinutes\": 20,\n    \"progressMode\": \"time\",\n    \"progressTokens\": 100000,\n    \"templatePath\": \"\",\n    \"usage\": \"when-available\"\n  },\n  \"recovery\": {\n    \"launchScope\": \"host-default\"\n  },\n  \"schemaVersion\": 1,\n  \"shift\": {\n    \"autoRemoveMergedWorktrees\": true,\n    \"copyIn\": [],\n    \"execution\": \"run-direct\",\n    \"hours\": null,\n    \"isolation\": \"worktree\",\n    \"itemBudget\": \"\",\n    \"prepare\": \"\",\n    \"prepareBuilder\": \"\",\n    \"teardown\": \"\",\n    \"toolingPolicy\": \"auto-add\",\n    \"verificationEvery\": \"\",\n    \"verificationProfile\": \"fast\",\n    \"worktreeRoot\": \".nightshift/worktrees\"\n  },\n  \"shiftId\": \"933dd7938adabd79\",\n  \"source\": \"start-defaults\",\n  \"toolingPolicy\": \"auto-add\",\n  \"verificationLevel\": \"none\"\n}\n"
       }
     },
     {
       "root": 0,
       "path": ".nightshift/shifts/night-work-shift-2/runtime/shift-worktree",
       "bytes": {
-        "text": "path=<root0.c>/.nightshift/worktrees/e61e1b11553f3395\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=e61e1b11553f3395\n"
+        "text": "path=<root0.c>/.nightshift/worktrees/933dd7938adabd79\nbranch=shift/2026-12-12-night-work\nbase=98e69d11b9374020a440234e17d25ad88c1cd017\ncheckout=<root0.c>\nshift=933dd7938adabd79\n"
       }
     },
     {
@@ -160,14 +171,14 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/worktrees/e61e1b11553f3395/.git",
+      "path": ".nightshift/worktrees/933dd7938adabd79/.git",
       "bytes": {
-        "text": "gitdir: <root0.c>/.git/worktrees/e61e1b11553f3395\n"
+        "text": "gitdir: <root0.c>/.git/worktrees/933dd7938adabd79\n"
       }
     },
     {
       "root": 0,
-      "path": ".nightshift/worktrees/e61e1b11553f3395/.gitignore",
+      "path": ".nightshift/worktrees/933dd7938adabd79/.gitignore",
       "bytes": {
         "text": ".nightshift/\n"
       }

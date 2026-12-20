@@ -1,11 +1,15 @@
 ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
   ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
-               [--branch NAME] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
+               [--branch NAME | --branch-instruction TEXT] [--model NAME] [--effort LEVEL] [--hours N | --until TIME]
                [-- CLI-arg...]
 
 --branch names the branch the shift works on: the checkout's current one, an existing work branch,
-or a new one made from the remote's default branch. Without it the shift gets a branch of its own.
+or a new one made from the remote's default branch. The name is used as written. Without it the
+shift gets a branch of its own, which the Coordinator names from the plan and the repository's own
+naming before the first commit, with ns name-branch. --branch-instruction tells it how, in plain
+words, such as "name it after the main feature". Until it is named, or when it cannot be, the branch
+is called shift/<date>-<name>.
 Git refuses a branch another worktree holds.
 
 In a workspace of several repositories the shift gets one worktree, on the same branch name, in each

@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use nightshift_domain::branch_name::Problem;
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::repositories::Repository;
 use nightshift_infra::checkouts;
@@ -97,6 +98,36 @@ pub(super) fn held(top: &Path, branch: &str, wt: &Path) -> (Option<PathBuf>, boo
         }
     }
     (holder, lost)
+}
+
+/// Whether the repository at `top` has a branch whose name opens or continues `branch`: Git keeps
+/// `a` as a file and `a/b` in a folder called `a`, so it cannot hold both.
+fn clashes(top: &Path, branch: &str) -> bool {
+    let opens = branch
+        .match_indices('/')
+        .any(|(at, _)| has_branch(top, &branch[..at]));
+    opens
+        || git(
+            top,
+            &[
+                "for-each-ref",
+                "--count=1",
+                &format!("refs/heads/{branch}/"),
+            ],
+        )
+        .is_some_and(|found| !found.is_empty())
+}
+
+/// What in the repository at `top` keeps a shift from starting on `branch`; `None` when nothing
+/// does. The branch the checkout itself is on is one a shift works on there.
+pub(crate) fn unusable(top: &Path, branch: &str) -> Option<Problem> {
+    if current_branch(top) == branch {
+        return None;
+    }
+    if clashes(top, branch) {
+        return Some(Problem::Clash);
+    }
+    held(top, branch, Path::new("")).0.map(|_| Problem::Held)
 }
 
 /// Why a worktree whose folder is gone cannot come back: its branch, which held its commits, is
@@ -233,6 +264,12 @@ impl Phase<'_> {
         let top = self.site.workspace().join(&repository.path);
         let wt = folder.join(name);
         let exists = has_branch(&top, branch);
+        if !exists && clashes(&top, branch) {
+            return Err((
+                format!("{name}: {}", Problem::Clash.of_name(branch)),
+                "pass another branch name, then run this again",
+            ));
+        }
         let (holder, _) = held(&top, branch, &wt);
         if let Some(at) = holder.filter(|at| !same(at, &wt)) {
             return Err((
@@ -682,6 +719,9 @@ pub fn unready_alone(site: &Site, branch: &str) -> Vec<String> {
     };
     if branch.is_empty() || current_branch(&top) == branch {
         return Vec::new();
+    }
+    if clashes(&top, branch) {
+        return vec![Problem::Clash.of_name(branch)];
     }
     if let (Some(at), _) = held(&top, branch, Path::new("")) {
         return vec![format!(

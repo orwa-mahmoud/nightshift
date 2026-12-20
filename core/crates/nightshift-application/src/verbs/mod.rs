@@ -28,6 +28,7 @@ mod integrate;
 mod link_workspace;
 mod migrate_state;
 mod morning_receipt;
+pub(crate) mod name_branch;
 mod normalize_output;
 mod pages;
 mod park_needs;
@@ -146,6 +147,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("scaffold", scaffold::run),
     ("schedule", schedule::run),
     ("recall", recall::run),
+    ("name-branch", name_branch::run),
     ("release-worktrees", release_worktrees::run),
     ("repair", repair::run),
     ("set-rule", set_rule::run),

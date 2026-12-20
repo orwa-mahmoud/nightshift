@@ -1,0 +1,207 @@
+//! The branch a shift works on: the owner's name as written, or the one the Coordinator gives it
+//! before the first commit, and the same name afterwards in the records, at a resume and in the app.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{json, Value};
+
+use crate::app_start::{App, Person, CLAUDE_COPY};
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=Runner", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
+}
+
+/// A person whose project is a repository with the Night Work plan waiting.
+fn person(name: &str) -> Person {
+    let p = Person::new(name, &[CLAUDE_COPY]);
+    p.f.file("runtime/work-mode", "repository\n");
+    let project = &p.f.project;
+    std::fs::write(project.join(".gitignore"), ".nightshift/\nhome/\n").expect("an ignore");
+    git(project, &["init", "-q", "-b", "main"]);
+    git(project, &["add", ".gitignore"]);
+    git(project, &["commit", "-qm", "base"]);
+    p
+}
+
+fn ns(p: &Person, args: &[&str]) -> (String, i32) {
+    let out = Command::new(env!("CARGO_BIN_EXE_ns"))
+        .args(args)
+        .arg("--project")
+        .arg(&p.f.project)
+        .env("HOME", &p.home)
+        .env_remove("NIGHTSHIFT_SHIFT")
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CODEX_PROJECT_DIR")
+        .current_dir(&p.f.project)
+        .output()
+        .expect("ns runs");
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        out.status.code().unwrap_or(-1),
+    )
+}
+
+fn start(p: &Person, more: &[&str]) -> (String, i32) {
+    let mut args = vec!["start-shift", "--plan", "Night Work", "--host", "claude"];
+    args.extend(more);
+    ns(p, &args)
+}
+
+/// The shift's worktree, and the branch that is checked out in it.
+fn worktree(p: &Person) -> (PathBuf, String) {
+    let record = p.text("shifts/night-work/runtime/shift-worktree");
+    let field = |name: &str| {
+        record
+            .lines()
+            .find_map(|l| l.strip_prefix(name))
+            .expect("a field")
+            .to_owned()
+    };
+    let at = PathBuf::from(field("path="));
+    let on = git(&at, &["branch", "--show-current"]);
+    assert_eq!(field("branch="), on, "the record names the branch");
+    (at, on)
+}
+
+#[test]
+fn the_coordinator_names_the_branch_before_the_first_commit_and_a_resume_keeps_it() {
+    let p = person("branch-agent");
+    let (said, code) = start(
+        &p,
+        &["--branch-instruction", "name it after the main\nfeature"],
+    );
+    assert_eq!(code, 0, "{said}");
+    let (at, own) = worktree(&p);
+    assert!(own.starts_with("shift/"), "{own}");
+    assert!(
+        said.contains("\"name it after the main feature\""),
+        "{said}"
+    );
+
+    let (refused, code) = ns(&p, &["name-branch", "--name", "my new branch"]);
+    assert_eq!(code, 1);
+    assert!(refused.contains("it has spaces"), "{refused}");
+    let (refused, code) = ns(&p, &["name-branch", "--name", "main"]);
+    assert_eq!(code, 1, "{refused}");
+    assert_eq!(worktree(&p).1, own, "a refused name changes nothing");
+
+    let (named, code) = ns(&p, &["name-branch", "--name", "feat/export"]);
+    assert_eq!(code, 0, "{named}");
+    assert_eq!(worktree(&p), (at.clone(), "feat/export".to_owned()));
+    let branches = git(&p.f.project, &["branch", "--format=%(refname:short)"]);
+    assert!(!branches.contains(&own), "{branches}");
+
+    git(&at, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    let (kept, code) = ns(&p, &["name-branch", "--name", "feat/other"]);
+    assert_eq!(code, 1);
+    assert!(kept.contains("commits on feat/export"), "{kept}");
+    let (again, code) = start(&p, &[]);
+    assert_eq!(code, 0, "{again}");
+    assert_eq!(worktree(&p), (at, "feat/export".to_owned()));
+    assert!(!again.contains("name-branch"), "{again}");
+}
+
+#[test]
+fn a_branch_left_unnamed_keeps_the_shifts_own_name_and_the_owners_is_used_as_written() {
+    let p = person("branch-default");
+    assert_eq!(start(&p, &["--branch", ""]).1, 0);
+    let (at, own) = worktree(&p);
+    git(&at, &["commit", "-q", "--allow-empty", "-m", "work"]);
+    assert_eq!(start(&p, &[]).1, 0);
+    assert_eq!(worktree(&p), (at, own));
+
+    let p = person("branch-owner");
+    let (said, code) = start(&p, &["--branch", "Feature/Night_1.2"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(worktree(&p).1, "Feature/Night_1.2");
+    assert!(!said.contains("name-branch"), "{said}");
+    let (kept, code) = ns(&p, &["name-branch", "--name", "feat/other"]);
+    assert_eq!(code, 1);
+    assert!(kept.contains("the owner named it"), "{kept}");
+}
+
+#[test]
+fn a_branch_that_cannot_be_used_is_refused_before_anything_starts() {
+    let p = person("branch-refused");
+    git(&p.f.project, &["branch", "topic/one"]);
+    for (name, why) in [
+        ("my new branch", "it has spaces"),
+        ("a..b", "two dots in a row"),
+        ("topic", "another branch has that name as a part of its own"),
+        (
+            "main/x",
+            "another branch has that name as a part of its own",
+        ),
+    ] {
+        let (said, code) = start(&p, &["--branch", name]);
+        assert_eq!(code, 1, "{name}: {said}");
+        assert!(said.contains(why), "{name}: {said}");
+        assert!(p.state("plans/night-work/punch-list.md").is_file());
+        assert!(!p.state("shifts/night-work").exists());
+    }
+    let both = ["--branch", "x", "--branch-instruction", "y"];
+    assert_eq!(start(&p, &both).1, 2);
+}
+
+#[test]
+fn the_app_checks_a_branch_refuses_a_bad_one_in_words_and_shows_the_one_in_use() {
+    let p = person("branch-app");
+    let app = App::opened_from(&p, CLAUDE_COPY);
+    let shifts = app.shifts();
+    let check = shifts.replace("/shifts", "/branch-name");
+    let problem = |name: &str| {
+        let (status, said) = app.call("GET", &format!("{check}?name={name}"), &Value::Null);
+        assert_eq!(status, 200);
+        said["problem"].clone()
+    };
+    assert_eq!(problem("my%20new%20branch")["kind"], "spaces");
+    assert_eq!(problem("main%2Fx")["kind"], "clash");
+    assert_eq!(problem("feat%2Fexport"), Value::Null);
+    assert_eq!(problem(""), Value::Null);
+
+    let ask = |more: Value| {
+        let mut body = json!({ "plan": "night-work", "host": "claude", "background": true });
+        body.as_object_mut()
+            .expect("a body")
+            .extend(more.as_object().expect("fields").clone());
+        app.call("POST", &shifts, &body)
+    };
+    let (status, said) = ask(json!({ "branch": "my new branch" }));
+    assert_eq!((status, &said["error"]), (400, &json!("invalid-branch")));
+    let words = said.to_string();
+    assert!(words.contains("it has spaces"), "{words}");
+    let (status, said) = ask(json!({ "branch": "x", "branchInstruction": "y" }));
+    assert_eq!(
+        (status, &said["error"]),
+        (400, &json!("invalid-shift-action"))
+    );
+    assert!(p.state("plans/night-work/punch-list.md").is_file());
+
+    let (status, said) =
+        ask(json!({ "branch": "", "branchInstruction": "name it after the main feature" }));
+    assert_eq!(status, 200, "{said}");
+    let shown = || {
+        app.call("GET", &format!("{shifts}/night-work"), &Value::Null)
+            .1["branch"]
+            .clone()
+    };
+    let own = worktree(&p).1;
+    assert_eq!(
+        shown(),
+        json!({ "name": own, "namedBy": "default", "instruction": "name it after the main feature" })
+    );
+    let (said, code) = ns(&p, &["name-branch", "--name", "feat/export"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(shown()["name"], "feat/export");
+    assert_eq!(shown()["namedBy"], "coordinator");
+    let (_, diff) = app.call("GET", &format!("{shifts}/night-work/diff"), &Value::Null);
+    assert_eq!(diff["diff"]["branch"], "feat/export", "{diff}");
+}

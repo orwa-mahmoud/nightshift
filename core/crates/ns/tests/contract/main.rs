@@ -18,6 +18,7 @@ mod archive_safety;
 mod archive_whole;
 mod ask_owner;
 mod attestation;
+mod branch_choice;
 mod builder_work;
 mod catalog;
 mod catalog_index;

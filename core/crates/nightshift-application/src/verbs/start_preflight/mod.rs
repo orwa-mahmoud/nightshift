@@ -8,7 +8,8 @@ mod snapshot;
 mod worktree;
 mod worktrees;
 
-pub(crate) use worktrees::{unready, unready_alone};
+pub(crate) use worktree::has_branch;
+pub(crate) use worktrees::{unready, unready_alone, unusable};
 
 use std::path::{Path, PathBuf};
 

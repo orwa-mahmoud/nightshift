@@ -23,6 +23,7 @@ pub mod attachment;
 pub mod attestation;
 pub mod base64;
 pub mod board;
+pub mod branch_name;
 pub mod budget;
 pub mod builder_commits;
 pub mod calendar;
