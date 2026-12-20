@@ -17,6 +17,7 @@ use nightshift_domain::shift_records::{archive_date, AgentRole};
 use nightshift_domain::competition::{CANDIDATES_HEAD, SECTION, TITLE};
 
 use crate::competition::{CANDIDATE, FILE, FOLDER, TOLD};
+use crate::rules_loader::LAST_SHIFT;
 
 use super::{entry, fs, is_plain_file, is_plain_folder, ls, under, Plan, Record};
 
@@ -29,6 +30,8 @@ const UNKNOWN_ID: &str = "unknown";
 const OLD_RECORD: &str = "attempts.md";
 const OLD_ACCOUNTS: &str = "attempts";
 const OLD_ACCOUNT: &str = "attempt-";
+/// What layout 3 called the last copy of a shift's own rules.
+const OLD_SHIFT_RULES: &str = "last-rules-run.json";
 /// What layout 3 called the record of an agent.
 const OLD_AGENT_RECORD: &str = "helper";
 /// What layout 3 called the note of the verdicts a shift was told about.
@@ -173,7 +176,7 @@ impl Plan<'_> {
                 disk: &runtime,
                 now: &now,
             };
-            self.renamed_file(place, (OLD_TOLD, TOLD), moves, out);
+            self.runtime_files(place, moves, out);
         }
         if let Some(agents) = self.sub(shift, (LAYOUT_3_AGENTS_FOLDER, AGENTS_FOLDER), moves, out) {
             let now = format!("{}/{AGENTS_FOLDER}", shift.now);
@@ -187,6 +190,13 @@ impl Plan<'_> {
             );
         }
         self.competitions(shift, moves, out);
+    }
+
+    /// The records in the runtime folder `runtime` whose own names change.
+    fn runtime_files(&self, runtime: Place<'_>, moves: &mut Moves, out: &mut Vec<Record>) {
+        for names in [(OLD_TOLD, TOLD), (OLD_SHIFT_RULES, LAST_SHIFT)] {
+            self.renamed_file(runtime, names, moves, out);
+        }
     }
 
     /// The folder `old` inside `shift` renamed `new`: the folder on disk that holds what will be
@@ -639,7 +649,14 @@ impl Plan<'_> {
             if target == AGENTS_FOLDER {
                 agents = Some(from.clone());
             }
-            moves.add(from, to, out);
+            moves.add(from.clone(), to.clone(), out);
+            if target == RUNTIME_FOLDER {
+                let runtime = Place {
+                    disk: &from,
+                    now: &to,
+                };
+                self.runtime_files(runtime, moves, out);
+            }
         }
         if !kept {
             moves.emptied.push(shift.to_owned());

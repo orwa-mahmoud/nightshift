@@ -111,7 +111,12 @@ fn live_shift(f: &Fixture) {
         "runs/night/run/shift-policy.json",
         "{\"workers\": {\"helper\": {\"host\": \"cursor\"}}}\n",
     );
-    f.file("runs/night/rules.json", &layout_3_rules("name", "archive"));
+    for kept in ["rules.json", "run/last-rules-run.json"] {
+        f.file(
+            &format!("runs/night/{kept}"),
+            &layout_3_rules("name", "archive"),
+        );
+    }
     f.file(
         "runs/night/helpers/helper-ab12/run/helper",
         "parent=night\nitem=ab12\n",
@@ -314,9 +319,12 @@ fn settings_carry_over(f: &Fixture) {
         "my-agent --task {prompt}"
     );
     assert_eq!(rules["shifts"]["layout"], "name");
-    let copy: serde_json::Value =
-        serde_json::from_str(&read(f, "shifts/night/rules.json")).expect("the copy reads");
-    assert_eq!(copy["agents"]["builder"]["host"], "cursor");
+    for kept in ["rules.json", "runtime/last-rules-shift.json"] {
+        let copy: serde_json::Value =
+            serde_json::from_str(&read(f, &format!("shifts/night/{kept}")))
+                .expect("the copy reads");
+        assert_eq!(copy["agents"]["builder"]["host"], "cursor", "{kept}");
+    }
     let policy: serde_json::Value =
         serde_json::from_str(&read(f, "shifts/night/runtime/shift-policy.json"))
             .expect("the policy reads");
@@ -362,6 +370,14 @@ fn filed(f: &Fixture, root: &str) {
         f.file(
             &format!("{root}/{group}/runs/{name}/helpers/helper-ab12/run/worker-output.log"),
             "built\n",
+        );
+        f.file(
+            &format!("{root}/{group}/runs/{name}/helpers/helper-ab12/run/helper"),
+            "parent=night\nitem=ab12\n",
+        );
+        f.file(
+            &format!("{root}/{group}/runs/{name}/run/last-rules-run.json"),
+            "{}\n",
         );
     }
     f.file(
@@ -453,6 +469,15 @@ fn a_date_layout_flattens_each_filing_in_place() {
     assert_eq!(read(&f, "archive/2026-12-02/.shift-id"), "bbbb2222\n");
     assert!(there(&f, "archive/2026-12-02/receipts/01-one-ab12.md"));
     assert!(!there(&f, "archive/2026-12-02/runs"), "{out}");
+    for carried in [
+        "agents/builder-ab12/runtime/agent",
+        "runtime/last-rules-shift.json",
+    ] {
+        assert!(
+            there(&f, &format!("archive/2026-12-02/{carried}")),
+            "{carried}: {out}"
+        );
+    }
     assert!(read(&f, "archive/history-index.md").contains("(2026-12-02/receipts/01-one-ab12.md)"));
 }
 

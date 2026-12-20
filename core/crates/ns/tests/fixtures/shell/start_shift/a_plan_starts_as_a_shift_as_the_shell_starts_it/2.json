@@ -118,7 +118,7 @@
     },
     {
       "root": 0,
-      "path": ".nightshift/shifts/night-work-shift-2/runtime/last-rules-run.json",
+      "path": ".nightshift/shifts/night-work-shift-2/runtime/last-rules-shift.json",
       "bytes": {
         "text": "{\n  \"shift\": {\n    \"isolation\": \"worktree\"\n  }\n}\n"
       }

@@ -18,10 +18,10 @@ use crate::state_dir::is_plain_file;
 
 const LAST: &str = "last-rules.json";
 const LAST_MEMBER: &str = "last-rules-member.json";
-const LAST_RUN: &str = "last-rules-run.json";
+pub const LAST_SHIFT: &str = "last-rules-shift.json";
 const NOTED: &str = "last-rules-noted";
 /// Every file the loader keeps beside a shift at work, written again whenever the rules are read.
-pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_RUN, NOTED];
+pub const COPIES: [&str; 4] = [LAST, LAST_MEMBER, LAST_SHIFT, NOTED];
 
 /// How a read treats a file that fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,7 +272,7 @@ fn remember(site: &Site, shared: &Path, member: Option<&Path>, run: Option<&Path
     if !copy_if_changed(shared, &dir.join(LAST)) {
         return;
     }
-    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_RUN)] {
+    for (layer, name) in [(member, LAST_MEMBER), (run, LAST_SHIFT)] {
         match layer {
             Some(file) => {
                 if !copy_if_changed(file, &dir.join(name)) {
@@ -321,7 +321,7 @@ fn use_last(site: &Site, shared: &Path, reason: &str, notice: &dyn Notice) -> Op
         return None;
     }
     let mut rows = ingest(&dir.join(LAST)).ok()?;
-    for layer in [LAST_MEMBER, LAST_RUN] {
+    for layer in [LAST_MEMBER, LAST_SHIFT] {
         let file = dir.join(layer);
         if is_plain_file(&file) {
             rows = overlay(&ingest(&file).ok()?, &rows);

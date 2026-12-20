@@ -12,7 +12,7 @@ const RULES_COPIES: [&str; 4] = [
     "rules.json",
     "last-rules.json",
     "last-rules-member.json",
-    "last-rules-run.json",
+    crate::rules_loader::LAST_SHIFT,
 ];
 /// The file name of a shift's saved policy.
 const POLICY_COPY: &str = "shift-policy.json";
