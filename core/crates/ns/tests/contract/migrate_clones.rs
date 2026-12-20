@@ -664,19 +664,19 @@ fn a_shared_list_names_its_folder_from_the_project_in_every_clone() {
 fn private_files_stay_hidden_when_the_other_clone_chooses_what_to_share_after_migrating() {
     // The team's own lines share everything; what is private is a choice in the sharing block.
     let (_team, a, b) = team("choice", BY_HAND);
-    let secret = "runs/night/receipts/03-three-ef56.md";
+    let page = "runs/night/receipts/03-three-ef56.md";
     let set = |c: &Clone, path: &str, choice: &str| {
         let (out, err, code) = c.ns(&["share", "--set", &format!("{path}={choice}"), "--apply"]);
         assert_eq!(code, 0, "{out}{err}");
     };
     let choice = format!(
-        "{BY_HAND}# nightshift sharing — begin\n# choice {secret} personal\n/{secret}\n# nightshift sharing — end\n"
+        "{BY_HAND}# nightshift sharing — begin\n# choice {page} personal\n/{page}\n# nightshift sharing — end\n"
     );
     a.file(".gitignore", &choice);
     a.commit("a choice");
     a.push();
     b.pull();
-    b.file(secret, "mine\n");
+    b.file(page, "mine\n");
     b.hidden("before the migration");
     a.migrate();
     set(&a, "shifts/night/README.md", "personal");
