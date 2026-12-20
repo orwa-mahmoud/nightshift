@@ -46,6 +46,7 @@ fn planned(name: &str, items: &str) -> (Fixture, String) {
             1,
         )
         .replace("\"prepare\": \"\"", &format!("\"prepare\": \"{PREPARE}\""))
+        .replace("\"baselineGates\": false", "\"baselineGates\": true")
         .replace("\"teardown\": \"\"", &format!("\"teardown\": \"{TEARDOWN}\"")),
     );
     f.file(
@@ -456,4 +457,67 @@ fn the_plans_limit_on_builders_holds_across_repositories_and_for_one_that_is_sta
     };
     assert!(one.contains("1 of at most 1 are working"), "{one}");
     ns(&f, &["stop-shift"]);
+}
+
+#[test]
+fn a_filed_shift_lets_each_repositorys_worktrees_go_by_themselves() {
+    let f = started("shift-filed", ITEMS);
+    hand_out(&f, "bb22", &["--custom", "quick"]);
+    ended(&runtime(&f, "builder-bb22"));
+    for repository in ["api", "web"] {
+        commit(&place(&f, "builder-bb22", repository), "b.txt", "a change");
+    }
+    let (said, code) = ns(&f, &["integrate", "--item", "bb22"]);
+    assert_eq!(code, 0, "{said}");
+    let shown = nightshift_application::app::runs::diff(&f.project, "later")
+        .expect("the run reads")
+        .expect("its diff");
+    assert_eq!(shown.branch, "feat/later");
+    for path in ["b/api/b.txt", "b/web/b.txt"] {
+        assert!(shown.patch.contains(path), "{}", shown.patch);
+    }
+    // The owner took the branch in one repository alone.
+    let api = f.project.join("api");
+    git(&api, &["merge", "-q", "--no-edit", "feat/later"]);
+    let web = place(&f, "", "web");
+    let theirs = place(&f, "builder-bb22", "api");
+    let list = f.project.join(".nightshift/shifts/later/punch-list.md");
+    let text = fs::read_to_string(&list).expect("the list");
+    fs::write(&list, text.replace("- [ ]", "- [x]")).expect("ticked");
+    let policy = fs::read_to_string(runtime(&f, "").join("shift-policy.json")).expect("the policy");
+    let policy: serde_json::Value = serde_json::from_str(&policy).expect("it reads");
+    let id = policy["shiftId"].as_str().expect("an id").to_owned();
+    fs::remove_file(runtime(&f, "").join(".shift-armed")).expect("disarmed");
+    f.file("shifts/later/runtime/.ended", &format!("shiftId={id}\n"));
+    let (said, code) = ns(&f, &["archive-receipts"]);
+    assert_eq!(code, 0, "{said}");
+    assert_eq!(worktrees(&api), 1, "{said}");
+    assert!(!theirs.exists());
+    assert!(web.is_dir(), "{said}");
+    assert!(
+        said.contains(&format!("kept the shift worktree {}", web.display())),
+        "{said}"
+    );
+    assert_eq!(databases(&f), Vec::<String>::new());
+    let branches = git(&api, &["branch", "--list", "feat/*"]);
+    assert_eq!(branches.lines().count(), 2, "branches stay: {branches}");
+}
+
+#[test]
+fn each_repositorys_own_gates_are_tried_in_it_before_the_shift() {
+    let (f, _) = planned("shift-baseline", ITEMS);
+    known(&f);
+    let plan = f.project.join(".nightshift/plans/later/punch-list.md");
+    let text = fs::read_to_string(&plan).expect("the plan");
+    let gates = "## Gates\n\n- api: `git rev-parse --verify main`\n- web: `git rev-parse --verify nothing`\n\n## Items";
+    fs::write(&plan, text.replace("## Items", gates)).expect("the gates");
+    let (said, code) = start(&f);
+    assert_eq!(code, 0, "{said}");
+    assert!(
+        said.contains(
+            "warn gate-baseline red before the shift (exit 128): git rev-parse --verify nothing"
+        ),
+        "{said}"
+    );
+    assert_eq!(said.matches("gate-baseline red").count(), 1, "{said}");
 }
