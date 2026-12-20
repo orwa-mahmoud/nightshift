@@ -19,7 +19,7 @@ interface Props {
 
 /** The shift's moments under their days: a press shows the floor as it stood then, and the one reached is kept in view. */
 export const FloorMoments = ({ events, at, lastId, numberOf, onSeek }: Readonly<Props>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const workerName = useWorkerName();
   const reached = useRef<HTMLButtonElement | null>(null);

@@ -37,7 +37,7 @@ const listsOnly = (block: Block, commands: readonly string[]): boolean =>
 /** A plan's gates: what the contract says about them, and each command it names by category. */
 export const PlanGates = ({ plan }: Readonly<{ plan: Plan }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tShifts } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const { gates } = useMemo(() => planContractParts(plan.contract), [plan.contract]);
   // What the gates section says beyond the commands, which are listed below by category.
   const said = (gates?.blocks ?? []).filter((block) => !listsOnly(block, plan.gates));
@@ -107,7 +107,7 @@ export const seatLabel = (seat: Seat): string => [seat.host, seat.model, seat.ef
 /** A plan's items as they stand: each one's place, state and who it names. An item not yet given an id shows like any other. */
 export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) => {
   const { t } = useTranslation(NAMESPACES.plans);
-  const { t: tShifts } = useTranslation(NAMESPACES.runs);
+  const { t: tShifts } = useTranslation(NAMESPACES.shifts);
   const nameOf = useAssignmentName();
   const judgedBy = ({ judge, strategy }: PlanCompetition): string => {
     const names = [...(judge.coordinator ? [t("agents.places.coordinator")] : []), ...judge.agents.map(nameOf), ...(judge.person ? [t("competition.you")] : [])].join(", ");
@@ -126,7 +126,7 @@ export const PlanItems = ({ items }: Readonly<{ items: readonly PlanItem[] }>) =
             </Text>
             <Text size="xs" c="dimmed">
               {[
-                item.builder === null ? null : `${t("worker")}: ${nameOf(item.builder)}`,
+                item.builder === null ? null : `${t("builtBy")}: ${nameOf(item.builder)}`,
                 item.review === null ? null : `${t("review")}: ${item.review === "none" ? t("reviewNone") : nameOf(item.review)}`,
                 item.fallback.length === 0 ? null : `${t("fallback")}: ${item.fallback.map(nameOf).join(", ")}`,
                 item.competition === null ? null : t("competition.inPlan", { count: item.competition.count, pace: item.competition.paceWords }),

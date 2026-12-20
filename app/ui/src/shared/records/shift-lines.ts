@@ -15,7 +15,7 @@ export const useShiftLines = () => {
         return t(`shift.checks.says.${checks.kind}`);
       },
       questions: (questions: ShiftQuestions): string => (questions.ask ? t(`shift.questions.says.${questions.onTimeout}`, { number: questions.minutes ?? 0 }) : t("shift.questions.says.go-on")),
-      helpers: (atOnce: number, seats: readonly string[]): string => [atOnce === 0 ? t("team.helpers.says.none") : t("team.helpers.says.some", { number: atOnce }), ...seats].join(" "),
+      helpers: (atOnce: number, seats: readonly string[]): string => [atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: atOnce }), ...seats].join(" "),
       hours: (hours: number): string => (hours === 0 ? t("shift.hours.says.none") : t("shift.hours.says.some", { number: hours })),
     }),
     [t],

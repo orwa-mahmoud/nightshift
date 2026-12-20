@@ -106,7 +106,7 @@
       "label": "Project",
       "hint": "The choices below apply to every shift of this project, except a shift that has its own. They are saved in the project's rules file."
     },
-    "run": "Shift: {{name}}",
+    "shift": "Shift: {{name}}",
     "useProject": "Use the project's setting",
     "source": {
       "shift": "Set for this shift only.",

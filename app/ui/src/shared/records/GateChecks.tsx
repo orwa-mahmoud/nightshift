@@ -20,7 +20,7 @@ export const CHECK_COLOURS: Readonly<Record<CheckResult, string>> = {
 
 /** A check's result as a badge; a result that is only the receipt's own word is drawn as an outline. */
 export const CheckBadge = ({ result, stated = false }: Readonly<{ result: CheckResult; stated?: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Badge variant={stated ? "outline" : "light"} color={CHECK_COLOURS[result]} style={{ flex: "none" }} data-result={result}>
       {t(`checks.results.${result}`)}
@@ -30,7 +30,7 @@ export const CheckBadge = ({ result, stated = false }: Readonly<{ result: CheckR
 
 /** Every attempt of one check, oldest first: when it ran, how it ended, its exit status and why it ran. */
 export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (check.attempts.length === 0) {
     return (
@@ -58,7 +58,7 @@ export const Attempts = ({ check }: Readonly<{ check: GateCheck }>) => {
 
 /** One item's gate checks by category, each with its command, how it stands and every attempt in order. */
 export const GateChecks = ({ checks }: Readonly<{ checks: readonly GateCheck[] }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Stack gap="sm" data-testid="gate-checks">
       {byCategory(checks, (check) => check.command).map(([category, own]) => (
@@ -115,7 +115,7 @@ const GateItemRow = ({ item, check, onOpenItem }: Readonly<{ item: ShiftItem; ch
 
 /** One gate across the shift: its command, the whole shift's check of it, then each item it ran for. */
 const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const ofShift = checks.find((check) => check.itemId === null && check.command === command);
   return (
     <Stack gap={6} data-testid="gate-row" data-command={command}>
@@ -149,7 +149,7 @@ const GateRow = ({ command, checks, items, onOpenItem }: Readonly<GateRowProps>)
 
 /** Each gate's history across the shift's items: one row a gate, one cell an item, with its attempts counted. */
 export const GateHistory = ({ checks, items, onOpenItem }: Readonly<{ checks: readonly GateCheck[]; items: readonly ShiftItem[]; onOpenItem?: (item: ShiftItem) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const commands = [...new Set(checks.map((check) => check.command))];
   if (commands.length === 0) {
     return (

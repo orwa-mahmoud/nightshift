@@ -36,7 +36,7 @@ const ruleRequest = (args: Readonly<Record<string, unknown>>): RuleChangeRequest
 
 /** One change in the person's language. */
 const useChangeWords = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   return (change: WaitingChange): string => {
     if (change.kind === WAITING_CHANGES.extend) {
@@ -52,7 +52,7 @@ const useChangeWords = () => {
 
 /** The changes of a running shift that agents asked for: the person accepts or declines each. */
 export const WaitingChanges = ({ shift, projectId }: Readonly<{ shift: ShiftDetail; projectId: string }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const queryClient = useQueryClient();
   const words = useChangeWords();
   const { call, busy, error } = useClick();

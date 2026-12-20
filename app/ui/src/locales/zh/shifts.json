@@ -268,7 +268,7 @@
   "receipt": {
     "when": "何时",
     "time": "时间",
-    "workers": "工作者",
+    "agents": "工作者",
     "worked": "工作 {{time}}",
     "paused": "暂停 {{time}}",
     "commit": "提交",

@@ -9,7 +9,7 @@ import { useAgentPlace } from "./agent-place";
 
 /** On the page of one agent: its role, its item by number and the shift it works in, which the link opens. Nothing on a shift's own page. */
 export const AgentLine = ({ projectId, agent }: Readonly<{ projectId: string; agent: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { who, shift } = useAgentPlace(projectId, agent);
   if (agent.parentId === null) return null;
   return (

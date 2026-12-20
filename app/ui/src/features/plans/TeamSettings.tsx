@@ -39,8 +39,8 @@ export const TeamSettings = () => {
   const setBuilders = (next: PlanBuilders | null) => { saving.send({ projectId, planKey: plan.key, builders: next }); };
   const inAll = (counts: readonly number[]): number => counts.reduce((sum, count) => sum + count, 0);
   const buildersSay = () => {
-    if (builders === null) return t("team.helpers.says.contract");
-    return builders.atOnce === 0 ? t("team.helpers.says.none") : t("team.helpers.says.some", { number: builders.atOnce });
+    if (builders === null) return t("team.builders.says.contract");
+    return builders.atOnce === 0 ? t("team.builders.says.none") : t("team.builders.says.some", { number: builders.atOnce });
   };
   const busy = saving.pending || pending;
   const failed = saving.problem ?? problem;
@@ -50,19 +50,19 @@ export const TeamSettings = () => {
         <AssignmentRow line={{ place: PLAN_PLACES.coordinator }} />
         <Text size="xs" c="dimmed">{t(plan.team.coordinator === null ? "team.main.says.none" : "team.main.says.some")}</Text>
       </Stack>
-      <SettingRow label={t("team.helpers.label")} choice={{ value: builders, source: builders === null ? BUILT_IN : FROM_PLAN }} says={buildersSay()}>
+      <SettingRow label={t("team.builders.label")} choice={{ value: builders, source: builders === null ? BUILT_IN : FROM_PLAN }} says={buildersSay()}>
         <Select
-          aria-label={t("team.helpers.label")}
+          aria-label={t("team.builders.label")}
           size="xs"
           w={280}
-          data={[{ value: HELP.none, label: t("team.helpers.none") }, { value: HELP.some, label: t("team.helpers.some") }]}
+          data={[{ value: HELP.none, label: t("team.builders.none") }, { value: HELP.some, label: t("team.builders.some") }]}
           value={helpChosen(builders)}
-          placeholder={t("team.helpers.contract")}
+          placeholder={t("team.builders.contract")}
           onChange={(value) => { setBuilders(value === null ? null : { atOnce: value === HELP.none ? 0 : Math.max(builders?.atOnce ?? 0, FIRST_BUILDERS), seats: value === HELP.none ? [] : seats }); }}
           clearable
           disabled={busy}
         />
-        {builders !== null && builders.atOnce > 0 && <Count label={t("team.helpers.count")} value={builders.atOnce} unit={t("team.helpers.atOnce")} onSave={(atOnce) => { setBuilders({ ...builders, atOnce }); }} />}
+        {builders !== null && builders.atOnce > 0 && <Count label={t("team.builders.count")} value={builders.atOnce} unit={t("team.builders.atOnce")} onSave={(atOnce) => { setBuilders({ ...builders, atOnce }); }} />}
       </SettingRow>
       {builders !== null && builders.atOnce > 0 && (
         <Stack gap="xs" data-testid="builder-seats">

@@ -280,7 +280,7 @@
   "receipt": {
     "when": "Когда",
     "time": "Время",
-    "workers": "Кто работал",
+    "agents": "Кто работал",
     "worked": "работал {{time}}",
     "paused": "пауза {{time}}",
     "commit": "Коммит",

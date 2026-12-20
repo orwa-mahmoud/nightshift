@@ -9,7 +9,7 @@
   "empty": "这个项目没有等待中的计划。",
   "contract": "约定",
   "items": "条目",
-  "worker": "由谁来做",
+  "builtBy": "由谁来做",
   "review": "由谁复查",
   "fallback": "由谁接手",
   "reviewNone": "不复查",
@@ -534,7 +534,7 @@
         "some": "它推进计划并分派条目。"
       }
     },
-    "helpers": {
+    "builders": {
       "label": "构建者",
       "contract": "按合约所述",
       "none": "无：由协调者构建",

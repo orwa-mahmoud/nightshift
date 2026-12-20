@@ -49,7 +49,7 @@ const Entry = ({ label, lines }: Readonly<{ label: string; lines: readonly strin
  * the same states the scenes draw, so it needs neither the drawing, nor its motion, nor its colours.
  */
 export const FloorScenes = ({ activity, stage, timing, words }: Readonly<{ activity: FloorActivity; stage: Stage; timing: Timing; words: SceneWords }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const told = activity.reviews.size > 0 || activity.competitions.size > 0 || activity.readings.length > 0;
   const now = useNow(told && timing.kind === "live");

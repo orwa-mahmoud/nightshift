@@ -107,7 +107,7 @@
     "refused": "सेटअप पूरा नहीं हुआ। उसने यह कहा:"
   },
   "now": {
-    "running": "{{run}} चल रहा है · {{total}} में से {{done}} पूरे",
+    "running": "{{shift}} चल रहा है · {{total}} में से {{done}} पूरे",
     "decisions_one": "{{count}} निर्णय आपकी प्रतीक्षा में",
     "decisions_other": "{{count}} निर्णय आपकी प्रतीक्षा में",
     "findings_one": "{{count}} खुला निष्कर्ष",

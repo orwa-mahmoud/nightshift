@@ -288,7 +288,7 @@
   "receipt": {
     "when": "متى",
     "time": "الوقت",
-    "workers": "عمله",
+    "agents": "عمله",
     "worked": "{{time}} عمل",
     "paused": "{{time}} توقف",
     "commit": "الإيداع",

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 
 /** When the shift's checks run, when they last did, and whether they are due or how far off they are. */
 export const CheckingLine = ({ checking, live }: Readonly<{ checking: ShiftChecking; live: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const lines = useShiftLines();
   const { checks, lastRanAt, itemsSince, due } = checking;

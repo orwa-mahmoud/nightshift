@@ -53,7 +53,7 @@ const FEW_MOMENTS = 2;
 
 /** The floor's colours from the app's theme, so it follows light and dark. */
 const usePalette = (): FloorPalette => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const theme = useMantineTheme();
   const scheme = useComputedColorScheme("light");
   return useMemo(() => {
@@ -83,7 +83,7 @@ const usePalette = (): FloorPalette => {
 
 /** Opens an agent's own page; says so plainly when the records hold none for it. */
 const AgentLink = ({ projectId, agentPageId }: Readonly<{ projectId: string; agentPageId: string | undefined }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (agentPageId === undefined) {
     return (
       <Text size="sm" c="dimmed">
@@ -110,7 +110,7 @@ const shownReceiptOf = (pickedReceipt: string | null, stepped: { readonly from: 
 
 /** Whether the shift stands paused or ended at the moment shown; nothing while it is under way. */
 const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   if (!paused && !ended) return null;
   return (
     <Group gap="xs">
@@ -121,7 +121,7 @@ const FloorStatus = ({ paused, ended }: Readonly<{ paused: boolean; ended: boole
 };
 
 const PlayButton = ({ playing, onClick }: Readonly<{ playing: boolean; onClick: () => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   return (
     <Button size="xs" radius="xl" leftSection={playing ? <IconPlayerPauseFilled size={14} /> : <IconPlayerPlayFilled size={14} />} onClick={onClick}>
       {playing ? t("floor.pause") : t("floor.play")}
@@ -145,7 +145,7 @@ const momentsBy = (times: readonly number[], at: number): number => times.filter
 
 /** A shift on the 3D floor: replayed from its timeline at any moment, or followed live while it runs. */
 export const FloorPage = () => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { projectId = "", shiftId = "" } = useParams();
   const trail = useProjectTrail(projectId);

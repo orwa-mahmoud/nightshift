@@ -21,7 +21,7 @@ import { isPaused } from "./standing";
 
 /** Since when a shift is paused and why, in one line for a list. */
 export const PauseLine = ({ pause }: Readonly<{ pause: ShiftPause | null }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (pause === null) return null;
   return (
@@ -36,7 +36,7 @@ const SAME_AGENT = "";
 
 /** A paused shift: since when and why, what stays as it is, and the button that goes on with it in place. Nothing for any other shift. */
 export const PausedShift = ({ projectId, shift }: Readonly<{ projectId: string; shift: ShiftDetail }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tPlans } = useTranslation(NAMESPACES.plans);
   const format = useFormat();
   const queryClient = useQueryClient();

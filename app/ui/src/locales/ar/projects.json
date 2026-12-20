@@ -107,7 +107,7 @@
     "refused": "لم يكتمل الإعداد. هذا ما قاله:"
   },
   "now": {
-    "running": "{{run}} قيد التشغيل · أُنجز {{done}} من {{total}}",
+    "running": "{{shift}} قيد التشغيل · أُنجز {{done}} من {{total}}",
     "decisions_zero": "لا قرارات بانتظارك",
     "decisions_one": "قرار واحد بانتظارك",
     "decisions_two": "قراران بانتظارك",

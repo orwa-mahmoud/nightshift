@@ -9,7 +9,7 @@
   "empty": "このプロジェクトに待っている計画はありません。",
   "contract": "契約",
   "items": "項目",
-  "worker": "作る人",
+  "builtBy": "作る人",
   "review": "レビューする人",
   "fallback": "引き継ぐ人",
   "reviewNone": "レビューなし",
@@ -534,7 +534,7 @@
         "some": "プランを進め、項目を割り振ります。"
       }
     },
-    "helpers": {
+    "builders": {
       "label": "ビルダー",
       "contract": "契約のとおり",
       "none": "なし: コーディネーターが作る",

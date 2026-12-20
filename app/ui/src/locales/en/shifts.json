@@ -272,7 +272,7 @@
   "receipt": {
     "when": "When",
     "time": "Time",
-    "workers": "Worked by",
+    "agents": "Worked by",
     "worked": "{{time}} working",
     "paused": "{{time}} paused",
     "commit": "Commit",

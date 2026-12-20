@@ -272,7 +272,7 @@
   "receipt": {
     "when": "कब",
     "time": "समय",
-    "workers": "किसने किया",
+    "agents": "किसने किया",
     "worked": "{{time}} काम",
     "paused": "{{time}} रुका",
     "commit": "कमिट",

@@ -268,7 +268,7 @@
   "receipt": {
     "when": "いつ",
     "time": "時間",
-    "workers": "作業した人",
+    "agents": "作業した人",
     "worked": "作業 {{time}}",
     "paused": "停止 {{time}}",
     "commit": "コミット",

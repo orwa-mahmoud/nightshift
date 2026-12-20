@@ -80,7 +80,7 @@ interface Props {
 
 /** A shift's decisions on the project's own decision cards; one whose record is missing says so. */
 export const ShiftDecisionCards = ({ shift, projectId, found, only, empty, onOpen, onFull }: Readonly<Props>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const labels = useLabels(projectId);
   const shown = ({ id }: { readonly id: string }): boolean => only?.has(id) ?? true;
   const decisions = found.decisions.filter(shown);

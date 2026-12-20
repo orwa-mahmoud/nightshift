@@ -7,8 +7,8 @@ import { type EnergyWords, energyWords } from "./energy-words";
 describe("the words on a dispenser", () => {
   let words: EnergyWords;
   beforeAll(async () => {
-    await i18n.loadNamespaces(NAMESPACES.runs);
-    words = energyWords(i18n.getFixedT("en", NAMESPACES.runs), "en");
+    await i18n.loadNamespaces(NAMESPACES.shifts);
+    words = energyWords(i18n.getFixedT("en", NAMESPACES.shifts), "en");
   });
 
   it("never reads as no time left while some is", () => {

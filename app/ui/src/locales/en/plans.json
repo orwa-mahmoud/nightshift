@@ -9,7 +9,7 @@
   "empty": "No plans waiting in this project.",
   "contract": "Contract",
   "items": "Items",
-  "worker": "Builds it",
+  "builtBy": "Builds it",
   "review": "Reviews it",
   "fallback": "Takes over",
   "reviewNone": "No review",
@@ -535,7 +535,7 @@
         "some": "It runs the plan and hands items out."
       }
     },
-    "helpers": {
+    "builders": {
       "label": "Builders",
       "contract": "As the contract says",
       "none": "None: the Coordinator builds",

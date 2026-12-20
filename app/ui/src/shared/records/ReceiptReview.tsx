@@ -53,7 +53,7 @@ const commentState = (comment: ReceiptComment): "kept" | "open" | "resolved" => 
 
 /** One comment with what the agent answered under it. */
 const Comment = ({ comment }: Readonly<{ comment: ReceiptComment }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const state = commentState(comment);
   return (
@@ -104,7 +104,7 @@ const isOn = (comment: ReceiptComment, heading: string): boolean => comment.on =
  * request, about the section, or about the line selected in it when one is.
  */
 export const SectionComments = ({ target, heading, review, canWrite }: Readonly<{ target: ReviewTarget; heading: string; review: ItemReview | null; canWrite: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const settings = useSettings();
   const send = useReviewAction(target);
   const [draft, setDraft] = useState<{ on: string; text: string; kind: CommentKind | null } | null>(null);
@@ -169,7 +169,7 @@ export const SectionComments = ({ target, heading, review, canWrite }: Readonly<
  * a reason to the place chosen. Every time it was sent back stays listed, in order.
  */
 export const ReviewBar = ({ target, review, canWrite }: Readonly<{ target: ReviewTarget; review: ItemReview | null; canWrite: boolean }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const send = useReviewAction(target);
   const [sending, setSending] = useState(false);

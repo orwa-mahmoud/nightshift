@@ -44,7 +44,7 @@ const PERCENT = 100;
 
 /** Who worked the shift, its time window and its decisions, in one line under its name. */
 export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: ShiftPace }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const format = useFormat();
   const crew = crewOf(shift);
@@ -92,7 +92,7 @@ export const ShiftMeta = ({ shift, pace }: Readonly<{ shift: ShiftDetail; pace: 
 
 /** Everyone at work on the shift at this moment: how many in each role, then who each is and the item it holds. */
 const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: AtWork; cast: Cast }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
   const placeOf = (worker: FloorWorker): string => {
@@ -115,7 +115,7 @@ const WorkingNow = ({ shift, work, cast }: Readonly<{ shift: ShiftDetail; work: 
 
 /** The shift at a glance: its items done, the time it took against one after another, and who worked it. */
 export const ShiftHero = ({ shift, pace, work, cast }: Readonly<{ shift: ShiftDetail; pace: ShiftPace; work: AtWork; cast: Cast }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const workerName = useWorkerName();
   const format = useFormat();
@@ -236,7 +236,7 @@ const Chip = ({ label, colour }: Readonly<{ label: string; colour: string }>) =>
 
 /** The chips of an item: who works on it now; once nobody does, every agent that did; before that, who it is meant for. */
 const useChips = (shift: ShiftDetail, cast: Cast) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const { t: tAgents } = useTranslation(NAMESPACES.agents);
   const workerName = useWorkerName();
   const agentName = useAgentName(cast);
@@ -266,7 +266,7 @@ const useChips = (shift: ShiftDetail, cast: Cast) => {
 
 /** One item as a card: its state, who worked it and its own time; a click opens its receipt. */
 const ItemCard = ({ item, work, chips, seconds, since, handovers, onOpen }: Readonly<{ item: ShiftItem; /** Who works on it at this moment. */ work: AtWork; chips: ReturnType<ReturnType<typeof useChips>>; seconds: number | undefined; since: string | undefined; /** Who left it and who took it over, a line for each. */ handovers: readonly string[]; onOpen: (receiptId: string) => void }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   const { receiptId } = item;
   const working = item.state === ITEM_STATES.open && since !== undefined;
@@ -344,7 +344,7 @@ export const ItemCards = ({ shift, work, cast, timeline, pace, onOpen }: Readonl
 
 /** The shift's moments in order, as the floor replays them: under each day, a time, a marked kind and what it was about. A decision's moment opens the decision. */
 export const Moments = ({ shift, events, decisions, empty, onOpenDecision }: Readonly<{ shift: ShiftDetail; events: readonly TimelineEvent[]; decisions: ShiftDecisions; empty: string; onOpenDecision: OpensDecision }>) => {
-  const { t } = useTranslation(NAMESPACES.runs);
+  const { t } = useTranslation(NAMESPACES.shifts);
   const format = useFormat();
   if (events.length === 0) return <StateView state={{ kind: "empty", message: empty }} />;
   const numberOf = (itemId: string | null) => shift.items.find((item) => item.id === itemId)?.number;

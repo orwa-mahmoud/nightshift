@@ -107,7 +107,7 @@
     "refused": "设置没有完成。它这样说："
   },
   "now": {
-    "running": "{{run}} 正在运行 · 已完成 {{done}}/{{total}}",
+    "running": "{{shift}} 正在运行 · 已完成 {{done}}/{{total}}",
     "decisions_other": "{{count}} 项决定等待你处理",
     "findings_other": "{{count}} 项未关闭的发现",
     "plans_other": "{{count}} 个计划可以开始",
