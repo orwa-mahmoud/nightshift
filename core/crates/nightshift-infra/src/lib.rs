@@ -141,6 +141,7 @@ pub mod status;
 pub mod subagent_work;
 pub mod time_states;
 pub mod trail;
+pub mod unfinished;
 pub mod updates;
 pub mod usage;
 pub mod verdicts;

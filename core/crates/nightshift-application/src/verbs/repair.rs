@@ -19,7 +19,7 @@ use nightshift_infra::shift_folder::{self, Filing, Pair};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
 use nightshift_infra::workspace::workspace_root;
-use nightshift_infra::{clock, drafts, lease, write};
+use nightshift_infra::{clock, drafts, lease, unfinished, write};
 
 const USAGE: &str = include_str!("../../usage/repair.txt");
 const PREFIX: &str = "repair";
@@ -400,14 +400,71 @@ fn archive(a: &Args) -> Result<String, Stop> {
     if !a.file.is_empty() {
         return repair_older::choose(&site, (&a.file, &a.run), a.check);
     }
-    let journals: Vec<Journal> = archive_journal::all(&site)
+    let cut = cut_writes(&site, a.check)?;
+    if !cut.is_empty() {
+        // Said first: what follows is read from whole records.
+        let rest = settled(a, &ws, &site);
+        return after_cut_writes(cut, a.check, rest);
+    }
+    settled(a, &ws, &site)
+}
+
+/// What a stopped command left half written beside a record, settled first so that every record is
+/// whole; with `check`, only said.
+fn cut_writes(site: &Site, check: bool) -> Result<String, Stop> {
+    let failed = |why: String| {
+        refuse(
+            format!("archive a stopped command left a record half written: {why}"),
+            "fix what it names, then run this again; nothing is lost",
+        )
+    };
+    let found =
+        unfinished::find(site).map_err(|e| failed(format!("the records cannot be read: {e}")))?;
+    let mut said: Vec<String> = found
+        .iter()
+        .filter(|one| !one.writer_runs)
+        .map(unfinished::Unfinished::said)
+        .collect();
+    if !check && !said.is_empty() {
+        let _held = drafts::hold(site).map_err(failed)?;
+        said = unfinished::settle(site).map_err(failed)?;
+    }
+    let end = if check {
+        "ns repair archive settles it"
+    } else {
+        "it is settled"
+    };
+    Ok(said.iter().fold(String::new(), |out, one| {
+        out + &format!("ok archive {one}; {end}\n")
+    }))
+}
+
+/// The repair of everything else, with the `cut` writes said before it; a check that found any has
+/// something left.
+fn after_cut_writes(cut: String, check: bool, rest: Result<String, Stop>) -> Result<String, Stop> {
+    match rest {
+        Ok(said) if check => {
+            print!("{cut}{said}");
+            Err(Stop::Incomplete)
+        }
+        Ok(said) => Ok(cut + &said),
+        Err(stop) => {
+            print!("{cut}");
+            Err(stop)
+        }
+    }
+}
+
+/// The filings cut short, the folders left over and the older records, settled or said.
+fn settled(a: &Args, ws: &Path, site: &Site) -> Result<String, Stop> {
+    let journals: Vec<Journal> = archive_journal::all(site)
         .into_iter()
         .filter(|j| a.run.is_empty() || j.run == a.run)
         .collect();
     let leftovers =
-        find(&site, &a.run).map_err(|e| refuse(format!("archive {e}"), "run ns doctor"))?;
+        find(site, &a.run).map_err(|e| refuse(format!("archive {e}"), "run ns doctor"))?;
     if journals.is_empty() && leftovers.is_empty() {
-        let older = repair_older::file(&site, &a.run, a.check)?;
+        let older = repair_older::file(site, &a.run, a.check)?;
         if !older.said.is_empty() {
             return older.ended(true);
         }
@@ -433,20 +490,20 @@ fn archive(a: &Args) -> Result<String, Stop> {
     let mut out = String::new();
     let mut waits = false;
     for j in &journals {
-        let (said, left) = resume_one(&ws, &site, j, a.check)?;
+        let (said, left) = resume_one(ws, site, j, a.check)?;
         out.push_str(&said);
         waits |= left;
     }
     for left in &leftovers {
         // A folder nobody asked to file is only named until its own name is given.
         if a.check || a.run.is_empty() {
-            out.push_str(&told(&site, left));
+            out.push_str(&told(site, left));
             waits = true;
         } else {
-            out.push_str(&finish_leftover(&ws, &site, left)?);
+            out.push_str(&finish_leftover(ws, site, left)?);
         }
     }
-    let older = repair_older::file(&site, &a.run, a.check)?;
+    let older = repair_older::file(site, &a.run, a.check)?;
     out.push_str(&older.said);
     Older {
         said: out,

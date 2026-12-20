@@ -5,7 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::prefs::pref;
+use crate::shift_folder::CLAIM;
 use crate::site::Site;
+use crate::write;
 
 /// A nested path under the state folder, refused when any part is empty, hidden or a link, an
 /// existing part is not a folder, or the deepest existing part resolves outside the state folder.
@@ -72,14 +74,19 @@ pub(crate) fn shift_id_of(dir: &Path) -> Option<String> {
     if !crate::state_dir::is_plain_file(&f) {
         return None;
     }
-    Some(
-        fs::read_to_string(f)
-            .ok()?
-            .split('\n')
-            .next()
-            .unwrap_or("")
-            .to_owned(),
-    )
+    let text = fs::read_to_string(f).ok()?;
+    let id = text.split('\n').next().unwrap_or_default();
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+/// Whether the archive folder `dir` is nobody's: it holds nothing, or only a claim that names no
+/// shift, as a filing stopped while it took or gave up the name leaves it.
+pub(crate) fn unclaimed(dir: &Path) -> bool {
+    let empty_claim = |path: &Path| {
+        path.file_name().is_some_and(|n| n == CLAIM)
+            && fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0)
+    };
+    fs::read_dir(dir).is_ok_and(|mut all| all.all(|e| e.is_ok_and(|e| empty_claim(&e.path()))))
 }
 
 /// The folder under `root` a shift gets by `layout`, claimed for it with a `.shift-id` record:
@@ -106,6 +113,7 @@ pub fn named_dir(
     if !tag.is_empty() {
         base = format!("{base}-{tag}");
     }
+    let claim = |dir: &Path| write::replace(&dir.join(CLAIM), &format!("{id}\n"));
     let mut dir = root.join(&base);
     let mut n = 1;
     loop {
@@ -114,15 +122,13 @@ pub fn named_dir(
         }
         if !dir.exists() {
             fs::create_dir_all(&dir)?;
-            fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
+            claim(&dir)?;
             return Ok(dir);
         }
         let owner = match shift_id_of(&dir) {
             Some(o) => Some(o),
-            None if !dir.join(".shift-id").exists()
-                && fs::read_dir(&dir).is_ok_and(|mut e| e.next().is_none()) =>
-            {
-                fs::write(dir.join(".shift-id"), format!("{id}\n"))?;
+            None if unclaimed(&dir) => {
+                claim(&dir)?;
                 Some(id.to_owned())
             }
             None => None,

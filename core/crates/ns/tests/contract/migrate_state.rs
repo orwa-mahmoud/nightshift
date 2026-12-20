@@ -92,12 +92,14 @@ fn migrate_state_plans_and_applies_as_the_shell_does() {
     migrate("ms-v2", staged, &[]);
     migrate("ms-v2-apply", staged, &["--apply"]);
     let record = |f: &Fixture| {
+        let list = "# Punch List — p\n";
+        let at = nightshift_infra::plan_record::revision(list);
         f.file("state-version", "2\n");
         f.file(
             "staging/records/p.md",
-            "# p\n\n- started · 2026-12-12 · run night\n",
+            &format!("# p\n\n- started · 2026-12-12 · revision {at} · run night\n"),
         );
-        f.file("runs/night/punch-list.md", "# Punch List — p\n");
+        f.file("runs/night/punch-list.md", list);
         f.file(
             "runs/night/README.md",
             "# night\n\n- [plan record](../../staging/records/p.md)\n",
