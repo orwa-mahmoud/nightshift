@@ -11,9 +11,9 @@ use nightshift_infra::site::Site;
 
 use crate::support::{execute, plugin_root, symlink, tree, without_worker_marks, Fixture};
 
-const INCOMPLETE: i32 = 4;
+pub(crate) const INCOMPLETE: i32 = 4;
 
-const LIST: &str = "# Punch List — night
+pub(crate) const LIST: &str = "# Punch List — night
 
 ## Shift contract
 
@@ -38,7 +38,7 @@ const SNAGS: &str = "# Snag Log\n\n---\n\n- a drip · on item 2\n- fixed one · 
 
 /// A shift that has ended with work of every kind open and closed, beside a project that already
 /// holds records of its own.
-fn night(name: &str) -> Fixture {
+pub(crate) fn night(name: &str) -> Fixture {
     let f = Fixture::new(name);
     f.file("state-version", "4\n");
     f.file("rules.json", "{}\n");
@@ -88,7 +88,7 @@ fn night(name: &str) -> Fixture {
     f
 }
 
-fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
+pub(crate) fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
         .arg(args[0])
@@ -106,31 +106,31 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
     (format!("{out}{err}"), code)
 }
 
-fn archive(f: &Fixture) -> (String, i32) {
+pub(crate) fn archive(f: &Fixture) -> (String, i32) {
     ns(
         f,
         &["archive-receipts", "--shift", "night", "--carry-forward"],
     )
 }
 
-fn repair(f: &Fixture) -> (String, i32) {
+pub(crate) fn repair(f: &Fixture) -> (String, i32) {
     ns(f, &["repair", "archive", "--shift", "night"])
 }
 
-fn state(f: &Fixture) -> PathBuf {
+pub(crate) fn state(f: &Fixture) -> PathBuf {
     f.project.join(".nightshift")
 }
 
-fn read(f: &Fixture, rel: &str) -> String {
+pub(crate) fn read(f: &Fixture, rel: &str) -> String {
     let path = state(f).join(rel);
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-fn there(f: &Fixture, rel: &str) -> bool {
+pub(crate) fn there(f: &Fixture, rel: &str) -> bool {
     fs::symlink_metadata(state(f).join(rel)).is_ok()
 }
 
-fn all(f: &Fixture) -> Vec<(String, String)> {
+pub(crate) fn all(f: &Fixture) -> Vec<(String, String)> {
     // Any command that reads the rules keeps a copy of them in a live shift's runtime folder.
     let mut all = tree(&state(f), &f.project);
     all.retain(|(path, _)| !path.ends_with("last-rules.json"));
@@ -138,7 +138,7 @@ fn all(f: &Fixture) -> Vec<(String, String)> {
 }
 
 /// Every relative link of the page at `rel` opens, but for those that name `broken`.
-fn links_open(f: &Fixture, rel: &str, broken: &[&str]) {
+pub(crate) fn links_open(f: &Fixture, rel: &str, broken: &[&str]) {
     let page = state(f).join(rel);
     let text = read(f, rel);
     for link in nightshift_domain::archive::relative_links(&text) {
@@ -151,7 +151,7 @@ fn links_open(f: &Fixture, rel: &str, broken: &[&str]) {
 }
 
 /// What a finished filing of [`night`] leaves, however many tries it took.
-fn filed_once(f: &Fixture) {
+pub(crate) fn filed_once(f: &Fixture) {
     filed_once_as(f, "night");
 }
 
@@ -494,7 +494,7 @@ fn what_the_archive_already_has_of_a_shift_is_completed_and_a_different_file_is_
     assert_eq!(read(&f, "archive/night/notes.txt"), "other notes\n");
     let left = all(&f);
     let (out, code) = ns(&f, &["repair", "archive", "--shift", "night", "--check"]);
-    assert_eq!(code, 0, "{out}");
+    assert_eq!(code, INCOMPLETE, "{out}");
     assert!(
         out.contains("notes.txt differs between the two sides"),
         "{out}"
@@ -581,12 +581,17 @@ fn nothing_is_filed_through_a_link_or_while_something_works_in_the_folder() {
     assert_eq!(code, INCOMPLETE, "{out}");
     assert!(out.contains("still runs for"), "{out}");
     assert_eq!(read(&f, "shifts/night/punch-list.md"), before);
-    let (out, code) = repair(&f);
+    // Nothing was begun, so there is nothing to repair: the same command files it now.
+    assert!(
+        out.contains("then run: ns archive-receipts --shift night --carry-forward"),
+        "{out}"
+    );
+    let (out, code) = archive(&f);
     assert_eq!(code, 0, "{out}");
     filed_once(&f);
 }
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(args)
         .current_dir(dir)
@@ -707,7 +712,7 @@ fn a_leftover_folder_is_settled_by_what_it_records_and_only_when_it_is_named() {
         &["repair", "archive"][..],
     ] {
         let (out, code) = ns(&f, args);
-        assert_eq!(code, if args.len() == 3 { 0 } else { INCOMPLETE }, "{out}");
+        assert_eq!(code, INCOMPLETE, "{out}");
         for named in ["--shift night", "--shift .unnamed", "words.txt"] {
             assert!(out.contains(named), "{named}: {out}");
         }

@@ -230,6 +230,7 @@ fn resume_one(ws: &Path, site: &Site, j: &Journal, check: bool) -> Result<Told, 
         live: run_dir.clone(),
         filed: dest.clone(),
         date: &j.date,
+        leftover: j.leftover,
     };
     if !j.run.is_empty() && !run_dir.is_dir() {
         return already_filed(site, j, (named, &dest), (&whole, check));
@@ -517,6 +518,7 @@ fn finish_leftover(ws: &Path, site: &Site, left: &Leftover) -> Result<String, St
                     .replace('\\', "/"),
                 date: clock::today(),
                 whole: true,
+                leftover: true,
                 started: clock::local_now(clock::Precision::Minute),
                 ..Journal::default()
             };

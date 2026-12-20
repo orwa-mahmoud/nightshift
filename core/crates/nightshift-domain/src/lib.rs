@@ -42,6 +42,7 @@ pub mod events;
 pub mod evidence;
 pub mod evidence_compare;
 pub mod evidence_ledger;
+pub mod fence;
 pub mod file_map;
 pub mod find;
 pub mod finding;

@@ -7,9 +7,11 @@ snag log (inbox/), its agents (agents/), and the shift log, the usage readings a
 that stays live is repointed back to it in the filed page, which is the only copy filed.
 
 A shift that has ended is filed whole when no item is open or stopped, when --carry-forward is
-given, or when a .pending-filing marker asks for it. What it leaves open goes to the project first,
+given, or when a .pending-filing marker asks for it. Nothing is filed, moved or released while
+anything still works on it: the watchman, a process that holds a lease or a lock, or an agent of any
+kind, a subagent included. What it leaves open goes to the project first,
 each record once: an unanswered decision to inbox/decisions/, an unfinished item to a draft of its
-own in staging/drafts/, with its requirements, what it waited for and links to its receipt, and an
+own in staging/drafts/, with every line it has, what it waited for and links to its receipt, and an
 open snag to inbox/snag-log.md. Each names the shift and item it came from, and a reference with how
 it stood stays where it was. Then the shift's folder moves into the archive in one move, hidden
 files, notes and everything else in it included. Only the runtime's own markers go, once nothing
@@ -17,8 +19,13 @@ works in the folder. A record Git ignores where it was live stays ignored in the
 .gitignore in the shift's archive folder. When the archive already holds part of the shift, the rest
 joins it file by file.
 
-A filing that leaves anything where it was says what and why, and exits 4. Nothing is lost:
-ns repair archive --shift NAME goes on from there, and --check shows first what is left.
+A line written to the shift while it is filed is kept, and carried or filed like the rest. An item an
+earlier shift carried that is open again is carried again. A snag edited after an interrupted filing
+copied it takes the copy's place in its newest words; one edited on both sides is named.
+
+A filing that leaves anything where it was says what and why, and exits 4, whether it files the
+shift whole or only what is closed. Nothing is lost: run the command it names, which is
+ns repair archive --shift NAME once the filing has begun, and --check shows first what is left.
 
 Any other ended shift files only what is closed: the punch list's ticked items with its contract,
 the receipts of ticked items with every evidence folder they link to, including the folder named
@@ -32,7 +39,8 @@ While a shift is armed, or before it has ended, nothing leaves live storage. A l
 report leaves only when named.
 
 Two different records under one name never overwrite each other: the filed one stands and the
-live one is kept. No link is followed. Missing or empty receipts is success and creates no receipts
+live one is kept. Two that differ only in what the runtime writes into a page (its navigation, usage
+and command blocks) are one record. No link is followed. Missing or empty receipts is success and creates no receipts
 folder.
 Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
 
@@ -45,4 +53,4 @@ Archive-only. Hooks, start, status, Doctor, and recovery must never invoke this.
                   project. A .pending-filing marker does the same without this flag. Neither is
                   asked here: the owner was asked already.
 
-Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, finish it with ns repair archive
+Exit: 0 filed or nothing to file · 1 usage · 2 refused · 4 incomplete, with the command that goes on

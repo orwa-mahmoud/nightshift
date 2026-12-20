@@ -680,6 +680,7 @@ fn note_started(site: &Site, run: &str, t: &Target, date: &str, (o, whole): (&Op
         site,
         &archive_journal::Journal {
             whole,
+            leftover: false,
             run: run.to_owned(),
             shift_id: t.shift_id.clone(),
             dest: t
@@ -801,6 +802,7 @@ fn whole_shift<'a>(
         live: site.state().root().join(rel),
         filed: t.group.clone(),
         date: begun.map_or(date, |j| j.date.as_str()),
+        leftover: begun.is_some_and(|j| j.leftover),
     })
 }
 
