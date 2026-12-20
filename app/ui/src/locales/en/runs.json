@@ -152,7 +152,16 @@
       "stale": "Old reading",
       "limited": "At its limit",
       "resetsIn": "Resets in {{time}}",
-      "resetDue": "Reset due, not confirmed"
+      "resetDue": "Reset due, not confirmed",
+      "title": "Allowances",
+      "windows": {
+        "five-hour": "5 hours",
+        "weekly": "Week",
+        "monthly": "Month",
+        "unspecified": "Limit"
+      },
+      "draws": "Used by: {{who}}.",
+      "waits": "Waiting at the limit: {{who}}."
     },
     "competition": {
       "presenting": "Candidate {{candidate}} is being presented.",
@@ -193,6 +202,23 @@
       "combined": "The result combines candidates {{candidates}}.",
       "noWinner": "No candidate was chosen.",
       "voteDiffers": "The vote had favored candidate {{candidate}}."
+    },
+    "scene": "The floor of the shift, drawn in 3D. The lists beside it say what it shows.",
+    "atDesks": "At the desks",
+    "review": {
+      "made": "The work is done and waits on the desk.",
+      "reading": "The Reviewer is reading the work.",
+      "found": "The Reviewer found something.",
+      "foundSerious": "The Reviewer found something serious.",
+      "returned": "The Reviewer asked for changes and handed the work back.",
+      "fixing": "The changes are being made.",
+      "approved": "The Reviewer approved the work.",
+      "integrated": "The approved work is integrated.",
+      "ended": "The review ended and recorded no verdict.",
+      "checkFailed": "A check failed.",
+      "mergeFailed": "The work could not be merged.",
+      "cancelled": "The review was cut short.",
+      "round": "Review round {{round}}."
     }
   },
   "hero": {

@@ -2,6 +2,7 @@
 //! Time totals, one Sessions row per session with a total row, shared Cursor turns, the handoffs
 //! between hosts, a budget's events, and the session data the next redraw reads.
 
+use crate::run_records::AgentRole;
 use crate::session_words::{
     decode, duration, extra, fields, host_words, is_count, items_words, ran_words, scale,
     session_dim, session_shared, session_total, turn_words, turns,
@@ -45,15 +46,13 @@ impl Totals {
     }
 }
 
-/// The helper or reviewer run's coordinator, when one of those runs worked the item.
+/// The shift of the item's Builder or Reviewer, when one of those worked the item.
 fn owner_guess(data: &str) -> (bool, String) {
     let mut out = (false, String::new());
     for line in data.split('\n').filter(|l| !l.is_empty()) {
-        let run = extra(line, "run");
-        for marker in ["-helper-", "-review-"] {
-            if let Some(at) = run.find(marker) {
-                out = (true, run[..at].to_owned());
-            }
+        let agent = crate::run_records::agent_name_parts(extra(line, "run"));
+        if let Some((shift, AgentRole::Builder | AgentRole::Review, _)) = agent {
+            out = (true, shift);
         }
     }
     out

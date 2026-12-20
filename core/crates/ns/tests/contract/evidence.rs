@@ -69,7 +69,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> (String, i32) {
             .arg(&f.project)
             .arg(f.project.join(".nightshift/shifts/night/punch-list.md"))
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     (
@@ -108,7 +108,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
 
 #[test]
 fn evidence_is_checked_as_the_shell_checks_it() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     std::env::set_var("NIGHTSHIFT_PLUGIN_ROOT", plugin_root());
     let (theirs, ours) = (
         Fixture::new("evidence-shell"),

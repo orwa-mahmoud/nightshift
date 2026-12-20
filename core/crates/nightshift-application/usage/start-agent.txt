@@ -1,0 +1,72 @@
+ns start-agent — start an agent on one item of a running shift: its Builder, its Reviewer, or a
+Builder or a Judge of its competition.
+
+  ns start-agent --project DIR --item ID --host claude|codex|cursor [--shift NAME]
+                 [--review | --candidate N | --judge N]
+                 [--model NAME] [--effort LEVEL] [-- CLI-arg...]
+  ns start-agent --project DIR --item ID --custom NAME [--shift NAME]
+                 [--review | --candidate N | --judge N]
+  ns start-agent --project DIR --item ID --host claude --subagent AGENT-ID [--shift NAME]
+                 [--review | --candidate N | --judge N] [--model NAME] [--effort LEVEL]
+
+NIGHTSHIFT_SHIFT (or --shift) names the shift whose Coordinator hands the item out. With none of
+--review, --candidate and --judge the agent is the item's Builder. It is named
+<shift>-builder-<id> and kept in shifts/<shift>/agents/builder-<id>/. Its record names the shift
+and the item. It keeps no copy of the shift's contract, deadline or policy, and its receipt, snags,
+parked decisions and shift-log lines go into the shift's records: those keys resolve in the shift's
+folder (state-layout.tsv marks them). Its own folder keeps its record and its output log. It works
+in a worktree of its own, on a branch made from the commit the shift's worktree stands on now, and
+a headless session of the host works it. An agent folder already at shifts/<shift>-builder-<id>/
+is left there and still found.
+
+With --review it is the item's Reviewer instead, <shift>-review-<id>, with role=review in its
+record: it reads the item, its diff, its receipt and its evidence in a worktree of its own, changes
+nothing, and appends what it finds to the shift's snag log.
+
+With --candidate N it is the Builder of one candidate of the item's competition,
+<shift>-builder<N>-<id>, with role=builder<N> in its record: it builds the item on a branch and in
+a worktree of its own, apart from the other candidates, and writes its own account in place of the
+item's receipt. With --judge N it is one of the Judges of those candidates, <shift>-judge<N>-<id>:
+it reads them, changes nothing and records a verdict. `ns competition start` starts both from the
+item's own lines.
+
+The record is written before the host starts, so a stop-work order written while the agent is
+being launched still finds it: Stop on the shift stops every agent whose record names it, and this
+command stops the agent itself when an order has appeared by the time it is running. A shift with
+a stop-work order starts no agent.
+
+The shift's `Builders:` line, under `## Run` in its punch list, is the most Builders that may work
+at once, and can name who they are: `- Builders: at most 3 at once: 2 × cursor model grok; 1 × codex`.
+A Builder beyond the total, or beyond the number the line gives its host and model, is refused until
+one ends. One the line does not name, such as a fallback, counts in the total alone. Reviewers and
+the agents of a competition are not counted. `none` starts no Builder, and no line sets no limit
+here. A plan that says `Helpers:` in its place is read the same.
+
+--custom NAME runs the agent CLI that agents.custom.NAME names in rules.json. The command is
+that template, with {prompt} and {workdir} filled in. It is never the Coordinator: no
+Nightshift hooks, lease, gate or revival. --model, --effort and arguments after -- are not added. A command written on an item line is never read. A custom agent that finishes
+at once keeps its worktree; its worker-result records the exit.
+
+--subagent AGENT-ID records a subagent of the Coordinator's own Claude Code session as the
+agent on the item: the agent id the Agent tool returned when the Coordinator started it. Nothing is
+launched. The agent is recorded, its worktree made or kept and its start logged as for any other,
+and the worktree printed for the subagent to work in. It began when its transcript beside the
+session's did. It is at work until its transcript ends in its final reply, and Claude
+Code's SubagentStop hook ends it at the moment it stops: out of usage when its last API error says
+the limit is spent. --model and --effort name the model it runs.
+
+--model and --effort are the common spelling. Each host puts them on its own command line.
+Anything after -- is passed to the host CLI as written, just before its prompt, and wins over
+that spelling. A flag the command omits comes from agents.builder, or from agents.reviewer
+when --review is set. An empty value there leaves that flag off. An explicit flag wins over
+the role, and anything after -- wins over both.
+A first launch whose worker exits at once is cleared: its worktree goes, and its branch too
+when that branch has no commit of its own, and the refusal prints the CLI's own message and
+the command to retry with. Starting an agent that has ended resumes it: the same worktree and
+branch, commits and uncommitted files kept, and a fresh worker told to continue from what is
+there. An agent that is still running is refused. No refusal tells anyone to delete a worktree
+or an agent's folder. A resume whose worker exits at once leaves that worktree and branch as they are.
+
+Prints one verdict per line: `ok helper <name>`, then `ok`, `warn` or `refuse` lines, each refusal
+followed by its `repair`.
+Exit: 0 started · 1 refused · 2 usage

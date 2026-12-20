@@ -42,8 +42,8 @@ case "$*" in
 esac
 "#;
 
-/// Run `command` to its end with `say` on its input: what it printed, its errors and its status.
-fn execute(mut command: Command, say: Option<&[u8]>) -> (String, String, i32) {
+/// Start `command` with `say` on its input.
+fn begin(mut command: Command, say: &[u8]) -> Child {
     without_worker_marks(&mut command);
     let mut child = command
         .stdin(Stdio::piped())
@@ -51,16 +51,23 @@ fn execute(mut command: Command, say: Option<&[u8]>) -> (String, String, i32) {
         .stderr(Stdio::piped())
         .spawn()
         .expect("it starts");
-    let mut input = child.stdin.take().expect("its input");
     // A command that ends without reading its input has closed it.
-    let _ = input.write_all(say.unwrap_or_default());
-    drop(input);
+    let _ = child.stdin.take().expect("its input").write_all(say);
+    child
+}
+
+/// What `child` printed, its errors and its status, once it ended.
+fn ended(child: Child) -> (String, String, i32) {
     let out = child.wait_with_output().expect("it ends");
     (
         String::from_utf8_lossy(&out.stdout).into_owned(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
         out.status.code().unwrap_or(-1),
     )
+}
+
+fn execute(command: Command, say: Option<&[u8]>) -> (String, String, i32) {
+    ended(begin(command, say.unwrap_or_default()))
 }
 
 /// A person whose project holds the armed shift `night`, owned by a Claude conversation.
@@ -138,6 +145,7 @@ impl Night {
             .env_clear()
             .env("PATH", system_path(&home.join("cli")))
             .env("HOME", home)
+            .env("NIGHTSHIFT_PLUGIN_ROOT", home.join(CLAUDE_COPY))
             .env("CLAUDE_PROJECT_DIR", &self.0.f.project)
             .env("NIGHTSHIFT_WATCH_SLEEP", "1")
             .env("NIGHTSHIFT_WATCH_RETRY", "0")
@@ -145,14 +153,15 @@ impl Night {
         c
     }
 
-    fn hook(&self, hook: &str, env: &[(&str, &str)]) -> String {
+    fn call(&self, hook: &str, env: &[(&str, &str)]) -> Child {
         let say = format!(
             r#"{{"session_id":"{SESSION}","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{{"command":"true"}}}}"#
         );
-        let (out, err, code) = execute(
-            self.ns(&["hook", "claude", hook], env),
-            Some(say.as_bytes()),
-        );
+        begin(self.ns(&["hook", "claude", hook], env), say.as_bytes())
+    }
+
+    fn hook(&self, hook: &str, env: &[(&str, &str)]) -> String {
+        let (out, err, code) = ended(self.call(hook, env));
         assert_eq!(code, 0, "{err}");
         out
     }
@@ -179,7 +188,7 @@ impl Night {
                 "claude",
                 "--project",
                 &project,
-                "--run",
+                "--shift",
                 "night",
                 "--max-wakes",
                 wakes,
@@ -321,11 +330,10 @@ fn a_block_of_an_earlier_launch_stops_nobody() {
 }
 
 /// The owner answers in the shift's conversation: two tool calls of one turn, at the same time.
+/// Both are started from one thread, so the watchman one of them starts holds no pipe of the other.
 fn owner_turn(n: &Night) -> String {
-    std::thread::scope(|s| {
-        let calls = [(); 2].map(|()| s.spawn(|| n.hook("pulse", &[])));
-        calls.map(|c| c.join().expect("the call ends")).concat()
-    })
+    let calls = [n.call("pulse", &[]), n.call("pulse", &[])];
+    calls.map(|c| ended(c).0).concat()
 }
 
 #[test]
@@ -479,7 +487,7 @@ fn a_coordinator_whose_subagents_have_their_items_is_held_for_one_that_can_start
 
 /// `ns wait-agents`, left to run.
 fn waiting(n: &Night) -> Child {
-    n.ns(&["dispatch", "wait-agents", "--run", "night"], &[])
+    n.ns(&["dispatch", "wait-agents", "--shift", "night"], &[])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -643,5 +651,8 @@ fn a_watchman_armed_again_revives_on_the_connection_the_shift_was_started_on() {
     until("the worker was not revived", || env.is_file());
     until("its environment is whole", || {
         fs::read_to_string(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
+    });
+    until("the revived worker did not take the shift", || {
+        !person.text(&pulse).starts_with("1000000000")
     });
 }

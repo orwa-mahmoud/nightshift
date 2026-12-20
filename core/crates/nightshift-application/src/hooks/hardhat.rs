@@ -100,7 +100,7 @@ fn refuse_unreadable(site: &Site) -> String {
     UNREADABLE_DENY.into()
 }
 
-/// The owner's emergency helpers, run through the plugin's own launcher on this workspace: stop,
+/// The owner's emergency commands, run through the plugin's own launcher on this workspace: stop,
 /// reset and purge (purge only with its confirmation path).
 fn trusted_shift_control(cmd: &str, plugin: &Path, workspace: &Path) -> bool {
     if cmd.is_empty() || cmd.contains(['\n', '\r', ';', '&', '|', '`', '$', '<', '>']) {
@@ -439,7 +439,7 @@ fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> 
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
         Shell::Forged => return Some(Answer::Deny("BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing.".into())),
-        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --run.".into())),
+        Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
         Shell::Alone(call) => call,
     };
     let agent = &c.hook.input.agent_id;

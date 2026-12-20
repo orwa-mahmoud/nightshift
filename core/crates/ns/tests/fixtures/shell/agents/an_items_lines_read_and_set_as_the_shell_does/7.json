@@ -1,0 +1,20 @@
+{
+  "args": [
+    "bash",
+    "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/agents.sh",
+    "--project",
+    "<root0.c>",
+    "--shift",
+    "night",
+    "--item",
+    "zz99"
+  ],
+  "stdout": {
+    "text": ""
+  },
+  "stderr": {
+    "text": "agents: no item zz99\n"
+  },
+  "code": 2,
+  "changes": []
+}

@@ -25,7 +25,7 @@ fn parse(args: &[String]) -> Result<Site, String> {
     while let Some(flag) = rest.next() {
         let slot = match flag.as_str() {
             "--project" => &mut project,
-            "--run" => &mut named,
+            "--shift" => &mut named,
             other => return Err(format!("unknown argument: {other}")),
         };
         *slot = Some(rest.next().ok_or_else(|| format!("{flag} needs a value"))?);
@@ -91,7 +91,7 @@ fn wait(site: &Site) -> String {
     }
 }
 
-/// `ns wait-agents [--run NAME] [--project DIR]`.
+/// `ns wait-agents [--shift NAME] [--project DIR]`.
 pub fn run(args: &[String]) -> u8 {
     if args.iter().any(|a| a == "-h" || a == "--help") {
         print!("{USAGE}");

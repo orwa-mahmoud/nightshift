@@ -1,15 +1,15 @@
 import { Group, Mesh, type Object3D, Scene, Vector3 } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { type CompetitionInput, CompetitionTable, type Cue } from "./competition";
+import { BOARD, type CompetitionInput, CompetitionTable, type Cue } from "./competition";
 import { after, competition, counted, GESTURE, MINUTE, PANEL, presented, revised, RUNOFF, verdict, voted } from "./competition.fixture";
 import type { CompetitionClock, CompetitionRecord } from "./competition-state";
 
 const DESK = { x: 4, z: -2 };
 const inputOf = (record: CompetitionRecord, clock: CompetitionClock, more: Partial<CompetitionInput> = {}): CompetitionInput => ({
-  desk: DESK,
-  board: null,
+  desk: { ...DESK, width: 4 },
+  papers: new Map(record.candidates.map(({ number }, index) => [number, { x: DESK.x + index - 1, z: DESK.z + 0.1 }])),
   builders: record.candidates.map(({ number }, index) => ({ agentId: `builder-${String(number)}`, candidate: number, seat: { x: DESK.x + index - 1, z: DESK.z + 1.2 } })),
-  judges: record.judges.map((judge, index) => ({ agentId: `judge-${String(judge)}`, judge, seat: { x: DESK.x + index - 1, z: DESK.z - 1.2 }, character: null })),
+  judges: record.judges.map((judge, index) => ({ agentId: `judge-${String(judge)}`, judge, seat: { x: DESK.x + index - 1, z: DESK.z - 1.2 }, expression: null })),
   record,
   clock,
   reducedMotion: false,
@@ -25,13 +25,14 @@ const room = () => {
   const cues = new Map<string, Cue>();
   const hands = new Map<string, Group>();
   const figureOf = (agentId: string) => ({
-    act: (cue: Cue): void => {
+    act: (cue: Cue | null): void => {
       const hand = hands.get(agentId) ?? new Group();
       hands.set(agentId, hand);
       scene.add(hand);
-      cues.set(agentId, cue);
+      if (cue === null) cues.delete(agentId);
+      else cues.set(agentId, cue);
       hand.clear();
-      if (cue.prop !== null) hand.add(cue.prop);
+      if (cue !== null && cue.prop !== null) hand.add(cue.prop);
     },
   });
   const table = new CompetitionTable({ figureOf, say: ({ fact }) => fact });
@@ -65,7 +66,7 @@ describe("the judging table", () => {
   it("has each Builder present its own paper in turn while the Judges take notes and show no vote", () => {
     const { scene, table, pose, hand, parts } = room();
     const during = (step: number) => ({ at: step * MINUTE + 3 * GESTURE, gesture: GESTURE });
-    const distance = (candidate: number) => placeOf(scene, `paper:${String(candidate)}`).distanceTo(placeOf(scene, "board").setY(1.75));
+    const distance = (candidate: number) => placeOf(scene, `paper:${String(candidate)}`).distanceTo(placeOf(scene, "board").setY(BOARD.middle));
     table.show(inputOf(PANEL, during(1)));
     expect([pose("builder-1"), pose("builder-2"), hand("judge-1")]).toEqual(["present", "wait", "notes"]);
     expect(distance(1)).toBeLessThan(0.2);
@@ -127,7 +128,7 @@ describe("the judging table", () => {
     const { table, hand, pose } = room();
     const judged = (step: number) => {
       const input = inputOf(PANEL, after(step));
-      table.show({ ...input, judges: input.judges.map((judge, index) => ({ ...judge, character: (["inspector", "cheerful", null] as const)[index] ?? null })) });
+      table.show({ ...input, judges: input.judges.map((judge, index) => ({ ...judge, expression: (["inspector", "cheerful", null] as const)[index] ?? null })) });
     };
     judged(2);
     expect(["judge-1", "judge-2", "judge-3"].map(hand)).toEqual(["magnifier", null, null]);

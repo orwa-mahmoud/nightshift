@@ -292,7 +292,7 @@ fn surfaced(f: &Fixture) {
             "conf/a.cfg",
             "new.txt",
         ])
-        .env("NIGHTSHIFT_RUN", "night")
+        .env("NIGHTSHIFT_SHIFT", "night")
         .output()
         .expect("baseline");
     assert!(out.status.success(), "{out:?}");

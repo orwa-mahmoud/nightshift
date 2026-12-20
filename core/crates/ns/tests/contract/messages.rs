@@ -68,14 +68,14 @@ fn send_message_answers_as_the_shell_does() {
         "send-message",
         "sm-named",
         two,
-        project_args(&["--run", "day", "--text", "x"]),
+        project_args(&["--shift", "day", "--text", "x"]),
         &normal,
     );
     compare_writes_as(
         "send-message",
         "sm-unknown",
         two,
-        project_args(&["--run", "nope", "--text", "x"]),
+        project_args(&["--shift", "nope", "--text", "x"]),
         &normal,
     );
     compare_writes_named(
@@ -117,7 +117,7 @@ fn send_message_reads_stdin_as_the_shell_does() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let send = |mut c: Command, f: &Fixture| {
         c.args(["--project", &f.project.display().to_string()])
-            .env_remove("NIGHTSHIFT_RUN");
+            .env_remove("NIGHTSHIFT_SHIFT");
         let (out, _, code) = crate::support::execute(c, Some(b"line one\n  line two\n\n\n"));
         (
             Some(code),

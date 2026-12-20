@@ -45,7 +45,7 @@ impl Task<'_> {
         let run = if self.run.is_empty() {
             String::new()
         } else {
-            format!("$env:NIGHTSHIFT_RUN = {}; ", literal(self.run))
+            format!("$env:NIGHTSHIFT_SHIFT = {}; ", literal(self.run))
         };
         format!(
             "& {{ Set-Location -LiteralPath {}; {run}{} {} *>> {} }}",
@@ -191,7 +191,7 @@ mod tests {
         };
         assert!(named
             .script()
-            .contains("$env:NIGHTSHIFT_RUN = 'night-1'; claude"));
+            .contains("$env:NIGHTSHIFT_SHIFT = 'night-1'; claude"));
     }
 
     #[test]

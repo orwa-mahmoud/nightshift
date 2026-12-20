@@ -1,6 +1,6 @@
 ns wait-agents — wait until an agent of this shift finishes, fails or goes quiet.
 
-  ns wait-agents [--run NAME] [--project DIR]
+  ns wait-agents [--shift NAME] [--project DIR]
 
 For the Coordinator, as a background command of its host: the host reports the command's end, so
 the turn can end and the owner's messages are answered meanwhile. Agents that run as processes of

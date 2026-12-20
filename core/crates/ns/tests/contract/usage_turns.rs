@@ -27,7 +27,7 @@ fn the_turn_ledger_matches_the_shell() {
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         site.file("shifts/night/runtime/usage/marks.tsv", marks);
     }
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     for id in ["t1", "t1", "t2", "t1"] {

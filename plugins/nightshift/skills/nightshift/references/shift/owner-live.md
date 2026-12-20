@@ -50,7 +50,7 @@ it differs, and say so in the item's receipt.
 
 The owner can comment on any section of a finished item's receipt. A
 question or a request reaches you once, in the pulse, with the command that answers it:
-`ns review reply --run <run> --item <id> --comment <id> --text "<reply>"`, with `--commit <sha>`
+`ns review reply --shift <run> --item <id> --comment <id> --text "<reply>"`, with `--commit <sha>`
 when a commit resolved it. Answer a question plainly. For a request, do the work within this
 shift's boundary first, then reply with what changed. A note asks nothing of you. Never edit a
 finished receipt or its review record by hand: the reply command writes the record. An item the

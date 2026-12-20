@@ -40,7 +40,7 @@ static SAYS_NOTHING: LazyLock<Regex> =
 const TO_COME: [&str; 2] = ["tbd", "todo"];
 /// A line the screens show and change on its own.
 static KEPT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^- (?:Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
+    Regex::new(r"^- (?:Builder|Worker|Review|Fallback|Priority|Repositories):").expect("compiles")
 });
 static LIST_ONLY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[ \t]*[-*] `[^`]+`[ \t]*$").expect("compiles"));

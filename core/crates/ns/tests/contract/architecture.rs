@@ -20,7 +20,7 @@ fn shell(f: &Fixture, call: &str, args: &[&str]) -> String {
             .arg(f.project.join(".nightshift"))
             .arg(&f.project)
             .args(args)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout).into_owned()
@@ -75,7 +75,7 @@ fn tree(f: &Fixture) -> Vec<(String, String)> {
 
 #[test]
 fn architecture_history_matches_the_shell() {
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let (theirs, ours) = (Fixture::new("arch-shell"), Fixture::new("arch-native"));
     site(&theirs);
     site(&ours);

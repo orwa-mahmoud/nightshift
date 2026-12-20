@@ -107,6 +107,13 @@ impl Drop for Person {
         }
         if let Some(pid) = self.watchman().and_then(|pid| pid.parse().ok()) {
             let _ = nightshift_infra::process::signal(pid, nightshift_infra::process::Signal::Kill);
+            // It writes in the folder that goes next.
+            for _ in 0..20 {
+                if self.watchman().is_none() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
     }
 }

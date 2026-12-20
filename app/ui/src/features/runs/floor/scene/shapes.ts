@@ -33,6 +33,12 @@ export const at = <T extends Object3D>(shape: T, x: number, y: number, z: number
   return shape;
 };
 
+/** Names a part, so it can be found among the others. */
+export const named = <T extends Object3D>(name: string, shape: T): T => {
+  shape.name = name;
+  return shape;
+};
+
 /** Narrows to a mesh with its declared geometry and material types; `instanceof` alone gives `any` for both. */
 const isMesh = (node: Object3D): node is Mesh => node instanceof Mesh;
 

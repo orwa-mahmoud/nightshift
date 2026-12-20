@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nightshift_domain::leaving::Left;
-use nightshift_domain::run_records::{helper_name_parts, HelperRole};
+use nightshift_domain::run_records::{agent_name_parts, AgentRole};
 
-use crate::helpers;
+use crate::agents;
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 
@@ -32,11 +32,11 @@ pub struct News {
 
 /// An agent by its role, its item and, in a competition, its candidate number.
 fn title(agent: &str) -> String {
-    match helper_name_parts(agent) {
-        Some((_, HelperRole::Helper, item)) => format!("the Builder of item {item}"),
-        Some((_, HelperRole::Review, item)) => format!("the Reviewer of item {item}"),
-        Some((_, HelperRole::Attempt(n), item)) => format!("Builder {n} of item {item}"),
-        Some((_, HelperRole::Judge(n), item)) => format!("Judge {n} of item {item}"),
+    match agent_name_parts(agent) {
+        Some((_, AgentRole::Builder, item)) => format!("the Builder of item {item}"),
+        Some((_, AgentRole::Review, item)) => format!("the Reviewer of item {item}"),
+        Some((_, AgentRole::Candidate(n), item)) => format!("Builder {n} of item {item}"),
+        Some((_, AgentRole::Judge(n), item)) => format!("Judge {n} of item {item}"),
         None => format!("the agent {agent}"),
     }
 }
@@ -52,7 +52,7 @@ fn why(site: &Site, agent: &str, exit: Option<&str>) -> String {
         .path("shift-log")
         .and_then(|log| fs::read_to_string(log).ok())
         .unwrap_or_default();
-    if let Some(left) = helpers::last_said(&log, agent).and_then(Left::parse) {
+    if let Some(left) = agents::last_said(&log, agent).and_then(Left::parse) {
         let said = left.said.map_or_default(|s| format!(": {s}"));
         return format!("{}{said}", left.why.words());
     }
@@ -65,7 +65,7 @@ fn why(site: &Site, agent: &str, exit: Option<&str>) -> String {
 /// How `agent` ended, in words; `None` while it works or before it was started.
 fn end(site: &Site, agent: &str) -> Option<String> {
     let own = site.for_shift(agent);
-    let exit = helpers::worker_result(site, agent, "exit");
+    let exit = agents::worker_result(site, agent, "exit");
     let failed = || format!("failed ({})", why(site, agent, exit.as_deref()));
     if plain(&own, "ended") {
         return Some(if plain(&own, "stop") {
@@ -77,14 +77,14 @@ fn end(site: &Site, agent: &str) -> Option<String> {
     match exit.as_deref() {
         Some("0") => Some("finished".to_owned()),
         Some(_) => Some(failed()),
-        None => helpers::abandoned(site, agent).then(failed),
+        None => agents::abandoned(site, agent).then(failed),
     }
 }
 
 /// What `agent` did that was not told yet.
 fn of(site: &Site, agent: &str) -> Option<News> {
-    helpers::worker_result(site, agent, "started")?;
-    let told = helpers::worker_result(site, agent, TOLD);
+    agents::worker_result(site, agent, "started")?;
+    let told = agents::worker_result(site, agent, TOLD);
     let news = |key: String, what: &str| {
         (told.as_deref() != Some(key.as_str())).then(|| News {
             agent: agent.to_owned(),
@@ -95,10 +95,10 @@ fn of(site: &Site, agent: &str) -> Option<News> {
     if let Some(how) = end(site, agent) {
         return news(ENDED.to_owned(), &how);
     }
-    if !helpers::running(site, agent) || helpers::at_work(site, agent) {
+    if !agents::running(site, agent) || agents::at_work(site, agent) {
         return None;
     }
-    let wrote = helpers::last_wrote(site, agent)?
+    let wrote = agents::last_wrote(site, agent)?
         .duration_since(UNIX_EPOCH)
         .ok()?
         .as_secs();
@@ -114,9 +114,9 @@ fn of(site: &Site, agent: &str) -> Option<News> {
 /// The agents of the site's shift that run as their own processes.
 fn processes(site: &Site) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
-    helpers::of(site, &shift)
+    agents::of(site, &shift)
         .into_iter()
-        .filter(|agent| helpers::subagent(site, agent).is_none())
+        .filter(|agent| agents::subagent(site, agent).is_none())
         .collect()
 }
 
@@ -134,7 +134,7 @@ pub fn untold(site: &Site) -> Vec<News> {
 pub fn running(site: &Site) -> usize {
     processes(site)
         .iter()
-        .filter(|agent| helpers::running(site, agent))
+        .filter(|agent| agents::running(site, agent))
         .count()
 }
 

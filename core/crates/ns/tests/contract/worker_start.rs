@@ -163,9 +163,9 @@ fn ends(code: u8) -> String {
     }
 }
 
-/// Start a background worker for helper run `night-h1` of parent `night`, with `agent` as the
+/// Start a background worker for agent `night-h1` of parent `night`, with `agent` as the
 /// worker, and wait for the trampoline to record its end.
-fn helper_worker(name: &str, agent: &str) -> Fixture {
+fn agent_worker(name: &str, agent: &str) -> Fixture {
     let f = Fixture::new(name);
     f.file("state-version", "4\n");
     f.file(
@@ -216,8 +216,8 @@ fn helper_worker(name: &str, agent: &str) -> Fixture {
 }
 
 #[test]
-fn a_helper_whose_worker_finishes_is_clocked_out_to_its_parent() {
-    let f = helper_worker("worker-helper-done", &ends(0));
+fn an_agent_whose_worker_finishes_is_clocked_out_to_its_parent() {
+    let f = agent_worker("worker-helper-done", &ends(0));
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
     assert!(run.join(".ended").is_file(), "the helper run ended");
     assert!(
@@ -236,8 +236,8 @@ fn a_helper_whose_worker_finishes_is_clocked_out_to_its_parent() {
 }
 
 #[test]
-fn a_helper_whose_worker_fails_stays_open() {
-    let f = helper_worker("worker-helper-failed", &ends(1));
+fn an_agent_whose_worker_fails_stays_open() {
+    let f = agent_worker("worker-helper-failed", &ends(1));
     let run = f.project.join(".nightshift/shifts/night-h1/runtime");
     let result = std::fs::read_to_string(run.join("worker-result")).unwrap_or_default();
     assert!(result.contains("\nexit=1\n"), "{result}");

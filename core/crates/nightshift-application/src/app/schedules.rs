@@ -224,7 +224,7 @@ fn add_run(
 fn finish_run(s: &Schedule, run: &str, ended: i64, outcome_key: &str) -> Result<(), ScheduleError> {
     let args = [
         "change",
-        "--run",
+        "--shift",
         run,
         "--schedule",
         &s.id,

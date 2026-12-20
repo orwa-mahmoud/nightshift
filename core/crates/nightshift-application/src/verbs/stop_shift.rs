@@ -53,7 +53,7 @@ fn value(pairs: &[(String, String)], flag: &str) -> Option<String> {
         .map(|(_, v)| v.clone())
 }
 
-/// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or helper could
+/// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
     let Ok(r) = control::resolve(project) else {
@@ -110,10 +110,10 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         eprintln!("ns: the stand-down reason was not recorded: {e}");
     }
     shift_log::note(&site, reason);
-    let helpers = site.selected_shift().map_or(Ok(String::new()), |run| {
-        control::stop_run_helpers(&site, &run, "stopped with its shift")
+    let agents = site.selected_shift().map_or(Ok(String::new()), |run| {
+        control::stop_run_agents(&site, &run, "stopped with its shift")
     });
-    let helpers = helpers.unwrap_or_else(|lines| {
+    let agents = agents.unwrap_or_else(|lines| {
         rc = 2;
         lines
     });
@@ -130,7 +130,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
         println!("host {}", r.host.display());
     }
     println!("watchman {watch}\nopen-items {open}");
-    print!("{helpers}");
+    print!("{agents}");
     println!("deadline preserved");
     (rc, Some((r, site)))
 }
@@ -201,21 +201,21 @@ fn wait_worker(pid: &str) -> bool {
     settle()
 }
 
-/// When the stopped run is a helper, end its recorded worker and wait until it is gone.
-fn stop_named_helper(site: &Site, reason: &str) -> bool {
+/// When the stopped run is an agent, end its recorded worker and wait until it is gone.
+fn stop_named_agent(site: &Site, reason: &str) -> bool {
     let Some(run) = site.selected_shift() else {
         return true;
     };
-    if !site.keeps_shifts() || site.layout().helper_field(&run, "parent").is_none() {
+    if !site.keeps_shifts() || site.layout().agent_field(&run, "parent").is_none() {
         return true;
     }
     let pid = nightshift_infra::lease::load(site)
         .filter(|l| !l.pid.is_empty() && recorded(&l.pid, &l.start) == Alive::Yes)
         .map_or_default(|l| l.pid);
-    let Ok(state) = control::helper_stop(site, &run, reason) else {
+    let Ok(state) = control::agent_stop(site, &run, reason) else {
         return false;
     };
-    if (state == "stopped" || state == "absent") && control::helper_close(site, &run).is_err() {
+    if (state == "stopped" || state == "absent") && control::agent_close(site, &run).is_err() {
         return false;
     }
     if state != "stopped" {
@@ -225,27 +225,27 @@ fn stop_named_helper(site: &Site, reason: &str) -> bool {
     wait_worker(&pid)
 }
 
-/// Says why a helper still at work is taken off its item, before it is stopped: the coordinator gives
-/// up on one that is stuck, and the person takes any other off. A coordinator that ends a helper
+/// Says why an agent still at work is taken off its item, before it is stopped: the coordinator gives
+/// up on one that is stuck, and the person takes any other off. A coordinator that ends an agent
 /// whose work is done gives no reason, and none is told.
 fn taken_off(site: &Site, reason: &str) {
     let Some(run) = site.selected_shift() else {
         return;
     };
-    let Some(parent) = site.layout().helper_field(&run, "parent") else {
+    let Some(parent) = site.layout().agent_field(&run, "parent") else {
         return;
     };
-    if !nightshift_infra::helpers::running(site, &run) {
+    if !nightshift_infra::agents::running(site, &run) {
         return;
     }
     let (word, rest) = reason.split_once(':').unwrap_or((reason, ""));
     let said = Some(rest.trim().to_owned()).filter(|r| !r.is_empty());
     if word.trim().eq_ignore_ascii_case(Why::Stuck.words()) {
-        nightshift_infra::helpers::left(site, Why::Stuck, said);
-    } else if std::env::var("NIGHTSHIFT_RUN").is_ok_and(|mine| mine == parent) {
+        nightshift_infra::agents::left(site, Why::Stuck, said);
+    } else if std::env::var("NIGHTSHIFT_SHIFT").is_ok_and(|mine| mine == parent) {
         // The coordinator's own command.
     } else {
-        nightshift_infra::helpers::left(site, Why::TakenOff, None);
+        nightshift_infra::agents::left(site, Why::TakenOff, None);
     }
 }
 
@@ -257,7 +257,7 @@ pub fn run_stop(argv: &[String]) -> u8 {
     let pairs = match args(
         "stop-shift",
         argv,
-        &["--project", "--run", "--reason"],
+        &["--project", "--shift", "--reason"],
         STOP_USAGE,
     ) {
         Ok(p) => p,
@@ -268,13 +268,13 @@ pub fn run_stop(argv: &[String]) -> u8 {
     };
     let reason = value(&pairs, "--reason").unwrap_or_else(|| "stopped by owner".to_owned());
     if let Ok(r) = control::resolve(Path::new(&project)) {
-        if let Ok(site) = Site::choose(&r.workspace, value(&pairs, "--run")) {
+        if let Ok(site) = Site::choose(&r.workspace, value(&pairs, "--shift")) {
             taken_off(&site, &reason);
         }
     }
-    let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--run"));
+    let (mut rc, done) = stop(Path::new(&project), &reason, value(&pairs, "--shift"));
     if let Some((_, site)) = done {
-        if (rc == 0 || rc == 2) && !stop_named_helper(&site, &reason) {
+        if (rc == 0 || rc == 2) && !stop_named_agent(&site, &reason) {
             rc = 2;
         }
     }
@@ -300,9 +300,9 @@ fn reset(project: &Path) -> (u8, Option<Site>) {
         return (rc, None);
     };
     control::drop_runtime_markers(&site);
-    let helper = site.parent_shift().is_some();
+    let agent = site.parent_shift().is_some();
     for key in ["stop", "deadline", "watch-reason", "shift-policy"] {
-        if helper && site.table().reads_from_parent(key) {
+        if agent && site.table().reads_from_parent(key) {
             continue;
         }
         if let Some(p) = site.path(key) {

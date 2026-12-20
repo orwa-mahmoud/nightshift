@@ -4,12 +4,12 @@
 //! | Place | Its own line | Then |
 //! | --- | --- | --- |
 //! | Coordinator | `Main:` | |
-//! | Helper | its entry in `Helpers:` | |
-//! | Builder | the item's `Worker:` | the plan's `Worker:` |
+//! | Any Builder | its entry in `Builders:` | |
+//! | Builder | the item's `Builder:` | the plan's `Builder:` |
 //! | Reviewer | the item's `Review:` | the plan's `Review:` |
-//! | Candidate | its lane under `Attempts:` | the item's `Worker:`, the plan's `Worker:` |
+//! | Candidate | its line under `Candidates:` | the item's `Builder:`, the plan's `Builder:` |
 //! | Judge | its entry in `Judge:` | |
-//! | Fallback | its entry in `Fallback:` | the item's `Worker:`, the plan's `Worker:` |
+//! | Fallback | its entry in `Fallback:` | the item's `Builder:`, the plan's `Builder:` |
 //!
 //! A fallback always names its own agent, and works with the Builder's character and skills unless
 //! it names others.
@@ -22,21 +22,22 @@ use crate::plan_edit;
 use crate::plan_records::{Plan, PlanItem, ITEM_FIELD, PLAN_FIELD};
 use crate::punch::ItemState;
 use crate::run_choices::{said, HEADING};
-use crate::team::{Helpers, HELPERS, MAIN};
-use crate::worker_seats;
+use crate::team::{builders_said, Builders, BUILDERS, MAIN};
+use crate::worker_seats::{self, EARLIER_BUILDER};
 
-const WORKER: &str = "Worker";
+const BUILDER: &str = "Builder";
 const REVIEW: &str = "Review";
 const FALLBACK: &str = "Fallback";
-const ATTEMPTS: &str = "Attempts";
+const CANDIDATES: &str = "Candidates";
 const JUDGE: &str = "Judge";
 
 /// One place an agent works in. Numbers count from 1, in the order written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     Coordinator,
-    /// One entry of the helpers, and how many work as it.
-    Helper {
+    /// One entry of the plan's `Builders` line, for whichever item it takes, and how many work as
+    /// it.
+    AnyBuilder {
         entry: usize,
         count: u64,
     },
@@ -147,15 +148,15 @@ impl Reader<'_> {
         let section = plan_edit::section_text(contract, HEADING).unwrap_or_default();
         let main = self.read(None, MAIN, said(&section, MAIN).unwrap_or_default());
         self.place(Place::Coordinator, None, &[(Origin::Assignment, &main)]);
-        let named = said(&section, HELPERS)
-            .and_then(|words| Helpers::read(words, self.known, self.name_ok));
+        let named = builders_said(&section)
+            .and_then(|words| Builders::read(words, self.known, self.name_ok));
         for (entry, said) in (1..).zip(named.into_iter().flat_map(|(_, entries)| entries)) {
             let (count, line) = match said {
                 Ok((count, said)) => (count, Line::Says(said)),
-                Err(why) => (0, self.misread(None, HELPERS, why)),
+                Err(why) => (0, self.misread(None, BUILDERS, why)),
             };
             self.place(
-                Place::Helper { entry, count },
+                Place::AnyBuilder { entry, count },
                 None,
                 &[(Origin::Assignment, &line)],
             );
@@ -168,30 +169,33 @@ impl Reader<'_> {
             id: item.id.clone(),
         };
         let at = Some(&at);
-        let [worker, review, fallback] = fields(&ITEM_FIELD, item.body.iter().map(String::as_str));
-        let worker = self.read(at, WORKER, worker);
+        let [builder, review, fallback] = fields(&ITEM_FIELD, item.body.iter().map(String::as_str));
+        let builder = self.read(at, BUILDER, builder);
         let review = self.read(at, REVIEW, review);
-        match &item.attempts {
-            None if matches!((&worker, &plan.worker), (Line::Silent, Line::Silent)) => {}
+        match &item.competition {
+            None if matches!((&builder, &plan.builder), (Line::Silent, Line::Silent)) => {}
             None => self.place(
                 Place::Builder,
                 at,
-                &[(Origin::Assignment, &worker), (Origin::Plan, &plan.worker)],
+                &[
+                    (Origin::Assignment, &builder),
+                    (Origin::Plan, &plan.builder),
+                ],
             ),
-            Some(attempts) => {
-                for (n, lane) in (1..).zip(&attempts.lanes) {
-                    let own = self.read(at, ATTEMPTS, lane);
+            Some(competition) => {
+                for (n, seat) in (1..).zip(&competition.seats) {
+                    let own = self.read(at, CANDIDATES, seat);
                     self.place(
                         Place::Candidate(n),
                         at,
                         &[
                             (Origin::Assignment, &own),
-                            (Origin::Worker, &worker),
-                            (Origin::Plan, &plan.worker),
+                            (Origin::Builder, &builder),
+                            (Origin::Plan, &plan.builder),
                         ],
                     );
                 }
-                for (n, judge) in (1..).zip(&attempts.judge.models) {
+                for (n, judge) in (1..).zip(&competition.judge.models) {
                     let own = self.read(at, JUDGE, judge);
                     self.place(Place::Judge(n), at, &[(Origin::Assignment, &own)]);
                 }
@@ -217,8 +221,8 @@ impl Reader<'_> {
                 at,
                 &[
                     (from, entry),
-                    (Origin::Worker, &worker),
-                    (Origin::Plan, &plan.worker),
+                    (Origin::Builder, &builder),
+                    (Origin::Plan, &plan.builder),
                 ],
             );
         }
@@ -237,12 +241,12 @@ impl Reader<'_> {
 
 /// What the contract says for every item.
 struct Defaults {
-    worker: Line,
+    builder: Line,
     review: Line,
     fallback: Vec<Line>,
 }
 
-/// What the `Worker`, `Review` and `Fallback` lines that `field` matches say; the last of each
+/// What the `Builder`, `Review` and `Fallback` lines that `field` matches say; the last of each
 /// counts, and one not there says nothing.
 fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'a str; 3] {
     let mut out = [""; 3];
@@ -250,10 +254,11 @@ fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'
         let (Some(word), Some(spec)) = (found.get(1), found.get(2)) else {
             continue;
         };
-        if let Some(at) = [WORKER, REVIEW, FALLBACK]
-            .iter()
-            .position(|w| *w == word.as_str())
-        {
+        let word = match word.as_str() {
+            EARLIER_BUILDER => BUILDER,
+            word => word,
+        };
+        if let Some(at) = [BUILDER, REVIEW, FALLBACK].iter().position(|w| *w == word) {
             out[at] = spec.as_str();
         }
     }
@@ -262,8 +267,8 @@ fn fields<'a>(field: &regex::Regex, lines: impl Iterator<Item = &'a str>) -> [&'
 
 /// Every place the open work of `plan` assigns an agent to, and every line that cannot be read.
 /// `known` says whether a word names an agent, a custom worker included, and `name_ok` whether a
-/// model or effort is a name a host accepts. An item that names nobody is the Coordinator's or a
-/// helper's, and is not listed.
+/// model or effort is a name a host accepts. An item that names nobody is the Coordinator's or any
+/// Builder's, and is not listed.
 #[must_use]
 pub fn of(
     plan: &Plan,
@@ -277,9 +282,9 @@ pub fn of(
         misread: Vec::new(),
     };
     reader.shift(&plan.contract);
-    let [worker, review, fallback] = fields(&PLAN_FIELD, plan.contract.lines());
+    let [builder, review, fallback] = fields(&PLAN_FIELD, plan.contract.lines());
     let defaults = Defaults {
-        worker: reader.read(None, WORKER, worker),
+        builder: reader.read(None, BUILDER, builder),
         review: reader.read(None, REVIEW, review),
         fallback: reader.fallbacks(None, fallback),
     };
@@ -320,33 +325,33 @@ mod tests {
 
     const PLAN: &str = r#"# Punch List — Tides
 
-Worker: claude model opus as "Ada" (k3x9)
+Builder: claude model opus as "Ada" (k3x9)
 Review: codex as "Bo; then" (b2b2)
 Fallback: codex; cursor as no character
 
 ## Run
 
 - Main: claude model opus as "Ada" (k3x9) without personal/pdf
-- Helpers: at most 3 at once: 2 × cursor model grok as "Ada" (k3x9); 1 × as "Bo; then" (b2b2) with lib/web
+- Builders: at most 3 at once: 2 × cursor model grok as "Ada" (k3x9); 1 × as "Bo; then" (b2b2) with lib/web
 
 ## Items
 
 - [ ] **1. Read.** <!-- id: r1ad -->
-  - Worker: as no character
+  - Builder: as no character
   - Review: none
 - [ ] **2. Draw.** <!-- id: d2aw -->
-  - Attempts: 3
+  - Candidates: 3
     - codex model gpt as "Ada" (k3x9) with lib/web
     - as "Bo; then" (b2b2)
   - Judge: person after claude model opus as "Ada" (k3x9); claude model opus as "Ada" (k3x9) with lib/web
   - Fallback: cursor model grok then codex as "Bo; then" (b2b2)
 - [x] **3. Done.** <!-- id: d3ne -->
-  - Worker: vim
+  - Builder: vim
 "#;
 
     #[test]
     fn every_place_of_a_plan_names_its_character_with_the_lines_behind_it() {
-        use Origin::{Assignment as Own, Plan, Worker};
+        use Origin::{Assignment as Own, Builder, Plan};
         let (placed, misread) = read(PLAN);
         assert_eq!(misread, []);
         let says = |lines: &[(Origin, &str)]| {
@@ -368,12 +373,12 @@ Fallback: codex; cursor as no character
                     )])
                 ),
                 (
-                    Place::Helper { entry: 1, count: 2 },
+                    Place::AnyBuilder { entry: 1, count: 2 },
                     None,
                     says(&[(Own, r#"cursor model grok as "Ada" (k3x9)"#)])
                 ),
                 (
-                    Place::Helper { entry: 2, count: 1 },
+                    Place::AnyBuilder { entry: 2, count: 1 },
                     None,
                     says(&[(Own, r#"as "Bo; then" (b2b2) with lib/web"#)])
                 ),
@@ -385,14 +390,14 @@ Fallback: codex; cursor as no character
                 (
                     Place::Fallback(1),
                     Some(1),
-                    says(&[(Plan, "codex"), (Worker, "as no character"), (Plan, plan)])
+                    says(&[(Plan, "codex"), (Builder, "as no character"), (Plan, plan)])
                 ),
                 (
                     Place::Fallback(2),
                     Some(1),
                     says(&[
                         (Plan, "cursor as no character"),
-                        (Worker, "as no character"),
+                        (Builder, "as no character"),
                         (Plan, plan)
                     ])
                 ),
@@ -438,7 +443,7 @@ Fallback: codex; cursor as no character
     #[test]
     fn a_line_that_cannot_be_read_is_named_and_no_wider_line_stands_in_for_it() {
         let text = PLAN
-            .replace("  - Worker: as no character\n", "  - Worker: as Ada\n")
+            .replace("  - Builder: as no character\n", "  - Builder: as Ada\n")
             .replace("2 × cursor model grok", "2 × cursor modle grok");
         let (placed, misread) = read(&text);
         assert_eq!(
@@ -447,11 +452,11 @@ Fallback: codex; cursor as no character
                 .map(|m| (m.item.as_ref().map(|i| i.number), m.line, &m.why))
                 .collect::<Vec<_>>(),
             [
-                (None, "Helpers", &Unreadable::UnknownWord("modle".into())),
-                (Some(1), "Worker", &Unreadable::NotACharacter("Ada".into())),
+                (None, "Builders", &Unreadable::UnknownWord("modle".into())),
+                (Some(1), "Builder", &Unreadable::NotACharacter("Ada".into())),
             ]
         );
-        assert!(misread[1].to_string().starts_with("item 1, Worker: "));
+        assert!(misread[1].to_string().starts_with("item 1, Builder: "));
         let item_1 = |p: &&Placed| p.item.as_ref().is_some_and(|i| i.number == 1);
         assert_eq!(placed.iter().filter(item_1).count(), 0);
     }

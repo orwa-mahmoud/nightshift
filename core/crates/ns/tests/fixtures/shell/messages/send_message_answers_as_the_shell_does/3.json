@@ -4,7 +4,7 @@
     "<repo.c>/core/crates/ns/../../../plugins/nightshift/runtime/send-message.sh",
     "--project",
     "<root0.c>",
-    "--run",
+    "--shift",
     "day",
     "--text",
     "x"

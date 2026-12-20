@@ -177,7 +177,7 @@ fn escape(s: &str) -> String {
     s.replace('|', "\\|")
 }
 
-/// Write the selected run's overview page. Nothing is written for a helper's run or a run with
+/// Write the selected run's overview page. Nothing is written for an agent's run or a run with
 /// no folder of its own.
 ///
 /// # Errors
@@ -186,7 +186,7 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
     let Some(run) = site.selected_shift() else {
         return Ok(());
     };
-    if site.layout().helper_field(&run, "parent").is_some() {
+    if site.layout().agent_field(&run, "parent").is_some() {
         return Ok(());
     }
     let ns = site.state().root().to_path_buf();

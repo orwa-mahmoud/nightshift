@@ -115,7 +115,7 @@ fn usage_records_match_the_shell() {
         site.file("shifts/night/punch-list.md", "# Punch List — night\n");
         site.file("shifts/night/runtime/shift-log.md", "");
     }
-    std::env::set_var("NIGHTSHIFT_RUN", "night");
+    std::env::set_var("NIGHTSHIFT_SHIFT", "night");
     let native =
         Site::open(&native_site.project, Some("night".to_owned())).expect("the site opens");
     let mut earlier = String::new();

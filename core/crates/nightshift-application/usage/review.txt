@@ -1,10 +1,10 @@
 ns review — comment on an item's receipt, answer a comment, accept the item or send it back.
 
-  ns review comment   [--project DIR] --run NAME --item ID --kind note|question|request --on TEXT --text TEXT [--by NAME]
-  ns review reply     [--project DIR] --run NAME --item ID --comment ID --text TEXT [--commit SHA]
-  ns review accept    [--project DIR] --run NAME --item ID [--by NAME]
-  ns review send-back [--project DIR] --run NAME --item ID --reason TEXT [--to next|plan|now] [--plan NAME] [--place N] [--by NAME]
-  ns review show      [--project DIR] --run NAME --item ID
+  ns review comment   [--project DIR] --shift NAME --item ID --kind note|question|request --on TEXT --text TEXT [--by NAME]
+  ns review reply     [--project DIR] --shift NAME --item ID --comment ID --text TEXT [--commit SHA]
+  ns review accept    [--project DIR] --shift NAME --item ID [--by NAME]
+  ns review send-back [--project DIR] --shift NAME --item ID --reason TEXT [--to next|plan|now] [--plan NAME] [--place N] [--by NAME]
+  ns review show      [--project DIR] --shift NAME --item ID
 
 Everything is kept in the item's review record, `review.md` in its receipt's
 own folder. The receipt itself is never changed.

@@ -69,6 +69,20 @@ pub fn renamed(line: &str, name: &dyn Fn(u64) -> Option<u64>) -> Option<String> 
     })
 }
 
+/// `line` with the items it comes after said to be those of the shift called `shift`, for a record
+/// that leaves its list: their numbers mean nothing in another one.
+#[must_use]
+pub fn of_shift(line: &str, shift: &str) -> String {
+    AFTER.find(line).map_or_else(
+        || line.to_owned(),
+        |m| {
+            let word = "after ".len();
+            let at = m.start() + word;
+            format!("{}{shift}’s {}", &line[..at], &line[at..])
+        },
+    )
+}
+
 /// The numbers of the items the first such line among an item's own lines names; empty when no
 /// line says so.
 #[must_use]

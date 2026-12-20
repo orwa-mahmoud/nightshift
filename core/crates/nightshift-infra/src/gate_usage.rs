@@ -526,7 +526,7 @@ fn set_active(site: &Site, label: Option<&str>) {
     }
 }
 
-/// A helper clocking out closes the session of the item it worked.
+/// An agent clocking out closes the session of the item it worked.
 ///
 /// # Errors
 /// The mark could not be written.

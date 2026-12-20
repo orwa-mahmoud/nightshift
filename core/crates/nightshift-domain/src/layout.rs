@@ -297,7 +297,7 @@ pub fn shift_name_ok(name: &str) -> bool {
 
 /// Whether `n` numbers a candidate or a Judge: one to three digits, no leading zero.
 #[must_use]
-pub fn lane_number_ok(n: &str) -> bool {
+pub fn agent_number_ok(n: &str) -> bool {
     !n.is_empty() && n.len() <= 3 && !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -306,8 +306,8 @@ pub fn lane_number_ok(n: &str) -> bool {
 #[must_use]
 pub fn agent_role_ok(role: &str) -> bool {
     use crate::run_records::{BUILDER, JUDGE, REVIEW};
-    let lane = |word: &str| role.strip_prefix(word).is_some_and(lane_number_ok);
-    role == BUILDER || role == REVIEW || lane(BUILDER) || lane(JUDGE)
+    let numbered = |word: &str| role.strip_prefix(word).is_some_and(agent_number_ok);
+    role == BUILDER || role == REVIEW || numbered(BUILDER) || numbered(JUDGE)
 }
 
 /// Every shift name, in byte order: each folder under the shifts folder, and each agent kept
@@ -378,14 +378,14 @@ pub fn selected_shift(view: &dyn StateView, named: Option<&str>) -> Option<Strin
 pub struct Layout<'a> {
     pub table: &'a LayoutTable,
     pub view: &'a dyn StateView,
-    /// The shift the caller names, as `NIGHTSHIFT_RUN` does.
+    /// The shift the caller names, as `NIGHTSHIFT_SHIFT` does.
     pub named_shift: Option<&'a str>,
 }
 
 impl Layout<'_> {
     /// One `field=value` line of an agent's record.
     #[must_use]
-    pub fn helper_field(&self, shift: &str, field: &str) -> Option<String> {
+    pub fn agent_field(&self, shift: &str, field: &str) -> Option<String> {
         let record = self.table.path_at(layout_version(self.view), "helper")?;
         let dir = shift_dir(self.view, shift)?;
         let rel = format!("{dir}/{}", shift_tail(record).unwrap_or(record));
@@ -411,7 +411,7 @@ impl Layout<'_> {
                 .unwrap_or_else(|| UNNAMED_SHIFT.to_owned());
             if self.table.reads_from_parent(key) && shift != UNNAMED_SHIFT {
                 if let Some(parent) = self
-                    .helper_field(&shift, "parent")
+                    .agent_field(&shift, "parent")
                     .filter(|p| shift_name_ok(p))
                 {
                     shift = parent;

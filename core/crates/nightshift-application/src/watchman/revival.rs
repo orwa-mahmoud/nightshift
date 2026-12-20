@@ -124,7 +124,7 @@ pub(super) fn release_to(w: &Watch, host: &str) {
         host.to_owned(),
     ];
     if let Some(shift) = w.site.selected_shift().filter(|s| !s.is_empty()) {
-        argv.extend(["--run".to_owned(), shift]);
+        argv.extend(["--shift".to_owned(), shift]);
     }
     if let Err(e) = nightshift_infra::process::detach_after(
         std::process::id(),

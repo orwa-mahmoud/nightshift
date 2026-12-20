@@ -79,7 +79,10 @@ pub(crate) fn arm(site: &Site, host: &str) -> Result<String, String> {
         .args(["start-watchman", "--project"])
         .arg(site.workspace())
         .args(["--host", host])
-        .env("NIGHTSHIFT_RUN", site.selected_shift().unwrap_or_default())
+        .env(
+            "NIGHTSHIFT_SHIFT",
+            site.selected_shift().unwrap_or_default(),
+        )
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("{SAYS}{e}"))?;
@@ -120,14 +123,14 @@ fn at_work(site: &Site, pidfile: &Path, run: &str) -> Option<String> {
     live_for_project(site.workspace(), run)
 }
 
-/// `ns start-watchman --project DIR --host HOST [--run NAME] [-- WATCHMAN-ARGS...]`.
+/// `ns start-watchman --project DIR --host HOST [--shift NAME] [-- WATCHMAN-ARGS...]`.
 pub fn run(args: &[String]) -> u8 {
     let (mut project, mut host, mut extra) = (String::new(), String::new(), Vec::new());
     let mut named = super::named_shift();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--host" | "--run") => {
+            a @ ("--project" | "--host" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return fail(&format!("{a} needs a value"), 1);
                 };
@@ -183,7 +186,7 @@ pub fn run(args: &[String]) -> u8 {
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(
-                &format!("several runs and none named - set NIGHTSHIFT_RUN to one of: {runs}"),
+                &format!("several runs and none named - set NIGHTSHIFT_SHIFT to one of: {runs}"),
                 1,
             );
         };
@@ -224,7 +227,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     if !run.is_empty() {
         // The workers it revives and their hooks read the shift from here.
-        env.push(("NIGHTSHIFT_RUN", run));
+        env.push(("NIGHTSHIFT_SHIFT", run));
     }
     let log_from = fs::metadata(&log).map_or(0, |m| m.len());
     let line = format!(
@@ -250,7 +253,7 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
         ws.display().to_string(),
     ];
     if !run.is_empty() {
-        argv.extend(["--run".to_owned(), run.to_owned()]);
+        argv.extend(["--shift".to_owned(), run.to_owned()]);
     }
     argv.extend(extra.iter().cloned());
     // The watchman is told its host by name; a worker it revives may run on another one.

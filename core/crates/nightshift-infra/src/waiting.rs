@@ -6,7 +6,7 @@ use std::fs;
 use nightshift_domain::item_order::{self, Open};
 use nightshift_domain::punch::ItemState;
 
-use crate::helpers;
+use crate::agents;
 use crate::site::Site;
 
 /// The agents whose work a wait counts.
@@ -27,26 +27,26 @@ pub struct Waiting {
     pub behind: usize,
 }
 
-/// The items of the site's shift that `agents` are at work on now. One that went quiet for the
+/// The items of the site's shift that `which` agents are at work on now. One that went quiet for the
 /// idle window does not count.
-fn worked(site: &Site, agents: Agents) -> Vec<String> {
+fn worked(site: &Site, which: Agents) -> Vec<String> {
     let shift = site.selected_shift().unwrap_or_default();
     if shift.is_empty() {
         return Vec::new();
     }
-    helpers::of(site, &shift)
+    agents::of(site, &shift)
         .iter()
-        .filter(|a| agents == Agents::All || helpers::subagent(site, a).is_none())
-        .filter(|a| helpers::at_work(site, a))
-        .filter_map(|a| site.layout().helper_field(a, "item"))
+        .filter(|a| which == Agents::All || agents::subagent(site, a).is_none())
+        .filter(|a| agents::at_work(site, a))
+        .filter_map(|a| site.layout().agent_field(a, "item"))
         .collect()
 }
 
 /// What the coordinator of the site's shift waits for; `None` while an item could start now, or
 /// when no agent is at work.
 #[must_use]
-pub fn only_for(site: &Site, agents: Agents) -> Option<Waiting> {
-    let worked = worked(site, agents);
+pub fn only_for(site: &Site, which: Agents) -> Option<Waiting> {
+    let worked = worked(site, which);
     if worked.is_empty() {
         return None;
     }

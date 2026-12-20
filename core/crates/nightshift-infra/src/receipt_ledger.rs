@@ -46,7 +46,7 @@ pub fn session_file(receipt: &Path) -> Option<PathBuf> {
     {
         (
             up.to_path_buf(),
-            std::env::var("NIGHTSHIFT_RUN")
+            std::env::var("NIGHTSHIFT_SHIFT")
                 .ok()
                 .filter(|r| !r.is_empty()),
         )
@@ -127,7 +127,7 @@ pub fn ignore_sessions(receipt: &Path) -> io::Result<()> {
     };
     let Ok(site) = Site::open(
         project,
-        std::env::var("NIGHTSHIFT_RUN")
+        std::env::var("NIGHTSHIFT_SHIFT")
             .ok()
             .filter(|r| !r.is_empty()),
     ) else {

@@ -1,7 +1,6 @@
 //! Filing a shift's records into its archive folder leaves the same files as the shell: the punch
 //! list's ticked items, the shift log, the handled review entries with a pointer left live, the
-//! answered decisions, a broken pointer named as a snag, and the open decisions and snags carried
-//! to the project.
+//! answered decisions, and a broken pointer named as a snag.
 
 use std::path::Path;
 use std::process::Command;
@@ -64,9 +63,7 @@ ns_archive_punch_list \"$p\" \"$g\" >/dev/null; echo $?; \
 ns_archive_file_journal \"$p\" \"$g\" >/dev/null; echo $?; \
 ns_archive_file_review_source \"$p\" snag-log \"$g\" snags; echo $?; \
 ns_archive_file_review_source \"$p\" parking-lot \"$g\" parked; echo $?; \
-ns_archive_check_review_pointers \"$p\"; echo $?; \
-ns_carry_open_decisions \"$p/.nightshift\" 2>/dev/null; echo $?; \
-ns_carry_open_snags \"$p/.nightshift\"; echo $?";
+ns_archive_check_review_pointers \"$p\"; echo $?";
     let out = {
         let mut command = Command::new("bash");
         command
@@ -77,7 +74,7 @@ ns_carry_open_snags \"$p/.nightshift\"; echo $?";
             ))
             .arg("bash")
             .arg(&f.project)
-            .env("NIGHTSHIFT_RUN", "night");
+            .env("NIGHTSHIFT_SHIFT", "night");
         crate::recorded::shell(&mut command)
     };
     String::from_utf8_lossy(&out.stdout)
@@ -96,17 +93,9 @@ fn native(f: &Fixture) -> Vec<i32> {
     vec![
         code(files::punch_list(&site, &g)),
         code(files::journal(&site, &g)),
-        code(files::review_source(&site, "snag-log", &g, "snags", false)),
-        code(files::review_source(
-            &site,
-            "parking-lot",
-            &g,
-            "parked",
-            false,
-        )),
+        code(files::review_source(&site, "snag-log", &g, "snags")),
+        code(files::review_source(&site, "parking-lot", &g, "parked")),
         code(files::check_pointers(&site)),
-        code(files::carry_decisions(&site)),
-        code(files::carry_snags(&site)),
     ]
 }
 

@@ -79,7 +79,7 @@ fn receipt_indexes_match_the_shell() {
                     ))
                     .arg("bash")
                     .arg(&theirs)
-                    .env("NIGHTSHIFT_RUN", &run);
+                    .env("NIGHTSHIFT_SHIFT", &run);
                 crate::recorded::shell(&mut command)
             };
             let site = Site::open(&ours, Some(run.clone())).expect("the site opens");

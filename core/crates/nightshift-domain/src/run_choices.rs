@@ -241,6 +241,14 @@ pub(crate) fn with_lines(now: &str, named: &[(&str, Option<String>)]) -> String 
     lines.join("\n")
 }
 
+/// The section `now` with its line `old` named `new`, its words kept.
+pub(crate) fn renamed(now: &str, old: &str, new: &str) -> String {
+    now.lines()
+        .map(|l| said(l, old).map_or_else(|| l.to_owned(), |words| format!("- {new}: {words}")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn hours_words(hours: u64) -> String {
     match hours {
         0 => "no limit".to_owned(),

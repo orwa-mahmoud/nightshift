@@ -1,6 +1,6 @@
 //! `ns doctor`: the read-only diagnosis of a site; it prints what Nightshift sees and never
-//! repairs. In a workspace that keeps runs it checks the run named with `--run`, by
-//! `NIGHTSHIFT_RUN`, or the only one; with several runs and none named, one report per run.
+//! repairs. In a workspace that keeps runs it checks the run named with `--shift`, by
+//! `NIGHTSHIFT_SHIFT`, or the only one; with several runs and none named, one report per run.
 //! Exit 0 report printed, 1 usage.
 
 use std::fs;
@@ -56,7 +56,7 @@ impl Output {
     }
 }
 
-/// `ns doctor [--project DIR] [--run NAME] [--json]`.
+/// `ns doctor [--project DIR] [--shift NAME] [--json]`.
 pub fn run(args: &[String]) -> u8 {
     let (project, named, json) = match parse(args) {
         Ok(parsed) => parsed,
@@ -101,7 +101,7 @@ fn parse(args: &[String]) -> Result<(PathBuf, String, bool), u8> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            a @ ("--project" | "--run") => {
+            a @ ("--project" | "--shift") => {
                 let Some(v) = args.get(i + 1) else {
                     return Err(fail(&format!("{a} needs a value")));
                 };
@@ -179,7 +179,7 @@ fn side_by_side<T: Send>(runs: &[String], examine: impl Fn(&str) -> T + Sync) ->
 /// each, or the workspace as a whole when it has at most one run.
 fn examine_runs(mut out: Output, site: &Site, origin: &Origin, named: &str) -> u8 {
     if !named.is_empty() {
-        if let Err(e) = super::known_run(site, named) {
+        if let Err(e) = super::known_shift(site, named) {
             return fail(&e);
         }
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));

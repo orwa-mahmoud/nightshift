@@ -44,7 +44,7 @@ fn pulse(f: &Fixture, payload: &str) {
             "NIGHTSHIFT_PLUGIN_ROOT",
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins/nightshift"),
         )
-        .env_remove("NIGHTSHIFT_RUN")
+        .env_remove("NIGHTSHIFT_SHIFT")
         .env_remove("NIGHTSHIFT_REVIVAL")
         .env_remove("CODEX_PROJECT_DIR")
         .env_remove("CURSOR_PROJECT_DIR");
@@ -312,13 +312,13 @@ fn output_is_read_from_the_session_in_portions_or_is_unavailable() {
 }
 
 #[test]
-fn a_helpers_commands_stand_under_the_item_it_was_given() {
+fn an_agents_commands_stand_under_the_item_it_was_given() {
     let f = worked("observed-helper");
     f.file(
         "shifts/night/agents/builder-bb22/runtime/helper",
         "parent=night\nitem=bb22\n",
     );
-    // The helper names the item in its own words; its whole run is that item all the same.
+    // The agent names the item in its own words; its whole run is that item all the same.
     f.file(
         "shifts/night/agents/builder-bb22/runtime/events/session-h1-laptop.jsonl",
         "{\"id\":\"command-h1\",\"at\":1700000001,\"kind\":\"command\",\"worker\":\"h1\",\"item\":\"1. Its own.\",\"reason\":\"npm test\",\"data\":{\"tool\":\"Shell\",\"shown\":\"npm test\",\"scope\":\"app\",\"outcome\":\"unknown\",\"result\":\"\",\"call\":\"h1\",\"bytes\":0}}\n",
@@ -326,7 +326,7 @@ fn a_helpers_commands_stand_under_the_item_it_was_given() {
     let site = Site::open(&f.project, Some("night".into())).expect("the site opens");
     let seen = nightshift_infra::observed::of_item(&site, LABEL);
     assert_eq!(seen.len(), 8);
-    // The helper ran first, and a result its host did not report stays unknown.
+    // The agent ran first, and a result its host did not report stays unknown.
     assert_eq!(
         (
             seen[0].shown.as_str(),

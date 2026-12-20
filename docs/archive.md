@@ -89,8 +89,8 @@ terminal stops it part way, the note stays, Doctor reports it, and the app's Hea
 with its fix.
 
 ```bash
-"<plugin folder>/runtime/ns" repair archive --run <name> --check   # compare only
-"<plugin folder>/runtime/ns" repair archive --run <name>           # finish it
+"<plugin folder>/runtime/ns" repair archive --shift <name> --check   # compare only
+"<plugin folder>/runtime/ns" repair archive --shift <name>           # finish it
 ```
 
 The repair compares the archive folder with what is still live, record by record. A record already

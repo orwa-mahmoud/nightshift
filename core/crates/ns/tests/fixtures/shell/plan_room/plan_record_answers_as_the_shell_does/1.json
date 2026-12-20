@@ -10,7 +10,7 @@
     "approved",
     "--by",
     "Cy",
-    "--run",
+    "--shift",
     "night",
     "--note",
     "looks\nright"

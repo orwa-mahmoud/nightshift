@@ -1,5 +1,5 @@
-//! Why a helper left an item before it was done, as one line of the shift log says it, and the line
-//! that says which agent took an item up. Both stay in the run's records when the next helper takes
+//! Why an agent left an item before it was done, as one line of the shift log says it, and the line
+//! that says which agent took an item up. Both stay in the run's records when the next agent takes
 //! the same item, so everyone who held it can be told, live and afterwards.
 
 use std::sync::LazyLock;
@@ -9,7 +9,7 @@ use regex::Regex;
 use crate::trial::{self, Answer};
 use crate::worker_seats::{self, Seat};
 
-/// Why a helper left.
+/// Why an agent left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Why {
     OutOfUsage,
@@ -68,10 +68,10 @@ impl Why {
     }
 }
 
-/// One helper leaving one item.
+/// One agent leaving one item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Left {
-    pub helper: String,
+    pub agent: String,
     pub item: String,
     pub why: Why,
     /// The agent's own words about it, when it said some.
@@ -85,7 +85,7 @@ static TOOK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^helper \S+ (?:started|resumed) on item \S+ .*\) · (.+)$").expect("compiles")
 });
 
-/// The agent named at the end of the line of a helper taking an item up.
+/// The agent named at the end of the line of an agent taking an item up.
 #[must_use]
 pub fn took(message: &str) -> Option<Seat> {
     let words = &TOOK.captures(message)?[1];
@@ -104,18 +104,18 @@ impl Left {
             .map_or_default(|s| format!(" · “{s}”"));
         format!(
             "helper {} left item {}: {}{said}",
-            self.helper,
+            self.agent,
             self.item,
             self.why.words()
         )
     }
 
-    /// The helper leaving that a shift log's `message` tells.
+    /// The agent leaving that a shift log's `message` tells.
     #[must_use]
     pub fn parse(message: &str) -> Option<Self> {
         let c = LEFT.captures(message)?;
         Some(Self {
-            helper: c[1].to_owned(),
+            agent: c[1].to_owned(),
             item: c[2].to_owned(),
             why: Why::ALL.into_iter().find(|w| w.words() == &c[3])?,
             said: c.get(4).map(|m| m.as_str().to_owned()),
@@ -132,7 +132,7 @@ mod tests {
     fn a_line_reads_back_what_it_says() {
         for why in Why::ALL {
             let left = Left {
-                helper: "night-helper-aa11".into(),
+                agent: "night-helper-aa11".into(),
                 item: "aa11".into(),
                 why,
                 said: (why != Why::TakenOff).then(|| "resets at 3pm · “soon”".into()),

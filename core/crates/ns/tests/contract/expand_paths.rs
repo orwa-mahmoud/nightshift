@@ -38,9 +38,9 @@ fn injected_paths_expand_as_the_shell_expands_them() {
                 .arg("bash")
                 .arg(&ws)
                 .arg(text)
-                .env_remove("NIGHTSHIFT_RUN");
+                .env_remove("NIGHTSHIFT_SHIFT");
             if let Some(r) = run {
-                cmd.env("NIGHTSHIFT_RUN", r);
+                cmd.env("NIGHTSHIFT_SHIFT", r);
             }
             let theirs = String::from_utf8(crate::recorded::shell(&mut cmd).stdout).expect("utf-8");
             let ours = expand_injected(

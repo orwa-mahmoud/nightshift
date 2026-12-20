@@ -83,7 +83,7 @@ fn sessions(site: &Site) -> BTreeSet<String> {
     found
 }
 
-/// `ns recall [--project DIR] [--run NAME] --find TEXT [--max N]`.
+/// `ns recall [--project DIR] [--shift NAME] --find TEXT [--max N]`.
 pub fn run(args: &[String]) -> u8 {
     let asked = match parse(args) {
         Ok(asked) => asked,
@@ -141,7 +141,7 @@ fn parse(args: &[String]) -> Result<Asked, u8> {
         };
         match arg {
             "--project" => asked.project = value.into(),
-            "--run" => value.clone_into(&mut asked.run),
+            "--shift" => value.clone_into(&mut asked.run),
             "--find" => value.clone_into(&mut asked.find),
             "--max" => match value.parse::<usize>() {
                 Ok(n) if n > 0 => asked.max = n,

@@ -24,7 +24,7 @@ use crate::state_dir::{is_plain_file, is_plain_folder, version_text};
 use crate::watchman_start::{self, Watching};
 use crate::work_mode::WorkMode;
 use crate::{
-    evidence_compare, helpers, installs, lease, plugin, prefs, process, receipts, recovery,
+    agents, evidence_compare, installs, lease, plugin, prefs, process, receipts, recovery,
     rules_check, shift_records, work_target, worker,
 };
 
@@ -108,7 +108,7 @@ pub fn runs_only(site: &Site) -> String {
     fact(
         &mut out,
         "run",
-        "none named (name one with --run for its facts)",
+        "none named (name one with --shift for its facts)",
     );
     out
 }
@@ -595,8 +595,8 @@ fn work(out: &mut String, site: &Site) {
     } else {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
     }
-    for helper in helpers::of(site, &site.selected_shift().unwrap_or_default()) {
-        fact(out, "helper", &helpers::status_line(site, &helper));
+    for agent in agents::of(site, &site.selected_shift().unwrap_or_default()) {
+        fact(out, "helper", &agents::status_line(site, &agent));
     }
 }
 

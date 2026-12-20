@@ -102,7 +102,7 @@ pub fn command(site: &Site, root: Option<&Path>) -> String {
     let shift = site
         .selected_shift()
         .filter(|s| !s.is_empty())
-        .map_or_default(|s| format!(" --run {s}"));
+        .map_or_default(|s| format!(" --shift {s}"));
     format!(
         "{} start-watchman --host {host} --project \"{}\"{shift}",
         crate::plugin::ns_command(root.or(installed.as_deref())),
@@ -181,7 +181,7 @@ pub fn live_for_project(workspace: &Path, run: &str) -> Option<String> {
                 && pid != me
                 && is_watchman_command(cmd)
                 && has_arg(cmd, "project", "Project", &ws)
-                && (run.is_empty() || has_arg(cmd, "run", "Run", run))
+                && (run.is_empty() || has_arg(cmd, "shift", "Shift", run))
                 && crate::process::pid_alive(pid) == Alive::Yes;
             hit.then(|| pid.to_owned())
         })
