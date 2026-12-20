@@ -454,6 +454,8 @@ impl HostAdapter for Claude {
         if !session.is_empty() {
             argv.extend(["--session-id".to_owned(), session.clone()]);
         }
+        // As a stream it also prints how much of each usage window is used, which no transcript has.
+        argv.extend(CLAUDE_STREAM_ARGS.map(str::to_owned));
         argv.extend(["-p".to_owned(), ask.prompt.to_owned()]);
         Ok((argv, session))
     }
@@ -484,7 +486,11 @@ impl HostAdapter for Claude {
     }
 
     fn allowance(&self, record: &Path, limited: &[Reading]) -> Vec<Reading> {
-        said::claude(crate::allowance::tail(record).lines(), limited)
+        let text = crate::allowance::tail(record);
+        let mut all = said::claude(text.lines(), limited);
+        let written = crate::allowance::written(record).unwrap_or_else(crate::clock::epoch_now);
+        all.extend(said::claude_stream(text.lines(), written));
+        all
     }
 
     /// The desktop app signs its own conversations in and names their account in the environment,
@@ -748,6 +754,8 @@ fn codex_home(home: &Path) -> PathBuf {
         .map_or_else(|| home.join(".codex"), PathBuf::from)
 }
 
+/// The arguments that make Claude Code print its conversation as it goes, one JSON object a line.
+pub const CLAUDE_STREAM_ARGS: [&str; 3] = ["--output-format", "stream-json", "--verbose"];
 /// The arguments that open Claude Code's print mode for control requests, keeping no session.
 const CLAUDE_CONTROL_ARGS: [&str; 7] = [
     "-p",

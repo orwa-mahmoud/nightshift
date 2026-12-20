@@ -291,7 +291,7 @@ pub fn leaving(rc: i32, words: &str) -> (Why, Option<String>) {
 pub fn last_words(log: &std::path::Path) -> String {
     const TAIL: u64 = 16 * 1024;
     const LINES: usize = 4;
-    let text = crate::limits::tail(log, TAIL).unwrap_or_default();
+    let text = crate::limits::tail_of_lines(log, TAIL).unwrap_or_default();
     crate::worker::error_result(&text).unwrap_or_else(|| {
         let mut lines: Vec<&str> = text
             .lines()

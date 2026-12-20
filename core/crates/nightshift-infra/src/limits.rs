@@ -240,6 +240,17 @@ pub fn tail(record: &Path, bytes: u64) -> Option<String> {
     tail_bytes(record, bytes)
 }
 
+/// The same without the line the cut went through, for a record whose lines are read one by one.
+#[must_use]
+pub fn tail_of_lines(record: &Path, bytes: u64) -> Option<String> {
+    let text = tail_bytes(record, bytes)?;
+    let cut = fs::metadata(record).is_ok_and(|m| m.len() > bytes);
+    Some(match text.split_once('\n') {
+        Some((_, whole)) if cut => whole.to_owned(),
+        _ => text,
+    })
+}
+
 /// When a Claude usage limit resets: the last `resetsAt` in the transcript's tail, in seconds
 /// (a milliseconds value is cut); 0 when none is recorded.
 #[must_use]

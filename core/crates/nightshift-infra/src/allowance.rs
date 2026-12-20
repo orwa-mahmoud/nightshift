@@ -5,7 +5,9 @@
 use std::io;
 use std::path::Path;
 
-use nightshift_domain::allowance::{changes, last_readings, Observation, Origin, Seen, Source};
+use nightshift_domain::allowance::{
+    self as said, changes, last_readings, Observation, Origin, Seen, Source,
+};
 use nightshift_domain::allowance::{Availability, Reading};
 
 use crate::host_adapter::HostAdapter;
@@ -26,12 +28,14 @@ pub(crate) fn last_line(path: &Path) -> Option<(String, i64)> {
         .lines()
         .rfind(|l| !l.trim().is_empty())
         .map(str::to_owned)?;
-    let written = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let at = written
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    Some((line, i64::try_from(at).ok()?))
+    Some((line, written(path)?))
+}
+
+/// When the record at `path` was last written.
+pub(crate) fn written(path: &Path) -> Option<i64> {
+    let at = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
+    let at = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    i64::try_from(at).ok()
 }
 
 /// The stream the observations of this machine go to.
@@ -69,11 +73,22 @@ pub fn observe(
         now: clock::epoch_now(),
         working,
     };
-    write(site, adapter, record, &seen)
+    write(site, &seen, |limited| adapter.allowance(record, limited))
 }
 
-/// Record what a headless worker of `session` printed to `log`. The process that reads the log is
-/// not the worker's, so it cannot say which account the worker used.
+/// What a process other than the agent's own reads of what it printed. It cannot say which account
+/// the agent uses; the agent's own hooks may have.
+fn printed<'a>(adapter: &dyn HostAdapter, session: &'a str) -> Seen<'a> {
+    Seen {
+        source: Source::new(adapter.name(), None, session),
+        worker: session,
+        origin: Origin::WorkerOutput,
+        now: clock::epoch_now(),
+        working: false,
+    }
+}
+
+/// Record what a headless worker of `session` printed to `log`.
 ///
 /// # Errors
 /// The shift's event log could not be read or written.
@@ -83,17 +98,43 @@ pub fn observe_output(
     session: &str,
     log: &Path,
 ) -> io::Result<()> {
-    let seen = Seen {
-        source: Source::new(adapter.name(), None, session),
-        worker: session,
-        origin: Origin::WorkerOutput,
-        now: clock::epoch_now(),
-        working: false,
-    };
-    write(site, adapter, log, &seen)
+    write(site, &printed(adapter, session), |limited| {
+        adapter.allowance(log, limited)
+    })
 }
 
-fn write(site: &Site, adapter: &dyn HostAdapter, record: &Path, seen: &Seen<'_>) -> io::Result<()> {
+/// Record what the host printed at `at` of its limits in the line `line` of a conversation the app
+/// holds in the folder `cwd`, when that conversation, `session`, works a shift. `false` while it
+/// works none.
+///
+/// # Errors
+/// The shift's event log could not be read or written.
+pub fn observe_chat(
+    cwd: &Path,
+    adapter: &dyn HostAdapter,
+    session: &str,
+    line: &str,
+    at: i64,
+) -> io::Result<bool> {
+    let Some(site) = crate::workspace::workspace_root(cwd)
+        .ok()
+        .and_then(|ws| Site::open(&ws, None).ok())
+        .map(|site| site.for_session(session))
+        .filter(|site| crate::pulse::usage_wanted(site, session))
+    else {
+        return Ok(false);
+    };
+    write(&site, &printed(adapter, session), |_| {
+        said::claude_stream(std::iter::once(line), at)
+    })?;
+    Ok(true)
+}
+
+fn write(
+    site: &Site,
+    seen: &Seen<'_>,
+    readings: impl FnOnce(&[Reading]) -> Vec<Reading>,
+) -> io::Result<()> {
     let Some(dir) = site.path("events") else {
         return Ok(());
     };
@@ -102,11 +143,17 @@ fn write(site: &Site, adapter: &dyn HostAdapter, record: &Path, seen: &Seen<'_>)
         .iter()
         .filter_map(Observation::of)
         .collect();
+    let mut seen = seen.clone();
+    if seen.source.account.is_none() {
+        if let Some(source) = said::settled(&history, seen.worker) {
+            seen.source = source;
+        }
+    }
     let limited: Vec<Reading> = last_readings(&history, &seen.source)
         .into_iter()
         .filter(|r| r.availability == Availability::Limited)
         .collect();
-    for change in changes(&history, seen, &adapter.allowance(record, &limited)) {
+    for change in changes(&history, &seen, &readings(&limited)) {
         events::append_event(&dir, &stream, &change.event())?;
     }
     Ok(())

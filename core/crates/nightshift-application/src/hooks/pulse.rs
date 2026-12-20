@@ -217,6 +217,16 @@ fn record_usage(hook: &Hook, site: &Site, draws: &str) {
             ),
             "allowance reading",
         );
+        // A headless worker prints more of it than its transcript holds.
+        let log = site
+            .path("worker-output")
+            .filter(|log| super::revival() && state_dir::is_plain_file(log));
+        if let Some(log) = log {
+            report(
+                allowance::observe_output(site, hook.adapter, session, &log),
+                "printed allowance reading",
+            );
+        }
     }
     let transcript = (from_transcript && !hook.input.transcript.is_empty())
         .then(|| Path::new(&hook.input.transcript));
