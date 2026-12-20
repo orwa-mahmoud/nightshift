@@ -47,6 +47,27 @@ fn current(site: &Site) -> bool {
     state_dir::kind(site.workspace()) == StateKind::Current
 }
 
+/// File the older records of the shifts in the folders `of`, or of every shift when `shift` names
+/// none.
+fn settle_all(site: &Site, shift: &str, of: &[&str], out: &mut Older) -> Result<(), Stop> {
+    let only: Vec<Option<&str>> = if shift.is_empty() {
+        vec![None]
+    } else {
+        of.iter().map(|dir| Some(*dir)).collect()
+    };
+    for dir in only {
+        let done = settle::settle(site, dir).map_err(|e| cannot(&e))?;
+        for line in done.lines {
+            put!(out.said, "ok archive {line}\n");
+        }
+        for why in done.left {
+            put!(out.said, "ok archive {why}\n");
+            out.left = true;
+        }
+    }
+    Ok(())
+}
+
 /// File the older records of the shift called `shift`, or of every shift when it names none, and
 /// say what the others belong to. With `check`, only say it.
 pub(super) fn file(site: &Site, shift: &str, check: bool) -> Result<Older, Stop> {
@@ -60,21 +81,7 @@ pub(super) fn file(site: &Site, shift: &str, check: bool) -> Result<Older, Stop>
         |one: &older_records::Older| shift.is_empty() || of.iter().any(|dir| one.concerns(dir));
     let files = !check && current(site);
     if files {
-        let only: Vec<Option<&str>> = if shift.is_empty() {
-            vec![None]
-        } else {
-            of.iter().map(|dir| Some(*dir)).collect()
-        };
-        for dir in only {
-            let done = settle::settle(site, dir).map_err(|e| cannot(&e))?;
-            for line in done.lines {
-                put!(out.said, "ok archive {line}\n");
-            }
-            for why in done.left {
-                put!(out.said, "ok archive {why}\n");
-                out.left = true;
-            }
-        }
+        settle_all(site, shift, &of, &mut out)?;
     }
     let migrate = if current(site) {
         ""

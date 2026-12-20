@@ -1570,6 +1570,22 @@ fn find(site: &Site, o: &Opts, key: &str) -> Result<Located, u8> {
     }
 }
 
+/// A shift that was started before: the key of its plan, its punch list, and its start lock.
+fn going_on(site: &Site, shift: &str, key: String) -> Result<(String, String, Held), u8> {
+    let held = start_lock(&site.for_shift(shift))?;
+    not_finished(site, shift)?;
+    let text = site
+        .for_shift(shift)
+        .path("punch-list")
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    something_to_do(shift, &text)?;
+    // Found by its identity or its name: the shift's own title is the plan's key.
+    let own = slug(&shift_name(&text));
+    let key = if own.is_empty() { key } else { own };
+    Ok((key, text, held))
+}
+
 fn start(o: &Opts) -> Result<(), u8> {
     let site = opening(o)?;
     let key = slug(if o.shift.is_empty() {
@@ -1592,17 +1608,7 @@ fn start(o: &Opts) -> Result<(), u8> {
                 }
             }
             Located::Started(shift) => {
-                let held = start_lock(&site.for_shift(&shift))?;
-                not_finished(&site, &shift)?;
-                let text = site
-                    .for_shift(&shift)
-                    .path("punch-list")
-                    .and_then(|p| fs::read_to_string(p).ok())
-                    .unwrap_or_default();
-                something_to_do(&shift, &text)?;
-                // Found by its identity or its name: the shift's own title is the plan's key.
-                let own = slug(&shift_name(&text));
-                let key = if own.is_empty() { key } else { own };
+                let (key, text, held) = going_on(&site, &shift, key)?;
                 break (shift, key, None, text, held);
             }
         }

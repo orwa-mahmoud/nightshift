@@ -66,6 +66,25 @@ fn stopped_line(name: &str, reason: &str) -> String {
     }
 }
 
+/// Put the shift's pause on record, settle its accounting, and let go of its session.
+fn leave_work(site: &Site, reason: &str, at: i64) {
+    // A shift that has ended or is paused already left its work earlier, not now.
+    let over = site
+        .path("ended")
+        .is_some_and(|e| nightshift_infra::state_dir::is_plain_file(&e));
+    if !over {
+        if let Err(e) = shift_history::pause(site, PauseWhy::Owner, reason, at) {
+            eprintln!("ns: the pause was not recorded: {e}");
+        }
+    }
+    settle_accounting(site, at);
+    if let Some(session) = site.path("session") {
+        if let Err(e) = nightshift_infra::write::drop_path(&session) {
+            eprintln!("ns: could not remove {}: {e}", session.display());
+        }
+    }
+}
+
 /// The stop-work order. Returns the exit status: 0 stopped, 1 refused, 2 a watchman or agent could
 /// not be verified (the order is still written).
 fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resolved, Site)>) {
@@ -102,21 +121,7 @@ fn stop(project: &Path, reason: &str, run: Option<String>) -> (u8, Option<(Resol
     let Ok(first) = control::write_stop(&site, reason) else {
         return (1, None);
     };
-    // A shift that has ended or is paused already left its work earlier, not now.
-    let over = site
-        .path("ended")
-        .is_some_and(|e| nightshift_infra::state_dir::is_plain_file(&e));
-    if !over {
-        if let Err(e) = shift_history::pause(&site, PauseWhy::Owner, reason, at) {
-            eprintln!("ns: the pause was not recorded: {e}");
-        }
-    }
-    settle_accounting(&site, at);
-    if let Some(session) = site.path("session") {
-        if let Err(e) = nightshift_infra::write::drop_path(&session) {
-            eprintln!("ns: could not remove {}: {e}", session.display());
-        }
-    }
+    leave_work(&site, reason, at);
     let watch = match control::stop_watchman(&site) {
         Ok(w) if w.is_empty() => "absent".to_owned(),
         Ok(w) => w,

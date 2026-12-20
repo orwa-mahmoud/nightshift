@@ -548,6 +548,25 @@ pub fn run(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str) -> u8 {
     ready(site, o, v, shift_id, true)
 }
 
+/// Make or prepare each worktree of `parts`, and name it as [`ready`] says.
+fn make_all(phase: &Phase<'_>, v: &mut Verdicts, parts: &[Part], tell: bool) -> u8 {
+    let copies = copies(phase.site, v, parts);
+    for p in parts {
+        let made = if p.step == Step::Keep {
+            prepare(phase.site, v, &p.name, &p.wt, true)
+        } else {
+            phase.make(v, p, &copies)
+        };
+        if let Err(code) = made {
+            return code;
+        }
+        if tell || p.step != Step::Keep {
+            v.ok(&said(p));
+        }
+    }
+    0
+}
+
 /// Bring the site's own worktrees about. With `tell` each one is named, else only a new one is.
 fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) -> u8 {
     let parts = match plan(site, shift_id) {
@@ -588,21 +607,7 @@ fn ready(site: &Site, o: &Opts, v: &mut Verdicts, shift_id: &str, tell: bool) ->
             return unwritten(v, &e);
         }
     }
-    let copies = copies(site, v, &parts);
-    for p in &parts {
-        let made = if p.step == Step::Keep {
-            prepare(site, v, &p.name, &p.wt, true)
-        } else {
-            phase.make(v, p, &copies)
-        };
-        if let Err(code) = made {
-            return code;
-        }
-        if tell || p.step != Step::Keep {
-            v.ok(&said(p));
-        }
-    }
-    0
+    make_all(&phase, v, &parts, tell)
 }
 
 /// The owner's checkouts of the repositories `scope`.
