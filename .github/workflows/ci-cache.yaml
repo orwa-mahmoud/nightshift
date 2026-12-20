@@ -82,6 +82,12 @@ jobs:
           set -eu
           cargo build --locked
           cargo test --workspace --locked --no-run
+      - name: List the commands of Windows PowerShell's modules, for the core's tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PSModuleAnalysisCachePath = "$env:GITHUB_WORKSPACE\core\target\powershell-commands"
+          ./tests/windows/list-commands.ps1
       - name: Compile the core's lint
         if: runner.os == 'Linux'
         working-directory: core

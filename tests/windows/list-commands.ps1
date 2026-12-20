@@ -7,6 +7,16 @@ if (-not $list) { throw 'PSModuleAnalysisCachePath names no file' }
 # PowerShell 7 puts modules of its own there, and the core starts Windows PowerShell without it.
 Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
 $clock = [Diagnostics.Stopwatch]::StartNew()
+# A list from an earlier build serves while the machine's modules are the ones it names: a command
+# that is in none of them is then looked up at once.
+if ([IO.File]::Exists($list)) {
+    powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue'
+    if ($clock.Elapsed.TotalSeconds -lt 5) {
+        'the list of an earlier build serves, after {0:n1}s' -f $clock.Elapsed.TotalSeconds
+        exit 0
+    }
+    Remove-Item $list
+}
 foreach ($try in 1..3) {
     powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue; Start-Sleep 12'
     if ([IO.File]::Exists($list)) {
