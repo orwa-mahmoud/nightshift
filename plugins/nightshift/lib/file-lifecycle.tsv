@@ -44,6 +44,7 @@ events	historical	core	filed with the shift by Archive	-	kept
 evidence	historical	core	filed with the shift by Archive	-	kept
 evidence-kinds	personal	owner	the owner's own folder	-	kept
 file-map	derived	core	rebuilt with the item's receipt	receipts	kept
+follow-ups	historical	core	filed with the shift by Archive	-	kept
 gates-stacks	personal	owner	the owner's own folder	-	kept
 gitattributes	personal	owner	the owner's own file	-	kept
 gitignore	personal	owner	the owner's own file	-	kept
@@ -86,11 +87,14 @@ provision-surface	temporary	core	the provisioning transaction commits or rolls b
 provision-transaction	operational	core	committed or rolled back	-	kept
 pulse	temporary	core	the shift ends	-	shift-ended
 punch-list	historical	owner	filed with the shift by Archive	-	kept
+reading	operational	core	filed with the shift by Archive	-	kept
 receipt-due	temporary	core	the receipt is refreshed	-	shift-ended
 receipts	historical	model	filed with the shift by Archive	-	kept
 receipts-index	derived	core	rebuilt from the receipts	receipts usage	kept
 receipts-repo	historical	core	the receipts repository is the kept copy	-	kept
 report-due	temporary	core	the report is written	-	shift-ended
+repository-worktrees	operational	core	each worktree is released	-	kept
+resources	operational	core	filed with the shift by Archive	-	kept
 roster	historical	core	kept with the project, never rewritten	-	kept
 rules	personal	owner	the owner's own file	-	kept
 scheduled-log	historical	host	kept until the owner clears it	schedules	kept

@@ -312,7 +312,7 @@ fn refused(code: u8, message: &str) -> Refusal {
 /// The shift's punch list, the plan's name, and the identity of the work the plan comes from:
 /// the shift's plan identity, else its shift id.
 fn from_shift(site: &Site, run: &str) -> Result<(PathBuf, String, Option<String>), Refusal> {
-    let runs = site.own_shifts();
+    let runs = site.planned_shifts();
     let exists = nightshift_domain::layout::shift_dir(site.state(), run)
         .is_some_and(|rel| site.state().root().join(rel).is_dir());
     if !exists {

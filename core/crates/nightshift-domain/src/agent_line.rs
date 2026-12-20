@@ -12,7 +12,9 @@ pub const RESUMED: &str = "resumed";
 
 /// A line as it is written now: the role, its number, the item, and what happened.
 static LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(Builder|Reviewer|Judge)(?: ([0-9]+))? of item ([a-z0-9]+) (.+)$")
+    Regex::new(
+        r"^(Builder|Reviewer|Judge)(?: ([0-9]+))? of item ([a-z0-9]+)(?: \(review ([0-9]+)\))? (.+)$",
+    )
         .expect("compiles")
 });
 /// A line of an earlier layout that names the item after the verb.
@@ -30,12 +32,14 @@ static NAME_END: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 impl AgentRole {
-    /// The agent of `item` in this role: `Builder of item ab12`, `Judge 2 of item ab12`.
+    /// The agent of `item` in this role: `Builder of item ab12`, `Judge 2 of item ab12`, and for an
+    /// item reviewed again `Reviewer of item ab12 (review 2)`.
     #[must_use]
     pub fn of_item(self, item: &str) -> String {
         match self {
             Self::Builder => format!("Builder of item {item}"),
-            Self::Review => format!("Reviewer of item {item}"),
+            Self::Review(1) => format!("Reviewer of item {item}"),
+            Self::Review(n) => format!("Reviewer of item {item} (review {n})"),
             Self::Candidate(n) => format!("Builder {n} of item {item}"),
             Self::Judge(n) => format!("Judge {n} of item {item}"),
         }
@@ -86,14 +90,16 @@ impl AgentLine {
             let role = match (&c[1], number) {
                 ("Builder", None) => AgentRole::Builder,
                 ("Builder", Some(n)) => AgentRole::Candidate(n),
-                ("Reviewer", None) => AgentRole::Review,
+                ("Reviewer", None) => {
+                    AgentRole::Review(c.get(4).and_then(|n| n.as_str().parse().ok()).unwrap_or(1))
+                }
                 ("Judge", Some(n)) => AgentRole::Judge(n),
                 _ => return None,
             };
             return Some(Self {
                 role,
                 item: c[3].to_owned(),
-                said: c[4].to_owned(),
+                said: c[5].to_owned(),
             });
         }
         if let Some(c) = EARLIER_ON_ITEM.captures(message) {
@@ -152,7 +158,8 @@ mod tests {
     fn a_line_about_an_agent_reads_back_as_that_agent_in_any_layouts_words() {
         for role in [
             AgentRole::Builder,
-            AgentRole::Review,
+            AgentRole::Review(1),
+            AgentRole::Review(2),
             AgentRole::Candidate(2),
             AgentRole::Judge(1),
         ] {

@@ -354,7 +354,7 @@ fn worker_name(s: &Session, mine: bool) -> String {
         .unwrap_or("");
     let h = known(first_host);
     let role = match agent_name_parts(&s.run) {
-        Some((_, AgentRole::Review, _)) => "Reviewer",
+        Some((_, AgentRole::Review(_), _)) => "Reviewer",
         Some((_, AgentRole::Judge(_), _)) => "Judge",
         _ => "Builder",
     };

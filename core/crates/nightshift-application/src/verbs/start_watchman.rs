@@ -183,7 +183,7 @@ pub fn run(args: &[String]) -> u8 {
     if site.keeps_shifts() {
         let Some(r) = site.selected_shift() else {
             let runs = site
-                .own_shifts()
+                .planned_shifts()
                 .iter()
                 .fold(String::new(), |s, r| s + r + " ");
             return fail(
@@ -229,6 +229,8 @@ fn launch(site: &Site, program: &Path, host: &str, run: &str, extra: &[String]) 
     if !run.is_empty() {
         // The workers it revives and their hooks read the shift from here.
         env.push(("NIGHTSHIFT_SHIFT", run));
+        // Whoever it revives is the Coordinator again.
+        env.push((nightshift_infra::resources::INDEX, "0"));
     }
     let log_from = fs::metadata(&log).map_or(0, |m| m.len());
     let line = format!(

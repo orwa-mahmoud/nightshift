@@ -23,6 +23,7 @@ mod export_support;
 mod extend;
 mod files;
 mod hosts;
+mod integrate;
 mod link_workspace;
 mod migrate_state;
 mod morning_receipt;
@@ -47,6 +48,7 @@ mod room;
 mod sample_projects;
 mod scaffold;
 mod schedule;
+mod schedule_path;
 mod schedule_records;
 mod schedule_tasks;
 mod send_message;
@@ -113,6 +115,7 @@ const VERBS: &[(&str, Verb)] = &[
     ("files", files::run),
     ("hook", crate::hooks::run),
     ("hosts", hosts::run),
+    ("integrate", integrate::run),
     ("link-workspace", link_workspace::run),
     ("migrate-state", migrate_state::run),
     ("morning-receipt", morning_receipt::run),
@@ -221,7 +224,7 @@ pub fn known_shift(site: &nightshift_infra::site::Site, named: &str) -> Result<(
     if known {
         return Ok(());
     }
-    let all = site.own_shifts();
+    let all = site.planned_shifts();
     let list = if all.is_empty() {
         "none".to_owned()
     } else {

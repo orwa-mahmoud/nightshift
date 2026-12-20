@@ -280,10 +280,9 @@ fn voter(a: &Args, it: &Item) -> Result<usize, Stop> {
             format!("ballot you are Judge {own}, not Judge {n}"),
             format!("vote with --judge {own}"),
         )),
-        (Some(AgentRole::Builder | AgentRole::Review | AgentRole::Candidate(_)), _) => Err(refuse(
-            "ballot only a Judge votes",
-            "leave the vote to the Judges",
-        )),
+        (Some(AgentRole::Builder | AgentRole::Review(_) | AgentRole::Candidate(_)), _) => Err(
+            refuse("ballot only a Judge votes", "leave the vote to the Judges"),
+        ),
         (_, Some(n)) => Ok(n),
         (None, None) => Err(usage("vote needs --judge with the number of the Judge")),
     }

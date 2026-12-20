@@ -12,6 +12,7 @@ use nightshift_domain::state_kind::{refuse_message, StateKind};
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_filing::{Fatal, Filing, Leaves};
 use nightshift_infra::archive_journal;
+use nightshift_infra::checkouts;
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_release::{release, Released};
@@ -424,20 +425,26 @@ fn report_release(r: Released) {
     }
 }
 
+/// Releases the worktree `record` names, and the folder it stood in once none of a workspace's
+/// worktrees is left there.
+fn release_one(workspace: &Path, record: &Path, kind: &str) {
+    let folder = records::field(record, "repository")
+        .and_then(|_| records::field(record, "path"))
+        .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf));
+    report_release(release(workspace, record, kind));
+    if let Some(folder) = folder.filter(|dir| dir.is_dir()) {
+        checkouts::clear_folder(&folder);
+    }
+}
+
 /// The shift's own worktree leaves once its branch is in the owner's checkout. A record left by
 /// an earlier shift is never followed.
 pub(super) fn release_shift_worktree(site: &Site) {
-    let Some(record) = site.path("shift-worktree") else {
-        return;
-    };
-    let shift = records::field(&record, "shift").unwrap_or_default();
-    let current = work_target::policy_shift_id(site).unwrap_or_default();
-    if !shift.is_empty()
-        && (shift == current
-            || shift == ended_field(site, "shiftId")
-            || shift == work_target::SHIFT_CONTINUED)
-    {
-        report_release(release(site.workspace(), &record, "shift"));
+    for (_, record) in checkouts::records(site) {
+        let shift = records::field(&record, "shift").unwrap_or_default();
+        if work_target::is_current(site, &shift) {
+            release_one(site.workspace(), &record, "shift");
+        }
     }
 }
 
@@ -456,21 +463,16 @@ pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
         .collect();
     dirs.sort();
     for dir in dirs {
-        let role = dir
-            .file_name()
-            .and_then(|n| agent_dir_parts(&n.to_string_lossy()))
-            .map(|(role, _)| role);
-        let kind = match role {
-            Some(AgentRole::Review) => "Reviewer",
+        let name = dir.file_name().map_or_default(|n| n.to_string_lossy());
+        let kind = match agent_dir_parts(&name).map(|(role, _)| role) {
+            Some(AgentRole::Review(_)) => "Reviewer",
             Some(AgentRole::Judge(_)) => "Judge",
             _ => "Builder",
         };
-        report_release(release(
-            workspace,
-            &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)
-                .join("shift-worktree"),
-            kind,
-        ));
+        let runtime = dir.join(nightshift_domain::layout::RUNTIME_FOLDER);
+        for record in checkouts::records_in(&runtime) {
+            release_one(workspace, &record, kind);
+        }
     }
 }
 
@@ -784,6 +786,11 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     }
     rebuild(site);
     let t = target(site, &date, rotate, begun.as_ref())?;
+    if rotate {
+        if let Err(why) = nightshift_infra::resources::release_all(site, &run) {
+            eprintln!("{VERB}: {why}");
+        }
+    }
     let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
     if rotate {
         if let Some(whole) = whole {

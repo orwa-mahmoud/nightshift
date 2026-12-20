@@ -16,40 +16,42 @@ use serde_json::{json, Map, Value};
 
 use crate::competition::agents;
 use crate::site::Site;
-use crate::work_target::Worktree;
-use crate::{decisions, events, git, named_files};
+use crate::{checkouts, decisions, events, git, named_files};
 
 /// What the stream a competition's steps are written to opens with.
 const STREAM: &str = "competition";
 
-/// What the agent `agent` committed, when its branch is there and holds a commit of its own.
+/// What the agent `agent` committed, when a branch of its is there and holds a commit of its own:
+/// the last commit in each repository it works in, those it left unchanged included, so a vote
+/// is for the whole of it.
 fn revisions(site: &Site, agent: &str) -> Result<Option<Revisions>, String> {
-    let Some(record) = site.for_shift(agent).path("shift-worktree") else {
-        return Ok(None);
-    };
-    let Some(worktree) = Worktree::read(&record)?
-        .map(Worktree::on_branch)
-        .transpose()?
-    else {
-        return Ok(None);
-    };
-    // The branch outlives its worktree, which is released once merged.
-    let dir = if worktree.checkout.is_dir() {
-        &worktree.checkout
-    } else {
-        &worktree.path
-    };
-    let branch = format!("refs/heads/{}", worktree.branch);
-    let args = ["rev-parse", "--verify", "--quiet", &branch];
-    let (_, said) = git::exchange(dir, &args, b"", |code| matches!(code, 0 | 1))?;
-    let tip = String::from_utf8_lossy(&said).trim().to_owned();
-    if tip.is_empty() || tip == worktree.base {
-        return Ok(None);
+    let mut all = Revisions::new();
+    let mut built = false;
+    for own in checkouts::recorded(&site.for_shift(agent))? {
+        let worktree = own.worktree;
+        // The branch outlives its worktree, which is released once merged.
+        let dir = if worktree.checkout.is_dir() {
+            &worktree.checkout
+        } else {
+            &worktree.path
+        };
+        let branch = format!("refs/heads/{}", worktree.branch);
+        let args = ["rev-parse", "--verify", "--quiet", &branch];
+        let (_, said) = git::exchange(dir, &args, b"", |code| matches!(code, 0 | 1))?;
+        let tip = String::from_utf8_lossy(&said).trim().to_owned();
+        if tip.is_empty() {
+            return Ok(None);
+        }
+        built |= tip != worktree.base;
+        let place = if own.repository.is_empty() {
+            dir.file_name()
+                .map_or_default(|n| n.to_string_lossy().into_owned())
+        } else {
+            own.repository
+        };
+        all.insert(place, tip);
     }
-    let place = dir
-        .file_name()
-        .map_or_default(|n| n.to_string_lossy().into_owned());
-    Ok(Some(Revisions::from([(place, tip)])))
+    Ok(built.then_some(all))
 }
 
 /// The candidates of `item` in the shift `shift` that can win: the ones with a commit of their own,

@@ -74,7 +74,7 @@ fn first_shift(site: &Site) -> Result<Site, Refusal> {
             format!("scaffold: NIGHTSHIFT_SHIFT cannot name a shift: {named}"),
         ));
     }
-    let runs = site.own_shifts();
+    let runs = site.planned_shifts();
     if !runs.is_empty() {
         return Err((
             2,

@@ -149,7 +149,10 @@ fn resolve_repo(
         Ok(Some(r)) => Ok(r),
         Err(()) => Err(cannot),
         Ok(None) => repo_root(&ws, cwd)
-            .or_else(|| crate::work_target::work_target(site).ok())
+            .or_else(|| {
+                let target = crate::work_target::work_target(site).ok()?;
+                crate::git::toplevel(&target).map(|_| target)
+            })
             .ok_or(cannot),
     }
 }

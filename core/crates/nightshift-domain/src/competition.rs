@@ -370,7 +370,8 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn cell(text: &str) -> String {
+#[must_use]
+pub fn cell(text: &str) -> String {
     let flat = one_line(text).replace('|', "/");
     if flat.is_empty() {
         "—".to_owned()

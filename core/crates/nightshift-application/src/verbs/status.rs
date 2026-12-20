@@ -53,7 +53,7 @@ pub fn run(args: &[String]) -> u8 {
         print!("{}", status::report(&site.for_shift(&named)));
         return 0;
     }
-    match site.own_shifts().as_slice() {
+    match site.planned_shifts().as_slice() {
         [only] => print!("{}", status::report(&site.for_shift(only))),
         _ => print!("{}", status::shifts_only(&site)),
     }

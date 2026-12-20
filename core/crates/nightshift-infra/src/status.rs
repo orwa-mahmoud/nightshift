@@ -88,7 +88,7 @@ fn shift_lines(out: &mut String, site: &Site, all: &[String]) {
 /// The report of a workspace with several shifts and none named: the shifts are the report.
 #[must_use]
 pub fn shifts_only(site: &Site) -> String {
-    let all = site.own_shifts();
+    let all = site.planned_shifts();
     let mut out = format!(
         "Nightshift Status\nWorkspace:   {}\nShifts:      {}\n\nfacts\n",
         site.workspace().display(),
@@ -370,7 +370,7 @@ pub fn stall_attempts(site: &Site) -> String {
 /// The full report of the site's shift.
 #[must_use]
 pub fn report(site: &Site) -> String {
-    let all = site.own_shifts();
+    let all = site.planned_shifts();
     let punch = site.path("punch-list");
     let punch_text = plain_or_read(punch.clone());
     let punch_there = punch.as_ref().is_some_and(|p| p.is_file());
@@ -575,19 +575,46 @@ fn work(out: &mut String, site: &Site) {
         };
         fact(out, "repositories", &chosen);
     }
+    let worktrees = crate::checkouts::recorded(site).unwrap_or_default();
     if mode == Some(WorkMode::Artifact) {
         fact(out, "isolation", "not-applicable (artifact mode)");
+    } else if mode == Some(WorkMode::Workspace) && !worktrees.is_empty() {
+        let mut branches: Vec<&str> = worktrees
+            .iter()
+            .map(|c| c.worktree.branch.as_str())
+            .collect();
+        branches.dedup();
+        fact(
+            out,
+            "isolation",
+            &format!("worktrees, branch {}", branches.join(", ")),
+        );
+        for c in &worktrees {
+            let w = &c.worktree;
+            fact(
+                out,
+                "worktree",
+                &format!("{} {} branch {}", c.repository, w.path.display(), w.branch),
+            );
+        }
     } else if work_target::shift_worktree_current(site).is_some() {
-        let branch = site
-            .path("shift-worktree")
-            .and_then(|r| crate::records::field(&r, "branch"))
-            .unwrap_or_default();
+        let branch = worktrees.first().map_or("", |c| c.worktree.branch.as_str());
         fact(out, "isolation", &format!("worktree, branch {branch}"));
     } else {
         fact(out, "isolation", &prefs::pref(site, "shift", "isolation"));
     }
-    for agent in agents::of(site, &site.selected_shift().unwrap_or_default()) {
+    let shift = site.selected_shift().unwrap_or_default();
+    for line in crate::resources::lines(site, &shift) {
+        fact(out, "resources", &line);
+    }
+    for agent in agents::of(site, &shift) {
         fact(out, "agent", &agents::status_line(site, &agent));
+        for line in crate::integration::lines(site, &agent) {
+            fact(out, "integration", &line);
+        }
+        for line in crate::resources::lines(site, &agent) {
+            fact(out, "resources", &line);
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //! A folder of independent repositories: Setup's verbs offer them and record the ones chosen,
 //! Start's preflight reads the choice back and says what is wrong with it, Doctor explains a folder
-//! whose choice is open or looks mistaken, and no shift starts across them.
+//! whose choice is open or looks mistaken.
 
 use std::fs;
 use std::path::Path;
@@ -8,7 +8,7 @@ use std::process::Command;
 
 use crate::support::{execute, spelled, symlink, without_worker_marks, Fixture};
 
-fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
+pub fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
     let home = f.project.join(".home");
     let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
     command
@@ -29,7 +29,7 @@ fn ns(f: &Fixture, args: &[&str]) -> (String, i32) {
     (spelled(&format!("{out}{err}")), code)
 }
 
-fn git(dir: &Path, args: &[&str]) {
+pub fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -40,14 +40,14 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?} in {}", dir.display());
 }
 
-fn repository(dir: &Path) {
+pub fn repository(dir: &Path) {
     fs::create_dir_all(dir).expect("the folder is created");
     git(dir, &["init", "-q", "-b", "main"]);
     git(dir, &["commit", "-q", "--allow-empty", "-m", "first"]);
 }
 
 /// Two repositories to work on, an unrelated checkout, and a notes folder under no Git.
-fn workspace(name: &str) -> (Fixture, String) {
+pub fn workspace(name: &str) -> (Fixture, String) {
     let f = Fixture::new(name);
     for dir in ["api", "web app", "unrelated"] {
         repository(&f.project.join(dir));
@@ -59,7 +59,7 @@ fn workspace(name: &str) -> (Fixture, String) {
     (f, at)
 }
 
-fn chosen(f: &Fixture, at: &str) {
+pub fn chosen(f: &Fixture, at: &str) {
     let (said, code) = ns(
         f,
         &[
@@ -170,7 +170,7 @@ fn a_choice_that_cannot_be_worked_on_is_refused_and_the_recorded_one_stays() {
 }
 
 #[test]
-fn preflight_reads_the_choice_back_and_no_shift_starts_across_it() {
+fn preflight_reads_the_choice_back() {
     let (f, at) = workspace("workspace-preflight");
     chosen(&f, &at);
     let list = |line: &str| {
@@ -180,18 +180,9 @@ fn preflight_reads_the_choice_back_and_no_shift_starts_across_it() {
         "shifts/both/punch-list.md",
         &list("  - Repositories: web\n"),
     );
-    let refusals = |said: &str| -> Vec<String> {
-        said.lines()
-            .filter(|l| l.starts_with("refuse "))
-            .map(str::to_owned)
-            .collect()
-    };
     let (said, code) = preflight(&f, &at);
-    assert_eq!(code, 1, "{said}");
+    assert_eq!(code, 0, "{said}");
     assert!(said.contains("ok repositories api, web\n"), "{said}");
-    // The choice is sound, so the one thing in the way is that such a shift does not start.
-    assert_eq!(refusals(&said).len(), 1, "{said}");
-
     f.file(
         "shifts/both/punch-list.md",
         &list("  - Repositories: shop\n"),
@@ -206,30 +197,6 @@ fn preflight_reads_the_choice_back_and_no_shift_starts_across_it() {
     let (doctor, _) = ns(&f, &["doctor", "--project", &at]);
     assert!(doctor.contains("web: "), "{doctor}");
     fs::rename(f.project.join("site"), f.project.join("web app")).expect("back");
-
-    // Started from a plan, it is refused before the plan moves.
-    f.file(
-        "plans/later/punch-list.md",
-        &list("").replace("Both", "Later"),
-    );
-    let (said, code) = ns(
-        &f,
-        &[
-            "start-shift",
-            "--project",
-            &at,
-            "--plan",
-            "later",
-            "--host",
-            "claude",
-        ],
-    );
-    assert_eq!(code, 1, "{said}");
-    assert_eq!(said.trim_end().lines().count(), 1, "{said}");
-    assert!(said.starts_with("refuse work-mode workspace"), "{said}");
-    let state = f.project.join(".nightshift");
-    assert!(state.join("plans/later/punch-list.md").is_file());
-    assert!(!state.join("shifts/later").exists());
 }
 
 #[test]

@@ -206,13 +206,6 @@ pub fn schedule_access_narrowed(host: &str) -> bool {
     field(host, "SCHEDULE_AGENT_FULL").is_some_and(|a| !a.is_empty())
 }
 
-/// The headless command a scheduled entry runs when the owner names none, at the access the host
-/// ships with.
-#[must_use]
-pub fn default_schedule_agent() -> String {
-    schedule_host().map_or_else(String::new, |host| schedule_agent(host, false))
-}
-
 /// The variables that name a project under any registered host, each once, in host order: the
 /// bindings a conversation carries, which a command aimed at another project must not inherit.
 #[must_use]

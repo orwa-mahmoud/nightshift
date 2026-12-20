@@ -374,7 +374,7 @@ fn competition_line(site: &Site, label: &str) -> Option<String> {
             "competition: you are judge {number} of the candidates for item {label}. Change no file of the work and write no receipt. Compare them against the item's criteria, checks and evidence. {} Then stop.",
             crate::judging::orders(site, &parent, &item, number)
         )),
-        AgentRole::Builder | AgentRole::Review => None,
+        AgentRole::Builder | AgentRole::Review(_) => None,
     }
 }
 

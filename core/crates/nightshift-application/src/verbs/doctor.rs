@@ -184,7 +184,7 @@ fn examine_shifts(mut out: Output, site: &Site, origin: &Origin, named: &str) ->
         out.one(Some(named), doctor::examine(&site.for_shift(named), origin));
         return out.done();
     }
-    let all = site.own_shifts();
+    let all = site.planned_shifts();
     if let [only] = all.as_slice() {
         out.one(Some(only), doctor::examine(&site.for_shift(only), origin));
         return out.done();

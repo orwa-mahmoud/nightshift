@@ -86,20 +86,25 @@ impl Site {
         selected_shift(&self.state, self.named_shift.as_deref())
     }
 
-    /// The shift the selected shift helps, when it is an agent; `None` for the shift itself.
+    /// The shifts a person planned, in byte order: no folder of an agent working for one of them.
+    #[must_use]
+    pub fn planned_shifts(&self) -> Vec<String> {
+        let root = nightshift_domain::layout::shifts_folder(&self.state);
+        shifts(&self.state)
+            .into_iter()
+            .filter(|name| {
+                nightshift_domain::layout::shift_dir(&self.state, name)
+                    .is_some_and(|dir| dir == format!("{root}/{name}"))
+                    && self.for_shift(name).parent_shift().is_none()
+            })
+            .collect()
+    }
+
+    /// The shift the selected agent works for; `None` for the shift itself.
     #[must_use]
     pub fn parent_shift(&self) -> Option<String> {
         let run = self.selected_shift().filter(|r| !r.is_empty())?;
         self.layout().agent_field(&run, "parent")
-    }
-
-    /// The shifts this workspace keeps, without the agents that work their items.
-    #[must_use]
-    pub fn own_shifts(&self) -> Vec<String> {
-        shifts(&self.state)
-            .into_iter()
-            .filter(|name| self.layout().agent_field(name, "parent").is_none())
-            .collect()
     }
 
     /// The site a command acts on: in a workspace that keeps shifts, the shift `named`, else the one
@@ -118,7 +123,7 @@ impl Site {
                 .ok()
                 .filter(|n| !n.is_empty())
         });
-        let own = site.own_shifts();
+        let own = site.planned_shifts();
         let list = own.join(" ");
         match name {
             Some(n) => {

@@ -15,7 +15,8 @@ use crate::shift_records::{receipts_enabled, session_present};
 use crate::site::Site;
 use crate::state_dir::is_plain_file;
 use crate::{
-    archive, control, decision_pages, gate_usage, lease, receipts_index, shift_log, subagent_work,
+    archive, control, decision_pages, gate_usage, lease, receipts_index, resources, shift_log,
+    subagent_work,
 };
 
 /// A rules-file knob: the session override when one is set, else the file's top-level value.
@@ -388,6 +389,10 @@ pub fn end(site: &Site, summary: &str) -> bool {
         }
     }
     release_lease(site);
+    // One that fails stays on record, and Archive tries it again.
+    if let Err(why) = resources::release_all(site, &run) {
+        eprintln!("nightshift: {why}");
+    }
     let id = crate::work_target::policy_shift_id(site).unwrap_or_default();
     // The morning page reads endedAt from this record, so it is written before the page.
     record_ending(site, if id.is_empty() { "unknown" } else { &id }, paused);

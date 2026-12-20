@@ -104,7 +104,7 @@ pub fn listed_shift_id(archive: Option<&str>, name: &str) -> String {
 
 /// The role word of an item's Builder; with a number, the Builder of that candidate.
 pub const BUILDER: &str = "builder";
-/// The role word of an item's Reviewer.
+/// The role word of an item's Reviewer; with a number from 2, that of a later review.
 pub const REVIEW: &str = "review";
 /// The role word of a competition's Judge, always with its number.
 pub const JUDGE: &str = "judge";
@@ -117,7 +117,8 @@ const LAYOUT_3_CANDIDATE: &str = "attempt";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentRole {
     Builder,
-    Review,
+    /// The Reviewer of an item, by which of its reviews it makes, counted from 1.
+    Review(u32),
     /// The Builder of one candidate in an item's competition, counted from 1.
     Candidate(u32),
     /// A Judge of an item's competition, counted from 1.
@@ -126,12 +127,14 @@ pub enum AgentRole {
 
 impl AgentRole {
     /// The role as an agent's folder and name spell it: `builder` for the Builder of an item,
-    /// `builder<n>` for the Builder of candidate `n`, `review` and `judge<n>`.
+    /// `builder<n>` for the Builder of candidate `n`, `review` for the first review and `review<n>`
+    /// for a later one, and `judge<n>`.
     #[must_use]
     pub fn word(self) -> String {
         match self {
             Self::Builder => BUILDER.to_owned(),
-            Self::Review => REVIEW.to_owned(),
+            Self::Review(1) => REVIEW.to_owned(),
+            Self::Review(n) => format!("{REVIEW}{n}"),
             Self::Candidate(n) => format!("{BUILDER}{n}"),
             Self::Judge(n) => format!("{JUDGE}{n}"),
         }
@@ -143,8 +146,14 @@ impl AgentRole {
     pub fn number(self) -> Option<u32> {
         match self {
             Self::Candidate(n) | Self::Judge(n) => Some(n),
-            Self::Builder | Self::Review => None,
+            Self::Builder | Self::Review(_) => None,
         }
+    }
+
+    /// Whether the role reads the work of others and changes none of it.
+    #[must_use]
+    pub fn reads_only(self) -> bool {
+        matches!(self, Self::Review(_) | Self::Judge(_))
     }
 
     /// The role a folder or an agent's record names.
@@ -156,9 +165,10 @@ impl AgentRole {
         let number = |prefix: &str| word.strip_prefix(prefix).and_then(|n| n.parse().ok());
         match word {
             BUILDER => Some(Self::Builder),
-            REVIEW => Some(Self::Review),
+            REVIEW => Some(Self::Review(1)),
             _ => number(BUILDER)
                 .map(Self::Candidate)
+                .or_else(|| number(REVIEW).map(Self::Review))
                 .or_else(|| number(JUDGE).map(Self::Judge)),
         }
     }
@@ -174,7 +184,7 @@ impl AgentRole {
         };
         match word {
             LAYOUT_3_BUILDER => Some(Self::Builder),
-            REVIEW => Some(Self::Review),
+            REVIEW => Some(Self::Review(1)),
             _ => number(LAYOUT_3_CANDIDATE)
                 .map(Self::Candidate)
                 .or_else(|| number(JUDGE).map(Self::Judge)),
