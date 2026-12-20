@@ -112,8 +112,13 @@ mod tests {
         fs::write(root.join("hooks/codex/hooks.json"), "{\"hooks\":{}}\n").expect("a file");
         fs::write(root.join("plugin.toml"), "name = \"x\"\n").expect("a file");
         fs::write(root.join("__pycache__/a.pyc"), "ignored").expect("a file");
-        // Codex's own algorithm gives this folder this fingerprint.
-        let codex = "sha256:2477ac1ed1c32a917c4b0b315c8dcd3ef7f8a3aba81561d20f5bc4d705403d74";
+        // Codex's own algorithm gives this folder this fingerprint, hashing each relative name in
+        // the platform's own form, so `hooks\codex` on Windows.
+        let codex = if cfg!(windows) {
+            "sha256:370d780765a78f91e3b949d4fad3669866914b5aaf5461ba214a4e1ccc469598"
+        } else {
+            "sha256:2477ac1ed1c32a917c4b0b315c8dcd3ef7f8a3aba81561d20f5bc4d705403d74"
+        };
         assert_eq!(fingerprint(root).expect("it reads"), codex);
         fs::write(root.join("plugin.toml"), "name = \"y\"\n").expect("a change");
         assert_ne!(fingerprint(root).expect("it reads"), codex);
