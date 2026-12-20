@@ -2,12 +2,14 @@
 //! archive. Every step finds what an earlier, interrupted attempt already did and goes on from
 //! there, so the same filing can be tried until nothing is left.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use nightshift_infra::archive_files as files;
 use nightshift_infra::archive_journal;
-use nightshift_infra::carry_forward::{Shift, Unfiled};
+use nightshift_infra::carry_forward::{asked_in, Shift, Unfiled};
 use nightshift_infra::folder_move::{self, Recovered};
+use nightshift_infra::revise::{revise, Revised};
 use nightshift_infra::shift_folder::{self, Filing};
 use nightshift_infra::site::Site;
 use nightshift_infra::state_dir::{is_plain_file, is_plain_folder};
@@ -19,6 +21,9 @@ use super::archive_receipts::{release_agents, release_shift_worktree, VERB};
 /// filing can be finished.
 pub(super) const INCOMPLETE: u8 = 4;
 
+/// How often work written while the shift is filed is carried before what is still left is named.
+const PASSES: u8 = 3;
+
 /// One shift to file whole.
 pub(super) struct Whole<'a> {
     /// The site with the shift chosen.
@@ -29,6 +34,8 @@ pub(super) struct Whole<'a> {
     pub live: PathBuf,
     pub filed: PathBuf,
     pub date: &'a str,
+    /// The shift is in the archive already, and this is what it left behind.
+    pub leftover: bool,
 }
 
 impl Whole<'_> {
@@ -73,15 +80,16 @@ impl Whole<'_> {
     /// The records still open in the shift's folder, as a message names them.
     pub(super) fn open_work(&self) -> Result<Vec<String>, Unfiled> {
         let id = self.source();
-        self.shift(&id).open_work()
+        self.shift(&id, &self.live).open_work()
     }
 
-    fn shift<'a>(&'a self, id: &'a str) -> Shift<'a> {
+    /// The shift with its records in the folder `at`: live, or filed already.
+    fn shift<'a>(&'a self, id: &'a str, at: &'a Path) -> Shift<'a> {
         Shift {
             site: self.site,
             id,
             name: self.run,
-            live: &self.live,
+            live: at,
             filed: &self.filed,
             date: self.date,
         }
@@ -90,21 +98,28 @@ impl Whole<'_> {
     /// File the shift: 0 when its folder is in the archive and nothing is left, else
     /// [`INCOMPLETE`], with what is left and why.
     pub(super) fn file(&self) -> u8 {
-        let left = if is_plain_folder(&self.live) {
-            self.carry_and_move()
-        } else {
-            Vec::new()
-        };
-        if !left.is_empty() {
-            return self.incomplete(&left);
+        for _ in 0..PASSES {
+            if is_plain_folder(&self.live) {
+                let left = self.carry_and_move();
+                if !left.is_empty() {
+                    return self.incomplete(&left);
+                }
+            }
+            let left = self.settle();
+            if !left.is_empty() {
+                return self.incomplete(&left);
+            }
+            // Something wrote to the shift where it was live, and a folder is there again.
+            if !is_plain_folder(&self.live) {
+                archive_journal::close(self.site, self.run);
+                println!("{}", self.filed.display());
+                return 0;
+            }
         }
-        let left = self.settle();
-        if !left.is_empty() {
-            return self.incomplete(&left);
-        }
-        archive_journal::close(self.site, self.run);
-        println!("{}", self.filed.display());
-        0
+        self.incomplete(&[Unfiled::new(
+            self.live.display().to_string(),
+            "something writes to it again each time it is filed",
+        )])
     }
 
     fn incomplete(&self, left: &[Unfiled]) -> u8 {
@@ -126,11 +141,6 @@ impl Whole<'_> {
     /// archive folder's name and nothing filed is carried twice.
     fn carry_and_move(&self) -> Vec<Unfiled> {
         let whole = |why: String| vec![Unfiled::new(self.live.display().to_string(), why)];
-        if let Err(e) = files::adopt_agents(self.site, self.run) {
-            return whole(format!("its agents could not be moved into it: {e}"));
-        }
-        release_shift_worktree(self.site);
-        release_agents(self.site.workspace(), &self.live);
         let _held = match drafts::hold(self.site) {
             Ok(held) => held,
             Err(why) => return whole(why),
@@ -142,33 +152,24 @@ impl Whole<'_> {
         if let Some(who) = shift_folder::at_work(self.site, &self.live) {
             return whole(format!("{who}; let it end, or stop it with ns stop-shift"));
         }
-        // A decision typed as a bullet in the parking lot gets a file of its own first.
-        if let Err(why) = decision_pages::run_page(self.site) {
-            return whole(format!("its parking lot could not be read: {why}"));
+        if let Err(e) = shift_folder::recover_records(self.site, &self.live, &self.filed) {
+            return whole(format!("a record was left half changed: {e}"));
         }
-        let id = self.source();
-        let shift = self.shift(&id);
+        if let Err(e) = files::adopt_agents(self.site, self.run) {
+            return whole(format!("its agents could not be moved into it: {e}"));
+        }
+        release_shift_worktree(self.site);
+        release_agents(self.site.workspace(), &self.live);
         let mut left = self
             .site
             .path("receipts")
             .map_or_default(|dir| shift_folder::settle_receipts(&dir));
-        let carried = shift.carry();
-        for line in &carried.lines {
-            println!("{VERB}: {line}");
-        }
-        left.extend(carried.failed);
-        if left.is_empty() {
-            match shift.open_work() {
-                Ok(open) => left
-                    .extend(open.into_iter().map(|what| {
-                        Unfiled::new(what, "it was written while the shift was filed")
-                    })),
-                Err(e) => left.push(e),
-            }
-        }
+        left.extend(self.carry(&self.live).0);
         if !left.is_empty() {
             return left;
         }
+        // What somebody goes on writing here comes along with the folder and is carried from there,
+        // where nobody writes any more.
         let left = self.filing().file();
         if left.is_empty() {
             println!(
@@ -178,6 +179,85 @@ impl Whole<'_> {
             );
         }
         left
+    }
+
+    /// Carry the open work of the shift's records in the folder `at`, and what is written to them
+    /// meanwhile: what could not be carried, and what was written since the last pass.
+    fn carry(&self, at: &Path) -> (Vec<Unfiled>, Vec<Unfiled>) {
+        let id = self.source();
+        let shift = self.shift(&id, at);
+        let mut open = Vec::new();
+        for _ in 0..PASSES {
+            // A decision typed as a bullet in the parking lot gets a file of its own first.
+            if at == self.live {
+                if let Err(why) = decision_pages::run_page(self.site) {
+                    let lot = Unfiled::new(
+                        at.display().to_string(),
+                        format!("its parking lot could not be read: {why}"),
+                    );
+                    return (vec![lot], Vec::new());
+                }
+            }
+            let carried = shift.carry();
+            for line in &carried.lines {
+                println!("{VERB}: {line}");
+            }
+            if !carried.failed.is_empty() {
+                return (carried.failed, Vec::new());
+            }
+            open = match shift.open_work() {
+                Ok(open) => open,
+                Err(e) => return (vec![e], Vec::new()),
+            };
+            if open.is_empty() {
+                break;
+            }
+        }
+        let late = open
+            .into_iter()
+            .map(|what| Unfiled::new(what, "it was written while the shift was filed"))
+            .collect();
+        (Vec::new(), late)
+    }
+
+    /// Give a decision typed into the parking lot just before the folder moved back to the live
+    /// side, where the next pass files it like any other.
+    fn return_late_decisions(&self) -> Result<(), String> {
+        let (Some(filed), Some(live)) =
+            (self.in_filed("parking-lot"), self.site.path("parking-lot"))
+        else {
+            return Ok(());
+        };
+        if !is_plain_file(&filed) {
+            return Ok(());
+        }
+        let why = |e: std::io::Error| format!("{}: {e}", filed.display());
+        let text = std::fs::read_to_string(&filed).map_err(why)?;
+        let asked = asked_in(&text);
+        if asked.is_empty() {
+            return Ok(());
+        }
+        let mut left = text.clone();
+        for bullet in &asked {
+            left = left.replacen(bullet.as_str(), "", 1);
+        }
+        if let Some(dir) = live.parent() {
+            std::fs::create_dir_all(dir).map_err(why)?;
+        }
+        let mut back = format!("{}\n", asked.join("\n"));
+        if !is_plain_file(&live) {
+            back.insert_str(0, "# Parking lot\n\n---\n\n");
+        }
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&live)
+            .and_then(|mut f| f.write_all(back.as_bytes()))
+            .map_err(why)?;
+        match revise(&filed, text.as_bytes(), Some(left.as_bytes())).map_err(why)? {
+            Revised::Done => Ok(()),
+            Revised::Changed => Err(format!("{} is still being edited", filed.display())),
+        }
     }
 
     /// Settle a move an earlier attempt left part way, so the folder is in one place.
@@ -217,6 +297,16 @@ impl Whole<'_> {
                 "neither this folder nor the live one is there; look for the shift's records by hand",
             )];
         }
+        let _held = match drafts::hold(self.site) {
+            Ok(held) => held,
+            Err(why) => return vec![Unfiled::new(filed, why)],
+        };
+        if let Err(e) = shift_folder::recover_records(self.site, &self.live, &self.filed) {
+            return vec![Unfiled::new(
+                filed,
+                format!("a record was left half changed: {e}"),
+            )];
+        }
         let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         if let Err(e) = self.filing().relink() {
             note(
@@ -224,6 +314,19 @@ impl Whole<'_> {
                 format!("the links of its pages could not be updated: {e}"),
             );
         }
+        // What was written between the last look at the open work and the move came along.
+        if !self.leftover {
+            if let Err(why) = self.return_late_decisions() {
+                note(
+                    "a decision typed into the parking lot while it was filed",
+                    why,
+                );
+            }
+            let (unfiled, late) = self.carry(&self.filed);
+            left.extend(unfiled);
+            left.extend(late);
+        }
+        let mut note = |what: &str, why: String| left.push(Unfiled::new(what, why));
         let receipts = self.in_filed("receipts").filter(|dir| dir.is_dir());
         if let Some(dir) = receipts {
             let open = self.unfinished_receipts(&dir);
@@ -237,7 +340,7 @@ impl Whole<'_> {
         if let Err(why) = decision_pages::index_page(self.site) {
             note("the decisions index", why);
         }
-        if let Err(why) = drafts::hold(self.site).and_then(|_held| drafts::page_held(self.site)) {
+        if let Err(why) = drafts::page_held(self.site) {
             note("the drafting table", why);
         }
         let root = self.site.state().root();

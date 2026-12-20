@@ -368,6 +368,17 @@ pub fn at_work(site: &Site, agent: &str) -> bool {
             .is_some_and(|at| at.elapsed().map_or(true, |quiet| quiet.as_secs() < window))
 }
 
+/// Whether an agent may still write to its shift's records: its process lives, or it is a subagent
+/// at work. A subagent has no process to ask, so one whose session died is told by its silence.
+#[must_use]
+pub fn may_write(site: &Site, agent: &str) -> bool {
+    if subagent(site, agent).is_some() {
+        at_work(site, agent)
+    } else {
+        running(site, agent)
+    }
+}
+
 /// A field of an agent's worktree record.
 fn worktree_field(run: &Site, field: &str) -> Option<String> {
     records::field(&run.path("shift-worktree")?, field)

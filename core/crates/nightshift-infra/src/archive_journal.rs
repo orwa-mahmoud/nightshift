@@ -27,6 +27,9 @@ pub struct Journal {
     /// The shift's whole folder is being filed, its open work carried forward, rather than only
     /// what is closed.
     pub whole: bool,
+    /// What is filed was left behind by a shift that is in the archive already, whose filed records
+    /// are no longer work to carry.
+    pub leftover: bool,
     pub started: String,
 }
 
@@ -49,8 +52,8 @@ pub fn file(site: &Site, run: &str) -> Option<PathBuf> {
 
 fn render(j: &Journal) -> String {
     let mut out = format!(
-        "run={}\nshift={}\ndest={}\ndate={}\ncarry={}\nwhole={}\nstarted={}\n",
-        j.run, j.shift_id, j.dest, j.date, j.carry, j.whole, j.started
+        "run={}\nshift={}\ndest={}\ndate={}\ncarry={}\nwhole={}\nleftover={}\nstarted={}\n",
+        j.run, j.shift_id, j.dest, j.date, j.carry, j.whole, j.leftover, j.started
     );
     for name in &j.retire {
         out.push_str("retire=");
@@ -73,6 +76,7 @@ fn parse(text: &str) -> Journal {
             "date" => value.clone_into(&mut j.date),
             "carry" => j.carry = value == "true",
             "whole" => j.whole = value == "true",
+            "leftover" => j.leftover = value == "true",
             "started" => value.clone_into(&mut j.started),
             "retire" => j.retire.push(value.to_owned()),
             _ => {}
@@ -159,6 +163,7 @@ mod tests {
             retire: vec!["old-report.md".into(), "note.md".into()],
             carry: true,
             whole: true,
+            leftover: true,
             started: "2026-12-13 10:00 (UTC+04:00)".into(),
         };
         assert_eq!(parse(&render(&j)), j);
