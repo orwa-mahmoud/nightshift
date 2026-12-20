@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [part, part-disk]
+        mode: [trace, cache, cache-disk]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,30 +31,42 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
         run: |
-          if ($env:MODE -eq 'part-disk') { $env:TEMP = $env:TMP = $env:RUNNER_TEMP; $env:PATH = "C:\Program Files\Git\ucrt64\bin;$env:PATH" }
           $exe = (Get-ChildItem target/debug/build/ns -Recurse -Filter 'contract-*.exe' | Select-Object -First 1).FullName
+          if ($env:MODE -eq 'cache-disk') { $env:TEMP = $env:TMP = $env:RUNNER_TEMP }
+          if ($env:MODE -like 'cache*') {
+            $env:PSModuleAnalysisCachePath = "$env:RUNNER_TEMP\module-analysis"
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            $path = $env:PSModulePath; Remove-Item Env:PSModulePath
+            powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue; Start-Sleep 12'
+            $env:PSModulePath = $path
+            powershell.exe -NoProfile -NonInteractive -Command 'Get-Command no-such-command -ErrorAction SilentlyContinue; Start-Sleep 12'
+            "warmed in $($t.Elapsed.TotalSeconds)s"; Get-Item $env:PSModuleAnalysisCachePath | Format-List FullName, Length
+          }
+          foreach ($i in 1..2) { $t = [Diagnostics.Stopwatch]::StartNew(); powershell.exe -NoProfile -NonInteractive -Command 'no-such-command' 2>$null; "unknown command $($t.Elapsed.TotalSeconds)s" }
+          "PSModulePath $env:PSModulePath"
+          if ($env:MODE -eq 'trace') {
+            auditpol /set /subcategory:"Process Creation" /success:enable | Out-Null
+            auditpol /set /subcategory:"Process Termination" /success:enable | Out-Null
+            reg add 'HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit' /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f | Out-Null
+            wevtutil sl Security /ms:1073741824
+          }
           Set-Location crates/ns
           $all = @(& $exe --list --format terse | Where-Object { $_ -match ': test$' } | ForEach-Object { $_ -replace ': test$', '' })
           $mine = @(for ($i = 0; $i -lt $all.Count; $i += 4) { $all[$i] })
-          $before = @(Get-Process).Id
-          $run = Start-Process $exe -ArgumentList (@('--exact') + $mine) -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt"
-          $start = Get-Date
-          function Used {
-            $h = @{}
-            foreach ($p in Get-Process) { try { $h[$p.Id] = @($p.ProcessName, $p.TotalProcessorTime.TotalSeconds) } catch { $h[$p.Id] = @($p.ProcessName, 0) } }
-            $h
+          $from = Get-Date
+          & $exe --exact @mine | Select-String 'result|FAILED|failed'
+          "part took $(((Get-Date) - $from).TotalSeconds)s"
+          if ($env:MODE -eq 'trace') {
+            $ran = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688, 4689; StartTime = $from } -Oldest
+            $open = @{}
+            $rows = foreach ($e in $ran) {
+              if ($e.Id -eq 4688) { $open[$e.Properties[4].Value] = $e; continue }
+              $s = $open[$e.Properties[5].Value]
+              if ($s) { [pscustomobject]@{ At = ($s.TimeCreated - $from).TotalSeconds; Ms = ($e.TimeCreated - $s.TimeCreated).TotalMilliseconds; Name = (Split-Path $s.Properties[5].Value -Leaf); Line = $s.Properties[8].Value } }
+            }
+            $rows | Group-Object Name | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Count = $_.Count; TotalMs = [int]($_.Group | Measure-Object Ms -Sum).Sum; Average = [int]($_.Group | Measure-Object Ms -Average).Average } } | Sort-Object TotalMs -Descending | Select-Object -First 25 | Format-Table
+            $rows | Where-Object Name -eq 'powershell.exe' | Sort-Object Ms -Descending | Select-Object -First 60 | ForEach-Object { '{0,7:n1}s {1,7:n0}ms {2}' -f $_.At, $_.Ms, ($_.Line -replace '^.*?-Command', '').Substring(0, [Math]::Min(420, ($_.Line -replace '^.*?-Command', '').Length)) }
+            "--- quickest"
+            $rows | Where-Object Name -eq 'powershell.exe' | Sort-Object Ms | Select-Object -First 25 | ForEach-Object { '{0,7:n1}s {1,7:n0}ms {2}' -f $_.At, $_.Ms, ($_.Line -replace '^.*?-Command', '').Substring(0, [Math]::Min(420, ($_.Line -replace '^.*?-Command', '').Length)) }
           }
-          $was = Used
-          while (-not $run.HasExited -and ((Get-Date) - $start).TotalSeconds -lt 900) {
-            Start-Sleep 30
-            $now = Used
-            "=== $([int]((Get-Date) - $start).TotalSeconds)s tests done $(@(Select-String -Path "$env:RUNNER_TEMP\out.txt" -Pattern ' \.\.\. ').Count) load $((Get-CimInstance Win32_Processor).LoadPercentage) disk $([int](Get-Counter '\PhysicalDisk(_Total)\Avg. Disk Queue Length').CounterSamples[0].CookedValue)"
-            ($now.Values | Group-Object { $_[0] } | Where-Object Count -gt 3 | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '
-            $now.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Id = $_.Key; Name = $_.Value[0]; Cpu = $_.Value[1] - $(if ($was[$_.Key]) { $was[$_.Key][1] } else { 0 }) } } | Sort-Object Cpu -Descending | Select-Object -First 7 | ForEach-Object { "   {0} {1} {2:n1}s" -f $_.Id, $_.Name, $_.Cpu }
-            $was = $now
-          }
-          "=== over after $([int]((Get-Date) - $start).TotalSeconds)s"
-          Get-Content "$env:RUNNER_TEMP\out.txt" | Select-String 'result|FAILED'
-          "=== left running"
-          Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -notin $before } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) cpu $([int](($_.KernelModeTime + $_.UserModeTime) / 1e7))s $($_.CommandLine)".Substring(0, [Math]::Min(330, "$($_.ProcessId) parent $($_.ParentProcessId) cpu $([int](($_.KernelModeTime + $_.UserModeTime) / 1e7))s $($_.CommandLine)".Length)) }
           exit 0
