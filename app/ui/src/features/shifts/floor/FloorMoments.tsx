@@ -1,12 +1,13 @@
 import { NAMESPACES } from "@core/constants";
-import { Box, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Box, ScrollArea, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useFormat } from "@shared/format";
 import { type Icon, IconAlertTriangle, IconArrowBackUp, IconCheck, IconEye, IconGitMerge, IconPencil, IconPlayerPause, IconPlayerPlay, IconRubberStamp, IconThumbUp, IconTrophy, IconUserMinus, IconX } from "@tabler/icons-react";
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { byDay, MOMENT_MARKS } from "../moments";
 import classes from "./floor.module.css";
 import { useWorkerName } from "./FloorGlance";
+import { countBy } from "./scene/timing";
 import type { StepWord, StoryLine } from "./story";
 
 interface Mark {
@@ -86,6 +87,34 @@ const Row = memo(function Row({ line, itemNumber, now, ahead, onSeek }: RowProps
   );
 });
 
+/** How many lines are drawn together, and how tall one is, as its style has it. */
+const CHUNK = 60;
+const LINE = 30;
+/** A list of up to this many lines is drawn whole. */
+const WHOLE = 300;
+/** How far outside the view a chunk is drawn already, so the keyboard and a quick scroll find its lines there. */
+const AHEAD = "900px 0px";
+
+/** Some lines that follow each other. Away from the view only their room is kept: a shift of days has thousands of them. */
+const Chunk = ({ view, lines, kept, children }: Readonly<{ view: HTMLElement | null; lines: number; kept: boolean; children: () => ReactNode }>) => {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    const element = box.current;
+    if (element === null || view === null || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver((entries) => { setNear(entries.at(-1)?.isIntersecting === true); }, { root: view, rootMargin: AHEAD });
+    observer.observe(element);
+    return () => { observer.disconnect(); };
+  }, [view]);
+  return (
+    <div ref={box} style={{ minBlockSize: lines * LINE }}>
+      {(near || kept) && children()}
+    </div>
+  );
+};
+
+const chunked = <T,>(lines: readonly T[]): readonly (readonly T[])[] => Array.from({ length: Math.ceil(lines.length / CHUNK) }, (_, index) => lines.slice(index * CHUNK, (index + 1) * CHUNK));
+
 interface Props {
   readonly story: readonly StoryLine[];
   /** The moment the floor shows, as a time. */
@@ -97,21 +126,36 @@ interface Props {
 /** What happened in the shift under its days: a press shows the floor as it stood then, and the line reached is kept in view. */
 export const FloorMoments = ({ story, at, numberOf, onSeek }: Readonly<Props>) => {
   const format = useFormat();
-  const days = useMemo(() => byDay(story), [story]);
-  const reached = story.findLast((line) => Date.parse(line.at) <= at)?.id ?? null;
+  const [view, setView] = useState<HTMLDivElement | null>(null);
+  const days = useMemo(() => byDay(story).map(({ day, events }) => ({ day, first: events[0]?.at ?? day, chunks: chunked(events) })), [story]);
+  const times = useMemo(() => story.map((line) => Date.parse(line.at)), [story]);
+  const reached = story[countBy(times, at) - 1]?.id ?? null;
+  // The lists above this one grow and shrink with what they say, and the line reached stays in view meanwhile.
+  useEffect(() => {
+    if (view === null) return undefined;
+    const observer = new ResizeObserver(() => { view.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); });
+    observer.observe(view);
+    return () => { observer.disconnect(); };
+  }, [view]);
   return (
-    <Stack gap="sm">
-      {days.map(({ day, events: ofDay }) => (
-        <Stack key={day} gap={0}>
-          <Text size="xs" c="dimmed" fw={600} pb={4}>
-            {ofDay[0] === undefined ? day : format.day(ofDay[0].at)}
-          </Text>
-          {ofDay.map((line) => {
-            const itemId = itemOf(line);
-            return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
-          })}
-        </Stack>
-      ))}
-    </Stack>
+    <ScrollArea viewportRef={setView} style={{ flex: 1 }}>
+      <Stack gap="sm">
+        {days.map(({ day, first, chunks }) => (
+          <Stack key={day} gap={0}>
+            <Text size="xs" c="dimmed" fw={600} pb={4}>
+              {format.day(first)}
+            </Text>
+            {chunks.map((lines) => (
+              <Chunk key={lines[0]?.id} view={view} lines={lines.length} kept={story.length <= WHOLE || lines.some(({ id }) => id === reached)}>
+                {() => lines.map((line) => {
+                  const itemId = itemOf(line);
+                  return <Row key={line.id} line={line} itemNumber={itemId === null ? null : numberOf(itemId)} now={line.id === reached} ahead={Date.parse(line.at) > at} onSeek={onSeek} />;
+                })}
+              </Chunk>
+            ))}
+          </Stack>
+        ))}
+      </Stack>
+    </ScrollArea>
   );
 };

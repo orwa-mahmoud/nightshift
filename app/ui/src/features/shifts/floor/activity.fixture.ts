@@ -124,3 +124,27 @@ export const crowdOf = (agents: number, allowances: number): TimelineResponse =>
     ],
   };
 };
+
+const MINUTE_MS = 60_000;
+
+/**
+ * What a shift that has gone on for days holds before `toldAt("20:00")`: `rounds` of work, two minutes
+ * apart, each with an agent that comes, spends some of its allowance, is read, and goes.
+ */
+export const pastOf = (rounds: number): Pick<TimelineResponse, "events" | "records"> => {
+  const turns = Array.from({ length: rounds }, (_, round) => {
+    const from = toldAt("20:00") - (rounds - round) * 2 * MINUTE_MS;
+    const itemId = TOLD_ITEMS[round % TOLD_ITEMS.length]?.id ?? "";
+    const when = (second: number): string => new Date(from + second * 1000).toISOString();
+    const event = (second: number, kind: TimelineKind, who: Who): TimelineEvent => ({ ...moment("20:00", kind, itemId, who), id: `past:${kind}:${who.role ?? ""}:${String(round)}`, at: when(second) });
+    const record = (second: number, who: Who, what: Told): TimelineRecord => ({ ...told("20:00", itemId, who, what), id: `past:${what.kind}:${String(second)}:${String(round)}`, at: when(second) });
+    return {
+      events: [event(0, "agent-joined", BUILDS), event(40, "agent-ended", BUILDS), event(50, "agent-joined", READS), event(80, "agent-ended", READS)],
+      records: [
+        record(20, BUILDS, { kind: "allowance", reading: { ...CLAUDE, account: "account-0", remainingPercent: 100 - (round % 100), resetsAt: iso("23:40") } }),
+        record(70, READS, { kind: "review", step: round % 3 === 0 ? "changesRequested" : "approved" }),
+      ],
+    };
+  });
+  return { events: turns.flatMap(({ events }) => events), records: turns.flatMap(({ records }) => records) };
+};

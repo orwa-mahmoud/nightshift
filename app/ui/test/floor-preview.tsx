@@ -5,7 +5,7 @@ import { SHIFT_STATES } from "@contracts/shifts";
 import { DEFAULT_APPEARANCE } from "@contracts/settings";
 import { i18n } from "@core/i18n";
 import { themeWith } from "@core/theme";
-import { crowdOf, TOLD_CHARACTERS, TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "@features/shifts/floor/activity.fixture";
+import { crowdOf, pastOf, TOLD_CHARACTERS, TOLD_ITEMS, TOLD_TIMELINE, toldAt } from "@features/shifts/floor/activity.fixture";
 import { FloorPage } from "@features/shifts/floor/FloorPage";
 import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { ActionCatalog } from "@shared/catalog/catalog";
@@ -21,22 +21,25 @@ import { createMemoryRouter, RouterProvider } from "react-router";
  * The Floor page on the fixture whose records say everything its scenes can show, with no server. From
  * `app/`, run `npx vite --port <port>` and open `/test/floor-preview.html`. In the address: `scheme=dark`,
  * `lang=ar`, `moments=only` for the timeline without those records, and `live=20:36` to follow the shift
- * as if that minute of it were now. `agents=8&allowances=4` shows that many of each instead.
+ * as if that minute of it were now. `agents=8&allowances=4` shows that many of each instead, and
+ * `past=1500` puts so many rounds of earlier work before them.
  */
 const asked = new URLSearchParams(window.location.search);
 const live = asked.get("live");
 const later = live === null ? 0 : Date.now() - toldAt(live);
 const [agents, allowances] = [asked.get("agents"), asked.get("allowances")];
-const timeline = agents === null ? TOLD_TIMELINE : crowdOf(Number(agents), Number(allowances ?? 1));
+const told = agents === null ? TOLD_TIMELINE : crowdOf(Number(agents), Number(allowances ?? 1));
+const past = pastOf(Number(asked.get("past") ?? 0));
+const timeline = { ...told, events: [...past.events, ...told.events], records: [...past.records, ...told.records] };
 const isPast = ({ at }: { readonly at: string }): boolean => live === null || Date.parse(at) <= toldAt(live);
 const moved = <T extends { readonly at: string }>(moments: readonly T[]): readonly T[] => moments.filter(isPast).map((moment) => ({ ...moment, at: new Date(Date.parse(moment.at) + later).toISOString() }));
 const records = moved(timeline.records).map((record) =>
   record.kind === "allowance" && record.reading.resetsAt !== null ? { ...record, reading: { ...record.reading, resetsAt: new Date(Date.parse(record.reading.resetsAt) + later).toISOString() } } : record);
 
 const shift = {
-  id: TOLD_TIMELINE.shiftId, place: "active", archive: null, filedOn: null, role: "shift", lane: null, parentId: null, itemId: null, state: live === null ? SHIFT_STATES.ended : SHIFT_STATES.armed, title: "Choose a layout",
+  id: TOLD_TIMELINE.shiftId, place: "active", archive: null, filedOn: null, role: "coordinator", number: null, parentId: null, itemId: null, state: live === null ? SHIFT_STATES.ended : SHIFT_STATES.armed, title: "Choose a layout",
   open: 3, ticked: 0, stopped: 0, openItemId: null, tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, reasoning: 0 }, models: [{ host: "claude", model: "claude-opus-5-5" }], time: { workingSeconds: 0, pausedSeconds: 0 },
-  items: TOLD_ITEMS, receipts: [], evidence: [], snags: null, messages: null, shiftLog: null, helpers: [], checks: [], checking: null, review: { findings: [], first: [], recordedOrder: false }, reviews: [], attempts: [],
+  items: TOLD_ITEMS, receipts: [], evidence: [], snags: null, messages: null, shiftLog: null, agents: [], checks: [], checking: null, review: { findings: [], first: [], recordedOrder: false }, reviews: [], competitions: [], waitingChanges: [],
 };
 const answers: readonly (readonly [string, unknown])[] = [
   ["/timeline", { ...timeline, events: moved(timeline.events), seats: timeline.seats.map((seat) => ({ ...seat, from: seat.from + later / 1000 })), records: asked.get("moments") === "only" ? [] : records }],

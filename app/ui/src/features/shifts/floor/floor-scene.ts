@@ -59,6 +59,8 @@ const ALONG_WALL = BENCH_AT + 0.4;
 const STATION_GAP = 0.5;
 /** How far the plan stays from the desks where candidates are judged, as the board behind their Judges is seen before the wall. */
 const PLAN_GAP = 1.6;
+/** How far every other name over the bench stands above the ones beside it. */
+const BENCH_NAMES = 0.34;
 /** How far before the wall somebody stands to reach a paper. */
 const AT_BOARD = 0.85;
 /** A longer plan hangs on a larger board, in a higher room. */
@@ -502,6 +504,8 @@ export class FloorScene {
     player.robot.wearCap(actor.coordinates);
     player.robot.task(actor.role === null ? null : this.#titleOf(actor.role, actor));
     player.robot.namedBehind = this.#isFaced(actor);
+    // The places on the bench are narrower than the names over them, so every other name stands above its neighbours.
+    player.robot.nameRaised = actor.seat === null && player.place % 2 === 1 ? BENCH_NAMES : 0;
   }
 
   /**
