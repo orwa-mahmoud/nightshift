@@ -3,8 +3,8 @@
 use nightshift_domain::migrate::carried;
 
 use super::{
-    carried_first, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Moves, Path, Plan,
-    Record, LAYOUT_VERSION,
+    carried_first, entry, is_plain_file, is_plain_folder, ls, record_run, shift_dir, Moves, Path,
+    Plan, Record, LAYOUT_VERSION,
 };
 
 impl Plan<'_> {
@@ -99,11 +99,12 @@ impl Plan<'_> {
         if !is_plain_file(&file) {
             return;
         }
+        let from = format!("{dir}/{key}.md");
         let Some(run) = record_run(&file).filter(|r| nightshift_domain::layout::shift_name_ok(r))
         else {
+            self.pulled_plan_record(&from, key, out);
             return;
         };
-        let from = format!("{dir}/{key}.md");
         let Some(dest) = self.record_home(&run, rests) else {
             out.push(Record::Note(format!(
                 "{from} stays: shift {run} has no single live or filed folder to take it"
@@ -111,10 +112,31 @@ impl Plan<'_> {
             return;
         };
         let to = carried(map, &dest);
-        match self.judge(&from, &dest, &[]) {
+        // Another record may hold the place already where the shift's two halves meet.
+        let held = if entry(&self.abs(&to)) { &to } else { &dest };
+        match self.judge(&from, held, &[]) {
             "move" => out.push(Record::Move(from, to)),
             "same" => out.push(Record::Leave(from, to, "same".into())),
-            _ => out.push(Record::Conflict(from, to, String::new())),
+            _ => out.push(self.clash(&from, &to)),
+        }
+    }
+
+    /// The private record `from` of the waiting plan `key`, in a clone that pulled the plan in its
+    /// own folder, joins it there.
+    fn pulled_plan_record(&self, from: &str, key: &str, out: &mut Vec<Record>) {
+        let (Some(list), Some(to)) = (
+            self.plan_path("plan-list", key),
+            self.plan_path("plan-history", key),
+        ) else {
+            return;
+        };
+        if !is_plain_file(&self.abs(&list)) {
+            return;
+        }
+        match self.judge(from, &to, &[]) {
+            "move" => out.push(Record::Move(from.to_owned(), to)),
+            "same" => out.push(Record::Leave(from.to_owned(), to, "same".into())),
+            _ => out.push(self.clash(from, &to)),
         }
     }
 
