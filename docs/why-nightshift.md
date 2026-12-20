@@ -22,7 +22,7 @@ attempt.
 
 ## The overnight question
 
-A long run stops at 02:40 with “quick question before I continue.” The owner sees it at 08:00,
+A long session stops at 02:40 with “quick question before I continue.” The owner sees it at 08:00,
 still waiting for the answer. The useful work window has gone and the list is not done. If an
 allowance reset landed that morning, the remaining capacity expired unused and the same items now
 consume the new cycle.
@@ -36,7 +36,7 @@ One review finds twenty issues. After those are fixed, the next review finds twe
 Where were those twenty the first time? The owner becomes a courier between repeated scans without
 a stable definition of done.
 
-Nightshift makes the work list, verification, and ending condition explicit before the run. A
+Nightshift makes the work list, verification, and ending condition explicit before the shift. A
 finite shift ends when its list is clear. A defect hunt can finish at a clean pass; product
 evolution and coverage hunts continue until their required deadline.
 
@@ -63,7 +63,7 @@ The host-specific signals, session-end behavior, and fallbacks are documented in
 
 Nightshift changes the ending: the shift keeps working until its list is clear, quitting time
 arrives, or the owner stops it, and the first morning task is reviewing what happened rather than
-reconstructing the run.
+reconstructing the night.
 
 These failures need different mechanisms:
 
@@ -101,7 +101,7 @@ measured.
 ## Follow the story
 
 - [How Nightshift works](how-it-works.md#how-nightshift-works) follows the contract from Start to clock-out.
-- [The first overnight run](../examples/adapttable-overnight.md#example--an-overnight-run-on-a-production-library) shows the work and the owner review.
+- [The first overnight shift](../examples/adapttable-overnight.md#example--an-overnight-shift-on-a-production-library) shows the work and the owner review.
 - [The 45-hour handoff](../examples/adapttable-continuity.md#flagship-example--one-contract-two-coding-agents-57-issues) follows a contract across hosts.
 - [Run your first shift](../README.md#your-first-shift) starts with one small, attended task.
 

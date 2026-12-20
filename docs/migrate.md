@@ -1,0 +1,97 @@
+# Migrate an existing project
+
+A project set up by an earlier version keeps its files where that version put them. Start refuses it with one
+line that names the command below, and Doctor offers the move. The migration takes every record along: shifts
+at work, filed shifts, waiting plans, receipts, decisions, settings and the links between them.
+
+## Move it
+
+Stop any running shift first. The preview changes nothing:
+
+```bash
+ns migrate-state
+```
+
+It lists every file and folder with its old and new place, every setting and link it rewrites, every conflict,
+and what it leaves alone. `--apply` makes exactly those changes:
+
+```bash
+ns migrate-state --apply
+```
+
+On native Windows: `ns.ps1 migrate-state --project C:\path\to\workspace`, and the same with `--apply`.
+
+| Was | Is now |
+| --- | --- |
+| `runs/<name>/`, with `run/` and `helpers/` inside | `shifts/<name>/`, with `runtime/` and `agents/` inside |
+| `run/` | `runtime/` |
+| `archive/<group>/runs/<name>/` | a folder of its own in the archive for each shift |
+| a plan's file in `staging/plans/`, and its records | `plans/<name>/` |
+| `runs` and `workers` in `rules.json` | `shifts` and `agents` |
+
+- It refuses while a shift is armed, a watchman is alive or a lock is held.
+- Nothing is overwritten or deleted. Two files with different content for one place are a conflict: the
+  whole move waits, and both are named.
+- Cut short, it is finished by running it again. Run once more, it says there is nothing to do.
+- A signed record is never written again, so `ns verify` says the same before and after.
+- Filed shifts that cannot be told apart stay as they were filed, and are named.
+- A waiting plan that a shift already started from, unchanged, stays where it is.
+
+When it has moved records, ask the agent to bring the old records up to date: the Archive skill fills in missing
+history entries and mends old links. The project works without it.
+
+A workspace newer than your plugin is refused as well: update Nightshift, and never edit `state-version`.
+
+## A project shared through Git, with several clones
+
+One clone migrates, and the others follow:
+
+1. In one clone, run the migration, then commit and push.
+2. In each other clone, pull, then run the same command.
+
+Between the pull and the second step, the shared records of that clone are in their new folders and its private
+files (runtime files, evidence, messages) are still in the old ones, where the ignore file keeps them out of
+Git. Start waits until the migration has run. It puts each private file into the folder of its shift. A file whose
+place another file holds stays and is named: keep one of the two, then run it again.
+
+Clones that each migrated before they pulled hold the same records, so they merge as usual. Keep the old lines
+in `.nightshift/.gitignore` until every clone has migrated. Everyone needs a version of Nightshift that knows the
+new folders.
+
+## Commands and settings with new names
+
+An old command, flag or setting does not run beside the new one. Typed by hand it ends with one line that names
+the current one, and changes nothing.
+
+| Was | Is now |
+| --- | --- |
+| `ns start-run` | `ns start-shift` |
+| `ns start-helper` | `ns start-agent` |
+| `ns workers`, `--role helper` | `ns agents`, `--role builder` |
+| `ns attempts` | `ns competition` |
+| `--run <name>`, `NIGHTSHIFT_RUN` | `--shift <name>`, `NIGHTSHIFT_SHIFT` |
+| `Worker:`, `Helpers:`, `Attempts:`, `## Run` in a plan | `Builder:`, `Builders:`, `Candidates:`, `## Shift` |
+
+Plans with the old lines are still read. Scripts of your own and scheduled entries need the new names: Doctor
+reads the entries registered with launchd, cron, systemd or Task Scheduler, and names each one that no longer
+starts with what to write instead. It changes none of them. Entries that still work are not mentioned.
+
+## Older planning records
+
+Earlier layouts kept a plan's record and the planning notebook outside the plan's folder, in
+`staging/records/` and `staging/plan-record.md`. One that names the revision a shift worked from belongs to
+that shift, and joins it. Doctor and the preview say which.
+
+```bash
+ns repair archive --check                                      # what would be filed, and what is yours to decide
+ns repair archive                                              # file the ones that are proven
+ns repair archive --file <record> --shift <name>               # file one that only you can place
+```
+
+A record that shares only a name with a shift, and a discussion nobody closed, are listed for you with the
+command that files them. The records of a waiting plan stay, and so do those your project's own repository
+tracks: they are the team's.
+
+---
+
+[Troubleshooting](troubleshooting.md#troubleshooting) · [A shift from plan to archive](shift-lifecycle.md#a-shift-from-plan-to-archive) · [Documentation index](README.md#documentation)
