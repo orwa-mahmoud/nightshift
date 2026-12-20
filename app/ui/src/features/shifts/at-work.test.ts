@@ -16,7 +16,7 @@ const moment = (kind: TimelineKind, itemId: string | null = null, role: Timeline
 };
 const { agentEnded: ended, agentJoined: joined, start, itemStarted, itemFinished, clockOut, usageLimit, revival } = TIMELINE_KINDS;
 
-const timelineOf = (events: readonly TimelineEvent[]): TimelineResponse => ({ projectId: "p1", shiftId: "night", events, decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
+const timelineOf = (events: readonly TimelineEvent[]): TimelineResponse => ({ projectId: "p1", shiftId: "night", events: [...events], decisions: { parked: 0, answered: 0 }, after: {}, seats: [], records: [] });
 const working = (events: readonly TimelineEvent[]) => atWork({ state: SHIFT_STATES.armed }, ITEMS, timelineOf(events)).agents;
 const counts = (events: readonly TimelineEvent[]) => byRole(working(events)).map(({ role, count }) => `${String(count)} ${role}`);
 const on = (events: readonly TimelineEvent[], itemId: string) => working(events).filter((agent) => agent.itemId === itemId).map((agent) => agent.id);
