@@ -208,6 +208,14 @@ fn names_agent(recorded: &str, name: &str) -> bool {
         || agent_name_parts(recorded).is_some_and(|parts| agent_name_parts(name) == Some(parts))
 }
 
+/// An agent's folder name under the `helpers/` of a shift that stays as layout 3 filed it, taken
+/// apart.
+#[must_use]
+pub fn layout_3_dir_parts(dir: &str) -> Option<(AgentRole, String)> {
+    let c = AGENT_DIR.captures(dir)?;
+    Some((AgentRole::from_layout_3(&c[1])?, c[2].to_owned()))
+}
+
 /// An agent's folder name under its shift's `agents/`, `<role>-<item>`, taken apart.
 #[must_use]
 pub fn agent_dir_parts(dir: &str) -> Option<(AgentRole, String)> {

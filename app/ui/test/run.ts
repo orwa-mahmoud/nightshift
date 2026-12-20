@@ -31,5 +31,6 @@ export const emptyRun = (id: string, over: Partial<RunDetail> = {}): RunDetail =
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],
+  waitingChanges: [],
   ...over,
 });

@@ -4,9 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nightshift_domain::layout::{
-    LayoutTable, AGENTS_FOLDER, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER,
-};
+use nightshift_domain::layout::{LayoutTable, FINDINGS_FILE, SEGMENTS_FILE, STATE_FOLDER};
 use nightshift_domain::punch::ItemState;
 use nightshift_domain::run_records::{
     self as records, AgentRole, RunItem, RunState, Sender, Tokens,
@@ -17,8 +15,8 @@ use serde_json::{json, Value};
 
 pub use super::records::RunError;
 use super::records::{
-    current_id, filed_shifts, in_run, layout, present, relative, run_dir, shared, text, unreadable,
-    Filed,
+    agents_of, current_id, filed_shifts, in_folder, layout, present, relative, run_dir, shared,
+    text, unreadable, Filed,
 };
 
 use super::contract::{number, value};
@@ -220,7 +218,7 @@ fn receipts_of(
     project: &Path,
     dir: &Path,
 ) -> Result<Vec<(String, String, String)>, RunError> {
-    let folder = dir.join(in_run(table, "receipts")?);
+    let folder = in_folder(table, dir, "receipts")?;
     let (_, files) = record_files::entries(&folder).map_err(|e| unreadable(&folder, &e))?;
     let mut out = Vec::new();
     for name in files {
@@ -246,7 +244,7 @@ fn evidence_of(
     dir: &Path,
     receipts: &[(String, String, String)],
 ) -> Result<Vec<EvidenceLink>, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+    let at = |key: &str| -> Result<PathBuf, RunError> { in_folder(table, dir, key) };
     let receipts_dir = at("receipts")?;
     let evidence_dir = at("evidence")?;
     let findings_file = evidence_dir.join(FINDINGS_FILE);
@@ -293,7 +291,7 @@ fn load(
     who: Identity,
     session_texts: &[String],
 ) -> Result<Run, RunError> {
-    let at = |key: &str| -> Result<PathBuf, RunError> { Ok(dir.join(in_run(table, key)?)) };
+    let at = |key: &str| -> Result<PathBuf, RunError> { in_folder(table, dir, key) };
     let receipts = receipts_of(table, project, dir)?;
     let evidence = evidence_of(table, project, dir, &receipts)?;
 
@@ -419,12 +417,7 @@ fn shift_and_agents(
         run_name: called.clone(),
     };
     out.push(load(table, project, dir, who, &sessions)?);
-    let agents = dir.join(AGENTS_FOLDER);
-    let (folders, _) = record_files::entries(&agents).map_err(|e| unreadable(&agents, &e))?;
-    for folder in folders {
-        let Some((role, item)) = records::agent_dir_parts(&folder) else {
-            continue;
-        };
+    for (role, item, folder) in agents_of(dir)? {
         let run_name = records::agent_run_name(&called, role, &item);
         let who = Identity {
             id: records::shift_run_id(archive, &records::agent_run_name(name, role, &item)),
@@ -435,7 +428,7 @@ fn shift_and_agents(
             item_id: Some(item),
             run_name,
         };
-        out.push(load(table, project, &agents.join(folder), who, &sessions)?);
+        out.push(load(table, project, &folder, who, &sessions)?);
     }
     Ok(())
 }
@@ -464,7 +457,7 @@ pub fn all(project: &Path) -> Result<Vec<Run>, RunError> {
             &table,
             project,
             &filed.dir,
-            &filed.archive,
+            &filed.name,
             Some(&filed),
             &mut out,
         )?;
@@ -510,7 +503,7 @@ pub fn one(project: &Path, id: &str) -> Result<(Run, Vec<Run>), RunError> {
 
 /// The event streams of a run folder, each `(name, text)`; none when the run keeps no log.
 fn event_streams(table: &LayoutTable, dir: &Path) -> Result<Vec<(String, String)>, RunError> {
-    let folder = dir.join(in_run(table, "events")?);
+    let folder = in_folder(table, dir, "events")?;
     let mut streams = Vec::new();
     for name in super::records::file_names(&folder, |n| n.ends_with(EVENT_STREAM_SUFFIX))? {
         if let Some(stream) = text(&folder.join(&name))? {
@@ -551,7 +544,7 @@ fn open_decisions(project: &Path, run: &Run) -> Result<Vec<review::OpenDecision>
 /// The run's records cannot be read.
 pub fn checking(project: &Path, run: &Run) -> Result<Option<Value>, RunError> {
     let table = layout()?;
-    let punch = text(&run.dir.join(in_run(&table, "punch-list")?))?.unwrap_or_default();
+    let punch = text(&in_folder(&table, &run.dir, "punch-list")?)?.unwrap_or_default();
     let gates = nightshift_domain::morning_read::gate_commands(&punch);
     let site = nightshift_infra::site::Site::open(project, None)
         .map_err(|e| RunError::Unreadable(format!("the layout table: {e:?}")))?
@@ -606,13 +599,13 @@ pub fn insight(
             run.id
         );
     }
-    let punch = text(&run.dir.join(in_run(&table, "punch-list")?))?;
+    let punch = text(&in_folder(&table, &run.dir, "punch-list")?)?;
     let checks = review::checks(punch.as_deref(), &run.items, &merged.events);
     let receipts: Vec<(String, String)> = receipts_of(&table, project, &run.dir)?
         .into_iter()
         .map(|(id, _, markdown)| (id, markdown))
         .collect();
-    let receipts_dir = run.dir.join(in_run(&table, "receipts")?);
+    let receipts_dir = in_folder(&table, &run.dir, "receipts")?;
     let mut mornings = Vec::new();
     for name in super::records::file_names(&receipts_dir, super::timeline::is_morning)? {
         mornings.extend(text(&receipts_dir.join(name))?);
@@ -638,10 +631,8 @@ pub fn receipt(
         .find(|r| r.id == receipt_id)
         .ok_or(RunError::NotFound)?;
     let table = layout()?;
-    let file = run
-        .dir
-        .join(in_run(&table, "receipts")?)
-        .join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
+    let file =
+        in_folder(&table, &run.dir, "receipts")?.join(format!("{receipt_id}{RECEIPT_SUFFIX}"));
     let markdown = text(&file)?.ok_or(RunError::NotFound)?;
     Ok((link, markdown))
 }
@@ -678,7 +669,7 @@ pub fn image(
     let kind = image_type(path).ok_or(RunError::NotFound)?;
     let dir = run_dir(project, run_id)?.ok_or(RunError::NotFound)?;
     let table = layout()?;
-    let file = dir.join(in_run(&table, "receipts")?).join(path);
+    let file = in_folder(&table, &dir, "receipts")?.join(path);
     let bytes = record_files::bytes(&file, number("RECEIPT_IMAGE_MAX_BYTES"))
         .map_err(|e| unreadable(&file, &e))?
         .ok_or(RunError::NotFound)?;
@@ -714,8 +705,8 @@ pub enum NoDiff {
 pub fn diff(project: &Path, run_id: &str) -> Result<Result<Diff, NoDiff>, RunError> {
     let (run, _) = one(project, run_id)?;
     let table = layout()?;
-    let worktree = text(&run.dir.join(in_run(&table, "shift-worktree")?))?;
-    let branch = text(&run.dir.join(in_run(&table, "shift-branch")?))?;
+    let worktree = text(&in_folder(&table, &run.dir, "shift-worktree")?)?;
+    let branch = text(&in_folder(&table, &run.dir, "shift-branch")?)?;
     let Some(at) = records::run_branch(worktree.as_deref(), branch.as_deref()) else {
         return Ok(Err(NoDiff::NoBranch));
     };
@@ -793,7 +784,7 @@ pub struct ItemAttempts {
 /// The layout keeps no receipts folder.
 pub fn attempts(project: &Path, run: &Run) -> Result<Vec<ItemAttempts>, RunError> {
     use nightshift_infra::competition as on_disk;
-    let folder = run.dir.join(in_run(&layout()?, "receipts")?);
+    let folder = in_folder(&layout()?, &run.dir, "receipts")?;
     // A filed run has no live agents to read; its record says how each lane ended.
     let site = run
         .archive
@@ -902,7 +893,7 @@ pub struct ItemReview {
 /// # Errors
 /// The layout keeps no receipts folder.
 pub fn reviews(run: &Run) -> Result<Vec<ItemReview>, RunError> {
-    let folder = run.dir.join(in_run(&layout()?, "receipts")?);
+    let folder = in_folder(&layout()?, &run.dir, "receipts")?;
     Ok(run
         .items
         .iter()

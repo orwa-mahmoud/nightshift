@@ -1,5 +1,5 @@
 //! `ns schedule`: the entry each scheduler gets starts the agent in the project at the access the
-//! owner chose, and the schedule and run records are added, shown, listed, changed, paused,
+//! owner chose, and the records of schedules and of their starts are added, shown, listed, changed, paused,
 //! resumed and removed as `runtime/schedule.sh` did, with their refusals.
 
 use std::path::Path;
@@ -17,7 +17,7 @@ fn rules() -> String {
 
 const DAILY: &str = "---\nid: abcd\nscope: project\nname: Nightly tests\nstatus: active\ncadence: daily\ntime: 04:05\nkind: prompt\noverlap: skip\nmissed: run\ncreated: 2026-12-12 09:00 (UTC+04:00)\n---\n# Nightly tests\n\n## Prompt\n\nrun the tests\n";
 
-const RUN: &str =
+const START: &str =
     "---\nid: r123\nschedule: abcd\nstarted: 2026-12-12T00:05:00Z\noutcome: done\n---\nall green\n";
 
 fn site(f: &Fixture) {
@@ -28,7 +28,7 @@ fn site(f: &Fixture) {
     );
     f.file("work-mode", "artifact\n");
     f.file("schedules/nightly-tests-abcd.md", DAILY);
-    f.file("schedules/runs/abcd/r123.md", RUN);
+    f.file("schedules/starts/abcd/r123.md", START);
     for dir in ["home", "xdg"] {
         std::fs::create_dir_all(f.project.join(dir)).expect("the folder is made");
     }
@@ -355,10 +355,10 @@ fn schedule_records_change_as_the_shell_changes_them() {
 }
 
 #[test]
-fn run_records_change_as_the_shell_changes_them() {
+fn start_records_change_as_the_shell_changes_them() {
     let cases: [(&str, &[&str]); 5] = [
         (
-            "add-run",
+            "add-start",
             &[
                 "add",
                 "--schedule",
@@ -373,13 +373,13 @@ fn run_records_change_as_the_shell_changes_them() {
                 "two failures",
             ],
         ),
-        ("list-runs", &["list", "--schedule", "abcd"]),
-        ("show-run", &["show", "--shift", "r123"]),
+        ("list-starts", &["list", "--schedule", "abcd"]),
+        ("show-start", &["show", "--start", "r123"]),
         (
-            "change-run",
+            "change-start",
             &[
                 "change",
-                "--shift",
+                "--start",
                 "r123",
                 "--minutes",
                 "042",
@@ -387,7 +387,7 @@ fn run_records_change_as_the_shell_changes_them() {
                 "1200",
             ],
         ),
-        ("remove-run", &["remove", "--shift", "r123"]),
+        ("remove-start", &["remove", "--start", "r123"]),
     ];
     for (name, rest) in cases {
         compare(&format!("record-{name}"), rest);
@@ -548,4 +548,122 @@ fn an_organize_schedule_and_a_cleanup_schedule_each_set_up_only_themselves() {
         ),
         ("clean", None, Some("preview"))
     );
+}
+
+#[test]
+fn a_start_names_the_shift_a_plan_began_and_the_conversation_a_prompt_did() {
+    let f = Fixture::new("schedule-starts");
+    site(&f);
+    let record = |id: &str, flag: &str, value: &str| {
+        let (out, code) = schedule_in(&f, &["add", "--schedule", "abcd", "--id", id, flag, value]);
+        assert_eq!(code, 0, "{out}");
+        std::fs::read_to_string(
+            f.project
+                .join(format!(".nightshift/schedules/starts/abcd/{id}.md")),
+        )
+        .expect("the start is recorded")
+    };
+    let read = |text: &str| {
+        nightshift_domain::scheduled::parse_start(text, &["done"]).expect("the record reads")
+    };
+    let plan = read(&record("pl4n", "--shift", "night"));
+    assert_eq!(
+        (plan.shift.as_deref(), plan.session.as_deref()),
+        (Some("night"), None)
+    );
+    let prompt = read(&record("pr0m", "--session", "s-1"));
+    assert_eq!(
+        (prompt.shift.as_deref(), prompt.session.as_deref()),
+        (None, Some("s-1"))
+    );
+    let (out, _) = schedule_in(&f, &["list", "--schedule", "abcd"]);
+    assert!(
+        out.contains("\tshift night\n") && out.contains("\tsession s-1\n"),
+        "{out}"
+    );
+    // Both are changed by their own id, whatever they name.
+    let (out, code) = schedule_in(
+        &f,
+        &[
+            "change",
+            "--start",
+            "pl4n",
+            "--shift",
+            "day",
+            "--outcome",
+            "done",
+        ],
+    );
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("\nshift: day\n"), "{out}");
+}
+
+#[test]
+fn starts_the_person_kept_before_are_read_and_kept_in_the_current_folder() {
+    let f = Fixture::new("schedule-person-starts");
+    site(&f);
+    let schedules = if cfg!(windows) {
+        f.project.join("AppData/nightshift/schedules")
+    } else {
+        f.project.join("xdg/nightshift/schedules")
+    };
+    std::fs::create_dir_all(schedules.join("runs/wxyz")).expect("the earlier folder");
+    std::fs::write(
+        schedules.join("everywhere-wxyz.md"),
+        DAILY
+            .replace("abcd", "wxyz")
+            .replace("scope: project", "scope: person"),
+    )
+    .expect("the schedule");
+    std::fs::write(
+        schedules.join("runs/wxyz/r789.md"),
+        START.replace("abcd", "wxyz").replace("r123", "r789"),
+    )
+    .expect("an earlier start");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("schedule")
+        .args(args(&f.project, &["list", "--schedule", "wxyz"]))
+        .envs(env(&f.project))
+        .env("APPDATA", f.project.join("AppData"));
+    let (out, err, code) = crate::support::execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    assert!(out.starts_with("r789\tdone\t"), "{out}");
+    assert!(schedules.join("starts/wxyz/r789.md").is_file());
+    assert!(!schedules.join("runs").exists());
+}
+
+/// A scheduler starts with the system's own folders on `PATH`; the agent is installed elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_printed_entry_starts_its_agent_from_the_schedulers_own_environment() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let f = Fixture::new("schedule-path");
+    site(&f);
+    f.file("runtime/.keep", "");
+    let bin = f.project.join("tools/bin");
+    std::fs::create_dir_all(&bin).expect("the folder is made");
+    let agent = bin.join("my-agent");
+    std::fs::write(&agent, "#!/bin/sh\necho \"started with $*\"\n").expect("the agent");
+    std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).expect("it runs");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ns"));
+    command
+        .arg("schedule")
+        .args(args(
+            &f.project,
+            &["--at", "04:05", "--target", "cron", "--agent", "my-agent"],
+        ))
+        .envs(env(&f.project))
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    let (out, err, code) = crate::support::execute(command, None);
+    assert_eq!(code, 0, "{out}{err}");
+    let started = Command::new("/bin/sh")
+        .args(["-c", cron_line(&out).trim_start_matches("5 4 * * * ")])
+        .env("PATH", "/usr/bin:/bin")
+        .status()
+        .expect("the shell starts");
+    assert!(started.success(), "{out}");
+    let log = f.project.join(".nightshift/scheduled.log");
+    let log = std::fs::read_to_string(log).expect("the entry writes its log");
+    assert_eq!(log, "started with /nightshift:start\n");
 }

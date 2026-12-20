@@ -417,11 +417,13 @@ fn runtime_owned(
     if guard.targets_lease(call.tool, call.raw, &lease_command) {
         return Some(Answer::Deny("BLOCKED: the process lease is runtime-owned, as is its mutex identity. Do not read, delete, or rewrite either file; issue STOP from another session if ownership must be reset.".into()));
     }
-    if let Some(answer) = shell
-        .then(|| owner_command(call, site, workspace))
-        .flatten()
-    {
-        return Some(answer);
+    let owners = if shell {
+        owner_command(call, site, workspace)
+    } else {
+        owner_command_elsewhere(call)
+    };
+    if owners.is_some() {
+        return owners;
     }
     let trusted = shell
         && hook
@@ -431,36 +433,81 @@ fn runtime_owned(
     trusted.then_some(Answer::Allow)
 }
 
+const FORGED_DENY: &str = "BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing.";
+
 /// The answer for one of the owner's two commands, which change the armed shift's rules or
 /// deadline, or for a call that feeds the hook keeping the owner's messages; `None` for any other
 /// call. A command the owner asked for gets its pass here, where the host says which conversation
-/// and which agent makes the call.
+/// and which agent makes the call; any other waits for their yes.
 fn owner_command(c: &Call<'_>, site: &Site, workspace: &Path) -> Option<Answer> {
     let call = match owner_request::in_shell(c.cmd) {
         Shell::Other => return None,
-        Shell::Forged => return Some(Answer::Deny("BLOCKED: only the host runs the hook that keeps the owner's messages. A message an agent writes there is not the owner's, and changes nothing.".into())),
+        Shell::Forged => return Some(Answer::Deny(FORGED_DENY.into())),
         Shell::Mixed => return Some(Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so each runs alone: one command, its values written out, with nothing before or after it. Name the shift with --shift.".into())),
         Shell::Alone(call) => call,
     };
-    let agent = &c.hook.input.agent_id;
-    match proof::pass(site, c.session, agent, &call) {
-        Ok(Ok(())) => {
-            // Only the plugin's own launcher is let past the rules that follow.
-            let ours = c.hook.plugin_root.as_ref().is_some_and(|root| {
-                nightshift_domain::hardhat_text::split_tokens(c.cmd)
-                    .is_some_and(|t| t.iter().take(2).any(|word| is_launcher(word, root)))
-            });
-            (ours && names_workspace(c.cmd, workspace)).then_some(Answer::Allow)
-        }
-        Ok(Err(missing)) => Some(Answer::Deny(format!(
-            "BLOCKED: {}. Without it, park the need in {} and keep working.",
-            proof::refusal(missing, &call),
-            site.name("parking-lot")
-        ))),
-        Err(e) => Some(Answer::Deny(format!(
-            "BLOCKED: the owner's request cannot be checked: {e}. Nothing was changed."
-        ))),
+    // The command of another project finds no pass there and refuses itself.
+    if !names_workspace(c.cmd, workspace) {
+        return None;
     }
+    let asked = match crate::verbs::owner_change(&call, workspace) {
+        Ok(asked) => asked,
+        Err(why) => {
+            return Some(Answer::Deny(format!(
+                "BLOCKED: {}: {why}. Nothing was changed.",
+                call[0]
+            )))
+        }
+    };
+    if let Some(asked) = asked.filter(|a| !a.settled) {
+        let input = &c.hook.input;
+        let own = nightshift_infra::rule_change::of_shift(site).selected_shift();
+        let caller = proof::Caller {
+            session: c.session,
+            agent: &input.agent_id,
+            transcript: &input.transcript,
+            shift: own.as_deref(),
+        };
+        match proof::pass(site, caller, &asked) {
+            Ok(Ok(())) => {}
+            Ok(Err(missing)) => {
+                return Some(Answer::Deny(format!(
+                    "BLOCKED: {}. Until it is theirs, park the need in {} and keep working.",
+                    proof::refusal(&missing, &call),
+                    site.name("parking-lot")
+                )))
+            }
+            Err(e) => {
+                return Some(Answer::Deny(format!(
+                    "BLOCKED: the owner's request cannot be checked: {e}. Nothing was changed."
+                )))
+            }
+        }
+    }
+    // Only the plugin's own launcher is let past the rules that follow.
+    let ours = c.hook.plugin_root.as_ref().is_some_and(|root| {
+        nightshift_domain::hardhat_text::split_tokens(c.cmd)
+            .is_some_and(|t| t.iter().take(2).any(|word| is_launcher(word, root)))
+    });
+    ours.then_some(Answer::Allow)
+}
+
+/// The answer for a tool that is not the host's own shell and runs commands or types them into a
+/// terminal, such as a server's: an owner command there runs where no conversation's proof reaches
+/// it, so it is refused, as is one that feeds the hook keeping the owner's messages.
+fn owner_command_elsewhere(c: &Call<'_>) -> Option<Answer> {
+    if !owner_request::shell_like(c.tool) {
+        return None;
+    }
+    let mut said = nightshift_infra::hardhat::payload_texts(c.raw, c.hook.host);
+    said.push(c.cmd.to_owned());
+    let read: Vec<Shell> = said.iter().map(|t| owner_request::in_shell(t)).collect();
+    if read.contains(&Shell::Forged) {
+        return Some(Answer::Deny(FORGED_DENY.into()));
+    }
+    read.iter().any(|r| *r != Shell::Other).then(|| {
+        Answer::Deny("BLOCKED: ns extend and ns set-rule change what the owner set for an armed shift, so an agent runs them only with the host's own shell tool, where the owner's request is checked. Nothing was changed.".into())
+    })
 }
 
 /// Whether the project `cmd` names, if it names one, is `workspace`.

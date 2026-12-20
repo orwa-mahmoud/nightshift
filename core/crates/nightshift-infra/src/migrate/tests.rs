@@ -1,0 +1,506 @@
+//! An apply that ends at any of its changes is finished by the next one, as if it had never ended.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::{entry, is_plain_folder, journal_path, plan, take, Disk};
+use crate::site::Site;
+
+const TEMPLATE: &str =
+    include_str!("../../../../../plugins/nightshift/config/nightshift-rules-template.json");
+/// The ignore rules of a project that keeps its runtime files and one log out of Git.
+const IGNORES: &str =
+    "/run/\n/runs/*/run/\n/runs/*/helpers/*/run/\n/runs/*/inbox/messages.md\n/archive/*/runs/*/run/\n/archive/*/runs/*/helpers/*/run/\n/archive/*/run/\n";
+
+/// A project folder that goes when the test does.
+struct Project(PathBuf);
+
+impl Project {
+    fn new(name: &str) -> Self {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let root = std::env::temp_dir().join(format!(
+            "ns-migrate-{name}-{}-{}",
+            std::process::id(),
+            MADE.fetch_add(1, Ordering::Relaxed)
+        ));
+        if root.exists() {
+            fs::remove_dir_all(&root).expect("an earlier folder goes");
+        }
+        fs::create_dir_all(root.join(".nightshift")).expect("the project is made");
+        Self(root)
+    }
+
+    fn state(&self) -> PathBuf {
+        self.0.join(".nightshift")
+    }
+
+    fn file(&self, rel: &str, text: &str) {
+        let at = self.state().join(rel);
+        fs::create_dir_all(at.parent().expect("a folder")).expect("the folder is made");
+        fs::write(at, text).expect("the file is written");
+    }
+
+    fn site(&self) -> Site {
+        Site::open(&self.0, None).expect("the project opens")
+    }
+
+    /// One apply that ends after `changes` changes; whether it finished.
+    fn apply(&self, changes: usize) -> bool {
+        let site = self.site();
+        let planned = plan(&site).expect("the plan is made");
+        assert!(
+            !planned
+                .records
+                .iter()
+                .any(nightshift_domain::migrate::Record::blocks),
+            "an apply cut short is never refused: {:#?}",
+            planned.records
+        );
+        let root = self.state();
+        let disk = Disk::cut_after(&root, &journal_path(&site), changes);
+        take(&site, &planned, &disk).is_ok()
+    }
+
+    /// Every file, link and folder of the state folder by its path: its bytes or its target, with
+    /// the project's own place and each identity made anew written alike.
+    fn tree(&self) -> BTreeMap<String, String> {
+        let root = self.state();
+        let place = root.to_string_lossy().into_owned();
+        let mut out = BTreeMap::new();
+        let mut stack = vec![root.clone()];
+        while let Some(dir) = stack.pop() {
+            for e in fs::read_dir(&dir).expect("the folder lists") {
+                let path = e.expect("the entry reads").path();
+                let rel = path
+                    .strip_prefix(&root)
+                    .expect("inside")
+                    .to_string_lossy()
+                    .into_owned();
+                if path.is_symlink() {
+                    let to = fs::read_link(&path).expect("the link reads");
+                    out.insert(rel, format!("-> {}", to.display()));
+                } else if is_plain_folder(&path) {
+                    out.insert(rel, "a folder".to_owned());
+                    stack.push(path);
+                } else {
+                    let bytes = fs::read(&path).expect("the file reads");
+                    let text = String::from_utf8(bytes).expect("the file is text");
+                    let text = if rel.ends_with(".plan-id") {
+                        "an identity".to_owned()
+                    } else {
+                        text.replace(&place, "<state>")
+                    };
+                    out.insert(rel, text);
+                }
+            }
+        }
+        out
+    }
+
+    /// The files of the state folder Git would show as new.
+    fn shown(&self) -> Vec<String> {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(self.state())
+            .args(["ls-files", "-o", "--exclude-standard"])
+            .output()
+            .expect("git runs");
+        assert!(out.status.success(), "git lists the files");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// Requires `tree` to be `finished`, and names each place that differs.
+fn same(tree: &BTreeMap<String, String>, finished: &BTreeMap<String, String>, when: &str) {
+    let places: std::collections::BTreeSet<&String> = tree.keys().chain(finished.keys()).collect();
+    let differ: Vec<String> = places
+        .into_iter()
+        .filter(|p| tree.get(*p) != finished.get(*p))
+        .map(|p| format!("{p}: {:?}, not {:?}", tree.get(p), finished.get(p)))
+        .collect();
+    assert!(differ.is_empty(), "{when}:\n{}", differ.join("\n"));
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        if let Err(e) = fs::remove_dir_all(&self.0) {
+            eprintln!("{} was not removed: {e}", self.0.display());
+        }
+    }
+}
+
+/// The project's rules as layout 3 wrote them.
+fn layout_3_rules() -> String {
+    let mut doc: serde_json::Value = serde_json::from_str(TEMPLATE).expect("the template reads");
+    let map = doc.as_object_mut().expect("an object");
+    map.remove("agents");
+    map.remove("shifts");
+    map.insert(
+        "workers".into(),
+        serde_json::json!({"helper": {"host": "cursor", "model": "", "effort": "", "fallback": []}}),
+    );
+    map.insert("runs".into(), serde_json::json!({"layout": "name"}));
+    nightshift_domain::json::pretty(&doc) + "\n"
+}
+
+/// A shift in `folder`, named `title`, with its punch list, its page and its log.
+fn brief(p: &Project, folder: &str, title: &str) {
+    let file = |rel: &str, text: &str| p.file(&format!("{folder}/{rel}"), text);
+    file("punch-list.md", &format!("# Punch List — {title}\n"));
+    file("README.md", "# Page\n\n[log](run/shift-log.md)\n");
+    file("run/shift-log.md", "- started\n");
+}
+
+/// A shift in `folder`, named `title`, with a Builder, a competition, a log of the Builder's own
+/// and links of each kind.
+fn shift(p: &Project, folder: &str, title: &str) {
+    let state = p.state().to_string_lossy().into_owned();
+    let file = |rel: &str, text: &str| p.file(&format!("{folder}/{rel}"), text);
+    file(
+        "punch-list.md",
+        &format!("# Punch List — {title}\n\n## Items\n\n- [x] **1. One.** Make it run; see run/evidence/a.txt. <!-- id: ab12 -->\n"),
+    );
+    file("rules.json", &layout_3_rules());
+    file(
+        "README.md",
+        "# Page\n\n[log](run/shift-log.md) [built](helpers/helper-ab12/run/worker-output.log)\n",
+    );
+    file(
+        "receipts/01-one-ab12.md",
+        "# 1. One\n\n[proof](<../run/evidence/a b.txt> \"it\") [log](../run/shift-log.md)\n\n## Attempts\n\n[1](01-one-ab12/attempts/attempt-1.md) [all](01-one-ab12/attempts.md)\n",
+    );
+    file(
+        "receipts/01-one-ab12/attempts.md",
+        "# Attempts at 1. One\n\n| Attempt | Worked by | Run | Branch | Commits | Ended | Its account |\n| ---: | --- | --- | --- | ---: | --- | --- |\n| 1 | claude | night-attempt1-ab12 | night-attempt1-ab12 | 1 | ended | attempts/attempt-1.md |\n\n[log](../../run/shift-log.md)\n",
+    );
+    file(
+        "receipts/01-one-ab12/attempts/attempt-1.md",
+        "what 1 built, in [the log](../../../run/shift-log.md)\n",
+    );
+    file("run/attempts-told", "1\n");
+    file(
+        "helpers/attempt1-ab12/run/helper",
+        "parent=night\nitem=ab12\nrole=attempt1\n",
+    );
+    file(
+        "inbox/messages.md",
+        "# Messages\n\nprivate, see [log](../run/shift-log.md)\n",
+    );
+    file("run/evidence/a.txt", "proof\n");
+    file("run/evidence/a b.txt", "proof\n");
+    file("run/shift-log.md", "- started\n");
+    file(
+        "run/shift-policy.json",
+        "{\"workers\": {\"helper\": {\"host\": \"cursor\"}}}\n",
+    );
+    file(
+        "helpers/helper-ab12/run/helper",
+        "parent=night\nitem=ab12\nrole=helper\n",
+    );
+    file("helpers/helper-ab12/run/worker-output.log", "built\n");
+    file(
+        "helpers/helper-ab12/run/worker-result",
+        &format!(
+            "host=claude\noutput={state}/{folder}/helpers/helper-ab12/run/worker-output.log\n"
+        ),
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        "../run/shift-log.md",
+        p.state().join(folder).join("receipts/log-link"),
+    )
+    .expect("the link is made");
+}
+
+/// One project with everything a migration carries: a live shift, waiting plans with a record and
+/// a thread, a plan record of a started shift, and filed shifts of each kind.
+fn whole(name: &str) -> Project {
+    let p = Project::new(name);
+    let init = Command::new("git")
+        .arg("-C")
+        .arg(&p.0)
+        .args(["init", "-q"])
+        .status()
+        .expect("git runs");
+    assert!(init.success());
+    p.file("state-version", "3\n");
+    p.file("rules.json", &layout_3_rules());
+    p.file(".gitignore", IGNORES);
+    p.file("run/scheduled.log", "- fired\n");
+    p.file("decisions.md", "# Decisions\n\n[log](runs/night/run/shift-log.md) <a href=\"archive/2026-12-01/runs/day/README.md\">day</a>\n");
+    shift(&p, "runs/night", "Night");
+    p.file("runs/.DS_Store", "finder");
+
+    let plan = "# Punch List — Export\n\n## Items\n\n- [ ] **1. Write it.**\n";
+    p.file("staging/plans/export.md", plan);
+    let revision = crate::plan_record::revision(plan);
+    let said = format!("- proposed · Mina · 2026-12-01 10:00 (UTC+04:00) · revision {revision}\n");
+    p.file("staging/records/export.md", &format!("# Record\n\n{said}"));
+    p.file("staging/decisions/skip.md", &format!("# Skip\n\n{said}"));
+    p.file(
+        "staging/records/tonight.md",
+        "# Record\n\n- started · Mina · 2026-12-02 · run night\n",
+    );
+
+    brief(&p, "archive/2026-12-01/runs/day", "Day");
+    p.file("archive/2026-12-01/.shift-id", "aaaa1111\n");
+    p.file("archive/2026-12-01/runs/day/.shift-id", "aaaa1111\n");
+    p.file(
+        "archive/2026-12-01/notes.md",
+        "# Notes\n\n[day](runs/day/README.md)\n",
+    );
+    p.file("archive/2026-12-01/runs/.DS_Store", "finder");
+    p.file("archive/2026-12-01/.DS_Store", "finder too");
+    // Two shifts with identities of their own, the first one's folder already its name.
+    shift(&p, "archive/dusk-bbbb22/runs/dusk", "Dusk");
+    brief(&p, "archive/dusk-bbbb22/runs/dawn", "Dawn");
+    p.file("archive/dusk-bbbb22/runs/dusk/.shift-id", "bbbb2222\n");
+    p.file("archive/dusk-bbbb22/runs/dawn/.shift-id", "cccc3333\n");
+    // Two shifts nothing tells apart.
+    brief(&p, "archive/2026-12-04/runs/a", "A");
+    brief(&p, "archive/2026-12-04/runs/b", "B");
+    p.file("archive/2026-10-01/.shift-id", "dddd4444\n");
+    p.file("archive/2026-10-01/punch-list.md", "# Punch List — Old\n");
+    p.file("archive/2026-10-01/run/shift-log.md", "- old\n");
+    p.file("archive/history-index.md", "# History\n\n[day](2026-12-01/runs/day/README.md) [dawn](dusk-bbbb22/runs/dawn/README.md) [old](2026-10-01/run/shift-log.md)\n");
+    p
+}
+
+/// How many changes a whole apply makes, and the state folder it leaves.
+fn uninterrupted() -> (usize, BTreeMap<String, String>) {
+    let p = whole("whole");
+    let changes = changes_of(&p);
+    (changes, p.tree())
+}
+
+/// Finish the migration of `p` and count the changes it took.
+fn changes_of(p: &Project) -> usize {
+    let site = p.site();
+    let planned = plan(&site).expect("the plan is made");
+    let root = p.state();
+    let disk = Disk::cut_after(&root, &journal_path(&site), usize::MAX);
+    take(&site, &planned, &disk).expect("the apply finishes");
+    usize::MAX - disk.left().expect("the disk counts")
+}
+
+/// Whether the file at `rel` is one only its owner may see, wherever the migration has it just now.
+/// A write is prepared in a file of its own; what it holds says whose it is.
+fn private(p: &Project, rel: &str) -> bool {
+    let journal = journal_path(&p.site());
+    if rel == format!("{journal}.new") {
+        let text = fs::read_to_string(p.state().join(rel)).expect("the prepared file reads");
+        return text != "4\n" && !text.starts_with(IGNORES);
+    }
+    let in_folder = |name: &str| rel.split('/').any(|s| s == name);
+    in_folder("run")
+        || in_folder("runtime")
+        || (rel.ends_with("inbox/messages.md") && !rel.starts_with("archive/"))
+        || rel == journal
+}
+
+#[test]
+fn an_apply_that_ends_at_any_change_is_finished_whole() {
+    let (changes, finished) = uninterrupted();
+    assert!(
+        changes > 60,
+        "the project moves what a real one does: {changes}"
+    );
+    // Each end is a project of its own, so several are tried at once.
+    let next = AtomicUsize::new(0);
+    let tried = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| loop {
+                let at = next.fetch_add(1, Ordering::Relaxed);
+                if at >= changes {
+                    break;
+                }
+                ends_at(at, &finished);
+                tried.fetch_add(1, Ordering::Relaxed);
+            });
+        }
+    });
+    assert_eq!(tried.into_inner(), changes, "every change was an end once");
+}
+
+/// An apply that ends after `at` changes shows Git nothing private, and the next one leaves the
+/// project `finished`.
+fn ends_at(at: usize, finished: &BTreeMap<String, String>) {
+    let p = whole("cut");
+    let shown = |when: &str| {
+        let files: Vec<String> = p.shown().into_iter().filter(|f| private(&p, f)).collect();
+        assert!(
+            files.is_empty(),
+            "Git sees private files {when} (change {at}): {files:?}"
+        );
+    };
+    shown("before the apply");
+    assert!(!p.apply(at), "the apply ends at change {at}");
+    shown("once it ended");
+    assert!(
+        p.apply(usize::MAX),
+        "the next apply finishes from change {at}"
+    );
+    shown("once it finished");
+    same(&p.tree(), finished, &format!("ended at change {at}"));
+    done(&p, at);
+}
+
+/// Nothing is left to do, and nothing is left behind.
+fn done(p: &Project, at: usize) {
+    let site = p.site();
+    let again = plan(&site).expect("the plan is made");
+    assert!(
+        again.steps.list.is_empty() && again.steps.marker.is_none() && again.steps.hold.is_none(),
+        "the migration is done, ended at change {at}: {:#?}",
+        again.records
+    );
+    assert!(!entry(&p.state().join(journal_path(&site))));
+}
+
+/// A project of the first layout, with its one shift's records at the top.
+fn first_layout(name: &str) -> Project {
+    let p = Project::new(name);
+    p.file("punch-list.md", "# Punch List — Night\n\n## Items\n\n- [x] **1. One.** See [it](receipts/01-one.md) and snag-log.md.\n");
+    p.file("snag-log.md", "# Snags\n\n[log](shift-log.md)\n");
+    p.file(
+        "receipts/01-one.md",
+        "# 1. One\n\n[list](../punch-list.md) [proof](../evidence/a.txt)\n",
+    );
+    p.file("shift-log.md", "- started\n");
+    p.file("scheduled.log", "- fired\n");
+    p.file("evidence/a.txt", "proof\n");
+    p.file("usage-abc/readings.jsonl", "{}\n");
+    p.file("staging/plans/export.md", "# Punch List — Export\n");
+    p.file("rules.json", &layout_3_rules());
+    p
+}
+
+#[test]
+fn a_project_of_the_first_layout_is_finished_whole_too() {
+    let p = first_layout("first");
+    let changes = changes_of(&p);
+    let finished = p.tree();
+    assert!(finished.contains_key("shifts/night/runtime/evidence/a.txt"));
+    for at in 0..changes {
+        let p = first_layout("first-cut");
+        assert!(!p.apply(at), "the apply ends at change {at}");
+        assert!(p.apply(usize::MAX), "it finishes from change {at}");
+        same(&p.tree(), &finished, &format!("ended at change {at}"));
+        done(&p, at);
+    }
+}
+
+#[test]
+fn an_apply_that_ends_again_and_again_still_finishes() {
+    let (changes, finished) = uninterrupted();
+    for stride in [2, 3, 7] {
+        let p = whole("again");
+        let mut applies = 1;
+        // A write takes two changes, so each apply of two or more gets somewhere.
+        while !p.apply(stride) {
+            applies += 1;
+            assert!(applies <= changes, "each apply gets further");
+        }
+        same(
+            &p.tree(),
+            &finished,
+            &format!("{applies} applies of {stride} changes"),
+        );
+        done(&p, applies);
+    }
+}
+
+#[test]
+fn what_the_owner_writes_between_two_applies_is_kept() {
+    let (changes, _) = uninterrupted();
+    for at in (0..changes).step_by(9) {
+        let p = whole("between");
+        assert!(!p.apply(at));
+        let page = ["runs/night/README.md", "shifts/night/README.md"]
+            .map(|rel| p.state().join(rel))
+            .into_iter()
+            .find(|f| f.is_file())
+            .expect("the page is somewhere");
+        let text = fs::read_to_string(&page).expect("the page reads");
+        fs::write(&page, format!("# Mine\n{text}and mine\n")).expect("the owner writes");
+        assert!(p.apply(usize::MAX), "ended at change {at}");
+        let page = fs::read_to_string(p.state().join("shifts/night/README.md")).expect("it reads");
+        assert_eq!(
+            page,
+            "# Mine\n# Page\n\n[log](runtime/shift-log.md) [built](agents/builder-ab12/runtime/worker-output.log)\nand mine\n",
+            "ended at change {at}"
+        );
+    }
+}
+
+#[test]
+fn the_finished_project_is_whole() {
+    let (_, tree) = uninterrupted();
+    let has = |rel: &str| tree.contains_key(rel);
+    for rel in [
+        "shifts/night/agents/builder-ab12/runtime/worker-output.log",
+        "shifts/night/agents/builder1-ab12/runtime/helper",
+        "shifts/night/receipts/01-one-ab12/competition.md",
+        "shifts/night/receipts/01-one-ab12/candidates/candidate-1.md",
+        "shifts/night/runtime/competition-told",
+        "archive/dusk-bbbb22/receipts/01-one-ab12/candidates/candidate-1.md",
+        "archive/dusk-bbbb22/runtime/competition-told",
+        "shifts/night/plan-record.md",
+        "plans/export/plan-record.md",
+        "plans/export/decisions/skip.md",
+        "archive/day-aaaa11/.shift-id",
+        "archive/day-aaaa11/.shift-id-2",
+        "archive/day-aaaa11/notes.md",
+        "archive/dusk-bbbb22/runtime/shift-log.md",
+        "archive/dawn-cccc33/runtime/shift-log.md",
+        "archive/2026-12-04/runs/a/run/shift-log.md",
+        "archive/2026-10-01/runtime/shift-log.md",
+    ] {
+        assert!(has(rel), "{rel} is there");
+    }
+    for rel in [
+        "runs",
+        "run",
+        "archive/2026-12-01",
+        "archive/dusk-bbbb22/runs",
+        "staging/plans",
+    ] {
+        assert!(!has(rel), "{rel} is gone");
+    }
+    links_open(&tree);
+}
+
+/// Every link of the finished project opens.
+fn links_open(tree: &BTreeMap<String, String>) {
+    let link =
+        regex::Regex::new(r#"\]\(<?([^)>"]+?)>?(?: "[^"]*")?\)|href="([^"]+)""#).expect("compiles");
+    let mut checked = 0;
+    for (rel, text) in tree {
+        let dir = rel.rsplit_once('/').map_or("", |(d, _)| d);
+        let mut targets: Vec<String> = Vec::new();
+        if let Some(to) = text.strip_prefix("-> ") {
+            targets.push(to.to_owned());
+        } else if Path::new(rel).extension().is_some_and(|e| e == "md") {
+            targets.extend(
+                link.captures_iter(text)
+                    .filter_map(|c| c.get(1).or_else(|| c.get(2)).map(|m| m.as_str().to_owned())),
+            );
+        }
+        for to in targets {
+            let at = nightshift_domain::migrate::resolve(dir, &to);
+            assert!(tree.contains_key(&at), "{rel} links to {to}");
+            checked += 1;
+        }
+    }
+    assert!(
+        checked > 20,
+        "the project links as a real one does: {checked}"
+    );
+}

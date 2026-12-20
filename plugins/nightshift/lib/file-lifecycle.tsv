@@ -96,6 +96,7 @@ repository-worktrees	operational	core	each worktree is released	-	kept
 roster	historical	core	kept with the project, never rewritten	-	kept
 rules	personal	owner	the owner's own file	-	kept
 scheduled-log	historical	host	kept until the owner clears it	schedules	kept
+schedule-starts	historical	core	kept until the owner removes the schedule	schedules	kept
 schedules	personal	owner	the owner's own folder	-	kept
 session	operational	core	removed when the shift ends	-	kept
 session-end	temporary	core	the next session starts	-	shift-ended

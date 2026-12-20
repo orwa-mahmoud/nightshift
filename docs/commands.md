@@ -238,9 +238,10 @@ Markdown record. They start nothing and register nothing. `--at`, `--list`, `--r
 `--preflight` are unchanged, and on Windows `ns.ps1 schedule` takes the same verbs and flags.
 
 A project schedule is one file in that project's `.nightshift/schedules/`. A person-wide schedule
-is one file in the per-user Nightshift folder, under `schedules/`. Each run is a file under
-`schedules/runs/<schedule-id>/`, with when it started and ended, how it ended, and the time and
-tokens it used. A missed time is a run whose outcome is `missed`.
+is one file in the per-user Nightshift folder, under `schedules/`. Each start is a file under
+`schedules/starts/<schedule-id>/`, with when it started and ended, how it ended, and the time and
+tokens it used. A plan's start names the shift it began, a prompt's the conversation. A missed time
+is a start whose outcome is `missed`.
 
 ```text
 ns schedule add --name Morning --cadence daily --time 04:05 --prompt "Review open pull requests"
@@ -252,6 +253,7 @@ ns schedule pause ID --until 2026-12-31
 ns schedule resume ID
 ns schedule add --schedule ID --outcome missed --started 2026-12-06T00:00:00Z
 ns schedule list --schedule ID
+ns schedule show --start START-ID
 ns schedule remove ID
 ```
 

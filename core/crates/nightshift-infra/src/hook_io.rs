@@ -39,6 +39,8 @@ pub struct HookInput {
     pub prompt: String,
     pub source: String,
     pub command_name: String,
+    /// What the owner typed after the command.
+    pub command_args: String,
     /// The subagent a subagent hook fired for, and its own transcript.
     pub agent_id: String,
     pub agent_transcript: String,
@@ -231,6 +233,7 @@ pub fn parse_input(host: &str, raw: String) -> HookInput {
         prompt: get(&desc(host, "IN_PROMPT")),
         source: get(".source"),
         command_name: get(".command_name"),
+        command_args: get(".command_args"),
         agent_id: get(".agent_id"),
         agent_transcript: get(".agent_transcript_path"),
         raw,

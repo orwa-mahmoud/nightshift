@@ -321,10 +321,9 @@ pub fn covers(pattern: &str, path: &str) -> bool {
     pattern.len() <= path.len() && pattern.iter().zip(&path).all(|(p, s)| *p == "*" || p == s)
 }
 
-fn escaped(path: &str, literal: bool) -> String {
-    if !literal {
-        return path.to_owned();
-    }
+/// `path` as an ignore line that names it and nothing else.
+#[must_use]
+pub fn literal(path: &str) -> String {
     let mut out = String::new();
     for c in path.chars() {
         if matches!(c, '\\' | '*' | '?' | '[' | '!' | '#') {
@@ -333,6 +332,14 @@ fn escaped(path: &str, literal: bool) -> String {
         out.push(c);
     }
     out
+}
+
+fn escaped(path: &str, named: bool) -> String {
+    if named {
+        literal(path)
+    } else {
+        path.to_owned()
+    }
 }
 
 /// Nightshift's block for `choices`, carried out over `targets` in order: each choice recorded,
