@@ -436,12 +436,12 @@ pub(super) fn release_shift_worktree(site: &Site) {
             || shift == ended_field(site, "shiftId")
             || shift == work_target::SHIFT_CONTINUED)
     {
-        report_release(release(&record, "shift"));
+        report_release(release(site.workspace(), &record, "shift"));
     }
 }
 
 /// Each agent folder of a finished run, once it is inside the run.
-pub(super) fn release_agents(run_dir: &Path) {
+pub(super) fn release_agents(workspace: &Path, run_dir: &Path) {
     let agents = run_dir.join(nightshift_domain::layout::AGENTS_FOLDER);
     if !is_plain_folder(&agents) {
         return;
@@ -460,6 +460,7 @@ pub(super) fn release_agents(run_dir: &Path) {
             .is_some_and(|n| n.to_string_lossy().starts_with("review-"));
         let kind = if reviewer { "reviewer" } else { "helper" };
         report_release(release(
+            workspace,
             &dir.join(nightshift_domain::layout::RUNTIME_FOLDER)
                 .join("shift-worktree"),
             kind,
