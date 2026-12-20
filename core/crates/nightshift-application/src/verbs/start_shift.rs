@@ -776,25 +776,11 @@ fn opening(o: &Opts) -> Result<Site, u8> {
             Some("run Setup in the project first"),
         ));
     };
-    let version = nightshift_domain::layout::layout_version(site.state());
-    if version < nightshift_domain::layout::LAYOUT_VERSION {
-        return Err(super::refuse(
-            &format!(
-                "layout this project is on layout {version}; move it to layout {} with ns migrate-state --apply, then run this again",
-                nightshift_domain::layout::LAYOUT_VERSION
-            ),
-            None,
-        ));
-    }
-    match migrate::left_behind(&site) {
+    match migrate::due(&site) {
         Ok(None) => {}
-        Ok(Some(place)) => {
-            return Err(super::refuse(
-                &format!("layout this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"),
-                None,
-            ));
+        Ok(Some(why)) | Err(why) => {
+            return Err(super::refuse(&format!("layout {why}"), None));
         }
-        Err(why) => return Err(super::refuse(&format!("layout {why}"), None)),
     }
     if !o.settings.is_empty() {
         let problems = rules_check::member_problems(&site, &o.settings);

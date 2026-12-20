@@ -10,9 +10,11 @@
   "listFile": "{{path}} से पढ़ा गया",
   "state": {
     "ready": "तैयार",
+    "older": "माइग्रेट करना बाकी",
     "missing": "फ़ोल्डर नहीं मिला",
     "not-set-up": "सेटअप नहीं"
   },
+  "older": "यह परियोजना Nightshift के पिछले संस्करण ने सेट की थी। इसमें चल रही कोई भी शिफ़्ट रोकें, फिर इसके फ़ोल्डर में यह चलाएँ:",
   "plugin": {
     "installed": "Nightshift {{version}} मिला",
     "installedNoVersion": "Nightshift मिला",

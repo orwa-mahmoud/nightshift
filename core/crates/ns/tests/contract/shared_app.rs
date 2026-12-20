@@ -198,6 +198,23 @@ fn a_second_start_opens_the_running_app_at_its_own_project_or_plan() {
 }
 
 #[test]
+fn a_plan_of_a_project_on_an_earlier_layout_is_answered_with_the_migration() {
+    let p = Person::new("shared-app-older");
+    let records = p.f.project.join("keel/.nightshift");
+    std::fs::write(records.join("state-version"), "3\n").expect("its version");
+    std::fs::create_dir_all(records.join("staging/plans")).expect("the earlier folder");
+    std::fs::rename(
+        records.join("plans/night-work/punch-list.md"),
+        records.join("staging/plans/night-work.md"),
+    )
+    .expect("a plan where that layout keeps it");
+    let (code, link, said) = p.opens("keel", &["--plan", "Night Work"]);
+    assert_eq!((code, link), (1, None), "{said}");
+    assert!(said.contains("ns migrate-state --apply"), "{said}");
+    assert!(!said.contains("no waiting plan"), "{said}");
+}
+
+#[test]
 fn starts_at_the_same_instant_make_one_server() {
     let mut p = Person::new("shared-app-race");
     let starts: Vec<Child> = (0..6)

@@ -994,6 +994,24 @@ pub fn left_behind(site: &Site) -> Result<Option<String>, String> {
     }))
 }
 
+/// What to tell somebody whose project has to be migrated before a shift of it starts: it is on an
+/// earlier layout, or this clone pulled a migration and its own private files are still to follow.
+/// `None` for a project that is where this version keeps it.
+///
+/// # Errors
+/// As [`plan`].
+pub fn due(site: &Site) -> Result<Option<String>, String> {
+    if kind(site.workspace()) == StateKind::Legacy {
+        let version = crate::state_dir::version_text(site).unwrap_or_default();
+        return Ok(Some(format!(
+            "this project is on layout {version}; move it to layout {LAYOUT_VERSION} with ns migrate-state --apply, then run this again"
+        )));
+    }
+    Ok(left_behind(site)?.map(|place| format!(
+        "this clone keeps private files at their earlier places ({place}); join them to the records it pulled with ns migrate-state --apply, then run this again"
+    )))
+}
+
 /// Where the journal is kept, relative to the state folder.
 fn journal_path(site: &Site) -> String {
     site.table()

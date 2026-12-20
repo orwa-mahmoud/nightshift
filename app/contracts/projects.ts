@@ -1,5 +1,7 @@
 export const PROJECT_STATES = {
   ready: "ready",
+  /** It holds the records of an earlier version: `ns migrate-state --apply` moves them, and nothing of it is read before. */
+  older: "older",
   missing: "missing",
   notSetUp: "not-set-up",
 } as const;

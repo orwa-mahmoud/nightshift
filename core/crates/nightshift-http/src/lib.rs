@@ -25,7 +25,8 @@ use nightshift_application::app::look_up::LookUp;
 use nightshift_application::app::schedules::Scheduler;
 use nightshift_application::app::skills::Skills;
 use nightshift_application::app::{catalog, connectors, contract, find, plans, projects, settings};
-use nightshift_infra::workspace;
+use nightshift_infra::site::Site;
+use nightshift_infra::{migrate, workspace};
 use tiny_http::{Request, Server};
 
 pub use answer::Answer;
@@ -247,6 +248,11 @@ fn page_to_open(options: &Options) -> Result<String, String> {
     let Some(wanted) = options.plan else {
         return Ok(find::project_path(&project.id));
     };
+    let site = Site::open(&root, None)
+        .map_err(|e| format!("the records of {} cannot be read: {e}", project.name))?;
+    if let Some(why) = migrate::due(&site)? {
+        return Err(why);
+    }
     let waiting = plans::plans(&root)
         .map_err(|e| format!("the plans of {} cannot be read: {e:?}", project.name))?;
     let plan = waiting
