@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [trace, plain, disk, git, both]
+        mode: [part, part-disk]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,52 +31,30 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
         run: |
-          $ErrorActionPreference = 'Continue'
-          function Took($name, $n, $block) {
-            $t = [Diagnostics.Stopwatch]::StartNew()
-            for ($i = 0; $i -lt $n; $i++) { & $block | Out-Null }
-            "{0,-34} {1,8:n1} ms" -f $name, ($t.Elapsed.TotalMilliseconds / $n)
-          }
-          "cores $env:NUMBER_OF_PROCESSORS TEMP $env:TEMP RUNNER_TEMP $env:RUNNER_TEMP"
-          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AMRunningMode | Format-List
-          Get-Command git, bash, sh, perl, powershell -All -ErrorAction SilentlyContinue | Format-Table Source
-          $ns = (Resolve-Path target/debug/ns.exe).Path
-          Took 'git cmd' 20 { & 'C:\Program Files\Git\cmd\git.exe' rev-parse HEAD }
-          Took 'git bin' 20 { & 'C:\Program Files\Git\bin\git.exe' rev-parse HEAD }
-          Took 'git ucrt64' 20 { & 'C:\Program Files\Git\ucrt64\bin\git.exe' rev-parse HEAD }
-          Took 'ns' 20 { & $ns nothing 2>$null }
-          Set-Content "$env:TEMP\x" x
-          Took 'icacls' 20 { icacls.exe "$env:TEMP\x" /inheritance:r /grant:r "$($env:USERNAME):F" '*S-1-5-18:F' }
-          Took 'powershell' 5 { powershell.exe -NoProfile -NonInteractive -Command 'exit 0' }
-          Took 'powershell wmi' 5 { powershell.exe -NoProfile -NonInteractive -Command '([wmisearcher]"SELECT ProcessId, CommandLine FROM Win32_Process").Get() | Out-Null' }
-          Took 'bash' 5 { & 'C:\Program Files\Git\bin\bash.exe' -c 'exit 0' }
-          foreach ($at in $env:TEMP, $env:RUNNER_TEMP) {
-            Took "200 files $at" 3 { $d = "$at\f$(Get-Random)"; mkdir $d; 0..199 | ForEach-Object { [IO.File]::WriteAllText("$d\$_", 'x') }; Remove-Item -Recurse $d }
-          }
-          if ($env:MODE -in 'disk', 'both') { $env:TEMP = $env:TMP = $env:RUNNER_TEMP }
-          if ($env:MODE -in 'git', 'both') { $env:PATH = "C:\Program Files\Git\ucrt64\bin;$env:PATH" }
-          if ($env:MODE -eq 'trace') {
-            auditpol /set /subcategory:"Process Creation" /success:enable | Out-Null
-            auditpol /set /subcategory:"Process Termination" /success:enable | Out-Null
-            reg add 'HKLM\Software\Microsoft\Windows\CurrentVersion\Policies\System\Audit' /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f | Out-Null
-            wevtutil sl Security /ms:1073741824
-          }
+          if ($env:MODE -eq 'part-disk') { $env:TEMP = $env:TMP = $env:RUNNER_TEMP; $env:PATH = "C:\Program Files\Git\ucrt64\bin;$env:PATH" }
           $exe = (Get-ChildItem target/debug/build/ns -Recurse -Filter 'contract-*.exe' | Select-Object -First 1).FullName
           Set-Location crates/ns
-          foreach ($test in 'workspace_shift::each_builder_has_an_index_and_resources_that_are_torn_down_once', 'workspace_shift::a_vote_is_for_a_candidates_commits_in_every_repository') {
-            $from = Get-Date
-            & $exe --exact $test | Select-String 'test result'
-            if ($env:MODE -ne 'trace') { continue }
-            $ran = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688, 4689; StartTime = $from } -Oldest
-            $open = @{}
-            $rows = foreach ($e in $ran) {
-              if ($e.Id -eq 4688) { $open[$e.Properties[4].Value] = $e; continue }
-              $s = $open[$e.Properties[5].Value]
-              if ($s) { [pscustomobject]@{ At = ($s.TimeCreated - $from).TotalSeconds; Ms = ($e.TimeCreated - $s.TimeCreated).TotalMilliseconds; Name = (Split-Path $s.Properties[5].Value -Leaf); Line = $s.Properties[8].Value } }
-            }
-            $rows | Group-Object Name | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Count = $_.Count; TotalMs = [int]($_.Group | Measure-Object Ms -Sum).Sum; Average = [int]($_.Group | Measure-Object Ms -Average).Average } } | Sort-Object TotalMs -Descending | Format-Table
-            $rows | Sort-Object Ms -Descending | Select-Object -First 45 | ForEach-Object { '{0,7:n1}s {1,7:n0}ms {2} {3}' -f $_.At, $_.Ms, $_.Name, $_.Line.Substring(0, [Math]::Min(260, $_.Line.Length)) }
-            "--- sequence"
-            $rows | Sort-Object At | Select-Object -First 160 | ForEach-Object { '{0,7:n2}s {1,6:n0}ms {2}' -f $_.At, $_.Ms, $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
+          $all = @(& $exe --list --format terse | Where-Object { $_ -match ': test$' } | ForEach-Object { $_ -replace ': test$', '' })
+          $mine = @(for ($i = 0; $i -lt $all.Count; $i += 4) { $all[$i] })
+          $before = @(Get-Process).Id
+          $run = Start-Process $exe -ArgumentList (@('--exact') + $mine) -NoNewWindow -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\out.txt"
+          $start = Get-Date
+          function Used {
+            $h = @{}
+            foreach ($p in Get-Process) { try { $h[$p.Id] = @($p.ProcessName, $p.TotalProcessorTime.TotalSeconds) } catch { $h[$p.Id] = @($p.ProcessName, 0) } }
+            $h
           }
+          $was = Used
+          while (-not $run.HasExited -and ((Get-Date) - $start).TotalSeconds -lt 900) {
+            Start-Sleep 30
+            $now = Used
+            "=== $([int]((Get-Date) - $start).TotalSeconds)s tests done $(@(Select-String -Path "$env:RUNNER_TEMP\out.txt" -Pattern ' \.\.\. ').Count) load $((Get-CimInstance Win32_Processor).LoadPercentage) disk $([int](Get-Counter '\PhysicalDisk(_Total)\Avg. Disk Queue Length').CounterSamples[0].CookedValue)"
+            ($now.Values | Group-Object { $_[0] } | Where-Object Count -gt 3 | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' '
+            $now.GetEnumerator() | ForEach-Object { [pscustomobject]@{ Id = $_.Key; Name = $_.Value[0]; Cpu = $_.Value[1] - $(if ($was[$_.Key]) { $was[$_.Key][1] } else { 0 }) } } | Sort-Object Cpu -Descending | Select-Object -First 7 | ForEach-Object { "   {0} {1} {2:n1}s" -f $_.Id, $_.Name, $_.Cpu }
+            $was = $now
+          }
+          "=== over after $([int]((Get-Date) - $start).TotalSeconds)s"
+          Get-Content "$env:RUNNER_TEMP\out.txt" | Select-String 'result|FAILED'
+          "=== left running"
+          Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -notin $before } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) cpu $([int](($_.KernelModeTime + $_.UserModeTime) / 1e7))s $($_.CommandLine)".Substring(0, [Math]::Min(330, "$($_.ProcessId) parent $($_.ParentProcessId) cpu $([int](($_.KernelModeTime + $_.UserModeTime) / 1e7))s $($_.CommandLine)".Length)) }
           exit 0
