@@ -13,6 +13,7 @@ use crate::calendar::{civil_from_days, days_from_civil, month_days};
 use crate::leaving::{self, Left, Why};
 use crate::run_records::{agent_dir_parts, agent_name_parts, items, AgentRole, RunItem};
 use crate::session_spend::{self, Spend};
+use crate::shift_history::History;
 use crate::worker_seats::Seat as WorkerSeat;
 
 /// What a moment is.
@@ -458,10 +459,21 @@ fn from_pauses(text: Option<&str>, into: &mut Vec<Draft>) {
     }
 }
 
-fn from_resumes(text: Option<&str>, into: &mut Vec<Draft>) {
-    for line in lines(text) {
+/// Work seen again after a gap: the shift started again when the gap was a pause of the shift, and
+/// was revived otherwise.
+fn from_resumes(records: &Records, into: &mut Vec<Draft>) {
+    let text = |t: &Option<String>| t.clone().unwrap_or_default();
+    let history = History::read(
+        &text(&records.marks),
+        &text(&records.resumes),
+        &text(&records.pauses),
+        (None, None),
+    );
+    for line in lines(records.resumes.as_deref()) {
         if let Some(at) = epoch(line.split('\t').next()) {
-            into.push(Draft::at(Kind::Revival, at, None));
+            let again = history.pauses.iter().any(|p| p.to == Some(at));
+            let kind = if again { Kind::Start } else { Kind::Revival };
+            into.push(Draft::at(kind, at, None));
         }
     }
 }
@@ -751,7 +763,7 @@ pub fn build(records: &Records, kind_word: impl Fn(Kind) -> String) -> Vec<Momen
     from_shift_log(records.shift_log.as_deref(), &idx, &mut drafts);
     from_marks(records.marks.as_deref(), &idx, &mut drafts);
     from_pauses(records.pauses.as_deref(), &mut drafts);
-    from_resumes(records.resumes.as_deref(), &mut drafts);
+    from_resumes(records, &mut drafts);
     for (name, text) in &records.receipts {
         from_sessions(name, text, true, &idx, &mut drafts);
     }

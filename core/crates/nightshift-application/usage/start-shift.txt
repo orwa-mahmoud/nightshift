@@ -1,6 +1,6 @@
-ns start-shift — start a named plan as a shift of its own.
+ns start-shift — start a named plan as a shift of its own, or go on with a paused shift.
 
-  ns start-shift --project DIR --plan NAME [--host claude|codex|cursor] [--background] [--settings NAME]
+  ns start-shift --project DIR (--plan NAME | --shift NAME) [--host claude|codex|cursor] [--background] [--settings NAME]
                [--branch NAME] [--model NAME] [--effort LEVEL] [-- CLI-arg...]
 
 --branch names the branch the shift works on: the checkout's current one, an existing work branch,
@@ -29,6 +29,11 @@ and the Start preflight, snapshot and worktree phases run for it. A failed step 
 owner's checkout and index as they were, and running this again with the plan's name or its
 identity finishes that shift instead of making a second one. A project on an earlier layout is
 refused with the migration command.
+
+A paused shift goes on in place: the same folder, worktrees, punch list and history. --shift names
+it by its folder. --plan finds it too, by its plan's identity, or by its name when one live shift
+alone has that name; with several the command lists them and starts none. A finished shift is not
+started again: its plan written anew starts as another shift.
 
 Without --background, Start continues in the conversation that asked, with NIGHTSHIFT_SHIFT set
 to the name printed here. With --background, this arms the shift, takes its lease for a headless

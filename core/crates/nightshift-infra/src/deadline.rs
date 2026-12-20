@@ -22,6 +22,8 @@ use crate::{shift_log, write};
 /// How often the site lock is tried, a fifth of a second apart.
 const LOCK_TRIES: u32 = 50;
 const SECONDS_PER_HOUR: i64 = 3_600;
+const NO_DEADLINE: &str =
+    "this shift has no deadline: it ends when its last item is done, so there is nothing to extend";
 
 /// How much later the owner asked the deadline to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +58,16 @@ struct Change {
 impl Change {
     fn to_json(&self) -> Value {
         json!({ "file": self.file, "policy": self.policy, "to": self.to, "ask": self.ask, "line": self.line })
+    }
+
+    /// The extension as one this call finishes.
+    fn finished(&self) -> Extended {
+        let from = self.file.into_iter().chain(self.policy).min();
+        Extended {
+            from: from.unwrap_or(self.to),
+            to: self.to,
+            finished: true,
+        }
     }
 
     fn from_json(v: &Value) -> Option<Self> {
@@ -133,6 +145,32 @@ pub fn in_force(site: &Site) -> Option<i64> {
     }
 }
 
+/// Takes a deadline that has passed out of the policy of a shift that goes on, so it does not end
+/// again at its first stop. The shift goes on without one.
+///
+/// # Errors
+/// The policy could not be read or written.
+pub fn lift_passed(site: &Site) -> Result<(), String> {
+    let Some(file) = site.path("shift-policy").filter(|p| is_plain_file(p)) else {
+        return Ok(());
+    };
+    if written_in_policy(site).is_none_or(|at| at > clock::epoch_now()) {
+        return Ok(());
+    }
+    set_in_policy(&file, Value::Null)
+}
+
+/// Puts `deadline` in the policy at `file`, everything else of it as it was.
+fn set_in_policy(file: &std::path::Path, deadline: Value) -> Result<(), String> {
+    let unread = |e: String| format!("the shift policy {} cannot be read: {e}", file.display());
+    let text = fs::read_to_string(file).map_err(|e| unread(e.to_string()))?;
+    let mut doc: Map<String, Value> =
+        serde_json::from_str(&text).map_err(|e| unread(e.to_string()))?;
+    doc.insert("deadlineEpoch".to_owned(), deadline);
+    let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
+    write::replace(file, &next).map_err(|e| failed("the shift policy", file, &e))
+}
+
 fn failed(what: &str, at: &std::path::Path, e: &io::Error) -> String {
     format!("{what} {} could not be written: {e}", at.display())
 }
@@ -148,13 +186,7 @@ fn finish(site: &Site, change: &Change) -> Result<(), String> {
     }
     let policy = site.path("shift-policy").filter(|p| p.is_file());
     if let Some(file) = policy.filter(|_| written_in_policy(site) != Some(change.to)) {
-        let text = fs::read_to_string(&file)
-            .map_err(|e| format!("the shift policy {} cannot be read: {e}", file.display()))?;
-        let mut doc: Map<String, Value> = serde_json::from_str(&text)
-            .map_err(|e| format!("the shift policy {} cannot be read: {e}", file.display()))?;
-        doc.insert("deadlineEpoch".to_owned(), change.to.into());
-        let next = nightshift_domain::json::pretty(&Value::Object(doc)) + "\n";
-        write::replace(&file, &next).map_err(|e| failed("the shift policy", &file, &e))?;
+        set_in_policy(&file, change.to.into())?;
     }
     // A finish that stopped after its line wrote it already.
     let logged = site
@@ -243,6 +275,25 @@ fn target(ask: &Ask, from: i64, now: i64) -> Result<i64, String> {
     Ok(to)
 }
 
+/// What extending the armed shift as `ask` says would do, without doing it.
+///
+/// # Errors
+/// Why it cannot be done.
+pub fn preview(site: &Site, ask: &Ask) -> Result<Extended, String> {
+    if let Some(why) = refused(site) {
+        return Err(why);
+    }
+    if let Some(change) = pending(site).filter(|c| c.ask == ask.key()) {
+        return Ok(change.finished());
+    }
+    let from = in_force(site).ok_or(NO_DEADLINE)?;
+    Ok(Extended {
+        from,
+        to: target(ask, from, clock::epoch_now())?,
+        finished: false,
+    })
+}
+
 /// Move the armed shift's deadline later, as `ask` says, in both places at once. `said` is how the
 /// owner asked, for the shift log.
 ///
@@ -269,17 +320,10 @@ pub fn extend(site: &Site, ask: &Ask, said: &str) -> Result<Extended, String> {
     if let Some(change) = pending(site) {
         finish(site, &change).map_err(|e| holds(&change, &e))?;
         if change.ask == ask.key() {
-            let from = change.file.into_iter().chain(change.policy).min();
-            return Ok(Extended {
-                from: from.unwrap_or(change.to),
-                to: change.to,
-                finished: true,
-            });
+            return Ok(change.finished());
         }
     }
-    let from = in_force(site).ok_or(
-        "this shift has no deadline: it ends when its last item is done, so there is nothing to extend",
-    )?;
+    let from = in_force(site).ok_or(NO_DEADLINE)?;
     let to = target(ask, from, clock::epoch_now())?;
     let change = Change {
         file: written_in_file(site),

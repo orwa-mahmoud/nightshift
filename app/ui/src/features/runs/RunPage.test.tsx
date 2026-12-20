@@ -1,5 +1,6 @@
 import type { RunDetail } from "@contracts/runs";
-import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES } from "@contracts/runs";
+import { DIFF_PROBLEMS, ITEM_STATES, MESSAGE_SENDERS, RECEIPT_KINDS, RUN_PLACES, RUN_ROLES, RUN_STATES, WAITING_CHANGES } from "@contracts/runs";
+import { PERSON_CLICK_HEADER } from "@contracts/delegation";
 import { TIMELINE_KINDS } from "@contracts/timeline";
 import { ActionCatalog } from "@shared/catalog/catalog";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -49,6 +50,7 @@ const RUN: RunDetail = {
   review: { findings: [], first: [], recordedOrder: false },
   reviews: [],
   attempts: [],
+  waitingChanges: [],
 };
 
 const RECEIPT = "# 1. Drop empty log lines.\n\n<!-- nightshift:nav -->\n[Index](./README.md)\n<!-- /nightshift:nav -->\n\nA blank line is no longer kept.\n\n<!-- session-data\nb22d 1 2 ticked\n-->\n";
@@ -97,6 +99,36 @@ describe("the run page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => { expect(sent).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/messages", body: { text: "Keep going." } }]); });
     expect(screen.queryByText("Allow this change?")).toBeNull();
+  });
+
+  it("puts a change an agent asks for to the person, and makes it only on their own click", async () => {
+    let waiting: RunDetail["waitingChanges"] = [];
+    const asked: { url: string; body: unknown; person: boolean }[] = [];
+    stubFetch(({ url, method, body, headers }) => {
+      if (method === "POST") {
+        asked.push({ url, body, person: headers.get(PERSON_CLICK_HEADER) === "1" });
+        waiting = url.endsWith("/rule") ? [{ id: "c1", question: "Change it?", at: 1, kind: WAITING_CHANGES.rule, rule: "elevation.daemons.policy", value: "allow", scope: "shift" }] : [];
+        return json({ outcome: "waiting", runId: "tidy-logs" });
+      }
+      if (url.endsWith("/runs/tidy-logs")) return json({ ...RUN, waitingChanges: waiting });
+      return new Response(null, { status: 204 });
+    });
+    const catalog = start();
+    await screen.findByTestId("run-messages");
+    expect(screen.queryByTestId("waiting-changes")).toBeNull();
+
+    const args = { rule: "elevation.daemons.policy", value: "allow", scope: "shift" };
+    const receipt = await catalog.execute({ key: "run.rule", args, idempotencyKey: "agent-1" });
+    expect(receipt.status).toBe("executed");
+    expect(asked).toEqual([{ url: "/api/projects/p1/runs/tidy-logs/rule", body: { rule: "elevation.daemons.policy", scope: "shift", value: "allow" }, person: false }]);
+    const card = await screen.findByTestId("waiting-changes");
+    expect(card).toHaveTextContent(/elevation\.daemons\.policy.*allow.*this shift only/);
+
+    const byAgent = await catalog.execute({ key: "run.change.answer", args: { changeId: "c1", accept: true }, idempotencyKey: "agent-2" });
+    expect(byAgent.status).toBe("rejected");
+    await userEvent.click(within(card).getByRole("button", { name: "Accept" }));
+    await waitFor(() => { expect(asked.at(-1)).toEqual({ url: "/api/projects/p1/runs/tidy-logs/changes/c1", body: { accept: true }, person: true }); });
+    await waitFor(() => { expect(screen.queryByTestId("waiting-changes")).toBeNull(); });
   });
 
   it("says who works each item: who it is meant for while it waits, and the main agent on what nobody else was given", async () => {

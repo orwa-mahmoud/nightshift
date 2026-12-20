@@ -10,11 +10,15 @@ use std::time::SystemTime;
 use nightshift_domain::decision;
 use nightshift_domain::inbox;
 use nightshift_domain::record;
+use nightshift_domain::run_records::RunState;
+use nightshift_domain::session_words::duration;
+use nightshift_domain::shift_history::History;
 
 use crate::clock::{local_time, Precision};
 use crate::paths::relative;
 use crate::receipt_files::cell;
 use crate::records;
+use crate::shift_history;
 use crate::site::Site;
 use crate::state_dir::{is_plain_file, is_plain_folder};
 use crate::write;
@@ -132,45 +136,15 @@ pub fn parking_entries(site: &Site) -> Option<PathBuf> {
     Some(cache)
 }
 
-/// The run's state as its markers say it.
+/// The run's state as its markers and its items say it.
 #[must_use]
 pub fn run_state(site: &Site) -> &'static str {
-    let plain = |key: &str| site.path(key).is_some_and(|p| is_plain_file(&p));
-    if plain("stop") {
-        "stopped"
-    } else if plain("ended") {
-        "ended"
-    } else if site.path("armed").is_some_and(|p| p.is_file()) {
-        "armed"
-    } else {
-        "not armed"
+    match shift_history::state(site) {
+        RunState::Stopped => "stopped",
+        RunState::Ended => "ended",
+        RunState::Armed => "armed",
+        RunState::NotArmed => "not armed",
     }
-}
-
-fn first_mark(site: &Site) -> Option<i64> {
-    let marks =
-        fs::read_to_string(crate::usage::dir(site)?.join(nightshift_domain::layout::MARKS_FILE))
-            .ok()?;
-    marks.split_terminator('\n').find_map(|line| {
-        let epoch = line.split(['\t', '\r']).next().unwrap_or("");
-        (!epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| epoch.parse().ok())
-            .flatten()
-    })
-}
-
-fn policy_epoch(site: &Site) -> Option<i64> {
-    let text = fs::read_to_string(site.path("shift-policy")?).ok()?;
-    let at = text.find("\"createdAt\"")?;
-    let rest = text[at + 11..]
-        .trim_start_matches([' ', '\t'])
-        .strip_prefix(':')?
-        .trim_start_matches([' ', '\t'])
-        .strip_prefix('"')?;
-    let stamp = &rest[..rest.find('"')?];
-    chrono::NaiveDateTime::parse_from_str(stamp, "%Y-%m-%dT%H:%M:%SZ")
-        .ok()
-        .map(|t| t.and_utc().timestamp())
 }
 
 fn escape(s: &str) -> String {
@@ -211,8 +185,9 @@ pub fn write_page(site: &Site) -> std::io::Result<()> {
 }
 
 fn page_text(site: &Site, run: &str, from: &Path) -> String {
-    let started = first_mark(site)
-        .or_else(|| policy_epoch(site))
+    let history = shift_history::read(site);
+    let started = history
+        .started
         .and_then(|e| local_time(e, Precision::Minute));
     let ended = site
         .path("ended")
@@ -275,15 +250,56 @@ fn page_text(site: &Site, run: &str, from: &Path) -> String {
             put!(out, "- {label}: {v}\n");
         }
     }
+    out.push_str(&worked_line(&history));
     if punch.is_some() {
         out.push_str(&items_section(site, &punch_text, rel.as_deref(), &receipts));
     }
+    out.push_str(&pauses_section(&history));
     out.push_str(&open_decisions(site));
     let records = record_links(site, from, &receipts, morning.as_deref(), &shift);
     if !records.is_empty() {
         out.push_str("\n## Records\n\n");
         out.push_str(&records.join("\n"));
         out.push('\n');
+    }
+    out
+}
+
+/// How long the shift took and how much of that it was paused, once it has been.
+fn worked_line(history: &History) -> String {
+    let Some((elapsed, paused)) = history.seconds(crate::clock::epoch_now()) else {
+        return String::new();
+    };
+    if history.pauses.is_empty() {
+        return String::new();
+    }
+    let words = |s: i64| duration(&s.to_string());
+    format!(
+        "- Elapsed: {}, {} of it paused\n",
+        words(elapsed),
+        words(paused)
+    )
+}
+
+/// When the shift left its work, why, and when it went on.
+fn pauses_section(history: &History) -> String {
+    if history.pauses.is_empty() {
+        return String::new();
+    }
+    let at = |e: i64| local_time(e, Precision::Minute).unwrap_or_else(|| e.to_string());
+    let mut out = String::from("\n## Pauses\n\n| Paused | Resumed | Why |\n| --- | --- | --- |\n");
+    for p in &history.pauses {
+        let why = match &p.said {
+            Some(said) => format!("{}: {said}", p.why.words()),
+            None => p.why.words().to_owned(),
+        };
+        put!(
+            out,
+            "| {} | {} | {} |\n",
+            at(p.from),
+            p.to.map_or_else(|| "not yet".to_owned(), at),
+            escape(&why)
+        );
     }
     out
 }

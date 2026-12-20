@@ -190,6 +190,23 @@ pub fn is_link(p: &std::path::Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink())
 }
 
+/// The exact change of an armed shift that `call`, one of the owner's two commands, asks for in
+/// `workspace`; `None` when it reaches no armed shift and needs no request.
+///
+/// # Errors
+/// Why the command could not make it.
+pub fn owner_change(
+    call: &[String],
+    workspace: &std::path::Path,
+) -> Result<Option<nightshift_infra::owner_request::Asked>, String> {
+    use nightshift_domain::owner_request::{EXTEND, SET_RULE};
+    match call.split_first() {
+        Some((verb, args)) if verb == EXTEND => extend::asked(args, workspace).map(Some),
+        Some((verb, args)) if verb == SET_RULE => set_rule::asked(args, workspace),
+        _ => Ok(None),
+    }
+}
+
 /// The shift the caller names, as `NIGHTSHIFT_SHIFT`.
 pub fn named_shift() -> Option<String> {
     std::env::var("NIGHTSHIFT_SHIFT").ok()

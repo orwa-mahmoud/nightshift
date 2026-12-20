@@ -128,6 +128,64 @@ fn target(site: &Site, scope: Scope) -> Result<PathBuf, String> {
     }
 }
 
+fn schema() -> Result<Value, String> {
+    serde_json::from_str(SCHEMA).map_err(|e| format!("the rules schema cannot be read: {e}"))
+}
+
+/// The rule `name` and the value `text` gives it, checked for a change of `scope`.
+fn wanted<'a>(
+    schema: &'a Value,
+    name: &str,
+    text: Option<&str>,
+    scope: Scope,
+) -> Result<(Rule<'a>, Option<Value>), String> {
+    let rule = rule_schema::find(schema, name).ok_or_else(|| {
+        format!("{name} is not a rule of rules.json; write its full name, such as elevation.daemons.policy or forbiddenCommands")
+    })?;
+    if scope == Scope::Shift && name == "shift.hours" {
+        return Err("shift.hours is the length new shifts start with; move this shift's deadline with ns extend".to_owned());
+    }
+    let new = text.map(|text| rule.read(text)).transpose()?;
+    usable(&rule, new.as_ref())?;
+    Ok((rule, new))
+}
+
+/// What a change of a rule would do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    pub old: Option<Value>,
+    pub new: Option<Value>,
+    /// The rule already has this value where the change would put it.
+    pub same: bool,
+}
+
+/// What [`change`] would do, without doing it.
+///
+/// # Errors
+/// Why it cannot be done.
+pub fn preview(
+    site: &Site,
+    name: &str,
+    value: Option<&str>,
+    scope: Scope,
+) -> Result<Preview, String> {
+    let site = &of_shift(site);
+    let schema = schema()?;
+    let (rule, new) = wanted(&schema, name, value, scope)?;
+    let file = target(site, scope)?;
+    let was = if file.is_file() {
+        rule.of(&document(&file)?).cloned()
+    } else {
+        None
+    };
+    let same = was == new;
+    let old = match scope {
+        Scope::Shift => stated(site, &rule)?,
+        Scope::Project => was,
+    };
+    Ok(Preview { old, new, same })
+}
+
 /// Put `text` at `file`, or with `None` remove it.
 fn put_back(file: &Path, text: Option<&str>) -> std::io::Result<()> {
     match text {
@@ -149,16 +207,8 @@ pub fn change(
     said: &str,
 ) -> Result<Changed, String> {
     let site = &of_shift(site);
-    let schema: Value = serde_json::from_str(SCHEMA)
-        .map_err(|e| format!("the rules schema cannot be read: {e}"))?;
-    let rule = rule_schema::find(&schema, name).ok_or_else(|| {
-        format!("{name} is not a rule of rules.json; write its full name, such as elevation.daemons.policy or forbiddenCommands")
-    })?;
-    if scope == Scope::Shift && name == "shift.hours" {
-        return Err("shift.hours is the length new shifts start with; move this shift's deadline with ns extend".to_owned());
-    }
-    let new = value.map(|text| rule.read(text)).transpose()?;
-    usable(&rule, new.as_ref())?;
+    let schema = schema()?;
+    let (rule, new) = wanted(&schema, name, value, scope)?;
     let file = target(site, scope)?;
     let _held = site
         .path("lock")

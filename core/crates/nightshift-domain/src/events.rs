@@ -16,6 +16,8 @@ pub enum Kind {
     Replied,
     /// The owner's stop-work order.
     OwnerStop,
+    /// The shift left its work for another reason, with items still to do.
+    Paused,
     /// Start armed the shift, or resumed it.
     Started,
     /// A session or worker was found dead: a crash or an outage.
@@ -50,6 +52,7 @@ impl Kind {
             Self::UsageLimit => "usage-limit",
             Self::Replied => "replied",
             Self::OwnerStop => "owner-stop",
+            Self::Paused => "paused",
             Self::Started => "started",
             Self::Interrupted => "interrupted",
             Self::Revived => "revived",
@@ -72,6 +75,7 @@ impl Kind {
             Self::UsageLimit,
             Self::Replied,
             Self::OwnerStop,
+            Self::Paused,
             Self::Started,
             Self::Interrupted,
             Self::Revived,

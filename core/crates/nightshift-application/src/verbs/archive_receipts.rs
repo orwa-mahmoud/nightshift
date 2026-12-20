@@ -16,7 +16,7 @@ use nightshift_infra::state_dir::{self, is_plain_file, is_plain_folder};
 use nightshift_infra::worktree_release::{release, Released};
 use nightshift_infra::{
     archive, control, decision_pages, drafts, gate_usage, lock, prefs, receipts, receipts_index,
-    records, run_page, work_target,
+    records, run_page, shift_history, work_target,
 };
 
 const USAGE: &str = include_str!("../../usage/archive-receipts.txt");
@@ -635,13 +635,54 @@ pub fn run(args: &[String]) -> u8 {
     };
     match file(&site, &o) {
         Ok(()) => {
-            if let Some(run) = site.selected_shift() {
+            if let Some(run) = site
+                .selected_shift()
+                .filter(|_| !shift_history::paused(&site))
+            {
                 super::clean::after(site.workspace(), &run, super::clean::After::Archive);
             }
             0
         }
         Err(code) => code,
     }
+}
+
+/// Why nothing of the shift is filed: it is paused, and its owner did not ask to file it for good.
+/// Every record stays in its folder, the finished ones too, for the shift to go on from. A filing
+/// of the whole shift that was begun was asked for.
+fn stays_whole(site: &Site, o: &Opts) -> Option<String> {
+    let run = site.selected_shift().unwrap_or_default();
+    if o.carry || !shift_history::paused(site) {
+        return None;
+    }
+    match archive_journal::of(site, &run) {
+        Some(begun) if begun.whole => return None,
+        // Of a filing of its closed records alone nothing more is wanted.
+        Some(_) => archive_journal::close(site, &run),
+        None => {}
+    }
+    let punch = site.path("punch-list").unwrap_or_default();
+    let (open, halted) = open_count(&punch).unwrap_or_default();
+    let mut left = Vec::new();
+    if open > 0 {
+        left.push(format!("{open} open"));
+    }
+    if halted > 0 {
+        left.push(format!("{halted} stopped at the budget"));
+    }
+    let left = if left.is_empty() {
+        "its items unread".to_owned()
+    } else {
+        format!("items left: {}", left.join(", "))
+    };
+    let (name, flag) = if run.is_empty() {
+        ("the shift".to_owned(), String::new())
+    } else {
+        (run.clone(), format!(" --shift {run}"))
+    };
+    Some(format!(
+        "nothing filed: {name} is paused, {left}. Its folder stays whole, and Start resumes it. To file it for good, with that work carried to the project: ns {VERB}{flag} --carry-forward"
+    ))
 }
 
 /// Whether this archive resumes one that already wrote the run's page. That page was written
@@ -693,7 +734,6 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
         println!("{VERB}: nothing to file for {run}: it is a helper of {parent}, whose records hold its work and are filed with that shift");
         return Ok(());
     }
-    rebuild(site);
     let date = if o.date.is_empty() {
         nightshift_infra::clock::today()
     } else {
@@ -702,18 +742,26 @@ fn file(site: &Site, o: &Opts) -> Result<(), u8> {
     if !date_ok(&date) {
         return Err(fail("--date must be YYYY-MM-DD", 1));
     }
+    if let Some(why) = stays_whole(site, o) {
+        println!("{VERB}: {why}");
+        return Ok(());
+    }
+    rebuild(site);
     let armed = site.path("armed").is_some_and(|a| exists_or_link(&a));
     let ended = site.path("ended").is_some_and(|e| is_plain_file(&e));
     // A filing of the whole shift that was begun goes on as itself, whatever has moved since.
     let begun = archive_journal::of(site, &run).filter(|j| j.whole);
-    let rotate = !armed && (ended || begun.is_some());
+    // A stopped shift whose session never came back to clock out is over too.
+    let stopped = site.path("stop").is_some_and(|s| is_plain_file(&s));
+    let armed = armed && !stopped;
+    let rotate = !armed && (ended || stopped || begun.is_some());
     if !rotate && !o.retire.is_empty() {
         return Err(refuse_retire(armed));
     }
     let t = target(site, &date, rotate, begun.as_ref())?;
     let whole = whole_shift(site, &run, &t, begun.as_ref(), &date);
     if rotate {
-        if let Some(whole) = whole.filter(|w| begun.is_some() || files_whole(w, o.carry)) {
+        if let Some(whole) = whole {
             return file_whole(&whole, &t, o);
         }
     }
@@ -742,16 +790,6 @@ fn whole_shift<'a>(
     })
 }
 
-/// Whether the ended shift is filed whole: asked for, or with no item left open or stopped.
-fn files_whole(whole: &Whole<'_>, carry_asked: bool) -> bool {
-    let pending = whole
-        .site
-        .path("pending-filing")
-        .is_some_and(|p| is_plain_file(&p));
-    let punch = whole.site.path("punch-list").unwrap_or_default();
-    carry_asked || pending || !punch.exists() || open_count(&punch) == Some((0, 0))
-}
-
 /// File the whole shift, its page written first from every record it has.
 fn file_whole(whole: &Whole<'_>, t: &Target, o: &Opts) -> Result<(), u8> {
     let unknown: Vec<&String> = o.retire.iter().filter(|name| !whole.holds(name)).collect();
@@ -769,8 +807,8 @@ fn file_whole(whole: &Whole<'_>, t: &Target, o: &Opts) -> Result<(), u8> {
     }
 }
 
-/// File what is closed of a shift that still has open work, or that has not ended: copies while it
-/// works, and once it has ended the closed records leave the live folder.
+/// File what is closed of a shift that has not ended, as copies; and, in a workspace that keeps one
+/// shift, move the closed records of one that has.
 fn file_closed(
     site: &Site,
     o: &Opts,
