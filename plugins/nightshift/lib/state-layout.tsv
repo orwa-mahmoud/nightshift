@@ -348,6 +348,8 @@ lock	2	run/.lock.d	dir
 lock	4	runtime/.lock.d	dir
 # A move of a plan's folder that could not be one rename, journaled until it is verified.
 moves	4	runtime/moves	dir
+# One lock for each shift that is being started, so one Start at a time prepares and launches it.
+starting	4	runtime/starting	dir
 lease-lock	0	.lease-lock.d	dir
 lease-lock	2	run/.lease-lock.d	dir
 lease-lock	3	runs/*/run/.lease-lock.d	dir

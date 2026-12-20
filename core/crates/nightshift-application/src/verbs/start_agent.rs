@@ -313,7 +313,7 @@ fn remove(path: &Path) {
 }
 
 /// One shell word, as bash's `%q` writes it.
-fn quoted(arg: &str) -> String {
+pub(super) fn quoted(arg: &str) -> String {
     if arg.is_empty() {
         return "''".to_owned();
     }
@@ -1051,6 +1051,14 @@ fn declare(h: &Agent, work: &Path) -> Result<(), u8> {
         h.words(),
         work.display()
     ));
+    if let AgentRole::Judge(number) = h.role {
+        // It was started before it was declared, so whoever started it passes its orders on.
+        ok(&format!(
+            "tell subagent {}: {}",
+            o.subagent,
+            nightshift_infra::judging::orders(&h.parent, &h.shift(), &o.item, number)
+        ));
+    }
     Ok(())
 }
 

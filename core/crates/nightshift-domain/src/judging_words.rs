@@ -152,13 +152,30 @@ impl Judging {
     #[must_use]
     pub fn ballot_words(&self, judge: usize) -> String {
         if let Some(ballot) = self.standing(judge) {
-            return ballot.vote.words();
+            let vote = ballot.vote.words();
+            return if ballot.by_coordinator {
+                format!("{vote}, recorded by the Coordinator after the Judge ended")
+            } else {
+                vote
+            };
+        }
+        if self.without.contains_key(&judge) {
+            return "no vote, the Coordinator went on without it".to_owned();
         }
         let last = self.ballots.iter().rev().find(|b| b.judge == judge);
         last.and_then(|b| self.check(b).err())
             .map_or("no vote".to_owned(), |why| {
                 format!("no vote that counts: {why}")
             })
+    }
+
+    /// The reasons of the ballot of `judge`, or of going on without it.
+    #[must_use]
+    pub fn reasons(&self, judge: usize) -> &str {
+        self.standing(judge)
+            .map(|b| b.why.as_str())
+            .or_else(|| self.without.get(&judge).map(|w| w.why.as_str()))
+            .unwrap_or_default()
     }
 
     /// The ballots that do not count, a line each.
@@ -230,6 +247,7 @@ mod tests {
                 vote: Vote::Single(2),
                 at: String::new(),
                 why: String::new(),
+                by_coordinator: false,
             };
             assert_eq!(
                 judging.check(&ballot),

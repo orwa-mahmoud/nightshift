@@ -28,6 +28,19 @@ struct Args {
     ask: Option<(Ask, String)>,
 }
 
+/// The length `value` of `--hours`, or the moment `value` of `--until`.
+pub(super) fn length_of(flag: &str, value: &str) -> Result<Ask, String> {
+    if flag == "--hours" {
+        return value
+            .parse()
+            .ok()
+            .filter(|n| *n > 0)
+            .map(Ask::Hours)
+            .ok_or_else(|| "--hours takes a whole number of hours, at least 1".to_owned());
+    }
+    clock::parse_moment(value).map(Ask::Until)
+}
+
 fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut rest = args.iter();
@@ -45,13 +58,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 value.clone_into(&mut a.shift);
                 continue;
             }
-            "--hours" => value
-                .parse()
-                .ok()
-                .filter(|n| *n > 0)
-                .map(Ask::Hours)
-                .ok_or("--hours takes a whole number of hours, at least 1")?,
-            _ => Ask::Until(clock::parse_moment(value)?),
+            length => length_of(length, value)?,
         };
         if a.ask.replace((ask, value.clone())).is_some() {
             return Err("give --hours or --until, once".to_owned());

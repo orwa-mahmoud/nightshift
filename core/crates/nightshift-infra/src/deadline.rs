@@ -160,6 +160,21 @@ pub fn lift_passed(site: &Site) -> Result<(), String> {
     set_in_policy(&file, Value::Null)
 }
 
+/// Gives a shift that starts the moment `to` to end at, in both places, whatever each held.
+///
+/// # Errors
+/// One of the two places, or the shift log, could not be written.
+pub fn give(site: &Site, to: i64) -> Result<(), String> {
+    let change = Change {
+        file: written_in_file(site),
+        policy: written_in_policy(site),
+        to,
+        ask: Ask::Until(to).key(),
+        line: format!("the shift ends at {}, as its Start was told", spoken(to)),
+    };
+    finish(site, &change)
+}
+
 /// Puts `deadline` in the policy at `file`, everything else of it as it was.
 fn set_in_policy(file: &std::path::Path, deadline: Value) -> Result<(), String> {
     let unread = |e: String| format!("the shift policy {} cannot be read: {e}", file.display());

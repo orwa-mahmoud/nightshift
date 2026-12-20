@@ -24,6 +24,8 @@ export const useSceneWords = (): SceneWords => {
     };
     return {
       energy: energyWords(t, language),
+      judge: (number) => t("floor.roles.judge", { lane: number }),
+      ballot: (status) => t(`floor.competition.standing.${status}`),
       say: ({ fact, values }) => t(`floor.competition.${fact}`, values),
       allowance: (host, number) => [tAgents(`hosts.${host}`, { defaultValue: host }), number === null ? "" : String(number)].join(" ").trim(),
       window: (limit, window) => (limit === "" ? windowName(window) : `${limit} · ${windowName(window)}`),

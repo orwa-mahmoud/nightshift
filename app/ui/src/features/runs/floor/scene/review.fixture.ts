@@ -1,4 +1,5 @@
-import { type REVIEW_STEPS, type ReviewFigure, type ReviewScene, type ReviewStep } from "./review-state";
+import type { REVIEW_STEPS } from "@contracts/timeline";
+import type { ReviewFigure, ReviewScene, ReviewStep } from "./review-state";
 
 type Kinds = keyof typeof REVIEW_STEPS;
 /** When each step of the fixtures happens: far enough apart for each to be acted out at the live pace. */

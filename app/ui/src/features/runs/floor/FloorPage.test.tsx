@@ -87,6 +87,7 @@ const TIMELINE = {
   decisions: { parked: 0, answered: 0 },
   after: {},
   seats: [],
+  records: [],
 } satisfies TimelineResponse;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });

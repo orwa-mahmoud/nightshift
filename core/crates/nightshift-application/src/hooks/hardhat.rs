@@ -310,8 +310,25 @@ pub fn run(hook: &Hook) -> u8 {
                 )
             });
         Hook::say(&hook_io::deny(hook.host, &reason));
+    } else {
+        begun(hook);
     }
     0
+}
+
+/// The pulse of a call that begins, so the time it runs is told from a session that sits still. A
+/// subagent's call is its own conversation's.
+fn begun(hook: &Hook) {
+    if !hook.input.agent_id.is_empty() {
+        return;
+    }
+    let site = hook.workspace().and_then(|w| hook.site(&w));
+    let Some(site) = site.filter(active) else {
+        return;
+    };
+    if let Err(e) = nightshift_infra::pulse::begin(&site, &hook.input.session_id) {
+        eprintln!("nightshift: the pulse of this call was not recorded: {e}");
+    }
 }
 
 fn decide(hook: &Hook) -> Answer {

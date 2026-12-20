@@ -1,5 +1,6 @@
 import { Group, MathUtils, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Sprite, Vector3 } from "three";
-import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf, type Vote } from "./competition-state";
+import type { Vote } from "@contracts/timeline";
+import { BALLOTS, type BallotState, type CandidateState, type CompetitionClock, type CompetitionFact, type CompetitionRecord, type CompetitionState, competitionAt, PHASES, resolutionFacts, sharersOf } from "./competition-state";
 import type { Spot } from "./energy-route";
 import { type Expression, EXPRESSIONS } from "./figure";
 import { MATERIALS } from "./palette";
@@ -49,19 +50,27 @@ export interface CompetitionInput {
 export interface CompetitionHost {
   /** The figure of an agent; undefined while it has none. */
   readonly figureOf: (agentId: string) => SeatedFigure | undefined;
-  /** A fact in the person's language. */
-  readonly say: (fact: CompetitionFact) => string;
+  readonly words: BoardWords;
 }
 
-/** The board stands behind the Judges, over their heads: the Builders across from them see it, and people pass beneath it. */
-export const BOARD = { width: 2.4, height: 1.5, middle: 2.85, behind: 1.42 } as const;
+/** What the board is written in: the person's language. */
+export interface BoardWords {
+  readonly say: (fact: CompetitionFact) => string;
+  /** A Judge by its number. */
+  readonly judge: (number: number) => string;
+  /** What stands in for a vote that is not on show. */
+  readonly ballot: (status: Exclude<BallotState["status"], "shown">) => string;
+}
+
+/** The board stands behind the Judges on tall posts: it clears their names, and those at the desk behind it. */
+export const BOARD = { width: 3.8, height: 2.6, middle: 4.2, behind: 1.42 } as const;
 /** How far a raised paper stands before the board. */
 const BEFORE_BOARD = 0.09;
 /** Where papers without a place of their own lie, from the middle of the desk. */
 const SPARE = { across: 0.8, z: -0.24 } as const;
 /** How high the face of somebody seated is. */
 const FACE = 1.4;
-const [WIDE, TALL] = [1024, 640];
+const [WIDE, TALL] = [1024, 700];
 const GOLD = MATERIALS.cap;
 const FADED = "#b9bcc6";
 /** One accent for each candidate; its number is always beside it. */
@@ -153,23 +162,20 @@ class Board {
 interface BoardView {
   readonly candidates: readonly { readonly number: number; readonly presented: boolean; readonly out: boolean }[];
   readonly presenting: number | null;
-  readonly ballots: readonly { readonly judge: number; readonly mark: string | null; readonly order: readonly number[] }[];
-  readonly rounds: readonly { readonly totals: readonly { readonly candidate: number; readonly votes: number }[]; readonly eliminated: number | null; readonly transfers: readonly { readonly judge: number; readonly to: number }[] }[];
+  readonly ballots: readonly { readonly judge: string; readonly mark: string | null; readonly order: readonly number[] }[];
+  readonly rounds: readonly { readonly totals: readonly { readonly candidate: number; readonly votes: number }[]; readonly eliminated: number | null; readonly transfers: readonly { readonly judge: string; readonly to: number }[] }[];
   readonly result: string;
   readonly final: boolean;
 }
 
-/** What stands in for a vote that is not on show. */
-const MARKS: Readonly<Record<Exclude<BallotState["status"], "shown">, string>> = { none: "–", sealed: "✉", stale: "↻", invalid: "✕" };
-
-const boardView = (state: CompetitionState, say: CompetitionHost["say"]): BoardView => ({
+const boardView = (state: CompetitionState, { say, judge, ballot: standing }: BoardWords): BoardView => ({
   candidates: state.candidates.map(({ number, presented, eliminated }) => ({ number, presented: presented !== null, out: eliminated !== null })),
   presenting: state.presenting,
   ballots: state.ballots.map((ballot) => {
-    if (ballot.status !== BALLOTS.shown) return { judge: ballot.judge, mark: MARKS[ballot.status], order: [] };
-    return { judge: ballot.judge, mark: null, order: "ranking" in ballot.vote ? ballot.vote.ranking : [ballot.vote.choice] };
+    if (ballot.status !== BALLOTS.shown) return { judge: judge(ballot.judge), mark: standing(ballot.status), order: [] };
+    return { judge: judge(ballot.judge), mark: null, order: "ranking" in ballot.vote ? ballot.vote.ranking : [ballot.vote.choice] };
   }),
-  rounds: state.outcome?.rounds ?? [],
+  rounds: (state.outcome?.rounds ?? []).map(({ totals, eliminated, transfers }) => ({ totals, eliminated, transfers: transfers.map((each) => ({ judge: judge(each.judge), to: each.to })) })),
   result: resolutionFacts(state).map(say).join(" "),
   final: state.resolution.kind === "final",
 });
@@ -203,18 +209,23 @@ const write = (context: CanvasRenderingContext2D, text: string, x: number, y: nu
   context.fillText(text, x, y, width);
 };
 
-const RESULT = 170;
-const HEAD = 120;
+const RESULT = 210;
+const HEAD = 124;
+/** The largest a row's words are, as the board is read from across the room. */
+const LARGEST = 66;
+/** Where a row's choice stands, after the name of its Judge. */
+const CHOICE = 300;
 
-/** Every Judge's ballot, one row each: its number, then its choice or its order. */
+/** Every Judge's ballot, one row each: whose it is, then its choice or its order. */
 const drawBallots = (context: CanvasRenderingContext2D, ballots: BoardView["ballots"], width: number): void => {
-  const row = Math.min(76, (TALL - RESULT - HEAD) / Math.max(1, ballots.length));
+  const row = Math.min(92, (TALL - RESULT - HEAD) / Math.max(1, ballots.length));
+  const size = Math.min(LARGEST, row * 0.78);
   ballots.forEach(({ judge, mark, order }, index) => {
     const y = HEAD + row * (index + 0.5);
-    write(context, `⚖ ${String(judge)}`, 30, y, row * 0.5, 100);
-    if (mark !== null) write(context, mark, 150, y, row * 0.5);
-    const step = Math.min(row, (width - 170) / Math.max(1, order.length));
-    order.forEach((candidate, place) => { drawChip(context, candidate, 170 + step * place, y, step * 0.4); });
+    write(context, judge, 30, y, size, CHOICE - 50);
+    if (mark !== null) write(context, mark, CHOICE, y, size, width - CHOICE - 20);
+    const step = Math.min(row, (width - CHOICE) / Math.max(1, order.length));
+    order.forEach((candidate, place) => { drawChip(context, candidate, CHOICE + step * (place + 0.5), y, step * 0.42); });
   });
 };
 
@@ -222,19 +233,21 @@ const drawBallots = (context: CanvasRenderingContext2D, ballots: BoardView["ball
 const drawRounds = (context: CanvasRenderingContext2D, rounds: BoardView["rounds"], left: number): void => {
   const column = (WIDE - left - 20) / Math.max(1, rounds.length);
   rounds.forEach(({ totals, eliminated, transfers }, index) => {
-    const x = left + column * index;
+    const x = left + column * index + 24;
     context.fillStyle = FADED;
-    context.fillRect(x - 16, HEAD, 3, TALL - RESULT - HEAD);
-    const row = Math.min(62, (TALL - RESULT - HEAD) / (totals.length + transfers.length));
+    context.fillRect(x - 20, HEAD, 4, TALL - RESULT - HEAD);
+    const row = Math.min(92, (TALL - RESULT - HEAD) / (totals.length + transfers.length));
+    const radius = Math.min(row * 0.42, column * 0.2);
     totals.forEach(({ candidate, votes }, place) => {
       const y = HEAD + row * (place + 0.5);
-      drawChip(context, candidate, x + row * 0.5, y, row * 0.38, true, candidate === eliminated);
-      write(context, String(votes), x + row * 1.15, y, row * 0.62);
+      drawChip(context, candidate, x + radius, y, radius, true, candidate === eliminated);
+      write(context, `= ${String(votes)}`, x + radius * 2.4, y, Math.min(LARGEST, row * 0.78), column - radius * 2.4 - 24);
     });
     transfers.forEach(({ judge, to }, place) => {
       const y = HEAD + row * (totals.length + place + 0.5);
-      write(context, `⚖ ${String(judge)} →`, x + 4, y, row * 0.42, column - row);
-      drawChip(context, to, x + row * 2.4, y, row * 0.32);
+      const small = Math.min(radius, row * 0.36);
+      write(context, `${judge} →`, x, y, row * 0.6, column - small * 2 - 34);
+      drawChip(context, to, x + column - small - 30, y, small);
     });
   });
 };
@@ -242,9 +255,9 @@ const drawRounds = (context: CanvasRenderingContext2D, rounds: BoardView["rounds
 /** The result in a band of its own: solid once it is final, a dashed outline while it is not. */
 const drawResult = (context: CanvasRenderingContext2D, { result, final }: BoardView): void => {
   if (result === "") return;
-  const top = TALL - RESULT + 10;
+  const top = TALL - RESULT + 8;
   context.beginPath();
-  context.roundRect(20, top, WIDE - 40, RESULT - 30, 24);
+  context.roundRect(16, top, WIDE - 32, RESULT - 22, 24);
   context.lineWidth = 6;
   context.fillStyle = GOLD;
   context.strokeStyle = MATERIALS.metal;
@@ -256,8 +269,8 @@ const drawResult = (context: CanvasRenderingContext2D, { result, final }: BoardV
   }
   context.fillStyle = MATERIALS.ink;
   context.textAlign = "center";
-  context.font = `600 36px ${FONT}`;
-  writeLines(context, result, WIDE / 2, top + 30, WIDE - 90, 42, 3);
+  context.font = `700 54px ${FONT}`;
+  writeLines(context, result, WIDE / 2, top + 44, WIDE - 70, 60, 3);
 };
 
 const drawBoard = (view: BoardView) =>
@@ -265,17 +278,17 @@ const drawBoard = (view: BoardView) =>
     context.fillStyle = MATERIALS.paper;
     context.fillRect(0, 0, WIDE, TALL);
     context.textBaseline = "middle";
-    const gap = Math.min(110, (WIDE - 80) / Math.max(1, view.candidates.length));
+    const gap = Math.min(124, (WIDE - 80) / Math.max(1, view.candidates.length));
     view.candidates.forEach(({ number, presented, out }, index) => {
-      const x = 70 + gap * index;
-      drawChip(context, number, x, 58, gap * 0.36, presented, out);
+      const x = 74 + gap * index;
+      drawChip(context, number, x, 60, gap * 0.4, presented, out);
       if (number !== view.presenting) return;
       context.fillStyle = GOLD;
-      context.fillRect(x - gap * 0.36, 106, gap * 0.72, 8);
+      context.fillRect(x - gap * 0.4, 112, gap * 0.8, 9);
     });
     // The middle is left to the paper being presented.
     if (view.presenting === null) {
-      const half = view.rounds.length === 0 ? WIDE : WIDE * 0.42;
+      const half = view.rounds.length === 0 ? WIDE : WIDE * (view.ballots.some(({ order }) => order.length > 1) ? 0.6 : 0.5);
       drawBallots(context, view.ballots, half);
       drawRounds(context, view.rounds, half);
     }
@@ -340,7 +353,7 @@ export class CompetitionTable {
   }
 
   #draw(face: Board["face"], state: CompetitionState): void {
-    const view = boardView(state, this.host.say);
+    const view = boardView(state, this.host.words);
     const shown = JSON.stringify(view);
     if (shown === this.#drawn) return;
     this.#drawn = shown;
