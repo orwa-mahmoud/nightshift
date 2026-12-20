@@ -317,6 +317,35 @@ fn work_after_the_release_is_revived_and_a_shift_that_stands_still_is_left() {
     assert_eq!(building.watch("3"), 0, "it ended with nothing done");
 }
 
+/// One launch of a headless worker that can do nothing and leaves `line` in the shift log: it tries
+/// to stop until it is let go.
+fn idle_launch(n: &Night, line: &str) -> bool {
+    n.launched();
+    let log = n.text("runtime/shift-log.md");
+    n.file("runtime/shift-log.md", &format!("{log}{line}\n"));
+    (0..12).any(|_| !n.stop().contains("block"))
+}
+
+#[test]
+fn a_worker_that_only_leaves_a_line_in_the_shift_log_is_not_revived() {
+    let n = Night::new("recovery-log-line", LIST);
+    n.rule("stallWarnEvery", serde_json::json!(2));
+    assert!(
+        idle_launch(&n, "2026-12-20 01:00 · handover: nothing could be done"),
+        "it is let go: {}",
+        n.text("runtime/shift-log.md")
+    );
+    // The line it leaves as it goes is no work either.
+    let log = n.text("runtime/shift-log.md");
+    n.file(
+        "runtime/shift-log.md",
+        &format!("{log}2026-12-20 01:05 · handover: still nothing\n"),
+    );
+    nightshift_infra::lease::restore_to(&n.site(), "", None, |_| true).expect("it is handed back");
+    assert_eq!(n.watch("3"), 0, "the watchman stands down");
+    assert!(!n.revived(), "{}", n.text("runtime/shift-log.md"));
+}
+
 #[test]
 fn a_block_of_an_earlier_launch_stops_nobody() {
     let n = Night::new("recovery-outdated", LIST);
@@ -545,6 +574,11 @@ fn a_wait_ends_with_each_change_of_the_agents_once() {
     at_work.into_iter().for_each(end);
 }
 
+/// Whether the pulse `text` is of a tool call the revived worker has made and ended.
+fn made_a_call(text: &str) -> bool {
+    !text.starts_with("1000000000") && text.split_whitespace().count() == 2
+}
+
 /// The worker of a shift started from an app opened with another agent's copy dies; its own
 /// agent's watchman brings the same conversation back.
 fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resumes: &str) {
@@ -580,7 +614,7 @@ fn revived_from_another_agents_app(name: &str, app_copy: &str, host: &str, resum
         "{again}"
     );
     until("the revived worker did not take the shift", || {
-        !person.text(&pulse).starts_with("1000000000")
+        made_a_call(&person.text(&pulse))
     });
 
     let watchman = person.watchman().expect("a watchman");
@@ -653,6 +687,6 @@ fn a_watchman_armed_again_revives_on_the_connection_the_shift_was_started_on() {
         fs::read_to_string(&env).is_ok_and(|t| t.contains("WORK_REGION=eu"))
     });
     until("the revived worker did not take the shift", || {
-        !person.text(&pulse).starts_with("1000000000")
+        made_a_call(&person.text(&pulse))
     });
 }

@@ -427,6 +427,28 @@ impl Pace {
 /// How often a wait for agents looks whether it is over, in seconds.
 const WAIT_LOOK: u64 = 15;
 
+/// How much longer than asked a nap may take on a busy computer, in seconds.
+const NAP_OVERRUN: u64 = 120;
+
+/// Whether a nap of `nap` seconds that took from `from` to `to` is one the computer slept through:
+/// its timers stand still meanwhile, and its clock goes on.
+fn computer_slept(nap: u64, from: i64, to: i64) -> bool {
+    u64::try_from(to - from).is_ok_and(|took| took > nap + NAP_OVERRUN)
+}
+
+/// Record the time the computer slept through a nap: the session and its agents slept with it, and
+/// none of that time was work, whatever call was under way.
+fn slept(w: &Watch, nap: u64, from: i64, to: i64) {
+    if !computer_slept(nap, from, to) || !w.exists("armed") {
+        return;
+    }
+    if let Err(e) = nightshift_infra::shift_history::quiet(&w.site, from, to) {
+        w.log(&format!(
+            "watchman: the time the computer slept was not recorded: {e}"
+        ));
+    }
+}
+
 /// Sleep until the next wake. With no session left to be told, a wait for agents ends the sleep
 /// as soon as one of them ends, so the coordinator is brought back for it at once.
 fn sleep_for(w: &Watch, pace: &Pace) {
@@ -438,8 +460,10 @@ fn sleep_for(w: &Watch, pace: &Pace) {
     let mut left = seconds;
     while left > 0 {
         let nap = left.min(WAIT_LOOK);
+        let from = nightshift_infra::clock::epoch_now();
         std::thread::sleep(std::time::Duration::from_secs(nap));
         left -= nap;
+        slept(w, nap, from, nightshift_infra::clock::epoch_now());
         if pace.standby_prev == WAITS && w.live_pids().is_empty() && waits(w).is_none() {
             return;
         }
@@ -896,4 +920,20 @@ fn stand_by(w: &Watch, pace: &mut Pace, verdict: &str, detail: String) -> Wake {
         _ => {}
     }
     Wake::Next
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{computer_slept, WAIT_LOOK};
+
+    #[test]
+    fn only_a_nap_that_took_far_longer_than_asked_is_the_computer_asleep() {
+        let nine_hours = 9 * 3_600;
+        assert!(computer_slept(WAIT_LOOK, 1_000, 1_000 + nine_hours));
+        assert!(!computer_slept(WAIT_LOOK, 1_000, 1_040), "a busy computer");
+        assert!(
+            !computer_slept(WAIT_LOOK, 1_000, 900),
+            "its clock was set back"
+        );
+    }
 }
